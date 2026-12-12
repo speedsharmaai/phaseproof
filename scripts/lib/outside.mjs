@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint } from './drift.mjs';
-import { allowState, appendLedger, hostOf, isLocalHost, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { allowState, appendLedger, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
@@ -187,8 +187,8 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
         const fingerprint = fingerprintOf(root, phase, kind, base);
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
-        const last = reviewsOf(ledger.entries, key).at(-1);
-        if (last && last.fingerprint === fingerprint && last.model === r.model) throw new Error(`nothing changed since its last review (round ${last.round}, ${last.verdict}). Change the ${kind} first; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
+        const last = lastAsked(ledger.entries, key, settingsHash(p));
+        if (last && last.fingerprint === fingerprint) throw new Error(`nothing changed since its last review (round ${last.round}, ${last.verdict}). Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
         const brief = buildBrief(root, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
@@ -198,7 +198,7 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         writeFileSync(outsideFile(root, phase, kind, r.provider), file);
         const v = verdictOf(file);
         const round = used + 1;
-        appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings: settingsHash(p), at: new Date().toISOString() });
+        appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings: settingsHash(p), address: where(p), at: new Date().toISOString() });
         out(`${r.provider.padEnd(10)} ${v.verdict.padEnd(5)} ${v.blockers.length} blocker${v.blockers.length === 1 ? '' : 's'}, ${((Date.now() - started) / 1000).toFixed(1)}s, round ${round}/${MAX_ROUNDS}${brief.left.length ? `, ${brief.left.length} file${brief.left.length === 1 ? '' : 's'} left out of the brief` : ''}`);
         for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
         if (changed) out(`           WARNING: ${r.provider} changed files in the project while it ran (git status differs). Look at git status before going on`);
@@ -226,7 +226,8 @@ export function judgeOutside(root, phase, kind, reviewers, fingerprint) {
     const p = providers[r.provider];
     if (!last) fail(`has not reviewed this ${kind}. Run: phaseproof review ${kind}`);
     else if (!p || allowState(root, p, r.provider) !== 'allowed') fail(`is not allowed now, or its settings changed. The owner runs: /phaseproof:allow ${r.provider}`);
-    else if (last.model !== r.model || last.settings !== r.settings) fail(`reviewed with ${last.model} and other settings than the ones signed (${r.model}). Run: phaseproof review ${kind}`);
+    else if (last.model !== r.model) fail(`reviewed with model ${last.model}, but ${r.model} is signed. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
+    else if (last.settings !== r.settings) fail(`${last.address === where(p) ? 'was asked under other provider settings (headers, limits or key variable)' : `was asked at ${last.address}, but the provider points at ${where(p)}`} than the signed ones. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
     else {
       const text = readText(outsideFile(root, phase, kind, r.provider));
       if (!text || sha256(text) !== last.review) fail('its review file does not match what the script saved. Run the review again: phaseproof review ' + kind);

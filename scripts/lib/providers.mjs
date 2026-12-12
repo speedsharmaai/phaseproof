@@ -145,6 +145,11 @@ export function appendLedger(root, entry) {
 
 export const reviewsOf = (entries, match) => entries.filter((e) => e.type === 'review' && Object.entries(match).every(([k, v]) => e[k] === v));
 
+export function lastAsked(entries, { phase, kind, provider }, settings) {
+  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
+  return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).filter((e) => e.settings === settings).at(-1);
+}
+
 export function roundsUsed(entries, { phase, kind, provider }) {
   const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).length;

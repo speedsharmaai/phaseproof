@@ -452,8 +452,11 @@ test('a docs review made on another model and then put back does not count at ap
   set('tiny-model');
   assert.equal((await review(root, 'docs')).code, 0);
   set('llama3.1:8b');
-  assert.match(cli(root, 'approve', '01').err, /reviewed with tiny-model and other settings than the ones signed \(llama3\.1:8b\)/);
-  assert.equal((await review(root, 'docs')).code, 0, 'a new model is a new question, even for the same docs');
+  assert.match(cli(root, 'approve', '01').err, /reviewed with model tiny-model, but llama3\.1:8b is signed/);
+  assert.match((await review(root, 'docs')).err, /nothing changed since its last review.*the owner runs \/phaseproof:allow ollama to ask again/);
+  assert.equal(server.requests.length, 1, 'renaming the model does not re-ask about unchanged docs');
+  cli(root, 'allow', 'ollama');
+  assert.equal((await review(root, 'docs')).code, 0, 'the owner asked for another model on the same docs');
   assert.equal(cli(root, 'approve', '01').code, 0);
 });
 
@@ -463,4 +466,29 @@ test('a reply that is not JSON, and a new file too large for any brief, are refu
   assert.match((await review(root, 'code')).err, /answered with something that is not JSON: <html>proxy login/);
   writeFileSync(join(root, 'dump.txt'), Buffer.alloc(9 * 1024 * 1024, 97));
   assert.match((await review(root, 'code')).err, /dump\.txt is new and 9 MB, more than any brief can hold/);
+});
+
+test('after the owner changes a provider and allows it again, the phase does not deadlock: code and docs are asked again and the gate passes', async (t) => {
+  const { root, server } = await built(t);
+  assert.equal((await review(root, 'code')).code, 0);
+  const other = await replyServer(t);
+  setConfig(root, { providers: { ollama: { baseUrl: other.url, timeoutMs: 5000 } } });
+  assert.equal(cli(root, 'allow', 'ollama').code, 0);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  const gate = cli(root, 'gate', '01');
+  assert.match(gate.err, /was asked at http:\/\/127\.0\.0\.1:\d+\/v1, but the provider points at/);
+  const again = await review(root, 'code');
+  assert.equal(again.code, 0, again.err);
+  assert.equal(other.requests.length, 1);
+  assert.equal(server.requests.length, 1);
+  assert.equal(cli(root, 'gate', '01').code, 0);
+  const docs = await replyServer(t);
+  const root2 = gitProject(t, { roles: { 'doc-reviewer': [{ model: 'opus' }, { provider: 'ollama', model: 'm1', required: true }] }, providers: { ollama: { baseUrl: docs.url } } });
+  cli(root2, 'allow', 'ollama');
+  assert.equal((await review(root2, 'docs')).code, 0);
+  setConfig(root2, { providers: { ollama: { baseUrl: other.url } } });
+  assert.match((await review(root2, 'docs')).err, /changed since the owner allowed it/);
+  cli(root2, 'allow', 'ollama');
+  assert.equal((await review(root2, 'docs')).code, 0);
+  assert.equal(cli(root2, 'approve', '01').code, 0);
 });
