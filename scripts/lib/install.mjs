@@ -140,7 +140,7 @@ export function codexSkills(pluginRoot = PLUGIN_ROOT) {
 
 const reason = (e) => ({ EACCES: 'is read-only for this user', EPERM: 'is read-only for this user', EROFS: 'is on a read-only disk', EISDIR: 'is a folder where a file should be', ENOTDIR: 'has a file where a folder should be' })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
 
-function problemWith(root, rel) {
+export function problemWith(root, rel) {
   const parts = rel.split('/');
   let at = root;
   for (let i = 0; i < parts.length; i++) {
@@ -177,7 +177,7 @@ function writableDir(dir) {
   }
 }
 
-const missingDirs = (root, rel) => {
+export const missingDirs = (root, rel) => {
   const out = [];
   const parts = rel.split('/').slice(0, -1);
   for (let i = 1; i <= parts.length; i++) {

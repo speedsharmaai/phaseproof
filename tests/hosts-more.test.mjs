@@ -11,6 +11,9 @@ import { run } from '../scripts/hook.mjs';
 import { judge } from '../scripts/lib/decide.mjs';
 import { formatHosts, hostsTable, LIMITS } from '../scripts/lib/hosts.mjs';
 import { hostProblems, installedHosts } from '../scripts/lib/install.mjs';
+import { main } from '../scripts/phaseproof.mjs';
+import { recordLine, trim } from '../scripts/record.mjs';
+import { ownerAction } from '../scripts/lib/owner.mjs';
 import { cli, git, gitProject, put } from './helpers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
@@ -174,4 +177,77 @@ test('hosts lists thirteen tools, each with a level, and the new ones with the d
   cli(root, 'install', 'gemini');
   assert.match(cli(root, 'hosts').out, /Gemini CLI\s+built from the docs\s+blocks writes: .*\(installed here\)/);
   assert.match(formatHosts(rows), /Devin CLI\s+not supported yet[\s\S]*checked 2026-12-13/);
+});
+
+const RECORD = fileURLToPath(new URL('../scripts/record.mjs', import.meta.url));
+const messagesOf = (root) => readFileSync(join(root, '.phaseproof/cache/host-messages.jsonl'), 'utf8').split('\n').filter(Boolean);
+
+test('trim keeps short text and turns long text into its length, at any depth', () => {
+  const long = 'x'.repeat(201);
+  assert.equal(trim('x'.repeat(200)), 'x'.repeat(200));
+  assert.equal(trim(long), '[201 characters]');
+  assert.deepEqual(trim({ a: [long, 1, null, { b: long }], n: 5, ok: true }), { a: ['[201 characters]', 1, null, { b: '[201 characters]' }], n: 5, ok: true });
+});
+
+test('a recorded line is never longer than 2,000 characters, whatever the message holds', () => {
+  const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`key${i}`, 'value'.repeat(10)]));
+  for (const raw of [JSON.stringify({ cwd: '/p', tool_input: { content: 'y'.repeat(50000), command: 'z'.repeat(9000) } }), JSON.stringify(many), 'not json at all'.repeat(500), '[]', 'null']) {
+    const line = recordLine('gemini', raw);
+    assert.ok(line.length <= 2000, line.length);
+    assert.equal(JSON.parse(line).host, 'gemini');
+  }
+  assert.doesNotMatch(recordLine('gemini', JSON.stringify({ content: 'y'.repeat(50000) })), /yyyy/);
+  assert.match(recordLine('gemini', JSON.stringify({ tool_name: 'write_file', cwd: '/p' })), /"tool_name":"write_file"/);
+});
+
+test('the recording hook saves a trimmed line, prints nothing and exits 0, even for a message it cannot read', (t) => {
+  const root = gitProject(t);
+  const send = (input) => spawnSync(process.execPath, [RECORD, '--host', 'copilot'], { input, encoding: 'utf8', cwd: root });
+  const big = send(JSON.stringify({ cwd: root, toolName: 'create', toolArgs: { path: 'src/a.js', file_text: 'q'.repeat(5000) } }));
+  assert.deepEqual([big.status, big.stdout, big.stderr], [0, '', '']);
+  assert.equal(send('garbage').status, 0);
+  const lines = messagesOf(root);
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every((l) => l.length <= 2000));
+  assert.match(lines[0], /\[5000 characters\]/);
+  assert.doesNotMatch(lines[0], /qqqq/);
+});
+
+test('hosts --record puts a logging hook in that tool\'s config and --stop takes it out, for every tool it knows', (t) => {
+  for (const host of ['codex', 'copilot', 'gemini', 'antigravity', 'devin']) {
+    const root = gitProject(t);
+    const r = cli(root, 'hosts', '--record', host);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, new RegExp(`recording ${host}`));
+    assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /cache\//);
+    assert.ok((readFileSync(join(root, { codex: '.codex/hooks.json', copilot: '.github/hooks/phaseproof.json', gemini: '.gemini/settings.json', antigravity: '.agents/hooks.json', devin: '.devin/hooks.v1.json' }[host]), 'utf8').match(/record\.mjs/g) ?? []).length >= 2, host);
+    assert.equal(cli(root, 'hosts', '--record', 'gemini').code, 1);
+    const sent = spawnSync(process.execPath, [RECORD, '--host', host], { input: JSON.stringify({ cwd: root, tool_name: 'x' }), encoding: 'utf8' });
+    assert.equal(sent.status, 0);
+    const stop = cli(root, 'hosts', '--record', host, '--stop');
+    assert.equal(stop.code, 0, stop.err);
+    assert.match(stop.out, /1 message saved in \.phaseproof\/cache\/host-messages\.jsonl/);
+    assert.equal(git(root, 'status', '--porcelain'), '', host);
+    assert.equal(cli(root, 'hosts', '--record', host, '--stop').code, 1);
+  }
+});
+
+test('hosts --record refuses a tool it does not know, a missing tool and extra words', (t) => {
+  const root = gitProject(t);
+  for (const args of [['--record'], ['--record', 'cursor'], ['--record', 'codex', 'extra'], ['--stop'], ['--record', 'codex', '--stop', 'x']]) assert.equal(cli(root, 'hosts', ...args).code, 1, args.join(' '));
+  assert.equal(cli(root, 'hosts').code, 0);
+});
+
+test('hosts --record is owner-only: the script path is refused to an agent, the short name needs a terminal', (t) => {
+  assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts --record codex'), 'hosts --record');
+  assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts'), null);
+  const root = gitProject(t);
+  const shell = (command) => run(JSON.stringify({ cwd: root, tool_name: 'run_shell_command', tool_input: { command } }), undefined, 'gemini');
+  assert.match(shell(`node ${SCRIPT} hosts --record codex`).err, /hosts --record belongs to the owner/);
+  assert.equal(shell(`node ${SCRIPT} hosts`).code, 0);
+  const err = [];
+  assert.equal(main(['hosts', '--record', 'codex'], { root, out: () => {}, err: (s) => err.push(s), shortName: true, terminal: () => false }), 1);
+  assert.match(err.join(''), /needs a terminal/);
+  assert.equal(main(['hosts'], { root, out: () => {}, err: () => {}, shortName: true, terminal: () => false }), 0);
+  assert.equal(existsSync(join(root, '.codex')), false);
 });

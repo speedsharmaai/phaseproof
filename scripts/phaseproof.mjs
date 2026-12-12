@@ -10,6 +10,7 @@ import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUs
 import { phrase } from './hosts/codex.mjs';
 import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from './lib/install.mjs';
 import { firstReview, firstReviewer, strictFirst } from './lib/first.mjs';
+import { startRecord, stopRecord } from './record.mjs';
 import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
@@ -551,7 +552,14 @@ const commands = {
   },
 
   hosts(root, args, out) {
-    if (args.length) refuse('usage: phaseproof hosts');
+    const record = args.indexOf('--record');
+    if (record !== -1) {
+      requireActive(root);
+      const stop = args.includes('--stop');
+      if (!args[record + 1] || args.length !== 2 + Number(stop)) refuse('usage: phaseproof hosts --record <host> [--stop]');
+      return asRefusal(() => (stop ? stopRecord : startRecord)(root, args[record + 1], { out }));
+    }
+    if (args.length) refuse('usage: phaseproof hosts [--record <host> [--stop]]');
     out(formatHosts(hostsTable(), isActive(root) ? installedHosts(root) : []));
   },
 
@@ -591,7 +599,7 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     (name ? err : out)(USAGE);
     return name ? 2 : 0;
   }
-  if (shortName && OWNER_COMMANDS.has(name) && !terminal()) {
+  if (shortName && (OWNER_COMMANDS.has(name) || (name === 'hosts' && args.includes('--record'))) && !terminal()) {
     err(`phaseproof: ${name} belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`);
     return 1;
   }

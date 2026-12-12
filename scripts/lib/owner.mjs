@@ -1,8 +1,11 @@
 export const OWNER_ONLY = [{ action: 'approve' }, { action: 'allow' }, { action: 'install' }, { action: 'uninstall' }];
 
+// Entries that need a flag too. `hosts` alone is read-only, so these are kept out of the list of words that are refused wherever they appear.
+export const OWNER_FLAGGED = [{ action: 'hosts', flag: '--record' }];
+
 const label = (entry) => [entry.action, entry.sub, entry.flag].filter(Boolean).join(' ');
 
-export function ownerAction(command, list = OWNER_ONLY) {
+export function ownerAction(command, list = [...OWNER_ONLY, ...OWNER_FLAGGED]) {
   const raw = String(command ?? '');
   for (const e of list) {
     if (!e.sub && !e.flag && raw.split(/;|&&|\|\||\n/u).some((piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && new RegExp(`\\b${e.action}\\b`, 'iu').test(piece))) return label(e);
