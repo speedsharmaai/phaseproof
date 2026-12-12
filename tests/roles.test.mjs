@@ -134,3 +134,140 @@ test('weakReviewerNote names reviewers below the builder', () => {
   assert.match(note, /code-reviewer \(sonnet\) is on a lower tier than the builder \(opus\)/);
   assert.match(weakReviewerNote(resolveRoles({ 'doc-reviewer': { model: 'haiku' } }).table), /doc-reviewer \(haiku\)/);
 });
+
+test('roles prints all seven with their source', (t) => {
+  const root = trackedProject(t);
+  const r = cli(root, 'roles');
+  assert.equal(r.code, 0);
+  const lines = r.out.split('\n');
+  assert.equal(lines.length, 8);
+  for (const name of ROLES) assert.match(r.out, new RegExp(`^${name}\\s+${DEFAULTS[name].model}\\s+${DEFAULTS[name].effort}\\s+default$`, 'm'));
+  assert.equal(existsSync(ppPath(root, 'config.json')) && readJson(ppPath(root, 'config.json'), {}).roles, undefined, 'printing writes nothing');
+});
+
+test('roles set writes the one key and prints the row', (t) => {
+  const root = trackedProject(t);
+  const r = cli(root, 'roles', 'set', 'code-reviewer', 'fable', '--effort', 'high');
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^code-reviewer\s+fable\s+high\s+config$/m);
+  assert.deepEqual(readJson(ppPath(root, 'config.json'), {}).roles, { 'code-reviewer': { model: 'fable', effort: 'high' } });
+  assert.match(cli(root, 'roles').out, /^code-reviewer\s+fable\s+high\s+config$/m);
+  assert.deepEqual(readJson(ppPath(root, 'config.json'), {}).checks, ['node -e "process.exit(0)"'], 'checks are kept');
+});
+
+test('roles set keeps an earlier effort and accepts the flag before the role', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'set', 'builder', 'sonnet', '--effort', 'xhigh');
+  assert.match(cli(root, 'roles', 'set', 'builder', 'opus').out, /^builder\s+opus\s+xhigh\s+config$/m);
+  assert.match(cli(root, 'roles', 'set', '--effort', 'low', 'explorer', 'haiku').out, /^explorer\s+haiku\s+low\s+config$/m);
+});
+
+test('roles set refuses what it cannot write and leaves the config alone', (t) => {
+  const root = trackedProject(t);
+  const before = readFileSync(ppPath(root, 'config.json'), 'utf8');
+  for (const [args, text] of [
+    [['set', 'janitor', 'haiku'], /janitor is not a role/],
+    [['set', 'builder', 'gpt'], /gpt is not a model/],
+    [['set', 'builder', 'claude-opus-5-5'], /aliases only/],
+    [['set', 'builder', 'opus', '--effort', 'extreme'], /extreme is not an effort/],
+    [['set', 'builder', 'opus', '--effort'], /--effort needs a level/],
+    [['set', 'builder'], /usage/],
+    [['preset', 'turbo'], /usage/],
+    [['rename'], /usage/],
+  ]) {
+    const r = cli(root, 'roles', ...args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.err, text, args.join(' '));
+  }
+  assert.equal(readFileSync(ppPath(root, 'config.json'), 'utf8'), before);
+});
+
+test('roles will not overwrite a config it cannot read', (t) => {
+  const root = trackedProject(t);
+  put(root, '.phaseproof/config.json', '{ "checks": [ ');
+  const r = cli(root, 'roles', 'set', 'builder', 'opus');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /cannot be read/);
+  assert.equal(readFileSync(ppPath(root, 'config.json'), 'utf8'), '{ "checks": [ ');
+});
+
+test('roles preset writes all seven', (t) => {
+  const root = trackedProject(t);
+  const r = cli(root, 'roles', 'preset', 'lean');
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(readJson(ppPath(root, 'config.json'), {}).roles, PRESETS.lean);
+  assert.equal(r.out.split('\n').length, 8);
+  assert.match(r.out, /^code-reviewer\s+sonnet\s+high\s+config$/m);
+  cli(root, 'roles', 'preset', 'max');
+  assert.match(cli(root, 'roles').out, /^code-reviewer\s+fable\s+high\s+config$/m);
+});
+
+test('a role change after approval closes code and says so', (t) => {
+  const root = approvedProject(t);
+  const r = cli(root, 'roles', 'set', 'code-reviewer', 'haiku');
+  assert.match(r.out, /code is now closed until the owner approves phase 01 again/);
+  assert.equal(configChanged(root, '01'), true);
+  assert.match(cli(root, 'status').out, /stale, checks, doc paths or roles changed/);
+  assert.match(cli(root, 'status').out, /roles\s+code-reviewer haiku\/high/);
+  assert.equal(cli(root, 'gate', '01').code, 1);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  assert.equal(configChanged(root, '01'), false);
+});
+
+test('setting a role to what it already resolves to closes nothing new', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'default');
+  assert.equal(configChanged(root, '01'), true, 'adding the section is a change');
+  cli(root, 'approve', '01');
+  assert.doesNotMatch(cli(root, 'roles', 'set', 'builder', 'sonnet').out, /closed/);
+  assert.equal(configChanged(root, '01'), false);
+});
+
+test('without a roles section, a project with an approval is unchanged by reading roles', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles');
+  assert.equal(configChanged(root, '01'), false);
+  assert.doesNotMatch(cli(root, 'status').out, /roles/);
+});
+
+function approveText(t, setup) {
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
+  setup(root);
+  return { root, r: cli(root, 'approve', '01') };
+}
+
+test('approve lists the roles it signed and warns about nothing for lean', (t) => {
+  const { r } = approveText(t, (root) => cli(root, 'roles', 'preset', 'lean'));
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Roles signed: doc-reviewer sonnet\/high, design-reviewer sonnet\/high, code-reviewer sonnet\/high; the others are at their defaults\./);
+  assert.doesNotMatch(r.out, /lower tier/);
+});
+
+test('approve says nothing about roles when the config has none', (t) => {
+  const { r } = approveText(t, () => {});
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.out, /Roles|lower tier/);
+});
+
+test('approve warns, but does not refuse, a reviewer below the builder', (t) => {
+  const { root, r } = approveText(t, (project) => cli(project, 'roles', 'set', 'code-reviewer', 'haiku'));
+  assert.equal(r.code, 0);
+  assert.match(r.out, /Warning: code-reviewer \(haiku\) is on a lower tier than the builder \(sonnet\)/);
+  assert.equal((r.out.match(/lower tier/g) ?? []).length, 1);
+  assert.ok(existsSync(ppPath(root, 'approvals', 'phase-01.json')));
+});
+
+test('approve says when every role is at its default', (t) => {
+  const { r } = approveText(t, (root) => cli(root, 'roles', 'preset', 'default'));
+  assert.match(r.out, /Roles signed: all seven at their defaults\./);
+});
+
+test('approve refuses roles with a problem and names the key', (t) => {
+  const { root, r } = approveText(t, (project) => setRoles(project, { 'code-reviewer': { model: 'gpt' }, builder: { effort: 'huge' } }));
+  assert.equal(r.code, 1);
+  assert.match(r.err, /roles\.builder\.effort "huge"/, 'the first problem, in role order');
+  assert.equal(existsSync(ppPath(root, 'approvals', 'phase-01.json')), false);
+});
