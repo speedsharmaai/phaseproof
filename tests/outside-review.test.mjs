@@ -409,9 +409,16 @@ test('two reviews started at once: the second is refused and the server sees one
     return review(root, 'code');
   })()]);
   assert.deepEqual([a.code, b.code], [0, 1]);
-  assert.match(b.err, /another phaseproof review is already running/);
+  assert.match(b.err, /another phaseproof review or allow is already running/);
   assert.equal(server.requests.length, 1);
   assert.equal(existsSync(ppPath(root, 'runs/outside-reviews.lock')), false);
+  edit(root);
+  const held = (await Promise.all([review(root, 'code'), (async () => {
+    await new Promise((done) => setTimeout(done, 100));
+    return cli(root, 'allow', 'ollama');
+  })()]))[1];
+  assert.equal(held.code, 1);
+  assert.match(held.err, /already running/);
 });
 
 test('with no provider allowed, no request is made by anything phaseproof does', async (t) => {
@@ -528,4 +535,29 @@ test('without git the in-tree record still counts rounds', async (t) => {
   put(root, 'phases/phase-01-x/scope.md', '# last\n');
   assert.match((await review(root, 'docs')).err, /3 times/);
   assert.equal(server.requests.length, 3);
+});
+
+test('more secret-looking names are left out, and state.json on a phase with no folder says so', async (t) => {
+  const { root, server } = await built(t);
+  for (const rel of ['credentials.json', '.aws/config', 'id_rsa.pub', 'deploy.key', 'a.p12', 'b.pfx', '.npmrc', '.netrc']) put(root, rel, 'TOPSECRET\n');
+  assert.equal((await review(root, 'code')).code, 0);
+  const sent = JSON.parse(server.requests[0].body).messages[0].content;
+  assert.ok(!sent.includes('TOPSECRET'));
+  assert.match(sent, /left out of this brief \(8\)/);
+  writeJson(ppPath(root, 'state.json'), { version: 1, phase: '02' });
+  put(root, 'phases/x', '');
+  rmSync(join(root, 'phases/x'));
+  assert.match((await review(root, 'docs')).err, /phase 02 has no folder under phases\//);
+});
+
+test('a project with no providers and no outside roles gets the same .gitattributes as 0.10; the new lines come with the first provider', async (t) => {
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'true');
+  put(root, 'phases/phase-01-x/scope.md', '# x\n');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  const file = ppPath(root, '.gitattributes');
+  assert.equal(readFileSync(file, 'utf8'), 'runs/reviews.jsonl merge=union\nruns/roles-applied.jsonl -text\n');
+  assert.equal(cli(root, 'allow', 'ollama').code, 0);
+  assert.match(readFileSync(file, 'utf8'), /runs\/outside-reviews\.jsonl -text\nreviews\/phase-\*-\*\.\*\.md -text/);
 });

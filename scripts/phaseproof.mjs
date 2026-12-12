@@ -6,7 +6,7 @@ import { allPassed, runChecks } from './lib/checks.mjs';
 import { codeFingerprint, reviewDrift } from './lib/drift.mjs';
 import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
-import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideReport, providerDiagnostics, runReviews, thirdRoundFailure } from './lib/outside.mjs';
+import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
 import { allowProvider, allowState, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
@@ -159,7 +159,8 @@ const NO_EOL_CHANGE = ['runs/roles-applied.jsonl -text', 'runs/outside-reviews.j
 
 function addUnionMerge(root) {
   ensureLine(ppPath(root, '.gitattributes'), UNION);
-  for (const line of NO_EOL_CHANGE) ensureLine(ppPath(root, '.gitattributes'), line);
+  ensureLine(ppPath(root, '.gitattributes'), NO_EOL_CHANGE[0]);
+  if (outsideInUse(root)) for (const line of NO_EOL_CHANGE.slice(1)) ensureLine(ppPath(root, '.gitattributes'), line);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
 }
 
@@ -472,7 +473,14 @@ const commands = {
     const remove = first === '--remove';
     if (extra.length || !(remove ? second : first) || (!remove && first.startsWith('--'))) refuse('usage: phaseproof allow <provider> | phaseproof allow --remove <provider>');
     padPhase(phase);
-    out(asRefusal(() => (remove ? removeProvider(root, second) : allowProvider(root, first).join('\n'))));
+    out(asRefusal(() => {
+      const release = takeLock(root);
+      try {
+        return remove ? removeProvider(root, second) : allowProvider(root, first).join('\n');
+      } finally {
+        release();
+      }
+    }));
     addUnionMerge(root);
   },
 

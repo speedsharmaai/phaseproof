@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint } from './drift.mjs';
-import { allowState, appendLedger, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
-import { approvalFile, configChanged, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
+import { allowFile, allowState, appendLedger, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
 
@@ -125,7 +125,7 @@ async function callCommand(root, name, p, path, model, brief, env) {
   }
 }
 
-function withLock(root, fn) {
+export function takeLock(root) {
   const file = ppPath(root, 'runs', 'outside-reviews.lock');
   mkdirSync(ppPath(root, 'runs'), { recursive: true });
   const take = () => {
@@ -144,12 +144,17 @@ function withLock(root, fn) {
     } catch (k) {
       alive = k.code === 'EPERM';
     }
-    if (alive) throw new Error(`another phaseproof review is already running (process ${pid}). Wait for it`);
+    if (alive) throw new Error(`another phaseproof review or allow is already running (process ${pid}). Wait for it`);
     unlinkSync(file);
     take();
   }
-  return fn().finally(() => rmSync(file, { force: true }));
+  return () => rmSync(file, { force: true });
 }
+
+const withLock = (root, fn) => {
+  const release = takeLock(root);
+  return fn().finally(release);
+};
 
 const refusalFor = (name, state) => (state === 'not allowed' ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`);
 
@@ -165,6 +170,7 @@ export async function runReviews(root, { phase, kind, only = null, env = process
     if (!approval) throw new Error(`phase ${phase} is not approved yet, so there is no base to take the diff from`);
     if (configChanged(root, phase)) throw new Error('the roles or providers in .phaseproof/config.json changed since the approval. The owner approves again first');
   }
+  if (!phaseDir(root, phase)) throw new Error(`phase ${phase} has no folder under phases/, and .phaseproof/state.json says it is the current phase. Check the file with the Read tool`);
   const base = approval?.base ?? approval?.head ?? null;
   let reviewers = reviewersFor(root, kind === 'code' ? 'code-reviewer' : 'doc-reviewer');
   if (only) {
@@ -277,6 +283,8 @@ export function describeOutside(root, o) {
   const state = p ? allowState(root, p, o.provider) : 'unknown';
   return `${o.role} + ${o.provider} (${o.model}) at ${p ? (p.kind === 'http' ? hostOf(p) : `the command ${where(p)}`) : '?'}, ${o.required ? 'required' : 'advisory'}${state === 'allowed' ? '' : `, ${state.toUpperCase()}`}`;
 }
+
+export const outsideInUse = (root) => existsSync(allowFile(root)) || loadRoles(root).outside.length > 0;
 
 export function providerDiagnostics(root, env = process.env) {
   const out = [];

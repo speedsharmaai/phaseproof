@@ -6,8 +6,8 @@ import { inStateDir, phaseDir, readText } from './project.mjs';
 
 const MAX_NEW_FILE = 8 * 1024 * 1024;
 const AGENT = { code: 'code-reviewer', docs: 'doc-reviewer' };
-const SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
-export const looksSecret = (rel) => SECRET.test(basename(rel));
+const SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|credentials(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
+export const looksSecret = (rel) => SECRET.test(basename(rel)) || rel.split(/[\\/]/).includes('.aws');
 
 const git = (root, args) => spawnSync('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 60000 });
 const list = (r) => (r.status === 0 ? r.stdout.split('\0').filter(Boolean) : null);
