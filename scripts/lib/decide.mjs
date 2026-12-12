@@ -21,14 +21,16 @@ import {
   toProjectPath,
   writeTarget,
 } from './project.mjs';
+import { ownerAction, ownerSkill } from './owner.mjs';
 import { isTestFile } from './tests-guard.mjs';
 
 export { toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json)\b|roles-applied\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
-const APPROVE_IN_BASH = /phaseproof\.mjs["']?\s+approve\b/iu;
+const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
+const OUTSIDE_REVIEW = /^phase-\d+-[a-z]+\.[^.]*\./i;
 const WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
+const writableState = (rel) => WRITABLE_STATE.some((p) => p.test(rel)) && !OUTSIDE_REVIEW.test(rel.split('/').pop());
 
 const allow = { allow: true };
 const deny = (reason) => ({ allow: false, reason: `phaseproof: ${reason}` });
@@ -44,7 +46,8 @@ export function decide({ root, toolName, toolInput = {} }) {
   if (toolName === 'Bash') {
     const cmd = String(toolInput.command ?? '');
     if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
-    if (APPROVE_IN_BASH.test(cmd)) return deny('approval belongs to the owner. Ask them to run /phaseproof:approve.');
+    const owner = ownerAction(cmd);
+    if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${ownerSkill(owner)}.`);
     return allow;
   }
 
@@ -56,7 +59,7 @@ export function decide({ root, toolName, toolInput = {} }) {
   const rel = toProjectPath(root, target);
   const linked = hardLinked(target);
   if ((rel && inStateDir(rel)) || (typed && inStateDir(typed))) {
-    if (typed === rel && !linked && WRITABLE_STATE.some((p) => p.test(rel))) return allow;
+    if (typed === rel && !linked && writableState(rel)) return allow;
     return deny(`${rel ?? typed} is written by the phaseproof script, not by hand.`);
   }
   if (!rel) return allow;

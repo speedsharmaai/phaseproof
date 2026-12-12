@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { padPhase, sha256 } from './project.mjs';
+import { loadProviders, settingsHash } from './providers.mjs';
 
 export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -41,35 +42,75 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const tier = (model) => MODELS.indexOf(model);
 const list = (values) => values.join(', ');
 
-export function resolveRoles(raw) {
+const LISTS = ['doc-reviewer', 'code-reviewer'];
+const OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
+
+function outsideEntry(name, i, entry, known, problems) {
+  const key = `roles.${name}.${i}`;
+  if (!isObject(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
+  for (const field of Object.keys(entry)) {
+    if (!['provider', 'model', 'required'].includes(field)) problems.push({ key: `${key}.${field}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
+  }
+  if (typeof entry.provider !== 'string' || !entry.provider) problems.push({ key: `${key}.provider`, message: 'must name a provider' });
+  else if (known && !known.includes(entry.provider)) problems.push({ key: `${key}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
+  if (typeof entry.model !== 'string' || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${key}.model`, message: 'must be the provider\'s model name, written in the role (letters, digits and . : / @ + - only)' });
+  if (entry.required !== undefined && typeof entry.required !== 'boolean') problems.push({ key: `${key}.required`, message: 'must be true or false' });
+  return null;
+}
+
+export function resolveRoles(raw, known) {
   const problems = [];
+  const outside = [];
   const given = isObject(raw) ? raw : {};
   if (raw !== undefined && !isObject(raw)) problems.push({ key: 'roles', message: 'must be an object with one entry per role' });
   for (const name of Object.keys(given)) {
     if (!ROLES.includes(name)) problems.push({ key: `roles.${name}`, message: `is not a role. Roles: ${list(ROLES)}` });
   }
   const table = ROLES.map((name) => {
-    const entry = given[name];
     const row = { role: name, ...DEFAULTS[name], source: 'default' };
+    let entry = given[name];
     if (entry === undefined) return row;
+    let prefix = `roles.${name}`;
+    if (Array.isArray(entry)) {
+      if (!LISTS.includes(name)) {
+        problems.push({ key: prefix, message: 'takes one entry, not a list. Only doc-reviewer and code-reviewer take a list' });
+        return row;
+      }
+      if (!entry.length) {
+        problems.push({ key: prefix, message: 'is an empty list. The first entry is the tool\'s own reviewer' });
+        return row;
+      }
+      const seen = new Set();
+      entry.slice(1).forEach((extra, i) => {
+        outsideEntry(name, i + 1, extra, known, problems);
+        if (isObject(extra) && typeof extra.provider === 'string') {
+          if (seen.has(extra.provider)) problems.push({ key: `${prefix}.${i + 1}.provider`, message: `${extra.provider} is listed twice for ${name}` });
+          seen.add(extra.provider);
+          if (typeof extra.model === 'string' && !problems.some((p) => p.key.startsWith(`${prefix}.${i + 1}.`))) outside.push({ role: name, provider: extra.provider, model: extra.model, required: extra.required === true });
+        }
+      });
+      prefix = `${prefix}.0`;
+      entry = entry[0];
+    }
     if (!isObject(entry)) {
-      problems.push({ key: `roles.${name}`, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
+      problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
       return row;
     }
     for (const field of Object.keys(entry)) {
-      if (field !== 'model' && field !== 'effort') problems.push({ key: `roles.${name}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
+      if (field === 'provider') problems.push({ key: `${prefix}.provider`, message: 'is not allowed on the first entry: it is the tool\'s own reviewer. Put outside providers after it in the list' });
+      else if (field !== 'model' && field !== 'effort') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
     }
     if (entry.model !== undefined) {
       if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: 'config' });
-      else problems.push({ key: `roles.${name}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
+      else problems.push({ key: `${prefix}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
     }
     if (entry.effort !== undefined) {
       if (EFFORTS.includes(entry.effort)) Object.assign(row, { effort: entry.effort, source: 'config' });
-      else problems.push({ key: `roles.${name}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
+      else problems.push({ key: `${prefix}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
     }
     return row;
   });
-  return { table, problems };
+  return { table, problems, outside };
 }
 
 export function readRolesSection(root) {
@@ -83,10 +124,17 @@ export function readRolesSection(root) {
 
 export function loadRoles(root) {
   const section = readRolesSection(root);
-  return { present: section.present, ...resolveRoles(section.present ? section.raw : undefined) };
+  const { providers, problems: providerProblems } = loadProviders(root);
+  const resolved = resolveRoles(section.present ? section.raw : undefined, Object.keys(providers));
+  const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
+  const table = resolved.table.map((r) => {
+    const mine = outside.filter((o) => o.role === r.role);
+    return mine.length ? { ...r, outside: mine } : r;
+  });
+  return { present: section.present, table, outside, problems: [...resolved.problems, ...(outside.length ? providerProblems : [])] };
 }
 
-export const signedRoles = (table) => table.map(({ role: name, model, effort }) => [name, model, effort]);
+export const signedRoles = (table) => table.map(({ role: name, model, effort, outside }) => (outside?.length ? [name, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name, model, effort]));
 
 export const differsFromDefaults = (table) => table.filter((r) => r.model !== DEFAULTS[r.role].model || r.effort !== DEFAULTS[r.role].effort);
 
@@ -108,7 +156,9 @@ export function formatRoles(table) {
   const rows = [{ role: 'role', model: 'model', effort: 'effort', source: 'source' }, ...table];
   const width = (key) => Math.max(...rows.map((r) => r[key].length));
   const widths = { role: width('role'), model: width('model'), effort: width('effort') };
-  return rows.map((r) => `${r.role.padEnd(widths.role)}  ${r.model.padEnd(widths.model)}  ${r.effort.padEnd(widths.effort)}  ${r.source}`).join('\n');
+  return rows
+    .flatMap((r) => [`${r.role.padEnd(widths.role)}  ${r.model.padEnd(widths.model)}  ${r.effort.padEnd(widths.effort)}  ${r.source}`, ...(r.outside ?? []).map((o) => `${' '.repeat(widths.role)}  + ${o.provider} ${o.model}, ${o.required ? 'required' : 'advisory'}`)])
+    .join('\n');
 }
 
 export const appliedFile = (root) => join(root, '.phaseproof', 'runs', 'roles-applied.jsonl');

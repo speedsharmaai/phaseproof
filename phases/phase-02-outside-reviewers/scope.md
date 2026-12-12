@@ -45,13 +45,13 @@ Two people. The owner who wants a second pair of eyes from a different model fam
 
 **Gate runs:** node --test tests/providers.test.mjs tests/outside-review.test.mjs tests/owner-only.test.mjs
 
-**Budget:** 1,000 lines, 18 files
+**Budget:** 2,600 lines, 14 files (code and tests together, as phaseproof counts them; re-set from the first guess after phase 01, whose tests came out more than twice the size of its code)
 
 ## Decisions
 
 - The script calls the outside reviewer, not Claude. A review that Claude fetched and saved is a review Claude could have edited. See `docs/decisions/0002-outside-reviewers-are-called-by-the-script.md`.
 - The config alone never causes a request. Claude can edit the config while a phase is being planned, so "it is in the config" does not mean the owner chose it. Only `allow`, which Claude cannot run, opens a provider. See `docs/decisions/0007-owner-only-actions-on-every-host.md`.
-- This phase builds the single list of owner-only actions and the shell rule that guards them under every name of the script. `approve` moves onto that list unchanged in behaviour; phases 03, 04 and 09 add to it.
+- This phase builds the single list of owner-only actions and keeps 0.10's shell rule for the script path, now for `allow` too. The rule for the short name and for package runners is built in phase 03, with the command. `approve` moves onto that list unchanged in behaviour; phases 03, 04 and 09 add to it.
 - phaseproof does not claim a different model family finds more bugs. The research found so far is mixed: one 2026 study found a top cross-model reviewer no better on average than the same model in a fresh session, though the two caught partly different errors; another found review by Claude helped Codex's drafts while review by Codex hurt Claude's. So an outside reviewer is a second opinion, advisory unless the owner says otherwise.
 - No SDKs. One `fetch` call covers every HTTP provider, because they all accept the same chat format. Command-line providers are an argument list with placeholders.
 - A diff too large for the reviewer's context is refused with its size and the limit, never trimmed. A reviewer that saw half a diff and said PASS is worse than no reviewer.
