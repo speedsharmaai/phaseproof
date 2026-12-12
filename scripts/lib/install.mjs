@@ -85,7 +85,7 @@ export function codexSkill(source, templates) {
   if (!m) return null;
   const field = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'm').exec(m[1])?.[1].trim();
   const name = field('name');
-  const description = field('description');
+  const description = field('description')?.replace(/\/phaseproof:(approve|allow)\b/g, 'phaseproof $1').replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1');
   if (!name || !description) return null;
   const body = m[2]
     .replace(/^!`[^`\n]*`[ \t]*$/gm, '')

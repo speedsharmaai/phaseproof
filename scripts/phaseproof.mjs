@@ -343,6 +343,7 @@ const commands = {
   gate(root, args, out) {
     const { phase: current } = requireActive(root);
     const phase = padPhase(args[0] ?? current);
+    requireHosts(root);
     if (!existsSync(approvalFile(root, phase))) refuse(`phase ${phase} was never approved`);
     requireOneFolder(root, phase);
     if (existsSync(blockFile(root, phase))) refuse(`phase ${phase} is blocked. The owner has to approve it again first`);
