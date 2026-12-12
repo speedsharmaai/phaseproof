@@ -52,7 +52,12 @@ async function callHttp(p, model, brief, env) {
       if (res.status === 401 || res.status === 403) throw new Error(`${hostOf(p)} refused the key (HTTP ${res.status}). Check the value of ${p.keyEnv ?? 'the key variable'}`);
       if (res.status === 404) throw new Error(`${url} answered 404. Check baseUrl and that the model "${model}" exists there`);
       if (!res.ok) throw new Error(`${hostOf(p)} answered HTTP ${res.status}: ${redact(body).slice(0, 200)}`);
-      const text = JSON.parse(body)?.choices?.[0]?.message?.content;
+      let text;
+      try {
+        text = JSON.parse(body)?.choices?.[0]?.message?.content;
+      } catch {
+        throw new Error(`${hostOf(p)} answered with something that is not JSON: ${redact(body).slice(0, 100)}`);
+      }
       if (typeof text !== 'string' || !text.trim()) throw new Error(`${hostOf(p)} answered without any text`);
       return text;
     } catch (e) {

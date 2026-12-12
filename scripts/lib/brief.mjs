@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { describeFact, factsCovering } from './facts.mjs';
 import { inStateDir, phaseDir, readText } from './project.mjs';
 
+const MAX_NEW_FILE = 8 * 1024 * 1024;
 const AGENT = { code: 'code-reviewer', docs: 'doc-reviewer' };
 const SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
 export const looksSecret = (rel) => SECRET.test(basename(rel));
@@ -44,9 +45,13 @@ function codeParts(root, base, left) {
   for (const path of others) {
     if (inStateDir(path)) continue;
     if (looksSecret(path)) skip(path, 'looks like a secret');
-    else if (!lstatSync(join(root, path)).isFile()) skip(path, 'not a regular file');
-    else if (hasNul(join(root, path))) skip(path, 'binary');
-    else parts.push({ path, text: `new file ${path}\n${readFileSync(join(root, path), 'utf8')}` });
+    else {
+      const st = lstatSync(join(root, path));
+      if (!st.isFile()) skip(path, 'not a regular file');
+      else if (st.size > MAX_NEW_FILE) throw new Error(`${path} is new and ${Math.round(st.size / 1048576)} MB, more than any brief can hold. Commit it, or add it to .gitignore if it is output`);
+      else if (hasNul(join(root, path))) skip(path, 'binary');
+      else parts.push({ path, text: `new file ${path}\n${readFileSync(join(root, path), 'utf8')}` });
+    }
   }
   return parts;
 }

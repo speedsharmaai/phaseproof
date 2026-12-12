@@ -443,3 +443,24 @@ test('review refuses an unknown kind, an unknown provider and a phase that has n
   const plain = gitProject(t);
   assert.match((await review(plain, 'docs')).out, /no outside docs reviewers are set in the roles/);
 });
+
+test('a docs review made on another model and then put back does not count at approval', async (t) => {
+  const server = await replyServer(t);
+  const set = (model) => setConfig(root, { roles: { 'doc-reviewer': [{ model: 'opus' }, { provider: 'ollama', model, required: true }] } });
+  const root = gitProject(t, { providers: { ollama: { baseUrl: server.url } } });
+  cli(root, 'allow', 'ollama');
+  set('tiny-model');
+  assert.equal((await review(root, 'docs')).code, 0);
+  set('llama3.1:8b');
+  assert.match(cli(root, 'approve', '01').err, /reviewed with tiny-model and other settings than the ones signed \(llama3\.1:8b\)/);
+  assert.equal((await review(root, 'docs')).code, 0, 'a new model is a new question, even for the same docs');
+  assert.equal(cli(root, 'approve', '01').code, 0);
+});
+
+test('a reply that is not JSON, and a new file too large for any brief, are refused plainly', async (t) => {
+  const { root, server } = await built(t);
+  server.replies.push({ status: 200, body: '<html>proxy login</html>' });
+  assert.match((await review(root, 'code')).err, /answered with something that is not JSON: <html>proxy login/);
+  writeFileSync(join(root, 'dump.txt'), Buffer.alloc(9 * 1024 * 1024, 97));
+  assert.match((await review(root, 'code')).err, /dump\.txt is new and 9 MB, more than any brief can hold/);
+});
