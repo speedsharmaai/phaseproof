@@ -55,12 +55,13 @@ export function decide({ root, toolName, toolInput = {} }) {
 
 export function judge(call) {
   const d = judgeAll(call);
-  return d.allow || call.host !== 'codex' ? d : { ...d, reason: phrase(d.reason) };
+  return d.allow || (call.host ?? 'claude') === 'claude' ? d : { ...d, reason: phrase(d.reason) };
 }
 
 function judgeAll({ root, host = 'claude', write, command, unreadable = false }) {
   if (!isActive(root)) return allow;
   if (command !== undefined) return judgeCommand(root, host, command);
+  if (unreadable && host !== 'codex' && host !== 'claude') return closedReason(root) ? deny('this write names no file path phaseproof can read, so it is refused while code is closed.') : allow;
   if (unreadable) return deny('this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".');
   for (const file of write ?? []) {
     const d = judgeFile(root, host, file);
@@ -71,7 +72,7 @@ function judgeAll({ root, host = 'claude', write, command, unreadable = false })
 
 function judgeCommand(root, host, cmd) {
   if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
-  if (host === 'codex' && CLOSED_REVIEWS_IN_BASH.test(cmd)) return deny('every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.');
+  if (host !== 'claude' && CLOSED_REVIEWS_IN_BASH.test(cmd)) return deny('every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.');
   const owner = ownerAction(cmd) ?? ownerWord(cmd);
   if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${host === 'claude' ? ownerSkill(owner) : `\`phaseproof ${owner}\` in their own terminal`}.`);
   return allow;
@@ -83,7 +84,7 @@ function judgeFile(root, host, file) {
   const rel = toProjectPath(root, target);
   const linked = hardLinked(target);
   if ((rel && inStateDir(rel)) || (typed && inStateDir(typed))) {
-    if (typed === rel && !linked && writableState(rel) && !(host === 'codex' && isReview(rel)) && !firstClosed(root, rel)) return allow;
+    if (typed === rel && !linked && writableState(rel) && !(host !== 'claude' && isReview(rel)) && !firstClosed(root, rel)) return allow;
     return deny(`${rel ?? typed} is written by the phaseproof script, not by hand.`);
   }
   if (!rel) return allow;

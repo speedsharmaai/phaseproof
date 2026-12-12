@@ -5,14 +5,14 @@ import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
 export const PLUGIN_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-export const HOST_NAMES = ['codex'];
+export const HOST_NAMES = ['codex', 'copilot', 'gemini', 'antigravity'];
 
 const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall']);
 const BEGIN = '<!-- phaseproof:begin -->';
 const END = '<!-- phaseproof:end -->';
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
+export const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
 
 export function readHosts(root) {
   const text = readText(hostsFile(root));
@@ -34,9 +34,27 @@ export function hookConfigFiles(root) {
   return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === 'hooks').map((f) => f.path));
 }
 
-function hookCommand(file) {
-  return `node ${JSON.stringify(join(PLUGIN_ROOT, 'scripts', file))} --host codex`;
+function hookCommand(file, host = 'codex') {
+  return `node ${JSON.stringify(join(PLUGIN_ROOT, 'scripts', file))} --host ${host}`;
 }
+
+const plain = (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: 'command', command: cmd, timeout: 30 }] });
+const SHELL_AND_FILES = { copilot: 'create|edit|str_replace_editor|apply_patch|bash|powershell', gemini: '^(write_file|replace|run_shell_command)$', antigravity: '^(write_file|edit_file|run_command)$' };
+
+// Where each tool keeps its project hook config, and the shape of one entry. `at` is the path to the object that maps event names to lists.
+export const HOST_CONFIG = {
+  codex: { path: '.codex/hooks.json', at: ['hooks'], events: ['PreToolUse', 'PostToolUse'], entry: plain },
+  copilot: { path: '.github/hooks/phaseproof.json', at: ['hooks'], base: { version: 1 }, events: ['preToolUse', 'postToolUse'], entry: (cmd, matcher) => ({ type: 'command', ...(matcher === undefined ? {} : { matcher }), bash: cmd, powershell: cmd, timeoutSec: 30 }) },
+  gemini: { path: '.gemini/settings.json', at: ['hooks'], events: ['BeforeTool', 'AfterTool'], entry: (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ name: 'phaseproof', type: 'command', command: cmd, timeout: 30000 }] }) },
+  antigravity: { path: '.agents/hooks.json', at: ['phaseproof'], events: ['PreToolUse', 'PostToolUse'], entry: plain },
+  devin: { path: '.devin/hooks.v1.json', at: [], events: ['PreToolUse', 'PostToolUse'], entry: plain },
+};
+
+export const installGroups = (host) => ({ [HOST_CONFIG[host].events[0]]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host), SHELL_AND_FILES[host]) });
+export const recordGroups = (host) => Object.fromEntries(HOST_CONFIG[host].events.map((e) => [e, HOST_CONFIG[host].entry(hookCommand('record.mjs', host))]));
+
+const getIn = (obj, at) => at.reduce((o, k) => (isObject(o) ? o[k] : undefined), obj);
+const setIn = (obj, at, value) => (at.length ? { ...obj, [at[0]]: setIn(isObject(obj[at[0]]) ? obj[at[0]] : {}, at.slice(1), value) } : value);
 
 export function codexGroups() {
   return {
@@ -59,7 +77,7 @@ export function hostProblems(root) {
         continue;
       }
       for (const [event, group] of Object.entries(f.groups ?? {})) {
-        if (!hasGroup(config.hooks?.[event], group)) out.push(`${f.path}: phaseproof's ${event} entry was removed or changed, so the ${name} hook is not in place. The owner runs phaseproof uninstall ${name}, then install ${name}`);
+        if (!hasGroup(getIn(config, f.at ?? ['hooks'])?.[event], group)) out.push(`${f.path}: phaseproof's ${event} entry was removed or changed, so the ${name} hook is not in place. The owner runs phaseproof uninstall ${name}, then install ${name}`);
       }
     }
   }
@@ -169,7 +187,7 @@ const missingDirs = (root, rel) => {
   return out;
 };
 
-function mergeHooks(before, groups, file) {
+export function mergeHooks(before, groups, file, { at = ['hooks'], base = {} } = {}) {
   let config = {};
   if (before !== null) {
     try {
@@ -177,18 +195,19 @@ function mergeHooks(before, groups, file) {
     } catch {
       throw new Error(`${file} is not valid JSON, so nothing was written. Fix or move it, then run install again`);
     }
-    if (!isObject(config) || (config.hooks !== undefined && !isObject(config.hooks))) throw new Error(`${file} does not have the shape {"hooks": {...}}, so nothing was written. Fix or move it, then run install again`);
+    const here = getIn(config, at);
+    if (!isObject(config) || (here !== undefined && !isObject(here))) throw new Error(`${file} does not have the shape this tool reads (an object at ${at.join('.') || 'the top'}), so nothing was written. Fix or move it, then run install again`);
   }
-  const hooks = { ...(config.hooks ?? {}) };
+  const events = { ...(getIn(config, at) ?? {}) };
   for (const [event, group] of Object.entries(groups)) {
-    if (hooks[event] !== undefined && !Array.isArray(hooks[event])) throw new Error(`${file}: "${event}" is not a list, so nothing was written. Fix or move the file, then run install again`);
-    hooks[event] = [...(hooks[event] ?? []), group];
+    if (events[event] !== undefined && !Array.isArray(events[event])) throw new Error(`${file}: "${event}" is not a list, so nothing was written. Fix or move the file, then run install again`);
+    events[event] = [...(events[event] ?? []), group];
   }
-  return `${JSON.stringify({ ...config, hooks }, null, 2)}\n`;
+  return `${JSON.stringify(setIn({ ...base, ...config }, at, events), null, 2)}\n`;
 }
 
 export function planCodex(root, pluginRoot = PLUGIN_ROOT) {
-  const files = [{ path: '.codex/hooks.json', what: "phaseproof's PreToolUse and PostToolUse entries (existing hooks stay)" }, ...codexSkills(pluginRoot).map((s) => ({ path: `.agents/skills/${s.name}/SKILL.md`, what: 'a Codex skill', skill: s })), { path: 'AGENTS.md', what: 'a short section between phaseproof markers' }];
+  const files = [{ path: '.codex/hooks.json', kind: 'hooks', what: "phaseproof's PreToolUse and PostToolUse entries (existing hooks stay)" }, ...codexSkills(pluginRoot).map((s) => ({ path: `.agents/skills/${s.name}/SKILL.md`, what: 'a Codex skill', skill: s })), { path: 'AGENTS.md', what: 'a short section between phaseproof markers' }];
   for (const f of files) {
     const why = problemWith(root, f.path);
     if (why) throw new Error(`${f.path} ${why}, so nothing was written. Fix that path, then run install again`);
@@ -200,18 +219,30 @@ export function planCodex(root, pluginRoot = PLUGIN_ROOT) {
   return files;
 }
 
-export function installCodex(root, { out = () => {}, pluginRoot = PLUGIN_ROOT } = {}) {
+export function planConfig(root, host) {
+  const files = [{ path: HOST_CONFIG[host].path, kind: 'hooks', what: "phaseproof's hook entry (existing entries stay)" }];
+  const why = problemWith(root, files[0].path);
+  if (why) throw new Error(`${files[0].path} ${why}, so nothing was written. Fix that path, then run install again`);
+  return files;
+}
+
+export function installCodex(root, opts) {
+  return installHost(root, 'codex', opts);
+}
+
+export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_ROOT } = {}) {
   const known = readHosts(root);
   if (known.damaged) throw new Error('.phaseproof/approvals/hosts.json cannot be read. Restore it from git, or delete it and run install again');
-  if (known.hosts.codex) {
+  if (known.hosts[host]) {
     const problems = hostProblems(root);
-    if (problems.length) throw new Error(`codex is installed but ${problems[0]}`);
-    out('codex is already installed here. Nothing was written.');
+    if (problems.length) throw new Error(`${host} is installed but ${problems[0]}`);
+    out(`${host} is already installed here. Nothing was written.`);
     return;
   }
-  const files = planCodex(root, pluginRoot);
-  out(`phaseproof will write ${files.length} files in this project:\n${files.map((f) => `  ${f.path}  ${f.what}`).join('\n')}\nIt writes nothing in your home folder.`);
-  const groups = codexGroups();
+  const files = host === 'codex' ? planCodex(root, pluginRoot) : planConfig(root, host);
+  out(`phaseproof will write ${files.length} file${files.length === 1 ? '' : 's'} in this project:\n${files.map((f) => `  ${f.path}  ${f.what}`).join('\n')}\nIt writes nothing in your home folder.`);
+  const spec = HOST_CONFIG[host];
+  const groups = host === 'codex' ? codexGroups() : installGroups(host);
   const written = [];
   const dirs = [];
   const record = { installedAt: new Date().toISOString(), plugin: pluginRoot, files: [] };
@@ -232,9 +263,9 @@ export function installCodex(root, { out = () => {}, pluginRoot = PLUGIN_ROOT } 
       const before = readText(abs);
       let text;
       let entry;
-      if (f.path === '.codex/hooks.json') {
-        text = mergeHooks(before, groups, f.path);
-        entry = { kind: 'hooks', existed: before !== null, before, groups, part: sha256(canonical(groups)) };
+      if (f.kind === 'hooks') {
+        text = mergeHooks(before, groups, f.path, spec);
+        entry = { kind: 'hooks', existed: before !== null, before, groups, at: spec.at, part: sha256(canonical(groups)) };
       } else if (f.skill) {
         text = f.skill.text;
         entry = { kind: 'skill', existed: false };
@@ -253,27 +284,28 @@ export function installCodex(root, { out = () => {}, pluginRoot = PLUGIN_ROOT } 
       record.files.push({ path: f.path, ...entry, after: sha256(text) });
     }
     record.dirs = dirs;
-    writeJson(hostsFile(root), { hosts: { ...known.hosts, codex: record } });
+    writeJson(hostsFile(root), { hosts: { ...known.hosts, [host]: record } });
   } catch (e) {
     undo();
     throw new Error(`${e.message}. Everything written so far was put back`);
   }
-  out('codex installed.');
+  out(`${host} installed.`);
 }
 
-function removeGroups(config, groups) {
-  const hooks = { ...(config.hooks ?? {}) };
+function removeGroups(config, groups, at = ['hooks']) {
+  const events = { ...(getIn(config, at) ?? {}) };
   for (const [event, group] of Object.entries(groups ?? {})) {
-    if (!Array.isArray(hooks[event])) continue;
-    hooks[event] = hooks[event].filter((g) => canonical(g) !== canonical(group));
-    if (!hooks[event].length) delete hooks[event];
+    if (!Array.isArray(events[event])) continue;
+    events[event] = events[event].filter((g) => canonical(g) !== canonical(group));
+    if (!events[event].length) delete events[event];
   }
-  const next = { ...config, hooks };
-  if (!Object.keys(hooks).length) delete next.hooks;
-  return next;
+  if (Object.keys(events).length) return setIn(config, at, events);
+  if (!at.length) return {};
+  const { [at[0]]: _gone, ...rest } = config;
+  return rest;
 }
 
-function removeOne(root, f) {
+export function removeOne(root, f) {
   const abs = join(root, f.path);
   const now = readText(abs);
   if (now === null) return `${f.path} was already gone`;
@@ -291,8 +323,8 @@ function removeOne(root, f) {
     }
     const config = readJson(abs, null);
     if (!isObject(config)) return `${f.path} cannot be read as JSON, so phaseproof's entries were left in place`;
-    const next = removeGroups(config, f.groups);
-    if (!f.existed && !Object.keys(next).length) rmSync(abs);
+    const next = removeGroups(config, f.groups, f.at);
+    if (!f.existed && Object.keys(next).every((k) => k === 'version')) rmSync(abs);
     else writeFileSync(abs, `${JSON.stringify(next, null, 2)}\n`);
     return `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
   }
@@ -305,11 +337,15 @@ function removeOne(root, f) {
   return unchanged ? null : `${f.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
 }
 
-export function uninstallCodex(root, { out = () => {} } = {}) {
+export function uninstallCodex(root, opts) {
+  return uninstallHost(root, 'codex', opts);
+}
+
+export function uninstallHost(root, host, { out = () => {} } = {}) {
   const { hosts, damaged } = readHosts(root);
   if (damaged) throw new Error('.phaseproof/approvals/hosts.json cannot be read, so the files install wrote are not known. Restore it from git');
-  const record = hosts.codex;
-  if (!record) throw new Error('codex is not installed in this project');
+  const record = hosts[host];
+  if (!record) throw new Error(`${host} is not installed in this project`);
   const notes = [];
   for (const f of entriesOf(record)) {
     const note = removeOne(root, f);
@@ -320,8 +356,8 @@ export function uninstallCodex(root, { out = () => {} } = {}) {
       rmdirSync(join(root, d));
     } catch {}
   }
-  const { codex: _gone, ...rest } = hosts;
+  const { [host]: _gone, ...rest } = hosts;
   if (Object.keys(rest).length) writeJson(hostsFile(root), { hosts: rest });
   else rmSync(hostsFile(root), { force: true });
-  out(`codex uninstalled.${notes.length ? `\n${notes.join('\n')}` : ''}`);
+  out(`${host} uninstalled.${notes.length ? `\n${notes.join('\n')}` : ''}`);
 }
