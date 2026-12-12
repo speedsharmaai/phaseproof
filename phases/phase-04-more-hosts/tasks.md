@@ -2,9 +2,9 @@
 
 ## 1 · Read each reference again, and save its examples
 
-- [ ] For each of the four tools, open its hook reference, confirm the event name, the config file and its place in a project, the fields of the message, and how a hook refuses
-- [ ] Save each example message under `tests/fixtures/hosts/<tool>/` with a small note file: page address, date read, anything the page leaves unclear
-- [ ] If a reference has changed since `_launch/research-1.0.md` was written, the page wins
+- [x] For each of the four tools, open its hook reference, confirm the event name, the config file and its place in a project, the fields of the message, and how a hook refuses
+- [x] Save each example message under `tests/fixtures/hosts/<tool>/` with a small note file: page address, date read, anything the page leaves unclear
+- [x] If a reference has changed since `_launch/research-1.0.md` was written, the page wins
 
 **Check:** `tests/fixtures/hosts/` has a folder for each of the four tools, each with at least one write message, one shell message and a note file with an address and a date.
 
@@ -27,18 +27,18 @@
 
 ## 4 · Recording a live session
 
-- [ ] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
-- [ ] Before saving, replace file contents and command text longer than 200 characters with their length, so a recording is safe to paste into an issue
-- [ ] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
+- [x] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
+- [x] Before saving, replace file contents and command text longer than 200 characters with their length, so a recording is safe to paste into an issue
+- [x] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
 
 **Check:** With the Codex CLI (the one live tool on this machine besides Claude Code), `phaseproof hosts --record codex`, one headless run that writes a file, then `--stop`: the recording in `.phaseproof/cache/` has at least one message and no line longer than 2,000 characters, and `git status` shows nothing new, because `cache/` is kept out of git.
 
 ## 5 · The table and the docs
 
 - [ ] `hosts` table: the four at "built from the docs" with dates; six at "not supported yet" with one-line reasons; Aider at "advisory"
-- [ ] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
-- [ ] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the four tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
-- [ ] CHANGELOG 0.13.0
+- [x] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
+- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the four tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
+- [x] CHANGELOG 0.13.0
 
 **Check:** `phaseproof hosts` prints 13 rows, each with a level, and the four new ones show a date; `grep -c "hosts --record" PRIVACY.md` is at least 1.
 
