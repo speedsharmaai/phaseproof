@@ -282,3 +282,13 @@ test('the generated Codex skills name no Claude, no Write or Edit tool and no "S
   assert.match(build, /run `phaseproof review code`\./);
   assert.doesNotMatch(build, /right after the .* review is saved/);
 });
+
+test('a skill checked out with Windows line endings is still turned into a Codex skill', () => {
+  const lf = '---\nname: demo\ndescription: Demo skill. Run /phaseproof:status.\n---\n\nDo the thing.\n';
+  const crlf = lf.replace(/\n/g, '\r\n');
+  const a = codexSkill(lf, '/t');
+  const b = codexSkill(crlf, '/t');
+  assert.ok(b, 'a CRLF skill is read');
+  assert.equal(b.name, a.name);
+  assert.equal(b.text, a.text);
+});

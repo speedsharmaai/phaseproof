@@ -81,7 +81,7 @@ function agentsSection() {
 }
 
 export function codexSkill(source, templates) {
-  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source);
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source.replace(/\r\n?/g, '\n'));
   if (!m) return null;
   const field = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'm').exec(m[1])?.[1].trim();
   const name = field('name');
