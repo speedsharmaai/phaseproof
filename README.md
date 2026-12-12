@@ -84,6 +84,7 @@ phaseproof is the process I ran by hand across a dozen shipped projects, packed 
 | `/phaseproof:allow <provider>` | Owner decision to let a reviewer from another AI see the phase (see Outside reviewers). Claude cannot run it for you |
 | `/phaseproof:build` | Builder, checks, code-reviewer, gate, progress notes |
 | `/phaseproof:ship [env]` | Dry run, spare-port boot, deploy on your go, live check, rollback |
+| `phaseproof hosts` | Every tool phaseproof knows, how far each is supported and what to watch for |
 | `/phaseproof:status` | Where the phase stands and the one next step |
 | `/phaseproof:doctor` | Checks Node, git, config, checks, phase folder, locked tests and approval, and says what to fix |
 | `/phaseproof:report` | What the reviews and gates caught, phase by phase: review rounds, failed reviews, blockers, gate warnings |
@@ -157,6 +158,7 @@ Whether a second model family finds more bugs is not settled. One 2026 study fou
 ```
 
 - `code-reviewer` and `doc-reviewer` take a list. The first entry is always the tool's own reviewer (Claude, in Claude Code) and has no `provider`. Outside reviewers come after it, each with the model name written in the role, and `"required": true` if the gate needs its PASS. A one-entry list is the same as writing the entry alone. On a plan without Opus, set the first reviewer to Sonnet and add a required outside reviewer next to it.
+- A first entry can name a provider too, with `"fetch": true` (`{ "provider": "claude", "model": "opus", "fetch": true }`). Then the script fetches that review everywhere, Claude Code included, the session no longer saves it, and the gate takes only the fetched file. `claude` is a built-in provider that is offered in a project with another host installed or a role that names it. The extra word is there so a plain first entry with a provider is still refused, as in 0.11.
 - Built-in providers: `codex`, `ollama`, `lmstudio`, `openai`, `deepseek`, `gemini`, `openrouter`, `groq`. Each is a few lines you can copy and change under `providers`; `phaseproof providers` lists them. They carry no model name and no price. An HTTP provider has a `baseUrl`, a `keyEnv` (the name of the environment variable with the key, or `null` for a local server), optional `headers`, a `maxChars` limit and a `timeoutMs`. A command provider has a `command` list with `{model}`, `{out}` and `{prompt}` placeholders, `input` (`stdin` or `arg`), `maxChars` and `timeoutMs`.
 - The config alone never sends anything. The owner runs `/phaseproof:allow <provider>`, which shows where the provider points and what it will see, and records its settings (and, for a command, the full path of the program) in `.phaseproof/approvals/providers.json`, a file Claude's tools cannot write. A provider that is not allowed, or whose settings changed since, is never called. `allow --remove <provider>` undoes it.
 - `phaseproof review docs` and `phaseproof review code` build the brief (the reviewer instructions, scope.md, tasks.md, the bound facts, and for code the diff since the approval's base plus new untracked files that git does not ignore), call each allowed outside reviewer, and save each reply word for word to `.phaseproof/reviews/phase-NN-<kind>.<provider>.md` with one line added at the top. HTTP reviewers get text only and are told so. Command reviewers run in your project folder in read-only mode, can read files and run the tests, and phaseproof compares `git status` before and after and warns if anything changed. Files that look like secrets (`.env*`, `credentials*`, anything under `.aws/`, `.npmrc`, `.netrc`, `id_rsa*` and the other `id_*` keys, and `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.crt`, `*.cer`, `*.jks`, `*.keystore`, `*.kdbx`) and binary files are left out of the brief, and the brief lists their names. A brief over the provider's `maxChars` is refused with its size and the three largest parts, never trimmed.
@@ -172,6 +174,39 @@ What this does not do:
 - The owner-only rule (`approve` and `allow`) is 0.10's rule for the script path, now for `allow` too: a command is refused wherever `phaseproof.mjs`, an optional quote, whitespace and the action appear, and also when one part of it (split at `;`, `&&`, `||` and newlines) contains `xargs`, the script's file name and the action as a word. It is a text match. It wrongly refuses anything that quotes the script-path form (`grep "phaseproof.mjs approve" notes.md`) and `echo approve | xargs grep "phaseproof.mjs"` (xargs, the file name and the word in one pipeline). It does not catch a script name built by the shell (`node $(echo /p/scripts/phaseproof.mjs) approve`), a quoted action word (`phaseproof.mjs "approve"`), or a backslash-newline between the path and the action. The short name (`phaseproof approve`) and package runners are not guarded yet, because nothing installs the short name; the rule for them arrives with the command in phase 03.
 - A small local model may ignore the output format. A reply with no `VERDICT:` line is saved and counted as "no verdict", and the gate does not pass it. Ollama and LM Studio cut a brief that is longer than the model's context without saying so, so their built-in `maxChars` is low; raise it for a model with a longer context.
 - A provider outage holds the gate when that reviewer is required. Make it advisory in the roles and approve again if you have to go on.
+
+## Other tools
+
+phaseproof also holds the write gate in the **Codex CLI** (tested live against Codex 0.160). `phaseproof hosts` prints every tool it knows and how far each is supported: Claude Code and Codex are tested live, every other tool is "not supported yet" until phase 04 adds them from their published docs.
+
+Install it into a repo with three commands, from a clone (no npm publish needed):
+
+```
+git clone https://github.com/speedsharmaai/phaseproof ~/phaseproof
+cd your-project && node ~/phaseproof/bin/phaseproof.mjs init && node ~/phaseproof/bin/phaseproof.mjs install codex
+phaseproof allow claude        # the owner, in a terminal; see below
+```
+
+`phaseproof` as a command needs `bin/phaseproof.mjs` on your PATH (an alias or a symlink to it), or a package runner pointed at the repository: `npx github:speedsharmaai/phaseproof <command>`. `install` shows the files it will write first and writes only inside the project, never in your home folder. Then open Codex in the project, trust it, and trust phaseproof's hooks with `/hooks`: Codex loads project hooks only for a trusted project and only after you review them, and phaseproof cannot do that for you.
+
+What changes on Codex:
+
+- A file edit is refused before it happens. Codex sends edits as patch text; every path the patch names (the source and the destination of a move too) is judged like a file write, and a patch whose paths cannot be read is refused.
+- A shell command is reported after it ran if it wrote code while the phase was closed: the agent is told, and so is the owner. Nothing is undone.
+- There is no Claude agent, so the script fetches the first review itself: `phaseproof review docs` and `phaseproof review code` ask a provider the owner allowed (`claude`, the Claude CLI, by default; or the one the role's first entry names with `"fetch": true`) and write `phase-NN-docs.md` or `-code.md` with a record. In a project with Codex installed, `approve` and `gate` take a first review only when the script fetched it and what it saw is unchanged, or when Claude Code's own hook recorded a session saving that exact file. Every file in `.phaseproof/reviews/` is closed to Codex's file edits and shell. On Codex the first review, the phase docs and the diff, goes to the provider the owner allowed, and nowhere else.
+- Only the owner approves: `phaseproof approve NN`, typed in their own terminal. Started by that name, `approve`, `allow`, `install` and `uninstall` refuse unless standard input and output are a terminal. Codex's own shell has no terminal, so there the terminal rule is a second barrier and the hook's text rule is the first.
+
+Limits, in plain words:
+
+- A hook that times out, errors or cannot start lets the call through on Codex (a patch went through a hook that hung past its limit). The hook command is `node` and an absolute path to this clone, so a repo checked out elsewhere needs `uninstall codex` and `install codex` again, and `node` has to be on the PATH Codex runs hooks with.
+- The hook matches `apply_patch` and shell commands. A file written by an MCP tool is not seen. A shell write is caught after it happens, and only for code that was closed when the command started.
+- The stop nudge and the session note are Claude Code features and are not ported.
+- Codex's trust steps (project and hooks) are yours. If hooks are not trusted, the gate is off and phaseproof cannot see that; `doctor` reminds you.
+- The shell rule for the short name and for package runners reads a command as words and honours quotes: it refuses when an unquoted word is `phaseproof` (or a path or package address ending in it) and a later word in the same command is `approve`, `allow`, `install` or `uninstall`, including inside `sh -c` and `eval` strings, and with `xargs` anywhere in the pipeline. It refuses by mistake an unquoted `echo phaseproof approve`, and another script given those two words as bare arguments. It misses a word built from pieces (`"phase""proof"`, a variable), a program that fakes a terminal, and anything that does not name the tool. It stops habit, not intent. It is on for Codex, and for Claude Code in a project that has another host installed; the script-path rule from 0.10 is unchanged.
+- The installed hook config is protected from file edits and checked by `approve`, `gate`, `status` and `doctor`, but a shell command that edits it without naming `.phaseproof/` is a text-match miss. `AGENTS.md` is advice: the agent may edit it, and losing the section does not open the gate.
+- Two installs in one repo (Claude Code's plugin and Codex's hook) each use their own adapter, named on the command line; nothing is detected from the shape of a message.
+- A rewind of the whole `.phaseproof/` folder (checkout, reset) can bring back an older `hosts.json`. A phase approved with Codex installed refuses to pass its gate if the record no longer lists it.
+- Windows: the hook command is written for a POSIX shell and was not run there.
 
 ## What the gate does and does not stop
 
@@ -240,7 +275,7 @@ your-project/
     ├── config.json               the check commands, and the roles if you set any
     ├── state.json                current phase
     ├── reviews/                  reviewer reports, verbatim, and outside reviews the script saved
-    ├── approvals/                owner sign-offs, and providers.json (the providers the owner allowed)
+    ├── approvals/                owner sign-offs, providers.json (the providers the owner allowed) and hosts.json (the other tools installed)
     ├── runs/                     last check results, what code the review saw, review history, outside reviews, facts checked at gates
     ├── blocks/                   phases stopped after two failed reviews
     ├── gates/                    closed phases, with check results and review hashes
@@ -251,10 +286,17 @@ your-project/
 
 Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates are the audit trail.
 
+`phaseproof install codex` writes these files outside `.phaseproof/`, and `uninstall codex` takes them back:
+
+- `.codex/hooks.json`: phaseproof's PreToolUse and PostToolUse entries, added to whatever is already there
+- `.agents/skills/phaseproof-<name>/SKILL.md`: the skills in Codex's format, one folder each (build, design, doctor, kickoff, phase, quick, report, ship, status)
+- `AGENTS.md`: a short section between `<!-- phaseproof:begin -->` and `<!-- phaseproof:end -->`, created if the file is missing
+
 ## What it runs and sends
 
 - `scripts/stop.mjs` runs when Claude finishes a turn. It reads `.phaseproof/` and, if the last check run failed, runs the same read-only git commands as the review record to see whether code changed since. When it asks Claude to continue, it writes which check run it asked about to `.phaseproof/runs/`.
 - `scripts/session.mjs` runs at session start and after compact, clear, resume or fork. It reads `.phaseproof/`, `phases/` and `docs/` and prints a short status for Claude. It runs no git. The only thing it writes is cleanup in `.phaseproof/cache/`: the facts already shown are forgotten after a compact or clear, and session records older than a week are removed.
+- In a project with the Codex host installed, Codex runs `scripts/hook.mjs --host codex` before file edits and shell commands and `scripts/post.mjs --host codex` after shell commands. They read the message from standard input, the project from its `cwd`, and write the same records the Claude Code hooks do (the shell snapshot in the git directory, review records). They make no network request.
 - The hook runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` before file edits, Bash calls and when Claude starts an agent. On an agent start, only in a project whose config has a `roles` section and only for phaseproof's own agents, it returns that call with the model and effort from the roles and appends the time, phase, role, model and effort to `.phaseproof/runs/roles-applied.jsonl`; for any other agent, or with no `roles` section, it returns nothing. For file edits and Bash calls it reads files under `.phaseproof/`, the current phase's scope and locked tests, `docs/learnings.md` and `docs/decisions/` in your project, and prints an allow or deny decision, plus any facts bound to the file being edited. To tell whether a locked test is already committed it runs `git ls-tree` and `git rev-parse`. When it shows facts it records their ids for the session in `.phaseproof/cache/`, and adds `cache/` to `.phaseproof/.gitignore` if it is missing. It makes no network calls.
 - After a Write or Edit to a code file, `scripts/post.mjs` writes the time, the file's path and its modification time to `.phaseproof/cache/last-edit.json` (adding `cache/` to `.phaseproof/.gitignore` if needed), so the session status can say a review is older than the code.
 - After a Write or Edit to any review in `.phaseproof/reviews/`, `scripts/post.mjs` appends one line to `.phaseproof/runs/reviews.jsonl`: the phase, the kind of review, its verdict, the number of blockers, the time and a hash of the review. `report` reads it. If branches that both saved reviews get merged, the `merge=union` rule that `init` and `approve` write to `.phaseproof/.gitattributes` keeps both sides.
