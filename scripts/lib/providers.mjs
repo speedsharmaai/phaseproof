@@ -14,6 +14,7 @@ export const BUILTIN = {
   gemini: http('https://generativelanguage.googleapis.com/v1beta/openai', 'GEMINI_API_KEY', 1000000),
   openrouter: http('https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', 300000),
   groq: http('https://api.groq.com/openai/v1', 'GROQ_API_KEY', 60000),
+  claude: { kind: 'command', command: ['claude', '-p', '--model', '{model}', '--permission-mode', 'plan', '--no-session-persistence'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 },
 };
 
 const FIELDS = {
@@ -56,9 +57,10 @@ export function resolveProviders(raw) {
   const given = isObject(raw) ? raw : {};
   if (raw !== undefined && !isObject(raw)) problems.push({ key: 'providers', message: 'must be an object with one entry per provider' });
   const providers = {};
-  for (const name of [...new Set([...Object.keys(BUILTIN), ...Object.keys(given)])]) {
+  const builtin = BUILTIN;
+  for (const name of [...new Set([...Object.keys(builtin), ...Object.keys(given)])]) {
     const entry = given[name];
-    const base = BUILTIN[name];
+    const base = builtin[name];
     if (entry !== undefined && !isObject(entry)) {
       problems.push({ key: `providers.${name}`, message: 'must be an object' });
       continue;
@@ -82,6 +84,14 @@ export const where = (p) => (p.kind === 'http' ? p.baseUrl.replace(/\/+$/, '') :
 export const hostOf = (p) => (p.kind === 'http' ? new URL(p.baseUrl).host : p.command[0]);
 export const isLocalHost = (p) => p.kind === 'http' && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(p.baseUrl).hostname);
 
+export const realOf = (file) => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return null;
+  }
+};
+
 export function resolveProgram(root, name, env = process.env) {
   const exts = process.platform === 'win32' ? ['', ...(env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean)] : [''];
   const bare = !/[\\/]/.test(name);
@@ -91,7 +101,7 @@ export function resolveProgram(root, name, env = process.env) {
       try {
         if (!statSync(file).isFile()) continue;
         accessSync(file, constants.X_OK);
-        return realpathSync(file);
+        return file;
       } catch {
         // not here
       }
@@ -146,8 +156,10 @@ export function appendLedger(root, entry) {
 
 export const reviewsOf = (entries, match) => entries.filter((e) => e.type === 'review' && Object.entries(match).every(([k, v]) => e[k] === v));
 
+const asked = (provider) => provider.replace(/^first:/, '');
+
 export function lastAsked(entries, { phase, kind, provider }, settings) {
-  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
+  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === asked(provider) && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).filter((e) => e.settings === settings).at(-1);
 }
 
@@ -213,14 +225,14 @@ export function bumpCount(root, key, asked = null) {
 function resetCounts(root, { phase, provider }) {
   const { file, counts } = readCounts(root);
   if (!file) return;
-  const keep = (k) => !k.startsWith(`${phase}|`) || !(k.endsWith(`|${provider}`) || k.split('|')[2] === provider);
+  const keep = (k) => !k.startsWith(`${phase}|`) || !(k.endsWith(`|${provider}`) || asked(k.split('|')[2] ?? '') === provider);
   const next = Object.fromEntries(Object.entries(counts).filter(([k]) => k !== 'asked' && keep(k)));
   next.asked = Object.fromEntries(Object.entries(isObject(counts.asked) ? counts.asked : {}).filter(([k]) => keep(k)));
   writeJson(file, next);
 }
 
 export function roundsUsed(entries, { phase, kind, provider }) {
-  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
+  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === asked(provider) && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).length;
 }
 
@@ -237,6 +249,7 @@ export function allowProvider(root, name, env = process.env) {
   const p = providers[name];
   if (!p) throw new Error(`${name} is not a provider. Known: ${Object.keys(providers).join(', ')}`);
   const path = p.kind === 'command' ? resolveProgram(root, p.command[0], env) : null;
+  const resolved = path ? realOf(path) : null;
   if (p.kind === 'command' && !path) throw new Error(`${p.command[0]} was not found on PATH, so ${name} cannot be allowed`);
   if (path && /\.(cmd|bat)$/i.test(path)) throw new Error(`${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`);
   const phase = padPhase(currentPhase(root));
@@ -245,7 +258,7 @@ export function allowProvider(root, name, env = process.env) {
     writeJson(allowFile(root), { ...readAllowed(root), ledger: { count: 0, head: '' } });
   }
   const record = readAllowed(root);
-  writeJson(allowFile(root), { ...record, providers: { ...record.providers, [name]: { settings: p, hash: settingsHash(p), ...(path ? { path } : {}), allowedAt: new Date().toISOString() } } });
+  writeJson(allowFile(root), { ...record, providers: { ...record.providers, [name]: { settings: p, hash: settingsHash(p), ...(path ? { path, resolved } : {}), allowedAt: new Date().toISOString() } } });
   appendLedger(root, { type: 'reset', provider: name, phase });
   resetCounts(root, { phase, provider: name });
   const key = p.kind === 'http' ? (p.keyEnv ? `Key: read from the environment variable ${p.keyEnv}, never written to a file.` : 'Key: none needed.') : 'Key: none; the tool uses its own sign-in.';

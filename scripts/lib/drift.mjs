@@ -2,7 +2,8 @@ import { lstatSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isDoc } from './decide.mjs';
-import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, sha256, toProjectPath, writeJson } from './project.mjs';
+import { hostsOther } from './install.mjs';
+import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, scopeHash, sha256, toProjectPath, writeJson } from './project.mjs';
 
 const TIMEOUT_MS = 20000;
 const git = (root, args, input) =>
@@ -89,7 +90,7 @@ const CODE_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-code\.md$/;
 export const reviewRecordFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-code-review.json`);
 const baseOf = (approval) => approval?.base ?? approval?.head ?? null;
 
-export function recordReview(root, file) {
+export function recordReview(root, file, seen = null) {
   const rel = toProjectPath(root, String(file ?? ''));
   const m = rel ? CODE_REVIEW.exec(rel) : null;
   if (!m || !isActive(root)) return false;
@@ -99,7 +100,7 @@ export function recordReview(root, file) {
   if (!text || !base) return false;
   const review = sha256(text);
   rmSync(reviewRecordFile(root, phase), { force: true });
-  const fingerprint = codeFingerprint(root, base);
+  const fingerprint = seen ?? codeFingerprint(root, base);
   const record = { phase, recordedAt: new Date().toISOString(), base, review };
   writeJson(reviewRecordFile(root, phase), fingerprint ? { ...record, fingerprint } : { ...record, error: `git could not list the code that differs from the approval's base ${base.slice(0, 12)}` });
   return Boolean(fingerprint);
@@ -109,11 +110,12 @@ const inGit = (root) => git(root, ['rev-parse', '--is-inside-work-tree']).stdout
 
 export function reviewDrift(root, phase, approval, reviewText) {
   const unknown = (why) => ({ changed: [], fresh: [], unknown: why });
-  const skip = (why) => ({ changed: [], fresh: [], warning: `code changes made after the code review were not compared: ${why}` });
+  const skip = (why) => ({ changed: [], fresh: [], skipped: true, warning: `code changes made after the code review were not compared: ${why}` });
   if (!baseOf(approval)) return inGit(root) ? skip('the phase was approved before the repository had a commit') : { changed: [], fresh: [] };
+  const tool = hostsOther(root) ? 'the file tool of the session' : 'the Write or Edit tool';
   const record = readJson(reviewRecordFile(root, phase), null);
-  if (!record) return skip('there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none');
-  if (record.review !== sha256(reviewText)) return skip('the review file is not the one that was recorded. It was changed some other way than the Write or Edit tool');
+  if (!record) return skip(`there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`);
+  if (record.review !== sha256(reviewText)) return skip(`the review file is not the one that was recorded. It was changed some other way than ${tool}`);
   if (!isFingerprint(record.fingerprint)) return skip(typeof record.error === 'string' ? record.error : 'the record is damaged');
   const why = {};
   const now = codeFingerprint(root, record.base, why);
@@ -121,4 +123,24 @@ export function reviewDrift(root, phase, approval, reviewText) {
   const hidden = hiddenFromDiff(root);
   const drift = driftSince(record.fingerprint, now);
   return hidden.length ? { ...drift, warning: `files marked assume-unchanged or skip-worktree are not compared with the review: ${hidden.slice(0, 5).join(', ')}${hidden.length > 5 ? ` and ${hidden.length - 5} more` : ''}` } : drift;
+}
+
+export function fingerprintOf(root, phase, kind, base) {
+  if (kind === 'docs') return scopeHash(root, phase);
+  const fp = codeFingerprint(root, base);
+  const sorted = (m) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1));
+  return fp ? sha256(JSON.stringify([sorted(fp.tracked), sorted(fp.untracked)])) : null;
+}
+
+export const docsRecordFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-docs-review.json`);
+
+export function recordDocsReview(root, file) {
+  const rel = toProjectPath(root, String(file ?? ''));
+  const m = rel ? /^\.phaseproof\/reviews\/phase-(\d{1,3})-docs\.md$/.exec(rel) : null;
+  if (!m || !isActive(root)) return false;
+  const text = readText(reviewFile(root, m[1], 'docs'));
+  const fingerprint = scopeHash(root, m[1]);
+  if (!text || !fingerprint) return false;
+  writeJson(docsRecordFile(root, m[1]), { phase: m[1], recordedAt: new Date().toISOString(), review: sha256(text), fingerprint });
+  return true;
 }

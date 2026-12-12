@@ -739,6 +739,6 @@ test('allow on a read-only runs folder is a plain refusal, and providers lines u
   assert.match(r.err, /is read-only for this user, so nothing was sent/);
   assert.ok(!/EACCES/.test(r.err));
   const rows = cli(root, 'providers').out.split('\n');
-  const col = rows.map((l) => l.search(/https?:\/\/|codex exec/));
+  const col = rows.map((l) => l.search(/https?:\/\/|codex exec|claude -p/));
   assert.equal(new Set(col).size, 1, rows.join('\n'));
 });

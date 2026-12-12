@@ -213,9 +213,9 @@ const list = (files) => files.slice(0, 10).join(', ') + (files.length > 10 ? ` a
 
 const shortReason = (reason) => `${reason.replace(/^phaseproof: /, '').split(/\.\s/)[0].replace(/\.$/, '')}.`;
 
-export function describeViolation(phaseReason, result) {
+export function describeViolation(phaseReason, result, what = 'shell command') {
   const lines = [];
-  if (result.changed.length) lines.push(`phaseproof: code changed during that shell command while code is closed: ${list(result.changed)}.`);
+  if (result.changed.length) lines.push(`phaseproof: code changed during that ${what} while code is closed: ${list(result.changed)}.`);
   if (result.overwritten?.length) lines.push(`phaseproof: these files already had the owner's uncommitted changes, and the command overwrote them: ${list(result.overwritten)}.`);
   if (result.discarded?.length) lines.push(`phaseproof: uncommitted changes that existed before the command are gone now: ${list(result.discarded)}.`);
   if (result.committed.length) lines.push(`phaseproof: HEAD moved during that command (commit, reset or checkout), and the code it points to differs from before: ${list(result.committed)}.`);
@@ -225,7 +225,7 @@ export function describeViolation(phaseReason, result) {
   return lines.join(' ');
 }
 
-export function ownerNotice(result) {
+export function ownerNotice(result, what = 'shell command') {
   const parts = [];
   const overwritten = result.overwritten ?? [];
   const plain = result.changed.filter((rel) => !overwritten.includes(rel));
@@ -233,5 +233,5 @@ export function ownerNotice(result) {
   if (overwritten.length) parts.push(`overwrote your uncommitted changes in ${list(overwritten)}`);
   if (result.discarded?.length) parts.push(`wiped your uncommitted changes in ${list(result.discarded)}`);
   if (result.committed.length) parts.push(`moved HEAD, so the committed code in ${list(result.committed)} is different`);
-  return `phaseproof: while the phase is closed, a shell command ${parts.join('; ')}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
+  return `phaseproof: while the phase is closed, a ${what} ${parts.join('; ')}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
 }

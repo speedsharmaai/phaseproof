@@ -7,6 +7,10 @@ import { codeFingerprint, reviewDrift } from './lib/drift.mjs';
 import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
+import { phrase } from './hosts/codex.mjs';
+import { installCodex, hostProblems, hostsOther, installedHosts, uninstallCodex, HOST_NAMES } from './lib/install.mjs';
+import { firstReview, firstReviewer, strictFirst } from './lib/first.mjs';
+import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
@@ -84,8 +88,12 @@ const USAGE = `usage: phaseproof <command>
   allow <provider> | allow --remove <provider>
                               owner only: let a reviewer from another AI see the phase
   providers                   the outside reviewers phaseproof knows, and which are allowed
-  review docs|code [--only <provider>]
-                              ask each allowed outside reviewer and save its reply
+  review docs|code [--only <provider>] [--outside-only]
+                              ask each allowed reviewer and save its reply; the first review too
+                              where the script fetches it (--outside-only skips that one)
+  install codex | uninstall codex
+                              owner only: put the write gate into the Codex CLI, or take it out
+  hosts                       every tool phaseproof knows, and how far each is supported
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -171,6 +179,20 @@ function requireReview(root, phase, kind) {
   return text;
 }
 
+function requireFirst(root, phase, kind, text, approval = null) {
+  if (!strictFirst(root, kind)) return null;
+  const found = firstReview(root, phase, kind, text, approval);
+  if (!found.ok) refuse(`${kind} review for phase ${phase}: ${found.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
+  return found;
+}
+
+function requireHosts(root, approval = null) {
+  const problems = hostProblems(root);
+  if (problems.length) refuse(problems[0]);
+  const missing = (Array.isArray(approval?.hosts) ? approval.hosts : []).filter((h) => !installedHosts(root).includes(h));
+  if (missing.length) refuse(`phase was approved with ${missing.join(', ')} installed, but .phaseproof/approvals/hosts.json no longer lists it. The owner runs phaseproof install ${missing[0]}, then approves again`);
+}
+
 function checkResults(root, phase) {
   const commands = [...loadConfig(root).checks, ...gateRuns(root, phase)];
   if (!commands.length) refuse('no checks configured. Add commands to "checks" in .phaseproof/config.json, or to **Gate runs:** in the phase scope');
@@ -234,6 +256,7 @@ const commands = {
     const custom = roles.present ? differsFromDefaults(roles.table) : [];
     if (custom.length) lines.push(`  roles        ${custom.map(describeRole).join(', ')}`);
     lines.push(...outsideLines(root, padPhase(phase)));
+    if (installedHosts(root).length) lines.push(`  hosts        ${installedHosts(root).join(', ')}${hostProblems(root).length ? ', NOT IN PLACE: ' + hostProblems(root)[0] : ', hook in place'}`);
     if (block) lines.push(`  BLOCKED      ${block.reason}, waiting on the owner`);
     out(lines.join('\n'));
   },
@@ -249,7 +272,9 @@ const commands = {
     const previous = readJson(approvalFile(root, phase), null);
     const existingDocs = readText(reviewFile(root, phase, 'docs'));
     const quick = args.includes('--quick');
+    requireHosts(root);
     const docsText = quick ? existingDocs : requireReview(root, phase, 'docs');
+    if (!quick) requireFirst(root, phase, 'docs', docsText);
     const docs = docsText ? sha256(docsText) : null;
     if (existsSync(join(dir, 'screens.md'))) requireReview(root, phase, 'design');
     const locked = requireLockable(root, phase);
@@ -270,7 +295,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), ...(outside.length ? { outside } : {}), locked: lockedDigests(root, phase) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), ...(outside.length ? { outside } : {}), locked: lockedDigests(root, phase), ...(installedHosts(root).length ? { hosts: installedHosts(root) } : {}) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];
@@ -319,6 +344,7 @@ const commands = {
   gate(root, args, out) {
     const { phase: current } = requireActive(root);
     const phase = padPhase(args[0] ?? current);
+    requireHosts(root);
     if (!existsSync(approvalFile(root, phase))) refuse(`phase ${phase} was never approved`);
     requireOneFolder(root, phase);
     if (existsSync(blockFile(root, phase))) refuse(`phase ${phase} is blocked. The owner has to approve it again first`);
@@ -328,14 +354,19 @@ const commands = {
     }
     if (configChanged(root, phase)) refuse(`the ${configWhat(root)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = (readJson(approvalFile(root, phase), {}) ?? {});
+    requireHosts(root, approval);
     const rolesNow = loadRoles(root);
     if (rolesNow.problems.length) refuse(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
     const unsigned = unsignedStart(root, phase, approval);
     if (unsigned) refuse(`${unsigned}. The owner approves again, then the review is made again`);
     const docs = approval.size === 'quick' ? readText(reviewFile(root, phase, 'docs')) : requireReview(root, phase, 'docs');
+    if (approval.size !== 'quick') requireFirst(root, phase, 'docs', docs, approval);
     const code = requireReview(root, phase, 'code');
+    const first = requireFirst(root, phase, 'code', code, approval);
     const drift = reviewDrift(root, phase, approval, code);
     if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
+    if (first?.stale && !drift.changed.length && !drift.fresh.length) refuse(`${first.stale}`);
+    if (first?.via === 'fetched' && drift.skipped) refuse(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer(root, 'code')?.provider ?? '<provider>'}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
@@ -498,14 +529,32 @@ const commands = {
     const { phase } = requireActive(root);
     const only = args.indexOf('--only');
     const [kind] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--only');
-    if (!['docs', 'code'].includes(kind) || (only !== -1 && !args[only + 1])) refuse('usage: phaseproof review docs|code [--only <provider>]');
-    return runReviews(root, { phase: padPhase(phase), kind, only: only === -1 ? null : args[only + 1], out }).catch((e) => {
+    if (!['docs', 'code'].includes(kind) || (only !== -1 && !args[only + 1])) refuse('usage: phaseproof review docs|code [--only <provider>] [--outside-only]');
+    return runReviews(root, { phase: padPhase(phase), kind, only: only === -1 ? null : args[only + 1], outsideOnly: args.includes('--outside-only'), out }).catch((e) => {
       throw e instanceof Refusal ? e : new Refusal(e.message);
     });
   },
 
+  install(root, args, out) {
+    requireActive(root);
+    if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof install <${HOST_NAMES.join('|')}>`);
+    asRefusal(() => installCodex(root, { out }));
+    out(LIMITS.codex.join('\n'));
+  },
+
+  uninstall(root, args, out) {
+    requireActive(root);
+    if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof uninstall <${HOST_NAMES.join('|')}>`);
+    asRefusal(() => uninstallCodex(root, { out }));
+  },
+
+  hosts(root, args, out) {
+    if (args.length) refuse('usage: phaseproof hosts');
+    out(formatHosts(hostsTable(), isActive(root) ? installedHosts(root) : []));
+  },
+
   doctor(root, _args, out) {
-    const found = [...doctor(root), ...providerDiagnostics(root)];
+    const found = [...doctor(root), ...providerDiagnostics(root), ...hostDiagnostics(root)];
     out(found.map(({ level, text }) => `${level.padEnd(4)} ${text}`).join('\n'));
     const failures = found.filter((f) => f.level === 'FAIL').length;
     if (failures) refuse(`${failures} problem${failures === 1 ? '' : 's'} to fix`);
@@ -525,12 +574,24 @@ const commands = {
   },
 };
 
-export function main(argv, { root = process.cwd(), out = console.log, err = console.error } = {}) {
+const OWNER_COMMANDS = new Set(['approve', 'allow', 'install', 'uninstall']);
+const hasTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+export function main(argv, { root = process.cwd(), out = console.log, err = console.error, shortName = false, terminal = hasTerminal } = {}) {
   const [name, ...args] = argv;
+  if (shortName || hostsOther(root)) {
+    const [o, e] = [out, err];
+    out = (s) => o(phrase(s));
+    err = (s) => e(phrase(s));
+  }
   const cmd = commands[name];
   if (!cmd) {
     (name ? err : out)(USAGE);
     return name ? 2 : 0;
+  }
+  if (shortName && OWNER_COMMANDS.has(name) && !terminal()) {
+    err(`phaseproof: ${name} belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`);
+    return 1;
   }
   const failed = (e) => {
     if (!(e instanceof Refusal) && !(e instanceof Error && e.message.startsWith('not a phase number'))) throw e;

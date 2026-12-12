@@ -1,4 +1,4 @@
-export const OWNER_ONLY = [{ action: 'approve' }, { action: 'allow' }];
+export const OWNER_ONLY = [{ action: 'approve' }, { action: 'allow' }, { action: 'install' }, { action: 'uninstall' }];
 
 const label = (entry) => [entry.action, entry.sub, entry.flag].filter(Boolean).join(' ');
 

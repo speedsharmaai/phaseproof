@@ -1,38 +1,35 @@
-import { closedReason, decide } from './lib/decide.mjs';
+import { HOSTS, hostArg } from './hosts/index.mjs';
+import { closedReason, judge } from './lib/decide.mjs';
 import { boundNote } from './lib/facts.mjs';
 import { isMain } from './lib/main.mjs';
 import { currentPhase, findRoot, isActive } from './lib/project.mjs';
 import { roleCall } from './lib/roles.mjs';
 import { snapshot } from './lib/shell.mjs';
 
-const AGENT_TOOLS = new Set(['Agent', 'Task']);
-
-function agentStart(root, input) {
-  if (!isActive(root)) return '';
-  const call = roleCall(root, input.tool_input, { phase: currentPhase(root), toolUseId: input.tool_use_id });
-  return call ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: call } }) : '';
+function agentStart(root, call) {
+  if (!isActive(root)) return null;
+  const updated = roleCall(root, call.toolInput, { phase: currentPhase(root), toolUseId: call.id });
+  return updated ? { kind: 'update', input: updated } : null;
 }
 
-export function respond(raw, projectDir = process.env.CLAUDE_PROJECT_DIR) {
+export function respond(raw, projectDir = undefined, host = 'claude') {
+  const adapter = HOSTS[host];
+  if (!adapter) return '';
   try {
-    const input = JSON.parse(raw);
-    const root = findRoot(projectDir || input.cwd);
-    if (AGENT_TOOLS.has(input.tool_name)) return agentStart(root, input);
-    const d = decide({ root, toolName: input.tool_name, toolInput: input.tool_input ?? {} });
-    if (d.allow) {
-      if (input.tool_name === 'Bash' && isActive(root) && closedReason(root)) {
-        snapshot(root, input.tool_use_id, { background: Boolean(input.tool_input?.run_in_background) });
-      }
-      const note = isActive(root) ? boundNote(root, input) : null;
-      return note ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }) : '';
+    const call = adapter.read(raw);
+    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd);
+    if (call.tool === 'agent') return adapter.answer(agentStart(root, call)).text;
+    let d = { allow: true };
+    try {
+      if (call.tool === 'write') d = judge({ root, host, write: call.paths, unreadable: call.unreadable });
+      else if (call.tool === 'shell') d = judge({ root, host, command: call.command });
+    } catch {
+      d = { allow: true };
     }
-    return JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: d.reason,
-      },
-    });
+    if (!d.allow) return adapter.answer({ kind: 'deny', reason: d.reason }).text;
+    if ((call.tool === 'shell' || (call.tool === 'write' && host === 'codex')) && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
+    const note = host === 'claude' && isActive(root) ? boundNote(root, call.input) : null;
+    return adapter.answer(note ? { kind: 'context', text: note } : null).text;
   } catch {
     return '';
   }
@@ -42,5 +39,5 @@ if (isMain(import.meta.url)) {
   let raw = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) raw += chunk;
-  process.stdout.write(respond(raw));
+  process.stdout.write(respond(raw, undefined, hostArg(process.argv.slice(2))));
 }

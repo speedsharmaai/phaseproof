@@ -22,12 +22,18 @@ import {
   writeTarget,
 } from './project.mjs';
 import { ownerAction, ownerSkill } from './owner.mjs';
+import { ownerWord } from './words.mjs';
+import { phrase } from '../hosts/codex.mjs';
+import { firstClosed } from './first.mjs';
+import { hookConfigFiles, hostsOther } from './install.mjs';
 import { isTestFile } from './tests-guard.mjs';
 
 export { toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
+const CLOSED_REVIEWS_IN_BASH = /\.phaseproof[. ]*[\\/]+reviews\b/iu;
+const isReview = (rel) => /^\.phaseproof\/reviews\//.test(rel);
 const OUTSIDE_REVIEW = /^phase-\d+-[a-z]+\.[^.]*\./i;
 const WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
 const writableState = (rel) => WRITABLE_STATE.some((p) => p.test(rel)) && !OUTSIDE_REVIEW.test(rel.split('/').pop());
@@ -41,28 +47,47 @@ export const isDoc = (rel, docPaths) =>
   rel.toLowerCase().endsWith('.md') || docPaths.filter(usableDocPath).some((p) => rel === p.replace(/\/$/, '') || rel.startsWith(p));
 
 export function decide({ root, toolName, toolInput = {} }) {
-  if (!isActive(root)) return allow;
-
-  if (toolName === 'Bash') {
-    const cmd = String(toolInput.command ?? '');
-    if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
-    const owner = ownerAction(cmd);
-    if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${ownerSkill(owner)}.`);
-    return allow;
-  }
-
+  if (toolName === 'Bash') return judge({ root, command: String(toolInput.command ?? '') });
   if (!FILE_TOOLS.has(toolName)) return allow;
   const file = toolInput.file_path ?? toolInput.notebook_path;
-  if (!file) return allow;
+  return judge({ root, write: file ? [String(file)] : [] });
+}
+
+export function judge(call) {
+  const d = judgeAll(call);
+  return d.allow || call.host !== 'codex' ? d : { ...d, reason: phrase(d.reason) };
+}
+
+function judgeAll({ root, host = 'claude', write, command, unreadable = false }) {
+  if (!isActive(root)) return allow;
+  if (command !== undefined) return judgeCommand(root, host, command);
+  if (unreadable) return deny('this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".');
+  for (const file of write ?? []) {
+    const d = judgeFile(root, host, file);
+    if (!d.allow) return d;
+  }
+  return allow;
+}
+
+function judgeCommand(root, host, cmd) {
+  if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
+  if (host === 'codex' && CLOSED_REVIEWS_IN_BASH.test(cmd)) return deny('every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.');
+  const owner = ownerAction(cmd) ?? ownerWord(cmd);
+  if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${host === 'claude' ? ownerSkill(owner) : `\`phaseproof ${owner}\` in their own terminal`}.`);
+  return allow;
+}
+
+function judgeFile(root, host, file) {
   const typed = toProjectPath(root, String(file));
   const target = writeTarget(root, String(file));
   const rel = toProjectPath(root, target);
   const linked = hardLinked(target);
   if ((rel && inStateDir(rel)) || (typed && inStateDir(typed))) {
-    if (typed === rel && !linked && writableState(rel)) return allow;
+    if (typed === rel && !linked && writableState(rel) && !(host === 'codex' && isReview(rel)) && !firstClosed(root, rel)) return allow;
     return deny(`${rel ?? typed} is written by the phaseproof script, not by hand.`);
   }
   if (!rel) return allow;
+  if (hookConfigFiles(root).some((p) => samePath(p, rel))) return deny(`${rel} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`);
 
   const locked = lockedReason(root, rel);
   if (locked !== undefined && (locked || !linked)) return locked ? deny(locked) : allow;

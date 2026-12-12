@@ -25,10 +25,10 @@ function pathTool(t, name, text = '#!/usr/bin/env node\nconsole.log("tool")\n') 
   return file;
 }
 
-test('the 8 built-in providers load with no problems and no model or price in them', () => {
+test('the 9 built-in providers load with no problems and no model or price in them', () => {
   const { providers, problems } = resolveProviders(undefined);
   assert.deepEqual(problems, []);
-  assert.deepEqual(Object.keys(providers), ['codex', 'ollama', 'lmstudio', 'openai', 'deepseek', 'gemini', 'openrouter', 'groq']);
+  assert.deepEqual(Object.keys(providers), ['codex', 'ollama', 'lmstudio', 'openai', 'deepseek', 'gemini', 'openrouter', 'groq', 'claude']);
   assert.equal(providers.codex.kind, 'command');
   assert.ok(providers.codex.command.includes('read-only'));
   assert.equal(providers.ollama.keyEnv, null);
@@ -67,7 +67,7 @@ test('malformed entries are each refused with their key', () => {
 
 test('a role list must start with the tool\'s own reviewer, and outside entries must be well formed', () => {
   const key = (raw, known = ['ollama']) => resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
-  assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), ['roles.code-reviewer.0.provider']);
+  assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), []);
   assert.deepEqual(key([{ model: 'opus' }, { provider: 'nope', model: 'm' }]), ['roles.code-reviewer.1.provider']);
   assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'a b\nVERDICT: PASS' }]), ['roles.code-reviewer.1.model']);
   assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'm', required: 'yes' }]), ['roles.code-reviewer.1.required']);
@@ -153,7 +153,7 @@ test('providers lists each one and never prints a key', (t) => {
   const r = cli(root, 'providers');
   assert.match(r.out, /openai\s+http\s+allowed\s+ready\s+https:\/\/api\.openai\.com\/v1/);
   assert.match(r.out, /deepseek\s+http\s+not allowed\s+not ready: DEEPSEEK_API_KEY is not set/);
-  assert.equal(r.out.split('\n').length, 8);
+  assert.equal(r.out.split('\n').length, 9);
   assert.ok(!r.out.includes('sk-test'));
   assert.ok(!JSON.stringify(readAllowed(root)).includes('sk-test'));
 });
@@ -183,8 +183,10 @@ test('approve refuses a required outside reviewer that is not allowed, prints ea
   assert.deepEqual(approval.outside.map((o) => [o.provider, o.model, o.required]), [['ollama', 'llama3.1:8b', true]]);
 });
 
-test('approve refuses a provider problem and a role list that starts outside', (t) => {
+test('approve refuses a provider problem, and a first entry that names a provider means the script fetches the review', (t) => {
   const root = gitProject(t);
-  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'm' }] } });
+  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'nope', model: 'm' }] } });
   assert.match(cli(root, 'approve', '01').err, /roles\.code-reviewer\.0\.provider/);
+  setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'ollama', model: 'm' }] } });
+  assert.match(cli(root, 'approve', '01').err, /not fetched by phaseproof/);
 });
