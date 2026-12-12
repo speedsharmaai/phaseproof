@@ -1,6 +1,6 @@
 # Phase 04 progress
 
-**Status:** complete · verified 2026-12-13 (after review fix round three)
+**Status:** complete · verified 2026-12-13 (after review fix round four)
 
 ## Definition of done
 
@@ -18,7 +18,7 @@ Section 4: the issue template "My tool's hook messages" exists. `git grep -n -i 
 
 Section 5: `phaseproof hosts` from outside a project prints 13 rows, each with a level: two tested live, three built from the docs (2026-12-13), seven not supported yet (Devin dated), Aider advisory.
 
-After review fix round three: `node --test tests/*.test.mjs` is 501 tests, 0 failures, three times in a row. `tests/hosts-docs.test.mjs` and `tests/hosts-more.test.mjs` five times: 31 tests, 0 failures each time. `measure()` against the merge base with origin/main: 937 lines, 19 files (budget 1,400 and 24). Hook time on a 30,000-file repository: 0.04 to 0.05 s per call.
+After review fix round four: `node --test tests/*.test.mjs` is 509 tests, 0 failures, three times in a row. `tests/hosts-docs.test.mjs` and `tests/hosts-more.test.mjs` five times: 39 tests, 0 failures each time. `measure()` against the merge base with origin/main: 1,054 lines, 19 files (budget 1,400 and 24). Hook time on a 30,000-file repository: 0.04 to 0.05 s per call.
 
 ## What the checks caught
 
@@ -27,6 +27,13 @@ After review fix round three: `node --test tests/*.test.mjs` is 501 tests, 0 fai
 - Reviews of the recorder found, in turn: short secrets saved inside JSON-looking strings, stub config files left behind or deleted, and a record in `cache/` that a shell command could rewrite. The recorder was removed (below).
 - An existing test calls `judge` with an unreadable write on the default host and expects the apply_patch message, so the "no readable path" refusal applies to the new hosts only (open or closed).
 - With another host installed `approve` takes only a docs review the script fetched, so the acceptance test allows `claude` with a fake program and runs `review docs` first.
+
+## Review fix round four
+
+- Copilot's file tools (`create`, `edit`, `str_replace_editor`) are judged by their path keys alone; what they write (`file_text`, `old_str`, `new_str`, `content`) is never read for paths or patch frames, so a file that mentions `*** Begin Patch` is no longer refused. A key holding an object is still not understood and refused. Only `apply_patch` reads patch text, from `input`, `patch`, `command` or a bare string, and refuses any other key; the earlier smuggling shapes are still refused. `str_replace_editor` with `command: "view"` reads and is allowed; `create`, `str_replace`, `insert` and `undo_edit` write; any other word is refused.
+- Antigravity's `allow`: the page says "Allows the tool call to proceed, delegating to the next hook or default policy." and lists `auto_approve` separately ("Automatically approves the tool call when the default policy would otherwise prompt..."), so `allow` does not skip the user's approval. It stays; recorded in note.md and tested.
+- The README and the hosts limits now say the installed config is protected from the file tools, that `approve` and `gate` refuse once the entry is removed or changed (tested for the three hosts), and that a shell command such as `rm .github/hooks/phaseproof.json` is not stopped.
+- Install refuses to add a second entry when the config already has a command with `--host <name>` that the record does not list (missing or damaged record, all hosts including Codex), and says to remove it by hand or uninstall first. The damaged-record message names a step that works, the Codex shape error reads as on origin/main, and the install and uninstall skills list all four hosts.
 
 ## Differences from the scope
 

@@ -1,7 +1,7 @@
 ---
 name: install
-description: Owner decision to put the phaseproof write gate into another tool's project files (the Codex CLI). Only the owner runs this.
-argument-hint: "codex"
+description: Owner decision to put the phaseproof write gate into another tool's project files (Codex CLI, GitHub Copilot CLI, Gemini CLI or Antigravity CLI). Only the owner runs this.
+argument-hint: "codex | copilot | gemini | antigravity"
 disable-model-invocation: true
 allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" install:*)
 ---

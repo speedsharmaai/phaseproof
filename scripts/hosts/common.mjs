@@ -18,30 +18,42 @@ export function parseArgs(value) {
 }
 
 const strings = (values) => values.flat().filter((v) => typeof v === 'string' && v.trim());
-const deepStrings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(deepStrings) : []);
-
 // Every path a patch header names, whether or not the text has its Begin line or its newlines escaped.
 const headerPaths = (t) => [...new Set([t, t.replaceAll('\\n', '\n')].flatMap((x) => patchPaths(`*** Begin Patch\n${x}`) ?? []))];
 
-// A file or patch tool read with care: only the keys the tool is known to use are accepted, a path key and a patch header
-// anywhere in any string are all judged together, and anything else makes the call unreadable, which the judge refuses.
-function cautious(args, text, { paths, strict }) {
-  const texts = [...deepStrings(args), ...(text ? [text] : [])];
-  const odd = Object.entries(args).some(([k, v]) => !strict.includes(k) || (v && typeof v === 'object' && !(Array.isArray(v) && v.every((x) => typeof x === 'string'))));
-  const found = [...texts.flatMap(headerPaths), ...strings(paths.map((k) => args[k]))];
-  const framed = texts.some((t) => /\*\*\* Begin Patch/.test(t) && !headerPaths(t).length);
+const isStrings = (v) => typeof v === 'string' || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+// A patch tool is read with care. Its patch is a string under `input` or `patch`, or the whole argument; every path its headers
+// name and every path key are judged together. Any other key, or a value that is not a string, makes the call unreadable.
+function patchCall(args, text, { paths, patchKeys }) {
+  const known = [...patchKeys, ...paths];
+  const odd = Object.entries(args).some(([k, v]) => !known.includes(k) || !isStrings(v));
+  const patches = [...patchKeys.map((k) => args[k]), text].filter((v) => typeof v === 'string' && v.trim());
+  const found = [...patches.flatMap(headerPaths), ...strings(paths.map((k) => args[k]))];
+  const framed = patches.some((t) => /\*\*\* Begin Patch/.test(t) && !headerPaths(t).length);
   return { found, unreadable: odd || framed || !found.length };
 }
 
-// The neutral shape for tools with one path or one patch per call. Every key a tool may use for a path is read, and a file
-// tool with no readable path is marked unreadable, which the judge refuses on these hosts.
-export function neutral(input, toolName, rawArgs, { files, careful = [], shells, paths, commands, strict }) {
+// Any other file tool is judged by its path keys alone. What it writes (file_text, old_str, content) is never read for paths:
+// it is the file's content, and a patch frame or a header line in it is just text. A key that holds an object is not understood.
+function fileCall(args, { paths }) {
+  const found = strings(paths.map((k) => args[k]));
+  return { found, unreadable: !found.length || Object.values(args).some((v) => v && typeof v === 'object' && !isStrings(v)) };
+}
+
+// The neutral shape for tools with one path or one patch per call. A file tool with no readable path is marked unreadable,
+// which the judge refuses on these hosts.
+export function neutral(input, toolName, rawArgs, { files, patches = [], shells, paths, commands, patchKeys = ['input', 'patch', 'command'], careful = [] }) {
   const { args, text } = parseArgs(rawArgs);
   const base = { event: input.hook_event_name ?? input.hookEventName, cwd: input.cwd, toolName, toolInput: args, input };
   const at = (p) => resolve(input.cwd ?? '.', p);
   if (shells.includes(toolName)) return { ...base, tool: 'shell', command: strings(commands.map((k) => args[k]))[0] ?? '', background: false };
+  if (patches.includes(toolName)) {
+    const { found, unreadable } = patchCall(args, text, { paths, patchKeys });
+    return { ...base, tool: 'write', paths: found.map(at), unreadable };
+  }
   if (careful.includes(toolName)) {
-    const { found, unreadable } = cautious(args, text, { paths, strict });
+    const { found, unreadable } = fileCall(args, { paths });
     return { ...base, tool: 'write', paths: found.map(at), unreadable };
   }
   if (!files.includes(toolName)) return { ...base, tool: null };

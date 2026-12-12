@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -233,5 +233,48 @@ test('install then uninstall puts a config that already held {} or a version bac
     assert.equal(cli(root, 'uninstall', host).code, 0);
     assert.equal(JSON.parse(readFileSync(join(root, CONFIG[host]), 'utf8')) !== null, true);
     assert.doesNotMatch(readFileSync(join(root, CONFIG[host]), 'utf8'), /hook\.mjs/);
+  }
+});
+
+test('a missing or damaged record does not let install add a second phaseproof entry', (t) => {
+  for (const host of [...HOSTS, 'codex']) {
+    for (const damage of ['delete', 'garbage']) {
+      const root = gitProject(t);
+      const file = join(root, { ...CONFIG, codex: '.codex/hooks.json' }[host]);
+      assert.equal(cli(root, 'install', host).code, 0);
+      const once = readFileSync(file, 'utf8');
+      const record = join(root, '.phaseproof/approvals/hosts.json');
+      if (damage === 'delete') rmSync(record);
+      else writeFileSync(record, '{ nope');
+      if (damage === 'garbage') {
+        assert.match(cli(root, 'install', host).err, /cannot be read/);
+        rmSync(record);
+      }
+      const again = cli(root, 'install', host);
+      assert.equal(again.code, 1, `${host} ${damage}`);
+      assert.match(again.err, new RegExp(`already holds a phaseproof entry for ${host}`));
+      assert.match(again.err, /Remove that entry by hand/);
+      assert.equal(readFileSync(file, 'utf8'), once, 'nothing was written');
+    }
+  }
+});
+
+test('the damaged-record message names a step that works, and the Codex shape error reads as on origin/main', (t) => {
+  const root = gitProject(t);
+  cli(root, 'install', 'gemini');
+  writeFileSync(join(root, '.phaseproof/approvals/hosts.json'), '{ nope');
+  const text = hostProblems(root)[0];
+  assert.match(text, /install <host> again/);
+  assert.doesNotMatch(text, /uninstall codex/);
+  const bad = gitProject(t);
+  put(bad, '.codex/hooks.json', '{"hooks": 5}');
+  assert.match(cli(bad, 'install', 'codex').err, /does not have the shape \{"hooks": \{\.\.\.\}\}, so nothing was written/);
+});
+
+test('the install and uninstall skills list every host', () => {
+  for (const name of ['install', 'uninstall']) {
+    const text = readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8');
+    for (const host of ['Codex', 'Copilot', 'Gemini', 'Antigravity']) assert.match(text, new RegExp(host));
+    assert.match(text, /argument-hint: "codex \| copilot \| gemini \| antigravity"/);
   }
 });

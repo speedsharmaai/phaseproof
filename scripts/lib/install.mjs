@@ -66,7 +66,7 @@ const hasGroup = (list, group) => Array.isArray(list) && list.some((g) => canoni
 export function hostProblems(root) {
   const out = [];
   const { hosts, damaged } = readHosts(root);
-  if (damaged) out.push(`${ppPath(root, 'approvals', 'hosts.json').slice(root.length + 1)} cannot be read, so the installed hosts are not known. The owner restores it from git, or runs phaseproof uninstall codex and install codex again`);
+  if (damaged) out.push(`${ppPath(root, 'approvals', 'hosts.json').slice(root.length + 1)} cannot be read, so the installed hosts are not known. The owner restores it from git. If that is not possible, the owner deletes it, takes phaseproof's hook entries (the commands with --host <name>) out of each tool's config by hand, and runs phaseproof install <host> again`);
   for (const [name, record] of Object.entries(hosts)) {
     for (const f of entriesOf(record).filter((e) => e.kind === 'hooks')) {
       const config = readJson(join(root, f.path), null);
@@ -203,7 +203,7 @@ export function mergeHooks(before, groups, file, { at = ['hooks'], base = {} } =
       throw new Error(`${file} is not valid JSON, so nothing was written. Fix or move it, then run install again`);
     }
     const here = getIn(config, at);
-    if (!isObject(config) || (here !== undefined && !isObject(here))) throw new Error(`${file} does not have the shape this tool reads (an object at ${at.join('.') || 'the top'}), so nothing was written. Fix or move it, then run install again`);
+    if (!isObject(config) || (here !== undefined && !isObject(here))) throw new Error(`${file} does not have the shape ${at.join('.') === 'hooks' ? '{"hooks": {...}}' : `this tool reads (an object at ${at.join('.') || 'the top'})`}, so nothing was written. Fix or move it, then run install again`);
   }
   const events = { ...(getIn(config, at) ?? {}) };
   for (const [event, group] of Object.entries(groups)) {
@@ -224,6 +224,17 @@ export function planCodex(root, pluginRoot = PLUGIN_ROOT) {
     if (now !== null && now !== f.skill.text) throw new Error(`${f.path} already exists and is not phaseproof's, so nothing was written. Move it, then run install again`);
   }
   return files;
+}
+
+// A phaseproof entry already in the config, found by the fixed `--host <name>` argument in its command, and not in the record:
+// a second one would run twice and uninstall would put back a file that still holds the first.
+function staleEntry(root, host) {
+  const spec = HOST_CONFIG[host];
+  const events = getIn(readJson(join(root, spec.path), null), spec.at);
+  const marker = new RegExp(`hook\\.mjs\\S*\\s+--host ${host}(?![\\w-])`);
+  for (const list of isObject(events) ? Object.values(events) : []) {
+    if (Array.isArray(list) && list.some((g) => marker.test(JSON.stringify(g).replaceAll('\\"', '"')))) throw new Error(`${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`);
+  }
 }
 
 export function planConfig(root, host) {
@@ -247,6 +258,7 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
     return;
   }
   const files = host === 'codex' ? planCodex(root, pluginRoot) : planConfig(root, host);
+  staleEntry(root, host);
   out(`phaseproof will write ${files.length} file${files.length === 1 ? '' : 's'} in this project:\n${files.map((f) => `  ${f.path}  ${f.what}`).join('\n')}\nIt writes nothing in your home folder.`);
   const spec = HOST_CONFIG[host];
   const groups = host === 'codex' ? codexGroups() : installGroups(host, pluginRoot);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cli, cliAsync, fakeTool, gitProject } from './helpers.mjs';
@@ -146,11 +146,52 @@ test('copilot: a patch hidden in a nested value, an extra path key or a bare hea
   const closed = await project(t, 'copilot');
   const run = (tool, args) => runMessage(closed, 'copilot', WRITES.copilot(closed, tool, args));
   for (const args of [{ input: patchText('docs/a.md'), nested: { patch: patchText('src/a.js') } }, { input: patchText('docs/a.md'), target: 'src/x.js' }, { input: patchText('docs/a.md'), extra: '*** Add File: src/q.js' }, { input: patchText('docs/a.md'), extra: ['*** Update File: src/q.js'] }, { input: patchText('docs/a.md'), extra: JSON.stringify({ p: '*** Add File: src/q.js' }) }]) assert.equal(run('apply_patch', args).code, 2, JSON.stringify(args));
-  assert.equal(run('edit', { path: 'docs/a.md', old_str: 'a', new_str: '*** Add File: src/q.js' }).code, 2);
-  assert.equal(run('edit', { path: 'docs/a.md', unknown_key: 1 }).code, 2);
+  assert.equal(run('edit', { path: 'docs/a.md', unknown_key: { a: 1 } }).code, 2);
+  assert.equal(run('str_replace_editor', { command: 'rewrite', path: 'docs/a.md' }).code, 2);
+  assert.equal(run('str_replace_editor', { command: 'view', path: 'src/a.js' }).code, 0);
+  assert.equal(run('str_replace_editor', { command: 'str_replace', path: 'src/a.js', old_str: 'a', new_str: 'b' }).code, 2);
   assert.equal(run('str_replace_editor', { path: 'docs/a.md', command: 'str_replace', old_str: 'a', new_str: 'b' }).code, 0);
   assert.equal(run('create', { path: 'docs/new.md', file_text: 'hello' }).code, 0);
   assert.equal(run('apply_patch', { input: patchText('docs/a.md') }).code, 0);
   assert.equal(run('apply_patch', patchText('docs/a.md')).code, 0);
   assert.equal(run('apply_patch', { input: patchText('docs/a.md'), path: 'docs/b.md' }).code, 0);
 });
+
+test('copilot: what a file tool writes is content, never read for paths or patch frames', async (t) => {
+  const run = (root, tool, args) => runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
+  const open = await project(t, 'copilot', { approve: true });
+  const closed = await project(t, 'copilot');
+  const cases = [
+    ['create', { path: 'docs/x.md', file_text: 'Patches start with *** Begin Patch.' }],
+    ['edit', { path: 'src/a.js', old_str: '*** Begin Patch', new_str: 'x' }],
+    ['create', { path: 'src/a.js', file_text: 'const s = "*** Begin Patch\\n";' }],
+    ['create', { path: 'docs/p.md', file_text: 'Use:\n*** Add File: path\n' }],
+    ['str_replace_editor', { command: 'str_replace', path: 'src/a.js', old_str: '*** Update File: x', new_str: '*** Add File: y' }],
+  ];
+  for (const [tool, args] of cases) assert.equal(run(open, tool, args).code, 0, `open ${tool} ${JSON.stringify(args)}`);
+  for (const [tool, args] of cases.filter(([, a]) => a.path.startsWith('docs/'))) assert.equal(run(closed, tool, args).code, 0, `closed docs ${JSON.stringify(args)}`);
+  assert.equal(run(closed, 'create', { path: 'src/a.js', file_text: 'x' }).code, 2);
+  assert.equal(run(open, 'create', { path: '.phaseproof/approvals/x.json', file_text: 'x' }).code, 2);
+});
+
+test('antigravity: the neutral answer is allow, which hands the call on to the next hook or the default policy', async (t) => {
+  const root = await project(t, 'antigravity', { approve: true });
+  const r = runHook(root, 'antigravity', 'write-code');
+  assert.deepEqual(JSON.parse(r.out), { decision: 'allow' });
+  const note = readFileSync(new URL('./fixtures/hosts/antigravity/note.md', import.meta.url), 'utf8');
+  assert.match(note, /delegating to the next hook or default policy/);
+  assert.match(note, /auto_approve/);
+});
+
+for (const host of Object.keys(TOOLS)) {
+  test(`${host}: approve and gate refuse once phaseproof's entry is removed or changed, and a shell command that removes the file is not stopped`, async (t) => {
+    const root = await project(t, host, { approve: true });
+    const file = join(root, CONFIG[host]);
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, '{}');
+    assert.match(cli(root, 'gate', '01').err, new RegExp(`${CONFIG[host].replace('.', '\\.')}: phaseproof's|${CONFIG[host].replace('.', '\\.')} is missing|hook is not in place`));
+    assert.equal(cli(root, 'status').out.includes('NOT IN PLACE'), true);
+    writeFileSync(file, original);
+    assert.equal(cli(root, 'status').out.includes('NOT IN PLACE'), false);
+  });
+}

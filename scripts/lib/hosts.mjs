@@ -46,6 +46,7 @@ const HOOK_TIME = '  - Time: the hook took 0.04 to 0.05 s per call on a reposito
 const FROM_DOCS = `Status: built from the docs on ${READ}, not yet run on a live install.`;
 const COMMON = [
   '  - A file edit by the tool\'s file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.',
+  '  - The installed hook config is protected from the tool\'s file tools, and approve and gate refuse once phaseproof\'s entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.',
   '  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.',
   '  - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.',
 ];

@@ -5,17 +5,23 @@ export const name = 'copilot';
 // The runtime names, then Claude's names, which a hook declared as PreToolUse reports.
 const TOOLS = {
   files: ['Write', 'Edit', 'MultiEdit'],
-  careful: ['create', 'edit', 'str_replace_editor', 'apply_patch'],
-  strict: ['input', 'patch', 'command', 'path', 'file_path', 'filePath', 'paths', 'file_text', 'old_str', 'new_str', 'old_string', 'new_string', 'content', 'insert_line', 'view_range'],
+  careful: ['create', 'edit', 'str_replace_editor'],
+  patches: ['apply_patch'],
   shells: ['bash', 'powershell', 'Bash'],
   paths: ['path', 'file_path', 'filePath', 'paths'],
   commands: ['command'],
 };
 
+// The editor's own commands: `view` reads and writes nothing, the others write, and any other word is not understood.
+const EDITOR_WRITES = ['create', 'str_replace', 'insert', 'undo_edit'];
+
 // camelCase when the hook is declared as preToolUse, snake_case when it is declared as PreToolUse.
 export function read(raw) {
   const input = JSON.parse(raw);
-  return neutral(input, input.toolName ?? input.tool_name, input.toolArgs ?? input.tool_input, TOOLS);
+  const call = neutral(input, input.toolName ?? input.tool_name, input.toolArgs ?? input.tool_input, TOOLS);
+  const command = call.toolName === 'str_replace_editor' ? call.toolInput.command : undefined;
+  if (command === 'view') return { ...call, tool: null };
+  return command === undefined || EDITOR_WRITES.includes(command) ? call : { ...call, unreadable: true };
 }
 
 // Exit code 2 denies and wins over the printed answer, so both are given.
