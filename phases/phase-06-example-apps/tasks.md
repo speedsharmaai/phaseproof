@@ -42,6 +42,7 @@
 - [ ] `tests/e2e/prepare-example.mjs <name> [--patch <file>] [--proof]`: copy the example to a temp folder, `git init`, commit, run `init` with the example's test command as the check, write `phases/phase-01-demo/scope.md` and `tasks.md`, save a passing docs review, and approve by calling the script's `approve` the way the owner's skill does
 - [ ] With `--patch`, apply it and commit after the approval, so the approval's base is the code before the patch
 - [ ] It prints the temp path and removes nothing; `--clean <path>` removes one
+- [ ] `.github/workflows/ci.yml` runs the root `test` script instead of a bare `node --test`, so CI and a developer run the same set
 - [ ] `package.json`: the `test` script names phaseproof's own test files. Node 20 and Node 22 treat a folder argument and a pattern differently, so the form is chosen by running it on both in CI
 
 **Check:** `node tests/e2e/prepare-example.mjs orders --patch planted/rounding.patch` prints a path where `git log --oneline` shows 2 commits, `phaseproof status` shows phase 01 approved, and the approval's base is the first commit. The root `test` script runs every test phaseproof had before this phase plus this phase's, and none from `examples/`, on Node 20 and Node 22.

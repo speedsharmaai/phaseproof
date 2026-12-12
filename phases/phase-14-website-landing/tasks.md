@@ -2,7 +2,7 @@
 
 ## 1 · Design in Pencil
 
-- [ ] In `phaseproof.pen`, the frames listed in `screens.md`: the landing page at 1440 and 390 wide, light and dark; the 404 page; the link preview image
+- [ ] In the open Pencil document `phaseproof.pen` (kept by the Pencil app, not in this repository), the frames listed in `screens.md`: the landing page at 1440 and 390 wide, light and dark; the 404 page; the link preview image
 - [ ] Use the document's existing colour variables and the three typefaces already in it. Reuse the phase flow and the report screenshot from phase 12 instead of redrawing them
 - [ ] Real words throughout: the headline, the transcript, the install commands, the limits. No placeholder text in an exported frame
 - [ ] Export every frame to `docs/design/exports/website/`
@@ -21,12 +21,12 @@
 ## 3 · Build the rest of the page
 
 - [ ] One component per section in `screens.md`: the phase flow, the three things, the report, the tools by level, the limits, the start, the footer
-- [ ] The tools row reads its names and levels from the same data file `phaseproof hosts` prints, copied in at build time, so the page cannot disagree with the tool
-- [ ] Images from the shared exports, each with words that say what it shows, each with a light and a dark version
+- [ ] The tools row reads its names and levels from `scripts/lib/hosts.mjs`, which phase 03 wrote as plain data: the copy script imports that file and writes a small JSON file the component reads, so the page cannot disagree with `phaseproof hosts`
+- [ ] Images exported from Pencil into `website/public/`, each with words that say what it shows, each with a light and a dark version. Where a picture is also in the README, both use the same export
 - [ ] Buttons flat and solid. Focus outlines visible. Every link reachable by keyboard in reading order
 - [ ] `website/index.md` uses the components and keeps one plain "Quick start" block under them, so the page still says how to start if a script fails to load
 
-**Check:** `node --test tests/website-landing.test.mjs` passes: the built home page contains each section's heading from `screens.md`; every image has alternative text; the tools row lists the same names and levels as `phaseproof hosts`; and no element on the page loads from a host other than the site's.
+**Check:** After a build, `node --test website/tests/landing.test.mjs` passes: the built home page contains each section's heading from `screens.md`; every image has alternative text; the tools row lists the same names and levels as `node scripts/phaseproof.mjs hosts`; and no element on the page loads from a host other than the site's. The docs-check workflow runs this file next to phase 13's.
 
 ## 4 · Match the design
 
@@ -35,15 +35,12 @@
 
 **Check:** The design reviewer's second report, saved next to the first, passes the built page against the exports.
 
-## 5 · Link previews, search engines, AI tools
+## 5 · The preview image and the 404 page
 
-- [ ] In the site config: a canonical address, a title and a description on every page, and the tags link previews read, with the page's own title and description
-- [ ] The preview image from Pencil at `website/public/og.png`, 1200 by 630, under 300 KB
-- [ ] A sitemap, `robots.txt`, structured data for the site on the home page and a breadcrumb on each guide and reference page
-- [ ] `website/public/llms.txt`: what phaseproof is in three sentences, the install commands, and a list of the main pages with one line each
-- [ ] A 404 page in the site's style
+- [ ] Export the link preview frame to `website/public/og.png`, 1200 by 630, under 300 KB, replacing phase 13's stand-in
+- [ ] Restyle the 404 page to the design
 
-**Check:** On the live site: `curl -s https://speedsharmaai.github.io/phaseproof/ | grep -c 'property="og:image"'` prints 1; `/sitemap.xml`, `/robots.txt`, `/llms.txt` and `/og.png` each answer 200; a wrong address shows the 404 page with a link home.
+**Check:** On the live site, `/phaseproof/og.png` answers 200 and is the new picture, and a wrong address shows the restyled 404 page with a link home.
 
 ## 6 · Speed and access
 
@@ -56,12 +53,12 @@
 ## 7 · Point everything at the site
 
 - [ ] `.claude-plugin/plugin.json`: `homepage` and `documentationUrl` to the site
-- [ ] README: the site link on the first screen; images from the shared exports
+- [ ] README: its first-screen link now opens the finished landing page; nothing else in it changes
 - [ ] The repository's own description and website field on GitHub, set by the planner
 - [ ] `_launch/posts-1.0.md`: every draft links to the site, and a note to the owner that the posts are ready to go out
-- [ ] CHANGELOG entry
+- [ ] Version 1.0.2 in `.claude-plugin/plugin.json` and `package.json`, CHANGELOG entry, pull request, merge, tag `v1.0.2`, GitHub release
 
-**Check:** `gh repo view speedsharmaai/phaseproof --json homepageUrl` shows the site's address, and every address in `_launch/posts-1.0.md` answers 200.
+**Check:** `gh repo view speedsharmaai/phaseproof --json homepageUrl` shows the site's address, every address in `_launch/posts-1.0.md` answers 200, and a fresh install of the plugin reports 1.0.2.
 
 ## Traps in this phase
 

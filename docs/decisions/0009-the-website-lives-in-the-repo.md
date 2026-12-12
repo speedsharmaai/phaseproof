@@ -14,7 +14,7 @@ phaseproof differs from logixia in two ways that matter here.
 
 First, its README says it has no dependencies and installs nothing. That is true of the plugin's code and is part of why people trust a hook from a stranger.
 
-Second, the repository is the plugin. Claude Code installs it from the repository root, and the Anthropic directory scans it. Earlier, a lockfile at the root was avoided on purpose because the directory's review could hold a listing over it.
+Second, the repository is the plugin. Claude Code installs it from the repository root, and the Anthropic directory scans it. Earlier, a lockfile at the root was avoided on purpose because the directory's review could hold a listing over it. By the time the site is built the repository already carries lockfiles in subfolders, for the example apps of phase 06 and the browser tests of phase 10, so the site's lockfile is not a new kind of file.
 
 The words of the docs will already exist as Markdown under `docs/guide/` and `docs/reference/` when the site is built.
 
@@ -30,7 +30,9 @@ The address is `speedsharmaai.github.io/phaseproof`.
 
 Nothing in the plugin (the script, the hooks, the skills, the agents) reads `website/`. The no-dependency rule keeps meaning what it meant: phaseproof's own code.
 
-Before anything is built, the directory's validator is run against a branch with the site's package file and lockfile in place. If that raises a new hold, the site's source moves to a branch of its own, `site`, with the same two workflows reading the docs from `main`. Everything else in this decision stays the same.
+The pages a reader sees are checked in two places. The copy script has no packages and is tested with the plugin's own tests on every system. The built pages are tested in the docs workflow, which is the only place the site's packages are installed.
+
+The root of the plugin still has no lockfile and no dependencies.
 
 ## Consequences
 
@@ -38,8 +40,8 @@ Before anything is built, the directory's validator is run against a branch with
 - No hosting bill, no server, no secret. GitHub serves the pages.
 - Anyone who installs the plugin also receives the site's source files. They are small text files and nothing runs them.
 - The site's packages need the same care as any dependency: a lockfile, Dependabot, scripts off at install.
-- A static site sets no cookies and collects nothing, so the privacy page gains one short paragraph and no caveats.
-- If the fallback is taken, docs and site source sit on different branches, and a contributor has to be told where the theme lives.
+- The site's own pages set no cookies and load nothing from other hosts. The privacy page gains one short paragraph, with one caveat: GitHub, as the host, logs visitors' addresses like any web host.
+- If the directory's reviewers ever object to the `website/` folder, the answer is to move the site's source to a branch of its own. That is a known way out, not a plan; nothing is built for it now.
 
 ## Alternatives considered
 

@@ -26,7 +26,7 @@ The reader who decides in 30 seconds whether to install. And the existing user w
 
 ## Out of scope
 
-- A docs website. Markdown in the repo, until someone asks.
+- A docs website. Phases 13 and 14 build it from the Markdown this phase writes.
 - A video walkthrough. The sample report has video in it; a promo is separate work.
 - New commands or behaviour. Anything found while writing docs goes into `WORKLIST.md`. The only code in this phase is tests and the walkthrough script.
 

@@ -75,4 +75,4 @@ Two points where the plan stops and the owner decides, instead of pushing on. Ea
 
 ## The one number
 
-Proposed, for the owner to change: within 30 days of 1.0, five people who are not the owner have opened an issue, a discussion or a post that shows phaseproof running on their own repository. Earlier research found phaseproof's problem is reach, not features. This plan adds features, so it needs a number that is about other people.
+Proposed, for the owner to change: within 30 days of the owner's launch posts, which go out after phase 14, five people who are not the owner have opened an issue, a discussion or a post that shows phaseproof running on their own repository. Earlier research found phaseproof's problem is reach, not features. This plan adds features, so it needs a number that is about other people.
