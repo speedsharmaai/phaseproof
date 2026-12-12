@@ -6,6 +6,8 @@ argument-hint: "<NN> <short-name>"
 
 Plan phase $ARGUMENTS. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" status` first; plan only the current phase. Editing the scope of an approved phase closes code until the docs are reviewed again and the owner re-approves.
 
+Each agent runs on the model and effort set under `roles` in `.phaseproof/config.json`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" roles` prints them, and the owner changes them there, never in a prompt. If an agent fails because its model is not available on the plan, do not retry it: tell the owner to run `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" roles preset lean` and approve the phase again.
+
 1. Read `README.md`, `phases/README.md`, accepted ADRs in `docs/decisions/`, `docs/learnings.md` if it exists, and the previous phase's `progress.md` ("Notes for later phases"). If the change is small, use `/phaseproof:quick` instead. If code exists, send `phaseproof:explorer` for the area this phase touches.
 2. Create `phases/phase-NN-<name>/` with `scope.md` and `tasks.md` from `${CLAUDE_PLUGIN_ROOT}/templates/`. Keep their headings. "Done when" must be observable on the running system. Every task section ends with a **Check:** line.
 3. If the phase has UI, also write `screens.md` from the template.

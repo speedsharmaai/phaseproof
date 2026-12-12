@@ -27,6 +27,8 @@ Phase 12 rewrites the README, redraws the images and releases 1.0.
 | [11 proof report](phase-11-proof-report/scope.md) | 0.19 | Hand a manual tester one report, and have the gate ask for it | Collects everything 07 to 10 produce |
 | [12 docs, images, 1.0](phase-12-docs-and-release/scope.md) | 1.0.0 | Set phaseproof up from the README alone | Last, so the docs describe what exists |
 
+Budgets in each scope are measured the way phaseproof measures them: code and tests together, docs left out. Phase 01 showed the first guesses were low, because its acceptance test came out twice the size of its code. The budgets of later phases are re-set when each is about to start.
+
 Each phase is one pull request, and one release where the table names one, following the flow already used for 0.2 to 0.9: branch, build with tests in the same change, review rounds until a PASS, green CI on Linux, macOS and Windows, squash merge, tag.
 
 No phase reaches forward. Each one's "Done when" can be checked with only the phases before it.

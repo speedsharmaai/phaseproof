@@ -1,8 +1,10 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isActive, padPhase, ppPath, readText, sha256, toProjectPath } from './project.mjs';
+import { appliedFor } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
 
+const REVIEWER = { docs: 'doc-reviewer', code: 'code-reviewer', design: 'design-reviewer' };
 const REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-(docs|code|design)\.md$/;
 export const historyFile = (root) => ppPath(root, 'runs', 'reviews.jsonl');
 
@@ -32,7 +34,7 @@ export function recordHistory(root, file) {
   const review = sha256(text);
   if (readHistory(root).some((e) => e.review === review && e.phase === phase && e.kind === kind)) return false;
   const v = parseVerdict(text);
-  const entry = { phase, kind, verdict: v.pass ? 'PASS' : 'FAIL', blockers: v.blockers.length, at: new Date().toISOString(), review };
+  const entry = { phase, kind, verdict: v.pass ? 'PASS' : 'FAIL', blockers: v.blockers.length, at: new Date().toISOString(), review, ...appliedFor(root, REVIEWER[kind], phase) };
   mkdirSync(dirname(historyFile(root)), { recursive: true });
   const existing = readText(historyFile(root)) ?? '';
   appendFileSync(historyFile(root), `${existing && !existing.endsWith('\n') ? '\n' : ''}${JSON.stringify(entry)}\n`);

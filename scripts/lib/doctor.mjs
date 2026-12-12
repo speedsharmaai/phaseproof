@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from './locks.mjs';
+import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from './roles.mjs';
 import {
   approvalFile,
   blockFile,
   configChanged,
+  configWhat,
   gateRuns,
   isActive,
   loadConfig,
@@ -48,7 +50,11 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   else fail(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`);
 
   const forced = env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
-  if (forced && forced !== '0' && forced.toLowerCase() !== 'false') warn(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set, so Claude Code ignores the reviewers' model: opus and runs them on ${env.CLAUDE_CODE_SUBAGENT_MODEL || 'the session model'}. Unset it to keep reviews on a stronger model than the builder`);
+  const forceOn = Boolean(forced) && forced !== '0' && forced.toLowerCase() !== 'false';
+  if (forceOn) warn(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set, so Claude Code ignores the reviewers' model: opus and runs them on ${env.CLAUDE_CODE_SUBAGENT_MODEL || 'the session model'}. Unset it to keep reviews on a stronger model than the builder`);
+
+  if (env.CLAUDE_CODE_SUBAGENT_MODEL && !forceOn) warn(`CLAUDE_CODE_SUBAGENT_MODEL is set to ${env.CLAUDE_CODE_SUBAGENT_MODEL}, which can override the model of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers on the model you chose`);
+  if (env.CLAUDE_CODE_SUBAGENT_EFFORT) warn(`CLAUDE_CODE_SUBAGENT_EFFORT is set to ${env.CLAUDE_CODE_SUBAGENT_EFFORT}, which can override the effort of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers at the effort you chose`);
 
   const version = git(root, ['--version']);
   const inGit = version.status === 0 && git(root, ['rev-parse', '--is-inside-work-tree']).stdout?.trim() === 'true';
@@ -63,7 +69,7 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   }
   const phase = loadState(root)?.phase;
   if (typeof phase !== 'string' || !/^\d{1,3}$/.test(phase)) {
-    fail('.phaseproof/state.json has no valid phase number');
+    fail('.phaseproof/state.json has no valid phase number (open it with the Read tool; a shell command that names it is refused)');
     return out;
   }
   ok(`tracking phase ${phase} in ${root}`);
@@ -72,6 +78,14 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   const raw = readJson(ppPath(root, 'config.json'), {}) ?? {};
   if (raw.checks !== undefined && !strings(raw.checks)) warn('"checks" in .phaseproof/config.json is not a list of commands, so it is ignored');
   if (raw.docPaths !== undefined && !strings(raw.docPaths)) warn('"docPaths" in .phaseproof/config.json is not a list of paths, so the defaults are used');
+  const roles = loadRoles(root);
+  for (const problem of roles.problems) warn(`${problem.key} ${problem.message} in .phaseproof/config.json; approve refuses it until it is fixed`);
+  const weak = roles.present ? weakReviewerNote(roles.table) : null;
+  if (weak) warn(weak);
+  if (roles.present && !roles.problems.length) {
+    const changed = differsFromDefaults(roles.table);
+    ok(`roles in config.json${changed.length ? `: ${changed.map(describeRole).join(', ')}` : ', all at their defaults'}. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean`);
+  }
   const { checks } = loadConfig(root);
   const runs = gateRuns(root, phase);
   if (!checks.length && !runs.length) fail('no checks configured and no **Gate runs:** in the scope, so the gate cannot pass. Add your test commands to "checks" in .phaseproof/config.json');
@@ -96,7 +110,7 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   for (const issue of lockIssues(root, phase)) (approved ? warn : fail)(issue);
   if (approved) {
     if (scopeChanged(root, phase)) warn(`phase ${phase} changed since approval, so code is closed until the owner approves again`);
-    if (configChanged(root, phase)) warn(`the checks or doc paths changed since phase ${phase} was approved, so code is closed until the owner approves again`);
+    if (configChanged(root, phase)) warn(`the ${configWhat(root)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
     const approval = readJson(approvalFile(root, phase), {}) ?? {};
     const base = approval.base ?? approval.head;
     if (inGit && typeof base === 'string' && git(root, ['cat-file', '-e', `${base}^{commit}`]).status !== 0) {

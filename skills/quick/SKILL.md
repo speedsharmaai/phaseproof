@@ -6,6 +6,8 @@ argument-hint: "<what to change>"
 
 Small change requested: $ARGUMENTS
 
+Each agent runs on the model and effort set under `roles` in `.phaseproof/config.json`; `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" roles` prints them, and the owner changes them there, never in a prompt. If an agent fails because its model is not available on the plan, do not retry it: tell the owner to run `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" roles preset lean` and approve the phase again.
+
 1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" status`. Use the current phase number only if that phase has no folder yet. If it already has one (planned, approved or building), never create a second folder with the same number: the fix either waits until that phase passes its gate, or goes into that phase's scope and the owner re-approves.
 2. Decide if this is really small: a few files, no new data model, auth, payments, deletes or migrations, nothing a user would need to relearn. If not, say so and use `/phaseproof:phase` instead.
 3. Write `phases/phase-NN-<short-name>/scope.md` with exactly these lines and nothing more than the change needs:

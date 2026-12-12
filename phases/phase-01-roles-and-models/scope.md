@@ -19,7 +19,10 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 | Presets | `phaseproof roles preset default`, `lean` and `max`. Lean keeps every role on Sonnet or below, for plans without Opus. Max builds on Opus and reviews on Fable |
 | The hook applies the role | Only in a project whose config has a `roles` section. When Claude starts one of phaseproof's agents there, the hook sets that call's model and effort from the roles. This is enforced by the hook, not requested in a prompt |
 | No `roles` section | The hook leaves agent starts alone. The models come from the plugin's agent files, and a user's own copy in `~/.claude/agents/` still wins, as the README says today |
-| Roles are part of what the owner signs | When the config has a `roles` section, the full table of seven (what each role resolves to, defaults included) is hashed into the approval. `approve` prints it. A change afterwards closes code, like changing a check command |
+| Roles are part of what the owner signs | When the config has a `roles` section, the full table of seven (what each role resolves to, defaults included) is stored in the approval and hashed into it. `approve` prints it. A change afterwards closes code, like changing a check command |
+| The signed table is the one that runs | Once a phase is approved, the hook takes the model and effort for the builder, the code reviewer and the other working roles from the approval, not from the config. An edit to the config cannot change which model checks the code until the owner approves again |
+| Reviews that come before a signature | The doc reviewer and the design reviewer work before an approval, so they take their model from the config as it stands, and each start is recorded. `approve` prints the model the last recorded doc reviewer start used, and a warning when it differs from the one being signed. It is information for the owner, not a refusal |
+| The gate checks it too | The gate refuses when any reviewer start recorded since the approval used a model or effort other than the signed one, and when the config's roles have problems |
 | Reviewer weaker than builder | `approve` and `doctor` warn when any reviewer is on a lower tier than the builder. A warning, not a refusal: it is the owner's choice |
 | Review history | Each saved review records the model and effort the hook applied. The hook writes that record under `.phaseproof/runs/`, which the agent cannot write |
 | `doctor` | Warns about `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_EFFORT`, which override the roles, and explains the "model not available on your plan" failure with the preset that fixes it |
@@ -38,7 +41,7 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 
 **Gate runs:** node --test tests/roles.test.mjs
 
-**Budget:** 500 lines, 14 files
+**Budget:** 1,300 lines, 14 files (raised after the first build and again after the second fix round, which added its own tests. phaseproof's own budget counts code and tests and leaves out docs; the first figure of 500 lines did not allow for an acceptance test larger than the code it tests)
 
 ## Decisions
 
@@ -48,6 +51,9 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 - A role the config does not mention uses its default. A `roles` section with an unknown role or model is refused by `approve` with the exact key, not ignored.
 - Old approvals stay valid. The roles are added to the approval's hash only when the config has a `roles` section, so nobody who upgrades mid-phase finds their code closed.
 - The hash is over what the roles resolve to, not over the text in the file. If a plugin update changes a default that a signed project relies on, the reviewer has changed, so code closes until the owner approves again.
+- The roles govern phaseproof's own agents. If the session hands a review to some other agent, the roles do not apply to it; the README says so.
+- Whether a hook that changes an agent start's input also skips a permission prompt set to "ask" could not be tested: such a rule never fired in a headless session. The hook sets no decision of its own, which is the right shape, and a refusing rule was shown to still refuse. The README lists this as untested.
+- In this phase the model behind a docs or design review is shown, not enforced. Two builds tried to make `approve` refuse a docs review made on an unsigned model, and three code reviews each found a way round: in Claude Code the session itself saves the review text, so nothing ties that text to the reviewer that wrote it. The check was removed instead of patched a third time. The model that checks the code after approval is enforced, by the signed table and the gate. The docs review gets the same strength in phases 02 and 03, where the script fetches reviews itself and knows which model it called.
 - What phaseproof can promise is the model it asked for. Claude Code may quietly re-run a flagged request on an older model, and a subagent gives no record of that. The README will say so in plain words.
 - The whole phase rests on Claude Code accepting a model and an effort on the call that starts an agent. Its tool lists both today, and task 3 starts with a probe that proves it on a live session before anything is built on it. If the probe shows neither changing the call nor refusing a mismatched one works, the phase cannot be built as scoped: stop and take it to the owner. If only effort is not honoured, effort becomes advice in the role table and `roles` marks it "not applied".
 - The default model for each role is frozen for the 1.x line (decision 0008), so the rule above about a changed default cannot fire on an ordinary upgrade. It exists so that if a default ever has to change, signed projects notice instead of silently getting a different reviewer.

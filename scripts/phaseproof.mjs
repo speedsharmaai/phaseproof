@@ -10,12 +10,27 @@ import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, jud
 import { report } from './lib/report.mjs';
 import { isMain } from './lib/main.mjs';
 import {
+  EFFORTS,
+  MODELS,
+  PRESETS,
+  ROLES,
+  describeRole,
+  differsFromDefaults,
+  formatRoles,
+  loadRoles,
+  appliedState,
+  appliedFor,
+  unsignedStart,
+  weakReviewerNote,
+} from './lib/roles.mjs';
+import {
   approvalFile,
   blockFile,
   changedLocked,
   DEFAULT_CONFIG,
   configChanged,
   configHash,
+  configWhat,
   currentPhase,
   ensureLine,
   findRoot,
@@ -59,6 +74,8 @@ const USAGE = `usage: phaseproof <command>
   gate <phase>                re-run checks, read the code review, close the phase
   block [phase]               stop the phase after a failed code review until the owner decides
   next                        move to the next phase once the gate has passed
+  roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+                              which model and effort each agent runs on, or change them
   facts [path]... | --since [base]
                               facts in docs/learnings.md and ADRs bound to these files,
                               or to the code changed since the approval's base
@@ -123,9 +140,11 @@ function gitNote(root) {
 }
 
 const UNION = 'runs/reviews.jsonl merge=union';
+const NO_EOL_CHANGE = 'runs/roles-applied.jsonl -text';
 
 function addUnionMerge(root) {
   ensureLine(ppPath(root, '.gitattributes'), UNION);
+  ensureLine(ppPath(root, '.gitattributes'), NO_EOL_CHANGE);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
 }
 
@@ -181,7 +200,7 @@ const commands = {
     const lines = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ' (no phase folder yet)'}${size === 'quick' ? ', approved as quick' : ''}`,
       `  docs review  ${docs.pass ? 'pass' : size === 'quick' ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? (scopeChanged(root, phase) ? 'stale, scope changed since approval' : configChanged(root, phase) ? 'stale, checks or doc paths changed since approval' : 'yes') : 'no'}`,
+      `  approved     ${approved ? (scopeChanged(root, phase) ? 'stale, scope changed since approval' : configChanged(root, phase) ? `stale, ${configWhat(root)} changed since approval` : 'yes') : 'no'}`,
       `  checks       ${run ? (allPassed(run.results) ? 'pass' : 'failing') : 'not run'}`,
       `  code review  ${code.pass ? 'pass' : code.reason}`,
       `  gate         ${existsSync(gateFile(root, phase)) ? 'passed' : 'open'}`,
@@ -195,6 +214,9 @@ const commands = {
       const part = (n, max, unit) => (max === null ? `${n} ${unit}` : `${n}/${max} ${unit}`);
       lines.push(`  budget       ${part(used.lines, budget.lines, 'lines')}, ${part(used.files, budget.files, 'files')}${overBudget(budget, used) ? ', OVER' : ''}`);
     }
+    const roles = loadRoles(root);
+    const custom = roles.present ? differsFromDefaults(roles.table) : [];
+    if (custom.length) lines.push(`  roles        ${custom.map(describeRole).join(', ')}`);
     if (block) lines.push(`  BLOCKED      ${block.reason}, waiting on the owner`);
     out(lines.join('\n'));
   },
@@ -214,6 +236,8 @@ const commands = {
     const docs = docsText ? sha256(docsText) : null;
     if (existsSync(join(dir, 'screens.md'))) requireReview(root, phase, 'design');
     const locked = requireLockable(root, phase);
+    const roles = loadRoles(root);
+    if (roles.problems.length) refuse(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
     const scope = scopeHash(root, phase);
     if (!quick && previous?.scopeHash && !scopeMatches(root, phase, previous.scopeHash) && previous.docsReview === docs) {
       refuse(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
@@ -221,7 +245,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), locked: lockedDigests(root, phase) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), locked: lockedDigests(root, phase) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];
@@ -232,6 +256,19 @@ const commands = {
     if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed(locked)}.`);
     const dropped = Object.keys(previous?.locked && typeof previous.locked === 'object' ? previous.locked : {}).filter((p) => !locked.includes(p));
     if (dropped.length) notes.push(`No longer locked: ${listed(dropped)}.`);
+    if (roles.present) {
+      const changed = differsFromDefaults(roles.table);
+      notes.push(changed.length ? `Roles signed: ${changed.map(describeRole).join(', ')}; the others are at their defaults.` : 'Roles signed: all seven at their defaults.');
+      if (!quick) {
+        const used = appliedFor(root, 'doc-reviewer', phase);
+        const signed = roles.table.find((r) => r.role === 'doc-reviewer');
+        if (!used) notes.push('No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known.');
+        else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
+        else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
+      }
+      const weak = weakReviewerNote(roles.table);
+      if (weak) notes.push(`Warning: ${weak}`);
+    }
     const { checks, docPaths } = loadConfig(root);
     const runs = gateRuns(root, phase);
     notes.push(checks.length ? `The gate will run: ${checks.join(' ; ')}.` : runs.length ? 'No project checks are configured.' : 'No checks are configured, so the gate cannot pass until .phaseproof/config.json has some.');
@@ -261,8 +298,12 @@ const commands = {
       const locked = changedLocked(root, phase);
       refuse(locked.length ? `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
-    if (configChanged(root, phase)) refuse(`the checks or doc paths in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
+    if (configChanged(root, phase)) refuse(`the ${configWhat(root)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = (readJson(approvalFile(root, phase), {}) ?? {});
+    const rolesNow = loadRoles(root);
+    if (rolesNow.problems.length) refuse(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
+    const unsigned = unsignedStart(root, phase, approval);
+    if (unsigned) refuse(`${unsigned}. The owner approves again, then the review is made again`);
     const docs = approval.size === 'quick' ? readText(reviewFile(root, phase, 'docs')) : requireReview(root, phase, 'docs');
     const code = requireReview(root, phase, 'code');
     const drift = reviewDrift(root, phase, approval, code);
@@ -347,6 +388,39 @@ const commands = {
       for (const f of facts) if (!files.some((p) => factsFor(root, p, [f]).length)) lines.push(`matches no file: ${f.source}:${f.line} ${f.text.slice(0, 80)}`);
     }
     out(lines.join('\n'));
+  },
+
+  roles(root, args, out) {
+    const { phase } = requireActive(root);
+    const [action, ...rest] = args;
+    if (action === undefined) return out(formatRoles(loadRoles(root).table));
+    const file = ppPath(root, 'config.json');
+    const raw = existsSync(file) ? readJson(file, undefined) : {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse('.phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor');
+    const section = raw.roles && typeof raw.roles === 'object' && !Array.isArray(raw.roles) ? raw.roles : {};
+    if (action === 'set') {
+      const effortAt = rest.indexOf('--effort');
+      const effort = effortAt === -1 ? undefined : rest[effortAt + 1];
+      const [name, model, ...extra] = rest.filter((_, i) => effortAt === -1 || (i !== effortAt && i !== effortAt + 1));
+      if (effortAt !== -1 && !effort) refuse(`--effort needs a level: ${EFFORTS.join(', ')}`);
+      if (!name || !model || extra.length) refuse('usage: phaseproof roles set <role> <model> [--effort <level>]');
+      if (!ROLES.includes(name)) refuse(`${name} is not a role. Roles: ${ROLES.join(', ')}`);
+      if (!MODELS.includes(model)) refuse(`${model} is not a model. Use one of ${MODELS.join(', ')} (aliases only, not full model IDs)`);
+      if (effort !== undefined && !EFFORTS.includes(effort)) refuse(`${effort} is not an effort level. Use one of ${EFFORTS.join(', ')}`);
+      const entry = section[name] && typeof section[name] === 'object' && !Array.isArray(section[name]) ? section[name] : {};
+      section[name] = { ...entry, model, ...(effort ? { effort } : {}) };
+    } else if (action === 'preset') {
+      const [preset, ...extra] = rest;
+      if (!PRESETS[preset] || extra.length) refuse(`usage: phaseproof roles preset <${Object.keys(PRESETS).join('|')}>`);
+      for (const name of ROLES) section[name] = { ...PRESETS[preset][name] };
+    } else {
+      refuse('usage: phaseproof roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]');
+    }
+    writeJson(file, { ...raw, roles: section });
+    out(formatRoles(loadRoles(root).table));
+    if (configChanged(root, phase)) {
+      out(`Phase ${phase} was approved with the earlier roles, so code is now closed until the owner approves phase ${phase} again.`);
+    }
   },
 
   block(root, args, out) {

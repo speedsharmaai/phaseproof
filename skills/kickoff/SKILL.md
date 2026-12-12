@@ -28,6 +28,6 @@ If the project already has code but no phaseproof docs, adopt it instead of temp
 4. If the folder is not a git repository, or has no commit yet, ask the owner to run `git init` and make a first commit (or do it with their go-ahead). Without one the shell guard, the test comparison, the budget and the "code changed after review" check are off.
 5. Turn the gate on, passing every check command:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs" init --check "<cmd>" --check "<cmd>"` (add `--phase NN` for an existing project)
-6. Tell the owner in three lines what was written and that the next step is `/phaseproof:phase 01 <name>`.
+6. Tell the owner in three lines what was written, that the next step is `/phaseproof:phase 01 <name>`, and that `phaseproof roles` shows which model each agent runs on and can change it (the first config has no `roles` section, so the agents' own defaults apply).
 
 Write no application code here. The gate blocks it anyway until phase 01 is approved.

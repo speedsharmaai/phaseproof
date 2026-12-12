@@ -6,6 +6,7 @@ import {
   blockFile,
   changedLocked,
   configChanged,
+  configWhat,
   currentPhase,
   DEFAULT_CONFIG,
   gateFile,
@@ -25,7 +26,7 @@ import { isTestFile } from './tests-guard.mjs';
 export { toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks)\b|phasep~\d+[\\/]+(gates|approvals|runs|blocks)\b/iu;
+const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json)\b|roles-applied\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
 const APPROVE_IN_BASH = /phaseproof\.mjs["']?\s+approve\b/iu;
 const WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
 
@@ -42,7 +43,7 @@ export function decide({ root, toolName, toolInput = {} }) {
 
   if (toolName === 'Bash') {
     const cmd = String(toolInput.command ?? '');
-    if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval and check records are written by the phaseproof script only.');
+    if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
     if (APPROVE_IN_BASH.test(cmd)) return deny('approval belongs to the owner. Ask them to run /phaseproof:approve.');
     return allow;
   }
@@ -138,7 +139,7 @@ export function closedReason(root) {
     return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
   }
   if (configChanged(root, phase)) {
-    return `the checks or doc paths in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
+    return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
   }
   if (existsSync(gateFile(root, phase))) {
     return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;
