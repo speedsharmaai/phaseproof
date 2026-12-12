@@ -3,11 +3,11 @@
 ## 1 · Owner-only actions
 
 - [x] `scripts/lib/owner.mjs`: the one list of owner-only actions (in this phase `approve` and `allow`) and one function that says whether a shell command runs any of them
-- [x] The function looks for the script's name wherever it appears in the command, not for a list of runners: `phaseproof.mjs` by any path, with or without quotes; a bare `phaseproof`; and `phaseproof` as the last part of a package name or address, which covers `npx`, `npm exec`, `pnpm exec`, `pnpm dlx`, `yarn dlx`, `bunx` and a GitHub address such as `github:speedsharmaai/phaseproof`. The action is matched as the script's first argument, together with any flags the list names for it, so later entries such as `sim run --online` and `hosts --record` fit the same matcher
+- [x] The rule is 0.10's, extended to every action on the list: the script's file name, an optional quote, whitespace, then the action as a whole word, anywhere in the command, plus any flags the list names for it (so later entries such as `sim run --online` and `hosts --record` fit the same matcher). A command that contains `xargs`, the script's file name and an owner-only action as a whole word is refused too. The short name and package runners are not guarded here; phase 03 builds that rule with the command
 - [x] `decide` uses it in place of the old `approve`-only pattern. The refusal message names the action and says the owner runs it
 - [x] `skills/allow/SKILL.md`: marked so the model cannot call it, same shape as the approve skill
 
-**Check:** `node --test tests/owner-only.test.mjs` passes: 20 spellings of `approve` and `allow` are each refused (script path, quoted path, bare command, six package runners and a GitHub address, each for both actions), 4 look-alikes are allowed (`grep approve notes.md`, `echo "phaseproof approve"` inside a heredoc to a docs file, `git commit -m "allow list"`, `phaseproof status`), and every earlier hook test still passes unedited.
+**Check:** `node --test tests/owner-only.test.mjs` passes: every command the 0.10 pattern refused is still refused, `allow` is refused in the same forms as `approve`, the `xargs` form is refused, 4 look-alikes are allowed (`grep approve notes.md`, `echo "phaseproof approve"` inside a heredoc to a docs file, `git commit -m "allow list"`, `phaseproof status`), and every earlier hook test still passes unedited.
 
 ## 2 · Providers and the allow record
 

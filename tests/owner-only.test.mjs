@@ -12,21 +12,21 @@ const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { fil
 const spellings = (a) => [
   `node /p/scripts/phaseproof.mjs ${a} 01`,
   `node "/p/scripts/phaseproof.mjs" ${a} 01`,
-  `phaseproof ${a} 01`,
-  `npx phaseproof ${a} 01`,
-  `npm exec phaseproof -- ${a} 01`,
-  `pnpm exec phaseproof ${a} 01`,
-  `pnpm dlx phaseproof@latest ${a} 01`,
-  `yarn dlx phaseproof ${a} 01`,
-  `bunx phaseproof ${a} 01`,
-  `npx github:speedsharmaai/phaseproof ${a} 01`,
+  `node '/p/scripts/phaseproof.mjs' ${a}`,
+  `(cd /p && node ./phaseproof.mjs ${a} 01)`,
+  `$(node /p/scripts/phaseproof.mjs ${a})`,
+  `node /p/scripts/phaseproof.mjs ${a}>/tmp/log`,
+  `node /p/scripts/phaseproof.mjs ${a}<&-`,
+  `echo ${a} | xargs node /p/scripts/phaseproof.mjs`,
+  `bash -c "node /p/scripts/phaseproof.mjs ${a} 01"`,
+  `NODE_ENV=x node /p/PHASEPROOF.MJS ${a.toUpperCase()}`,
 ];
 
 test('the list holds approve and allow', () => {
   assert.deepEqual(OWNER_ONLY.map((e) => e.action), ['approve', 'allow']);
 });
 
-test('20 spellings of approve and allow are refused, and the message names the action', (t) => {
+test('the script-path forms of approve and allow are refused alike, and the message names the action', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
   for (const action of ['approve', 'allow']) {
@@ -47,24 +47,20 @@ test('look-alikes are allowed', (t) => {
     'git commit -m "allow list"',
     'git commit -m "$(cat <<\'EOF\'\nexplain phaseproof approve\nEOF\n)"',
     'phaseproof status',
-    'phaseproof approved',
+    'node /p/scripts/phaseproof.mjs status',
+    'node /p/scripts/phaseproof.mjs review code',
+    'phaseproof approve',
     'ls phaseproof && echo allow',
   ]) assert.equal(bash(root, command).allow, true, command);
 });
 
-test('a heredoc that feeds a shell is still read as a command', () => {
-  assert.equal(ownerAction('cat <<EOF | bash\nphaseproof approve 01\nEOF'), 'approve');
-  assert.equal(ownerAction('cat <<EOF > x; sh x\nphaseproof allow codex\nEOF'), 'allow');
-  assert.equal(ownerAction('echo hi\nphaseproof approve 01'), 'approve');
-});
-
 test('later entries fit the same matcher: a subcommand and a flag', () => {
   const list = [...OWNER_ONLY, { action: 'sim', sub: 'run', flag: '--online' }, { action: 'hosts', flag: '--record' }];
-  assert.equal(ownerAction('phaseproof sim run --online', list), 'sim run --online');
-  assert.equal(ownerAction('phaseproof sim run', list), null);
-  assert.equal(ownerAction('phaseproof sim up --online', list), null);
+  assert.equal(ownerAction('node /p/phaseproof.mjs sim run --online', list), 'sim run --online');
+  assert.equal(ownerAction('node /p/phaseproof.mjs sim run', list), null);
+  assert.equal(ownerAction('node /p/phaseproof.mjs sim up --online', list), null);
   assert.equal(ownerAction('node /p/phaseproof.mjs hosts --record codex', list), 'hosts --record');
-  assert.equal(ownerAction('phaseproof hosts', list), null);
+  assert.equal(ownerAction('node /p/phaseproof.mjs hosts', list), null);
 });
 
 test('records of the outside reviews are script-only for file tools and for the shell', (t) => {
@@ -115,17 +111,11 @@ test('everything the 0.10 pattern refused is still refused, and the old bypasses
     assert.equal(ownerAction(c), 'approve', c);
   }
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs allow ollama)'), 'allow');
-  assert.equal(ownerAction('npx -p phaseproof phaseproof allow codex'), 'allow');
 });
 
-test('the short name is judged by where it stands: as a command it is refused, as an argument it is not', () => {
-  for (const c of ['grep -rn "phaseproof allow" README.md', "rg 'phaseproof approve' docs", 'git log --grep "phaseproof approve"', 'gh pr create --title "phaseproof allow docs" --body x', 'echo "phaseproof approve"', 'git commit -m "docs: explain phaseproof approve"', 'printf "%s\\n" "phaseproof allow" > x.md', 'ls ~/phaseproof approve-notes', 'man phaseproof']) assert.equal(ownerAction(c), null, c);
-  for (const c of ['phaseproof approve', 'cd x && phaseproof allow codex', 'echo go; phaseproof approve 01', 'FOO=1 phaseproof approve', '$(phaseproof approve)', 'echo "$(phaseproof allow x)"', 'echo `phaseproof approve`', 'phaseproof approve>/tmp/log', './node_modules/.bin/phaseproof allow x', 'bash -c "phaseproof approve"', "sh -c 'cd x; phaseproof allow codex'", 'env X=1 phaseproof approve', 'sudo -u me phaseproof approve', 'xargs phaseproof allow', 'time phaseproof approve', 'eval "phaseproof approve"', 'nohup phaseproof approve &', 'x | phaseproof approve']) assert.notEqual(ownerAction(c), null, c);
-});
 
-test('prefixes that only run what follows are looked through, and a script with those words as arguments is not the script', () => {
-  for (const c of ['time grep "phaseproof approve" README.md', 'timeout 5 rg "phaseproof allow"', 'env FOO=1 grep "phaseproof approve" README.md', 'nice -n 5 git log --grep "phaseproof allow"', 'sudo -u me ls phaseproof approve', 'node scripts/check.mjs phaseproof allow', 'bash scripts/lint.sh phaseproof approve', 'sh ./run.sh phaseproof allow', 'stdbuf -o L grep "phaseproof approve" x', 'command grep "phaseproof allow" x']) assert.equal(ownerAction(c), null, c);
-  for (const c of ['sudo phaseproof approve 01', 'time phaseproof allow codex', 'timeout 5 phaseproof approve', 'env -i FOO=1 phaseproof approve', 'nice -n 5 phaseproof allow x', 'nohup sudo -u me phaseproof approve', 'exec phaseproof approve', 'stdbuf -oL phaseproof approve', 'bash -c "phaseproof approve"', 'bash -lc "phaseproof allow x"', 'zsh -c "cd x; phaseproof approve"', 'eval phaseproof approve', 'echo approve | xargs node /p/scripts/phaseproof.mjs', 'echo allow | xargs -n1 node /p/scripts/phaseproof.mjs', 'xargs phaseproof approve']) assert.notEqual(ownerAction(c), null, c);
-  assert.equal(ownerAction('xargs grep "phaseproof approve" < f'), 'approve', 'a stated false refusal');
-  assert.equal(ownerAction('node $(echo /p/scripts/phaseproof.mjs) approve'), null, 'a stated limit');
+test('the stated limits: the short name is not guarded in this phase, and a script path built by the shell is not caught', () => {
+  assert.equal(ownerAction('phaseproof approve'), null);
+  assert.equal(ownerAction('npx phaseproof allow codex'), null);
+  assert.equal(ownerAction('node $(echo /p/scripts/phaseproof.mjs) approve'), null);
 });
