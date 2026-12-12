@@ -32,7 +32,7 @@ Someone on a team that uses one of these four tools, who would otherwise read "C
 
 **Gate runs:** node --test tests/hosts-docs.test.mjs
 
-**Budget:** 400 lines, 16 files
+**Budget:** 1,400 lines, 24 files (code and tests together, as phaseproof counts them, fixtures included; re-set after phases 01 to 03)
 
 ## Decisions
 

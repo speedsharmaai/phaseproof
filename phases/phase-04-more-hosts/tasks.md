@@ -44,6 +44,10 @@
 
 ## Traps in this phase
 
+- Phase 03's reviews found, in the Codex adapter: a file header indented by spaces or tabs that was skipped; a post hook installed on shell calls only, so patch writes were never reported (the test called the hook directly and missed it); a context line that looked like a header. For each new adapter: read every path a write names after trimming, refuse what cannot be read while code is closed, install the after-hook on every write tool and not only the shell, and test through the matchers the installed config declares, not by calling the hook directly.
+- Messages a non-Claude host shows must not name Claude, the Read tool, Write or Edit, or a `/phaseproof:` slash command. Route them through the adapter, as phase 03 does.
+- Never use `.pathname` of a URL for a file path; use `fileURLToPath`. CI runs on Windows.
+
 - Tools rename and merge fast. In December 2026 Cursor's documentation redirects to another product's, Windsurf's to another's, and Gemini CLI is being replaced by Antigravity. Never write an adapter from an older page or from memory.
 - Field names differ in small ways that matter: `tool_name` on one tool, `toolName` on another, and one tool changes the casing of its messages depending on how the hook was declared. Read the field the fixture shows, not the one that seems likely.
 - A tool that fails open on a timeout turns a slow hook into no gate. Measure the hook's time on a large repo and print it next to that tool's caution.
