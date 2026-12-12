@@ -20,7 +20,8 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 | The hook applies the role | Only in a project whose config has a `roles` section. When Claude starts one of phaseproof's agents there, the hook sets that call's model and effort from the roles. This is enforced by the hook, not requested in a prompt |
 | No `roles` section | The hook leaves agent starts alone. The models come from the plugin's agent files, and a user's own copy in `~/.claude/agents/` still wins, as the README says today |
 | Roles are part of what the owner signs | When the config has a `roles` section, the full table of seven (what each role resolves to, defaults included) is stored in the approval and hashed into it. `approve` prints it. A change afterwards closes code, like changing a check command |
-| The signed table is the one that runs | Once a phase is approved, the hook takes each role's model and effort from the approval, not from the config. An edit to the config cannot change which model a reviewer runs on until the owner approves again. Before the first approval the hook uses the config, and `approve` refuses when the docs review was made on a different model than the one being signed |
+| The signed table is the one that runs | Once a phase is approved, the hook takes the model and effort for the builder, the code reviewer and the other working roles from the approval, not from the config. An edit to the config cannot change which model checks the code until the owner approves again |
+| Reviews that come before a signature | The doc reviewer and the design reviewer work before an approval, first or repeated, so they take their model from the config as it stands, and each start is recorded. When a review is saved, the history notes which model its reviewer was started on since the previous saved review of that kind: one model, none, or mixed. `approve` refuses, when the config has roles, unless the docs review it is about to sign (and the design review, if there is one) was made on exactly the model being signed. "None recorded" and "mixed" are refusals too, with a message to review again |
 | The gate checks it too | The gate refuses when any reviewer start recorded since the approval used a model or effort other than the signed one, and when the config's roles have problems |
 | Reviewer weaker than builder | `approve` and `doctor` warn when any reviewer is on a lower tier than the builder. A warning, not a refusal: it is the owner's choice |
 | Review history | Each saved review records the model and effort the hook applied. The hook writes that record under `.phaseproof/runs/`, which the agent cannot write |
@@ -40,7 +41,7 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 
 **Gate runs:** node --test tests/roles.test.mjs
 
-**Budget:** 600 lines of code, 26 files (raised after the first build: the tasks ask for edits to seven skills, three docs and the changelog, which the first figure did not count)
+**Budget:** 1,100 lines, 14 files (raised after the first build. phaseproof's own budget counts code and tests and leaves out docs; the first figure of 500 lines did not allow for an acceptance test larger than the code it tests)
 
 ## Decisions
 
