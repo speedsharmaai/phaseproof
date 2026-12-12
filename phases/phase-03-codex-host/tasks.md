@@ -78,6 +78,11 @@
 
 ## Traps in this phase
 
+- Phases 01 and 02 took five and four code reviews. What the reviews kept finding, so it is tested here from the first commit, for every new record and every new guard: a config edit made and reverted around one action; a dummy call made to overwrite a record; a record deleted, truncated, replaced, or rewound with `git checkout` or `git reset`; `state.json` respelled ("1" for "01", `{}`, another phase); a path the command writes made read-only or turned into a folder, before and during the call; two events in the same millisecond; a linked git worktree. Order nothing by timestamps. Check every path before anything irreversible happens, and print reasons in words, never a raw error code.
+- Each of those needs its honest twin tested: a real change followed by the owner's action must still reach a passing gate.
+- A guard that tries to be clever about shell syntax grew a hole or a false refusal in every review of phase 02. The rule in section 4 is deliberately plain: unquoted words. Do not add position logic or prefix handling to it.
+- A path that needs deliberate evasion goes in the README's limits in plain words. Do not chase it in code.
+
 - A patch can move a file. Judging only the "update file" line lets a move carry code into a docs folder or a record into `.phaseproof/`. Judge every path the patch names, source and destination.
 - Codex may write a file with a shell redirect instead of a patch whenever it likes. That is why the shell report is in scope and why the end-to-end test has a run for each route.
 - Codex runs project hooks only for trusted projects. The end-to-end test has to trust the temp project the supported way, or the gate is silently off and run one "passes" for the wrong reason: assert the refusal text, not only the missing file.
