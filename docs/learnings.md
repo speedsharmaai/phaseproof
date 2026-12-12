@@ -4,7 +4,7 @@ What earlier phases taught. Read before planning or reviewing a phase.
 
 ## Phase 01 - roles and models
 
-Probed on Claude Code 2.1.333 with a throwaway plugin and headless `claude -p` (6 runs on haiku).
+Probed on Claude Code 2.1.333 with a throwaway plugin and headless `claude -p` (8 runs on haiku).
 
 - A subagent start reaches `PreToolUse` as tool name `Agent`, with `tool_input.subagent_type` (a plugin agent arrives as `<plugin>:<agent>`, for example `phaseproof:code-reviewer`), `description`, `prompt` and `run_in_background`. The input carries no `model` or `effort` unless the caller set one, and the hook's own top-level `effort.level` is the session's, not the subagent's. -> the role hook matches on `Agent` and reads `subagent_type`. (applies to: hooks/hooks.json, scripts/hook.mjs, scripts/lib/roles.mjs)
 - Returning `hookSpecificOutput.updatedInput` with `model` set to an alias is honoured: the subagent ran on haiku although its file says sonnet (the run's model usage listed haiku only). -> the hook changes the call instead of refusing it, so the refuse-a-mismatch fallback is not built. (applies to: scripts/hook.mjs, scripts/lib/roles.mjs)
