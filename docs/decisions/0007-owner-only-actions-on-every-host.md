@@ -24,6 +24,8 @@ There is one list of owner-only actions, in one file. By 1.0 it holds `approve`,
 
 The hook refuses any of them from the agent's shell. It looks for the script's name wherever it appears in a command (a path, the short command, a package name or a repository address given to a package runner), not for a list of known runners.
 
+Phase 02 ships the script-path rule only (0.10's rule, for `allow` as well as `approve`). The rule for the short name and for package runners is built in phase 03, with the command.
+
 Started by its short name, an owner-only action also refuses to run unless it is typed in an interactive terminal.
 
 Started by its script path, it does not need a terminal. That is the path Claude Code's owner-only skills use; the model cannot call those skills, and the hook refuses the same command from the agent's shell, as it does today.

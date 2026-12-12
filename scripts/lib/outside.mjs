@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint } from './drift.mjs';
-import { allowFile, allowState, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
@@ -148,7 +148,13 @@ export function takeLock(root) {
     unlinkSync(file);
     take();
   }
-  return () => rmSync(file, { force: true });
+  return () => {
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      // the lock is stale once this process ends; a read-only folder must not hide the review's own result
+    }
+  };
 }
 
 const withLock = (root, fn) => {
@@ -195,7 +201,8 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         const fingerprint = fingerprintOf(root, phase, kind, base);
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key, settingsHash(p));
-        if (last && last.fingerprint === fingerprint) throw new Error(`nothing changed since its last review (round ${last.round}, ${last.verdict}). Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
+        const settings = settingsHash(p);
+        if ((last && last.fingerprint === fingerprint) || gitAsked(root, key, fingerprint, settings)) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ''}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
         const brief = buildBrief(root, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
@@ -204,17 +211,23 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         const file = `<!-- outside review: provider=${r.provider} model=${r.model} at=${new Date().toISOString()} -->\n${reply}`;
         const v = verdictOf(file);
         const round = used + 1;
-        appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings: settingsHash(p), address: where(p), at: new Date().toISOString() });
-        const counted = bumpCount(root, key);
-        let saved = true;
+        let recorded = true;
         try {
-          writeFileSync(outsideFile(root, phase, kind, r.provider), file);
+          appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings, address: where(p), at: new Date().toISOString() });
         } catch (e) {
-          saved = false;
-          failures.push(`${r.provider}: round ${round} was recorded (${v.verdict}), but its review could not be saved to ${outsideFile(root, phase, kind, r.provider)} (${e.code ?? e.message}). Fix that path; the gate will not pass without the file`);
+          recorded = false;
+          failures.push(`${r.provider}: its reply arrived (${v.verdict}) but the record ${ledgerFile(root)} could not be written (${reasonOf(e).replace(/^is /, '')}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${r.provider}`);
+        }
+        const counted = bumpCount(root, key, { fingerprint, settings });
+        if (recorded) {
+          try {
+            writeFileSync(outsideFile(root, phase, kind, r.provider), file);
+          } catch (e) {
+            failures.push(`${r.provider}: round ${round} is recorded (${v.verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${outsideFile(root, phase, kind, r.provider)} (${reasonOf(e).replace(/^is /, '')}). Fix that path, then the owner runs /phaseproof:allow ${r.provider} to ask again. The reply's verdict and blockers are printed above`);
+          }
         }
         out(`${r.provider.padEnd(10)} ${v.verdict.padEnd(5)} ${v.blockers.length} blocker${v.blockers.length === 1 ? '' : 's'}, ${((Date.now() - started) / 1000).toFixed(1)}s, round ${round}/${MAX_ROUNDS}${brief.left.length ? `, ${brief.left.length} file${brief.left.length === 1 ? '' : 's'} left out of the brief` : ''}`);
-        if (saved) for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
+        for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
         if (!counted) out(`           WARNING: the round count in the git directory could not be written; only the in-tree record counted this round`);
         if (changed) out(`           WARNING: ${r.provider} changed files in the project while it ran (git status differs). Look at git status before going on`);
       } catch (e) {
@@ -245,7 +258,7 @@ export function judgeOutside(root, phase, kind, reviewers, fingerprint) {
     else if (last.settings !== r.settings) fail(`${last.address === where(p) ? 'was asked under other provider settings (headers, limits or key variable)' : `was asked at ${last.address}, but the provider points at ${where(p)}`} than the signed ones. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
     else {
       const text = readText(outsideFile(root, phase, kind, r.provider));
-      if (!text || sha256(text) !== last.review) fail('its review file does not match what the script saved. Run the review again: phaseproof review ' + kind);
+      if (!text || sha256(text) !== last.review) fail(`its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${r.provider} to ask again`);
       else if (last.fingerprint !== fingerprint) fail(`its review is older than the ${kind}. Run: phaseproof review ${kind}`);
       else {
         const v = verdictOf(text);

@@ -242,7 +242,7 @@ test('the gate follows the outside reviewer: FAIL, PASS, an edit to the code, an
   assert.equal(cli(root, 'gate', '01').code, 0);
   const file = reviewPath(root);
   writeFileSync(file, `${readFileSync(file, 'utf8')} `);
-  assert.match(cli(root, 'gate', '01').err, /its review file does not match what the script saved/);
+  assert.match(cli(root, 'gate', '01').err, /its review file is missing or does not match what the script saved/);
   rmSync(file);
   assert.match(cli(root, 'gate', '01').err, /does not match what the script saved/);
 });
@@ -657,7 +657,11 @@ test('a reply that arrives when the review file cannot be saved keeps its round 
     chmodSync(dir, 0o755);
   }
   assert.equal(r.code, 1);
-  assert.match(r.err, /round 1 was recorded \(PASS\), but its review could not be saved to .*phase-01-code\.ollama\.md/);
+  assert.match(r.err, /round 1 is recorded \(PASS\).*review could not be saved to .*phase-01-code\.ollama\.md \(read-only for this user\)\. Fix that path, then the owner runs \/phaseproof:allow ollama to ask again/);
+  assert.match(r.out, /ollama\s+PASS\s+0 blockers/);
+  assert.equal((await review(root, 'code')).code, 1);
+  assert.equal(server.requests.length, 1);
+  assert.match(cli(root, 'gate', '01').err, /missing or does not match.*\/phaseproof:allow ollama to ask again/);
   assert.equal(readLedger(root).entries.at(-1).round, 1);
   assert.equal(server.requests.length, 1);
 });
@@ -678,4 +682,63 @@ test('a refused allow and a refused review leave the tree exactly as it was', as
   assert.equal((await review(root, 'code')).code, 1);
   assert.deepEqual(snapshot(root), mid);
   assert.equal(server.requests.length, 0);
+});
+
+test('a rewind of .phaseproof does not let the same input be asked again; allowing again does', async (t) => {
+  const { root, server } = await built(t);
+  commitAll(root);
+  server.replies.push({ status: 200, body: { choices: [{ message: { content: FAIL } }] } });
+  assert.equal((await review(root, 'code')).code, 0);
+  git(root, 'checkout', 'HEAD', '--', '.phaseproof');
+  rmSync(reviewPath(root), { force: true });
+  const again = await review(root, 'code');
+  assert.equal(again.code, 1);
+  assert.match(again.err, /nothing changed since its last review/);
+  assert.equal(server.requests.length, 1);
+  edit(root);
+  assert.equal((await review(root, 'code')).code, 0, 'changed input is asked');
+  git(root, 'checkout', 'HEAD', '--', '.phaseproof');
+  assert.equal(cli(root, 'allow', 'ollama').code, 0);
+  assert.equal((await review(root, 'code')).code, 0, 'the owner allowing again clears both places');
+  assert.equal(server.requests.length, 3);
+});
+
+test('a ledger that cannot be written after a call still counts the request in the git directory and says so plainly', canChmod, async (t) => {
+  const { root, server } = await built(t);
+  const slow = server.server.listeners('request')[0];
+  server.server.removeAllListeners('request');
+  server.server.on('request', (req, res) => {
+    chmodSync(ledgerFile(root), 0o444);
+    slow(req, res);
+  });
+  let r;
+  try {
+    r = await review(root, 'code');
+  } finally {
+    chmodSync(ledgerFile(root), 0o644);
+  }
+  assert.equal(r.code, 1);
+  assert.match(r.err, /its reply arrived \(PASS\) but the record .*outside-reviews\.jsonl could not be written \(read-only for this user\)/);
+  assert.ok(!/EACCES/.test(r.err));
+  assert.match(r.out, /ollama\s+PASS/);
+  const again = await review(root, 'code');
+  assert.match(again.err, /nothing changed/);
+  assert.equal(server.requests.length, 1);
+});
+
+test('allow on a read-only runs folder is a plain refusal, and providers lines up its columns', canChmod, (t) => {
+  const root = gitProject(t);
+  chmodSync(ppPath(root, 'runs'), 0o555);
+  let r;
+  try {
+    r = cli(root, 'allow', 'ollama');
+  } finally {
+    chmodSync(ppPath(root, 'runs'), 0o755);
+  }
+  assert.equal(r.code, 1);
+  assert.match(r.err, /is read-only for this user, so nothing was sent/);
+  assert.ok(!/EACCES/.test(r.err));
+  const rows = cli(root, 'providers').out.split('\n');
+  const col = rows.map((l) => l.search(/https?:\/\/|codex exec/));
+  assert.equal(new Set(col).size, 1, rows.join('\n'));
 });

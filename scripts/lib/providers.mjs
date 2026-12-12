@@ -164,9 +164,12 @@ const readCounts = (root) => {
 
 export const gitCount = (root, key) => Number(readCounts(root).counts[countKey(key)]) || 0;
 
+const askedKey = ({ phase, kind, provider }, fingerprint, settings) => `${phase}|${kind}|${provider}|${fingerprint}|${settings}`;
+export const gitAsked = (root, key, fingerprint, settings) => Boolean(readCounts(root).counts.asked?.[askedKey(key, fingerprint, settings)]);
+
 export const lockFile = (root) => ppPath(root, 'runs', 'outside-reviews.lock');
 
-const reasonOf = (e) => ({ EACCES: 'is read-only for this user', EPERM: 'is read-only for this user', EROFS: 'is on a read-only disk', EISDIR: 'is a folder where a file should be', ENOTDIR: 'has a file where a folder should be' })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
+export const reasonOf = (e) => ({ EACCES: 'is read-only for this user', EPERM: 'is read-only for this user', EROFS: 'is on a read-only disk', EISDIR: 'is a folder where a file should be', ENOTDIR: 'has a file where a folder should be' })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
 
 function creatable(file) {
   for (let dir = dirname(file); ; dir = dirname(dir)) {
@@ -194,11 +197,13 @@ export function assertWritable(root, extra = []) {
   }
 }
 
-export function bumpCount(root, key) {
+export function bumpCount(root, key, asked = null) {
   const { file, counts } = readCounts(root);
   if (!file) return true;
   try {
-    writeJson(file, { ...counts, [countKey(key)]: (Number(counts[countKey(key)]) || 0) + 1 });
+    const next = { ...counts, [countKey(key)]: (Number(counts[countKey(key)]) || 0) + 1 };
+    if (asked) next.asked = { ...(isObject(counts.asked) ? counts.asked : {}), [askedKey(key, asked.fingerprint, asked.settings)]: true };
+    writeJson(file, next);
     return true;
   } catch {
     return false;
@@ -207,7 +212,11 @@ export function bumpCount(root, key) {
 
 function resetCounts(root, { phase, provider }) {
   const { file, counts } = readCounts(root);
-  if (file) writeJson(file, Object.fromEntries(Object.entries(counts).filter(([k]) => !k.startsWith(`${phase}|`) || !k.endsWith(`|${provider}`))));
+  if (!file) return;
+  const keep = (k) => !k.startsWith(`${phase}|`) || !(k.endsWith(`|${provider}`) || k.split('|')[2] === provider);
+  const next = Object.fromEntries(Object.entries(counts).filter(([k]) => k !== 'asked' && keep(k)));
+  next.asked = Object.fromEntries(Object.entries(isObject(counts.asked) ? counts.asked : {}).filter(([k]) => keep(k)));
+  writeJson(file, next);
 }
 
 export function roundsUsed(entries, { phase, kind, provider }) {

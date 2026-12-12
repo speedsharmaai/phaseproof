@@ -119,3 +119,12 @@ test('the stated limits: the short name is not guarded in this phase, and a scri
   assert.equal(ownerAction('npx phaseproof allow codex'), null);
   assert.equal(ownerAction('node $(echo /p/scripts/phaseproof.mjs) approve'), null);
 });
+
+test('the xargs rule applies within one pipeline only', () => {
+  assert.equal(ownerAction('git ls-files | xargs grep -l allow; node scripts/phaseproof.mjs status'), null);
+  assert.equal(ownerAction('git ls-files | xargs grep -l allow\nnode scripts/phaseproof.mjs status'), null);
+  assert.equal(ownerAction('echo approve | xargs node /p/scripts/phaseproof.mjs'), 'approve');
+  assert.equal(ownerAction('ls && echo allow | xargs node /p/scripts/phaseproof.mjs'), 'allow');
+  assert.equal(ownerAction('node /p/scripts/phaseproof.mjs "approve"'), null, 'a stated limit: a quoted action word');
+  assert.equal(ownerAction('node /p/scripts/phaseproof.mjs \\\n approve'), null, 'a stated limit: a backslash-newline');
+});

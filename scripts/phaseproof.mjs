@@ -7,7 +7,7 @@ import { codeFingerprint, reviewDrift } from './lib/drift.mjs';
 import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
-import { allowProvider, allowState, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
+import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
 import { isMain } from './lib/main.mjs';
@@ -476,6 +476,7 @@ const commands = {
     if (extra.length || !(remove ? second : first) || (!remove && first.startsWith('--'))) refuse('usage: phaseproof allow <provider> | phaseproof allow --remove <provider>');
     padPhase(phase);
     out(asRefusal(() => {
+      assertWritable(root);
       const release = takeLock(root);
       try {
         return remove ? removeProvider(root, second) : allowProvider(root, first).join('\n');
@@ -490,7 +491,7 @@ const commands = {
     requireActive(root);
     const rows = providerRows(root);
     const width = (key) => Math.max(...rows.map((r) => r[key].length));
-    out(rows.map((r) => `${r.name.padEnd(width('name'))}  ${r.kind.padEnd(7)}  ${r.state.padEnd(21)}  ${r.ready.padEnd(28)}  ${r.where}`).join('\n'));
+    out(rows.map((r) => `${r.name.padEnd(width('name'))}  ${r.kind.padEnd(7)}  ${r.state.padEnd(21)}  ${r.ready.padEnd(width('ready'))}  ${r.where}`).join('\n'));
   },
 
   review(root, args, out) {
