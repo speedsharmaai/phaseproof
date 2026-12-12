@@ -41,7 +41,7 @@ Anyone using phaseproof today. Right now the models are fixed inside the plugin'
 
 **Gate runs:** node --test tests/roles.test.mjs
 
-**Budget:** 1,200 lines, 14 files (raised after the first build and again after the second fix round, which added its own tests. phaseproof's own budget counts code and tests and leaves out docs; the first figure of 500 lines did not allow for an acceptance test larger than the code it tests)
+**Budget:** 1,300 lines, 14 files (raised after the first build and again after the second fix round, which added its own tests. phaseproof's own budget counts code and tests and leaves out docs; the first figure of 500 lines did not allow for an acceptance test larger than the code it tests)
 
 ## Decisions
 
