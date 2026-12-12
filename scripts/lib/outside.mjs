@@ -11,7 +11,8 @@ import { parseVerdict } from './verdict.mjs';
 
 export const MAX_ROUNDS = 3;
 export const outsideFile = (root, phase, kind, provider) => ppPath(root, 'reviews', `phase-${phase}-${kind}.${provider}.md`);
-const minutes = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} minute${ms >= 120000 ? 's' : ''}` : `${Math.round(ms / 1000)} seconds`);
+const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+const minutes = (ms) => (ms >= 60000 ? plural(Math.round(ms / 60000), 'minute') : plural(Math.max(1, Math.round(ms / 1000)), 'second'));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function verdictOf(fileText) {

@@ -65,7 +65,7 @@ export function resolveProviders(raw) {
     const merged = entry === undefined ? { ...base } : entry.kind === undefined || entry.kind === base?.kind ? { ...base, ...entry } : { ...entry };
     const before = problems.length;
     validate(name, merged, problems);
-    if (problems.length === before) providers[name] = merged;
+    if (problems.length === before) providers[name] = { maxChars: 400000, timeoutMs: merged.kind === 'command' ? 900000 : 300000, ...merged };
   }
   return { providers, problems };
 }
