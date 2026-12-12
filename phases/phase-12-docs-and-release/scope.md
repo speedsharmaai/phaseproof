@@ -21,12 +21,12 @@ The reader who decides in 30 seconds whether to install. And the existing user w
 | Version and release | 1.0.0 in `plugin.json` and `package.json`, CHANGELOG, tag, GitHub release |
 | Install without npm | The README's install for other tools uses the package runner pointed at the GitHub repo, or a clone. It does not depend on an npm publish |
 | npm, prepared | A dry run of the package saved for the owner, and the one command to publish. Not published in this phase |
-| Launch kit | Drafts for X, LinkedIn, Show HN and Reddit, the listing updates, and the swimlane image redrawn with the proof step. In `_launch/`, posted by the owner |
+| Launch kit | Drafts for X, LinkedIn, Show HN and Reddit, the listing updates, and the swimlane image redrawn with the proof step. In `_launch/`. The owner posts them after phase 14, when the link in them opens the finished site |
 | Directory listing | The new description and the changed data answers, ready for the owner to paste |
 
 ## Out of scope
 
-- A docs website. Markdown in the repo, until someone asks.
+- A docs website. Phases 13 and 14 build it from the Markdown this phase writes.
 - A video walkthrough. The sample report has video in it; a promo is separate work.
 - New commands or behaviour. Anything found while writing docs goes into `WORKLIST.md`. The only code in this phase is tests and the walkthrough script.
 
