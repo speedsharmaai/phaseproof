@@ -36,7 +36,7 @@
 
 - [x] `hosts` table: the three at "built from the docs" with dates; Devin CLI and the six others at "not supported yet" with one-line reasons; Aider at "advisory"
 - [x] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
-- [ ] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools
+- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools
 - [x] CHANGELOG 0.13.0
 
 **Check:** `phaseproof hosts` prints 13 rows, each with a level, and the new ones (Devin too) show a date; `grep -c ".github/hooks" PRIVACY.md` is at least 1.
