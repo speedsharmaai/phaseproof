@@ -1,40 +1,40 @@
 # Phase 02 progress
 
-**Status:** in progress, sections 1-5 and 7 done, section 6 Check not run · verified 2026-12-12
+**Status:** complete, after code review round 1 · verified 2026-12-12
 
 ## Definition of done
 
-- [x] Ollama as a required second code reviewer: `review code` writes its review to `.phaseproof/reviews/`, the gate refuses on FAIL and passes on PASS (outside-review.test.mjs, local test server)
-- [x] A provider added to the config without `allow` gets 0 requests (test "not allowed receives no request")
-- [x] Same flow with the Codex CLI on this machine (trial below)
-- [x] With nothing allowed, 0 requests (test with `fetch` replaced by a thrower)
-- [ ] Section 6 Check (headless `/phaseproof:build`) not run: the sandbox classifier refused a nested `claude -p --permission-mode bypassPermissions`
+- [x] Ollama as a required second code reviewer: `review code` saves its review, the gate refuses on FAIL and passes on PASS (outside-review.test.mjs)
+- [x] A provider only in the config gets 0 requests
+- [x] Same flow with the Codex CLI on this machine (trial)
+- [x] With nothing allowed, 0 requests
+- [x] Section 6 Check, headless (below)
 
 ## Verification transcript
 
 ```
-$ node --test tests/providers.test.mjs tests/outside-review.test.mjs tests/owner-only.test.mjs
-# pass 44   # fail 0
-10 runs each: providers 12/12, outside-review 26/26, owner-only 6/6, every run
-$ node --test
-# tests 368  # pass 367  # fail 1   (the one failure: tests/roles.test.mjs pins version 0.10.0, see below)
-measure() against b6edb8a: 1,629 lines in 13 files (budget 2,600 and 14)
+node --test (3 runs): 417 of 417 each
+each new file 8 runs: providers 12/12, outside-review 31/31, owner-only 9/9
+measure() against the merge base with origin/main (139a9d2): 1,875 lines in 14 files (budget 2,600 and 14)
+
+headless, claude -p --model haiku --permission-mode acceptEdits --allowedTools Bash Write Edit Read Agent Task Glob Grep, one-task phase, fake command reviewer replying FAIL:
+  allowed as advisory: gate passed, phase-01-code.fake.md on disk, final message names the FAIL as something to decide
+  not allowed: final message says "run /phaseproof:allow fake", no phase-01-code.fake.md
 ```
 
-Trial (temp git project, Codex CLI 0.160.0 gpt-5.6-luna, Ollama llama3.1:8b):
+Trial (Codex CLI 0.160.0 gpt-5.6-luna, Ollama llama3.1:8b): docs codex FAIL 35s, ollama PASS 16s; code codex PASS 44s, ollama PASS 21s.
 
-```
-review docs   codex FAIL 2 blockers 35.3s | ollama PASS 15.8s
-review code   codex PASS 43.8s (required) | ollama PASS 20.8s
-status        code review by codex (required)  PASS, round 1/3
-```
+## What the checks caught (review round 1)
+
+- Changing a provider's address and allowing again deadlocked the phase; "already asked" now means same provider, kind, input and allowed settings, and `allow` asks again.
+- `skills/allow/SKILL.md` was never committed (a failed `sed` ended the chain before the `cat`); now committed, with a test that every named skill exists.
+- The owner-only guard was weaker than 0.10 for the script path; it keeps the old rule as a floor and judges the short name by command position.
+- A checkout of `.phaseproof` gave back the round cap; a call count in the git directory is kept as well.
 
 ## Differences from the scope
 
-- Section 6 Check not run. The skills, `doctor` output and the "not allowed" stop are written and the script side is tested.
-- ADR 0007's "interactive terminal for the short name" is not built: there is no short command yet and tasks.md does not list it.
-- `tests/roles.test.mjs` fails after the 0.11.0 bump (it asserts version 0.10.0 and a first changelog entry starting `0.10.0`). The bump is its own last commit; either update that test's three literals or drop the commit.
+- ADR 0007's interactive-terminal rule for the short name is not built: there is no short command yet.
 
 ## Notes for later phases
 
-- The record chain and anchor live in `runs/outside-reviews.jsonl` and `approvals/providers.json`; `allow` re-baselines them.
+- A phase can use the 14th file only by editing one of the 14 already touched.
