@@ -5,7 +5,7 @@ import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson }
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
 
 export const BUILTIN = {
-  codex: { kind: 'command', command: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', '{model}', '-o', '{out}', '-'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 },
+  codex: { kind: 'command', command: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '-m', '{model}', '-o', '{out}', '-'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 },
   ollama: http('http://localhost:11434/v1', null, 16000),
   lmstudio: http('http://localhost:1234/v1', null, 16000),
   openai: http('https://api.openai.com/v1', 'OPENAI_API_KEY', 400000),
