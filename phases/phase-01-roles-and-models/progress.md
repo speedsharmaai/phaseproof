@@ -120,3 +120,7 @@ Round two made `approve` refuse a docs or design review made on an unsigned mode
 - `resolveRoles`, `roleCall` and `appliedFor` in `scripts/lib/roles.mjs` are the places phase 02 extends for providers
 - `configWhat(root)` in project.mjs names what the config hash covers; phase 02 should add reviewers to it
 - The permission trap is settled for deny rules only (see the probe). An ask rule could not be made to match in headless mode, so whether `updatedInput` skips an ask prompt is untested
+
+## Round three follow-up
+
+An unreadable phase in a project that uses roles now writes a record line with no phase and the model the call asked for; the gate refuses it. No roles and no record file: nothing written. 5 runs of tests/roles.test.mjs: 79 of 79; node --test: 322 of 322; measure() against origin/main: 1,223 lines in 11 files.

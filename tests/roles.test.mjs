@@ -752,14 +752,36 @@ test('state.json rewritten to phase "1" still finds the approval, and the gate p
   assert.equal(cli(root, 'gate', '01').code, 0);
 });
 
-test('state.json rewritten to {} makes the hook leave working roles alone, so nothing unsigned is applied or recorded', (t) => {
+test('state.json rewritten to {} makes the hook leave working roles alone and record the start with no phase', (t) => {
   const root = signedProject(t);
   const before = applied(root).length;
   put(root, '.phaseproof/state.json', '{}');
   withCodeReviewer(root, bad);
   assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer'), ''), '');
-  assert.equal(applied(root).length, before);
+  assert.equal(applied(root).length, before + 1);
+  assert.equal(applied(root).pop().phase, null);
   assert.equal(JSON.parse(respond(agentStart(root, 'phaseproof:doc-reviewer'), '')).hookSpecificOutput.updatedInput.model, 'opus', 'doc reviewer still reads the config');
+});
+
+test('an unreadable phase: the call asks for haiku itself, state.json is restored, and the gate refuses', (t) => {
+  const root = signedProject(t);
+  const state = readFileSync(ppPath(root, 'state.json'), 'utf8');
+  put(root, '.phaseproof/state.json', '');
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer', { model: 'haiku' }), ''), '');
+  const line = applied(root).pop();
+  assert.deepEqual([line.phase, line.role, line.model, line.effort], [null, 'code-reviewer', 'haiku', null]);
+  put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  put(root, '.phaseproof/state.json', state);
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /code-reviewer was started for phase none \(haiku\/none\)/);
+});
+
+test('an unreadable phase in a project with no roles and no record writes nothing', (t) => {
+  const root = trackedProject(t);
+  put(root, '.phaseproof/state.json', '{}');
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer', { model: 'haiku' }), ''), '');
+  assert.equal(existsSync(ppPath(root, 'runs', 'roles-applied.jsonl')), false);
 });
 
 test('the gate refuses a start recorded under another phase, or none', (t) => {

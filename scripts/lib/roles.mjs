@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { padPhase, sha256 } from './project.mjs';
 
@@ -169,7 +169,12 @@ export function roleCall(root, toolInput, { phase = null, toolUseId = null, now 
   const name = roleForAgent(toolInput?.subagent_type);
   if (!name) return null;
   phase = readPhase(phase);
-  if (!phase && !BEFORE_SIGNATURE.includes(name)) return null;
+  if (!phase && !BEFORE_SIGNATURE.includes(name)) {
+    if (readRolesSection(root).present || existsSync(appliedFile(root))) {
+      append(root, { at: now.toISOString(), phase: null, role: name, agent: toolInput.subagent_type, model: toolInput.model ?? null, effort: toolInput.effort ?? null, applied: false, toolUseId });
+    }
+    return null;
+  }
   const row = runningRow(root, name, phase);
   if (!row) return null;
   const { model, effort } = row;
@@ -205,7 +210,7 @@ export function unsignedStart(root, phase, approval) {
       const e = JSON.parse(line);
       const signed = WORKING.includes(e.role) ? signedRow(approval, e.role) : null;
       if (!signed) continue;
-      if (e.phase !== phase) return `${e.role} was started for phase ${e.phase ?? 'none'} (${e.model}/${e.effort}) but the approval signed ${signed.model}/${signed.effort} for phase ${phase}`;
+      if (e.phase !== phase) return `${e.role} was started for phase ${e.phase ?? 'none'} (${e.model ?? 'none'}/${e.effort ?? 'none'}) but the approval signed ${signed.model}/${signed.effort} for phase ${phase}`;
       if (signed.model !== e.model || signed.effort !== e.effort) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
     } catch {
       // a damaged line is skipped
