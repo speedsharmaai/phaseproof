@@ -95,12 +95,17 @@ Section 5: CHANGELOG 0.10.0 names `phaseproof roles`, `roles set`, `roles preset
 - The three reviewer repro sequences are tests in tests/roles.test.mjs: roles edited and restored around a reviewer start now applies the signed opus/high; a project approved without roles gets nothing from roles added later; a forged mismatching start line makes the gate refuse, naming the role and both values
 - `node --test`: 304 tests, 304 pass
 
-## Fix round two (docs-review check)
+## Fix round two and what was removed
 
-- The doc reviewer and design reviewer take their model from the config at every start, approved or not, and the start is recorded. Every other role keeps the fix-round-one rule. When a docs or design review is saved, its history line carries the one model and effort of all reviewer starts since the previous saved review of that kind, or `none`, or `mixed`. `approve` (full approvals, first or repeated, when the config has roles) refuses unless that line matches the signed role exactly; no line is a refusal too. A start the hook cannot set, once the project has a roles record, is written as unapplied (model asked for, no effort), which makes the window mixed. That closes: remove roles, start silently, restore (A); weak review then a dummy start on the signed model (B); table-less approval then a silent start (F), including the variant with one honest start first
-- Honest paths pass: reviewed on the configured model then approve; refused, review again, approve; approved phase, change doc-reviewer, review, re-approve
-- Left open: an identical-text re-save of a review is not recorded again (the first line wins), so a review whose text is word for word the same as an earlier refused one cannot be redone until its text differs
-- `node --test`: 317 tests, 317 pass. `measure()` against 8f6b198: 1,165 lines in 11 files, over the scope's 1,100 lines (files are within 14)
+Round two made `approve` refuse a docs or design review made on an unsigned model, with a window of reviewer starts per saved review and an "unapplied" record for starts the hook could not set. Three code reviews each found a way round it (the session saves the review text, so nothing ties text to reviewer), and its tests failed about 1 run in 3 because saves and starts were ordered by millisecond timestamps. The owner decided to remove it.
+
+- Removed: the `approve` refusal on the docs and design review's model; the window logic ("one model, none, mixed") in history.mjs; the unapplied-start record in roles.mjs; `startsSince` and every time comparison
+- Kept and enforced: doc-reviewer and design-reviewer take their role from the config when it has a `roles` section, and each start is recorded; every other role takes the signed table once approved; the gate refuses a reviewer start on an unsigned model (found by position in the record, using the line count stored in the approval) and roles with problems; the shell rule on `roles-applied.jsonl`
+- Added: a saved review's history line carries the model and effort of the latest recorded start of its reviewer role for the phase, by position in the file. A full `approve` with roles in the config prints one line with the last recorded doc-reviewer start, adds "Warning" when it differs from the signed doc-reviewer, and never changes the exit code. `--quick` and projects without roles print nothing
+- Timestamps: the only ones left are written (`at`, `approvedAt`) and never compared by code from this phase. Nothing depends on two events landing in different milliseconds
+- `node --test tests/roles.test.mjs` 15 runs in a row: 68 of 68 pass every time. `node --test` 3 runs: 311 of 311 pass every time
+- `measure()` against 8f6b198: 1,069 lines in 11 files (budget 1,200 lines, 14 files)
+- Limits kept: roles govern phaseproof's own agents only; "ask" prompt skipping untested; a file name built from pieces gets past the shell rule; a start refused later by a deny rule still leaves a line
 
 ## Notes for later phases
 

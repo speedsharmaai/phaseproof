@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
@@ -160,37 +160,37 @@ export function roleCall(root, toolInput, { phase = null, toolUseId = null, now 
   const name = roleForAgent(toolInput?.subagent_type);
   if (!name) return null;
   const row = runningRow(root, name, phase);
-  if (!row) {
-    if (existsSync(appliedFile(root))) append(root, { at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model: toolInput.model ?? null, effort: null, applied: false, toolUseId });
-    return null;
-  }
+  if (!row) return null;
   const { model, effort } = row;
   append(root, { at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model, effort, toolUseId });
   return { ...toolInput, model, effort };
 }
 
-export function startsSince(root, phase, since, names = REVIEWERS) {
-  let text = '';
+export function appliedCount(root) {
   try {
-    text = readFileSync(appliedFile(root), 'utf8');
+    return readFileSync(appliedFile(root), 'utf8').split('\n').filter(Boolean).length;
   } catch {
-    return [];
+    return 0;
   }
-  return text.split('\n').flatMap((line) => {
-    try {
-      const e = JSON.parse(line);
-      return e.phase === phase && names.includes(e.role) && String(e.at) >= String(since ?? '') ? [e] : [];
-    } catch {
-      return [];
-    }
-  });
 }
 
 export function unsignedStart(root, phase, approval) {
   if (!Array.isArray(approval?.roles)) return null;
-  for (const e of startsSince(root, phase, approval.approvedAt)) {
-    const signed = signedRow(approval, e.role);
-    if (signed && (signed.model !== e.model || signed.effort !== e.effort)) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
+  let text = '';
+  try {
+    text = readFileSync(appliedFile(root), 'utf8');
+  } catch {
+    return null;
+  }
+  const lines = text.split('\n').filter(Boolean).slice(Number.isInteger(approval.appliedCount) ? approval.appliedCount : 0);
+  for (const line of lines) {
+    try {
+      const e = JSON.parse(line);
+      const signed = REVIEWERS.includes(e.role) && e.phase === phase ? signedRow(approval, e.role) : null;
+      if (signed && (signed.model !== e.model || signed.effort !== e.effort)) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
+    } catch {
+      // a damaged line is skipped
+    }
   }
   return null;
 }
