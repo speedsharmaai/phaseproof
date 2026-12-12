@@ -109,11 +109,11 @@ const inGit = (root) => git(root, ['rev-parse', '--is-inside-work-tree']).stdout
 
 export function reviewDrift(root, phase, approval, reviewText) {
   const unknown = (why) => ({ changed: [], fresh: [], unknown: why });
-  const skip = (why) => ({ changed: [], fresh: [], warning: `code changes made after the code review were not compared: ${why}` });
+  const skip = (why) => ({ changed: [], fresh: [], skipped: true, warning: `code changes made after the code review were not compared: ${why}` });
   if (!baseOf(approval)) return inGit(root) ? skip('the phase was approved before the repository had a commit') : { changed: [], fresh: [] };
   const record = readJson(reviewRecordFile(root, phase), null);
-  if (!record) return skip('there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none');
-  if (record.review !== sha256(reviewText)) return skip('the review file is not the one that was recorded. It was changed some other way than the Write or Edit tool');
+  if (!record) return skip('there is no record of the code it saw. The record is made when the review is saved by the file tool of the session; a review saved another way, or a git call that timed out, leaves none');
+  if (record.review !== sha256(reviewText)) return skip('the review file is not the one that was recorded. It was changed some other way than the file tool of the session');
   if (!isFingerprint(record.fingerprint)) return skip(typeof record.error === 'string' ? record.error : 'the record is damaged');
   const why = {};
   const now = codeFingerprint(root, record.base, why);

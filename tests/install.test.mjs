@@ -230,7 +230,7 @@ test('the skills are generated from the Claude ones with the Claude-only parts r
     assert.match(s.text, /^---\nname: phaseproof-[a-z]+\ndescription: .+\n---\n/);
     assert.ok(!/CLAUDE_PLUGIN_ROOT|\/phaseproof:|phaseproof:(builder|explorer|code-reviewer|doc-reviewer)|allowed-tools|disable-model/.test(s.text), s.name);
     assert.ok(!/^!`/m.test(s.text), s.name);
-    assert.match(s.text, /^This skill was written for Claude Code\./m);
+    assert.match(s.text, /^This skill was written for a tool with separate agents\./m);
   }
   const build = skills.find((s) => s.name === 'phaseproof-build').text;
   assert.match(build, /Run `phaseproof review code`; the script fetches the reply/);
@@ -271,4 +271,14 @@ test('the Codex skills never pass --outside-only, and tell the session to use wh
   const phase = codexSkills().find((s) => s.name === 'phaseproof-phase').text;
   assert.match(phase, /names a provider/);
   assert.match(phase, /run `review docs`, use the review it saves/);
+});
+
+test('the generated Codex skills name no Claude, no Write or Edit tool and no "Send `" agent hand-off', () => {
+  for (const s of codexSkills()) {
+    assert.doesNotMatch(s.text, /Claude|Write or Edit|Send `/, s.name);
+    assert.doesNotMatch(s.text, /`review (code|docs)` again if there are outside reviewers \(or/, s.name);
+  }
+  const build = codexSkills().find((s) => s.name === 'phaseproof-build').text;
+  assert.match(build, /run `phaseproof review code`\./);
+  assert.doesNotMatch(build, /right after the .* review is saved/);
 });

@@ -46,5 +46,5 @@ export function firstReview(root, phase, kind, text, approval) {
       return record.fingerprint === now() ? { ok: true, via: 'session' } : { ok: false, why: stale(kind) };
     }
   }
-  return { ok: false, why: `it was not fetched by phaseproof: the script has no record of this file${firstEntry(root, kind) ? '' : ', and no session saved it with the Write or Edit tool'}. Run: phaseproof review ${kind}` };
+  return { ok: false, why: `it was not fetched by phaseproof: the script has no record of this file${firstEntry(root, kind) ? '' : ', and no session saved it with its own file tool'}. Run: phaseproof review ${kind}` };
 }

@@ -332,3 +332,13 @@ test('allow records the program as found on PATH, so an update that moves the re
   const r = await review(root, 'docs');
   assert.equal(r.code, 0, r.err);
 });
+
+test('a fetched code review whose record of what it saw was removed is refused, as a session one would be', async (t) => {
+  const { root } = await codexProject(t);
+  await review(root, 'code');
+  rmSync(ppPath(root, 'runs', 'phase-01-code-review.json'));
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the record of what the fetched review saw is missing or damaged/);
+  assert.equal((await review(root, 'code')).code, 1, 'nothing changed, so it is not asked again');
+});

@@ -235,3 +235,30 @@ test('on codex no message names Claude, the Read tool or a slash command', (t) =
   assert.doesNotMatch(report.systemMessage, /Claude/);
   assert.match(report.systemMessage, /The agent was asked to stop/);
 });
+
+test('a context line that starts with *** inside a hunk is content, so an honest approved edit passes', (t) => {
+  const root = gitProject(t);
+  cli(root, 'approve', '01');
+  const honest = patch('*** Update File: src/a.js', '@@', ' *** NOTE: keep this', '-old', '+new', '  *** another');
+  assert.deepEqual(codex.patchPaths(honest), ['src/a.js']);
+  assert.equal(codexPre(root, 'patch-add-relative.pre', honest), '');
+  const sneaky = patch('*** Update File: src/a.js', '@@', ' *** Add File: docs/x.md', '-old', '+new');
+  assert.deepEqual(codex.patchPaths(sneaky), ['src/a.js', 'docs/x.md'], 'a context line shaped like a header is still judged, which only errs toward refusing');
+});
+
+test('the matchers install writes cover the recorded patch and shell messages, before and after', (t) => {
+  const root = gitProject(t);
+  assert.equal(cli(root, 'install', 'codex').code, 0);
+  const hooks = JSON.parse(readFileSync(join(root, '.codex/hooks.json'), 'utf8')).hooks;
+  const runs = (event, name) => hooks[event].filter((g) => new RegExp(`^(?:${g.matcher})$`).test(JSON.parse(message(name, root)).tool_name));
+  for (const name of ['patch-add-relative', 'patch-add-absolute', 'patch-update-absolute', 'patch-move-absolute', 'patch-delete-absolute']) assert.equal(runs('PreToolUse', `${name}.pre`).length, 1, `${name}.pre`);
+  for (const name of ['patch-add-relative.post', 'shell-fail.post']) assert.equal(runs('PostToolUse', name).length, 1, name);
+  assert.equal(runs('PreToolUse', 'shell-fail.pre').length, 1);
+  for (const g of [...runs('PostToolUse', 'patch-add-relative.post'), ...runs('PreToolUse', 'patch-add-relative.pre')]) assert.match(g.hooks[0].command, /--host codex$/);
+  const closed = runs('PreToolUse', 'patch-add-relative.pre').length && runs('PostToolUse', 'patch-add-relative.post').length;
+  assert.ok(closed, 'both hooks run for a patch call');
+  const docsOnly = patch('*** Add File: docs/ok.md', '+x');
+  assert.equal(codexPre(root, 'patch-add-relative.pre', docsOnly), '');
+  put(root, 'src/slipped.js', 'x\n');
+  assert.match(post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'), /code changed during that patch/);
+});

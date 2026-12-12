@@ -366,6 +366,7 @@ const commands = {
     const drift = reviewDrift(root, phase, approval, code);
     if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
     if (first?.stale && !drift.changed.length && !drift.fresh.length) refuse(`${first.stale}`);
+    if (first?.via === 'fetched' && drift.skipped) refuse(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. Run: phaseproof review code`);
     if (drift.changed.length) {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }

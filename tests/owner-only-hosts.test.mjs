@@ -153,7 +153,7 @@ test('words reads quotes, escapes and separators', () => {
   assert.deepEqual(flat("a 'b c'd"), [['a', 'b cd']]);
   assert.deepEqual(flat('a\\ b c'), [['a b', 'c']]);
   assert.deepEqual(flat('a;b && c || d | e & f\ng'), [['a'], ['b'], ['c'], ['d'], ['e'], ['f'], ['g']]);
-  assert.deepEqual(flat('(a b) `e f`'), [['a', 'b'], ['e', 'f']]);
+  assert.deepEqual(flat('(a b) `e f`'), [['a', 'b'], ['e', 'f'], ['e', 'f']]);
   assert.deepEqual(flat('a "unclosed b'), [['a', 'unclosed b']]);
   assert.deepEqual(flat('a >out b <in'), [['a', 'out', 'b', 'in']]);
   assert.deepEqual(flat('cat <<EOF\nx y\nEOF\nz'), [['cat', 'EOF'], ['z']]);
@@ -184,4 +184,33 @@ test('the named spellings: refs, suffixes, command extensions, -c forms, quoted 
   for (const command of refused) assert.ok(ownerWord(command), command);
   for (const command of ['echo $(date); phaseproof status', 'phaseproof status | grep bash', "echo $'it\\'s'; phaseproof status", 'echo "phaseproof approve" | cat']) assert.equal(ownerWord(command), null, command);
   assert.deepEqual(words("echo $'a b\\'c' d").map((s) => s.words), [['echo', "a b'c", 'd']]);
+});
+
+test('a quoted string is read again only when the stage right after it is a shell reading standard input', () => {
+  for (const command of ['grep -n "phaseproof approve" README.md | grep -v bash', 'ps aux | grep bash | grep "phaseproof approve"', 'echo "phaseproof approve" | cat', 'echo "phaseproof approve" | sh -c "cat"', 'echo "phaseproof approve" | tee x | sh']) assert.equal(ownerWord(command), null, command);
+  for (const command of ['echo "phaseproof approve" | sh', 'printf "phaseproof approve\\n" | zsh', 'echo "x" | echo "phaseproof allow" | bash']) assert.ok(ownerWord(command), command);
+  assert.equal(ownerWord('cat x | bash'), null);
+});
+
+test('a command substitution starts a fresh command, inside double quotes or outside', () => {
+  for (const command of ['x=$(phaseproof approve)', '"$(which phaseproof)" approve', 'x=`phaseproof approve`', '"`which phaseproof`" approve', 'echo "$(phaseproof allow codex)"', 'echo "a $(cd /p && phaseproof install codex) b"', '$(which phaseproof) approve', 'f $( ( phaseproof approve ) )']) assert.ok(ownerWord(command), command);
+  for (const command of ['x=$(date)', 'echo "$(phaseproof status)"', 'echo "$(date) approve"', 'echo $(phaseproof status) done']) assert.equal(ownerWord(command), null, command);
+});
+
+test('the rule is linear, and a command past 64 KB is judged by two plain words', () => {
+  const started = Date.now();
+  const shells = `${'bash '.repeat(20000)} -c "phaseproof status"`;
+  const nested = 'bash -c "'.repeat(4000);
+  const many = 'bash -c "echo $(phaseproof status)" ;'.repeat(5000);
+  const huge = `${'x '.repeat(100000)}phaseproof approve`;
+  assert.equal(ownerWord(shells), null);
+  assert.equal(ownerWord(nested), null);
+  assert.equal(ownerWord(many), null);
+  assert.equal(ownerWord(huge), 'approve');
+  assert.equal(ownerWord('x '.repeat(100000)), null);
+  assert.equal(ownerWord(`${'x '.repeat(100000)}phaseproof status`), null);
+  assert.ok(Date.now() - started < 1000, 'six large commands in under a second');
+  const one = Date.now();
+  ownerWord(huge);
+  assert.ok(Date.now() - one < 200);
 });

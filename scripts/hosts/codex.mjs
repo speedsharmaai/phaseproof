@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 
 export const name = 'codex';
 
-const OPS = /^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$/;
+const HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 const FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 
 // Codex sends a file edit as patch text with no path field. Every path the patch
@@ -12,9 +12,10 @@ export function patchPaths(text) {
   const paths = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line.startsWith('*** ') || FRAME.test(line)) continue;
-    const m = OPS.exec(line);
-    if (!m || !m[2].trim()) return null;
+    if (FRAME.test(line)) continue;
+    const m = HEADER.exec(line);
+    if (!m) continue;
+    if (!(m[2] ?? '').trim()) return null;
     paths.push(m[2].trim());
   }
   return paths.length && /^\s*\*\*\* Begin Patch/m.test(text) ? paths : null;

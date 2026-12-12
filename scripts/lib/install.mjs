@@ -41,7 +41,7 @@ function hookCommand(file) {
 export function codexGroups() {
   return {
     PreToolUse: { matcher: 'apply_patch|Bash', hooks: [{ type: 'command', command: hookCommand('hook.mjs'), timeout: 30, statusMessage: 'phaseproof is checking this call' }] },
-    PostToolUse: { matcher: 'Bash', hooks: [{ type: 'command', command: hookCommand('post.mjs'), timeout: 60 }] },
+    PostToolUse: { matcher: 'apply_patch|Bash', hooks: [{ type: 'command', command: hookCommand('post.mjs'), timeout: 60 }] },
   };
 }
 
@@ -96,10 +96,16 @@ export function codexSkill(source, templates) {
     .replaceAll(' --outside-only', '')
     .replace(/\/phaseproof:(approve|allow)\b/g, 'phaseproof $1')
     .replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1')
-    .replace(/\bphaseproof:([a-z-]+)\b/g, 'the $1 role');
+    .replace(/`phaseproof:([a-z-]+)`/g, 'the $1 role')
+    .replace(/\bphaseproof:([a-z-]+)\b/g, 'the $1 role')
+    .replaceAll(' right after the Claude review is saved', '')
+    .replaceAll(' (or `review code` when the first entry names a provider)', '')
+    .replaceAll(' (or `review docs` when the first entry names a provider)', '')
+    .replace(/from the Claude reviewer or a required outside reviewer/g, 'from the reviewer or a required outside reviewer')
+    .replaceAll('Send the ', 'Hand the ');
   const note = [
     '',
-    'This skill was written for Claude Code. On Codex there are no separate agents: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.',
+    'This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.',
     '',
   ].join('\n');
   return { name: `phaseproof-${name}`, text: `---\nname: phaseproof-${name}\ndescription: ${description}\n---\n${note}${body}` };
