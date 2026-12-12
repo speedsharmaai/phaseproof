@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
-import { fingerprintOf } from './drift.mjs';
+import { codeFingerprint, fingerprintOf, recordReview } from './drift.mjs';
 import { firstReviewer } from './first.mjs';
 import { recordHistory } from './history.mjs';
-import { allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { realOf, allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
@@ -202,7 +202,8 @@ export async function runReviews(root, { phase, kind, only = null, outsideOnly =
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key, settingsHash(p));
         const settings = settingsHash(p);
-        if ((last && last.fingerprint === fingerprint) || gitAsked(root, key, fingerprint, settings)) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ''}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
+        if ((last && last.fingerprint === fingerprint) || gitAsked(root, key, fingerprint, settings)) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ''}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind}.md` : `.phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`}`);
+        const seen = r.first && kind === 'code' ? codeFingerprint(root, base) : null;
         const brief = buildBrief(root, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
@@ -222,7 +223,10 @@ export async function runReviews(root, { phase, kind, only = null, outsideOnly =
         if (recorded) {
           try {
             writeFileSync(fileFor(r), file);
-            if (r.first) recordHistory(root, fileFor(r));
+            if (r.first) {
+              recordHistory(root, fileFor(r));
+              if (kind === 'code' && seen) recordReview(root, fileFor(r), seen);
+            }
           } catch (e) {
             failures.push(`${r.provider}: round ${round} is recorded (${v.verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${fileFor(r)} (${reasonOf(e).replace(/^is /, '')}). Fix that path, then the owner runs /phaseproof:allow ${r.provider} to ask again. The reply's verdict and blockers are printed above`);
           }
@@ -306,12 +310,15 @@ export function describeOutside(root, o) {
   return `${o.role} + ${o.provider} (${o.model}) at ${p ? (p.kind === 'http' ? hostOf(p) : `the command ${where(p)}`) : '?'}, ${o.required ? 'required' : 'advisory'}${state === 'allowed' ? '' : `, ${state.toUpperCase()}`}`;
 }
 
+const updatedSince = (record) => (record.resolved && realOf(record.path) !== record.resolved ? `. The program behind ${record.path} changed since it was allowed (it was ${record.resolved}, it is now ${realOf(record.path)}), usually an update of the tool; it is run from the same path as before` : '');
+
 export const outsideInUse = (root) => existsSync(allowFile(root)) || loadRoles(root).outside.length > 0;
 
 export function providerDiagnostics(root, env = process.env) {
   const out = [];
   const { providers } = loadProviders(root);
-  for (const name of new Set(loadRoles(root).outside.map((o) => o.provider))) {
+  const roles = loadRoles(root);
+  for (const name of new Set([...roles.outside.map((o) => o.provider), ...roles.table.filter((r) => r.first).map((r) => r.first.provider)])) {
     const p = providers[name];
     if (!p) continue;
     const state = allowState(root, p, name);
@@ -319,7 +326,7 @@ export function providerDiagnostics(root, env = process.env) {
       out.push({ level: 'warn', text: `${name} is set as a reviewer but is ${state}. The owner runs /phaseproof:allow ${name}; until then it is never called` });
       continue;
     }
-    if (p.kind === 'command') out.push(existsSync(readAllowed(root).providers[name].path ?? '') ? { level: 'ok', text: `${name} is allowed, program found` } : { level: 'warn', text: `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}` });
+    if (p.kind === 'command') out.push(existsSync(readAllowed(root).providers[name].path ?? '') ? { level: 'ok', text: `${name} is allowed, program found${updatedSince(readAllowed(root).providers[name])}` } : { level: 'warn', text: `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}` });
     else if (p.keyEnv && !env[p.keyEnv]) out.push({ level: 'warn', text: `${name}: the environment variable ${p.keyEnv} is not set` });
     else if (isLocalHost(p)) {
       const { hostname, port } = new URL(p.baseUrl);

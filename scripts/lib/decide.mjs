@@ -23,6 +23,7 @@ import {
 } from './project.mjs';
 import { ownerAction, ownerSkill } from './owner.mjs';
 import { ownerWord } from './words.mjs';
+import { phrase } from '../hosts/codex.mjs';
 import { firstClosed } from './first.mjs';
 import { hookConfigFiles, hostsOther } from './install.mjs';
 import { isTestFile } from './tests-guard.mjs';
@@ -54,7 +55,7 @@ export function decide({ root, toolName, toolInput = {} }) {
 
 export function judge(call) {
   const d = judgeAll(call);
-  return d.allow || call.host !== 'codex' ? d : { ...d, reason: d.reason.replace(/\/phaseproof:([a-z]+)/g, 'phaseproof $1') };
+  return d.allow || call.host !== 'codex' ? d : { ...d, reason: phrase(d.reason) };
 }
 
 function judgeAll({ root, host = 'claude', write, command, unreadable = false }) {
@@ -72,7 +73,7 @@ function judgeCommand(root, host, cmd) {
   if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
   if (host === 'codex' && CLOSED_REVIEWS_IN_BASH.test(cmd)) return deny('every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.');
   const owner = ownerAction(cmd) ?? ownerWord(cmd);
-  if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${host === 'claude' && !hostsOther(root) ? `${ownerSkill(owner)}, or type \`phaseproof ${owner}\` in their own terminal` : `\`phaseproof ${owner}\` in their own terminal`}.`);
+  if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${host === 'claude' ? ownerSkill(owner) : `\`phaseproof ${owner}\` in their own terminal`}.`);
   return allow;
 }
 

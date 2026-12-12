@@ -34,7 +34,11 @@ export function firstReview(root, phase, kind, text, approval) {
   const review = sha256(text);
   const now = () => fingerprintOf(root, phase, kind, baseOf(approval));
   const fetched = ledger.entries.filter((e) => e.type === 'review' && e.slot === 'first' && e.phase === phase && e.kind === kind && e.review === review).at(-1);
-  if (fetched) return fetched.fingerprint === now() ? { ok: true, via: 'fetched' } : { ok: false, why: stale(kind) };
+  if (fetched) {
+    const current = fetched.fingerprint === now();
+    if (kind === 'code') return { ok: true, via: 'fetched', stale: current ? null : stale(kind) };
+    return current ? { ok: true, via: 'fetched' } : { ok: false, why: stale(kind) };
+  }
   if (!firstEntry(root, kind)) {
     const record = readJson(kind === 'docs' ? docsRecordFile(root, phase) : reviewRecordFile(root, phase), null);
     if (record?.review === review) {

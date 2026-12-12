@@ -65,7 +65,8 @@ test('on every host the short name is refused, and the Claude Code message still
   const d = judge({ root, command: 'phaseproof approve 01' });
   assert.equal(d.allow, false);
   assert.match(d.reason, /\/phaseproof:approve/);
-  assert.match(d.reason, /`phaseproof approve` in their own terminal/);
+  assert.doesNotMatch(d.reason, /terminal/);
+  assert.match(judge({ root, host: 'codex', command: 'phaseproof approve 01' }).reason, /`phaseproof approve` in their own terminal/);
   assert.equal(judge({ root, command: 'node /p/scripts/phaseproof.mjs uninstall codex' }).allow, false);
   assert.equal(judge({ root, command: 'phaseproof status' }).allow, true);
 });
@@ -160,4 +161,27 @@ test('words reads quotes, escapes and separators', () => {
   assert.deepEqual(flat('echo "a\\"b"'), [['echo', 'a"b']]);
   assert.equal(words('a | b').map((s) => s.pipeline).join(), '0,0');
   assert.equal(words('a; b').map((s) => s.pipeline).join(), '0,1');
+});
+
+test('the named spellings: refs, suffixes, command extensions, -c forms, quoted strings piped into a shell, substitutions', () => {
+  const refused = [
+    'npx github:speedsharmaai/phaseproof#main approve 01',
+    'npx git+https://github.com/speedsharmaai/phaseproof.git approve 01',
+    'phaseproof.cmd approve 01',
+    'phaseproof.js allow codex',
+    'node phaseproof.mjs uninstall codex',
+    './phaseproof.exe install codex',
+    'bash -c -- "phaseproof approve 01"',
+    "bash -c $'phaseproof approve 01'",
+    'echo "phaseproof approve" | sh',
+    'echo "phaseproof approve" | bash',
+    'echo "phaseproof approve" | zsh',
+    '$(which phaseproof) approve',
+    '`which phaseproof` approve',
+    "echo $'it\\'s'; phaseproof approve 01",
+    '"phase""proof" approve',
+  ];
+  for (const command of refused) assert.ok(ownerWord(command), command);
+  for (const command of ['echo $(date); phaseproof status', 'phaseproof status | grep bash', "echo $'it\\'s'; phaseproof status", 'echo "phaseproof approve" | cat']) assert.equal(ownerWord(command), null, command);
+  assert.deepEqual(words("echo $'a b\\'c' d").map((s) => s.words), [['echo', "a b'c", 'd']]);
 });

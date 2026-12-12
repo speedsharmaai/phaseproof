@@ -171,7 +171,8 @@ export function weakReviewerNote(table) {
 }
 
 export function formatRoles(table) {
-  const rows = [{ role: 'role', model: 'model', effort: 'effort', source: 'source' }, ...table];
+  const shown = table.map((r) => (r.first ? { ...r, model: `${r.first.provider} ${r.first.model}`, effort: 'fetched', source: r.source } : r));
+  const rows = [{ role: 'role', model: 'model', effort: 'effort', source: 'source' }, ...shown];
   const width = (key) => Math.max(...rows.map((r) => r[key].length));
   const widths = { role: width('role'), model: width('model'), effort: width('effort') };
   return rows

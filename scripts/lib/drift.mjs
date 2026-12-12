@@ -89,7 +89,7 @@ const CODE_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-code\.md$/;
 export const reviewRecordFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-code-review.json`);
 const baseOf = (approval) => approval?.base ?? approval?.head ?? null;
 
-export function recordReview(root, file) {
+export function recordReview(root, file, seen = null) {
   const rel = toProjectPath(root, String(file ?? ''));
   const m = rel ? CODE_REVIEW.exec(rel) : null;
   if (!m || !isActive(root)) return false;
@@ -99,7 +99,7 @@ export function recordReview(root, file) {
   if (!text || !base) return false;
   const review = sha256(text);
   rmSync(reviewRecordFile(root, phase), { force: true });
-  const fingerprint = codeFingerprint(root, base);
+  const fingerprint = seen ?? codeFingerprint(root, base);
   const record = { phase, recordedAt: new Date().toISOString(), base, review };
   writeJson(reviewRecordFile(root, phase), fingerprint ? { ...record, fingerprint } : { ...record, error: `git could not list the code that differs from the approval's base ${base.slice(0, 12)}` });
   return Boolean(fingerprint);

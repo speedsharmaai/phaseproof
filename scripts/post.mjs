@@ -24,11 +24,12 @@ export function respond(raw, projectDir = undefined, host = 'claude') {
       recordEdit(root, file);
       return '';
     }
-    if (call.tool !== 'shell') return '';
+    if (call.tool !== 'shell' && !(call.tool === 'write' && host === 'codex')) return '';
+    const what = call.tool === 'write' ? 'patch' : 'shell command';
     const result = verify(root, call.id);
     if (!result) return '';
     const reason = (isActive(root) && closedReason(root)) || 'the phase was closed when the command started.';
-    return adapter.answer({ kind: 'report', message: describeViolation(reason, result), notice: ownerNotice(result), failure: call.event === 'PostToolUseFailure' }).text;
+    return adapter.answer({ kind: 'report', message: describeViolation(reason, result, what), notice: ownerNotice(result, what), failure: call.event === 'PostToolUseFailure' }).text;
   } catch {
     return '';
   }

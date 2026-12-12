@@ -265,3 +265,10 @@ test('doctor names the installed hosts and says when no provider is allowed for 
   assert.match(out, /warn .*no provider is allowed for the first docs review \(claude\)/);
   assert.match(out, /warn .*trusted project/);
 });
+
+test('the Codex skills never pass --outside-only, and tell the session to use what the script saves', () => {
+  for (const s of codexSkills()) assert.ok(!/outside-only/.test(s.text), s.name);
+  const phase = codexSkills().find((s) => s.name === 'phaseproof-phase').text;
+  assert.match(phase, /names a provider/);
+  assert.match(phase, /run `review docs`, use the review it saves/);
+});

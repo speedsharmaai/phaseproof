@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { respond as post } from '../scripts/post.mjs';
 import { judge } from '../scripts/lib/decide.mjs';
 import { readLedger } from '../scripts/lib/providers.mjs';
 import { resolveRoles, loadRoles, signedRoles } from '../scripts/lib/roles.mjs';
 import { configHash, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
-import { cli, cliAsync, fakeTool, gitProject, PASS, put } from './helpers.mjs';
+import { cli, cliAsync, commitAll, fakeTool, git, gitProject, PASS, put, tempProject } from './helpers.mjs';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
 const setConfig = (root, patch) => writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), ...patch });
@@ -25,9 +25,10 @@ function fakeProvider(t, name, reply = PASS) {
   return { tool, entry: { [name]: { kind: 'command', command: tool.command, input: 'stdin' } } };
 }
 
-async function codexProject(t) {
+async function codexProject(t, prep = () => {}) {
   const { tool, entry } = fakeProvider(t, 'claude');
   const root = gitProject(t, { providers: entry });
+  prep(root);
   put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
   assert.equal(cli(root, 'allow', 'claude').code, 0);
   const docs = await review(root, 'docs');
@@ -252,4 +253,82 @@ test('claude is an ordinary built-in provider in every project, and not allowed 
     process.env.PATH = path;
   });
   assert.match(cli(plain, 'allow', 'claude').err, /claude was not found on PATH/);
+});
+
+test('a fetched first review gets the same drift comparison as a session one: the same names, warnings and refusals', async (t) => {
+  const { root } = await codexProject(t);
+  await review(root, 'code');
+  edit(root);
+  const stale = cli(root, 'gate', '01');
+  assert.equal(stale.code, 1);
+  assert.match(stale.err, /code changed after the code review was saved: src\/app\.js\. Review the current code again/);
+
+  const fresh = await codexProject(t);
+  await review(fresh.root, 'code');
+  put(fresh.root, 'src/new.js', 'export {};\n');
+  const warned = cli(fresh.root, 'gate', '01');
+  assert.equal(warned.code, 0, warned.err);
+  assert.match(warned.out, /untracked file that appeared after the code review: src\/new\.js/);
+
+  const hidden = await codexProject(t, (r) => {
+    put(r, 'src/keep.js', 'export const k = 1;\n');
+    commitAll(r);
+    git(r, 'update-index', '--assume-unchanged', 'src/keep.js');
+  });
+  await review(hidden.root, 'code');
+  put(hidden.root, 'src/keep.js', 'export const k = 2;\n');
+  const quiet = cli(hidden.root, 'gate', '01');
+  assert.equal(quiet.code, 0, quiet.err);
+  assert.match(quiet.out, /assume-unchanged or skip-worktree are not compared with the review: src\/keep\.js/);
+});
+
+test('a fetched code review whose record of what it saw is gone still refuses stale code', async (t) => {
+  const { root } = await codexProject(t);
+  await review(root, 'code');
+  edit(root);
+  rmSync(ppPath(root, 'runs', 'phase-01-code-review.json'));
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /code changed after the code review was saved/);
+});
+
+test('roles prints the provider of a first entry that names one, and nothing else changes', (t) => {
+  const root = gitProject(t);
+  assert.match(cli(root, 'roles').out, /^code-reviewer\s+opus\s+high\s+default$/m);
+  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'claude', model: 'opus' }] } });
+  assert.match(cli(root, 'roles').out, /^code-reviewer\s+claude opus\s+fetched\s+config$/m);
+});
+
+test('asking again about the same code names the review file that exists', async (t) => {
+  const { root } = await codexProject(t);
+  await review(root, 'code');
+  const again = await review(root, 'code');
+  assert.match(again.err, /the saved review is \.phaseproof\/reviews\/phase-01-code\.md$/m);
+});
+
+test('allow records the program as found on PATH, so an update that moves the real file does not break it', { skip: process.platform === 'win32' ? 'uses shell scripts and links' : false }, async (t) => {
+  const dir = realpathSync(tempProject(t));
+  const version = (n) => {
+    mkdirSync(join(dir, `v${n}`), { recursive: true });
+    writeFileSync(join(dir, `v${n}`, 'tool'), '#!/bin/sh\ncat > /dev/null\nprintf "VERDICT: PASS\\n"\n');
+    chmodSync(join(dir, `v${n}`, 'tool'), 0o755);
+  };
+  version(1);
+  mkdirSync(join(dir, 'bin'));
+  symlinkSync(join(dir, 'v1', 'tool'), join(dir, 'bin', 'tool'));
+  const root = gitProject(t, { providers: { mytool: { kind: 'command', command: [join(dir, 'bin', 'tool')], input: 'stdin' } } });
+  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'mytool', model: 'm' }] } });
+  assert.equal(cli(root, 'allow', 'mytool').code, 0);
+  const record = readJson(ppPath(root, 'approvals', 'providers.json')).providers.mytool;
+  assert.equal(record.path, join(dir, 'bin', 'tool'));
+  assert.equal(record.resolved, join(dir, 'v1', 'tool'));
+  assert.match(cli(root, 'doctor').out, /mytool is allowed, program found$/m);
+  rmSync(join(dir, 'v1'), { recursive: true });
+  version(2);
+  rmSync(join(dir, 'bin', 'tool'));
+  symlinkSync(join(dir, 'v2', 'tool'), join(dir, 'bin', 'tool'));
+  assert.match(cli(root, 'doctor').out, /mytool is allowed, program found\. The program behind .* changed since it was allowed \(it was .*v1\/tool, it is now .*v2\/tool\)/);
+  const r = await review(root, 'docs');
+  assert.equal(r.code, 0, r.err);
 });

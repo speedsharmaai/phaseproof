@@ -10,13 +10,14 @@ const FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 export function patchPaths(text) {
   if (typeof text !== 'string') return null;
   const paths = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
     if (!line.startsWith('*** ') || FRAME.test(line)) continue;
     const m = OPS.exec(line);
     if (!m || !m[2].trim()) return null;
     paths.push(m[2].trim());
   }
-  return paths.length && /^\*\*\* Begin Patch/m.test(text) ? paths : null;
+  return paths.length && /^\s*\*\*\* Begin Patch/m.test(text) ? paths : null;
 }
 
 export function read(raw) {
@@ -33,9 +34,18 @@ export function read(raw) {
 
 const say = (text) => ({ text, code: 0 });
 
+// The few phrases that name Claude Code things, in Codex's words.
+export const phrase = (text) =>
+  String(text)
+    .replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, 'phaseproof $1')
+    .replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1')
+    .replace(/Use the Read tool to look at them/g, 'Ask the owner to look at them')
+    .replace(/\bthe Read tool\b/g, 'an editor')
+    .replace(/Claude was asked to stop/g, 'The agent was asked to stop');
+
 export function answer(d) {
   if (!d) return say('');
-  if (d.kind === 'deny') return say(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason } }));
-  if (d.kind === 'report') return say(JSON.stringify({ systemMessage: d.notice, decision: 'block', reason: d.message }));
+  if (d.kind === 'deny') return say(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: phrase(d.reason) } }));
+  if (d.kind === 'report') return say(JSON.stringify({ systemMessage: phrase(d.notice), decision: 'block', reason: phrase(d.message) }));
   return say('');
 }

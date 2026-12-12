@@ -194,3 +194,44 @@ test('the end-to-end helpers: trust arguments, model choice and a clean environm
   assert.equal(pickModel(null, {}), null);
   assert.deepEqual(cleanEnv({ PATH: '/bin', CLAUDECODE: '1', claude_code_x: '2', HOME: '/h' }), { PATH: '/bin', HOME: '/h' });
 });
+
+test('an indented header is still a header: every path is judged, after Add, Delete and Update', (t) => {
+  const root = gitProject(t);
+  for (const indent of [' ', '  ', '\t', ' \t']) {
+    for (const first of [['*** Add File: docs/a.md', '+a'], ['*** Delete File: docs/old.md'], ['*** Update File: docs/a.md', '@@', '-a', '+b']]) {
+      const text = `*** Begin Patch\n${first.join('\n')}\n${indent}*** Add File: src/a.js\n+a\n*** End Patch`;
+      assert.deepEqual(codex.patchPaths(text), [first[0].replace(/^\*\*\* \w+ File: /, ''), 'src/a.js'], JSON.stringify(text));
+      assert.equal(denied(codexPre(root, 'patch-add-relative.pre', text))?.permissionDecision, 'deny', JSON.stringify(text));
+    }
+  }
+  assert.deepEqual(codex.patchPaths(`  *** Begin Patch\n\t*** Update File: a.js\n\t*** Move to: b.js\n  *** End Patch`), ['a.js', 'b.js']);
+});
+
+test('a patch call that changed closed code is reported after, like a shell write', (t) => {
+  const root = gitProject(t);
+  const docsOnly = patch('*** Add File: docs/ok.md', '+x');
+  assert.equal(codexPre(root, 'patch-add-relative.pre', docsOnly), '');
+  put(root, 'src/slipped.js', 'x\n');
+  const report = JSON.parse(post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'));
+  assert.equal(report.decision, 'block');
+  assert.match(report.reason, /code changed during that patch while code is closed: src\/slipped\.js/);
+  assert.match(report.systemMessage, /a patch changed src\/slipped\.js/);
+  assert.equal(post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'), '', 'the snapshot is used once');
+  cli(root, 'approve', '01');
+  codexPre(root, 'patch-add-relative.pre', docsOnly);
+  put(root, 'src/other.js', 'x\n');
+  assert.equal(post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'), '', 'no snapshot once code is open');
+});
+
+test('on codex no message names Claude, the Read tool or a slash command', (t) => {
+  const root = gitProject(t);
+  for (const out of [codexPre(root, 'patch-add-relative.pre'), codexPre(root, 'shell-fail.pre', undefined)]) if (out) assert.doesNotMatch(out, /\/phaseproof:|Claude|Read tool/);
+  const blocked = denied(pre(JSON.stringify({ ...JSON.parse(message('shell-fail.pre', root)), tool_input: { command: 'cat .phaseproof/gates/x' } }), undefined, 'codex'));
+  assert.doesNotMatch(blocked.permissionDecisionReason, /Read tool/);
+  assert.equal(codex.phrase('Ask them to run /phaseproof:allow codex, see /phaseproof:status, Claude was asked to stop'), 'Ask them to run phaseproof allow codex, see $phaseproof-status, The agent was asked to stop');
+  codexPre(root, 'shell-fail.pre');
+  put(root, 'src/b.js', 'x\n');
+  const report = JSON.parse(post(message('shell-fail.post', root), undefined, 'codex'));
+  assert.doesNotMatch(report.systemMessage, /Claude/);
+  assert.match(report.systemMessage, /The agent was asked to stop/);
+});

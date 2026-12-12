@@ -92,6 +92,8 @@ export function codexSkill(source, templates) {
     .replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', 'phaseproof')
     .replaceAll('${CLAUDE_PLUGIN_ROOT}/templates/', `${templates}/`)
     .replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`)
+    .replaceAll(' without `--outside-only`', '')
+    .replaceAll(' --outside-only', '')
     .replace(/\/phaseproof:(approve|allow)\b/g, 'phaseproof $1')
     .replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1')
     .replace(/\bphaseproof:([a-z-]+)\b/g, 'the $1 role');

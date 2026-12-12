@@ -21,7 +21,7 @@ export function respond(raw, projectDir = undefined, host = 'claude') {
     if (call.tool === 'agent') return adapter.answer(agentStart(root, call)).text;
     const d = call.tool === 'write' ? judge({ root, host, write: call.paths, unreadable: call.unreadable }) : call.tool === 'shell' ? judge({ root, host, command: call.command }) : { allow: true };
     if (!d.allow) return adapter.answer({ kind: 'deny', reason: d.reason }).text;
-    if (call.tool === 'shell' && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
+    if ((call.tool === 'shell' || (call.tool === 'write' && host === 'codex')) && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
     const note = host === 'claude' && isActive(root) ? boundNote(root, call.input) : null;
     return adapter.answer(note ? { kind: 'context', text: note } : null).text;
   } catch {

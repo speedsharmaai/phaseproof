@@ -30,6 +30,8 @@ export function words(text) {
   let value = '';
   let started = false;
   let quote = '';
+  let nested = 0;
+  let ticks = false;
   const endWord = () => {
     if (started) segment.push(value);
     value = '';
@@ -47,11 +49,24 @@ export function words(text) {
     if (quote === "'") {
       if (c === "'") quote = '';
       else value += c;
+    } else if (quote === '$') {
+      if (c === '\\' && i + 1 < chars.length) value += chars[++i];
+      else if (c === "'") quote = '';
+      else value += c;
     } else if (quote === '"') {
       if (c === '"') quote = '';
       else if (c === '\\' && '"\\$`'.includes(chars[i + 1] ?? '')) value += chars[++i];
       else value += c;
-    } else if (c === "'" || c === '"') {
+    } else if (c === '$' && chars[i + 1] === "'") {
+      quote = '$';
+      started = true;
+      i++;
+    } else if (c === '$' && chars[i + 1] === '(') {
+      nested++;
+      i++;
+    } else if (c === ')' && nested > 0) nested--;
+    else if (c === '`') ticks = !ticks;
+    else if (c === "'" || c === '"') {
       quote = c;
       started = true;
     } else if (c === '\\') {
@@ -66,7 +81,7 @@ export function words(text) {
       if (double) i++;
       endSegment(c === '&' || double);
     } else if (c === ';' || c === '\n') endSegment(true);
-    else if (c === '(' || c === ')' || c === '`') endSegment(false);
+    else if (c === '(' || c === ')') endSegment(false);
     else {
       value += c;
       started = true;
@@ -76,7 +91,7 @@ export function words(text) {
   return segments;
 }
 
-const nameOf = (word) => word.replace(/@[^/]*$/, '').split('/').pop().replace(/\.mjs$/i, '').toLowerCase();
+const nameOf = (word) => word.replace(/#.*$/, '').replace(/@[^/]*$/, '').split('/').pop().replace(/\.(mjs|js|cmd|exe|git)$/i, '').toLowerCase();
 const isPhaseproof = (word) => nameOf(word) === 'phaseproof';
 const lastPart = (word) => word.split('/').pop().toLowerCase();
 
@@ -89,8 +104,9 @@ function inSegment(list, actions, depth) {
   for (let i = 0; i < list.length; i++) {
     if (SHELLS.has(lastPart(list[i])) && depth < MAX_DEPTH) {
       const flag = list.findIndex((w, j) => j > i && /^-[a-z]*c[a-z]*$/i.test(w));
-      if (flag !== -1 && list[flag + 1] !== undefined) {
-        const found = ownerWord(list[flag + 1], actions, depth + 1);
+      const script = flag === -1 ? undefined : list[flag + 1] === '--' ? list[flag + 2] : list[flag + 1];
+      if (script !== undefined) {
+        const found = ownerWord(script, actions, depth + 1);
         if (found) return found;
       }
     }
@@ -114,6 +130,11 @@ export function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
   }
   for (const id of new Set(segments.map((s) => s.pipeline))) {
     const all = segments.filter((s) => s.pipeline === id).flatMap((s) => s.words);
+    const shell = all.findIndex((w) => SHELLS.has(lastPart(w)));
+    if (shell !== -1 && depth < MAX_DEPTH) {
+      const fed = ownerWord(all.filter((_, j) => j !== shell).join(' '), actions, depth + 1);
+      if (fed) return fed;
+    }
     if (!all.some((w) => lastPart(w) === 'xargs') || !all.some(isPhaseproof)) continue;
     const hit = all.flatMap((w) => w.split(/\s+/)).find((w) => actions.includes(w.toLowerCase()));
     if (hit) return hit.toLowerCase();

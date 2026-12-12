@@ -10,8 +10,8 @@ const row = (name, level, blocks, ported, cautions) => ({ name, level, blocks, p
 const NOT_YET = 'not supported yet';
 
 export const hostsTable = () => [
-  row('Claude Code', 'tested live', 'yes: a file write is refused before it happens, a shell write is reported after', 'everything: write gate, shell report, stop nudge, session note, roles, skills and agents', 'hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review is untested live'),
-  row('Codex CLI', CODEX_LEVEL, 'yes for file edits (refused before); a shell write is reported after', 'write gate, shell report, skills, first review fetched by the script', 'hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex\'s shell has no terminal, so the terminal rule adds nothing there and the hook\'s text rule is the barrier'),
+  row('Claude Code', 'tested live', 'yes: a file write is refused before it happens, a shell write is reported after', 'everything: write gate, shell report, stop nudge, session note, roles, skills and agents', 'hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use'),
+  row('Codex CLI', CODEX_LEVEL, 'yes for file edits (refused before); a shell write is reported after', 'write gate, shell report, skills, first review fetched by the script', 'hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex\'s shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook'),
   row('GitHub Copilot CLI', NOT_YET, 'would be yes (preToolUse can deny)', 'nothing', 'phase 04, from the published docs; hook timeouts fail open'),
   row('Gemini CLI', NOT_YET, 'would be yes (BeforeTool can deny)', 'nothing', 'phase 04, from the published docs; being replaced by Antigravity'),
   row('Antigravity CLI', NOT_YET, 'would be yes (PreToolUse can deny)', 'nothing', 'phase 04, from the published docs; headless runs exit 0 after a refusal'),
@@ -43,7 +43,7 @@ export const LIMITS = {
     '  - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.',
     '  - The stop nudge and the session note stay Claude Code features.',
     'Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof\'s hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.',
-    'Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). The claude provider is untested live in this release.',
+    'Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). The claude provider ran once for real, on 2026-12-12, on a tiny docs review.',
   ],
 };
 
