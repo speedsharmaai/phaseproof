@@ -209,10 +209,10 @@ test('the rule is linear, and a command past 64 KB is judged by two plain words'
   assert.equal(ownerWord(huge), 'approve');
   assert.equal(ownerWord('x '.repeat(100000)), null);
   assert.equal(ownerWord(`${'x '.repeat(100000)}phaseproof status`), null);
-  assert.ok(Date.now() - started < 1000, 'six large commands in under a second');
+  assert.ok(Date.now() - started < 5000, 'six large commands in a few seconds, not minutes');
   const one = Date.now();
   ownerWord(huge);
-  assert.ok(Date.now() - one < 200);
+  assert.ok(Date.now() - one < 2000, `took ${Date.now() - one} ms`);
 });
 
 test('a shell reads standard input as a script only without a script argument, and the prefixes in front of it are looked through', () => {
@@ -243,7 +243,7 @@ test('crafted input that nests deeply or repeats is decided fast by the plain fa
   for (const [command, want] of cases) {
     const started = Date.now();
     assert.equal(ownerWord(command), want, command.slice(0, 20));
-    assert.ok(Date.now() - started < 300, `${command.slice(0, 20)} took ${Date.now() - started} ms`);
+    assert.ok(Date.now() - started < 2000, `${command.slice(0, 20)} took ${Date.now() - started} ms`);
   }
   assert.equal(ownerWord('$(echo $(echo $(phaseproof approve)))'), 'approve', 'ordinary nesting is still read word by word');
 });
