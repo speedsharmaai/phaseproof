@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide } from '../scripts/lib/decide.mjs';
 import { OWNER_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
@@ -77,4 +78,13 @@ test('records of the outside reviews are script-only for file tools and for the 
   }
   assert.equal(bash(root, 'echo VERDICT: PASS > .phaseproof/reviews/phase-01-code.ollama.md').allow, false);
   assert.equal(bash(root, 'cat .phaseproof/reviews/phase-01-code.md').allow, true);
+});
+
+test('every skill the code, the skills and the docs send the owner to exists, and the owner-only ones cannot be called by the model', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const files = ['README.md', 'CHANGELOG.md', ...['scripts', 'scripts/lib', 'skills/build', 'skills/phase', 'skills/doctor', 'skills/kickoff'].flatMap((d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${d}/${e.name}`))];
+  const named = new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\/phaseproof:([a-z]+)/g)].map((m) => m[1])));
+  assert.ok(named.has('allow') && named.has('approve'));
+  for (const name of named) assert.ok(existsSync(join(root, 'skills', name, 'SKILL.md')), `skills/${name}/SKILL.md`);
+  for (const name of OWNER_ONLY.map((e) => e.action)) assert.match(readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8'), /^disable-model-invocation: true$/m, name);
 });
