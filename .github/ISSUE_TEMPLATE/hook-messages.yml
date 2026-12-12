@@ -1,0 +1,34 @@
+name: My tool's hook messages
+description: Send the messages your coding agent's hooks receive, so its adapter can move up a level
+labels: [host]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `phaseproof hosts --record <your tool>`, start a short session in that folder that makes the agent write a file and run one command, then `phaseproof hosts --record <your tool> --stop`. Open `.phaseproof/cache/host-messages.jsonl` and read it before pasting. File contents, patches and commands over 200 characters are already replaced by their length, but paths and short commands are not.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version
+      description: The tool's name and the output of its version command.
+    validations:
+      required: true
+  - type: textarea
+    id: recording
+    attributes:
+      label: The recording
+      description: The lines of host-messages.jsonl.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: differs
+    attributes:
+      label: What differed from phaseproof's notes
+      description: If a write was not refused, was refused twice, or the agent saw an odd message, say what you saw.
+  - type: input
+    id: versions
+    attributes:
+      label: phaseproof version and OS
+    validations:
+      required: true
