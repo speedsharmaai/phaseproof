@@ -1,0 +1,42 @@
+# Phase 04 - more hosts, from their docs
+
+**Goal:** Users of four more coding agents can install phaseproof's write gate, and are told honestly that it was built from each tool's published hook format and has not yet been run on a live install.
+
+**Done when:** For GitHub Copilot CLI, Gemini CLI, Antigravity CLI and Devin CLI, the adapter refuses a code write before approval, allows it after, and allows a docs write, when fed the example hook messages published in each tool's own reference (12 cases, all passing); `phaseproof install <host>` and `uninstall <host>` for each leave `git status` clean; and `phaseproof hosts` shows all four as "built from the docs" with the date the reference was read.
+
+## Who this is for
+
+Someone on a team that uses one of these four tools, who would otherwise read "Claude Code and Codex only" and leave. They get a working starting point and a clear way to report what differs on a real install.
+
+## In scope
+
+| Item | Notes |
+|---|---|
+| Four adapters | Copilot CLI, Gemini CLI, Antigravity CLI, Devin CLI. Each about 40 lines: read that tool's message, print phaseproof's answer in its format |
+| Fixtures from the docs | The example messages from each tool's hook reference, saved with the page address and the date |
+| `install` and `uninstall` for each | Writes that tool's project hook config only. Uses the protection and the record built in phase 03 |
+| What each tool cannot do | Printed by `install` and shown in `hosts`: Copilot CLI lets a write through when a hook times out; Antigravity's headless mode exits 0 after a refusal; Gemini CLI is being replaced by Antigravity |
+| A way to upgrade a level | `phaseproof hosts --record <host>` installs a logging hook for one session and saves the real messages, so a user of that tool can send them in an issue and the adapter can move to "tested live" |
+| Not supported, with reasons | Cursor, Windsurf, Cline, Roo Code, opencode and Mistral Vibe stay in the table as "not supported yet", each with the reason found in December 2026 |
+| Advisory tools | Aider has no hook that can refuse a write. It is listed as advisory: reviews and the gate work, nothing blocks |
+
+## Out of scope
+
+- Skills and instruction files for these four tools. Hook only. The owner drives phaseproof's commands from a terminal.
+- The shell report on these tools.
+- Claiming any of the four works. The level says "built from the docs" until someone records a live session.
+
+**Removes tests:** none
+
+**Locked tests:** tests/hosts-docs.test.mjs
+
+**Gate runs:** node --test tests/hosts-docs.test.mjs
+
+**Budget:** 400 lines, 16 files
+
+## Decisions
+
+- Support is stated in three honest levels: tested on a live install, built from the docs, and advisory. Nothing is called supported because it ought to work.
+- These four were chosen because each has a published hook that runs before a write and can refuse it, and each reference could be read directly in December 2026. The six left out failed that test: redirects to another product's docs, two formats that disagree, or an open bug about calls made by subagents.
+- Two of the four also read Claude Code's own hook settings from a repo. phaseproof does not rely on that. It writes each tool's own config with its own adapter named, so one tool's message is never judged as another's.
+- This phase is small on purpose and can be dropped without touching anything else. If phase 03 slips, 0.13 ships without it.

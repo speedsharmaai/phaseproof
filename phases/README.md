@@ -1,0 +1,73 @@
+# Phases: the road to 1.0
+
+A phase is done when its "Done when" line is true on the running system, not when its code compiles.
+
+phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. These twelve phases make it three things bigger.
+
+1. **Any model.** One JSON file says which AI builds and which AIs review. Phases 01 and 02.
+2. **Any tool.** The same write gate works in the Codex CLI, and in four more agents at a lower level of support. Phases 03 and 04.
+3. **Proof you can watch.** For a system that already exists, phaseproof maps the stack, runs it sealed in Docker with mocks, runs the same scenarios against the old image and the new one and shows what changed, breaks it on purpose, and hands a tester one report with screenshots and video. Phases 05 to 11.
+
+Phase 12 rewrites the README, redraws the images and releases 1.0.
+
+## Order
+
+| Phase | Ships as | What the owner can do afterwards | Why it comes here |
+|---|---|---|---|
+| [01 roles and models](phase-01-roles-and-models/scope.md) | 0.10 | Choose the model for each job in one file; current Claude models by default | Smallest change, and everything after it reads the same config |
+| [02 outside reviewers](phase-02-outside-reviewers/scope.md) | 0.11 | Add a second reviewer from OpenAI, DeepSeek, Gemini or a local model | Needs the roles from 01. Builds the owner-only list that later phases add to |
+| [03 the Codex host](phase-03-codex-host/scope.md) | 0.12 | Run the write gate in the Codex CLI, with reviews the script fetches | Needs providers from 02, because outside Claude Code every review is reached through one |
+| [04 more hosts, from their docs](phase-04-more-hosts/scope.md) | 0.13 | Install the gate in four more agents, labelled as untested live | Small, uses the adapter shape from 03, and can be dropped without touching anything else |
+| [05 stack map](phase-05-stack-map/scope.md) | 0.14 | Read one page listing every database, queue and outside API a project talks to | Nothing can be simulated until it is known. Useful on its own |
+| [06 example apps](phase-06-example-apps/scope.md) | no release | Run two small real systems from the repo | Phases 07 to 11 need real behaviour to simulate, compare and break |
+| [07 simulation environment](phase-07-sim-environment/scope.md) | 0.15 | Start the whole system in Docker with the internet cut off and outside APIs mocked | Built from the map in 05, proven on the example from 06 |
+| [08 scenarios, before image against after image](phase-08-scenarios-and-compare/scope.md) | 0.16 | See how the old image behaved and how the new one behaves, with the comparison signed at approval | Needs the environment from 07 |
+| [09 failures and the network switch](phase-09-failures-and-network/scope.md) | 0.17 | See how the system behaves when a replica, a broker or a vendor goes down; check mocks against the real API | Adds one kind of step to the runner from 08 |
+| [10 browser evidence](phase-10-browser-evidence/scope.md) | 0.18 | Get a video and screenshots of each screen flow, and a flag when a screen changed | One more kind of step, and one more container inside the seal |
+| [11 proof report](phase-11-proof-report/scope.md) | 0.19 | Hand a manual tester one report, and have the gate ask for it | Collects everything 07 to 10 produce |
+| [12 docs, images, 1.0](phase-12-docs-and-release/scope.md) | 1.0.0 | Set phaseproof up from the README alone | Last, so the docs describe what exists |
+
+Each phase is one pull request, and one release where the table names one, following the flow already used for 0.2 to 0.9: branch, build with tests in the same change, review rounds until a PASS, green CI on Linux, macOS and Windows, squash merge, tag.
+
+No phase reaches forward. Each one's "Done when" can be checked with only the phases before it.
+
+## Rules that hold in every phase
+
+**1. No dependencies in phaseproof's own code.** Plain Node, version 20 and up. Anything heavier (Docker, a mock server, a browser) is the project's, and phaseproof drives it from the outside. The example apps have their own packages and nothing in `scripts/` imports them.
+
+**2. Nothing changes until the owner turns it on.** A project on 0.9 that adds no roles, allows no provider, installs no other host and writes no `**Proof:**` line behaves exactly as before, and its approvals stay valid. Every phase keeps the earlier tests passing with no test file edited.
+
+**3. The script proves, the agent does not report.** Reviews the script fetches, simulation runs and proof records are written by the script into files the agent cannot edit, and the gate checks them against hashes the script recorded.
+
+**4. What the owner signs is what runs.** Roles and reviewers are part of the approval from the release that introduces them. The simulation's files are part of it whenever a phase asks for proof. Changing any of these afterwards closes code.
+
+**5. The config is not consent.** The agent can edit the config. Anything that sends data out or changes who holds the gate needs an owner-only action, not a line in a file.
+
+**6. Say what it cannot do, in the same release.** A phase that changes what phaseproof runs, writes or sends updates the README and PRIVACY.md in that release, and every limit goes in plain words: tools that fail open, reviewers that cannot run tests, what the seal check cannot see, what an agent set on cheating can still do. phaseproof stops drift, not intent.
+
+**7. Tests ship with the code.** Every function arrives with its test in the same change. Each phase lists acceptance tests that are locked at approval.
+
+## Decisions
+
+- [0001 One config file, and roles are signed with the phase](../docs/decisions/0001-one-config-file-roles-signed-with-the-phase.md)
+- [0002 Outside reviewers are called by the script](../docs/decisions/0002-outside-reviewers-are-called-by-the-script.md)
+- [0003 One judge, many host adapters](../docs/decisions/0003-one-judge-many-host-adapters.md)
+- [0004 Simulation runs on the project's Docker](../docs/decisions/0004-simulation-runs-on-the-projects-docker.md)
+- [0005 The proof report is a folder](../docs/decisions/0005-proof-report-is-a-folder.md)
+- [0006 Simulation files are signed when used as proof](../docs/decisions/0006-simulation-files-are-signed-when-used-as-proof.md)
+- [0007 Owner-only actions, on every host](../docs/decisions/0007-owner-only-actions-on-every-host.md)
+- [0008 What 1.0 promises](../docs/decisions/0008-what-1-0-promises.md)
+
+They are marked Proposed until the owner has read this plan.
+
+## The line
+
+Two points where the plan stops and the owner decides, instead of pushing on. Each is a Check inside a phase, so it gets measured and not argued about.
+
+**In phase 03.** Its end-to-end check runs the real Codex CLI three times in a row. If that cannot be made to pass, 0.12 ships with Codex at the "built from the docs" level and says so, and the work moves on. Phases 01 to 04 are a complete release on their own: phaseproof for any model and any tool.
+
+**In phase 08.** Its last check takes a prepared copy of the orders example with a planted change and runs the before-and-after compare five times. Every run has to be sealed, report the one planted change, and report nothing noisy; the first, starting with no images built, has to finish in under 10 minutes on the owner's laptop. If that cannot be met, simulation does not become a gate requirement. Phases 09 and 10 do not run, phase 11 shrinks to a report built from runs a person started by hand, and phase 12's "Done when" already allows for it. A simulation people cannot trust is worse than none, because it gets ignored and then the gate asks for it anyway.
+
+## The one number
+
+Proposed, for the owner to change: within 30 days of 1.0, five people who are not the owner have opened an issue, a discussion or a post that shows phaseproof running on their own repository. Earlier research found phaseproof's problem is reach, not features. This plan adds features, so it needs a number that is about other people.
