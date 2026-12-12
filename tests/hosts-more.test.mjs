@@ -238,13 +238,25 @@ test('hosts --record refuses a tool it does not know, a missing tool and extra w
   assert.equal(cli(root, 'hosts').code, 0);
 });
 
-test('hosts --record is owner-only: the script path is refused to an agent, the short name needs a terminal', (t) => {
+test('hosts --record is refused to an agent and plain hosts is not, by the script path and the short name, on every host', (t) => {
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts --record codex'), 'hosts --record');
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts'), null);
   const root = gitProject(t);
-  const shell = (command) => run(JSON.stringify({ cwd: root, tool_name: 'run_shell_command', tool_input: { command } }), undefined, 'gemini');
-  assert.match(shell(`node ${SCRIPT} hosts --record codex`).err, /hosts --record belongs to the owner/);
-  assert.equal(shell(`node ${SCRIPT} hosts`).code, 0);
+  const shells = {
+    claude: (command) => ({ tool_name: 'Bash', tool_input: { command }, cwd: root }),
+    copilot: (command) => ({ toolName: 'bash', toolArgs: { command }, cwd: root }),
+    gemini: (command) => ({ tool_name: 'run_shell_command', tool_input: { command }, cwd: root }),
+    antigravity: (command) => ({ toolCall: { name: 'run_command', args: { CommandLine: command } }, cwd: root }),
+  };
+  const said = (host, command) => { const r = run(JSON.stringify(shells[host](command)), root, host); return r.text + (r.err ?? ''); };
+  for (const host of Object.keys(shells)) {
+    for (const prefix of [`node ${SCRIPT}`, 'phaseproof', 'npx github:speedsharmaai/phaseproof']) {
+      assert.match(said(host, `${prefix} hosts --record codex`), /hosts --record belongs to the owner/, `${host}: ${prefix}`);
+      assert.match(said(host, `${prefix} hosts --record codex --stop`), /belongs to the owner/, host);
+      assert.equal(said(host, `${prefix} hosts`), '', `${host}: ${prefix} hosts`);
+    }
+    assert.equal(said(host, 'echo hosts --record'), '', host);
+  }
   const err = [];
   assert.equal(main(['hosts', '--record', 'codex'], { root, out: () => {}, err: (s) => err.push(s), shortName: true, terminal: () => false }), 1);
   assert.match(err.join(''), /needs a terminal/);

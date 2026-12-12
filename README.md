@@ -244,7 +244,7 @@ What changes on Copilot CLI, Gemini CLI and Antigravity CLI, and what does not:
 - Gemini CLI refuses on exit code 2 only; any other failure is a warning and the call goes ahead. Its page does not say what a timeout does. A project hook that changes is untrusted until you accept it in Gemini. It is being replaced by Antigravity CLI for unpaid-tier and Google One users.
 - Antigravity CLI's page documents a JSON refusal and no exit code, and nothing about a crash or a timeout. Its headless page says an action that needs approval it cannot get is soft-denied and the run exits 0; it does not say what a hook's refusal does there.
 - Measured on a repository of 30,000 tracked files the hook took 0.04 to 0.05 s per call (macOS, Node 22), far under each tool's limit.
-- `hosts --record` is owner only like `install`. By its script path it is refused to an agent's shell; by the short name it needs a terminal. The word rule that guards the short name does not read `--record`, so on the short name the terminal rule is the only barrier. It writes the logging hook into the tool's config (any of the five tools above, Devin included), and `--stop` takes it out.
+- `hosts --record` is owner only like `install`. Its owner-only rule is on the same single list as `approve` and `install`, with the flag: by its script path or its short name it is refused to an agent's shell, and by the short name it also needs a terminal. Plain `phaseproof hosts` stays allowed. It writes the logging hook into the tool's config (any of the five tools above, Devin included), and `--stop` takes it out.
 
 ## What the gate does and does not stop
 
