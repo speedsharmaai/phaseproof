@@ -27,7 +27,7 @@
 
 ## 4 · Recording a live session
 
-- [x] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
+- [ ] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
 - [x] Before saving, replace file contents and command text longer than 200 characters with their length, so a recording is safe to paste into an issue
 - [x] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
 
