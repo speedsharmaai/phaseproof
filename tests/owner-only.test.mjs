@@ -88,3 +88,37 @@ test('every skill the code, the skills and the docs send the owner to exists, an
   for (const name of named) assert.ok(existsSync(join(root, 'skills', name, 'SKILL.md')), `skills/${name}/SKILL.md`);
   for (const name of OWNER_ONLY.map((e) => e.action)) assert.match(readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8'), /^disable-model-invocation: true$/m, name);
 });
+
+const OLD_APPROVE = /phaseproof\.mjs["']?\s+approve\b/iu;
+
+test('everything the 0.10 pattern refused is still refused, and the old bypasses are closed', () => {
+  const commands = [
+    'node /p/scripts/phaseproof.mjs approve 01',
+    'node "/p/scripts/phaseproof.mjs" approve 01',
+    "node '/p/scripts/phaseproof.mjs' approve",
+    '$(node /p/scripts/phaseproof.mjs approve)',
+    '(node /p/scripts/phaseproof.mjs approve)',
+    '(cd /p && node "/p/scripts/phaseproof.mjs" approve 01)',
+    'out=$(node /p/scripts/phaseproof.mjs approve 01)',
+    'node /p/scripts/phaseproof.mjs approve>/tmp/log',
+    'node /p/scripts/phaseproof.mjs approve 01>/tmp/log',
+    'node /p/scripts/phaseproof.mjs approve<&-',
+    '{ node /p/scripts/phaseproof.mjs approve; }',
+    'node /p/scripts/phaseproof.mjs approve-now',
+    'git commit -m "phaseproof.mjs approve"',
+    'echo hi\nnode /p/scripts/phaseproof.mjs approve 01',
+    'cat <<EOF\nnode /p/scripts/phaseproof.mjs approve\nEOF',
+    'NODE_ENV=x node /p/PHASEPROOF.MJS APPROVE 01',
+  ];
+  for (const c of commands) {
+    assert.ok(OLD_APPROVE.test(c), `the fixture should be a command 0.10 refused: ${c}`);
+    assert.equal(ownerAction(c), 'approve', c);
+  }
+  assert.equal(ownerAction('node /p/scripts/phaseproof.mjs allow ollama)'), 'allow');
+  assert.equal(ownerAction('npx -p phaseproof phaseproof allow codex'), 'allow');
+});
+
+test('the short name is judged by where it stands: as a command it is refused, as an argument it is not', () => {
+  for (const c of ['grep -rn "phaseproof allow" README.md', "rg 'phaseproof approve' docs", 'git log --grep "phaseproof approve"', 'gh pr create --title "phaseproof allow docs" --body x', 'echo "phaseproof approve"', 'git commit -m "docs: explain phaseproof approve"', 'printf "%s\\n" "phaseproof allow" > x.md', 'ls ~/phaseproof approve-notes', 'man phaseproof']) assert.equal(ownerAction(c), null, c);
+  for (const c of ['phaseproof approve', 'cd x && phaseproof allow codex', 'echo go; phaseproof approve 01', 'FOO=1 phaseproof approve', '$(phaseproof approve)', 'echo "$(phaseproof allow x)"', 'echo `phaseproof approve`', 'phaseproof approve>/tmp/log', './node_modules/.bin/phaseproof allow x', 'bash -c "phaseproof approve"', "sh -c 'cd x; phaseproof allow codex'", 'env X=1 phaseproof approve', 'sudo -u me phaseproof approve', 'xargs phaseproof allow', 'time phaseproof approve', 'eval "phaseproof approve"', 'nohup phaseproof approve &', 'x | phaseproof approve']) assert.notEqual(ownerAction(c), null, c);
+});
