@@ -8,7 +8,7 @@ import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
 import { phrase } from './hosts/codex.mjs';
-import { installCodex, hostProblems, hostsOther, installedHosts, uninstallCodex, HOST_NAMES } from './lib/install.mjs';
+import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from './lib/install.mjs';
 import { firstReview, firstReviewer, strictFirst } from './lib/first.mjs';
 import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
@@ -91,8 +91,8 @@ const USAGE = `usage: phaseproof <command>
   review docs|code [--only <provider>] [--outside-only]
                               ask each allowed reviewer and save its reply; the first review too
                               where the script fetches it (--outside-only skips that one)
-  install codex | uninstall codex
-                              owner only: put the write gate into the Codex CLI, or take it out
+  install <host> | uninstall <host>
+                              owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
   hosts                       every tool phaseproof knows, and how far each is supported
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
@@ -538,14 +538,14 @@ const commands = {
   install(root, args, out) {
     requireActive(root);
     if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof install <${HOST_NAMES.join('|')}>`);
-    asRefusal(() => installCodex(root, { out }));
-    out(LIMITS.codex.join('\n'));
+    asRefusal(() => installHost(root, args[0], { out }));
+    out(LIMITS[args[0]].join('\n'));
   },
 
   uninstall(root, args, out) {
     requireActive(root);
     if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof uninstall <${HOST_NAMES.join('|')}>`);
-    asRefusal(() => uninstallCodex(root, { out }));
+    asRefusal(() => uninstallHost(root, args[0], { out }));
   },
 
   hosts(root, args, out) {

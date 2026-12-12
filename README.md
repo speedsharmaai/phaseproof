@@ -177,7 +177,28 @@ What this does not do:
 
 ## Other tools
 
-phaseproof also holds the write gate in the **Codex CLI** (tested live against Codex 0.160). `phaseproof hosts` prints every tool it knows and how far each is supported: Claude Code and Codex are tested live, every other tool is "not supported yet" until phase 04 adds them from their published docs.
+phaseproof also holds the write gate in the **Codex CLI** (tested live against Codex 0.160), and, at a lower level, in three more tools. `phaseproof hosts` prints every tool it knows, its level and what to watch for. There are three levels, and nothing is called supported because it ought to work:
+
+| Tool | Level | The hook config `install` writes |
+|---|---|---|
+| Claude Code | tested live | the plugin's own hooks |
+| Codex CLI | tested live | `.codex/hooks.json` |
+| GitHub Copilot CLI | built from the docs (read 2026-12-13) | `.github/hooks/phaseproof.json` |
+| Gemini CLI | built from the docs (read 2026-12-13) | `.gemini/settings.json` |
+| Antigravity CLI | built from the docs (read 2026-12-13) | `.agents/hooks.json` |
+| Devin CLI | not supported yet: its hook reference prints no file-write message and does not name the keys of its write, edit and apply_patch tools | none |
+| Mistral Vibe | not supported yet: its docs call the hook `pre_tool`, a release note calls an experimental one `before_tool` | none |
+| Cursor, Windsurf | not supported yet: their hook docs redirect to other products | none |
+| Cline, Roo Code | not supported yet: two config formats disagree | none |
+| opencode | not supported yet: an open bug in how its hooks see subagent calls | none |
+| Aider | advisory: it has no hook that can refuse a write, so reviews and the gate work and nothing blocks | none |
+
+"Built from the docs" means the adapter was written from the tool's published hook reference, tested against messages taken or assembled from it (`tests/fixtures/hosts/<tool>/note.md` says which are which, and the page address), and has not been run on a live install. Gemini's and Antigravity's references print no example for a file write, so those messages are assembled from the field names and the tool pages. Copilot's reference does not list the keys inside a file tool's arguments; phaseproof reads `path`, `file_path`, `filePath` and `paths`, and reads `apply_patch` as patch text. Its file tools (`create`, `edit`, `str_replace_editor`) are judged by those path keys alone: file contents are never read, a key it does not know that holds an object is refused, and a key it does not know that holds plain text is ignored. `apply_patch` reads patch text from its patch values only and refuses any key it does not know. A Copilot tool that names its file under a key phaseproof does not read is therefore judged without that file; the adapter learns new keys when someone reports a real message.
+
+To help move a tool up a level:
+
+- Paste one hook message into an issue using "My tool's hook messages". Remove file contents, tokens and paths you want to keep private first; phaseproof does not record or trim anything for you.
+- Say what differed: a write that was not refused, or a message the adapter did not read.
 
 Install it into a repo from a clone (no npm publish needed):
 
@@ -211,6 +232,17 @@ Limits, in plain words:
 - A rewind of the whole `.phaseproof/` folder (checkout, reset) can bring back an older `hosts.json`. A phase approved with Codex installed refuses to pass its gate if the record no longer lists it.
 - The `claude` provider (`claude -p --permission-mode plan`) ran once for real, on 2026-12-12, on a tiny docs review (haiku, a two-line scope: it answered in 14 seconds with a FAIL and two blockers). It has had no wider use; the tests use a fake program.
 - Windows: the hook command is written for a POSIX shell and was not run there.
+
+What changes on Copilot CLI, Gemini CLI and Antigravity CLI, and what does not:
+
+- `install <copilot|gemini|antigravity>` writes one file, that tool's hook config (see the table), adding to what is there, and records it in `approvals/hosts.json`. No skills and no `AGENTS.md`: you run phaseproof's commands in a terminal. `uninstall` takes it back; `git status` is clean again. Both are owner only. The hook is named on the command line (`--host copilot`), so one tool's message is never judged as another's.
+- A file edit by the tool's own file tools is refused before it happens, with the same rules as on Claude Code and Codex. A file tool whose path cannot be read is refused, open or closed, with a message naming the tool. The first review is fetched by the script as on Codex, and every file in `.phaseproof/reviews/` is closed.
+- A shell command that writes a file is not seen on these three tools, and nothing is reported after the fact. That report stays on Claude Code and Codex. A shell command that names an owner-only action (`approve`, `allow`, `install`, `uninstall`) or the records in `.phaseproof/` is refused before it runs. The installed hook config is protected from the tool's file tools, and `approve`, `gate`, `status` and `doctor` say when phaseproof's entry was removed or changed (`approve` and `gate` then refuse); but a shell command such as `rm .github/hooks/phaseproof.json` or `echo {} > .gemini/settings.json` is not stopped, since it names neither an owner-only action nor `.phaseproof/`.
+- Copilot only runs repository hooks after workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) can block them; without admission there is no gate, and phaseproof cannot see that. In a sandboxed session a hook may read only the folder its config was loaded from, so the command, which points at the plugin's folder, may crash, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so copying the hook scripts under `.github/hooks/` would be the remedy; this release does not build it.
+- Copilot CLI lets a call through when a hook times out (30 s here). A hook that crashes or exits non-zero refuses every call, so the file `install` writes names a path on this machine: do not commit it, because Copilot's cloud agent and a teammate's clone read the same folder and would then refuse every edit. Copilot also reads `.claude/settings.json`; phaseproof does not rely on that.
+- Gemini CLI refuses on exit code 2 only; any other failure is a warning and the call goes ahead. Its page does not say what a timeout does. A project hook that changes is untrusted until you accept it in Gemini. It is being replaced by Antigravity CLI for unpaid-tier and Google One users.
+- Antigravity CLI's page documents a JSON refusal and no exit code, and nothing about a crash or a timeout. Its headless page says an action that needs approval it cannot get is soft-denied and the run exits 0; it does not say what a hook's refusal does there.
+- Measured on a repository of 30,000 tracked files the hook took 0.04 to 0.05 s per call (macOS, Node 22), far under each tool's limit.
 
 ## What the gate does and does not stop
 
@@ -295,6 +327,8 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 - `.codex/hooks.json`: phaseproof's PreToolUse and PostToolUse entries, added to whatever is already there
 - `.agents/skills/phaseproof-<name>/SKILL.md`: the skills in Codex's format, one folder each (build, design, doctor, kickoff, phase, quick, report, ship, status)
 - `AGENTS.md`: a short section between `<!-- phaseproof:begin -->` and `<!-- phaseproof:end -->`, created if the file is missing
+
+`phaseproof install copilot`, `gemini` or `antigravity` writes one file each and `uninstall` takes it back: `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to the settings already there) or `.agents/hooks.json` (Antigravity CLI).
 
 ## What it runs and sends
 

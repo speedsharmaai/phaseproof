@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0 - 2026-12-13
+
+- Three more tools, built from their published hook references and not yet run on a live install: `phaseproof install copilot`, `install gemini` and `install antigravity` (owner only, with `uninstall`) write that tool's project hook config and nothing else (`.github/hooks/phaseproof.json`, `.gemini/settings.json`, `.agents/hooks.json`), adding to what is there and recording it in `approvals/hosts.json`. A file edit by the tool's own file tools is refused before it happens, with the rules the other hosts use: closed before approval, a docs write allowed, `.phaseproof/reviews/` closed, owner-only actions refused in that tool's words. A file tool whose path cannot be read is refused, open or closed. `install` prints what the tool cannot do and "built from the docs on 2026-12-13, not yet run on a live install"
+- What these three do not do: a shell command that writes a file is not seen or reported on them (that stays on Claude Code and Codex), and there are no skills, stop nudge or session note. Copilot lets a call through when a hook times out and refuses every call when the hook crashes, so its config names this machine's path and should not be committed; Gemini refuses on exit code 2 only; Antigravity's page documents no exit code, so it is answered with its JSON refusal. The README says each in plain words, with the hook's measured time
+- Devin CLI stays "not supported yet": its hook reference prints no file-write message and does not name the keys of its write, edit and apply_patch tools. Its one published message is saved with a note. Cursor, Windsurf, Cline, Roo Code, opencode and Mistral Vibe stay "not supported yet" with the reason found in December 2026, and Aider is listed as advisory
+- An issue template, "My tool's hook messages": the tool's name and version and one hook message pasted by hand, with a warning to remove private content first. There is no recorder; a user who wants to help pastes one message
+- `phaseproof hosts` shows 13 tools, each with a level, and the date the reference was read for the new ones. Fixtures with the page address and the date are in `tests/fixtures/hosts/`
+- Message fields: the Copilot adapter reads both of its casings and arguments given as an object or a JSON string
+
 ## 0.12.0 - 2026-12-12
 
 - The Codex CLI: `phaseproof install codex` puts the write gate into a project for Codex. It shows the files it will write, then writes `.codex/hooks.json` (phaseproof's two entries are added, anything already there stays), the skills in `.agents/skills/phaseproof-*/SKILL.md`, and a short marked section in `AGENTS.md`. Everything it wrote is recorded, with hashes, in `.phaseproof/approvals/hosts.json`, which the agent cannot write. `phaseproof uninstall codex` takes back exactly what is unchanged and names anything you edited; a project that had none of these files gets `git status` clean again. Both are owner only

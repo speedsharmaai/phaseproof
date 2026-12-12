@@ -2,49 +2,51 @@
 
 ## 1 · Read each reference again, and save its examples
 
-- [ ] For each of the four tools, open its hook reference, confirm the event name, the config file and its place in a project, the fields of the message, and how a hook refuses
-- [ ] Save each example message under `tests/fixtures/hosts/<tool>/` with a small note file: page address, date read, anything the page leaves unclear
-- [ ] If a reference has changed since `_launch/research-1.0.md` was written, the page wins
+- [x] For each of the four tools, open its hook reference, confirm the event name, the config file and its place in a project, the fields of the message, and how a hook refuses
+- [x] Save each example message under `tests/fixtures/hosts/<tool>/` with a small note file: page address, date read, anything the page leaves unclear
+- [x] If a reference has changed since `_launch/research-1.0.md` was written, the page wins
 
 **Check:** `tests/fixtures/hosts/` has a folder for each of the four tools, each with at least one write message, one shell message and a note file with an address and a date.
 
-## 2 · The four adapters
+## 2 · The three adapters
 
-- [ ] `scripts/hosts/copilot.mjs`, `gemini.mjs`, `antigravity.mjs`, `devin.mjs`, each exporting the same two functions as the Codex adapter
-- [ ] On each, every file under `.phaseproof/reviews/` is closed to the agent, and the first review is fetched by the script, as on Codex
-- [ ] Each maps that tool's file-write tools to paths and its shell tool to a command. A message it cannot read is allowed, as on Claude Code, except a write while code is closed whose path is missing, which is refused with a reason
-- [ ] Each answers in the form that tool documents as the strongest refusal (for Copilot CLI, exit code 2, because its docs say that wins over the printed answer)
+- [x] `scripts/hosts/copilot.mjs`, `gemini.mjs`, `antigravity.mjs`, each exporting the same two functions as the Codex adapter
+- [x] On each, every file under `.phaseproof/reviews/` is closed to the agent, and the first review is fetched by the script, as on Codex
+- [x] Each maps that tool's file-write tools to paths and its shell tool to a command. A message it cannot read is allowed, as on Claude Code, except a file write whose path cannot be read, which is refused with a reason naming the tool, open or closed (a write to a guarded file could hide behind a key the adapter does not know)
+- [x] Each answers in the form that tool documents as the strongest refusal (for Copilot CLI, exit code 2, because its docs say that wins over the printed answer)
 
-**Check:** `node --test tests/hosts-docs.test.mjs` passes 3 cases per adapter (a code write refused before approval, the same write allowed after, a docs write allowed), 12 in total, from the saved example messages.
+**Check:** `node --test tests/hosts-docs.test.mjs` passes 3 cases per adapter (a code write refused before approval, the same write allowed after, a docs write allowed), 9 in total, from the saved example messages.
 
 ## 3 · Install and uninstall
 
-- [ ] `phaseproof install <host>` for each: write that tool's project hook config, add to an existing one without overwriting, record it in `approvals/hosts.json`
-- [ ] Print that tool's cautions at the end, and the line "built from the docs on <date>, not yet run on a live install"
-- [ ] `uninstall <host>` removes what is unchanged
+- [x] `phaseproof install <host>` for each: write that tool's project hook config, add to an existing one without overwriting, record it in `approvals/hosts.json`
+- [x] Print that tool's cautions at the end, and the line "built from the docs on <date>, not yet run on a live install"
+- [x] `uninstall <host>` removes what is unchanged
 
-**Check:** In a temp git repo, calling the script by its path, for each of the four: `install <host>`, then `uninstall <host>`, then `git status --porcelain` prints nothing.
+**Check:** In a temp git repo, calling the script by its path, for each of the three: `install <host>`, then `uninstall <host>`, then `git status --porcelain` prints nothing.
 
-## 4 · Recording a live session
+## 4 · An issue template instead of a recorder
 
-- [ ] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
-- [ ] Before saving, replace file contents and command text longer than 200 characters with their length, so a recording is safe to paste into an issue
-- [ ] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
+- [x] An issue template, "My tool's hook messages", that asks for the tool's name and version and one hook message pasted by hand, with a plain warning to remove file contents, tokens and paths that should stay private before posting
+- [x] Remove `hosts --record`, scripts/record.mjs, the `hosts` owner-only skill and every reference to recording from the code, the skills, the README, PRIVACY.md and the CHANGELOG. The owner-only list goes back to the four actions phase 03 shipped, and tests/owner-only.test.mjs line 27 goes back to its `origin/main` text
 
-**Check:** With the Codex CLI (the one live tool on this machine besides Claude Code), `phaseproof hosts --record codex`, one headless run that writes a file, then `--stop`: the recording in `.phaseproof/cache/` has at least one message and no line longer than 2,000 characters, and `git status` shows nothing new, because `cache/` is kept out of git.
+**Check:** `git grep -n "hosts --record\|record.mjs\|recording" -- scripts skills README.md PRIVACY.md CHANGELOG.md` prints nothing that describes a recorder; `git diff origin/main -- tests/owner-only.test.mjs` is empty; the issue template exists.
 
 ## 5 · The table and the docs
 
-- [ ] `hosts` table: the four at "built from the docs" with dates; six at "not supported yet" with one-line reasons; Aider at "advisory"
-- [ ] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
-- [ ] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the four tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
-- [ ] CHANGELOG 0.13.0
+- [x] `hosts` table: the three at "built from the docs" with dates; Devin CLI and the six others at "not supported yet" with one-line reasons; Aider at "advisory"
+- [x] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
+- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools
+- [x] CHANGELOG 0.13.0
 
-**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the four new ones show a date; `grep -c "hosts --record" PRIVACY.md` is at least 1.
+**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the new ones (Devin too) show a date; `grep -c ".github/hooks" PRIVACY.md` is at least 1.
 
 ## Traps in this phase
+
+- Phase 03's reviews found, in the Codex adapter: a file header indented by spaces or tabs that was skipped; a post hook installed on shell calls only, so patch writes were never reported (the test called the hook directly and missed it); a context line that looked like a header. For each new adapter: read every path a write names after trimming, refuse what cannot be read while code is closed, install the after-hook on every write tool and not only the shell, and test through the matchers the installed config declares, not by calling the hook directly.
+- Messages a non-Claude host shows must not name Claude, the Read tool, Write or Edit, or a `/phaseproof:` slash command. Route them through the adapter, as phase 03 does.
+- Never use `.pathname` of a URL for a file path; use `fileURLToPath`. CI runs on Windows.
 
 - Tools rename and merge fast. In December 2026 Cursor's documentation redirects to another product's, Windsurf's to another's, and Gemini CLI is being replaced by Antigravity. Never write an adapter from an older page or from memory.
 - Field names differ in small ways that matter: `tool_name` on one tool, `toolName` on another, and one tool changes the casing of its messages depending on how the hook was declared. Read the field the fixture shows, not the one that seems likely.
 - A tool that fails open on a timeout turns a slow hook into no gate. Measure the hook's time on a large repo and print it next to that tool's caution.
-- A recording is a log of what an agent did in someone's repo. Trim before saving, not when sharing.

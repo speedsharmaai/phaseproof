@@ -1,0 +1,33 @@
+{
+  "readOn": "2026-12-13",
+  "source": "https://docs.github.com/en/copilot/reference/hooks-reference",
+  "note": "Declared as camelCase preToolUse. {ROOT} stands for the project folder. See note.md for which messages are verbatim and which were assembled.",
+  "messages": {
+    "write-code": {
+      "sessionId": "00000000-0000-0000-0000-000000000000",
+      "timestamp": 1704614400000,
+      "cwd": "{ROOT}",
+      "toolName": "create",
+      "toolArgs": "{\"path\":\"src/a.js\",\"file_text\":\"export const a = 1;\\n\"}"
+    },
+    "write-docs": {
+      "sessionId": "00000000-0000-0000-0000-000000000000",
+      "timestamp": 1704614400000,
+      "cwd": "{ROOT}",
+      "toolName": "edit",
+      "toolArgs": {
+        "path": "{ROOT}/docs/guide.md",
+        "old_str": "a",
+        "new_str": "b"
+      }
+    },
+    "shell": {
+      "timestamp": 1704614400000,
+      "cwd": "{ROOT}",
+      "toolName": "bash",
+      "toolArgs": {
+        "command": "ls"
+      }
+    }
+  }
+}

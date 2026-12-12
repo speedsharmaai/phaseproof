@@ -1,0 +1,34 @@
+name: My tool's hook messages
+description: Send one hook message from your coding agent, so its adapter can move up a level
+labels: [host]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Make your tool's hook print what it receives (a hook that writes its standard input to a file is enough), let the agent write one file, and paste that one message below. Before you post it, remove anything private: file contents, tokens, passwords, addresses and paths you want to keep to yourself. phaseproof does not record or trim anything for you.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version
+      description: The tool's name and the output of its version command.
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: One hook message
+      description: The message a hook received before a file write, with private content removed.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: differs
+    attributes:
+      label: What differed from phaseproof's notes
+      description: If a write was not refused, was refused twice, or the agent saw an odd message, say what you saw.
+  - type: input
+    id: versions
+    attributes:
+      label: phaseproof version and OS
+    validations:
+      required: true

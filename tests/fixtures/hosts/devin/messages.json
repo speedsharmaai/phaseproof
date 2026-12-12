@@ -1,0 +1,16 @@
+{
+  "readOn": "2026-12-13",
+  "source": "https://docs.devin.ai/cli/extensibility/hooks/overview",
+  "note": "The only message Devin's reference prints. It has no file-write message, so Devin is not supported yet. See note.md.",
+  "messages": {
+    "shell": {
+      "hook_event_name": "PreToolUse",
+      "tool_name": "exec",
+      "tool_input": {
+        "command": "rm -rf /"
+      },
+      "session_id": "3f8d1c2a-...",
+      "prompt_id": "b71e9d40-..."
+    }
+  }
+}
