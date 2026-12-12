@@ -1,6 +1,7 @@
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { hostsOther } from './install.mjs';
 import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
@@ -15,6 +16,9 @@ export const BUILTIN = {
   openrouter: http('https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', 300000),
   groq: http('https://api.groq.com/openai/v1', 'GROQ_API_KEY', 60000),
 };
+
+// Offered only where the first review is fetched by the script: a project with another host installed, or a role that names it.
+export const CLAUDE = { kind: 'command', command: ['claude', '-p', '--model', '{model}', '--permission-mode', 'plan', '--no-session-persistence'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 };
 
 const FIELDS = {
   http: ['kind', 'baseUrl', 'keyEnv', 'headers', 'maxChars', 'timeoutMs'],
@@ -51,14 +55,15 @@ function validate(name, p, problems) {
   }
 }
 
-export function resolveProviders(raw) {
+export function resolveProviders(raw, { claude = false } = {}) {
   const problems = [];
   const given = isObject(raw) ? raw : {};
   if (raw !== undefined && !isObject(raw)) problems.push({ key: 'providers', message: 'must be an object with one entry per provider' });
   const providers = {};
-  for (const name of [...new Set([...Object.keys(BUILTIN), ...Object.keys(given)])]) {
+  const builtin = claude ? { ...BUILTIN, claude: CLAUDE } : BUILTIN;
+  for (const name of [...new Set([...Object.keys(builtin), ...Object.keys(given)])]) {
     const entry = given[name];
-    const base = BUILTIN[name];
+    const base = builtin[name];
     if (entry !== undefined && !isObject(entry)) {
       problems.push({ key: `providers.${name}`, message: 'must be an object' });
       continue;
@@ -73,8 +78,10 @@ export function resolveProviders(raw) {
 
 export function loadProviders(root) {
   const raw = readJson(ppPath(root, 'config.json'), {});
-  return resolveProviders(isObject(raw) ? raw.providers : undefined);
+  return resolveProviders(isObject(raw) ? raw.providers : undefined, { claude: hostsOther(root) || namesClaude(raw) });
 }
+
+const namesClaude = (raw) => JSON.stringify(isObject(raw) ? raw.roles ?? null : null).includes('"provider":"claude"');
 
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
 export const settingsHash = (p) => sha256(canonical(p));
@@ -146,8 +153,10 @@ export function appendLedger(root, entry) {
 
 export const reviewsOf = (entries, match) => entries.filter((e) => e.type === 'review' && Object.entries(match).every(([k, v]) => e[k] === v));
 
+const asked = (provider) => provider.replace(/^first:/, '');
+
 export function lastAsked(entries, { phase, kind, provider }, settings) {
-  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
+  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === asked(provider) && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).filter((e) => e.settings === settings).at(-1);
 }
 
@@ -213,14 +222,14 @@ export function bumpCount(root, key, asked = null) {
 function resetCounts(root, { phase, provider }) {
   const { file, counts } = readCounts(root);
   if (!file) return;
-  const keep = (k) => !k.startsWith(`${phase}|`) || !(k.endsWith(`|${provider}`) || k.split('|')[2] === provider);
+  const keep = (k) => !k.startsWith(`${phase}|`) || !(k.endsWith(`|${provider}`) || asked(k.split('|')[2] ?? '') === provider);
   const next = Object.fromEntries(Object.entries(counts).filter(([k]) => k !== 'asked' && keep(k)));
   next.asked = Object.fromEntries(Object.entries(isObject(counts.asked) ? counts.asked : {}).filter(([k]) => keep(k)));
   writeJson(file, next);
 }
 
 export function roundsUsed(entries, { phase, kind, provider }) {
-  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
+  const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === asked(provider) && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).length;
 }
 

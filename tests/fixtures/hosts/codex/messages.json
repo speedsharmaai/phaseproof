@@ -1,0 +1,121 @@
+{
+  "codexVersion": "0.160.0",
+  "capturedOn": "2026-12-12",
+  "note": "Hook input as Codex sent it to a logging hook. {ROOT} stands for the project folder; ids are replaced.",
+  "messages": {
+    "patch-add-relative.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Add File: src/a.js\n+a\n*** End Patch"
+      },
+      "tool_use_id": "exec-add-rel"
+    },
+    "patch-add-relative.post": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PostToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Add File: src/a.js\n+a\n*** End Patch"
+      },
+      "tool_response": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nA src/a.js\n",
+      "tool_use_id": "exec-add-rel"
+    },
+    "patch-add-absolute.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Add File: {ROOT}/src/u.js\n+one\n*** End Patch"
+      },
+      "tool_use_id": "exec-add"
+    },
+    "patch-update-absolute.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Update File: {ROOT}/src/u.js\n@@\n-one\n+two\n*** End Patch"
+      },
+      "tool_use_id": "exec-update"
+    },
+    "patch-move-absolute.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Update File: {ROOT}/src/u.js\n*** Move to: {ROOT}/src/m.js\n@@\n-two\n+two\n*** End Patch"
+      },
+      "tool_use_id": "exec-move"
+    },
+    "patch-delete-absolute.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "apply_patch",
+      "tool_input": {
+        "command": "*** Begin Patch\n*** Delete File: {ROOT}/src/m.js\n*** End Patch"
+      },
+      "tool_use_id": "exec-delete"
+    },
+    "shell-fail.pre": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PreToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo x > src/b.js; exit 3"
+      },
+      "tool_use_id": "exec-sh-fail"
+    },
+    "shell-fail.post": {
+      "session_id": "00000000-0000-0000-0000-000000000000",
+      "turn_id": "00000000-0000-0000-0000-000000000001",
+      "transcript_path": null,
+      "cwd": "{ROOT}",
+      "hook_event_name": "PostToolUse",
+      "model": "gpt-5.6-luna",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo x > src/b.js; exit 3"
+      },
+      "tool_response": "",
+      "tool_use_id": "exec-sh-fail"
+    }
+  }
+}

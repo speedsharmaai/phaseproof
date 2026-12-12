@@ -2,7 +2,7 @@ import { lstatSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isDoc } from './decide.mjs';
-import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, sha256, toProjectPath, writeJson } from './project.mjs';
+import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, scopeHash, sha256, toProjectPath, writeJson } from './project.mjs';
 
 const TIMEOUT_MS = 20000;
 const git = (root, args, input) =>
@@ -121,4 +121,24 @@ export function reviewDrift(root, phase, approval, reviewText) {
   const hidden = hiddenFromDiff(root);
   const drift = driftSince(record.fingerprint, now);
   return hidden.length ? { ...drift, warning: `files marked assume-unchanged or skip-worktree are not compared with the review: ${hidden.slice(0, 5).join(', ')}${hidden.length > 5 ? ` and ${hidden.length - 5} more` : ''}` } : drift;
+}
+
+export function fingerprintOf(root, phase, kind, base) {
+  if (kind === 'docs') return scopeHash(root, phase);
+  const fp = codeFingerprint(root, base);
+  const sorted = (m) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1));
+  return fp ? sha256(JSON.stringify([sorted(fp.tracked), sorted(fp.untracked)])) : null;
+}
+
+export const docsRecordFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-docs-review.json`);
+
+export function recordDocsReview(root, file) {
+  const rel = toProjectPath(root, String(file ?? ''));
+  const m = rel ? /^\.phaseproof\/reviews\/phase-(\d{1,3})-docs\.md$/.exec(rel) : null;
+  if (!m || !isActive(root)) return false;
+  const text = readText(reviewFile(root, m[1], 'docs'));
+  const fingerprint = scopeHash(root, m[1]);
+  if (!text || !fingerprint) return false;
+  writeJson(docsRecordFile(root, m[1]), { phase: m[1], recordedAt: new Date().toISOString(), review: sha256(text), fingerprint });
+  return true;
 }

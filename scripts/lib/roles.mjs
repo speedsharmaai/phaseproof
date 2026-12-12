@@ -96,9 +96,23 @@ export function resolveRoles(raw, known) {
       problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
       return row;
     }
+    if (entry.provider !== undefined && entry.fetch !== true) problems.push({ key: `${prefix}.provider`, message: 'is not allowed on the first entry unless it also says "fetch": true, which means the script fetches this review itself. Without it the first entry is the tool\'s own reviewer; put outside providers after it in the list' });
+    if (entry.provider !== undefined && entry.fetch === true) {
+      if (!LISTS.includes(name)) {
+        problems.push({ key: `${prefix}.provider`, message: 'is only for doc-reviewer and code-reviewer' });
+        return row;
+      }
+      for (const field of Object.keys(entry)) {
+        if (!['provider', 'model', 'fetch'].includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider", "model" and "fetch"' });
+      }
+      if (typeof entry.provider !== 'string' || !entry.provider) problems.push({ key: `${prefix}.provider`, message: 'must name a provider' });
+      else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
+      if (typeof entry.model !== 'string' || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${prefix}.model`, message: 'must be the provider\'s model name (letters, digits and . : / @ + - only)' });
+      else if (!problems.some((p) => p.key.startsWith(`${prefix}.`))) Object.assign(row, { first: { provider: entry.provider, model: entry.model }, source: 'config' });
+      return row;
+    }
     for (const field of Object.keys(entry)) {
-      if (field === 'provider') problems.push({ key: `${prefix}.provider`, message: 'is not allowed on the first entry: it is the tool\'s own reviewer. Put outside providers after it in the list' });
-      else if (field !== 'model' && field !== 'effort') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
+      if (field !== 'model' && field !== 'effort' && field !== 'provider') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
     }
     if (entry.model !== undefined) {
       if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: 'config' });
@@ -129,12 +143,17 @@ export function loadRoles(root) {
   const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
   const table = resolved.table.map((r) => {
     const mine = outside.filter((o) => o.role === r.role);
-    return mine.length ? { ...r, outside: mine } : r;
+    const first = r.first && { ...r.first, settings: providers[r.first.provider] ? settingsHash(providers[r.first.provider]) : null };
+    return { ...r, ...(first ? { first } : {}), ...(mine.length ? { outside: mine } : {}) };
   });
-  return { present: section.present, table, outside, problems: [...resolved.problems, ...(outside.length ? providerProblems : [])] };
+  return { present: section.present, table, outside, problems: [...resolved.problems, ...(outside.length || table.some((r) => r.first) ? providerProblems : [])] };
 }
 
-export const signedRoles = (table) => table.map(({ role: name, model, effort, outside }) => (outside?.length ? [name, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name, model, effort]));
+export const signedRoles = (table) =>
+  table.map(({ role: name, model, effort, outside, first }) => {
+    const row = outside?.length ? [name, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name, model, effort];
+    return first ? [...(row.length === 3 ? [...row, []] : row), [first.provider, first.model, first.settings]] : row;
+  });
 
 export const differsFromDefaults = (table) => table.filter((r) => r.model !== DEFAULTS[r.role].model || r.effort !== DEFAULTS[r.role].effort);
 
@@ -142,7 +161,7 @@ export const describeRole = (r) => `${r.role} ${r.model}/${r.effort}`;
 
 export function weakReviewers(table) {
   const builder = table.find((r) => r.role === 'builder');
-  return table.filter((r) => REVIEWERS.includes(r.role) && tier(r.model) < tier(builder.model));
+  return table.filter((r) => REVIEWERS.includes(r.role) && !r.first && tier(r.model) < tier(builder.model));
 }
 
 export function weakReviewerNote(table) {
