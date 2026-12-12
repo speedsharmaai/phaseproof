@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint } from './drift.mjs';
-import { allowState, appendLedger, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { allowState, appendLedger, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
@@ -183,7 +183,7 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         const ledger = readLedger(root);
         if (!ledger.ok) throw new Error(ledger.why);
         const key = { phase, kind, provider: r.provider };
-        const used = roundsUsed(ledger.entries, key);
+        const used = Math.max(roundsUsed(ledger.entries, key), gitCount(root, key));
         if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
         const fingerprint = fingerprintOf(root, phase, kind, base);
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
@@ -198,6 +198,7 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         writeFileSync(outsideFile(root, phase, kind, r.provider), file);
         const v = verdictOf(file);
         const round = used + 1;
+        bumpCount(root, key);
         appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings: settingsHash(p), address: where(p), at: new Date().toISOString() });
         out(`${r.provider.padEnd(10)} ${v.verdict.padEnd(5)} ${v.blockers.length} blocker${v.blockers.length === 1 ? '' : 's'}, ${((Date.now() - started) / 1000).toFixed(1)}s, round ${round}/${MAX_ROUNDS}${brief.left.length ? `, ${brief.left.length} file${brief.left.length === 1 ? '' : 's'} left out of the brief` : ''}`);
         for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);

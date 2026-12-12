@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { respond } from '../scripts/hook.mjs';
 import { allowFile, ledgerFile, readLedger } from '../scripts/lib/providers.mjs';
 import { ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
-import { cli, cliAsync, commitAll, FAIL, fakeTool, gitProject, PASS, put, readAll, replyServer, tempProject } from './helpers.mjs';
+import { cli, cliAsync, commitAll, FAIL, fakeTool, git, gitProject, PASS, put, readAll, replyServer, tempProject } from './helpers.mjs';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
 const roles = (required, model = 'llama3.1:8b') => ({ 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model, required }] });
@@ -491,4 +492,40 @@ test('after the owner changes a provider and allows it again, the phase does not
   cli(root2, 'allow', 'ollama');
   assert.equal((await review(root2, 'docs')).code, 0);
   assert.equal(cli(root2, 'approve', '01').code, 0);
+});
+
+test('rewinding .phaseproof with git does not give the reviewer its rounds back; allowing again does', async (t) => {
+  const { root, server } = await built(t);
+  commitAll(root);
+  for (let i = 0; i < 3; i++) {
+    edit(root);
+    assert.equal((await review(root, 'code')).code, 0);
+  }
+  edit(root);
+  assert.match((await review(root, 'code')).err, /3 times/);
+  git(root, 'checkout', 'HEAD', '--', '.phaseproof');
+  assert.equal(readLedger(root).entries.length, 1, 'the in-tree record is back at the commit');
+  const again = await review(root, 'code');
+  assert.equal(again.code, 1);
+  assert.match(again.err, /reviewed phase 01 code 3 times/);
+  assert.equal(server.requests.length, 3);
+  assert.equal(cli(root, 'allow', 'ollama').code, 0);
+  assert.equal((await review(root, 'code')).code, 0);
+  assert.match(readFileSync(execFileSync('git', ['rev-parse', '--git-path', 'phaseproof/outside-rounds.json'], { cwd: root, encoding: 'utf8' }).trim().replace(/^(?!\/)/, `${root}/`), 'utf8'), /"01\|code\|ollama": 1/);
+});
+
+test('without git the in-tree record still counts rounds', async (t) => {
+  const server = await replyServer(t);
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'true');
+  setConfig(root, { roles: { 'doc-reviewer': [{ model: 'opus' }, { provider: 'ollama', model: 'm' }] }, providers: { ollama: { baseUrl: server.url } } });
+  put(root, 'phases/phase-01-x/scope.md', '# one\n');
+  cli(root, 'allow', 'ollama');
+  for (let i = 0; i < 3; i++) {
+    put(root, 'phases/phase-01-x/scope.md', `# edit ${i}\n`);
+    assert.equal((await review(root, 'docs')).code, 0);
+  }
+  put(root, 'phases/phase-01-x/scope.md', '# last\n');
+  assert.match((await review(root, 'docs')).err, /3 times/);
+  assert.equal(server.requests.length, 3);
 });

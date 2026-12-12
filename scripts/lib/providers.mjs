@@ -1,5 +1,6 @@
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
@@ -150,6 +151,29 @@ export function lastAsked(entries, { phase, kind, provider }, settings) {
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).filter((e) => e.settings === settings).at(-1);
 }
 
+const countsFile = (root) => {
+  const r = spawnSync('git', ['rev-parse', '--git-path', 'phaseproof/outside-rounds.json'], { cwd: root, encoding: 'utf8', timeout: 20000 });
+  return r.status === 0 && r.stdout.trim() ? resolve(root, r.stdout.trim()) : null;
+};
+const countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
+const readCounts = (root) => {
+  const file = countsFile(root);
+  const raw = file ? readJson(file, {}) : {};
+  return { file, counts: isObject(raw) ? raw : {} };
+};
+
+export const gitCount = (root, key) => Number(readCounts(root).counts[countKey(key)]) || 0;
+
+export function bumpCount(root, key) {
+  const { file, counts } = readCounts(root);
+  if (file) writeJson(file, { ...counts, [countKey(key)]: (Number(counts[countKey(key)]) || 0) + 1 });
+}
+
+function resetCounts(root, { phase, provider }) {
+  const { file, counts } = readCounts(root);
+  if (file) writeJson(file, Object.fromEntries(Object.entries(counts).filter(([k]) => !k.startsWith(`${phase}|`) || !k.endsWith(`|${provider}`))));
+}
+
 export function roundsUsed(entries, { phase, kind, provider }) {
   const reset = entries.findLastIndex((e) => e.type === 'reset' && e.provider === provider && e.phase === phase);
   return reviewsOf(entries.slice(reset + 1), { phase, kind, provider }).length;
@@ -177,6 +201,7 @@ export function allowProvider(root, name, env = process.env) {
   const record = readAllowed(root);
   writeJson(allowFile(root), { ...record, providers: { ...record.providers, [name]: { settings: p, hash: settingsHash(p), ...(path ? { path } : {}), allowedAt: new Date().toISOString() } } });
   appendLedger(root, { type: 'reset', provider: name, phase });
+  resetCounts(root, { phase, provider: name });
   const key = p.kind === 'http' ? (p.keyEnv ? `Key: read from the environment variable ${p.keyEnv}, never written to a file.` : 'Key: none needed.') : 'Key: none; the tool uses its own sign-in.';
   const plain = p.kind === 'http' && new URL(p.baseUrl).protocol === 'http:' && !isLocalHost(p) ? ['Warning: this address is not encrypted, so the phase travels in clear text.'] : [];
   return [...plain, `${name} allowed (${p.kind}): ${path ? `${path} ${p.command.slice(1).join(' ')}` : where(p)}`, key, sees(p), `Its round count for phase ${phase} starts again. Undo with: phaseproof allow --remove ${name}`];
