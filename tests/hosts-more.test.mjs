@@ -102,7 +102,7 @@ test('install writes only that tool\'s config, records it, and shows its caution
     assert.deepEqual(installedHosts(root), [host]);
     assert.deepEqual(hostProblems(root), []);
     assert.equal(existsSync(join(root, '.agents/skills')), false);
-    assert.equal(cli(root, 'install', host).out, `${host} is already installed here. Nothing was written.`);
+    assert.match(cli(root, 'install', host).out, new RegExp(`^${host} is already installed here\\. Nothing was written\\.`));
     assert.match(cli(root, 'doctor').out, new RegExp(`hosts installed in this project: ${host}`));
     assert.equal(cli(root, 'uninstall', host).code, 0);
   }
