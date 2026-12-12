@@ -16,7 +16,6 @@ Someone on a team that uses one of these four tools, who would otherwise read "C
 | Fixtures from the docs | The example messages from each tool's hook reference, saved with the page address and the date |
 | `install` and `uninstall` for each | Writes that tool's project hook config only. Uses the protection and the record built in phase 03 |
 | What each tool cannot do | Printed by `install` and shown in `hosts`: Copilot CLI lets a write through when a hook times out; Antigravity's headless mode exits 0 after a refusal; Gemini CLI is being replaced by Antigravity |
-| A way to upgrade a level | `phaseproof hosts --record <host>` installs a logging hook for one session and saves the real messages, so a user of that tool can send them in an issue and the adapter can move to "tested live" |
 | Not supported, with reasons | Cursor, Windsurf, Cline, Roo Code, opencode and Mistral Vibe stay in the table as "not supported yet", each with the reason found in December 2026 |
 | Advisory tools | Aider has no hook that can refuse a write. It is listed as advisory: reviews and the gate work, nothing blocks |
 
@@ -24,7 +23,8 @@ Someone on a team that uses one of these four tools, who would otherwise read "C
 
 - Skills and instruction files for these four tools. Hook only. The owner drives phaseproof's commands from a terminal.
 - The shell report on these tools.
-- Claiming any of the four works. The level says "built from the docs" until someone records a live session.
+- Claiming any of the four works. The level says "built from the docs" until someone runs it live.
+- Recording a live session's hook messages (`hosts --record`). It was built during this phase and removed after three code reviews: each round found it leaking short secrets, leaving or deleting config files, or trusting a record an agent could rewrite from the shell. A user of one of these tools who wants to help can paste one hook message by hand into the issue template; recording comes back only if someone asks for it.
 
 **Removes tests:** none
 
@@ -40,4 +40,4 @@ Someone on a team that uses one of these four tools, who would otherwise read "C
 - These four were chosen because each has a published hook that runs before a write and can refuse it, and each reference could be read directly in December 2026. The six left out failed that test: redirects to another product's docs, two formats that disagree, or an open bug about calls made by subagents.
 - Two of the four also read Claude Code's own hook settings from a repo. phaseproof does not rely on that. It writes each tool's own config with its own adapter named, so one tool's message is never judged as another's.
 - This phase is small on purpose and can be dropped without touching anything else. If phase 03 slips, 0.13 ships without it.
-- Devin CLI was planned as a fourth tool and left out during the build: its hook reference names no fields for the messages its write tools send and prints no example of one. An adapter built on guessed field names would be invented, not built from the docs. It is listed as "not supported yet", and `phaseproof hosts --record devin` lets a Devin user record real messages so it can be added.
+- Devin CLI was planned as a fourth tool and left out during the build: its hook reference names no fields for the messages its write tools send and prints no example of one. An adapter built on guessed field names would be invented, not built from the docs. It is listed as "not supported yet"; a Devin user can paste one real hook message into the issue template so it can be added.

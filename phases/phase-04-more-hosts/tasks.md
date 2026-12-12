@@ -25,22 +25,21 @@
 
 **Check:** In a temp git repo, calling the script by its path, for each of the three: `install <host>`, then `uninstall <host>`, then `git status --porcelain` prints nothing.
 
-## 4 · Recording a live session
+## 4 · An issue template instead of a recorder
 
-- [x] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
-- [x] Before saving, replace every string value longer than 40 characters, at any depth, with its length, and keep tool names, key names, numbers and shorter values, so a recording is smaller and still has to be read before it is pasted
-- [x] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
+- [ ] An issue template, "My tool's hook messages", that asks for the tool's name and version and one hook message pasted by hand, with a plain warning to remove file contents, tokens and paths that should stay private before posting
+- [ ] Remove `hosts --record`, scripts/record.mjs, the `hosts` owner-only skill and every reference to recording from the code, the skills, the README, PRIVACY.md and the CHANGELOG. The owner-only list goes back to the four actions phase 03 shipped, and tests/owner-only.test.mjs line 27 goes back to its `origin/main` text
 
-**Check:** With the Codex CLI (the one live tool on this machine besides Claude Code), `phaseproof hosts --record codex`, one headless run that writes a file, then `--stop`: the recording in `.phaseproof/cache/` has at least one message and no line longer than 2,000 characters, and `git status` shows nothing new, because `cache/` is kept out of git.
+**Check:** `git grep -n "hosts --record\|record.mjs\|recording" -- scripts skills README.md PRIVACY.md CHANGELOG.md` prints nothing that describes a recorder; `git diff origin/main -- tests/owner-only.test.mjs` is empty; the issue template exists.
 
 ## 5 · The table and the docs
 
 - [x] `hosts` table: the three at "built from the docs" with dates; Devin CLI and the six others at "not supported yet" with one-line reasons; Aider at "advisory"
 - [x] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
-- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
+- [ ] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools
 - [x] CHANGELOG 0.13.0
 
-**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the new ones (Devin too) show a date; `grep -c "hosts --record" PRIVACY.md` is at least 1.
+**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the new ones (Devin too) show a date; `grep -c ".github/hooks" PRIVACY.md` is at least 1.
 
 ## Traps in this phase
 
@@ -51,4 +50,3 @@
 - Tools rename and merge fast. In December 2026 Cursor's documentation redirects to another product's, Windsurf's to another's, and Gemini CLI is being replaced by Antigravity. Never write an adapter from an older page or from memory.
 - Field names differ in small ways that matter: `tool_name` on one tool, `toolName` on another, and one tool changes the casing of its messages depending on how the hook was declared. Read the field the fixture shows, not the one that seems likely.
 - A tool that fails open on a timeout turns a slow hook into no gate. Measure the hook's time on a large repo and print it next to that tool's caution.
-- A recording is a log of what an agent did in someone's repo. Trim before saving, not when sharing.
