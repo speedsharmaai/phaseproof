@@ -43,6 +43,9 @@
 
 ## Traps in this phase
 
+- Lessons from phases 01 to 04: never use `.pathname` of a URL for a file path (use `fileURLToPath`); normalise `\r\n` before matching any file text, because CI checks files out with CRLF on Windows; timing limits in tests are seconds, not hundreds of milliseconds; count phaseproof's own tests with `node --test tests/*.test.mjs`, because a bare `node --test` also runs the tests in the git-excluded `_launch/` folder.
+- A file reader that tries to be clever about a format grew a hole in every review so far. Read the plain, regular subset of each format and report "could not read" on anything else, instead of guessing.
+
 - A package name is weak evidence. `pg` in a manifest does not mean the service talks to Postgres in production; the compose file or an env key name has to agree before the entry is anything more than "installed".
 - Monorepos have many manifests. Report the folder with each entry, or two services' dependencies blur into one.
 - Env files are where secrets live. Read the part before `=` and stop. The locked test plants a value and fails the phase if it shows up anywhere.
