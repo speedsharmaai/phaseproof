@@ -8,8 +8,8 @@ import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
 import { phrase } from './hosts/codex.mjs';
-import { installCodex, hostProblems, installedHosts, uninstallCodex, HOST_NAMES } from './lib/install.mjs';
-import { firstReview, strictFirst } from './lib/first.mjs';
+import { installCodex, hostProblems, hostsOther, installedHosts, uninstallCodex, HOST_NAMES } from './lib/install.mjs';
+import { firstReview, firstReviewer, strictFirst } from './lib/first.mjs';
 import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
@@ -366,7 +366,7 @@ const commands = {
     const drift = reviewDrift(root, phase, approval, code);
     if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
     if (first?.stale && !drift.changed.length && !drift.fresh.length) refuse(`${first.stale}`);
-    if (first?.via === 'fetched' && drift.skipped) refuse(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. Run: phaseproof review code`);
+    if (first?.via === 'fetched' && drift.skipped) refuse(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer(root, 'code')?.provider ?? '<provider>'}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
@@ -579,7 +579,7 @@ const hasTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
 export function main(argv, { root = process.cwd(), out = console.log, err = console.error, shortName = false, terminal = hasTerminal } = {}) {
   const [name, ...args] = argv;
-  if (shortName) {
+  if (shortName || hostsOther(root)) {
     const [o, e] = [out, err];
     out = (s) => o(phrase(s));
     err = (s) => e(phrase(s));

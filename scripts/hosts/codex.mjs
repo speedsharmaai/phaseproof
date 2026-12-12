@@ -2,6 +2,8 @@ import { resolve } from 'node:path';
 
 export const name = 'codex';
 
+// Rust's trim removes U+0085 and the Unicode spaces; JavaScript's does not remove U+0085.
+const EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
 const HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 const FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 
@@ -11,14 +13,14 @@ export function patchPaths(text) {
   if (typeof text !== 'string') return null;
   const paths = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+    const line = raw.replace(EDGE, '');
     if (FRAME.test(line)) continue;
     const m = HEADER.exec(line);
     if (!m) continue;
-    if (!(m[2] ?? '').trim()) return null;
-    paths.push(m[2].trim());
+    const path = (m[2] ?? '').replace(EDGE, '');
+    if (path) paths.push(path);
   }
-  return paths.length && /^\s*\*\*\* Begin Patch/m.test(text) ? paths : null;
+  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text) ? paths : null;
 }
 
 export function read(raw) {
@@ -42,6 +44,7 @@ export const phrase = (text) =>
     .replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1')
     .replace(/Use the Read tool to look at them/g, 'Ask the owner to look at them')
     .replace(/\bthe Read tool\b/g, 'an editor')
+    .replace(/the Write or Edit tool/g, 'the file tool of the session')
     .replace(/Claude was asked to stop/g, 'The agent was asked to stop');
 
 export function answer(d) {

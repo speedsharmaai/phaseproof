@@ -214,3 +214,36 @@ test('the rule is linear, and a command past 64 KB is judged by two plain words'
   ownerWord(huge);
   assert.ok(Date.now() - one < 200);
 });
+
+test('a shell reads standard input as a script only without a script argument, and the prefixes in front of it are looked through', () => {
+  assert.equal(ownerWord('grep "phaseproof approve" a | bash scripts/count.sh'), null);
+  assert.equal(ownerWord('echo "phaseproof approve" | bash scripts/run.sh'), null);
+  for (const stage of ['bash', 'bash -s', 'sh -s -- x', 'sudo sh', 'sudo -n bash', 'env bash', 'env X=1 bash', 'command bash', 'exec sh', 'zsh -e']) assert.equal(ownerWord(`echo "phaseproof approve" | ${stage}`), 'approve', stage);
+  assert.equal(ownerWord('echo "phaseproof approve" | sh -c "cat"'), null);
+});
+
+test('a here-string given to a shell is read as the script', () => {
+  assert.equal(ownerWord('bash <<< "phaseproof approve"'), 'approve');
+  assert.equal(ownerWord("sh <<<'phaseproof allow codex'"), 'allow');
+  assert.equal(ownerWord('cat <<< "phaseproof approve"'), null);
+  assert.equal(ownerWord('bash <<< "echo hi"'), null);
+  assert.equal(ownerWord('cat <<< EOF\nls'), null, 'a here-string has no body to skip');
+  assert.equal(ownerWord('cat <<< EOF\nphaseproof approve'), 'approve', 'the next line is a command');
+});
+
+test('crafted input that nests deeply or repeats is decided fast by the plain fallback, and never throws', () => {
+  const cases = [
+    ['$(: '.repeat(8000) + ')'.repeat(8000), null],
+    ['$(a '.repeat(16000), null],
+    ['a|'.repeat(32000), null],
+    ['$(: '.repeat(8000) + 'phaseproof approve' + ')'.repeat(8000), 'approve'],
+    ['`: '.repeat(10000) + 'phaseproof allow x', 'allow'],
+    ['$(a '.repeat(16000) + 'phaseproof install', 'install'],
+  ];
+  for (const [command, want] of cases) {
+    const started = Date.now();
+    assert.equal(ownerWord(command), want, command.slice(0, 20));
+    assert.ok(Date.now() - started < 300, `${command.slice(0, 20)} took ${Date.now() - started} ms`);
+  }
+  assert.equal(ownerWord('$(echo $(echo $(phaseproof approve)))'), 'approve', 'ordinary nesting is still read word by word');
+});

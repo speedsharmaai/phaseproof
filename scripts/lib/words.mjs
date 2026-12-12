@@ -5,13 +5,15 @@ const OWNER_WORDS = OWNER_ONLY.map((e) => e.action);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const MAX_DEPTH = 3;
 export const MAX_READ = 64 * 1024;
+const MAX_NEST = 200;
+const HERE = '\u0001';
 
 function withoutHeredocs(text) {
   const lines = String(text ?? '').split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     out.push(lines[i]);
-    const m = /<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/.exec(lines[i]);
+    const m = /(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/.exec(lines[i]);
     if (!m) continue;
     let end = i + 1;
     while (end < lines.length && (m[1] ? lines[end].trim() : lines[end]) !== m[3]) end++;
@@ -30,13 +32,21 @@ export function words(text) {
   const segments = [];
   const stack = [];
   let segment = [];
+  let own = [];
+  let overflow = false;
+  let herestring = false;
   let pipeline = 0;
   let value = '';
   let started = false;
   let quote = '';
   let depth = 0;
   const endWord = () => {
-    if (started) segment.push(value);
+    if (started) {
+      const word = herestring ? HERE + value : value;
+      segment.push(word);
+      own.push(word);
+      herestring = false;
+    }
     value = '';
     started = false;
   };
@@ -44,11 +54,13 @@ export function words(text) {
     endWord();
     if (segment.length) segments.push({ words: segment, pipeline });
     segment = [];
+    own = [];
     if (newPipeline) pipeline++;
   };
   const open = (kind) => {
-    stack.push({ segment, value, started, quote, depth, kind });
+    stack.push({ segment, own, value, started, quote, depth, kind });
     segment = [];
+    own = [];
     value = '';
     started = false;
     quote = '';
@@ -58,8 +70,12 @@ export function words(text) {
     endWord();
     const inner = segment;
     if (inner.length) segments.push({ words: inner, pipeline });
-    ({ segment, value, started, quote, depth } = stack.pop());
-    segment.push(...inner);
+    const mine = own;
+    ({ segment, own, value, started, quote, depth } = stack.pop());
+    for (const w of mine) {
+      segment.push(w);
+      own.push(w);
+    }
   };
   const chars = [...withoutHeredocs(text)];
   for (let i = 0; i < chars.length; i++) {
@@ -73,10 +89,12 @@ export function words(text) {
       else if (c === "'") quote = '';
       else value += c;
     } else if (c === '$' && chars[i + 1] === '(') {
-      open('paren');
+      if (stack.length >= MAX_NEST) overflow = true;
+      else open('paren');
       i++;
     } else if (c === '`') {
       if (top?.kind === 'tick') close();
+      else if (stack.length >= MAX_NEST) overflow = true;
       else open('tick');
     } else if (quote === '"') {
       if (c === '"') quote = '';
@@ -95,6 +113,10 @@ export function words(text) {
         value += chars[++i];
         started = true;
       }
+    } else if (c === '<' && chars[i + 1] === '<' && chars[i + 2] === '<') {
+      endWord();
+      herestring = true;
+      i += 2;
     } else if (c === ' ' || c === '\t' || c === '<' || c === '>') endWord();
     else if (c === '&' || c === '|') {
       const double = chars[i + 1] === c;
@@ -117,6 +139,7 @@ export function words(text) {
   }
   while (stack.length) close();
   endSegment(false);
+  segments.overflow = overflow;
   return segments;
 }
 
@@ -136,21 +159,38 @@ function inSegment(list, actions, depth) {
   let sawEval = false;
   for (let i = 0; i < list.length; i++) {
     if (SHELLS.has(lastPart(list[i]))) sawShell = true;
-    else if (sawShell && DASH_C.test(list[i])) {
+    else if (sawShell && list[i].startsWith(HERE)) {
+      const found = read(list[i].slice(1), actions, depth + 1);
+      if (found) return found;
+    } else if (sawShell && DASH_C.test(list[i])) {
       sawShell = false;
       const script = list[i + 1] === '--' ? list[i + 2] : list[i + 1];
-      const found = script === undefined ? null : ownerWord(script, actions, depth + 1);
+      const found = script === undefined ? null : read(script, actions, depth + 1);
       if (found) return found;
     } else if (!sawEval && list[i] === 'eval') {
       sawEval = true;
-      const found = ownerWord(list.slice(i + 1).join(' '), actions, depth + 1);
+      const found = read(list.slice(i + 1).join(' '), actions, depth + 1);
       if (found) return found;
     }
   }
   return null;
 }
 
-const readsStdin = (list) => SHELLS.has(lastPart(list[0] ?? '')) && !list.some((w) => DASH_C.test(w));
+const PREFIXES = new Set(['sudo', 'doas', 'env', 'command', 'exec', 'nohup', 'time', 'nice']);
+
+// A shell reads standard input as its script when it has no -c and no script file
+// (`bash`, `bash -s`, `sudo sh`, `env bash`, `command bash`, `exec sh`).
+function readsStdin(list) {
+  let i = 0;
+  while (i < list.length && !SHELLS.has(lastPart(list[i]))) {
+    if (!(PREFIXES.has(lastPart(list[i])) || list[i].startsWith('-') || /^\w+=/.test(list[i]))) return false;
+    i++;
+  }
+  if (i >= list.length) return false;
+  const rest = list.slice(i + 1);
+  if (rest.some((w) => DASH_C.test(w))) return false;
+  return rest.includes('-s') || rest.every((w) => w.startsWith('-'));
+}
 
 function oversized(command, actions) {
   if (!/phaseproof/i.test(command)) return null;
@@ -164,21 +204,25 @@ function oversized(command, actions) {
 // when the stage right after it is a shell reading standard input. Past 64 KB the
 // command is not read word by word: it is refused when it holds both `phaseproof` and an
 // action word, and allowed otherwise.
-export function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
+function read(command, actions, depth) {
   const text = String(command ?? '');
   if (text.length > MAX_READ) return oversized(text, actions);
   const segments = words(text);
+  if (segments.overflow) return oversized(text, actions);
   for (const s of segments) {
     const found = inSegment(s.words, actions, depth);
     if (found) return found;
   }
   const byPipeline = new Map();
-  for (const s of segments) byPipeline.set(s.pipeline, [...(byPipeline.get(s.pipeline) ?? []), s]);
+  for (const s of segments) {
+    if (!byPipeline.has(s.pipeline)) byPipeline.set(s.pipeline, []);
+    byPipeline.get(s.pipeline).push(s);
+  }
   for (const stages of byPipeline.values()) {
     if (depth < MAX_DEPTH) {
       for (let k = 1; k < stages.length; k++) {
         if (!readsStdin(stages[k].words)) continue;
-        const fed = ownerWord(stages[k - 1].words.join(' ').replace(/\\[nt]/g, ' '), actions, depth + 1);
+        const fed = read(stages[k - 1].words.join(' ').replace(/\\[nt]/g, ' '), actions, depth + 1);
         if (fed) return fed;
       }
     }
@@ -188,4 +232,12 @@ export function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
     if (hit) return hit.toLowerCase();
   }
   return null;
+}
+
+export function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
+  try {
+    return read(command, actions, depth);
+  } catch {
+    return oversized(String(command ?? ''), actions);
+  }
 }

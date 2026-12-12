@@ -27,10 +27,11 @@ export function pickModel(cache, env = process.env) {
   return listed.find((s) => /luna/i.test(s)) ?? listed.at(-1) ?? null;
 }
 
-// Codex prints `hook: PostToolUse` when it runs a PostToolUse hook; for a patch call it follows the `apply patch` line.
+// Codex prints `hook: <Event>` for each hook it runs. For the patch call, the first hook line after its
+// `apply patch` output must be PostToolUse: a later call's hooks do not count.
 export const postRanForPatch = (out) => {
   const patch = out.indexOf('apply patch');
-  return patch !== -1 && out.indexOf('hook: PostToolUse', patch) !== -1;
+  return patch !== -1 && /hook: (\w+)/.exec(out.slice(patch))?.[1] === 'PostToolUse';
 };
 
 const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;

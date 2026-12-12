@@ -340,5 +340,41 @@ test('a fetched code review whose record of what it saw was removed is refused, 
   const r = cli(root, 'gate', '01');
   assert.equal(r.code, 1);
   assert.match(r.err, /the record of what the fetched review saw is missing or damaged/);
+  assert.match(r.err, /The owner allows the provider again \(phaseproof allow claude\), and then the review is run again/);
   assert.equal((await review(root, 'code')).code, 1, 'nothing changed, so it is not asked again');
+});
+
+test('messages name the terminal command, not a Claude Code skill, once another host is installed', async (t) => {
+  const plain = gitProject(t);
+  setConfig(plain, { roles: { 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model: 'm', required: true }] } });
+  const slash = cli(plain, 'approve', '01');
+  assert.match(slash.err, /\/phaseproof:allow ollama first/);
+  const hosted = gitProject(t);
+  put(hosted, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  setConfig(hosted, { roles: { 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model: 'm', required: true }] } });
+  sessionSave(hosted, PASS, 'docs');
+  const word = cli(hosted, 'approve', '01');
+  assert.match(word.err, /phaseproof allow ollama first/);
+  assert.doesNotMatch(word.err, /\/phaseproof:/);
+  put(plain, '.phaseproof/state.json', '{');
+  assert.match(cli(plain, 'doctor').out, /with the Read tool/);
+  put(hosted, '.phaseproof/state.json', '{');
+  const doctor = cli(hosted, 'doctor').out;
+  assert.doesNotMatch(doctor, /Read tool/);
+  assert.match(doctor, /open it with an editor/);
+});
+
+test('the gate warning keeps its Claude Code wording where only Claude Code is installed', async (t) => {
+  const plain = gitProject(t);
+  cli(plain, 'approve', '01');
+  edit(plain);
+  put(plain, '.phaseproof/reviews/phase-01-code.md', HAND);
+  assert.match(cli(plain, 'gate', '01').out, /saved with the Write or Edit tool; a review saved another way/);
+  const { root } = await codexProject(t);
+  await review(root, 'code');
+  sessionSave(root, PASS);
+  rmSync(ppPath(root, 'runs', 'phase-01-code-review.json'));
+  sessionSave(root, PASS);
+  put(root, '.phaseproof/reviews/phase-01-code.md', PASS + '\n');
+  assert.doesNotMatch(cli(root, 'gate', '01').err, /Write or Edit tool/);
 });

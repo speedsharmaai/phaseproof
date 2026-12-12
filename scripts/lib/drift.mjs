@@ -2,6 +2,7 @@ import { lstatSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isDoc } from './decide.mjs';
+import { hostsOther } from './install.mjs';
 import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, scopeHash, sha256, toProjectPath, writeJson } from './project.mjs';
 
 const TIMEOUT_MS = 20000;
@@ -111,9 +112,10 @@ export function reviewDrift(root, phase, approval, reviewText) {
   const unknown = (why) => ({ changed: [], fresh: [], unknown: why });
   const skip = (why) => ({ changed: [], fresh: [], skipped: true, warning: `code changes made after the code review were not compared: ${why}` });
   if (!baseOf(approval)) return inGit(root) ? skip('the phase was approved before the repository had a commit') : { changed: [], fresh: [] };
+  const tool = hostsOther(root) ? 'the file tool of the session' : 'the Write or Edit tool';
   const record = readJson(reviewRecordFile(root, phase), null);
-  if (!record) return skip('there is no record of the code it saw. The record is made when the review is saved by the file tool of the session; a review saved another way, or a git call that timed out, leaves none');
-  if (record.review !== sha256(reviewText)) return skip('the review file is not the one that was recorded. It was changed some other way than the file tool of the session');
+  if (!record) return skip(`there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`);
+  if (record.review !== sha256(reviewText)) return skip(`the review file is not the one that was recorded. It was changed some other way than ${tool}`);
   if (!isFingerprint(record.fingerprint)) return skip(typeof record.error === 'string' ? record.error : 'the record is damaged');
   const why = {};
   const now = codeFingerprint(root, record.base, why);

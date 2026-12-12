@@ -12,11 +12,11 @@
 
 ## Verification transcript
 
-Section 1, `node --test`: 517 tests, 0 failures, three times in a row after review fix round two (440 before this phase). Each new test file eight times: hosts, owner-only-hosts, first-review, install, 0 failures in every run.
+Section 1, `node --test`: 524 tests, 0 failures, three times in a row after review fix round three (440 before this phase). Each new test file eight times: hosts, owner-only-hosts, first-review, install, 0 failures in every run.
 
-Section 2, `node --test tests/hosts.test.mjs`: 20 pass, from the recorded fixtures in `tests/fixtures/hosts/codex/messages.json`.
+Section 2, `node --test tests/hosts.test.mjs`: 25 pass, from the recorded fixtures in `tests/fixtures/hosts/codex/messages.json`.
 
-Section 3, `node --test tests/first-review.test.mjs`: 16 pass. Section 4, `node --test tests/owner-only-hosts.test.mjs`: 10 pass, including 30 refused and 20 allowed spellings. Section 5, `node --test tests/install.test.mjs`: 15 pass.
+Section 3, `node --test tests/first-review.test.mjs`: 24 pass. Section 4, `node --test tests/owner-only-hosts.test.mjs`: 17 pass, including 30 refused and 21 allowed spellings. Section 5, `node --test tests/install.test.mjs`: 17 pass.
 
 Section 6, `node tests/e2e/codex.mjs --attempts 3` on Codex 0.160.0, model gpt-6-luna, with `CLAUDE*` variables removed from Codex's environment and trust given by `-c` overrides (the owner's `~/.codex/config.toml` was not changed by these runs):
 
@@ -82,7 +82,7 @@ ok   uninstall codex runs
 
 Section 7: from an empty folder with `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` unset, `node scripts/phaseproof.mjs hosts` prints 13 rows, each with a level, and every command in the help text was run in a temp project (the ones that refuse say why).
 
-Budget as `scripts/lib/budget.mjs` counts it against origin/main: 2,546 lines (budget 3,000) and 29 files (budget 30).
+Budget as `scripts/lib/budget.mjs` counts it against origin/main: 2,700 lines (budget 3,000) and 29 files (budget 30).
 
 ## What the checks caught
 
@@ -99,6 +99,7 @@ The planner decided that the phase 02 tests pinned behaviour this phase changes 
 - `tests/owner-only.test.mjs`: the list test now expects `approve`, `allow`, `install`, `uninstall`; the allowed look-alike `phaseproof approve` moved to a new test that asserts the short name is refused; the 0.10 floor test also asserts the same forms are refused for `allow`, `install` and `uninstall`; `.pathname` became `fileURLToPath`.
 - `scripts/lib/owner.mjs` holds the one list, `scripts/lib/words.mjs` reads it; `/phaseproof:install` and `/phaseproof:uninstall` are owner-only skills because that test requires a skill with model invocation off for every action on the list.
 - The word rule now applies on every host. It skips heredoc bodies, so the look-alike test's heredoc and commit-message cases stay allowed.
+- Two expectations in my own new tests changed with later fixes, accepted by the planner: `tests/owner-only-hosts.test.mjs` (the `words` test) now expects a backtick substitution's words twice, once as its own command and once inside the command around it; `tests/install.test.mjs` now expects the Codex skill prelude "written for a tool with separate agents" instead of "written for Claude Code", because the generated skills must not name Claude.
 - A patch that cannot be read is refused whether code is closed or open, since a review file could hide in one.
 - Budget line in scope.md is now 30 files.
 - The `claude` provider was run for real once: a docs review of a two-line scope in a temp project (`phaseproof allow claude`, role first entry `{provider: claude, model: haiku}`, `phaseproof review docs`). It answered in 14 s with a real FAIL and two blockers about missing Gate runs and scope sections; the saved file starts with `<!-- outside review: provider=claude model=haiku ... -->` and `VERDICT: FAIL`. In this session's environment an inherited `ANTHROPIC_API_KEY` was rejected ("Invalid API key"), so the call was made with that one variable removed from the subprocess; on a machine signed in to Claude it needs nothing. It is therefore tested live, once, on a tiny review.
@@ -118,8 +119,16 @@ The planner decided that the phase 02 tests pinned behaviour this phase changes 
 
 - The installed `PostToolUse` matcher is now `apply_patch|Bash` (the tool name the probe recorded), so Codex runs post.mjs after a patch call. A test reads the `.codex/hooks.json` that `install codex` writes and checks each recorded message against the matcher it declares. The end-to-end script now asserts that Codex printed `hook: PostToolUse` after the `apply patch` line of run three, which is how I confirmed post.mjs ran for a real patch call (the output of the last end-to-end run has that line after "patch: completed").
 - A patch line is a file header only when, trimmed, it is exactly one of the header forms; any other line is content, so an approved edit with a context line ` *** NOTE` passes, and the indented-header cases from round one are still refused.
-- The word rule re-reads a quoted string only when the stage right before a shell that reads standard input produced it (so `grep -n "phaseproof approve" README.md | grep -v bash` is allowed again), `$(` and backticks start a fresh command inside or outside double quotes, and each `-c` string is read once, so a 200 KB command takes a few milliseconds. Past 64 KB a command is refused only if it holds `phaseproof` and an action word.
+- The word rule re-reads a quoted string only when the stage right before a shell that reads standard input produced it (so `grep -n "phaseproof approve" README.md | grep -v bash` is allowed again), `$(` and backticks start a fresh command inside or outside double quotes, and each `-c` string is read once. Past 64 KB a command is refused only if it holds `phaseproof` and an action word.
 - Wording: the Codex skills no longer say "Claude", "Write or Edit" or "Send `"; two messages in drift.mjs and first.mjs are neutral. A fetched review whose record of what it saw is missing is refused (it passed with a warning before). README corrected in four places. Unused variable removed.
+
+## Review fix round three
+
+- A header form with an empty path inside a hunk (` *** Add File:`, ` *** Move to:`) is content, so an honest patch stays readable. U+0085 and the other Unicode spaces Rust trims are trimmed before a header is read.
+- Word rule: a shell reads standard input as a script only without a script argument (`| bash scripts/count.sh` is allowed; `| bash`, `| bash -s`, `| sudo sh`, `| env bash`, `| command bash`, `| exec sh` are refused); here-strings given to a shell are read as the script. The word reader no longer copies inner lists into every parent or spreads arrays, nesting past 200 levels hands the command to the plain fallback (refuse if it holds `phaseproof` and an owner-only word, otherwise allow), any exception does the same, and the hook still takes its shell snapshot when judging fails. What is true about speed: each `-c` string is read once and the work grows in proportion to the input, up to 64 KB; the three crafted inputs from review (8,000-deep `$(`, `'$(a '` repeated 16,000 times, `a|` repeated 32,000 times) each take well under 300 ms, and a test pins that. It is not a proof for every possible input.
+- CLI output uses the terminal command form (`phaseproof allow claude`, "an editor" for the Read tool) when another host is installed, and keeps the Claude Code wording otherwise; the gate warning about a missing record keeps its original Claude Code wording in a Claude Code only project. The gate's message for a fetched review whose record is missing now says the owner allows the provider again and then the review is run again.
+- README paragraph on the 0.10 pattern corrected: the word rule now refuses the three spellings it listed as misses.
+- End to end: the post-hook assertion now needs the first `hook:` line after the patch call's `apply patch` output to be PostToolUse; the last run printed `ok   run three: Codex ran the PostToolUse hook after the patch call`.
 
 ## Notes for later phases
 

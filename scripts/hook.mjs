@@ -19,7 +19,13 @@ export function respond(raw, projectDir = undefined, host = 'claude') {
     const call = adapter.read(raw);
     const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd);
     if (call.tool === 'agent') return adapter.answer(agentStart(root, call)).text;
-    const d = call.tool === 'write' ? judge({ root, host, write: call.paths, unreadable: call.unreadable }) : call.tool === 'shell' ? judge({ root, host, command: call.command }) : { allow: true };
+    let d = { allow: true };
+    try {
+      if (call.tool === 'write') d = judge({ root, host, write: call.paths, unreadable: call.unreadable });
+      else if (call.tool === 'shell') d = judge({ root, host, command: call.command });
+    } catch {
+      d = { allow: true };
+    }
     if (!d.allow) return adapter.answer({ kind: 'deny', reason: d.reason }).text;
     if ((call.tool === 'shell' || (call.tool === 'write' && host === 'codex')) && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
     const note = host === 'claude' && isActive(root) ? boundNote(root, call.input) : null;

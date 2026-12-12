@@ -267,4 +267,27 @@ test('the end-to-end check for the post hook reads Codex output in order', () =>
   assert.equal(postRanForPatch('hook: PreToolUse\napply patch\npatch: completed\nhook: PostToolUse\nhook: PostToolUse Completed'), true);
   assert.equal(postRanForPatch('hook: PostToolUse\napply patch\npatch: completed'), false);
   assert.equal(postRanForPatch('exec\nhook: PostToolUse'), false);
+  assert.equal(postRanForPatch('hook: PreToolUse\napply patch\npatch: completed\nexec\nhook: PreToolUse\nhook: PostToolUse'), false, 'a later shell call does not count');
+  assert.equal(postRanForPatch('hook: PreToolUse\napply patch\npatch: completed\nthe end'), false);
+});
+
+test('a header form with an empty path is content, so an honest patch stays readable', (t) => {
+  const root = gitProject(t);
+  cli(root, 'approve', '01');
+  for (const line of [' *** Add File:', ' *** Move to:', ' *** Delete File:\t', '  *** Update File:   ']) {
+    const honest = patch('*** Update File: src/a.js', '@@', line, '-old', '+new');
+    assert.deepEqual(codex.patchPaths(honest), ['src/a.js'], JSON.stringify(line));
+    assert.equal(codexPre(root, 'patch-add-relative.pre', honest), '', JSON.stringify(line));
+  }
+  assert.equal(codex.patchPaths(patch('*** Add File:')), null);
+});
+
+test('the Unicode spaces Rust trims are trimmed before a header, NEL included', (t) => {
+  const root = gitProject(t);
+  for (const space of ['\u0085', '\u00a0', '\u2003', '\u3000', '\u2028', '\u0085 \t']) {
+    const text = `*** Begin Patch\n*** Add File: docs/a.md\n+a\n${space}*** Add File: src/a.js\n+a\n*** End Patch`;
+    assert.deepEqual(codex.patchPaths(text), ['docs/a.md', 'src/a.js'], JSON.stringify(space));
+    assert.equal(denied(codexPre(root, 'patch-add-relative.pre', text))?.permissionDecision, 'deny', JSON.stringify(space));
+  }
+  assert.deepEqual(codex.patchPaths('\u0085*** Begin Patch\n\u0085*** Add File: a.js\n*** End Patch'), ['a.js']);
 });
