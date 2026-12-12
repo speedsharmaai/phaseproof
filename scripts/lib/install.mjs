@@ -101,7 +101,7 @@ export function codexSkill(source, templates) {
   if (!m) return null;
   const field = (k) => new RegExp(`^${k}:\\s*(.*)$`, 'm').exec(m[1])?.[1].trim();
   const name = field('name');
-  const description = field('description')?.replace(/\/phaseproof:(approve|allow)\b/g, 'phaseproof $1').replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1');
+  const description = field('description')?.replace(/\/phaseproof:(approve|allow|stack)\b/g, 'phaseproof $1').replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1');
   if (!name || !description) return null;
   const body = m[2]
     .replace(/^!`[^`\n]*`[ \t]*$/gm, '')
@@ -110,7 +110,7 @@ export function codexSkill(source, templates) {
     .replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`)
     .replaceAll(' without `--outside-only`', '')
     .replaceAll(' --outside-only', '')
-    .replace(/\/phaseproof:(approve|allow)\b/g, 'phaseproof $1')
+    .replace(/\/phaseproof:(approve|allow|stack)\b/g, 'phaseproof $1')
     .replace(/\/phaseproof:([a-z]+)\b/g, '$$phaseproof-$1')
     .replace(/`phaseproof:([a-z-]+)`/g, 'the $1 role')
     .replace(/\bphaseproof:([a-z-]+)\b/g, 'the $1 role')

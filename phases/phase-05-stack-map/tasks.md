@@ -26,10 +26,10 @@
 
 ## 3 · The skill and the page
 
-- [ ] `skills/stack/SKILL.md`: run the scanner, send the explorer agent one entry group at a time, write `docs/stack.md` from `templates/stack.md`
-- [ ] `templates/stack.md`: a table per kind with columns for name, what the code uses it for, and where; then "Outside APIs and their contracts"; then "Installed, not used"; then "Not sure about"
-- [ ] The explorer brief asks for the calls the code actually makes to each outside API (method, path, the fields it sends and reads), each with `file:line`
-- [ ] The skill never writes application code and says so
+- [x] `skills/stack/SKILL.md`: run the scanner, send the explorer agent one entry group at a time, write `docs/stack.md` from `templates/stack.md`
+- [x] `templates/stack.md`: a table per kind with columns for name, what the code uses it for, and where; then "Outside APIs and their contracts"; then "Installed, not used"; then "Not sure about"
+- [x] The explorer brief asks for the calls the code actually makes to each outside API (method, path, the fields it sends and reads), each with `file:line`
+- [x] The skill never writes application code and says so
 
 **Check:** In a copy of `node-orders`, running `/phaseproof:stack` with headless Claude Code produces `docs/stack.md` that names the payments API's two called endpoints with their source lines, and lists the decoy under "Installed, not used".
 
