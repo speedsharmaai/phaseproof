@@ -173,7 +173,8 @@ export function allowProvider(root, name, env = process.env) {
   writeJson(allowFile(root), { ...record, providers: { ...record.providers, [name]: { settings: p, hash: settingsHash(p), ...(path ? { path } : {}), allowedAt: new Date().toISOString() } } });
   appendLedger(root, { type: 'reset', provider: name, phase });
   const key = p.kind === 'http' ? (p.keyEnv ? `Key: read from the environment variable ${p.keyEnv}, never written to a file.` : 'Key: none needed.') : 'Key: none; the tool uses its own sign-in.';
-  return [`${name} allowed (${p.kind}): ${path ? `${path} ${p.command.slice(1).join(' ')}` : where(p)}`, key, sees(p), `Its round count for phase ${phase} starts again. Undo with: phaseproof allow --remove ${name}`];
+  const plain = p.kind === 'http' && new URL(p.baseUrl).protocol === 'http:' && !isLocalHost(p) ? ['Warning: this address is not encrypted, so the phase travels in clear text.'] : [];
+  return [...plain, `${name} allowed (${p.kind}): ${path ? `${path} ${p.command.slice(1).join(' ')}` : where(p)}`, key, sees(p), `Its round count for phase ${phase} starts again. Undo with: phaseproof allow --remove ${name}`];
 }
 
 export function removeProvider(root, name) {

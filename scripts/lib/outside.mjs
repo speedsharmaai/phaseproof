@@ -42,6 +42,7 @@ async function callHttp(p, model, brief, env) {
         headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}), ...p.headers },
         body: JSON.stringify({ model, messages: [{ role: 'user', content: brief }], stream: false }),
         signal: timer.signal,
+        redirect: 'error',
       });
       const body = await res.text();
       if ((res.status === 429 || res.status >= 500) && attempt === 0) {
