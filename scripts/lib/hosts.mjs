@@ -43,9 +43,9 @@ export function formatHosts(rows, installed = []) {
 }
 
 const HOOK_TIME = '  - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.';
-const FROM_DOCS = `Built from the docs on ${READ}, not yet run on a live install.`;
+const FROM_DOCS = `Status: built from the docs on ${READ}, not yet run on a live install.`;
 const COMMON = [
-  '  - A file edit by the tool\'s file tools is refused before it happens. A shell command that writes a file is not seen or reported: only Claude Code and Codex have that.',
+  '  - A file edit by the tool\'s file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.',
   '  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.',
   '  - A file tool whose path phaseproof cannot read is refused while code is closed.',
 ];
