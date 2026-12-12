@@ -1,0 +1,7 @@
+# Devin CLI hook messages
+
+- Read on 2026-12-13: https://docs.devin.ai/cli/extensibility/hooks/overview and https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks (no dates on either).
+- Event: `PreToolUse`, `PostToolUse`. Config: `.devin/hooks.v1.json`, with the events at the top level of the file (no `hooks` wrapper): `{"PreToolUse": [{"matcher": "exec", "hooks": [{"type": "command", "command": "...", "timeout": 10}]}]}`. `timeout` is in seconds. `matcher` is a regex on `tool_name`, not stated to be anchored. Devin also reads hooks from `.claude/settings.json`.
+- Refusal: exit code 2 or stdout `{"decision": "block", "reason": "..."}`. "Any other non-zero exit code is logged as an error and does not block"; a timeout or unreadable output "counts as an error too", so they fail open.
+- Verbatim: the `exec` message in messages.json, from the overview page. The lifecycle page shows `tool_input` as `{"command": "rm -rf /", "shell_id": "main"}`; the two pages disagree and the overview wins.
+- What is missing, and why Devin is not supported yet: the built-in file tools are `write`, `edit` and `apply_patch`, but neither page nor the site search prints the keys inside `tool_input` for any of them (no path, no patch field), and no write message appears anywhere. An adapter would have to invent them. There is also no `cwd` and no call id in the message. `phaseproof hosts --record devin` can capture the real messages.
