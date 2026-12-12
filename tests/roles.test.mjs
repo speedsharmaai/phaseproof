@@ -498,3 +498,14 @@ test('agent files, skills and kickoff carry no model names and point at roles', 
   }
   assert.match(read('skills/kickoff/SKILL.md'), /phaseproof roles/);
 });
+
+test('the release notes name every new command and the version agrees everywhere', () => {
+  const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
+  const entry = read('CHANGELOG.md').split(/^## /m)[1];
+  assert.match(entry, /^0\.10\.0 /);
+  for (const phrase of ['phaseproof roles`', 'roles set', 'roles preset', '`lean`', '`max`', '`default`', '~/.claude/agents/']) assert.ok(entry.includes(phrase), phrase);
+  assert.equal(JSON.parse(read('package.json')).version, '0.10.0');
+  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '0.10.0');
+  assert.match(read('PRIVACY.md'), /roles-applied\.jsonl/);
+  assert.match(read('README.md'), /roles-applied\.jsonl/);
+});

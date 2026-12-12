@@ -87,14 +87,14 @@ phaseproof is the process I ran by hand across a dozen shipped projects, packed 
 | `/phaseproof:doctor` | Checks Node, git, config, checks, phase folder, locked tests and approval, and says what to fix |
 | `/phaseproof:report` | What the reviews and gates caught, phase by phase: review rounds, failed reviews, blockers, gate warnings |
 
-The script behind the skills has one more command you can run yourself, `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs facts [path]...`. It lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
+The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
 
 ## Model routing
 
 ![haiku reads, sonnet builds, opus judges.](.github/assets/routing-light.png#gh-light-mode-only)
 ![haiku reads, sonnet builds, opus judges.](.github/assets/routing-dark.png#gh-dark-mode-only)
 
-Every agent pins its own model, so you never switch with `/model` by hand. Cheap models read, the default model builds, the strong model judges.
+Every agent has a model and an effort, so you never switch with `/model` by hand. Cheap models read, the default model builds, the strong model judges. The defaults, on the Claude 5.5 models:
 
 | Agent | Model | Effort | Job |
 |---|---|---|---|
@@ -106,11 +106,32 @@ Every agent pins its own model, so you never switch with `/model` by hand. Cheap
 | code-reviewer | opus | high | diff against the phase, runs checks |
 | ship-verifier | sonnet | medium | dry run, boot, health and live checks |
 
-This follows Anthropic's own split: Haiku for simple tasks, Sonnet for daily coding, Opus for complex reasoning ([model config docs](https://code.claude.com/docs/en/model-config)). Reviewers run on a stronger model than the builder because a model is bad at catching its own mistakes.
+This follows Anthropic's own split: Haiku 5.5 for simple tasks, Sonnet 5.5 for lighter, well-scoped coding, Opus 5.5 for complex reasoning ([model config docs](https://code.claude.com/docs/en/model-config)). Reviewers run on a stronger model than the builder because a model is bad at catching its own mistakes. Claude Code now starts sessions on Opus, and phaseproof still builds on Sonnet: a phase with a scope and a task list is the well-scoped work Sonnet is for, and keeping the builder one tier below the reviewer is the point.
 
 Each agent also carries a senior role and judges from the user's seat: the design reviewer checks what a new user understands in the first five seconds, the code reviewer reads as the on-call engineer and the next maintainer, the doc reviewer checks that the phase names who it is for and what they can do afterwards.
 
-To run an agent on a different model, copy its file from `agents/` into `~/.claude/agents/`, change `model:`, and your copy takes priority over the plugin's.
+### Changing a model: the `roles` section
+
+Add a `roles` section to `.phaseproof/config.json`, or use the commands:
+
+```
+phaseproof roles                                   # the table, with where each value came from
+phaseproof roles set code-reviewer fable --effort high
+phaseproof roles preset lean                       # default | lean | max
+```
+
+```json
+{ "roles": { "code-reviewer": { "model": "fable", "effort": "high" } } }
+```
+
+A role you do not mention keeps its default. Models are `haiku`, `sonnet`, `opus` and `fable`; efforts are `low`, `medium`, `high`, `xhigh` and `max`. Aliases only: Claude Code takes nothing else when it starts an agent, so a full model ID is refused instead of failing when a reviewer starts.
+
+- `default` writes the table above. `lean` keeps every role on Sonnet or below, for a plan without Opus. `max` builds on Opus and reviews on Fable. Fable is never a default: on some plans it bills to usage credits.
+- The roles are signed with the phase. `approve` prints the ones that differ from the defaults and warns when a reviewer is on a lower tier than the builder. Changing a role afterwards closes code until the owner approves again, like changing a check command.
+- With a `roles` section, the hook sets the model and effort on each phaseproof agent as Claude Code starts it, and writes what it asked for to `.phaseproof/runs/roles-applied.jsonl`. This takes over from a copy of an agent in `~/.claude/agents/`, which no longer decides the model in that project. Without a `roles` section nothing changes: the models come from the plugin's agent files, and your own copy in `~/.claude/agents/` still wins.
+- What phaseproof can promise is the model it asked for. Claude Code may quietly re-run a flagged request on an older model, and a subagent leaves no record of that. `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_EFFORT` can override the roles; `doctor` warns when either is set.
+- A plan that lacks a model does not fall back: the agent fails. Run `phaseproof roles preset lean` and approve again.
+- Where hooks are disabled, the agent files' own model and effort apply, so the plugin still works, with the defaults.
 
 ## What the gate does and does not stop
 
@@ -176,7 +197,7 @@ your-project/
 │       ├── progress.md           verification transcript
 │       └── gate.md               criteria table and the call
 └── .phaseproof/
-    ├── config.json               the check commands
+    ├── config.json               the check commands, and the roles if you set any
     ├── state.json                current phase
     ├── reviews/                  reviewer reports, verbatim
     ├── approvals/                owner sign-offs
@@ -194,7 +215,7 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 
 - `scripts/stop.mjs` runs when Claude finishes a turn. It reads `.phaseproof/` and, if the last check run failed, runs the same read-only git commands as the review record to see whether code changed since. When it asks Claude to continue, it writes which check run it asked about to `.phaseproof/runs/`.
 - `scripts/session.mjs` runs at session start and after compact, clear, resume or fork. It reads `.phaseproof/`, `phases/` and `docs/` and prints a short status for Claude. It runs no git. The only thing it writes is cleanup in `.phaseproof/cache/`: the facts already shown are forgotten after a compact or clear, and session records older than a week are removed.
-- The hook runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` before file edits and Bash calls. It reads files under `.phaseproof/`, the current phase's scope and locked tests, `docs/learnings.md` and `docs/decisions/` in your project, and prints an allow or deny decision, plus any facts bound to the file being edited. To tell whether a locked test is already committed it runs `git ls-tree` and `git rev-parse`. When it shows facts it records their ids for the session in `.phaseproof/cache/`, and adds `cache/` to `.phaseproof/.gitignore` if it is missing. It makes no network calls.
+- The hook runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` before file edits, Bash calls and when Claude starts an agent. On an agent start, only in a project whose config has a `roles` section and only for phaseproof's own agents, it returns that call with the model and effort from the roles and appends the time, phase, role, model and effort to `.phaseproof/runs/roles-applied.jsonl`; for any other agent, or with no `roles` section, it returns nothing. For file edits and Bash calls it reads files under `.phaseproof/`, the current phase's scope and locked tests, `docs/learnings.md` and `docs/decisions/` in your project, and prints an allow or deny decision, plus any facts bound to the file being edited. To tell whether a locked test is already committed it runs `git ls-tree` and `git rev-parse`. When it shows facts it records their ids for the session in `.phaseproof/cache/`, and adds `cache/` to `.phaseproof/.gitignore` if it is missing. It makes no network calls.
 - After a Write or Edit to a code file, `scripts/post.mjs` writes the time, the file's path and its modification time to `.phaseproof/cache/last-edit.json` (adding `cache/` to `.phaseproof/.gitignore` if needed), so the session status can say a review is older than the code.
 - After a Write or Edit to any review in `.phaseproof/reviews/`, `scripts/post.mjs` appends one line to `.phaseproof/runs/reviews.jsonl`: the phase, the kind of review, its verdict, the number of blockers, the time and a hash of the review. `report` reads it. If branches that both saved reviews get merged, the `merge=union` rule that `init` and `approve` write to `.phaseproof/.gitattributes` keeps both sides.
 - `doctor` only reads: it runs `git --version`, `rev-parse`, `cat-file -e`, `check-ignore --no-index` and `ls-files --others`, and reads `.phaseproof/`, `phases/` and the plugin's own `hooks/hooks.json`.
@@ -208,7 +229,7 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 ## Requirements
 
 - Claude Code with plugin support, and Node.js 20 or later on `PATH` (the hook and the gate script are plain Node, no dependencies)
-- Access to the models the agents pin. On a plan without Opus, change the reviewers' model as above.
+- Access to the models the agents use. On a plan without Opus, run `phaseproof roles preset lean`.
 
 ## Privacy
 
