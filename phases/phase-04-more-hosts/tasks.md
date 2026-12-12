@@ -27,8 +27,8 @@
 
 ## 4 · An issue template instead of a recorder
 
-- [ ] An issue template, "My tool's hook messages", that asks for the tool's name and version and one hook message pasted by hand, with a plain warning to remove file contents, tokens and paths that should stay private before posting
-- [ ] Remove `hosts --record`, scripts/record.mjs, the `hosts` owner-only skill and every reference to recording from the code, the skills, the README, PRIVACY.md and the CHANGELOG. The owner-only list goes back to the four actions phase 03 shipped, and tests/owner-only.test.mjs line 27 goes back to its `origin/main` text
+- [x] An issue template, "My tool's hook messages", that asks for the tool's name and version and one hook message pasted by hand, with a plain warning to remove file contents, tokens and paths that should stay private before posting
+- [x] Remove `hosts --record`, scripts/record.mjs, the `hosts` owner-only skill and every reference to recording from the code, the skills, the README, PRIVACY.md and the CHANGELOG. The owner-only list goes back to the four actions phase 03 shipped, and tests/owner-only.test.mjs line 27 goes back to its `origin/main` text
 
 **Check:** `git grep -n "hosts --record\|record.mjs\|recording" -- scripts skills README.md PRIVACY.md CHANGELOG.md` prints nothing that describes a recorder; `git diff origin/main -- tests/owner-only.test.mjs` is empty; the issue template exists.
 
