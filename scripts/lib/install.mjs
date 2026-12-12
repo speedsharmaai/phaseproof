@@ -292,17 +292,25 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
   out(`${host} installed.`);
 }
 
-function removeGroups(config, groups, at = ['hooks']) {
-  const events = { ...(getIn(config, at) ?? {}) };
-  for (const [event, group] of Object.entries(groups ?? {})) {
-    if (!Array.isArray(events[event])) continue;
-    events[event] = events[event].filter((g) => canonical(g) !== canonical(group));
-    if (!events[event].length) delete events[event];
-  }
+function removeBy(config, at, drop) {
+  const events = Object.fromEntries(Object.entries(getIn(config, at) ?? {}).map(([event, list]) => [event, Array.isArray(list) ? list.filter((g) => !drop(event, g)) : list]).filter(([, list]) => !Array.isArray(list) || list.length));
   if (Object.keys(events).length) return setIn(config, at, events);
   if (!at.length) return {};
   const { [at[0]]: _gone, ...rest } = config;
   return rest;
+}
+
+const removeGroups = (config, groups, at = ['hooks']) => removeBy(config, at, (event, g) => groups?.[event] !== undefined && canonical(g) === canonical(groups[event]));
+
+// What is left of a config once every hook entry phaseproof writes (install or record) is taken out.
+const OURS = /scripts(?:\/|\\\\)(?:hook|record)\.mjs/;
+const isShell = (c) => isObject(c) && Object.keys(c).every((k) => k === 'version');
+function withoutOurs(text, at) {
+  try {
+    return removeBy(JSON.parse(text), at ?? ['hooks'], (_event, g) => OURS.test(JSON.stringify(g)));
+  } catch {
+    return null;
+  }
 }
 
 export function removeOne(root, f) {
@@ -324,7 +332,7 @@ export function removeOne(root, f) {
     const config = readJson(abs, null);
     if (!isObject(config)) return `${f.path} cannot be read as JSON, so phaseproof's entries were left in place`;
     const next = removeGroups(config, f.groups, f.at);
-    if (!f.existed && Object.keys(next).every((k) => k === 'version')) rmSync(abs);
+    if (isShell(next) && (!f.existed || isShell(withoutOurs(f.before, f.at)))) rmSync(abs);
     else writeFileSync(abs, `${JSON.stringify(next, null, 2)}\n`);
     return `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
   }

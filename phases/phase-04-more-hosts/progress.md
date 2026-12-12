@@ -27,7 +27,7 @@ git status --porcelain: "?? notes.txt\n"   (the file Codex was asked to write)
 
 Section 5: `phaseproof hosts` from outside a project prints 13 rows, each with a level: two tested live, three built from the docs (2026-12-13), seven not supported yet (Devin dated), Aider advisory. `grep -c "hosts --record" PRIVACY.md` prints 2.
 
-After the owner-only change and the rebase: `node --test tests/*.test.mjs` is 497 tests, 0 failures, three times in a row. `tests/hosts-docs.test.mjs` and `tests/hosts-more.test.mjs` five times: 27 tests, 0 failures each time. `measure()` against the merge base with origin/main (5b4312b): 951 lines, 23 files (budget 1,400 and 24). Hook time on a 30,000-file repository: 0.04 to 0.05 s per call.
+After the owner-only change and the rebase: After review fix round one: `node --test tests/*.test.mjs` is 507 tests, 0 failures, three times in a row. `tests/hosts-docs.test.mjs` and `tests/hosts-more.test.mjs` five times: 37 tests, 0 failures each time. `measure()` against the merge base with origin/main (5b4312b): 1,105 lines, 23 files (budget 1,400 and 24). Hook time on a 30,000-file repository: 0.04 to 0.05 s per call.
 
 ## What the checks caught
 
@@ -44,6 +44,17 @@ After the owner-only change and the rebase: `node --test tests/*.test.mjs` is 49
 - One owner-only list, as decision 0007 says. Each entry in `OWNER_ONLY` is a bare action or an action with the flag that makes it owner-only (`hosts` with `--record`). `words.mjs` builds its words from it and refuses a flagged entry only when its flag comes after it, so `phaseproof hosts` is allowed and `phaseproof hosts --record codex` is refused; the script-path rule does the same. `/phaseproof:hosts` is an owner-only skill (the owner-only test requires one for every entry), left out of the Codex skills.
 - Existing test edited, on the planner's decision: `tests/owner-only.test.mjs` line 27, the assertion that pinned the list to four actions, now checks four bare actions plus `hosts --record`. No other existing test was edited.
 - Mistral Vibe's reason in the table comes from search results (its docs say `pre_tool`, its 2.15.0 notes say `before_tool`), not a page read directly.
+
+## Review fix round one
+
+- Blocker: on the three hosts a file write whose path cannot be read is refused open or closed, with a message naming the tool. tasks.md section 2 said "allowed when open"; that was wrong for hosts built from docs, because a key the adapter does not know could hide a write to `.phaseproof/reviews/`, `.phaseproof/approvals/` or the host's own config, and the README promises the same rules as Claude Code and Codex. Copilot's `apply_patch` is read as patch text with the Codex patch reader (as an object value or as the raw `toolArgs` string); `str_replace_editor` and the other file tools read `path`, `file_path`, `filePath` and `paths`. Gemini reads `file_path`, `path`, `absolute_path`; Antigravity `Path` and `TargetFile`. Tests run through the installed matcher and command with code open on each host.
+- `echo --record codex | xargs node .../phaseproof.mjs hosts` and the reverse order are refused (script-path rule and word rule), `echo codex | xargs ... hosts` is not.
+- Antigravity prints `{"decision":"allow"}` on allow, since its page marks `decision` required.
+- Copilot's workspace admission, managed-settings block and sandbox folder limit are in `hosts`, in what `install copilot` prints, and in the README, with the remedy the reference points at (scripts under `.github/hooks/`), not built.
+- Recording: a JSON-string `toolArgs` is parsed and trimmed inside, so keys survive; a cut-down line keeps the tool name; nothing is written for a folder without `.phaseproof/state.json`. README now says paths, short commands and edits under 200 characters stay.
+- `record` and `install` overlapping in any of four orders leave no stub config (`--stop` and `uninstall` remove a file that holds only the empty shell, unless it held something of its own).
+- Copilot's snake_case form reads Claude's names `Write`, `Edit`, `MultiEdit`, `Bash` (a unit test; the installed hook is declared camelCase, so those names never reach it through the matcher).
+- tasks.md: sections 2, 3 and the table box ticked, Checks changed to three adapters and 9 cases.
 
 ## Notes for later phases
 

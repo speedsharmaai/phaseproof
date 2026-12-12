@@ -3,10 +3,10 @@ import { OWNER_ONLY } from './owner.mjs';
 const OWNER_WORDS = OWNER_ONLY.map((e) => e.action);
 const FLAGS = Object.fromEntries(OWNER_ONLY.filter((e) => e.flag).map((e) => [e.action, e.flag]));
 
-// The first owner word in a list of words. An action that needs a flag counts only when the flag comes after it.
-function firstHit(words, actions) {
+// The first owner word in a list of words. An action that needs a flag counts only when the flag comes after it, or anywhere in the list when the order is not known (an xargs pipeline).
+function firstHit(words, actions, anyOrder = false) {
   const flat = words.flatMap((w) => w.split(/\s+/)).map((w) => w.toLowerCase());
-  const at = flat.findIndex((w, i) => actions.includes(w) && (!FLAGS[w] || flat.slice(i + 1).includes(FLAGS[w])));
+  const at = flat.findIndex((w, i) => actions.includes(w) && (!FLAGS[w] || (anyOrder ? flat : flat.slice(i + 1)).includes(FLAGS[w])));
   return at === -1 ? null : [flat[at], FLAGS[flat[at]]].filter(Boolean).join(' ');
 }
 
@@ -236,7 +236,7 @@ function read(command, actions, depth) {
     }
     const all = stages.flatMap((s) => s.words);
     if (!all.some((w) => lastPart(w) === 'xargs') || !all.some(isPhaseproof)) continue;
-    const hit = firstHit(all, actions);
+    const hit = firstHit(all, actions, true);
     if (hit) return hit;
   }
   return null;

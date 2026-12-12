@@ -25,7 +25,7 @@ export function run(raw, projectDir = undefined, host = 'claude') {
     if (call.tool === 'agent') return adapter.answer(agentStart(root, call));
     let d = { allow: true };
     try {
-      if (call.tool === 'write') d = judge({ root, host, write: call.paths, unreadable: call.unreadable });
+      if (call.tool === 'write') d = judge({ root, host, write: call.paths, unreadable: call.unreadable, tool: call.toolName });
       else if (call.tool === 'shell') d = judge({ root, host, command: call.command });
     } catch {
       d = { allow: true };

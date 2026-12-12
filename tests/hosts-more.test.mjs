@@ -14,7 +14,7 @@ import { hostProblems, installedHosts } from '../scripts/lib/install.mjs';
 import { main } from '../scripts/phaseproof.mjs';
 import { recordLine, trim } from '../scripts/record.mjs';
 import { ownerAction } from '../scripts/lib/owner.mjs';
-import { cli, git, gitProject, put } from './helpers.mjs';
+import { cli, git, gitProject, put, tempProject } from './helpers.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const status = (root) => git(root, 'status', '--porcelain');
@@ -30,6 +30,11 @@ test('copilot reads camelCase and snake_case messages, arguments as an object or
   assert.equal(read({ tool_name: 'edit', tool_input: { path: '/x/b.js' } }).tool, 'write');
   assert.deepEqual([read({ toolName: 'bash', toolArgs: { command: 'ls' } }).tool, read({ toolName: 'powershell', toolArgs: '{"command":"dir"}' }).command], ['shell', 'dir']);
   assert.equal(read({ toolName: 'view', toolArgs: { path: 'a' } }).tool, null);
+  assert.deepEqual(['Write', 'Edit', 'MultiEdit'].map((n) => read({ tool_name: n, tool_input: { file_path: '/x/a.js' } }).tool), ['write', 'write', 'write']);
+  assert.deepEqual([read({ tool_name: 'Bash', tool_input: { command: 'ls' } }).command, read({ toolName: 'create', toolArgs: { paths: ['a', 'b'] } }).paths.length], ['ls', 2]);
+  const patch = read({ toolName: 'apply_patch', toolArgs: '*** Begin Patch\n*** Add File: src/a.js\n+x\n*** Move to: b.js\n*** End Patch' });
+  assert.deepEqual([patch.paths.map(slash), patch.unreadable], [['/p/src/a.js', '/p/b.js'], false]);
+  assert.equal(read({ toolName: 'apply_patch', toolArgs: { input: 'junk' } }).unreadable, true);
   assert.deepEqual([read({ toolName: 'create', toolArgs: 'not json' }).unreadable, read({ toolName: 'create' }).paths], [true, []]);
   assert.equal(read({ toolName: 'bash', toolArgs: {} }).command, '');
 });
@@ -40,12 +45,12 @@ test('gemini and antigravity read the keys their tool pages list', () => {
   assert.equal(g('replace', { file_path: 'a.js' }).paths.length, 1);
   assert.equal(g('run_shell_command', { command: 'ls' }).command, 'ls');
   assert.equal(g('read_file', { file_path: 'a' }).tool, null);
-  assert.equal(g('write_file', { path: 'a.js' }).unreadable, true);
+  assert.deepEqual([g('write_file', { path: 'a.js' }).unreadable, g('write_file', { absolute_path: '/p/b.js' }).unreadable, g('write_file', { nothing: 'a.js' }).unreadable], [false, false, true]);
   const a = (name, args) => antigravity.read(JSON.stringify({ cwd: '/p', toolCall: { id: 't', name, args } }));
   assert.equal(a('write_file', { Path: '/p/a.js', Content: 'x' }).tool, 'write');
   assert.equal(a('edit_file', { Path: 'a.js' }).paths.length, 1);
   assert.equal(a('run_command', { CommandLine: 'ls' }).command, 'ls');
-  assert.equal(a('write_file', { path: 'a.js' }).unreadable, true);
+  assert.deepEqual([a('write_file', { TargetFile: 'a.js' }).unreadable, a('edit_file', { Path: 'a', Target: 'x', Replacement: 'y' }).unreadable, a('write_file', { path: 'a.js' }).unreadable], [false, false, true]);
   assert.equal(antigravity.read(JSON.stringify({ cwd: '/p' })).tool, null);
 });
 
@@ -57,14 +62,15 @@ test('each adapter answers in its tool\'s form, and nothing when there is nothin
   assert.equal(c.err, 'no phaseproof approve');
   assert.deepEqual([gemini.answer(deny).code, gemini.answer(deny).text, gemini.answer(deny).err], [2, '', 'no phaseproof approve']);
   assert.deepEqual([antigravity.answer(deny).code, JSON.parse(antigravity.answer(deny).text)], [0, { decision: 'deny', reason: 'no phaseproof approve' }]);
-  for (const a of [copilot, gemini, antigravity]) assert.deepEqual(a.answer(null), { text: '', code: 0, err: '' });
+  for (const a of [copilot, gemini]) assert.deepEqual(a.answer(null), { text: '', code: 0, err: '' });
+  assert.deepEqual(antigravity.answer(null), { text: '{"decision":"allow"}', code: 0, err: '' });
 });
 
-test('a write whose path cannot be read is refused while code is closed, and a message it cannot read is allowed', (t) => {
+test('a write whose path cannot be read is refused open or closed, naming the tool, and a message it cannot read is allowed', (t) => {
   const root = gitProject(t);
-  const closed = judge({ root, host: 'gemini', write: [], unreadable: true });
+  const closed = judge({ root, host: 'gemini', write: [], unreadable: true, tool: 'write_file' });
   assert.equal(closed.allow, false);
-  assert.match(closed.reason, /no file path phaseproof can read/);
+  assert.match(closed.reason, /path of this write_file call could not be read/);
   assert.doesNotMatch(closed.reason, /apply_patch|Claude/);
   assert.equal(judge({ root, host: 'claude', write: [], unreadable: true }).allow, false);
   const bad = run(JSON.stringify({ cwd: root, tool_name: 'write_file', tool_input: { nothing: 1 } }), undefined, 'gemini');
@@ -81,7 +87,7 @@ test('the owner-only list and the closed reviews apply on each new host, in that
     gemini: (command) => JSON.stringify({ cwd: root, tool_name: 'run_shell_command', tool_input: { command } }),
     antigravity: (command) => JSON.stringify({ cwd: root, toolCall: { name: 'run_command', args: { CommandLine: command } } }),
   };
-  const said = (r) => r.text + r.err;
+  const said = (r) => (r.text + r.err).replace('{"decision":"allow"}', '');
   for (const host of HOSTS) {
     const approve = said(run(messages[host](`node ${SCRIPT} approve 01`), undefined, host));
     assert.match(approve, /phaseproof approve. in their own terminal|phaseproof approve\\u0060 in their own terminal/);
@@ -241,6 +247,9 @@ test('hosts --record refuses a tool it does not know, a missing tool and extra w
 test('hosts --record is refused to an agent and plain hosts is not, by the script path and the short name, on every host', (t) => {
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts --record codex'), 'hosts --record');
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs hosts'), null);
+  assert.equal(ownerAction('echo --record x | xargs node /p/scripts/phaseproof.mjs hosts'), 'hosts --record');
+  assert.equal(ownerAction('echo hosts | xargs node /p/scripts/phaseproof.mjs --record'), 'hosts --record');
+  assert.equal(ownerAction('echo x | xargs node /p/scripts/phaseproof.mjs hosts'), null);
   const root = gitProject(t);
   const shells = {
     claude: (command) => ({ tool_name: 'Bash', tool_input: { command }, cwd: root }),
@@ -248,7 +257,7 @@ test('hosts --record is refused to an agent and plain hosts is not, by the scrip
     gemini: (command) => ({ tool_name: 'run_shell_command', tool_input: { command }, cwd: root }),
     antigravity: (command) => ({ toolCall: { name: 'run_command', args: { CommandLine: command } }, cwd: root }),
   };
-  const said = (host, command) => { const r = run(JSON.stringify(shells[host](command)), root, host); return r.text + (r.err ?? ''); };
+  const said = (host, command) => { const r = run(JSON.stringify(shells[host](command)), root, host); return (r.text + (r.err ?? '')).replace('{"decision":"allow"}', ''); };
   for (const host of Object.keys(shells)) {
     for (const prefix of [`node ${SCRIPT}`, 'phaseproof', 'npx github:speedsharmaai/phaseproof']) {
       assert.match(said(host, `${prefix} hosts --record codex`), /hosts --record belongs to the owner/, `${host}: ${prefix}`);
@@ -256,10 +265,66 @@ test('hosts --record is refused to an agent and plain hosts is not, by the scrip
       assert.equal(said(host, `${prefix} hosts`), '', `${host}: ${prefix} hosts`);
     }
     assert.equal(said(host, 'echo hosts --record'), '', host);
+    assert.match(said(host, `echo --record codex | xargs node ${SCRIPT} hosts`), /belongs to the owner/, `${host}: xargs, flag first`);
+    assert.match(said(host, `echo hosts | xargs node ${SCRIPT} --record`), /belongs to the owner/, `${host}: xargs, action first`);
+    assert.equal(said(host, `echo codex | xargs node ${SCRIPT} hosts`), '', `${host}: xargs, no flag`);
   }
   const err = [];
   assert.equal(main(['hosts', '--record', 'codex'], { root, out: () => {}, err: (s) => err.push(s), shortName: true, terminal: () => false }), 1);
   assert.match(err.join(''), /needs a terminal/);
   assert.equal(main(['hosts'], { root, out: () => {}, err: () => {}, shortName: true, terminal: () => false }), 0);
   assert.equal(existsSync(join(root, '.codex')), false);
+});
+
+test('copilot\'s admission and sandbox limits are in install, hosts and the README', (t) => {
+  const root = gitProject(t);
+  const out = cli(root, 'install', 'copilot').out;
+  for (const text of [out, cli(root, 'hosts').out, readFileSync(new URL('../README.md', import.meta.url), 'utf8')]) {
+    assert.match(text, /workspace admission/);
+    assert.match(text, /folder its config was loaded from|folder it was loaded from/);
+    assert.match(text, /crash/);
+  }
+  assert.match(out, /\.github\/hooks\//);
+});
+
+test('a recorded line keeps the keys of arguments sent as a JSON string, and the tool name when it is cut down', () => {
+  const args = JSON.stringify({ path: 'src/a.js', file_text: 'q'.repeat(900) });
+  const line = JSON.parse(recordLine('copilot', JSON.stringify({ toolName: 'create', toolArgs: args })));
+  assert.deepEqual(line.message.toolArgs, { path: 'src/a.js', file_text: '[900 characters]' });
+  const many = JSON.stringify({ toolName: 'bash', ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`k${i}`, 'v'.repeat(30)])) });
+  const cut = JSON.parse(recordLine('copilot', many));
+  assert.equal(cut.message.tool, 'bash');
+  assert.ok(cut.message.keys.includes('toolName'));
+  assert.equal(JSON.parse(recordLine('gemini', JSON.stringify({ tool_name: 'write_file', ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`k${i}`, 'v'.repeat(30)])) }))).message.tool, 'write_file');
+  assert.equal(JSON.parse(recordLine('antigravity', JSON.stringify({ toolCall: { name: 'run_command' }, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`k${i}`, 'v'.repeat(30)])) }))).message.tool, 'run_command');
+});
+
+test('the recording hook writes nothing for a message whose folder is not a phaseproof project', (t) => {
+  const outside = tempProject(t);
+  const r = spawnSync(process.execPath, [RECORD, '--host', 'gemini'], { input: JSON.stringify({ cwd: outside, tool_name: 'x' }), encoding: 'utf8', cwd: outside });
+  assert.equal(r.status, 0);
+  assert.equal(existsSync(join(outside, '.phaseproof')), false);
+});
+
+test('record and install in either order leave no stub config behind', (t) => {
+  const orders = [['record', 'install', 'stop', 'uninstall'], ['record', 'install', 'uninstall', 'stop'], ['install', 'record', 'stop', 'uninstall'], ['install', 'record', 'uninstall', 'stop']];
+  for (const host of HOSTS) {
+    for (const order of orders) {
+      const root = gitProject(t);
+      const step = { record: ['hosts', '--record', host], install: ['install', host], stop: ['hosts', '--record', host, '--stop'], uninstall: ['uninstall', host] };
+      for (const name of order) assert.equal(cli(root, ...step[name]).code, 0, `${host} ${order.join(' ')} at ${name}`);
+      assert.equal(status(root), '', `${host} ${order.join(' ')}`);
+      assert.equal(existsSync(join(root, CONFIG[host])), false, `${host} ${order.join(' ')}`);
+    }
+  }
+});
+
+test('a config that held something of its own keeps it when record and install overlap', (t) => {
+  const root = gitProject(t);
+  put(root, CONFIG.gemini, '{"theme":"dark"}\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'mine');
+  for (const args of [['hosts', '--record', 'gemini'], ['install', 'gemini'], ['uninstall', 'gemini'], ['hosts', '--record', 'gemini', '--stop']]) assert.equal(cli(root, ...args).code, 0);
+  assert.equal(readFileSync(join(root, CONFIG.gemini), 'utf8'), '{"theme":"dark"}\n');
+  assert.equal(status(root), '');
 });

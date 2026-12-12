@@ -58,10 +58,10 @@ export function judge(call) {
   return d.allow || (call.host ?? 'claude') === 'claude' ? d : { ...d, reason: phrase(d.reason) };
 }
 
-function judgeAll({ root, host = 'claude', write, command, unreadable = false }) {
+function judgeAll({ root, host = 'claude', write, command, unreadable = false, tool = 'file tool' }) {
   if (!isActive(root)) return allow;
   if (command !== undefined) return judgeCommand(root, host, command);
-  if (unreadable && host !== 'codex' && host !== 'claude') return closedReason(root) ? deny('this write names no file path phaseproof can read, so it is refused while code is closed.') : allow;
+  if (unreadable && host !== 'codex' && host !== 'claude') return deny(`the path of this ${tool} call could not be read, so it is refused, open or closed. A write whose path cannot be read could be to a file phaseproof guards.`);
   if (unreadable) return deny('this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".');
   for (const file of write ?? []) {
     const d = judgeFile(root, host, file);

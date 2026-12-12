@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { patchPaths } from './codex.mjs';
 
 export { phrase } from './codex.mjs';
 
@@ -17,15 +18,20 @@ export function argsOf(value) {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
 
-const firstOf = (args, keys) => keys.map((k) => args[k]).find((v) => typeof v === 'string' && v.trim());
+const strings = (values) => values.flat().filter((v) => typeof v === 'string' && v.trim());
 
-// The neutral shape for tools with no patch text: one path per file tool, one command per shell tool.
-// A file tool whose path cannot be read is marked unreadable, and the judge decides what that means.
-export function neutral(input, toolName, rawArgs, { files, shells, paths, commands }) {
+// The neutral shape for tools with one path or one patch per call. Every key a tool may use for a path is read,
+// and a file tool with no readable path is marked unreadable, which the judge refuses on these hosts.
+export function neutral(input, toolName, rawArgs, { files, patches = [], shells, paths, commands }) {
   const args = argsOf(rawArgs);
   const base = { event: input.hook_event_name ?? input.hookEventName, cwd: input.cwd, toolName, toolInput: args, input };
-  if (shells.includes(toolName)) return { ...base, tool: 'shell', command: String(firstOf(args, commands) ?? ''), background: false };
+  const at = (p) => resolve(input.cwd ?? '.', p);
+  if (shells.includes(toolName)) return { ...base, tool: 'shell', command: strings(commands.map((k) => args[k]))[0] ?? '', background: false };
+  if (patches.includes(toolName)) {
+    const found = strings([rawArgs, ...Object.values(args)]).map(patchPaths).find(Boolean);
+    return { ...base, tool: 'write', paths: (found ?? []).map(at), unreadable: !found };
+  }
   if (!files.includes(toolName)) return { ...base, tool: null };
-  const path = firstOf(args, paths);
-  return { ...base, tool: 'write', paths: path ? [resolve(input.cwd ?? '.', path)] : [], unreadable: !path };
+  const found = strings(paths.map((k) => args[k]));
+  return { ...base, tool: 'write', paths: found.map(at), unreadable: !found.length };
 }

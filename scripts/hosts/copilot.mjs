@@ -1,13 +1,14 @@
-import { argsOf, neutral, phrase, say } from './common.mjs';
+import { neutral, phrase, say } from './common.mjs';
 
 export const name = 'copilot';
 
-const TOOLS = { files: ['create', 'edit', 'str_replace_editor', 'apply_patch'], shells: ['bash', 'powershell'], paths: ['path', 'file_path', 'filePath'], commands: ['command'] };
+// The runtime names, then Claude's names, which a hook declared as PreToolUse reports.
+const TOOLS = { files: ['create', 'edit', 'str_replace_editor', 'Write', 'Edit', 'MultiEdit'], patches: ['apply_patch'], shells: ['bash', 'powershell', 'Bash'], paths: ['path', 'file_path', 'filePath', 'paths'], commands: ['command'] };
 
 // camelCase when the hook is declared as preToolUse, snake_case when it is declared as PreToolUse.
 export function read(raw) {
   const input = JSON.parse(raw);
-  return neutral(input, input.toolName ?? input.tool_name, argsOf(input.toolArgs ?? input.tool_input), TOOLS);
+  return neutral(input, input.toolName ?? input.tool_name, input.toolArgs ?? input.tool_input, TOOLS);
 }
 
 // Exit code 2 denies and wins over the printed answer, so both are given.

@@ -11,10 +11,19 @@ const stateFile = (root) => ppPath(root, 'cache', 'record.json');
 
 // File contents, patches and commands become their length, so a recording is safe to paste into an issue.
 export function trim(value) {
-  if (typeof value === 'string') return value.length > MAX_TEXT ? `[${value.length} characters]` : value;
+  if (typeof value === 'string') return /^\s*[{[]/.test(value) ? trimJsonText(value) : value.length > MAX_TEXT ? `[${value.length} characters]` : value;
   if (Array.isArray(value)) return value.map(trim);
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k.slice(0, 80), trim(v)]));
   return value;
+}
+
+// A tool's arguments can arrive as a JSON string; the keys are kept and the values inside are trimmed.
+function trimJsonText(value) {
+  try {
+    return trim(JSON.parse(value));
+  } catch {
+    return value.length > MAX_TEXT ? `[${value.length} characters]` : value;
+  }
 }
 
 export function recordLine(host, raw, at = new Date().toISOString()) {
@@ -31,8 +40,10 @@ export function recordLine(host, raw, at = new Date().toISOString()) {
     line = '';
   }
   if (line && line.length <= MAX_LINE) return line;
-  const keys = message && typeof message === 'object' ? Object.keys(message).slice(0, 20).map((k) => k.slice(0, 40)) : [];
-  return JSON.stringify({ at, host, message: { trimmed: `[${line.length} characters]`, keys } });
+  const object = message && typeof message === 'object' ? message : {};
+  const tool = [object.toolName, object.tool_name, object.toolCall?.name].find((n) => typeof n === 'string');
+  const keys = Object.keys(object).slice(0, 20).map((k) => k.slice(0, 40));
+  return JSON.stringify({ at, host, message: { trimmed: `[${line.length} characters]`, ...(tool ? { tool: tool.slice(0, 80) } : {}), keys } });
 }
 
 export function startRecord(root, host, { out = () => {} } = {}) {
@@ -79,6 +90,7 @@ if (isMain(import.meta.url)) {
       cwd = JSON.parse(raw).cwd ?? cwd;
     } catch {}
     const root = findRoot(cwd);
+    if (!existsSync(ppPath(root, 'state.json'))) process.exit(0);
     mkdirSync(ppPath(root, 'cache'), { recursive: true });
     appendFileSync(messagesFile(root), `${recordLine(host, raw)}\n`);
   } catch {}

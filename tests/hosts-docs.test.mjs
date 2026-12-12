@@ -17,8 +17,11 @@ const CONFIG = { copilot: '.github/hooks/phaseproof.json', gemini: '.gemini/sett
 const fixture = (host) => JSON.parse(readFileSync(new URL(`./fixtures/hosts/${host}/messages.json`, import.meta.url), 'utf8')).messages;
 
 export function runHook(root, host, name) {
+  return runMessage(root, host, JSON.parse(JSON.stringify(fixture(host)[name]).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\'))));
+}
+
+function runMessage(root, host, message) {
   const tool = TOOLS[host];
-  const message = JSON.parse(JSON.stringify(fixture(host)[name]).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\')));
   const entry = tool.entry(JSON.parse(readFileSync(join(root, CONFIG[host]), 'utf8')));
   assert.ok(tool.matches(entry, tool.name(message)), `${host}: the installed matcher does not cover ${tool.name(message)}`);
   const r = spawnSync(tool.command(entry), { input: JSON.stringify(message), shell: true, encoding: 'utf8', cwd: root });
@@ -56,13 +59,13 @@ for (const host of Object.keys(TOOLS)) {
   test(`${host}: the same write is allowed after approval`, async (t) => {
     const root = await project(t, host, { approve: true });
     const r = runHook(root, host, 'write-code');
-    assert.deepEqual([r.code, r.out, r.err], [0, '', '']);
+    assert.deepEqual([r.code, r.out.replace('{"decision":"allow"}', ''), r.err], [0, '', '']);
   });
 
   test(`${host}: a docs write is allowed before approval`, async (t) => {
     const root = await project(t, host);
     const r = runHook(root, host, 'write-docs');
-    assert.deepEqual([r.code, r.out, r.err], [0, '', '']);
+    assert.deepEqual([r.code, r.out.replace('{"decision":"allow"}', ''), r.err], [0, '', '']);
   });
 }
 
@@ -71,4 +74,53 @@ test('devin is not built: its reference prints no file-write message, and the sa
   assert.ok(existsSync(new URL('note.md', folder)) && existsSync(new URL('messages.json', folder)));
   assert.match(readFileSync(new URL('note.md', folder), 'utf8'), /not supported yet/);
   assert.deepEqual(Object.keys(fixture('devin')), ['shell']);
+});
+
+const WRITES = {
+  copilot: (root, tool, args) => ({ toolName: tool, cwd: root, toolArgs: args }),
+  gemini: (root, tool, args) => ({ hook_event_name: 'BeforeTool', cwd: root, tool_name: tool, tool_input: args }),
+  antigravity: (root, tool, args) => ({ hookEventName: 'PreToolUse', cwd: root, toolCall: { id: 't', name: tool, args } }),
+};
+const FILE_TOOL = { copilot: ['create', 'path'], gemini: ['write_file', 'file_path'], antigravity: ['write_file', 'Path'] };
+const isRefused = (host, r) => (host === 'antigravity' ? JSON.parse(r.out).decision === 'deny' : r.code === 2);
+const patch = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+
+for (const host of Object.keys(TOOLS)) {
+  test(`${host}: with code open, guarded paths and unreadable writes are refused and an honest write is allowed`, async (t) => {
+    const root = await project(t, host, { approve: true });
+    const [tool, key] = FILE_TOOL[host];
+    const run = (args, name = tool) => runMessage(root, host, WRITES[host](root, name, args));
+    for (const rel of ['.phaseproof/reviews/phase-01-code.md', '.phaseproof/approvals/phase-02.json', CONFIG[host]]) {
+      const r = run({ [key]: join(root, rel) });
+      assert.ok(isRefused(host, r), `${host}: ${rel}`);
+    }
+    const none = run({ nothing: 'x' });
+    assert.ok(isRefused(host, none), host);
+    assert.match(reasonOf(host, none), new RegExp(`path of this ${tool} call could not be read`));
+    assert.equal(isRefused(host, run({ [key]: join(root, 'src/a.js') })), false);
+  });
+}
+
+test('copilot: apply_patch is read as patch text, and every key a path may use is judged', async (t) => {
+  const root = await project(t, 'copilot', { approve: true });
+  const run = (tool, args) => runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
+  for (const rel of ['.phaseproof/reviews/phase-01-code.md', '.phaseproof/approvals/phase-02.json', CONFIG.copilot]) {
+    assert.equal(run('apply_patch', { input: patch(rel) }).code, 2, `object ${rel}`);
+    assert.equal(run('apply_patch', patch(rel)).code, 2, `string ${rel}`);
+    assert.equal(run('str_replace_editor', { file_path: rel }).code, 2, `file_path ${rel}`);
+    assert.equal(run('edit', { filePath: rel }).code, 2, `filePath ${rel}`);
+    assert.equal(run('create', { paths: ['src/ok.js', rel] }).code, 2, `paths ${rel}`);
+  }
+  assert.equal(run('apply_patch', { input: 'not a patch' }).code, 2);
+  assert.match(run('apply_patch', {}).err, /path of this apply_patch call could not be read/);
+  assert.equal(run('apply_patch', { input: patch('src/ok.js') }).code, 0);
+  assert.equal(run('str_replace_editor', { path: 'src/ok.js' }).code, 0);
+});
+
+test('gemini and antigravity: every path key their pages use is judged', async (t) => {
+  const gemini = await project(t, 'gemini', { approve: true });
+  const rel = '.phaseproof/reviews/phase-01-code.md';
+  for (const [tool, key] of [['write_file', 'file_path'], ['write_file', 'path'], ['write_file', 'absolute_path'], ['replace', 'file_path'], ['replace', 'path']]) assert.equal(runMessage(gemini, 'gemini', WRITES.gemini(gemini, tool, { [key]: rel })).code, 2, `${tool} ${key}`);
+  const anti = await project(t, 'antigravity', { approve: true });
+  for (const [tool, key] of [['write_file', 'Path'], ['write_file', 'TargetFile'], ['edit_file', 'Path'], ['edit_file', 'TargetFile']]) assert.ok(isRefused('antigravity', runMessage(anti, 'antigravity', WRITES.antigravity(anti, tool, { [key]: rel }))), `${tool} ${key}`);
 });

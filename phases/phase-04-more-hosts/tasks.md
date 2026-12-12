@@ -8,22 +8,22 @@
 
 **Check:** `tests/fixtures/hosts/` has a folder for each of the four tools, each with at least one write message, one shell message and a note file with an address and a date.
 
-## 2 · The four adapters
+## 2 · The three adapters
 
-- [ ] `scripts/hosts/copilot.mjs`, `gemini.mjs`, `antigravity.mjs`, `devin.mjs`, each exporting the same two functions as the Codex adapter
-- [ ] On each, every file under `.phaseproof/reviews/` is closed to the agent, and the first review is fetched by the script, as on Codex
-- [ ] Each maps that tool's file-write tools to paths and its shell tool to a command. A message it cannot read is allowed, as on Claude Code, except a write while code is closed whose path is missing, which is refused with a reason
-- [ ] Each answers in the form that tool documents as the strongest refusal (for Copilot CLI, exit code 2, because its docs say that wins over the printed answer)
+- [x] `scripts/hosts/copilot.mjs`, `gemini.mjs`, `antigravity.mjs`, each exporting the same two functions as the Codex adapter
+- [x] On each, every file under `.phaseproof/reviews/` is closed to the agent, and the first review is fetched by the script, as on Codex
+- [x] Each maps that tool's file-write tools to paths and its shell tool to a command. A message it cannot read is allowed, as on Claude Code, except a file write whose path cannot be read, which is refused with a reason naming the tool, open or closed (a write to a guarded file could hide behind a key the adapter does not know)
+- [x] Each answers in the form that tool documents as the strongest refusal (for Copilot CLI, exit code 2, because its docs say that wins over the printed answer)
 
-**Check:** `node --test tests/hosts-docs.test.mjs` passes 3 cases per adapter (a code write refused before approval, the same write allowed after, a docs write allowed), 12 in total, from the saved example messages.
+**Check:** `node --test tests/hosts-docs.test.mjs` passes 3 cases per adapter (a code write refused before approval, the same write allowed after, a docs write allowed), 9 in total, from the saved example messages.
 
 ## 3 · Install and uninstall
 
-- [ ] `phaseproof install <host>` for each: write that tool's project hook config, add to an existing one without overwriting, record it in `approvals/hosts.json`
-- [ ] Print that tool's cautions at the end, and the line "built from the docs on <date>, not yet run on a live install"
-- [ ] `uninstall <host>` removes what is unchanged
+- [x] `phaseproof install <host>` for each: write that tool's project hook config, add to an existing one without overwriting, record it in `approvals/hosts.json`
+- [x] Print that tool's cautions at the end, and the line "built from the docs on <date>, not yet run on a live install"
+- [x] `uninstall <host>` removes what is unchanged
 
-**Check:** In a temp git repo, calling the script by its path, for each of the four: `install <host>`, then `uninstall <host>`, then `git status --porcelain` prints nothing.
+**Check:** In a temp git repo, calling the script by its path, for each of the three: `install <host>`, then `uninstall <host>`, then `git status --porcelain` prints nothing.
 
 ## 4 · Recording a live session
 
@@ -35,12 +35,12 @@
 
 ## 5 · The table and the docs
 
-- [ ] `hosts` table: the four at "built from the docs" with dates; six at "not supported yet" with one-line reasons; Aider at "advisory"
+- [x] `hosts` table: the three at "built from the docs" with dates; Devin CLI and the six others at "not supported yet" with one-line reasons; Aider at "advisory"
 - [x] README "Other tools": one row per tool with its level; three lines on how to help move a tool up a level
-- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the four tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
+- [x] README "What it writes" and PRIVACY.md: the hook config file `install` writes for each of the three tools, and the recording `hosts --record` keeps in `cache/`, with what is trimmed from it
 - [x] CHANGELOG 0.13.0
 
-**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the four new ones show a date; `grep -c "hosts --record" PRIVACY.md` is at least 1.
+**Check:** `phaseproof hosts` prints 13 rows, each with a level, and the new ones (Devin too) show a date; `grep -c "hosts --record" PRIVACY.md` is at least 1.
 
 ## Traps in this phase
 
