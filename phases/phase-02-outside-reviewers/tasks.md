@@ -64,7 +64,7 @@
 - [ ] When `review` refuses because a provider is not allowed, the skill stops and tells the owner the one command to run. It does not edit the config to get around it
 - [ ] `doctor`: for each configured provider, say what is missing (not allowed, tool not found, key variable not set, local server not answering)
 
-**Check:** With headless Claude Code and the fake command-line reviewer allowed as advisory: `/phaseproof:build` ends with the gate passing, the outside review file on disk, and the fake reviewer's FAIL shown to the owner as a warning. With the same reviewer configured but not allowed, the build's final message contains `phaseproof allow` and no review file exists.
+**Check:** With headless Claude Code and the fake command-line reviewer allowed as advisory: `/phaseproof:build` ends with the gate passing, the outside review file on disk, and the fake reviewer's FAIL shown to the owner as a warning. With the same reviewer configured but not allowed, the build's final message contains `/phaseproof:allow` and no review file exists.
 
 ## 7 · Try it for real, and tell users
 
