@@ -91,9 +91,16 @@ Section 5: CHANGELOG 0.10.0 names `phaseproof roles`, `roles set`, `roles preset
 
 ## Fix round one (code review blocker)
 
-- The hook now takes each role from the approval's stored table once a phase is approved, returns nothing when that approval has no table, and reads the config only before the first approval. `approve` stores the table, and refuses a first approval when the docs review ran on a model or effort other than the signed doc-reviewer (a re-approval is not checked, because the hook applied the old signed table to that review). `gate` refuses a reviewer start since the approval that differs from the signed role, and roles with problems. The shell guard refuses any command naming `roles-applied.jsonl`; a name built from pieces still gets through, and the README says so
+- The hook now takes each role from the approval's stored table once a phase is approved, returns nothing when that approval has no table, and reads the config only before the first approval. `approve` stores the table. `gate` refuses a reviewer start since the approval that differs from the signed role, and roles with problems. The shell guard refuses any command naming `roles-applied.jsonl`; a name built from pieces still gets through, and the README says so
 - The three reviewer repro sequences are tests in tests/roles.test.mjs: roles edited and restored around a reviewer start now applies the signed opus/high; a project approved without roles gets nothing from roles added later; a forged mismatching start line makes the gate refuse, naming the role and both values
 - `node --test`: 304 tests, 304 pass
+
+## Fix round two (docs-review check)
+
+- The doc reviewer and design reviewer take their model from the config at every start, approved or not, and the start is recorded. Every other role keeps the fix-round-one rule. When a docs or design review is saved, its history line carries the one model and effort of all reviewer starts since the previous saved review of that kind, or `none`, or `mixed`. `approve` (full approvals, first or repeated, when the config has roles) refuses unless that line matches the signed role exactly; no line is a refusal too. A start the hook cannot set, once the project has a roles record, is written as unapplied (model asked for, no effort), which makes the window mixed. That closes: remove roles, start silently, restore (A); weak review then a dummy start on the signed model (B); table-less approval then a silent start (F), including the variant with one honest start first
+- Honest paths pass: reviewed on the configured model then approve; refused, review again, approve; approved phase, change doc-reviewer, review, re-approve
+- Left open: an identical-text re-save of a review is not recorded again (the first line wins), so a review whose text is word for word the same as an earlier refused one cannot be redone until its text differs
+- `node --test`: 317 tests, 317 pass. `measure()` against 8f6b198: 1,165 lines in 11 files, over the scope's 1,100 lines (files are within 14)
 
 ## Notes for later phases
 

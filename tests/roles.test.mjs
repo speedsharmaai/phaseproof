@@ -30,6 +30,19 @@ const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url));
 const setRoles = (root, roles) => writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), roles });
 
+
+let reviewCount = 0;
+function redoDocs(root) {
+  respond(agentStart(root, 'phaseproof:doc-reviewer'), '');
+  const file = join(root, '.phaseproof/reviews/phase-01-docs.md');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', `VERDICT: PASS\n\n## Findings\n- [minor] pass ${++reviewCount}\n`);
+  recordHistory(root, file);
+}
+const approve = (root) => {
+  redoDocs(root);
+  return cli(root, 'approve', '01');
+};
+
 function trackedProject(t) {
   const root = tempProject(t);
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
@@ -223,7 +236,7 @@ test('a role change after approval closes code and says so', (t) => {
   assert.match(cli(root, 'status').out, /stale, checks, doc paths or roles changed/);
   assert.match(cli(root, 'status').out, /roles\s+code-reviewer haiku\/high/);
   assert.equal(cli(root, 'gate', '01').code, 1);
-  assert.equal(cli(root, 'approve', '01').code, 0);
+  assert.equal(approve(root).code, 0);
   assert.equal(configChanged(root, '01'), false);
 });
 
@@ -231,7 +244,7 @@ test('setting a role to what it already resolves to closes nothing new', (t) => 
   const root = approvedProject(t);
   cli(root, 'roles', 'preset', 'default');
   assert.equal(configChanged(root, '01'), true, 'adding the section is a change');
-  cli(root, 'approve', '01');
+  approve(root);
   assert.doesNotMatch(cli(root, 'roles', 'set', 'builder', 'sonnet').out, /closed/);
   assert.equal(configChanged(root, '01'), false);
 });
@@ -249,7 +262,7 @@ function approveText(t, setup) {
   put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
   put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
   setup(root);
-  return { root, r: cli(root, 'approve', '01') };
+  return { root, r: approve(root) };
 }
 
 test('approve lists the roles it signed and warns about nothing for lean', (t) => {
@@ -526,7 +539,7 @@ test('approve stores the resolved table only when the config has a roles section
   const withRoles = approvedProject(t);
   assert.equal(readJson(ppPath(withRoles, 'approvals', 'phase-01.json'), {}).roles, undefined);
   cli(withRoles, 'roles', 'set', 'code-reviewer', 'haiku');
-  cli(withRoles, 'approve', '01');
+  approve(withRoles);
   const table = readJson(ppPath(withRoles, 'approvals', 'phase-01.json'), {}).roles;
   assert.equal(table.length, 7);
   assert.deepEqual(table.find((r) => r.role === 'code-reviewer'), { role: 'code-reviewer', model: 'haiku', effort: 'high' });
@@ -535,14 +548,14 @@ test('approve stores the resolved table only when the config has a roles section
 test('repro: roles edited after approval, reviewer started, config restored: the signed model runs', (t) => {
   const root = approvedProject(t);
   cli(root, 'roles', 'preset', 'default');
-  cli(root, 'approve', '01');
+  approve(root);
   const signed = readFileSync(ppPath(root, 'config.json'), 'utf8');
   setRoles(root, { ...readJson(ppPath(root, 'config.json'), {}).roles, 'code-reviewer': { model: 'haiku', effort: 'low' } });
   assert.equal(configChanged(root, '01'), true);
   const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), ''));
   assert.equal(out.hookSpecificOutput.updatedInput.model, 'opus');
   assert.equal(out.hookSpecificOutput.updatedInput.effort, 'high');
-  assert.deepEqual(applied(root).map((l) => [l.role, l.model, l.effort]), [['code-reviewer', 'opus', 'high']]);
+  assert.deepEqual(applied(root).filter((l) => l.role === 'code-reviewer').map((l) => [l.model, l.effort]), [['opus', 'high']]);
   put(root, '.phaseproof/config.json', signed);
   assert.equal(configChanged(root, '01'), false);
 });
@@ -566,7 +579,7 @@ test('repro: an approval from an older version, with a table-less approval, is l
 test('gate refuses a reviewer start that does not match the signed role, naming both', (t) => {
   const root = approvedProject(t);
   cli(root, 'roles', 'preset', 'default');
-  cli(root, 'approve', '01');
+  approve(root);
   addLine(root, { at: new Date(Date.now() + 1000).toISOString(), phase: '01', role: 'code-reviewer', agent: 'phaseproof:code-reviewer', model: 'haiku', effort: 'low' });
   const r = cli(root, 'gate', '01');
   assert.equal(r.code, 1);
@@ -577,7 +590,7 @@ test('gate ignores starts from before the approval and starts that match', (t) =
   const root = approvedProject(t);
   cli(root, 'roles', 'preset', 'default');
   addLine(root, { at: '2000-01-01T00:00:00.000Z', phase: '01', role: 'code-reviewer', model: 'haiku', effort: 'low' });
-  cli(root, 'approve', '01');
+  approve(root);
   addLine(root, { at: new Date(Date.now() + 1000).toISOString(), phase: '01', role: 'code-reviewer', model: 'opus', effort: 'high' });
   assert.doesNotMatch(cli(root, 'gate', '01').err, /was started on/);
 });
@@ -585,7 +598,7 @@ test('gate ignores starts from before the approval and starts that match', (t) =
 test('gate refuses roles with a problem, naming the key', (t) => {
   const root = approvedProject(t);
   cli(root, 'roles', 'preset', 'default');
-  cli(root, 'approve', '01');
+  approve(root);
   setRoles(root, { ...readJson(ppPath(root, 'config.json'), {}).roles, builder: { model: 'gpt', effort: 'medium' } });
   assert.equal(configChanged(root, '01'), false, 'a bad value resolves to the default, so only the problem check can catch it');
   const r = cli(root, 'gate', '01');
@@ -593,20 +606,170 @@ test('gate refuses roles with a problem, naming the key', (t) => {
   assert.match(r.err, /roles\.builder\.model/);
 });
 
-test('approve refuses when the docs review ran on another model than the one signed', (t) => {
-  const { root, r } = (() => {
-    const root = tempProject(t);
-    cli(root, 'init', '--check', 'node -e "process.exit(0)"');
-    put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
-    put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
-    cli(root, 'roles', 'preset', 'lean');
-    addLine(root, { at: new Date().toISOString(), phase: '01', role: 'doc-reviewer', model: 'opus', effort: 'high' });
-    return { root, r: cli(root, 'approve', '01') };
-  })();
+const docsRoot = (t) => {
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+  cli(root, 'roles', 'preset', 'default');
+  return root;
+};
+const docsReview = (root, text = `VERDICT: PASS\n\n## Findings\n- [minor] pass ${++reviewCount}\n`) => {
+  put(root, '.phaseproof/reviews/phase-01-docs.md', text);
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-docs.md'));
+};
+const startDoc = (root, extra = {}) => respond(agentStart(root, 'phaseproof:doc-reviewer', extra), '');
+const setDoc = (root, value) => {
+  const c = readJson(ppPath(root, 'config.json'), {});
+  if (value === null) delete c.roles;
+  else c.roles['doc-reviewer'] = value;
+  writeJson(ppPath(root, 'config.json'), c);
+};
+
+test('A: roles removed, reviewer started with its own model, roles restored: approve refuses', (t) => {
+  const root = docsRoot(t);
+  const signed = readFileSync(ppPath(root, 'config.json'), 'utf8');
+  setDoc(root, null);
+  assert.equal(startDoc(root, { model: 'haiku' }), '');
+  docsReview(root);
+  put(root, '.phaseproof/config.json', signed);
+  const r = cli(root, 'approve', '01');
   assert.equal(r.code, 1);
-  assert.match(r.err, /docs review was made on opus\/high, but doc-reviewer is being signed as sonnet\/high. Review the docs again/);
-  assert.equal(existsSync(ppPath(root, 'approvals', 'phase-01.json')), false);
-  put(root, '.phaseproof/runs/roles-applied.jsonl', `${JSON.stringify({ at: new Date().toISOString(), phase: '01', role: 'doc-reviewer', model: 'sonnet', effort: 'high' })}\n`);
+  assert.match(r.err, /docs review was made on .*but doc-reviewer is being signed as opus\/high\. Review the docs again/);
+});
+
+test('B: a weak reviewer, then a dummy start on the signed model: approve refuses', (t) => {
+  const root = docsRoot(t);
+  setDoc(root, { model: 'haiku', effort: 'low' });
+  startDoc(root);
+  docsReview(root);
+  setDoc(root, { model: 'opus', effort: 'high' });
+  startDoc(root);
+  const r = cli(root, 'approve', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /docs review was made on haiku\/low, but doc-reviewer is being signed as opus\/high/);
+});
+
+test('C: reviewed on haiku, config put back without a new review: approve refuses', (t) => {
+  const root = docsRoot(t);
+  setDoc(root, { model: 'haiku', effort: 'low' });
+  startDoc(root);
+  docsReview(root);
+  setDoc(root, { model: 'opus', effort: 'high' });
+  assert.equal(cli(root, 'approve', '01').code, 1);
+});
+
+test('F: a table-less approval, roles added, then removed for a start with its own model: re-approval refuses', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  cli(root, 'roles', 'preset', 'default');
+  const signed = readFileSync(ppPath(root, 'config.json'), 'utf8');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\nmore\n');
+  assert.equal(JSON.parse(startDoc(root, { model: 'haiku' })).hookSpecificOutput.updatedInput.model, 'opus', 'with roles in the config the hook sets the doc reviewer, approval or not');
+  const stripped = readJson(ppPath(root, 'config.json'), {});
+  delete stripped.roles;
+  writeJson(ppPath(root, 'config.json'), stripped);
+  assert.equal(startDoc(root, { model: 'haiku' }), '');
+  docsReview(root);
+  put(root, '.phaseproof/config.json', signed);
+  const r = cli(root, 'approve', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Review the docs again/);
+});
+
+test('a review with no recorded start, or no history line at all, is refused', (t) => {
+  const root = docsRoot(t);
+  docsReview(root);
+  const none = cli(root, 'approve', '01');
+  assert.match(none.err, /no recorded start of the reviewer/);
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n\nsaved without the hook\n');
+  assert.match(cli(root, 'approve', '01').err, /no recorded review of this text/);
+});
+
+test('mixed reviewer starts since the last review are refused', (t) => {
+  const root = docsRoot(t);
+  startDoc(root);
+  setDoc(root, { model: 'sonnet', effort: 'high' });
+  startDoc(root);
+  docsReview(root);
+  setDoc(root, { model: 'opus', effort: 'high' });
+  assert.match(cli(root, 'approve', '01').err, /a mix of models/);
+});
+
+test('honest path: the docs reviewed on the configured model, then approve (a)', (t) => {
+  const root = docsRoot(t);
+  startDoc(root);
+  docsReview(root);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+});
+
+test('honest path: after a refusal, review again with a fresh reviewer and approve (b)', (t) => {
+  const root = docsRoot(t);
+  setDoc(root, { model: 'haiku', effort: 'low' });
+  startDoc(root);
+  docsReview(root);
+  setDoc(root, { model: 'opus', effort: 'high' });
+  assert.equal(cli(root, 'approve', '01').code, 1);
+  startDoc(root);
+  docsReview(root);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+});
+
+test('honest path: an approved phase changes doc-reviewer, reviews again, and re-approves (c)', (t) => {
+  const root = docsRoot(t);
+  assert.equal(approve(root).code, 0);
+  setDoc(root, { model: 'sonnet', effort: 'high' });
+  assert.equal(cli(root, 'approve', '01').code, 1, 'the old review was on opus');
+  assert.equal(JSON.parse(startDoc(root)).hookSpecificOutput.updatedInput.model, 'sonnet', 'the doc reviewer reads the config, not the approval');
+  docsReview(root);
+  const r = cli(root, 'approve', '01');
+  assert.equal(r.code, 0, r.err);
+  assert.equal(readJson(ppPath(root, 'approvals', 'phase-01.json'), {}).roles.find((x) => x.role === 'doc-reviewer').model, 'sonnet');
+});
+
+test('D: code reviewer stays on the signed table while the config is changed and the gate sees only matching starts', (t) => {
+  const root = docsRoot(t);
+  assert.equal(approve(root).code, 0);
+  startDoc(root);
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), ''));
+  cli(root, 'roles', 'set', 'code-reviewer', 'sonnet');
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'opus');
+  assert.equal(JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), '')).hookSpecificOutput.updatedInput.model, 'opus');
+  assert.equal(approve(root).code, 0);
+  assert.equal(JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), '')).hookSpecificOutput.updatedInput.model, 'sonnet');
+});
+
+test('E: a project with no roles section is untouched', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+  assert.equal(startDoc(root), '');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-docs.md'));
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  assert.equal('roles' in readJson(ppPath(root, 'approvals', 'phase-01.json'), {}), false);
+  assert.equal(existsSync(ppPath(root, 'runs', 'roles-applied.jsonl')), false);
+  assert.equal('reviewer' in readHistory(root)[0], false);
+});
+
+test('a quick approval skips the docs-model check', (t) => {
+  const root = docsRoot(t);
+  assert.equal(cli(root, 'approve', '01', '--quick').code, 0);
+});
+
+test('the design review is held to the same rule when the phase has screens', (t) => {
+  const root = docsRoot(t);
+  put(root, 'phases/phase-01-auth/screens.md', '# Screens\n');
+  startDoc(root);
+  docsReview(root);
+  put(root, '.phaseproof/reviews/phase-01-design.md', 'VERDICT: PASS\n');
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-design.md'));
+  assert.match(cli(root, 'approve', '01').err, /design review was made on no recorded start/);
+  respond(agentStart(root, 'phaseproof:design-reviewer'), '');
+  put(root, '.phaseproof/reviews/phase-01-design.md', 'VERDICT: PASS\n\nagain\n');
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-design.md'));
   assert.equal(cli(root, 'approve', '01').code, 0);
 });
 
@@ -624,4 +787,19 @@ test('the shell guard refuses any command that names the applied record', (t) =>
 test('known gap: a command that builds the file name from pieces is not caught', (t) => {
   const root = trackedProject(t);
   assert.equal(bash(root, 'echo x >> "$(printf roles-)applied.jsonl"'), '');
+});
+
+test('a start the hook cannot set is recorded as unapplied once the project has used roles', (t) => {
+  const root = trackedProject(t);
+  assert.equal(roleCall(root, { subagent_type: 'phaseproof:doc-reviewer', model: 'haiku' }, { phase: '01' }), null);
+  assert.equal(existsSync(ppPath(root, 'runs', 'roles-applied.jsonl')), false, 'a project that never used roles gets no record');
+  cli(root, 'roles', 'preset', 'default');
+  roleCall(root, { subagent_type: 'phaseproof:doc-reviewer' }, { phase: '01' });
+  const stripped = readJson(ppPath(root, 'config.json'), {});
+  delete stripped.roles;
+  writeJson(ppPath(root, 'config.json'), stripped);
+  assert.equal(roleCall(root, { subagent_type: 'phaseproof:doc-reviewer', model: 'haiku' }, { phase: '01' }), null);
+  const last = applied(root).pop();
+  assert.deepEqual([last.model, last.effort, last.applied], ['haiku', null, false]);
+  assert.equal(appliedFor(root, 'doc-reviewer', '01').model, 'opus', 'the unapplied line is not taken for an applied one');
 });

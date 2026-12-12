@@ -8,6 +8,7 @@ import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
+import { readHistory } from './lib/history.mjs';
 import { isMain } from './lib/main.mjs';
 import {
   EFFORTS,
@@ -18,7 +19,6 @@ import {
   differsFromDefaults,
   formatRoles,
   loadRoles,
-  appliedFor,
   unsignedStart,
   weakReviewerNote,
 } from './lib/roles.mjs';
@@ -167,6 +167,14 @@ const indent = (text) => text.split('\n').map((line) => `      ${line}`).join('\
 const describe = (results) =>
   results.map((r) => `  ${r.code === 0 ? 'ok  ' : 'FAIL'} ${r.cmd} (${r.ms} ms)${r.code !== 0 && r.tail ? `\n${indent(r.tail)}` : ''}`).join('\n');
 
+function reviewedOnOtherModel(root, phase, kind, role, text, table) {
+  const signed = table.find((r) => r.role === role);
+  const line = readHistory(root).filter((e) => e.phase === phase && e.kind === kind && e.review === sha256(text ?? '')).pop();
+  const found = !line ? 'no recorded review of this text' : line.reviewer === 'none' ? 'no recorded start of the reviewer' : line.reviewer === 'mixed' ? 'a mix of models' : line.model && line.effort ? `${line.model}/${line.effort}` : 'no recorded model';
+  if (line && !line.reviewer && line.model === signed.model && line.effort === signed.effort) return null;
+  return `the ${kind} review was made on ${found}, but ${role} is being signed as ${signed.model}/${signed.effort}. Review the ${kind} again with the reviewer started under these roles`;
+}
+
 const commands = {
   init(root, args, out) {
     if (isActive(root)) return out(args.includes('--check') ? 'already tracked, checks not changed. Edit "checks" in .phaseproof/config.json; the owner approves again after.' : 'already tracked. Run: phaseproof status');
@@ -235,11 +243,12 @@ const commands = {
     const locked = requireLockable(root, phase);
     const roles = loadRoles(root);
     if (roles.problems.length) refuse(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
-    if (roles.present && !quick && !previous) {
-      const used = appliedFor(root, 'doc-reviewer', phase);
-      const signed = roles.table.find((r) => r.role === 'doc-reviewer');
-      if (used && (used.model !== signed.model || used.effort !== signed.effort)) {
-        refuse(`the docs review was made on ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}. Review the docs again so the review matches the roles`);
+    if (roles.present && !quick) {
+      const reviews = [['docs', 'doc-reviewer', docsText]];
+      if (existsSync(join(dir, 'screens.md'))) reviews.push(['design', 'design-reviewer', readText(reviewFile(root, phase, 'design'))]);
+      for (const [kind, role, text] of reviews) {
+        const problem = reviewedOnOtherModel(root, phase, kind, role, text, roles.table);
+        if (problem) refuse(problem);
       }
     }
     const scope = scopeHash(root, phase);

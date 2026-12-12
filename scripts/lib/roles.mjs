@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
@@ -134,25 +134,38 @@ export const signedRow = (approval, name) => {
   return validRow(row) ? row : null;
 };
 
+const BEFORE_SIGNATURE = ['doc-reviewer', 'design-reviewer'];
+
 function runningRow(root, name, phase) {
+  if (BEFORE_SIGNATURE.includes(name)) {
+    const section = readRolesSection(root);
+    return section.present ? resolveRoles(section.raw).table.find((r) => r.role === name) : null;
+  }
   const approval = readApproval(root, phase);
   if (approval) return signedRow(approval, name);
   const section = readRolesSection(root);
   return section.present ? resolveRoles(section.raw).table.find((r) => r.role === name) : null;
 }
 
+function append(root, entry) {
+  try {
+    mkdirSync(dirname(appliedFile(root)), { recursive: true });
+    appendFileSync(appliedFile(root), `${JSON.stringify(entry)}\n`);
+  } catch {
+    // the call is still changed; only the record is missing
+  }
+}
+
 export function roleCall(root, toolInput, { phase = null, toolUseId = null, now = new Date() } = {}) {
   const name = roleForAgent(toolInput?.subagent_type);
   if (!name) return null;
   const row = runningRow(root, name, phase);
-  if (!row) return null;
-  const { model, effort } = row;
-  try {
-    mkdirSync(dirname(appliedFile(root)), { recursive: true });
-    appendFileSync(appliedFile(root), `${JSON.stringify({ at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model, effort, toolUseId })}\n`);
-  } catch {
-    // the call is still changed; only the record is missing
+  if (!row) {
+    if (existsSync(appliedFile(root))) append(root, { at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model: toolInput.model ?? null, effort: null, applied: false, toolUseId });
+    return null;
   }
+  const { model, effort } = row;
+  append(root, { at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model, effort, toolUseId });
   return { ...toolInput, model, effort };
 }
 
