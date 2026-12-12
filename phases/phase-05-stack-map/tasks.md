@@ -12,15 +12,15 @@
 
 ## 2 · The scanner
 
-- [ ] `scripts/lib/stack.mjs`: one small reader per file type, each returning entries with kind, name and `file:line`
-- [ ] Compose reader: services, images, ports, `depends_on`, and which service is built from the repo
-- [ ] Manifest readers: map known client packages to a kind (for example a Kafka client means "queue: kafka"). The table of known packages lives in one data file so it is easy to extend
-- [ ] Env reader: key names only. Names that look like connection settings (`*_URL`, `*_HOST`, `*_BROKERS`, `*_API_KEY`) become entries
-- [ ] Spec reader: OpenAPI and AsyncAPI files give the API or channel name and the list of operations
-- [ ] Import finder: for each client package, the first source line that imports or requires it, per language, skipping tests and vendored folders
-- [ ] Merge entries that describe the same thing (a compose service and its client package) into one entry with both pieces of evidence
-- [ ] `phaseproof stack` prints the table, writes `.phaseproof/stack.json`, and exits non-zero only when the project folder cannot be read
-- [ ] Files over 1 MB and folders such as `node_modules`, `vendor`, `.git` and build output are skipped
+- [x] `scripts/lib/stack.mjs`: one small reader per file type, each returning entries with kind, name and `file:line`
+- [x] Compose reader: services, images, ports, `depends_on`, and which service is built from the repo
+- [x] Manifest readers: map known client packages to a kind (for example a Kafka client means "queue: kafka"). The table of known packages lives in one data file so it is easy to extend
+- [x] Env reader: key names only. Names that look like connection settings (`*_URL`, `*_HOST`, `*_BROKERS`, `*_API_KEY`) become entries
+- [x] Spec reader: OpenAPI and AsyncAPI files give the API or channel name and the list of operations
+- [x] Import finder: for each client package, the first source line that imports or requires it, per language, skipping tests and vendored folders
+- [x] Merge entries that describe the same thing (a compose service and its client package) into one entry with both pieces of evidence
+- [x] `phaseproof stack` prints the table, writes `.phaseproof/stack.json`, and exits non-zero only when the project folder cannot be read
+- [x] Files over 1 MB and folders such as `node_modules`, `vendor`, `.git` and build output are skipped
 
 **Check:** `node --test tests/stack.test.mjs` passes: 21 of 21 planted entries found, each fixture's decoy is listed as "installed, not used" and not as a dependency, zero entries outside `expected.json`, every `file:line` exists, and the fake secret value appears nowhere in stdout or `stack.json`.
 

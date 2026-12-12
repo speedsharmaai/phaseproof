@@ -14,6 +14,7 @@ import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mj
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
+import { formatStack, scanStack } from './lib/stack.mjs';
 import { isMain } from './lib/main.mjs';
 import {
   EFFORTS,
@@ -94,6 +95,8 @@ const USAGE = `usage: phaseproof <command>
   install <host> | uninstall <host>
                               owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
   hosts                       every tool phaseproof knows, and how far each is supported
+  stack                       map what this project talks to (databases, queues, outside APIs)
+                              from its files, and write .phaseproof/stack.json
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -551,6 +554,22 @@ const commands = {
   hosts(root, args, out) {
     if (args.length) refuse('usage: phaseproof hosts');
     out(formatHosts(hostsTable(), isActive(root) ? installedHosts(root) : []));
+  },
+
+  stack(root, args, out) {
+    if (args.length) refuse('usage: phaseproof stack');
+    let result;
+    try {
+      result = scanStack(root);
+    } catch (e) {
+      refuse(`cannot read the project folder ${root} (${e.code ?? e.message})`);
+    }
+    out(formatStack(result));
+    try {
+      writeJson(ppPath(root, 'stack.json'), result);
+    } catch (e) {
+      refuse(`the map above was not saved: cannot write .phaseproof/stack.json (${e.code ?? e.message})`);
+    }
   },
 
   doctor(root, _args, out) {

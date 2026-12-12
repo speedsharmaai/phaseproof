@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from './locks.mjs';
+import { staleStack } from './stack.mjs';
 import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from './roles.mjs';
 import {
   approvalFile,
@@ -117,6 +118,8 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
       warn(`the approval's base commit ${base.slice(0, 12)} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`);
     }
   }
+  const stale = staleStack(root);
+  if (stale.length) warn(`.phaseproof/stack.json is older than ${stale[0]}${stale.length > 1 ? ` and ${stale.length - 1} more` : ''}, so the stack map may be out of date. Run /phaseproof:stack to refresh it`);
   if (existsSync(blockFile(root, phase))) warn(`phase ${phase} is blocked after two failed code reviews and waits on the owner`);
 
   if (inGit) {
