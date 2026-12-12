@@ -1,0 +1,19 @@
+services:
+  billing:
+    build: .
+    env_file: .env
+    depends_on:
+      - postgres
+      - rabbitmq
+      - redis
+      - ledger
+  postgres:
+    image: postgres:16
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+  redis:
+    image: redis:7
+  ledger:
+    build: ./ledger

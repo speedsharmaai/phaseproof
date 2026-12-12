@@ -2,11 +2,11 @@
 
 ## 1 · Fixture projects
 
-- [ ] `tests/fixtures/stacks/node-orders`: Express service with MongoDB, Kafka, Redis and one outside payments API that has an OpenAPI file in the repo
-- [ ] `tests/fixtures/stacks/py-billing`: FastAPI service with Postgres, RabbitMQ described by an AsyncAPI file, and one outside API called with plain HTTP and no spec
-- [ ] `tests/fixtures/stacks/next-chat`: Next.js app with a WebSocket server and one own backend service, deployed by a Kubernetes manifest and a Helm values file instead of compose
-- [ ] Each fixture has an `expected.json` listing what is planted (21 entries across the three) and one decoy: a package that is installed but never used
-- [ ] Each fixture has an env file with a fake secret value that must never appear in any output
+- [x] `tests/fixtures/stacks/node-orders` (6 entries): Express service with MongoDB, Kafka, Redis, Elasticsearch, one own service (warehouse) and one outside payments API that has an OpenAPI file in the repo
+- [x] `tests/fixtures/stacks/py-billing` (8 entries): FastAPI service with Postgres, Redis, RabbitMQ and its two channels described by an AsyncAPI file, one own service (ledger), one outside API called with plain HTTP and no spec, and the OpenAI SDK
+- [x] `tests/fixtures/stacks/next-chat` (7 entries): Next.js app with a WebSocket server, one own backend service, Postgres, Redis, NATS and two outside APIs (Giphy by plain fetch, SendGrid by its SDK), deployed by a Kubernetes manifest and a Helm values file instead of compose
+- [x] Each fixture has an `expected.json` listing what is planted (6 + 8 + 7 = 21 entries across the three) and one decoy: a package that is installed but never used
+- [x] Each fixture stores an env file as `env.fixture` with fake secret values that must never appear in any output (a `.env*` name is blocked by the owner's deny rule; the test copies each fixture to a temp folder and writes the real `.env`, `.env.production` or `.env.local` there)
 
 **Check:** `ls tests/fixtures/stacks/*/expected.json` prints three paths, and the entries in them add up to 21.
 

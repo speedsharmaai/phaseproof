@@ -1,0 +1,15 @@
+asyncapi: 2.6.0
+info:
+  title: Billing events
+  version: 1.0.0
+servers:
+  broker:
+    url: rabbitmq:5672
+    protocol: amqp
+channels:
+  invoice.created:
+    subscribe:
+      operationId: onInvoiceCreated
+  payment.settled:
+    publish:
+      operationId: publishPaymentSettled

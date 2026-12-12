@@ -1,0 +1,14 @@
+{
+  "entries": [
+    { "kind": "realtime", "name": "websocket" },
+    { "kind": "own service", "name": "chat-api" },
+    { "kind": "database", "name": "postgres" },
+    { "kind": "cache", "name": "redis" },
+    { "kind": "queue", "name": "nats" },
+    { "kind": "outside API", "name": "giphy" },
+    { "kind": "outside API", "name": "sendgrid" }
+  ],
+  "unused": ["amqplib"],
+  "envFile": ".env.local",
+  "secrets": ["pg-fake-pw-5521", "giphy-FAKE-next-chat-77d0aa", "SG.FAKE-next-chat-e8c3"]
+}

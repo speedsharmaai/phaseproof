@@ -1,0 +1,15 @@
+{
+  "entries": [
+    { "kind": "database", "name": "postgres" },
+    { "kind": "queue", "name": "rabbitmq" },
+    { "kind": "queue", "name": "invoice.created" },
+    { "kind": "queue", "name": "payment.settled" },
+    { "kind": "cache", "name": "redis" },
+    { "kind": "own service", "name": "ledger" },
+    { "kind": "outside API", "name": "tax" },
+    { "kind": "outside API", "name": "openai" }
+  ],
+  "unused": ["pymongo"],
+  "envFile": ".env.production",
+  "secrets": ["rabbit-fake-pw-71", "sk-FAKE-py-billing-b31e90c2"]
+}

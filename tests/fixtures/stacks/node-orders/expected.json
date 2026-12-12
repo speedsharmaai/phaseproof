@@ -1,0 +1,13 @@
+{
+  "entries": [
+    { "kind": "database", "name": "mongodb" },
+    { "kind": "queue", "name": "kafka" },
+    { "kind": "cache", "name": "redis" },
+    { "kind": "database", "name": "elasticsearch" },
+    { "kind": "outside API", "name": "payments" },
+    { "kind": "own service", "name": "warehouse" }
+  ],
+  "unused": ["mysql2"],
+  "envFile": ".env",
+  "secrets": ["hunter2-fake-mongo", "sk_test_FAKE_NODE_ORDERS_4f9c1d7a"]
+}

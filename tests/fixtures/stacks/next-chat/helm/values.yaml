@@ -1,0 +1,15 @@
+# values for the data stores the chart installs
+postgresql:
+  enabled: true
+  image:
+    repository: bitnami/postgresql
+    tag: "16"
+redis:
+  enabled: true
+  image:
+    repository: bitnami/redis
+    tag: "7.2"
+memcached:
+  enabled: false
+  image:
+    repository: bitnami/memcached
