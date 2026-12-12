@@ -73,7 +73,7 @@ function agentsSection() {
     '',
     'This project is held to a plan by phaseproof. Code files stay closed until the owner approves the phase; a hook refuses the write.',
     '',
-    '- Run `phaseproof status` to see where the phase stands. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.',
+    '- When a write is refused, `phaseproof status` shows what the phase is waiting on. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.',
     '- Reviews are fetched by the script: run `phaseproof review docs` or `phaseproof review code`. Never write a file in `.phaseproof/reviews/`.',
     '- Only the owner approves, by typing `phaseproof approve NN` in their own terminal. Do not run it, and do not edit `.codex/hooks.json`.',
     END,

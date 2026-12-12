@@ -7,6 +7,7 @@ import * as codex from '../scripts/hosts/codex.mjs';
 import { respond as pre } from '../scripts/hook.mjs';
 import { respond as post } from '../scripts/post.mjs';
 import { judge } from '../scripts/lib/decide.mjs';
+import { cleanEnv, pickModel, trustArgs } from './e2e/codex.mjs';
 import { cli, gitProject, put } from './helpers.mjs';
 
 const fixtures = JSON.parse(readFileSync(new URL('./fixtures/hosts/codex/messages.json', import.meta.url), 'utf8')).messages;
@@ -88,6 +89,8 @@ test('a patch adding src/a.js is refused before approval and allowed after', (t)
   const refused = denied(codexPre(root, 'patch-add-relative.pre'));
   assert.equal(refused.permissionDecision, 'deny');
   assert.match(refused.permissionDecisionReason, /phaseproof: phase 01 is not approved/);
+  assert.match(refused.permissionDecisionReason, /the owner runs phaseproof approve 01/);
+  assert.match(judge({ root, write: [join(root, 'src/a.js')] }).reason, /\/phaseproof:approve 01/);
   assert.equal(cli(root, 'approve', '01').code, 0);
   assert.equal(codexPre(root, 'patch-add-relative.pre'), '');
 });
@@ -176,4 +179,18 @@ test('nothing is written for a project that has no host installed and uses no pr
   pre(JSON.stringify({ tool_name: 'Write', tool_input: { file_path: join(root, 'src/a.js') }, cwd: root }));
   assert.ok(!existsSync(join(root, '.phaseproof/approvals/hosts.json')));
   assert.ok(!existsSync(join(root, '.codex')));
+});
+
+test('the end-to-end helpers: trust arguments, model choice and a clean environment', () => {
+  const hooks = [{ key: '/p/.codex/hooks.json:pre_tool_use:0:0', currentHash: 'sha256:aa' }, { key: '/p/.codex/hooks.json:post_tool_use:0:0', currentHash: 'sha256:bb' }];
+  const args = trustArgs('/p', hooks);
+  assert.deepEqual(args.project, ['-c', 'projects={ "/p" = { trust_level = "trusted" } }']);
+  assert.equal(args.hooks[0], '-c');
+  assert.equal(args.hooks[1], 'hooks.state={ "/p/.codex/hooks.json:pre_tool_use:0:0" = { trusted_hash = "sha256:aa" }, "/p/.codex/hooks.json:post_tool_use:0:0" = { trusted_hash = "sha256:bb" } }');
+  const cache = { models: [{ slug: 'a-hidden', visibility: 'hide' }, { slug: 'gpt-6-luna', visibility: 'list' }, { slug: 'big', visibility: 'list' }] };
+  assert.equal(pickModel(cache, {}), 'gpt-6-luna');
+  assert.equal(pickModel({ models: [{ slug: 'x', visibility: 'list' }, { slug: 'y', visibility: 'list' }] }, {}), 'y');
+  assert.equal(pickModel(cache, { PHASEPROOF_E2E_MODEL: 'mine' }), 'mine');
+  assert.equal(pickModel(null, {}), null);
+  assert.deepEqual(cleanEnv({ PATH: '/bin', CLAUDECODE: '1', claude_code_x: '2', HOME: '/h' }), { PATH: '/bin', HOME: '/h' });
 });

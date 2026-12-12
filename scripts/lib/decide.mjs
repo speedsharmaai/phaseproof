@@ -52,7 +52,12 @@ export function decide({ root, toolName, toolInput = {} }) {
   return judge({ root, write: file ? [String(file)] : [] });
 }
 
-export function judge({ root, host = 'claude', write, command, unreadable = false }) {
+export function judge(call) {
+  const d = judgeAll(call);
+  return d.allow || call.host !== 'codex' ? d : { ...d, reason: d.reason.replace(/\/phaseproof:([a-z]+)/g, 'phaseproof $1') };
+}
+
+function judgeAll({ root, host = 'claude', write, command, unreadable = false }) {
   if (!isActive(root)) return allow;
   if (command !== undefined) return judgeCommand(root, host, command);
   if (unreadable) return deny('this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".');
