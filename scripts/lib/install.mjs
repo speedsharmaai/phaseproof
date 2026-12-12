@@ -7,7 +7,7 @@ export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
 export const PLUGIN_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const HOST_NAMES = ['codex'];
 
-const NO_SKILL = new Set(['approve', 'allow']);
+const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall']);
 const BEGIN = '<!-- phaseproof:begin -->';
 const END = '<!-- phaseproof:end -->';
 

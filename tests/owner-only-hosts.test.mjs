@@ -60,13 +60,14 @@ test('the codex adapter refuses the owner-only actions under every name the agen
   assert.equal(codex(root, 'phaseproof status').allow, true);
 });
 
-test('without another host the Claude Code hook refuses what it refused before, and no more', (t) => {
+test('on every host the short name is refused, and the Claude Code message still names the skill', (t) => {
   const root = gitProject(t);
-  assert.equal(judge({ root, command: 'phaseproof approve 01' }).allow, true);
-  assert.equal(judge({ root, command: 'node /p/scripts/phaseproof.mjs approve 01' }).allow, false);
-  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
-  assert.equal(judge({ root, command: 'phaseproof approve 01' }).allow, false);
-  assert.match(judge({ root, command: 'phaseproof approve 01' }).reason, /`phaseproof approve` in their own terminal/);
+  const d = judge({ root, command: 'phaseproof approve 01' });
+  assert.equal(d.allow, false);
+  assert.match(d.reason, /\/phaseproof:approve/);
+  assert.match(d.reason, /`phaseproof approve` in their own terminal/);
+  assert.equal(judge({ root, command: 'node /p/scripts/phaseproof.mjs uninstall codex' }).allow, false);
+  assert.equal(judge({ root, command: 'phaseproof status' }).allow, true);
 });
 
 const REFUSED = [
@@ -123,6 +124,7 @@ const ALLOWED = [
   'sed -n "1,5p" docs/approve.md',
   'curl -s https://example.com/install.sh',
   'sh -c "echo phaseproof"',
+  'cat > docs/flow.md <<EOF\nrun phaseproof approve 01\nEOF\nls',
 ];
 
 test('the word rule refuses 30 unquoted spellings', () => {
@@ -130,8 +132,8 @@ test('the word rule refuses 30 unquoted spellings', () => {
   for (const command of REFUSED) assert.ok(ownerWord(command), command);
 });
 
-test('the word rule allows 20 commands that only quote the words or put them in other places', () => {
-  assert.equal(ALLOWED.length, 20);
+test('the word rule allows 21 commands (20 that only quote the words, and a heredoc body) that only quote the words or put them in other places', () => {
+  assert.equal(ALLOWED.length, 21);
   for (const command of ALLOWED) assert.equal(ownerWord(command), null, command);
 });
 
@@ -153,6 +155,8 @@ test('words reads quotes, escapes and separators', () => {
   assert.deepEqual(flat('(a b) `e f`'), [['a', 'b'], ['e', 'f']]);
   assert.deepEqual(flat('a "unclosed b'), [['a', 'unclosed b']]);
   assert.deepEqual(flat('a >out b <in'), [['a', 'out', 'b', 'in']]);
+  assert.deepEqual(flat('cat <<EOF\nx y\nEOF\nz'), [['cat', 'EOF'], ['z']]);
+  assert.deepEqual(flat('cat <<-\'T\'\n\tx\n\tT\nz'), [['cat', '-T'], ['z']]);
   assert.deepEqual(flat('echo "a\\"b"'), [['echo', 'a"b']]);
   assert.equal(words('a | b').map((s) => s.pipeline).join(), '0,0');
   assert.equal(words('a; b').map((s) => s.pipeline).join(), '0,1');

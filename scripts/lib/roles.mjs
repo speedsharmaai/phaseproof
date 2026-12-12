@@ -96,14 +96,13 @@ export function resolveRoles(raw, known) {
       problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
       return row;
     }
-    if (entry.provider !== undefined && entry.fetch !== true) problems.push({ key: `${prefix}.provider`, message: 'is not allowed on the first entry unless it also says "fetch": true, which means the script fetches this review itself. Without it the first entry is the tool\'s own reviewer; put outside providers after it in the list' });
-    if (entry.provider !== undefined && entry.fetch === true) {
+    if (entry.provider !== undefined) {
       if (!LISTS.includes(name)) {
         problems.push({ key: `${prefix}.provider`, message: 'is only for doc-reviewer and code-reviewer' });
         return row;
       }
       for (const field of Object.keys(entry)) {
-        if (!['provider', 'model', 'fetch'].includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider", "model" and "fetch"' });
+        if (!['provider', 'model'].includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
       }
       if (typeof entry.provider !== 'string' || !entry.provider) problems.push({ key: `${prefix}.provider`, message: 'must name a provider' });
       else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
@@ -112,7 +111,7 @@ export function resolveRoles(raw, known) {
       return row;
     }
     for (const field of Object.keys(entry)) {
-      if (field !== 'model' && field !== 'effort' && field !== 'provider') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
+      if (field !== 'model' && field !== 'effort') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
     }
     if (entry.model !== undefined) {
       if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: 'config' });

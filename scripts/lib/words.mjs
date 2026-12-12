@@ -1,4 +1,6 @@
-export const OWNER_WORDS = ['approve', 'allow', 'install', 'uninstall'];
+import { OWNER_ONLY } from './owner.mjs';
+
+const OWNER_WORDS = OWNER_ONLY.map((e) => e.action);
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const MAX_DEPTH = 3;
@@ -6,6 +8,21 @@ const MAX_DEPTH = 3;
 // Reads a command as words, the way a shell would split it, and keeps nothing else:
 // no command position, no prefixes. Quotes make one word; `;`, `&&`, `||`, `&`, `|`,
 // parentheses, backticks and line breaks end a command.
+function withoutHeredocs(text) {
+  const lines = String(text ?? '').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const m = /<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/.exec(lines[i]);
+    if (!m) continue;
+    let end = i + 1;
+    while (end < lines.length && (m[1] ? lines[end].trim() : lines[end]) !== m[3]) end++;
+    i = end < lines.length ? end : lines.length;
+    if (end < lines.length) out.push(lines[end].slice(lines[end].indexOf(m[3]) + m[3].length));
+  }
+  return out.join('\n');
+}
+
 export function words(text) {
   const segments = [];
   let segment = [];
@@ -24,7 +41,7 @@ export function words(text) {
     segment = [];
     if (newPipeline) pipeline++;
   };
-  const chars = [...String(text ?? '')];
+  const chars = [...withoutHeredocs(text)];
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
     if (quote === "'") {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decide } from '../scripts/lib/decide.mjs';
 import { OWNER_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
 import { cli, tempProject } from './helpers.mjs';
@@ -23,8 +24,8 @@ const spellings = (a) => [
   `NODE_ENV=x node /p/PHASEPROOF.MJS ${a.toUpperCase()}`,
 ];
 
-test('the list holds approve and allow', () => {
-  assert.deepEqual(OWNER_ONLY.map((e) => e.action), ['approve', 'allow']);
+test('the list holds approve, allow, install and uninstall', () => {
+  assert.deepEqual(OWNER_ONLY.map((e) => e.action), ['approve', 'allow', 'install', 'uninstall']);
 });
 
 test('the script-path forms of approve and allow are refused alike, and the message names the action', (t) => {
@@ -39,6 +40,13 @@ test('the script-path forms of approve and allow are refused alike, and the mess
   }
 });
 
+test('the short name is refused from the agent shell too, now that it exists', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init');
+  assert.equal(bash(root, 'phaseproof approve').allow, false);
+  assert.equal(bash(root, 'npx phaseproof allow codex').allow, false);
+});
+
 test('look-alikes are allowed', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
@@ -50,7 +58,6 @@ test('look-alikes are allowed', (t) => {
     'phaseproof status',
     'node /p/scripts/phaseproof.mjs status',
     'node /p/scripts/phaseproof.mjs review code',
-    'phaseproof approve',
     'ls phaseproof && echo allow',
   ]) assert.equal(bash(root, command).allow, true, command);
 });
@@ -112,6 +119,9 @@ test('everything the 0.10 pattern refused is still refused, and the old bypasses
     assert.equal(ownerAction(c), 'approve', c);
   }
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs allow ollama)'), 'allow');
+  for (const action of ['allow', 'install', 'uninstall']) {
+    for (const c of commands) assert.equal(ownerAction(c.replaceAll('approve', action).replaceAll('APPROVE', action.toUpperCase())), action, c);
+  }
 });
 
 

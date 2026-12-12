@@ -1,7 +1,6 @@
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { hostsOther } from './install.mjs';
 import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
@@ -15,10 +14,8 @@ export const BUILTIN = {
   gemini: http('https://generativelanguage.googleapis.com/v1beta/openai', 'GEMINI_API_KEY', 1000000),
   openrouter: http('https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', 300000),
   groq: http('https://api.groq.com/openai/v1', 'GROQ_API_KEY', 60000),
+  claude: { kind: 'command', command: ['claude', '-p', '--model', '{model}', '--permission-mode', 'plan', '--no-session-persistence'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 },
 };
-
-// Offered only where the first review is fetched by the script: a project with another host installed, or a role that names it.
-export const CLAUDE = { kind: 'command', command: ['claude', '-p', '--model', '{model}', '--permission-mode', 'plan', '--no-session-persistence'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 };
 
 const FIELDS = {
   http: ['kind', 'baseUrl', 'keyEnv', 'headers', 'maxChars', 'timeoutMs'],
@@ -55,12 +52,12 @@ function validate(name, p, problems) {
   }
 }
 
-export function resolveProviders(raw, { claude = false } = {}) {
+export function resolveProviders(raw) {
   const problems = [];
   const given = isObject(raw) ? raw : {};
   if (raw !== undefined && !isObject(raw)) problems.push({ key: 'providers', message: 'must be an object with one entry per provider' });
   const providers = {};
-  const builtin = claude ? { ...BUILTIN, claude: CLAUDE } : BUILTIN;
+  const builtin = BUILTIN;
   for (const name of [...new Set([...Object.keys(builtin), ...Object.keys(given)])]) {
     const entry = given[name];
     const base = builtin[name];
@@ -78,10 +75,8 @@ export function resolveProviders(raw, { claude = false } = {}) {
 
 export function loadProviders(root) {
   const raw = readJson(ppPath(root, 'config.json'), {});
-  return resolveProviders(isObject(raw) ? raw.providers : undefined, { claude: hostsOther(root) || namesClaude(raw) });
+  return resolveProviders(isObject(raw) ? raw.providers : undefined);
 }
-
-const namesClaude = (raw) => JSON.stringify(isObject(raw) ? raw.roles ?? null : null).includes('"provider":"claude"');
 
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
 export const settingsHash = (p) => sha256(canonical(p));

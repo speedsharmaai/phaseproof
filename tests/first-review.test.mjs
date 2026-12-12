@@ -164,25 +164,25 @@ test('in a project with another host, a session saving the docs review is a reco
   assert.match(cli(root, 'approve', '01').err, /docs changed after the docs review|scope changed/);
 });
 
-test('the first entry names a provider only with fetch true, and the choice is signed', (t) => {
+test('the first entry may name a provider, with a model and nothing else, and the choice is signed', (t) => {
   const key = (raw, known = ['ollama']) => resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
-  assert.deepEqual(key([{ provider: 'ollama', model: 'm', fetch: true }]), []);
-  assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), ['roles.code-reviewer.0.provider']);
-  assert.deepEqual(key([{ provider: 'nope', model: 'm', fetch: true }]), ['roles.code-reviewer.0.provider']);
-  assert.deepEqual(key([{ provider: 'ollama', fetch: true }]), ['roles.code-reviewer.0.model']);
-  assert.deepEqual(key([{ provider: 'ollama', model: 'm', fetch: true, effort: 'high' }]), ['roles.code-reviewer.0.effort']);
-  assert.deepEqual(resolveRoles({ builder: { provider: 'ollama', model: 'm', fetch: true } }, ['ollama']).problems.map((p) => p.key), ['roles.builder.provider']);
+  assert.deepEqual(key([{ provider: 'ollama', model: 'm' }]), []);
+  assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), []);
+  assert.deepEqual(key([{ provider: 'nope', model: 'm' }]), ['roles.code-reviewer.0.provider']);
+  assert.deepEqual(key([{ provider: 'ollama' }]), ['roles.code-reviewer.0.model']);
+  assert.deepEqual(key([{ provider: 'ollama', model: 'm', effort: 'high' }]), ['roles.code-reviewer.0.effort']);
+  assert.deepEqual(resolveRoles({ builder: { provider: 'ollama', model: 'm' } }, ['ollama']).problems.map((p) => p.key), ['roles.builder.provider']);
   const root = gitProject(t);
-  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'a', fetch: true }] } });
+  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'a' }] } });
   const first = configHash(root);
-  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'b', fetch: true }] } });
+  setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'b' }] } });
   assert.notEqual(configHash(root), first);
   assert.deepEqual(signedRoles(loadRoles(root).table).find(([n]) => n === 'code-reviewer').at(-1).slice(0, 2), ['ollama', 'b']);
 });
 
 test('when the first entry names a provider, the script fetches everywhere and the session cannot save the file', async (t) => {
   const { tool, entry } = fakeProvider(t, 'ollama');
-  const root = gitProject(t, { providers: entry, roles: { 'doc-reviewer': [{ provider: 'ollama', model: 'm', fetch: true }], 'code-reviewer': [{ provider: 'ollama', model: 'm', fetch: true }] } });
+  const root = gitProject(t, { providers: entry, roles: { 'doc-reviewer': [{ provider: 'ollama', model: 'm' }], 'code-reviewer': [{ provider: 'ollama', model: 'm' }] } });
   assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-docs.md')] }).allow, false);
   assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-code.md')] }).allow, false);
   assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-design.md')] }).allow, true);
@@ -243,11 +243,13 @@ test('a host record deleted after approval makes the gate refuse, and put back i
   assert.equal(cli(root, 'gate', '01').code, 0);
 });
 
-test('the claude provider exists only where the first review is fetched', (t) => {
+test('claude is an ordinary built-in provider in every project, and not allowed until the owner allows it', (t) => {
   const plain = gitProject(t);
-  assert.ok(!/^claude /m.test(cli(plain, 'providers').out));
-  assert.match(cli(plain, 'allow', 'claude').err, /claude is not a provider/);
-  const hosted = gitProject(t);
-  put(hosted, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
-  assert.match(cli(hosted, 'providers').out, /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m);
+  assert.match(cli(plain, 'providers').out, /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m);
+  const path = process.env.PATH;
+  process.env.PATH = '';
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  assert.match(cli(plain, 'allow', 'claude').err, /claude was not found on PATH/);
 });

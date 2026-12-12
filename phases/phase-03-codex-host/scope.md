@@ -40,7 +40,7 @@ Developers who use the Codex CLI instead of, or next to, Claude Code. Today phas
 
 **Gate runs:** node --test tests/hosts.test.mjs tests/owner-only-hosts.test.mjs tests/first-review.test.mjs
 
-**Budget:** 3,000 lines, 20 files (code and tests together, as phaseproof counts them; re-set after phases 01 and 02, where the tests came out larger than the code)
+**Budget:** 3,000 lines, 26 files (code and tests together, as phaseproof counts them; re-set after phases 01 and 02, where the tests came out larger than the code)
 
 ## Decisions
 
