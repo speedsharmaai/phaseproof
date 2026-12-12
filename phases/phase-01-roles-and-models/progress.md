@@ -8,7 +8,7 @@
 - [x] `phaseproof roles` prints all 7 roles with model, effort and source
 - [x] Changing a role after approval closes code until the owner approves again (`roles set` says so; `status`, `gate` and the hook refuse; tested)
 - [x] A project with no `roles` section: the hook returns nothing on agent starts and writes nothing; the same build left no `roles-applied.jsonl`
-- [x] The 243 earlier tests pass with no existing test file edited (294 in all)
+- [x] The 243 earlier tests pass with no existing test file edited (304 in all)
 
 ## Verification transcript
 
@@ -22,7 +22,7 @@ updatedInput on an Agent start with permissions.deny "Agent(rprobe:pa)" (via --s
                 an ask rule in the same form never matched, so "prompt skipped" is untested
 ```
 
-Section 1 (`node --test tests/roles.test.mjs`, reading cases first at commit 504b47d): 11 pass. Final file: 51 tests, all pass. The "approval made before this phase" test writes the hash 0.9.1 computed (`{checks, docPaths}`) into the approval by hand.
+Section 1 (`node --test tests/roles.test.mjs`, reading cases first at commit 504b47d): 11 pass. Final file: 61 tests, all pass. The "approval made before this phase" test writes the hash 0.9.1 computed (`{checks, docPaths}`) into the approval by hand.
 
 Section 2 (temp project, checks and one commit):
 
@@ -62,8 +62,8 @@ Section 4:
 
 ```
 $ node --test
-# tests 294
-# pass 294
+# tests 304
+# pass 304
 # fail 0
 $ CLAUDE_CODE_SUBAGENT_EFFORT=low phaseproof doctor
 ok   Node 22.23.4
@@ -87,11 +87,16 @@ Section 5: CHANGELOG 0.10.0 names `phaseproof roles`, `roles set`, `roles preset
 - `roles` columns are padded to the longest role name, so `code-reviewer    fable   high    config` has more than two spaces between columns
 - The review history takes the latest applied start of the matching reviewer for that phase; it does not tie a review to one agent run
 - The e2e runs happened before the version bump, so their init event shows 0.9.1; the plugin path, not the version, shows which copy ran
-- Size: about 250 lines of code in scripts and 510 lines of tests, 21 files touched (docs and skills included), against a budget of 500 lines and 14 files
+- Size: about 250 lines of code in scripts and 510 lines of tests, 23 files touched outside the scope and ADR edits (docs and skills included), against the first budget of 500 lines and 14 files; the scope now allows 600 lines and 26 files
+
+## Fix round one (code review blocker)
+
+- The hook now takes each role from the approval's stored table once a phase is approved, returns nothing when that approval has no table, and reads the config only before the first approval. `approve` stores the table, and refuses a first approval when the docs review ran on a model or effort other than the signed doc-reviewer (a re-approval is not checked, because the hook applied the old signed table to that review). `gate` refuses a reviewer start since the approval that differs from the signed role, and roles with problems. The shell guard refuses any command naming `roles-applied.jsonl`; a name built from pieces still gets through, and the README says so
+- The three reviewer repro sequences are tests in tests/roles.test.mjs: roles edited and restored around a reviewer start now applies the signed opus/high; a project approved without roles gets nothing from roles added later; a forged mismatching start line makes the gate refuse, naming the role and both values
+- `node --test`: 304 tests, 304 pass
 
 ## Notes for later phases
 
 - `resolveRoles`, `roleCall` and `appliedFor` in `scripts/lib/roles.mjs` are the places phase 02 extends for providers
 - `configWhat(root)` in project.mjs names what the config hash covers; phase 02 should add reviewers to it
 - The permission trap is settled for deny rules only (see the probe). An ask rule could not be made to match in headless mode, so whether `updatedInput` skips an ask prompt is untested
-- Open hole, not built (outside In scope): the hook reads roles from the live config at each agent start, so a role edited and reverted around a review is not caught by the approval hash. A follow-up should have the gate compare `appliedFor(root, 'code-reviewer', phase)` with the signed roles

@@ -119,12 +119,34 @@ export function roleForAgent(subagentType) {
   return m && ROLES.includes(m[1]) ? m[1] : null;
 }
 
+export function readApproval(root, phase) {
+  try {
+    return phase ? JSON.parse(readFileSync(join(root, '.phaseproof', 'approvals', `phase-${phase}.json`), 'utf8')) : null;
+  } catch {
+    return null;
+  }
+}
+
+const validRow = (r) => Boolean(r) && MODELS.includes(r.model) && EFFORTS.includes(r.effort);
+
+export const signedRow = (approval, name) => {
+  const row = Array.isArray(approval?.roles) ? approval.roles.find((r) => r?.role === name) : null;
+  return validRow(row) ? row : null;
+};
+
+function runningRow(root, name, phase) {
+  const approval = readApproval(root, phase);
+  if (approval) return signedRow(approval, name);
+  const section = readRolesSection(root);
+  return section.present ? resolveRoles(section.raw).table.find((r) => r.role === name) : null;
+}
+
 export function roleCall(root, toolInput, { phase = null, toolUseId = null, now = new Date() } = {}) {
   const name = roleForAgent(toolInput?.subagent_type);
   if (!name) return null;
-  const section = readRolesSection(root);
-  if (!section.present) return null;
-  const { model, effort } = resolveRoles(section.raw).table.find((r) => r.role === name);
+  const row = runningRow(root, name, phase);
+  if (!row) return null;
+  const { model, effort } = row;
   try {
     mkdirSync(dirname(appliedFile(root)), { recursive: true });
     appendFileSync(appliedFile(root), `${JSON.stringify({ at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model, effort, toolUseId })}\n`);
@@ -132,6 +154,32 @@ export function roleCall(root, toolInput, { phase = null, toolUseId = null, now 
     // the call is still changed; only the record is missing
   }
   return { ...toolInput, model, effort };
+}
+
+export function startsSince(root, phase, since, names = REVIEWERS) {
+  let text = '';
+  try {
+    text = readFileSync(appliedFile(root), 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split('\n').flatMap((line) => {
+    try {
+      const e = JSON.parse(line);
+      return e.phase === phase && names.includes(e.role) && String(e.at) >= String(since ?? '') ? [e] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function unsignedStart(root, phase, approval) {
+  if (!Array.isArray(approval?.roles)) return null;
+  for (const e of startsSince(root, phase, approval.approvedAt)) {
+    const signed = signedRow(approval, e.role);
+    if (signed && (signed.model !== e.model || signed.effort !== e.effort)) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
+  }
+  return null;
 }
 
 export function appliedFor(root, name, phase) {

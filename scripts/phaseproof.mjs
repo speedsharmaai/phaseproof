@@ -18,6 +18,8 @@ import {
   differsFromDefaults,
   formatRoles,
   loadRoles,
+  appliedFor,
+  unsignedStart,
   weakReviewerNote,
 } from './lib/roles.mjs';
 import {
@@ -233,6 +235,13 @@ const commands = {
     const locked = requireLockable(root, phase);
     const roles = loadRoles(root);
     if (roles.problems.length) refuse(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
+    if (roles.present && !quick && !previous) {
+      const used = appliedFor(root, 'doc-reviewer', phase);
+      const signed = roles.table.find((r) => r.role === 'doc-reviewer');
+      if (used && (used.model !== signed.model || used.effort !== signed.effort)) {
+        refuse(`the docs review was made on ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}. Review the docs again so the review matches the roles`);
+      }
+    }
     const scope = scopeHash(root, phase);
     if (!quick && previous?.scopeHash && !scopeMatches(root, phase, previous.scopeHash) && previous.docsReview === docs) {
       refuse(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
@@ -240,7 +249,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), locked: lockedDigests(root, phase) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })) } : {}), locked: lockedDigests(root, phase) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];
@@ -288,6 +297,10 @@ const commands = {
     }
     if (configChanged(root, phase)) refuse(`the ${configWhat(root)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = (readJson(approvalFile(root, phase), {}) ?? {});
+    const rolesNow = loadRoles(root);
+    if (rolesNow.problems.length) refuse(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
+    const unsigned = unsignedStart(root, phase, approval);
+    if (unsigned) refuse(`${unsigned}. The owner approves again, then the review is made again`);
     const docs = approval.size === 'quick' ? readText(reviewFile(root, phase, 'docs')) : requireReview(root, phase, 'docs');
     const code = requireReview(root, phase, 'code');
     const drift = reviewDrift(root, phase, approval, code);

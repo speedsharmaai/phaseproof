@@ -515,3 +515,113 @@ test('the release notes name every new command and the version agrees everywhere
   assert.match(read('PRIVACY.md'), /roles-applied\.jsonl/);
   assert.match(read('README.md'), /roles-applied\.jsonl/);
 });
+
+const bash = (root, command) => respond(JSON.stringify({ cwd: root, tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command } }), root);
+const addLine = (root, entry) => {
+  const file = ppPath(root, 'runs', 'roles-applied.jsonl');
+  put(root, '.phaseproof/runs/roles-applied.jsonl', `${existsSync(file) ? readFileSync(file, 'utf8') : ''}${JSON.stringify(entry)}\n`);
+};
+
+test('approve stores the resolved table only when the config has a roles section', (t) => {
+  const withRoles = approvedProject(t);
+  assert.equal(readJson(ppPath(withRoles, 'approvals', 'phase-01.json'), {}).roles, undefined);
+  cli(withRoles, 'roles', 'set', 'code-reviewer', 'haiku');
+  cli(withRoles, 'approve', '01');
+  const table = readJson(ppPath(withRoles, 'approvals', 'phase-01.json'), {}).roles;
+  assert.equal(table.length, 7);
+  assert.deepEqual(table.find((r) => r.role === 'code-reviewer'), { role: 'code-reviewer', model: 'haiku', effort: 'high' });
+});
+
+test('repro: roles edited after approval, reviewer started, config restored: the signed model runs', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'default');
+  cli(root, 'approve', '01');
+  const signed = readFileSync(ppPath(root, 'config.json'), 'utf8');
+  setRoles(root, { ...readJson(ppPath(root, 'config.json'), {}).roles, 'code-reviewer': { model: 'haiku', effort: 'low' } });
+  assert.equal(configChanged(root, '01'), true);
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), ''));
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'opus');
+  assert.equal(out.hookSpecificOutput.updatedInput.effort, 'high');
+  assert.deepEqual(applied(root).map((l) => [l.role, l.model, l.effort]), [['code-reviewer', 'opus', 'high']]);
+  put(root, '.phaseproof/config.json', signed);
+  assert.equal(configChanged(root, '01'), false);
+});
+
+test('repro: a project approved without roles gets nothing from roles added later', (t) => {
+  const root = approvedProject(t);
+  const signed = readFileSync(ppPath(root, 'config.json'), 'utf8');
+  setRoles(root, { 'code-reviewer': { model: 'haiku' } });
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer'), ''), '');
+  assert.equal(existsSync(ppPath(root, 'runs', 'roles-applied.jsonl')), false);
+  put(root, '.phaseproof/config.json', signed);
+  assert.equal(configChanged(root, '01'), false);
+});
+
+test('repro: an approval from an older version, with a table-less approval, is left alone too', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer'), ''), '', 'the approval on file has no table');
+});
+
+test('gate refuses a reviewer start that does not match the signed role, naming both', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'default');
+  cli(root, 'approve', '01');
+  addLine(root, { at: new Date(Date.now() + 1000).toISOString(), phase: '01', role: 'code-reviewer', agent: 'phaseproof:code-reviewer', model: 'haiku', effort: 'low' });
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /code-reviewer was started on haiku\/low but the approval signed opus\/high/);
+});
+
+test('gate ignores starts from before the approval and starts that match', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'default');
+  addLine(root, { at: '2000-01-01T00:00:00.000Z', phase: '01', role: 'code-reviewer', model: 'haiku', effort: 'low' });
+  cli(root, 'approve', '01');
+  addLine(root, { at: new Date(Date.now() + 1000).toISOString(), phase: '01', role: 'code-reviewer', model: 'opus', effort: 'high' });
+  assert.doesNotMatch(cli(root, 'gate', '01').err, /was started on/);
+});
+
+test('gate refuses roles with a problem, naming the key', (t) => {
+  const root = approvedProject(t);
+  cli(root, 'roles', 'preset', 'default');
+  cli(root, 'approve', '01');
+  setRoles(root, { ...readJson(ppPath(root, 'config.json'), {}).roles, builder: { model: 'gpt', effort: 'medium' } });
+  assert.equal(configChanged(root, '01'), false, 'a bad value resolves to the default, so only the problem check can catch it');
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /roles\.builder\.model/);
+});
+
+test('approve refuses when the docs review ran on another model than the one signed', (t) => {
+  const { root, r } = (() => {
+    const root = tempProject(t);
+    cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+    put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+    put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
+    cli(root, 'roles', 'preset', 'lean');
+    addLine(root, { at: new Date().toISOString(), phase: '01', role: 'doc-reviewer', model: 'opus', effort: 'high' });
+    return { root, r: cli(root, 'approve', '01') };
+  })();
+  assert.equal(r.code, 1);
+  assert.match(r.err, /docs review was made on opus\/high, but doc-reviewer is being signed as sonnet\/high. Review the docs again/);
+  assert.equal(existsSync(ppPath(root, 'approvals', 'phase-01.json')), false);
+  put(root, '.phaseproof/runs/roles-applied.jsonl', `${JSON.stringify({ at: new Date().toISOString(), phase: '01', role: 'doc-reviewer', model: 'sonnet', effort: 'high' })}\n`);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+});
+
+test('the shell guard refuses any command that names the applied record', (t) => {
+  const root = trackedProject(t);
+  for (const cmd of [
+    'cd .phaseproof && echo x >> runs/roles-applied.jsonl',
+    'echo x >> "$(printf .phaseproof)/runs/roles-applied.jsonl"',
+    'cat roles-applied.jsonl',
+    'rm .phaseproof/runs/ROLES-APPLIED.JSONL',
+  ]) assert.match(bash(root, cmd), /"permissionDecision":"deny"/, cmd);
+  assert.equal(bash(root, 'ls'), '');
+});
+
+test('known gap: a command that builds the file name from pieces is not caught', (t) => {
+  const root = trackedProject(t);
+  assert.equal(bash(root, 'echo x >> "$(printf roles-)applied.jsonl"'), '');
+});
