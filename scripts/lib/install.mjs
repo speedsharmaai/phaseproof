@@ -250,7 +250,7 @@ export function installCodex(root, opts) {
 
 export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_ROOT } = {}) {
   const known = readHosts(root);
-  if (known.damaged) throw new Error('.phaseproof/approvals/hosts.json cannot be read. Restore it from git, or delete it and run install again');
+  if (known.damaged) throw new Error('.phaseproof/approvals/hosts.json cannot be read. Restore it from git. If it is gone for good, remove phaseproof\'s entry from the tool\'s hook config by hand, delete hosts.json, then run install again');
   if (known.hosts[host]) {
     const problems = hostProblems(root);
     if (problems.length) throw new Error(`${host} is installed but ${problems[0]}`);
