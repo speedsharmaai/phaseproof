@@ -297,6 +297,8 @@ export function configHash(root) {
   return sha256(JSON.stringify(roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths }));
 }
 
+export const configWhat = (root) => (loadRoles(root).present ? 'checks, doc paths or roles' : 'checks or doc paths');
+
 export function configChanged(root, phase) {
   const approval = readJson(approvalFile(root, phase), null);
   return Boolean(approval?.configHash) && approval.configHash !== configHash(root);

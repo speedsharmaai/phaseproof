@@ -27,6 +27,7 @@ import {
   DEFAULT_CONFIG,
   configChanged,
   configHash,
+  configWhat,
   currentPhase,
   ensureLine,
   findRoot,
@@ -194,7 +195,7 @@ const commands = {
     const lines = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ' (no phase folder yet)'}${size === 'quick' ? ', approved as quick' : ''}`,
       `  docs review  ${docs.pass ? 'pass' : size === 'quick' ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? (scopeChanged(root, phase) ? 'stale, scope changed since approval' : configChanged(root, phase) ? 'stale, checks, doc paths or roles changed since approval' : 'yes') : 'no'}`,
+      `  approved     ${approved ? (scopeChanged(root, phase) ? 'stale, scope changed since approval' : configChanged(root, phase) ? `stale, ${configWhat(root)} changed since approval` : 'yes') : 'no'}`,
       `  checks       ${run ? (allPassed(run.results) ? 'pass' : 'failing') : 'not run'}`,
       `  code review  ${code.pass ? 'pass' : code.reason}`,
       `  gate         ${existsSync(gateFile(root, phase)) ? 'passed' : 'open'}`,
@@ -285,7 +286,7 @@ const commands = {
       const locked = changedLocked(root, phase);
       refuse(locked.length ? `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
-    if (configChanged(root, phase)) refuse(`the checks, doc paths or roles in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
+    if (configChanged(root, phase)) refuse(`the ${configWhat(root)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = (readJson(approvalFile(root, phase), {}) ?? {});
     const docs = approval.size === 'quick' ? readText(reviewFile(root, phase, 'docs')) : requireReview(root, phase, 'docs');
     const code = requireReview(root, phase, 'code');

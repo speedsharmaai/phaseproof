@@ -6,6 +6,7 @@ import {
   blockFile,
   changedLocked,
   configChanged,
+  configWhat,
   currentPhase,
   DEFAULT_CONFIG,
   gateFile,
@@ -138,7 +139,7 @@ export function closedReason(root) {
     return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
   }
   if (configChanged(root, phase)) {
-    return `the checks or doc paths in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
+    return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
   }
   if (existsSync(gateFile(root, phase))) {
     return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;

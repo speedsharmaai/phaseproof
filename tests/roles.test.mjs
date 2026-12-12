@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { respond } from '../scripts/hook.mjs';
+import { readHistory, recordHistory } from '../scripts/lib/history.mjs';
 import { configChanged, configHash, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
 import {
   DEFAULTS,
@@ -20,6 +24,8 @@ import {
 } from '../scripts/lib/roles.mjs';
 import { approvedProject, cli, put, tempProject } from './helpers.mjs';
 
+const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
+const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url));
 const setRoles = (root, roles) => writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), roles });
 
 function trackedProject(t) {
@@ -270,4 +276,157 @@ test('approve refuses roles with a problem and names the key', (t) => {
   assert.equal(r.code, 1);
   assert.match(r.err, /roles\.builder\.effort "huge"/, 'the first problem, in role order');
   assert.equal(existsSync(ppPath(root, 'approvals', 'phase-01.json')), false);
+});
+
+const agentStart = (root, subagentType, extra = {}, toolName = 'Agent') =>
+  JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_name: toolName, tool_use_id: 'toolu_1', tool_input: { description: 'review', prompt: 'look', subagent_type: subagentType, ...extra } });
+const applied = (root) => (existsSync(join(root, '.phaseproof/runs/roles-applied.jsonl')) ? readFileSync(join(root, '.phaseproof/runs/roles-applied.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+
+test('roleForAgent only knows phaseproof agents with a role name', () => {
+  assert.equal(roleForAgent('phaseproof:code-reviewer'), 'code-reviewer');
+  assert.equal(roleForAgent('code-reviewer'), null);
+  assert.equal(roleForAgent('other:code-reviewer'), null);
+  assert.equal(roleForAgent('phaseproof:janitor'), null);
+  assert.equal(roleForAgent(undefined), null);
+});
+
+test('the matcher covers agent starts', () => {
+  const matcher = JSON.parse(readFileSync(HOOKS_JSON, 'utf8')).hooks.PreToolUse[0].matcher.split('|');
+  assert.ok(matcher.includes('Agent'));
+  assert.ok(matcher.includes('Task'));
+});
+
+test('hook: no roles section, an agent start gets no answer and no record', (t) => {
+  const root = trackedProject(t);
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer'), ''), '');
+  assert.equal(existsSync(ppPath(root, 'runs', 'roles-applied.jsonl')), false);
+});
+
+test('hook: the role sets model and effort on the call and keeps the rest', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'set', 'code-reviewer', 'haiku');
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer', { run_in_background: false }), ''));
+  assert.equal(out.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.deepEqual(out.hookSpecificOutput.updatedInput, { description: 'review', prompt: 'look', subagent_type: 'phaseproof:code-reviewer', run_in_background: false, model: 'haiku', effort: 'high' });
+  assert.equal(out.hookSpecificOutput.permissionDecision, undefined, 'never decides the permission');
+  const [line] = applied(root);
+  assert.equal(applied(root).length, 1);
+  assert.deepEqual({ role: line.role, agent: line.agent, model: line.model, effort: line.effort, phase: line.phase }, { role: 'code-reviewer', agent: 'phaseproof:code-reviewer', model: 'haiku', effort: 'high', phase: '01' });
+});
+
+test('hook: a default role in a project with a roles section is applied too', (t) => {
+  const root = trackedProject(t);
+  setRoles(root, {});
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:builder'), ''));
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'sonnet');
+  assert.equal(out.hookSpecificOutput.updatedInput.effort, 'medium');
+});
+
+test('hook: the roles win over a model the caller asked for, and Task is handled like Agent', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer', { model: 'opus', effort: 'max' }, 'Task'), ''));
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'sonnet');
+  assert.equal(out.hookSpecificOutput.updatedInput.effort, 'high');
+});
+
+test('hook: other agents, unknown roles and calls without a type are left alone', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  for (const type of ['general-purpose', 'code-reviewer', 'someone-else:code-reviewer', 'phaseproof:janitor', undefined]) {
+    assert.equal(respond(agentStart(root, type), ''), '', String(type));
+  }
+  assert.deepEqual(applied(root), []);
+});
+
+test('hook: a project without a state file is left alone and nothing is written', (t) => {
+  const root = tempProject(t);
+  put(root, '.phaseproof/config.json', JSON.stringify({ roles: { 'code-reviewer': { model: 'haiku' } } }));
+  assert.equal(respond(agentStart(root, 'phaseproof:code-reviewer'), ''), '');
+  assert.equal(existsSync(ppPath(root, 'runs')), false);
+});
+
+test('hook: roles with problems still answer, using defaults for the bad values', (t) => {
+  const root = trackedProject(t);
+  setRoles(root, { 'code-reviewer': { model: 'gpt', effort: 'max' } });
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), ''));
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'opus');
+  assert.equal(out.hookSpecificOutput.updatedInput.effort, 'max');
+});
+
+test('hook: a record that cannot be written does not stop the answer', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  put(root, '.phaseproof/runs/roles-applied.jsonl/blocker', 'x');
+  const out = JSON.parse(respond(agentStart(root, 'phaseproof:code-reviewer'), ''));
+  assert.equal(out.hookSpecificOutput.updatedInput.model, 'sonnet');
+});
+
+test('hook: runs as a process and answers for an agent start', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'set', 'code-reviewer', 'haiku');
+  const r = spawnSync(process.execPath, [HOOK], { input: agentStart(root, 'phaseproof:code-reviewer'), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } });
+  assert.equal(r.status, 0);
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.updatedInput.model, 'haiku');
+});
+
+test('roleCall returns null and writes nothing for a plain agent', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  assert.equal(roleCall(root, { subagent_type: 'Explore' }), null);
+  assert.equal(roleCall(root, undefined), null);
+  assert.deepEqual(applied(root), []);
+});
+
+test('review history records the model and effort the hook applied', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'set', 'code-reviewer', 'haiku');
+  respond(agentStart(root, 'phaseproof:code-reviewer'), '');
+  put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: PASS\n');
+  assert.equal(recordHistory(root, join(root, '.phaseproof/reviews/phase-01-code.md')), true);
+  const [entry] = readHistory(root);
+  assert.equal(entry.kind, 'code');
+  assert.equal(entry.model, 'haiku');
+  assert.equal(entry.effort, 'high');
+  assert.equal(readJson(ppPath(root, 'config.json'), {}).roles['code-reviewer'].model, 'haiku');
+});
+
+test('review history matches the reviewer to the kind of review', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'lean');
+  respond(agentStart(root, 'phaseproof:doc-reviewer'), '');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n');
+  put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: FAIL\n');
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-docs.md'));
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-code.md'));
+  const [docs, code] = readHistory(root);
+  assert.equal(docs.model, 'sonnet');
+  assert.equal(code.model, undefined, 'no code reviewer start was recorded');
+});
+
+test('review history in a project without roles has no model', (t) => {
+  const root = trackedProject(t);
+  put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: PASS\n');
+  recordHistory(root, join(root, '.phaseproof/reviews/phase-01-code.md'));
+  const [entry] = readHistory(root);
+  assert.equal('model' in entry, false);
+  assert.equal('effort' in entry, false);
+});
+
+test('appliedFor skips damaged lines and takes the latest start', (t) => {
+  const root = trackedProject(t);
+  const line = (model) => JSON.stringify({ role: 'builder', phase: '01', model, effort: 'low' });
+  put(root, '.phaseproof/runs/roles-applied.jsonl', `${line('haiku')}\nnot json\n${line('opus')}\n${line('gpt')}\n`);
+  assert.deepEqual(appliedFor(root, 'builder', '01'), { model: 'opus', effort: 'low' });
+  assert.equal(appliedFor(root, 'builder', '02'), null);
+  assert.equal(appliedFor(root, 'explorer', '01'), null);
+});
+
+test('the hook answers an unrelated project quickly', (t) => {
+  const root = tempProject(t);
+  const started = process.hrtime.bigint();
+  const r = spawnSync(process.execPath, [HOOK], { input: agentStart(root, 'phaseproof:code-reviewer'), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.equal(r.stdout, '');
+  assert.ok(ms < 1500, `${ms} ms`);
 });

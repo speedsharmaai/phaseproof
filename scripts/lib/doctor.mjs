@@ -7,6 +7,7 @@ import {
   approvalFile,
   blockFile,
   configChanged,
+  configWhat,
   gateRuns,
   isActive,
   loadConfig,
@@ -96,7 +97,7 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   for (const issue of lockIssues(root, phase)) (approved ? warn : fail)(issue);
   if (approved) {
     if (scopeChanged(root, phase)) warn(`phase ${phase} changed since approval, so code is closed until the owner approves again`);
-    if (configChanged(root, phase)) warn(`the checks or doc paths changed since phase ${phase} was approved, so code is closed until the owner approves again`);
+    if (configChanged(root, phase)) warn(`the ${configWhat(root)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
     const approval = readJson(approvalFile(root, phase), {}) ?? {};
     const base = approval.base ?? approval.head;
     if (inGit && typeof base === 'string' && git(root, ['cat-file', '-e', `${base}^{commit}`]).status !== 0) {
