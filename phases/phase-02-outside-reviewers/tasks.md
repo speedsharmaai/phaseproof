@@ -77,6 +77,9 @@
 
 ## Traps in this phase
 
+- Phase 01 took five code reviews. What they kept finding, so it is tested here from the start: a config edit made and reverted around one action; a dummy call made to overwrite a record; a record file deleted, truncated or replaced; `state.json` rewritten to another spelling of the phase; and two events landing in the same millisecond. Order nothing by timestamps. Find records by position or by hash, pad the phase wherever it is read, and write a test for each of these sequences against every new record this phase adds.
+- Each such sequence needs its honest twin tested too: a real change followed by the owner approving again must still reach a passing gate.
+
 - Small local models often ignore the output format. The brief ends with the exact verdict line to copy, and "no verdict" is a real outcome the gate handles, not an error.
 - A command-line reviewer is still an agent. "Read-only" is the tool's own flag (Codex's default sandbox is read-only); pass it explicitly and compare `git status` before and after.
 - The rule that Claude may write review files stays for the Claude review. Only the files with a provider in the name are script-only. Get the pattern exact, or the build skill can no longer save its own review.

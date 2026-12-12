@@ -45,7 +45,7 @@ Two people. The owner who wants a second pair of eyes from a different model fam
 
 **Gate runs:** node --test tests/providers.test.mjs tests/outside-review.test.mjs tests/owner-only.test.mjs
 
-**Budget:** 1,000 lines, 18 files
+**Budget:** 2,600 lines, 14 files (code and tests together, as phaseproof counts them; re-set from the first guess after phase 01, whose tests came out more than twice the size of its code)
 
 ## Decisions
 
