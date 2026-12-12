@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, statSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { respond } from '../scripts/hook.mjs';
 import { allowFile, ledgerFile, readLedger } from '../scripts/lib/providers.mjs';
@@ -571,12 +571,12 @@ test('a count file that cannot be written is refused before anything is sent, wi
   for (let i = 0; i < 3; i++) {
     const r = await review(root, 'code');
     assert.equal(r.code, 1);
-    assert.match(r.err, /outside-rounds\.json cannot be written \(EISDIR\), so nothing was sent/);
+    assert.match(r.err, /outside-rounds\.json is a folder where a file should be, so nothing was sent/);
     assert.ok(!/at .*\.mjs:\d+/.test(r.err));
   }
   assert.equal(server.requests.length, 0);
   assert.equal(readLedger(root).entries.length, 1);
-  assert.match(cli(root, 'allow', 'ollama').err, /cannot be written/);
+  assert.match(cli(root, 'allow', 'ollama').err, /is a folder where a file should be/);
   rmSync(count, { recursive: true });
   assert.equal((await review(root, 'code')).code, 0);
   assert.equal(server.requests.length, 1);
@@ -597,4 +597,85 @@ test('a linked worktree shares the count of the main checkout', async (t) => {
   assert.equal(r.code, 1);
   assert.match(r.err, /reviewed phase 01 code 3 times/);
   assert.equal(server.requests.length, 3);
+});
+
+const canChmod = process.platform === 'win32' || process.getuid?.() === 0 ? { skip: 'file modes are not enforced here' } : {};
+const snapshot = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => !(e.parentPath ?? e.path).includes('.git')).map((e) => `${e.parentPath ?? e.path}/${e.name}${e.isFile() ? `:${readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')}` : '/'}`).sort();
+
+test('a read-only reviews folder is refused before anything is sent, again and again, and works after chmod +w', canChmod, async (t) => {
+  const { root, server } = await built(t);
+  const dir = join(root, '.phaseproof/reviews');
+  chmodSync(dir, 0o555);
+  try {
+    for (let i = 0; i < 6; i++) {
+      const r = await review(root, 'code');
+      assert.equal(r.code, 1);
+      assert.match(r.err, /phase-01-code\.ollama\.md is read-only for this user, so nothing was sent/);
+      assert.ok(!/EACCES|at .*\.mjs:\d+/.test(r.err));
+    }
+    assert.equal(server.requests.length, 0);
+    assert.equal(readLedger(root).entries.length, 1);
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  assert.equal((await review(root, 'code')).code, 0);
+});
+
+test('a review path that is a folder, and a read-only runs folder, are refused plainly before anything is sent', canChmod, async (t) => {
+  const { root, server } = await built(t);
+  mkdirSync(reviewPath(root));
+  assert.match((await review(root, 'code')).err, /phase-01-code\.ollama\.md is a folder where a file should be, so nothing was sent/);
+  rmSync(reviewPath(root), { recursive: true });
+  const runs = ppPath(root, 'runs');
+  const lock = join(runs, 'outside-reviews.lock');
+  chmodSync(runs, 0o555);
+  let r;
+  try {
+    r = await review(root, 'code');
+  } finally {
+    chmodSync(runs, 0o755);
+  }
+  assert.match(r.err, /read-only for this user, so nothing was sent/);
+  assert.ok(!/EACCES/.test(r.err));
+  assert.equal(existsSync(lock), false);
+  assert.equal(server.requests.length, 0);
+});
+
+test('a reply that arrives when the review file cannot be saved keeps its round and exits non-zero', canChmod, async (t) => {
+  const { root, server } = await built(t);
+  const dir = join(root, '.phaseproof/reviews');
+  const slow = server.server.listeners('request')[0];
+  server.server.removeAllListeners('request');
+  server.server.on('request', (req, res) => {
+    chmodSync(dir, 0o555);
+    slow(req, res);
+  });
+  let r;
+  try {
+    r = await review(root, 'code');
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  assert.equal(r.code, 1);
+  assert.match(r.err, /round 1 was recorded \(PASS\), but its review could not be saved to .*phase-01-code\.ollama\.md/);
+  assert.equal(readLedger(root).entries.at(-1).round, 1);
+  assert.equal(server.requests.length, 1);
+});
+
+test('a refused allow and a refused review leave the tree exactly as it was', async (t) => {
+  const server = await replyServer(t);
+  const root = gitProject(t, { roles: roles(false), providers: { ollama: { baseUrl: server.url } } });
+  const before = snapshot(root);
+  assert.equal(cli(root, 'allow', 'nope').code, 1);
+  assert.equal(cli(root, 'allow', '--remove', 'ollama').code, 1);
+  mkdirSync(ppPath(root, 'approvals/providers.json'));
+  assert.equal(cli(root, 'allow', 'ollama').code, 1);
+  rmSync(ppPath(root, 'approvals/providers.json'), { recursive: true });
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  edit(root);
+  const mid = snapshot(root);
+  assert.equal((await review(root, 'code')).code, 1);
+  assert.deepEqual(snapshot(root), mid);
+  assert.equal(server.requests.length, 0);
 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint } from './drift.mjs';
-import { allowFile, allowState, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { allowFile, allowState, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, scopeHash, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
 import { parseVerdict } from './verdict.mjs';
@@ -126,7 +126,7 @@ async function callCommand(root, name, p, path, model, brief, env) {
 }
 
 export function takeLock(root) {
-  const file = ppPath(root, 'runs', 'outside-reviews.lock');
+  const file = lockFile(root);
   mkdirSync(ppPath(root, 'runs'), { recursive: true });
   const take = () => {
     const fd = openSync(file, 'wx');
@@ -180,6 +180,7 @@ export async function runReviews(root, { phase, kind, only = null, env = process
   if (!reviewers.length) return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
   const { providers } = loadProviders(root);
   const failures = [];
+  assertWritable(root, reviewers.map((r) => outsideFile(root, phase, kind, r.provider)));
   await withLock(root, async () => {
     for (const r of reviewers) {
       const p = providers[r.provider];
@@ -195,20 +196,25 @@ export async function runReviews(root, { phase, kind, only = null, env = process
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key, settingsHash(p));
         if (last && last.fingerprint === fingerprint) throw new Error(`nothing changed since its last review (round ${last.round}, ${last.verdict}). Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`);
-        assertWritable(root);
         const brief = buildBrief(root, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
         const record = readAllowed(root).providers[r.provider];
         const { reply, changed } = p.kind === 'http' ? { reply: await callHttp(p, r.model, brief.text, env), changed: false } : await callCommand(root, r.provider, p, record.path, r.model, brief.text, env);
         const file = `<!-- outside review: provider=${r.provider} model=${r.model} at=${new Date().toISOString()} -->\n${reply}`;
-        writeFileSync(outsideFile(root, phase, kind, r.provider), file);
         const v = verdictOf(file);
         const round = used + 1;
         appendLedger(root, { type: 'review', phase, kind, provider: r.provider, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings: settingsHash(p), address: where(p), at: new Date().toISOString() });
         const counted = bumpCount(root, key);
+        let saved = true;
+        try {
+          writeFileSync(outsideFile(root, phase, kind, r.provider), file);
+        } catch (e) {
+          saved = false;
+          failures.push(`${r.provider}: round ${round} was recorded (${v.verdict}), but its review could not be saved to ${outsideFile(root, phase, kind, r.provider)} (${e.code ?? e.message}). Fix that path; the gate will not pass without the file`);
+        }
         out(`${r.provider.padEnd(10)} ${v.verdict.padEnd(5)} ${v.blockers.length} blocker${v.blockers.length === 1 ? '' : 's'}, ${((Date.now() - started) / 1000).toFixed(1)}s, round ${round}/${MAX_ROUNDS}${brief.left.length ? `, ${brief.left.length} file${brief.left.length === 1 ? '' : 's'} left out of the brief` : ''}`);
-        for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
+        if (saved) for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
         if (!counted) out(`           WARNING: the round count in the git directory could not be written; only the in-tree record counted this round`);
         if (changed) out(`           WARNING: ${r.provider} changed files in the project while it ran (git status differs). Look at git status before going on`);
       } catch (e) {

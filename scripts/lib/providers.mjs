@@ -1,4 +1,4 @@
-import { accessSync, appendFileSync, closeSync, constants, existsSync, mkdirSync, openSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
@@ -164,15 +164,33 @@ const readCounts = (root) => {
 
 export const gitCount = (root, key) => Number(readCounts(root).counts[countKey(key)]) || 0;
 
-export function assertWritable(root) {
-  for (const file of [ledgerFile(root), allowFile(root), countsFile(root)]) {
-    if (!file) continue;
+export const lockFile = (root) => ppPath(root, 'runs', 'outside-reviews.lock');
+
+const reasonOf = (e) => ({ EACCES: 'is read-only for this user', EPERM: 'is read-only for this user', EROFS: 'is on a read-only disk', EISDIR: 'is a folder where a file should be', ENOTDIR: 'has a file where a folder should be' })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
+
+function creatable(file) {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
     try {
-      mkdirSync(dirname(file), { recursive: true });
-      closeSync(openSync(file, 'a'));
+      if (!statSync(dir).isDirectory()) return 'cannot be created: a file is in the way';
+      accessSync(dir, constants.W_OK | constants.X_OK);
+      return null;
     } catch (e) {
-      throw new Error(`${file} cannot be written (${e.code ?? e.message}), so nothing was sent. Fix that path (a read-only folder, or a folder where the file should be), then try again`);
+      if (e.code !== 'ENOENT' || dirname(dir) === dir) return reasonOf(e);
     }
+  }
+}
+
+export function assertWritable(root, extra = []) {
+  for (const file of [ledgerFile(root), allowFile(root), countsFile(root), lockFile(root), ...extra]) {
+    if (!file) continue;
+    let why = null;
+    try {
+      if (statSync(file).isDirectory()) why = 'is a folder where a file should be';
+      else accessSync(file, constants.W_OK);
+    } catch (e) {
+      why = e.code === 'ENOENT' ? creatable(file) : reasonOf(e);
+    }
+    if (why) throw new Error(`${file} ${why}, so nothing was sent. Fix that path, then try again`);
   }
 }
 
@@ -203,6 +221,7 @@ export const sees = (p) =>
     : 'It runs in your project folder and can read every file in it, including files that look like secrets.';
 
 export function allowProvider(root, name, env = process.env) {
+  assertWritable(root);
   const { providers, problems } = loadProviders(root);
   const own = problems.filter((p) => p.key === `providers.${name}` || p.key.startsWith(`providers.${name}.`));
   if (own.length) throw new Error(`${own[0].key} ${own[0].message} (.phaseproof/config.json)`);
@@ -212,7 +231,6 @@ export function allowProvider(root, name, env = process.env) {
   if (p.kind === 'command' && !path) throw new Error(`${p.command[0]} was not found on PATH, so ${name} cannot be allowed`);
   if (path && /\.(cmd|bat)$/i.test(path)) throw new Error(`${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`);
   const phase = padPhase(currentPhase(root));
-  assertWritable(root);
   if (!readLedger(root).ok) {
     if (existsSync(ledgerFile(root))) renameSync(ledgerFile(root), `${ledgerFile(root)}.damaged-${Date.now()}`);
     writeJson(allowFile(root), { ...readAllowed(root), ledger: { count: 0, head: '' } });
