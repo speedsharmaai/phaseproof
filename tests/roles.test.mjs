@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { respond } from '../scripts/hook.mjs';
+import { doctor } from '../scripts/lib/doctor.mjs';
 import { readHistory, recordHistory } from '../scripts/lib/history.mjs';
 import { configChanged, configHash, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
 import {
@@ -429,4 +430,71 @@ test('the hook answers an unrelated project quickly', (t) => {
   const ms = Number(process.hrtime.bigint() - started) / 1e6;
   assert.equal(r.stdout, '');
   assert.ok(ms < 1500, `${ms} ms`);
+});
+
+const warnings = (root, env = {}) => doctor(root, { env }).filter((f) => f.level === 'warn').map((f) => f.text);
+
+test('doctor warns once about CLAUDE_CODE_SUBAGENT_EFFORT and names it', (t) => {
+  const root = trackedProject(t);
+  const found = warnings(root, { CLAUDE_CODE_SUBAGENT_EFFORT: 'low' }).filter((w) => w.includes('CLAUDE_CODE_SUBAGENT_EFFORT'));
+  assert.equal(found.length, 1);
+  assert.equal(warnings(root, {}).filter((w) => w.includes('CLAUDE_CODE_SUBAGENT')).length, 0);
+});
+
+test('doctor warns about CLAUDE_CODE_SUBAGENT_MODEL, and once when it is forced', (t) => {
+  const root = trackedProject(t);
+  assert.equal(warnings(root, { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku' }).filter((w) => w.includes('CLAUDE_CODE_SUBAGENT_MODEL ')).length, 1);
+  const forced = warnings(root, { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku', CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' }).filter((w) => w.includes('CLAUDE_CODE_SUBAGENT_MODEL'));
+  assert.equal(forced.length, 1);
+});
+
+test('doctor reports roles problems and a reviewer below the builder', (t) => {
+  const root = trackedProject(t);
+  setRoles(root, { 'code-reviewer': { model: 'gpt' }, 'doc-reviewer': { model: 'haiku' } });
+  const found = warnings(root);
+  assert.ok(found.some((w) => w.startsWith('roles.code-reviewer.model ')));
+  assert.ok(found.some((w) => /doc-reviewer \(haiku\) is on a lower tier than the builder \(sonnet\)/.test(w)));
+});
+
+test('doctor explains the plan failure and the lean preset when roles are set', (t) => {
+  const root = trackedProject(t);
+  cli(root, 'roles', 'preset', 'max');
+  const texts = doctor(root, { env: {} }).map((f) => f.text);
+  assert.ok(texts.some((x) => /roles in config\.json: builder opus\/high.*model not available.*roles preset lean/.test(x)));
+});
+
+test('doctor says nothing about roles when the config has none', (t) => {
+  const root = trackedProject(t);
+  assert.ok(doctor(root, { env: {} }).every((f) => !/roles/.test(f.text)));
+});
+
+test('init writes no roles section', (t) => {
+  const root = trackedProject(t);
+  assert.equal(Object.hasOwn(readJson(ppPath(root, 'config.json'), {}), 'roles'), false);
+});
+
+test('status shows a roles line only when they differ from the defaults', (t) => {
+  const root = trackedProject(t);
+  assert.doesNotMatch(cli(root, 'status').out, /roles/);
+  cli(root, 'roles', 'preset', 'default');
+  assert.doesNotMatch(cli(root, 'status').out, /roles/);
+  cli(root, 'roles', 'set', 'builder', 'opus', '--effort', 'max');
+  assert.match(cli(root, 'status').out, /roles\s+builder opus\/max/);
+});
+
+test('agent files, skills and kickoff carry no model names and point at roles', () => {
+  const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
+  for (const name of ROLES) {
+    const m = /^model: (\w+)\neffort: (\w+)$/m.exec(read(`agents/${name}.md`));
+    assert.ok(m, name);
+    assert.deepEqual([m[1], m[2]], [DEFAULTS[name].model, DEFAULTS[name].effort], `${name} frontmatter matches the default`);
+    assert.doesNotMatch(read(`agents/${name}.md`).split('---').slice(2).join(''), /\b(haiku|sonnet|opus|fable)\b|claude-[a-z]+-\d/i, `${name} body names no model`);
+  }
+  for (const skill of ['build', 'phase', 'design', 'quick', 'ship']) {
+    const text = read(`skills/${skill}/SKILL.md`);
+    assert.match(text, /roles/);
+    assert.match(text, /roles preset lean/);
+    assert.doesNotMatch(text, /\b(haiku|sonnet|opus|fable)\b/i, `${skill} names no model`);
+  }
+  assert.match(read('skills/kickoff/SKILL.md'), /phaseproof roles/);
 });
