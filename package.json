@@ -1,6 +1,6 @@
 {
   "name": "phaseproof",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "Claude Code plugin: docs, design, build and ship in phases, with every phase checked by an independent reviewer agent.",
@@ -8,6 +8,22 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "phaseproof": "bin/phaseproof.mjs"
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "hooks",
+    "skills",
+    "agents",
+    "templates",
+    ".claude-plugin",
+    "README.md",
+    "PRIVACY.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "packageManager": "pnpm@11.22.0",
   "scripts": {
     "test": "node --test"
