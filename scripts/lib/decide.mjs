@@ -43,7 +43,7 @@ export function decide({ root, toolName, toolInput = {} }) {
 
   if (toolName === 'Bash') {
     const cmd = String(toolInput.command ?? '');
-    if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval and check records are written by the phaseproof script only.');
+    if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
     if (APPROVE_IN_BASH.test(cmd)) return deny('approval belongs to the owner. Ask them to run /phaseproof:approve.');
     return allow;
   }

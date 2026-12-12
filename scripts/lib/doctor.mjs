@@ -69,7 +69,7 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
   }
   const phase = loadState(root)?.phase;
   if (typeof phase !== 'string' || !/^\d{1,3}$/.test(phase)) {
-    fail('.phaseproof/state.json has no valid phase number');
+    fail('.phaseproof/state.json has no valid phase number (open it with the Read tool; a shell command that names it is refused)');
     return out;
   }
   ok(`tracking phase ${phase} in ${root}`);

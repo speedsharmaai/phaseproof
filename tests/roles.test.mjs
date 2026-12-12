@@ -853,3 +853,21 @@ test('honest path: gate 01, next, then phase 02 approved with a role change, its
   const gate = cli(root, 'gate', '02');
   assert.equal(gate.code, 0, gate.err);
 });
+
+test('init and approve write the no-text-conversion rule for the record, next to the union line', (t) => {
+  const root = trackedProject(t);
+  const file = ppPath(root, '.gitattributes');
+  assert.match(readFileSync(file, 'utf8'), /^runs\/roles-applied\.jsonl -text$/m);
+  assert.match(readFileSync(file, 'utf8'), /^runs\/reviews\.jsonl merge=union$/m);
+  const old = approvedProject(t);
+  unlinkSync(ppPath(old, '.gitattributes'));
+  cli(old, 'approve', '01');
+  assert.match(readFileSync(ppPath(old, '.gitattributes'), 'utf8'), /roles-applied\.jsonl -text/);
+});
+
+test('the shell refusal does not claim a write when the command only reads', (t) => {
+  const root = trackedProject(t);
+  const out = JSON.parse(bash(root, 'cat .phaseproof/state.json'));
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /even one that only reads/);
+  assert.doesNotMatch(out.hookSpecificOutput.permissionDecisionReason, /written/);
+});

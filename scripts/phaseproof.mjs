@@ -140,9 +140,11 @@ function gitNote(root) {
 }
 
 const UNION = 'runs/reviews.jsonl merge=union';
+const NO_EOL_CHANGE = 'runs/roles-applied.jsonl -text';
 
 function addUnionMerge(root) {
   ensureLine(ppPath(root, '.gitattributes'), UNION);
+  ensureLine(ppPath(root, '.gitattributes'), NO_EOL_CHANGE);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
 }
 

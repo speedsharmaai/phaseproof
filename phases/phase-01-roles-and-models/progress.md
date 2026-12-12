@@ -124,3 +124,19 @@ Round two made `approve` refuse a docs or design review made on an unsigned mode
 ## Round three follow-up
 
 An unreadable phase in a project that uses roles now writes a record line with no phase and the model the call asked for; the gate refuses it. No roles and no record file: nothing written. 5 runs of tests/roles.test.mjs: 79 of 79; node --test: 322 of 322; measure() against origin/main: 1,223 lines in 11 files.
+
+## Final headless run (after the last fixes)
+
+One real `/phaseproof:build 01` on a one-task phase, `--model haiku`, code-reviewer set to haiku, plugin loaded from this tree (phaseproof@inline, one entry). The gate passed.
+
+```
+roles-applied.jsonl:
+{"at":"2026-12-12T11:18:01.552Z","phase":"01","role":"builder","agent":"phaseproof:builder","model":"sonnet","effort":"medium",...}
+{"at":"2026-12-12T11:18:25.128Z","phase":"01","role":"code-reviewer","agent":"phaseproof:code-reviewer","model":"haiku","effort":"high",...}
+reviews.jsonl:
+{"phase":"01","kind":"code","verdict":"PASS","blockers":0,...,"model":"haiku","effort":"high"}
+run cost by model: haiku 0.028, sonnet 0.158 (no opus)
+.phaseproof/.gitattributes: runs/reviews.jsonl merge=union / runs/roles-applied.jsonl -text
+```
+
+`node --test`: 324 of 324.
