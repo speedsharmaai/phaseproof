@@ -231,9 +231,9 @@ export function planCodex(root, pluginRoot = PLUGIN_ROOT) {
 function staleEntry(root, host) {
   const spec = HOST_CONFIG[host];
   const events = getIn(readJson(join(root, spec.path), null), spec.at);
-  const marker = new RegExp(`hook\\.mjs\\S*\\s+--host ${host}(?![\\w-])`);
+  const names = (g) => [...JSON.stringify(g).replaceAll('\\"', '"').matchAll(/hook\.mjs\S*\s+--host ([\w-]+)/g)].map((m) => m[1]);
   for (const list of isObject(events) ? Object.values(events) : []) {
-    if (Array.isArray(list) && list.some((g) => marker.test(JSON.stringify(g).replaceAll('\\"', '"')))) throw new Error(`${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`);
+    if (Array.isArray(list) && list.some((g) => names(g).includes(host))) throw new Error(`${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`);
   }
 }
 
