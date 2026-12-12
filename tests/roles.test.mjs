@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { respond } from '../scripts/hook.mjs';
 import { doctor } from '../scripts/lib/doctor.mjs';
 import { readHistory, recordHistory } from '../scripts/lib/history.mjs';
-import { configChanged, configHash, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
+import { configChanged, configHash, loadConfig, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
 import {
   DEFAULTS,
   EFFORTS,
@@ -109,9 +110,14 @@ test('presets: lean stays on sonnet or below, max builds on opus and reviews on 
 
 test('an approval made before this phase still counts as unchanged', (t) => {
   const root = approvedProject(t);
-  const approval = readJson(ppPath(root, 'approvals', 'phase-01.json'), {});
-  assert.equal(approval.configHash, configHash(root));
+  const file = ppPath(root, 'approvals', 'phase-01.json');
+  const { checks, docPaths } = loadConfig(root);
+  const before = createHash('sha256').update(JSON.stringify({ checks, docPaths })).digest('hex');
+  writeJson(file, { ...readJson(file, {}), configHash: before });
+  assert.equal(configHash(root), before, '0.9.1 hashed exactly checks and docPaths');
   assert.equal(configChanged(root, '01'), false);
+  cli(root, 'roles', 'set', 'builder', 'opus');
+  assert.equal(configChanged(root, '01'), true);
 });
 
 test('the hash covers the resolved table, and only with a roles section', (t) => {
@@ -485,7 +491,7 @@ test('status shows a roles line only when they differ from the defaults', (t) =>
 test('agent files, skills and kickoff carry no model names and point at roles', () => {
   const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
   for (const name of ROLES) {
-    const m = /^model: (\w+)\neffort: (\w+)$/m.exec(read(`agents/${name}.md`));
+    const m = /^model: (\w+)\r?\neffort: (\w+)$/m.exec(read(`agents/${name}.md`));
     assert.ok(m, name);
     assert.deepEqual([m[1], m[2]], [DEFAULTS[name].model, DEFAULTS[name].effort], `${name} frontmatter matches the default`);
     assert.doesNotMatch(read(`agents/${name}.md`).split('---').slice(2).join(''), /\b(haiku|sonnet|opus|fable)\b|claude-[a-z]+-\d/i, `${name} body names no model`);

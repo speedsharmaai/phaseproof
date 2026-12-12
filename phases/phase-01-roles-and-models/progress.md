@@ -12,16 +12,17 @@
 
 ## Verification transcript
 
-Probe (throwaway plugin under the session scratchpad, Claude Code 2.1.333, 8 headless runs on haiku; recorded in `docs/learnings.md`):
+Probe (throwaway plugin under the session scratchpad, Claude Code 2.1.333, 12 headless runs on haiku; recorded in `docs/learnings.md`):
 
 ```
 agent start   -> PreToolUse, tool_name "Agent", tool_input.subagent_type "rprobe:pa", no model/effort fields
 updatedInput {model:"haiku", effort:"max"} -> subagent ran on haiku only (agent file says sonnet);
                 its own Bash call reached the hook with agent_type "rprobe:pa" and effort.level "max" (file says low)
-updatedInput without permissionDecision on a Bash call that default mode denies -> still denied
+updatedInput on an Agent start with permissions.deny "Agent(rprobe:pa)" (via --settings): refused with and without the hook changing the call;
+                an ask rule in the same form never matched, so "prompt skipped" is untested
 ```
 
-Section 1 (`node --test tests/roles.test.mjs`, reading cases first at commit 504b47d): 11 pass. Final file: 51 tests, all pass.
+Section 1 (`node --test tests/roles.test.mjs`, reading cases first at commit 504b47d): 11 pass. Final file: 51 tests, all pass. The "approval made before this phase" test writes the hash 0.9.1 computed (`{checks, docPaths}`) into the approval by hand.
 
 Section 2 (temp project, checks and one commit):
 
@@ -85,10 +86,12 @@ Section 5: CHANGELOG 0.10.0 names `phaseproof roles`, `roles set`, `roles preset
 - The Check in tasks section 3 says "after `/phaseproof:build` reaches the review step"; the run used a real `/phaseproof:build` on a one-task phase, with a haiku main session
 - `roles` columns are padded to the longest role name, so `code-reviewer    fable   high    config` has more than two spaces between columns
 - The review history takes the latest applied start of the matching reviewer for that phase; it does not tie a review to one agent run
+- The e2e runs happened before the version bump, so their init event shows 0.9.1; the plugin path, not the version, shows which copy ran
 - Size: about 250 lines of code in scripts and 510 lines of tests, 21 files touched (docs and skills included), against a budget of 500 lines and 14 files
 
 ## Notes for later phases
 
 - `resolveRoles`, `roleCall` and `appliedFor` in `scripts/lib/roles.mjs` are the places phase 02 extends for providers
 - `configWhat(root)` in project.mjs names what the config hash covers; phase 02 should add reviewers to it
-- Only one kind of permission prompt was checked for the `updatedInput` trap (a denied `touch`); an Agent start has no prompt in headless default mode to test against
+- The permission trap is settled for deny rules only (see the probe). An ask rule could not be made to match in headless mode, so whether `updatedInput` skips an ask prompt is untested
+- Open hole, not built (outside In scope): the hook reads roles from the live config at each agent start, so a role edited and reverted around a review is not caught by the approval hash. A follow-up should have the gate compare `appliedFor(root, 'code-reviewer', phase)` with the signed roles
