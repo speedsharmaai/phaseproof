@@ -1,6 +1,6 @@
 # Privacy
 
-phaseproof has no server, no account and no telemetry. It collects nothing.
+phaseproof has no server, no account and no telemetry. It collects nothing. It makes a network request only when you have allowed an outside reviewer with `phaseproof allow`, and then only to that reviewer.
 
 ## What it stores
 
@@ -9,8 +9,9 @@ Only files inside your project, under `.phaseproof/`:
 - `config.json`: the check commands you chose, and the model and effort for each agent if you set any
 - `state.json`: the current phase number
 - `reviews/`: reviewer reports written during a session
-- `approvals/` and `gates/`: timestamps, the git commit hash, check exit codes, hashes of the review files, of the check commands and doc paths, the paths and hashes of locked tests, and in `gates/` any warnings (file paths, and for tests up to 120 characters of the flagged line)
+- `approvals/` and `gates/`: `approvals/providers.json` (the outside reviewers you allowed: their settings, the name of the key's environment variable, never a key, and where the record of outside reviews stands), timestamps, the git commit hash, check exit codes, hashes of the review files, of the check commands and doc paths, the paths and hashes of locked tests, and in `gates/` any warnings (file paths, and for tests up to 120 characters of the flagged line)
 - `runs/`: the last output lines of your check commands, the paths and content hashes of the code the code review saw, and a review history (phase, kind, verdict, number of blockers, time and a hash of each review, and the model and effort the hook applied to that reviewer)
+- `runs/outside-reviews.jsonl` and the saved replies in `reviews/`: only after you allowed an outside reviewer: the phase, kind, provider, model, verdict, a hash of the reply and a fingerprint of the code or docs it saw
 - `runs/roles-applied.jsonl`: only in a project whose config has a `roles` section, one line each time a phaseproof agent starts: the time, phase, role, and the model and effort the hook asked for
 
 None of these contain names, emails or other personal data unless you put them there. You can delete the folder at any time.
@@ -21,7 +22,9 @@ At gate time the test comparison only reads git history and your working tree; t
 
 ## What it sends
 
-The plugin's own code (the hook and `scripts/phaseproof.mjs`) makes no network requests.
+With no outside reviewer allowed, the plugin's own code (the hook and `scripts/phaseproof.mjs`) makes no network requests.
+
+After you run `phaseproof allow <provider>` (only you can; Claude cannot, and a provider that is only written in the config is never called), `phaseproof review docs` or `review code` sends that provider the reviewer's instructions, the phase's `scope.md` and `tasks.md`, the facts bound to the changed files, and for a code review the diff since the approval's base and the contents of new files that git does not ignore. Files that look like secrets (`.env*`, key and certificate files, `.npmrc`) and binary files are left out, and the brief names them. It goes to the address in the provider's `baseUrl` (for the built-ins: `localhost` for Ollama and LM Studio, `api.openai.com`, `api.deepseek.com`, `generativelanguage.googleapis.com`, `openrouter.ai`, `api.groq.com`) with a key read from the environment variable the provider names, or to the command-line tool you allowed (for example the Codex CLI), which runs in your project folder, can read every file in it, and sends what it likes to its own service under its own terms. phaseproof never writes or prints a key. What each company does with the text is in its own privacy terms, not here. `allow --remove <provider>` takes the permission away.
 
 Two agents can use Claude Code's built-in WebSearch and WebFetch tools when a skill asks them to: `researcher` for public docs and references, and `ship-verifier` for your own deployed URL. Those requests are made by Claude Code under your normal permission settings.
 

@@ -46,7 +46,7 @@ Small change? `/phaseproof:quick` skips the planning ceremony and keeps one revi
 ![dependencies: 0](https://img.shields.io/badge/dependencies-0-1F5A44)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/speedsharmaai/phaseproof/badge)](https://scorecard.dev/viewer/?uri=github.com/speedsharmaai/phaseproof)
 
-Plain Node, no dependencies, and the plugin's own code makes no network requests ([privacy](PRIVACY.md)). The hooks never modify or delete your files; when something looks wrong they stop and tell you. See the [changelog](CHANGELOG.md) for what's new.
+Plain Node, no dependencies, and the plugin's own code makes no network request unless you allow an outside reviewer yourself, and then only to that reviewer ([privacy](PRIVACY.md)). The hooks never modify or delete your files; when something looks wrong they stop and tell you. See the [changelog](CHANGELOG.md) for what's new.
 
 ## Why
 
@@ -81,13 +81,14 @@ phaseproof is the process I ran by hand across a dozen shipped projects, packed 
 | `/phaseproof:quick what` | Small change, light process: one-screen scope, you approve with `--quick`, one code review, gate |
 | `/phaseproof:design NN` | Designs and exports the phase's screens, design-reviewer checks the exports |
 | `/phaseproof:approve NN [--quick]` | Owner sign-off. `--quick` skips the docs review for a small change. Claude cannot run it for you |
+| `/phaseproof:allow <provider>` | Owner decision to let a reviewer from another AI see the phase (see Outside reviewers). Claude cannot run it for you |
 | `/phaseproof:build` | Builder, checks, code-reviewer, gate, progress notes |
 | `/phaseproof:ship [env]` | Dry run, spare-port boot, deploy on your go, live check, rollback |
 | `/phaseproof:status` | Where the phase stands and the one next step |
 | `/phaseproof:doctor` | Checks Node, git, config, checks, phase folder, locked tests and approval, and says what to fix |
 | `/phaseproof:report` | What the reviews and gates caught, phase by phase: review rounds, failed reviews, blockers, gate warnings |
 
-The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
+The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `providers` lists the outside reviewers and which are allowed, and `review docs` or `review code` asks each allowed one (see Outside reviewers). `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
 
 ## Model routing
 
@@ -137,6 +138,41 @@ A role you do not mention keeps its default. Models are `haiku`, `sonnet`, `opus
 - A plan that lacks a model does not fall back: the agent fails. Run `phaseproof roles preset lean` and approve again.
 - Where hooks are disabled, the agent files' own model and effort apply, so the plugin still works, with the defaults.
 
+## Outside reviewers
+
+A second reviewer can be an AI from another company: the Codex CLI, a model on your own machine through Ollama or LM Studio, or any service that speaks the OpenAI chat format (OpenAI, DeepSeek, Gemini, OpenRouter, Groq). It sits beside the Claude reviewer, never in its place, and phaseproof calls it itself, so its reply never passes through the agent being reviewed.
+
+Whether a second model family finds more bugs is not settled. One 2026 study found a top cross-model reviewer no better on average than the same model in a fresh session, though each caught errors the other missed; another found Claude's review helped Codex's drafts while Codex's review hurt Claude's. So an outside reviewer is a second opinion, and it is advisory unless you mark it required.
+
+```json
+{
+  "roles": {
+    "code-reviewer": [
+      { "model": "sonnet", "effort": "high" },
+      { "provider": "ollama", "model": "llama3.1:8b", "required": true }
+    ]
+  },
+  "providers": { "ollama": { "baseUrl": "http://localhost:11434/v1" } }
+}
+```
+
+- `code-reviewer` and `doc-reviewer` take a list. The first entry is always the tool's own reviewer (Claude, in Claude Code) and has no `provider`. Outside reviewers come after it, each with the model name written in the role, and `"required": true` if the gate needs its PASS. A one-entry list is the same as writing the entry alone. On a plan without Opus, set the first reviewer to Sonnet and add a required outside reviewer next to it.
+- Built-in providers: `codex`, `ollama`, `lmstudio`, `openai`, `deepseek`, `gemini`, `openrouter`, `groq`. Each is a few lines you can copy and change under `providers`; `phaseproof providers` lists them. They carry no model name and no price. An HTTP provider has a `baseUrl`, a `keyEnv` (the name of the environment variable with the key, or `null` for a local server), optional `headers`, a `maxChars` limit and a `timeoutMs`. A command provider has a `command` list with `{model}`, `{out}` and `{prompt}` placeholders, `input` (`stdin` or `arg`), `maxChars` and `timeoutMs`.
+- The config alone never sends anything. The owner runs `/phaseproof:allow <provider>`, which shows where the provider points and what it will see, and records its settings (and, for a command, the full path of the program) in `.phaseproof/approvals/providers.json`, a file Claude's tools cannot write. A provider that is not allowed, or whose settings changed since, is never called. `allow --remove <provider>` undoes it.
+- `phaseproof review docs` and `phaseproof review code` build the brief (the reviewer instructions, scope.md, tasks.md, the bound facts, and for code the diff since the approval's base plus new untracked files that git does not ignore), call each allowed outside reviewer, and save each reply word for word to `.phaseproof/reviews/phase-NN-<kind>.<provider>.md` with one line added at the top. HTTP reviewers get text only and are told so. Command reviewers run in your project folder in read-only mode, can read files and run the tests, and phaseproof compares `git status` before and after and warns if anything changed. Files that look like secrets (`.env*`, key and certificate files, `.npmrc`) and binary files are left out of the brief, and the brief lists their names. A brief over the provider's `maxChars` is refused with its size and the three largest parts, never trimmed.
+- The script counts the rounds. A reviewer is called again only when what it reviews changed since its last call, and at most three times per phase and kind. After that `review` refuses until the owner runs `allow` for that provider again.
+- For each review the script records the provider, model, a hash of the saved file and a fingerprint of the code (or docs) it saw, in `.phaseproof/runs/outside-reviews.jsonl`, a chain where each line carries the hash of the one before and the allow record holds the count and the last hash. `approve` needs a PASS from every required outside doc reviewer made against the current docs, and prints each outside reviewer (name, model, where it runs, required or advisory). `gate` needs, for each required outside code reviewer, a file whose hash matches the record, a PASS, and a fingerprint equal to the current code; it names the reviewer that is missing or failing. An advisory FAIL is a gate warning with its first three blockers. A required reviewer failing its third round lets `block` stop the phase. A record that was deleted, cut, or edited outside phaseproof fails closed; the owner runs `allow` again, which starts the record afresh and keeps the damaged file next to it. `status` and `report` show each reviewer's verdict and round.
+
+What this does not do:
+
+- A command-line reviewer is an agent in your project folder. It can read every file there, including files that look like secrets, and the read-only mode is that tool's own flag. `allow` says so in those words.
+- It is not proof against an agent set on faking a review: it could answer on a local model's port with its own server, or swap the program behind a recorded path. phaseproof stops drift, not intent.
+- Keys are read from the environment and never written to a file or printed. Environment variables are visible to every command the agent runs, and phaseproof cannot hide them.
+- The protection of the review files, `providers.json` and the record is a text match, like the one on gate records. A shell command that reaches them without naming them is not caught, which is why the gate checks hashes and the chain and does not rely on the match.
+- The owner-only rule (`approve` and `allow`) looks for the script's name anywhere in a shell command, as a path, a bare `phaseproof`, or the end of a package name or address given to `npx`, `npm exec`, `pnpm exec`, `pnpm dlx`, `yarn dlx` or `bunx`. It is a text match and wrong both ways: a heredoc to `cat` or `tee` is read as text, but a one-line `echo "phaseproof approve"` or a commit message that contains the words is refused, and a command that builds the word from pieces gets through.
+- A small local model may ignore the output format. A reply with no `VERDICT:` line is saved and counted as "no verdict", and the gate does not pass it. Ollama and LM Studio cut a brief that is longer than the model's context without saying so, so their built-in `maxChars` is low; raise it for a model with a longer context.
+- A provider outage holds the gate when that reviewer is required. Make it advisory in the roles and approve again if you have to go on.
+
 ## What the gate does and does not stop
 
 When `.phaseproof/state.json` exists in a project, a `PreToolUse` hook:
@@ -149,7 +185,7 @@ When `.phaseproof/state.json` exists in a project, a `PreToolUse` hook:
 - warns at the gate when the code changed since approval outgrows the phase's **Budget:** (`300 lines, 8 files`, `1,200 lines`, `2k LOC`); docs, binary files and untracked files over 1 MB are not counted, and a move git detects as a rename counts as one file with its edited lines. A move that is neither staged nor committed counts as a delete and an add. `status` shows how much is used
 - closes code and refuses the gate when the checks or doc paths in `.phaseproof/config.json` change after approval; until the owner approves again, only the default doc paths count as docs, so widening them opens nothing. `approve` prints the commands it binds, and any non-default doc paths, so you see what you are signing. This binds the command text, not what it runs: an edited `npm test` script, or a runner config that excludes a file, changes what runs without changing the command. The code reviewer is told to run the locked tests itself and to flag such edits. Approvals from before 0.5 have no record of the config and are not checked
 - allows Markdown, `docs/`, `phases/` and `design/`, except for locked tests and while the config has changed (below)
-- blocks writes to `.phaseproof/gates`, `approvals`, `runs` and `blocks`, by file tools or by Bash, and refuses any Bash command that names those folders or `.phaseproof/state.json`, reads included (`cat`, `git diff --`, `git checkout --`, `git log -p` on them); use the Read tool to look at them, and blocks running `approve` from Bash. Paths are matched under every spelling the file system folds to `.phaseproof` (letter case, trailing dots, the Windows short name). The Bash part is a text match on the command: it stops an agent that runs `approve` by habit, not one that hides the word on purpose (`$(printf approve)`)
+- blocks writes to `.phaseproof/gates`, `approvals`, `runs` and `blocks`, by file tools or by Bash, and refuses any Bash command that names those folders or `.phaseproof/state.json`, reads included (`cat`, `git diff --`, `git checkout --`, `git log -p` on them); use the Read tool to look at them, and blocks running an owner-only action (`approve`, `allow`) from Bash under any name of the script (a path, `phaseproof`, or a package name or address given to a package runner). Paths are matched under every spelling the file system folds to `.phaseproof` (letter case, trailing dots, the Windows short name). The Bash part is a text match on the command: it stops an agent that runs `approve` by habit, not one that hides the word on purpose (`$(printf approve)`)
 - catches shell writes: while code is closed, a `PreToolUse` hook records `git status` before every Bash call and `PostToolUse` / `PostToolUseFailure` hooks compare it after. If the command changed, committed or wiped code (including your own uncommitted changes), Claude is told which files and asked to stop and wait for you, and you get a notice too. phaseproof itself never modifies or deletes a file, and never tells Claude to run a destructive fix
 
 Saving the code review with the Write or Edit tool records the code as it is at that moment: the paths that differ from the approval's base, with a hash of each. Saving the review file again records again. The gate compares that record with the code as it is. Any recorded file that was changed, reverted or deleted afterwards, and any tracked file that newly differs, refuses the gate and names the file; an untracked file that only appears afterwards (coverage output, snapshots) warns. Staging or committing reviewed code is not a change, but a pre-commit hook or a check that rewrites tracked files is: commit or gitignore that output before the review. A review saved some other way, or a git call that failed while the review was saved, gets a warning that says why instead of a comparison. If the review was recorded but the code as it is now cannot be read, or git times out, the gate refuses and says why. Files marked assume-unchanged or skip-worktree are invisible to the comparison, and the gate warns when there are any. The record trusts that whoever saves the review file just ran the review: saving an old PASS again after changing code makes the gate accept that code. Commits inside a submodule are not compared.
@@ -203,9 +239,9 @@ your-project/
 └── .phaseproof/
     ├── config.json               the check commands, and the roles if you set any
     ├── state.json                current phase
-    ├── reviews/                  reviewer reports, verbatim
-    ├── approvals/                owner sign-offs
-    ├── runs/                     last check results, what code the review saw, review history, facts checked at gates
+    ├── reviews/                  reviewer reports, verbatim, and outside reviews the script saved
+    ├── approvals/                owner sign-offs, and providers.json (the providers the owner allowed)
+    ├── runs/                     last check results, what code the review saw, review history, outside reviews, facts checked at gates
     ├── blocks/                   phases stopped after two failed reviews
     ├── gates/                    closed phases, with check results and review hashes
     ├── cache/                    per-session state (facts shown, time of the last code edit), gitignored
@@ -227,8 +263,9 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 - While code is closed, `scripts/hook.mjs` and `scripts/post.mjs` run `git status`, `git rev-parse`, `git diff --name-only`, `git cat-file --batch` and `git hash-object -t tree --stdin` (without writing objects) around Bash calls to find shell writes to code. They write only short-lived records to `phaseproof/` inside the git directory (`.git/phaseproof/`, or the worktree's or submodule's own git dir), holding paths, sizes and hashes but no file contents, and never change your files.
 - At gate time the test guard runs read-only git commands (`ls-tree`, `ls-files`, `diff -M`, and `hash-object --stdin-paths` without writing) to compare test files with the approval. It writes nothing to your repository.
 - `scripts/phaseproof.mjs` reads and writes files under `.phaseproof/`, and runs `git rev-parse HEAD` to record the commit. `facts` runs `git ls-files` and, with `--since`, `git rev-parse --verify` and the same read-only git commands as the review record.
+- Only when you have allowed an outside reviewer, `scripts/phaseproof.mjs review` sends the brief (see Outside reviewers) to it: an HTTP POST to the address in that provider's `baseUrl`, or a run of the command you allowed. It reads the key from the environment variable the provider names, and writes the reply under `.phaseproof/reviews/` and a line under `.phaseproof/runs/`. `doctor` opens a connection to a local provider's port to see if it answers, only for a provider that is allowed. Nothing else in phaseproof makes a network request.
 - `check` and `gate` run the commands you list in `.phaseproof/config.json` (your tests, typecheck, lint) through your shell, in your project directory. Nothing else is executed.
-- No telemetry, no data leaves your machine, no packages are downloaded. The researcher and ship-verifier agents use Claude's own WebSearch and WebFetch tools when a skill asks them to.
+- No telemetry, no packages are downloaded, and nothing leaves your machine unless you allowed an outside reviewer. The researcher and ship-verifier agents use Claude's own WebSearch and WebFetch tools when a skill asks them to.
 
 ## Requirements
 
@@ -237,11 +274,11 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 
 ## Privacy
 
-No server, no telemetry, nothing collected. See [PRIVACY.md](PRIVACY.md).
+No server, no telemetry, nothing collected; with an outside reviewer you allowed, the phase docs and diff go to it. See [PRIVACY.md](PRIVACY.md).
 
 ## Status
 
-v0.9.1. The gate script, the hooks and their tests are done (about 240 tests on Linux, macOS and Windows). The skills and agents are new and will change as they get used on real projects. Issues and PRs are welcome.
+v0.11.0. The gate script, the hooks and their tests are done (about 240 tests on Linux, macOS and Windows). The skills and agents are new and will change as they get used on real projects. Issues and PRs are welcome.
 
 ## Related projects
 
