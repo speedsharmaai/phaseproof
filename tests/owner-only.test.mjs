@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { decide } from '../scripts/lib/decide.mjs';
 import { OWNER_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
 import { cli, tempProject } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });
@@ -77,7 +78,7 @@ test('records of the outside reviews are script-only for file tools and for the 
 });
 
 test('every skill the code, the skills and the docs send the owner to exists, and the owner-only ones cannot be called by the model', () => {
-  const root = new URL('..', import.meta.url).pathname;
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const files = ['README.md', 'CHANGELOG.md', ...['scripts', 'scripts/lib', 'skills/build', 'skills/phase', 'skills/doctor', 'skills/kickoff'].flatMap((d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${d}/${e.name}`))];
   const named = new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\/phaseproof:([a-z]+)/g)].map((m) => m[1])));
   assert.ok(named.has('allow') && named.has('approve'));
