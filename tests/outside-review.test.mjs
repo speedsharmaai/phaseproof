@@ -561,3 +561,39 @@ test('a project with no providers and no outside roles gets the same .gitattribu
   assert.equal(cli(root, 'allow', 'ollama').code, 0);
   assert.match(readFileSync(file, 'utf8'), /runs\/outside-reviews\.jsonl -text\nreviews\/phase-\*-\*\.\*\.md -text/);
 });
+
+test('a count file that cannot be written is refused before anything is sent, with a plain message', async (t) => {
+  const { root, server } = await built(t);
+  const count = join(root, '.git', 'phaseproof', 'outside-rounds.json');
+  rmSync(count, { force: true });
+  mkdirSync(count, { recursive: true });
+  for (let i = 0; i < 3; i++) {
+    const r = await review(root, 'code');
+    assert.equal(r.code, 1);
+    assert.match(r.err, /outside-rounds\.json cannot be written \(EISDIR\), so nothing was sent/);
+    assert.ok(!/at .*\.mjs:\d+/.test(r.err));
+  }
+  assert.equal(server.requests.length, 0);
+  assert.equal(readLedger(root).entries.length, 1);
+  assert.match(cli(root, 'allow', 'ollama').err, /cannot be written/);
+  rmSync(count, { recursive: true });
+  assert.equal((await review(root, 'code')).code, 0);
+  assert.equal(server.requests.length, 1);
+});
+
+test('a linked worktree shares the count of the main checkout', async (t) => {
+  const { root, server } = await built(t);
+  commitAll(root);
+  for (let i = 0; i < 3; i++) {
+    edit(root);
+    assert.equal((await review(root, 'code')).code, 0);
+  }
+  const wt = `${root}-wt`;
+  git(root, 'worktree', 'add', '-q', wt, 'HEAD');
+  t.after(() => rmSync(wt, { recursive: true, force: true }));
+  put(wt, 'src/app.js', 'export const a = "worktree";\n');
+  const r = await review(wt, 'code');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /reviewed phase 01 code 3 times/);
+  assert.equal(server.requests.length, 3);
+});

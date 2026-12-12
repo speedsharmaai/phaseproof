@@ -1,4 +1,4 @@
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, existsSync, mkdirSync, openSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
@@ -152,8 +152,8 @@ export function lastAsked(entries, { phase, kind, provider }, settings) {
 }
 
 const countsFile = (root) => {
-  const r = spawnSync('git', ['rev-parse', '--git-path', 'phaseproof/outside-rounds.json'], { cwd: root, encoding: 'utf8', timeout: 20000 });
-  return r.status === 0 && r.stdout.trim() ? resolve(root, r.stdout.trim()) : null;
+  const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', timeout: 20000 });
+  return r.status === 0 && r.stdout.trim() ? join(resolve(root, r.stdout.trim()), 'phaseproof', 'outside-rounds.json') : null;
 };
 const countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
 const readCounts = (root) => {
@@ -164,9 +164,27 @@ const readCounts = (root) => {
 
 export const gitCount = (root, key) => Number(readCounts(root).counts[countKey(key)]) || 0;
 
+export function assertWritable(root) {
+  for (const file of [ledgerFile(root), allowFile(root), countsFile(root)]) {
+    if (!file) continue;
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      closeSync(openSync(file, 'a'));
+    } catch (e) {
+      throw new Error(`${file} cannot be written (${e.code ?? e.message}), so nothing was sent. Fix that path (a read-only folder, or a folder where the file should be), then try again`);
+    }
+  }
+}
+
 export function bumpCount(root, key) {
   const { file, counts } = readCounts(root);
-  if (file) writeJson(file, { ...counts, [countKey(key)]: (Number(counts[countKey(key)]) || 0) + 1 });
+  if (!file) return true;
+  try {
+    writeJson(file, { ...counts, [countKey(key)]: (Number(counts[countKey(key)]) || 0) + 1 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function resetCounts(root, { phase, provider }) {
@@ -194,6 +212,7 @@ export function allowProvider(root, name, env = process.env) {
   if (p.kind === 'command' && !path) throw new Error(`${p.command[0]} was not found on PATH, so ${name} cannot be allowed`);
   if (path && /\.(cmd|bat)$/i.test(path)) throw new Error(`${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`);
   const phase = padPhase(currentPhase(root));
+  assertWritable(root);
   if (!readLedger(root).ok) {
     if (existsSync(ledgerFile(root))) renameSync(ledgerFile(root), `${ledgerFile(root)}.damaged-${Date.now()}`);
     writeJson(allowFile(root), { ...readAllowed(root), ledger: { count: 0, head: '' } });
