@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { decide } from '../scripts/lib/decide.mjs';
 import { OWNER_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
 import { cli, tempProject } from './helpers.mjs';
-import { fileURLToPath } from 'node:url';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });
