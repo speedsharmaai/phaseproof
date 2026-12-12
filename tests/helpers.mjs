@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { main } from '../scripts/phaseproof.mjs';
@@ -35,3 +37,81 @@ export function approvedProject(t, checks = ['node -e "process.exit(0)"']) {
   if (r.code !== 0) throw new Error(r.err);
   return root;
 }
+
+export async function cliAsync(root, ...argv) {
+  const out = [];
+  const err = [];
+  const code = await main(argv, { root, out: (s) => out.push(s), err: (s) => err.push(s) });
+  return { code, out: out.join('\n'), err: err.join('\n') };
+}
+
+export function git(root, ...args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout;
+}
+
+export const commitAll = (root) => {
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'work');
+};
+
+export function gitProject(t, config = {}) {
+  const root = tempProject(t);
+  git(root, 'init', '-q');
+  for (const [k, v] of [['user.email', 't@example.com'], ['user.name', 't'], ['commit.gpgsign', 'false']]) git(root, 'config', k, v);
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  const file = join(root, '.phaseproof/config.json');
+  writeFileSync(file, `${JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...config }, null, 2)}\n`);
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Goal:** log in\n\n**Done when:** a user can log in\n');
+  put(root, 'phases/phase-01-auth/tasks.md', '# tasks\n\n- [ ] login\n');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
+  commitAll(root);
+  return root;
+}
+
+export function replyServer(t, port = 0) {
+  const state = { requests: [], replies: [], reply: (text) => ({ status: 200, body: { choices: [{ message: { content: text } }] } }) };
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      state.requests.push({ url: req.url, headers: req.headers, body });
+      const next = state.replies.shift() ?? { status: 200, body: { choices: [{ message: { content: PASS } }] } };
+      res.writeHead(next.status, { 'content-type': 'application/json', ...next.headers });
+      res.end(typeof next.body === 'string' ? next.body : JSON.stringify(next.body));
+    });
+  });
+  return new Promise((done) => {
+    server.listen(port, '127.0.0.1', () => {
+      t.after(() => server.close());
+      done(Object.assign(state, { url: `http://127.0.0.1:${server.address().port}/v1`, port: server.address().port, server }));
+    });
+  });
+}
+
+const FAKE_TOOL = `const fs = require('node:fs');
+const cp = require('node:child_process');
+const [replyFile, out] = process.argv.slice(2);
+fs.writeFileSync(replyFile + '.brief', fs.readFileSync(0, 'utf8'));
+const reply = fs.readFileSync(replyFile, 'utf8');
+if (reply === 'HANG') {
+  fs.writeFileSync(replyFile + '.pid', String(cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid));
+  setInterval(() => {}, 1000);
+} else {
+  if (reply.startsWith('TOUCH')) fs.writeFileSync('touched.txt', 'x');
+  fs.writeFileSync(out, reply);
+}
+`;
+
+export function fakeTool(t, reply = PASS) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-tool-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const script = join(dir, 'tool.cjs');
+  const replyFile = join(dir, 'reply.txt');
+  writeFileSync(script, FAKE_TOOL);
+  writeFileSync(replyFile, reply);
+  return { dir, replyFile, command: [process.execPath, script, replyFile, '{out}'], say: (text) => writeFileSync(replyFile, text), brief: () => readFileSync(`${replyFile}.brief`, 'utf8') };
+}
+
+export const readAll = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n');

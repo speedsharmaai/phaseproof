@@ -6,6 +6,8 @@ import { allPassed, runChecks } from './lib/checks.mjs';
 import { codeFingerprint, reviewDrift } from './lib/drift.mjs';
 import { lockIssues } from './lib/locks.mjs';
 import { doctor } from './lib/doctor.mjs';
+import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideReport, providerDiagnostics, runReviews, thirdRoundFailure } from './lib/outside.mjs';
+import { allowProvider, allowState, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
 import { isMain } from './lib/main.mjs';
@@ -79,6 +81,11 @@ const USAGE = `usage: phaseproof <command>
   facts [path]... | --since [base]
                               facts in docs/learnings.md and ADRs bound to these files,
                               or to the code changed since the approval's base
+  allow <provider> | allow --remove <provider>
+                              owner only: let a reviewer from another AI see the phase
+  providers                   the outside reviewers phaseproof knows, and which are allowed
+  review docs|code [--only <provider>]
+                              ask each allowed outside reviewer and save its reply
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -92,6 +99,14 @@ function requireOneFolder(root, phase) {
   if (dirs.length > 1) refuse(`phase ${phase} has ${dirs.length} folders (${dirs.map((d) => d.split(/[\\/]/).pop()).join(', ')}). Keep one; a quick fix waits for the current phase or goes into its scope.`);
   return dirs[0] ?? null;
 }
+
+const asRefusal = (fn) => {
+  try {
+    return fn();
+  } catch (e) {
+    throw e instanceof Refusal ? e : new Refusal(e.message);
+  }
+};
 
 const removalAllowance = (root, phase) => scopeList(scopeText(root, phase), 'Removes tests').join(', ');
 
@@ -140,11 +155,11 @@ function gitNote(root) {
 }
 
 const UNION = 'runs/reviews.jsonl merge=union';
-const NO_EOL_CHANGE = 'runs/roles-applied.jsonl -text';
+const NO_EOL_CHANGE = ['runs/roles-applied.jsonl -text', 'runs/outside-reviews.jsonl -text', 'reviews/phase-*-*.*.md -text'];
 
 function addUnionMerge(root) {
   ensureLine(ppPath(root, '.gitattributes'), UNION);
-  ensureLine(ppPath(root, '.gitattributes'), NO_EOL_CHANGE);
+  for (const line of NO_EOL_CHANGE) ensureLine(ppPath(root, '.gitattributes'), line);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
 }
 
@@ -217,6 +232,7 @@ const commands = {
     const roles = loadRoles(root);
     const custom = roles.present ? differsFromDefaults(roles.table) : [];
     if (custom.length) lines.push(`  roles        ${custom.map(describeRole).join(', ')}`);
+    lines.push(...outsideLines(root, padPhase(phase)));
     if (block) lines.push(`  BLOCKED      ${block.reason}, waiting on the owner`);
     out(lines.join('\n'));
   },
@@ -238,6 +254,14 @@ const commands = {
     const locked = requireLockable(root, phase);
     const roles = loadRoles(root);
     if (roles.problems.length) refuse(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
+    const outside = roles.outside;
+    const refused = outside.find((o) => o.required && allowState(root, loadProviders(root).providers[o.provider], o.provider) !== 'allowed');
+    if (refused) refuse(`required outside reviewer ${refused.provider} is not allowed. The owner runs /phaseproof:allow ${refused.provider} first`);
+    const docsOutside = outside.filter((o) => o.role === 'doc-reviewer');
+    if (!quick && docsOutside.length) {
+      const judged = judgeOutside(root, phase, 'docs', docsOutside, scopeHash(root, phase));
+      if (judged.failures.length) refuse(judged.failures[0]);
+    }
     const scope = scopeHash(root, phase);
     if (!quick && previous?.scopeHash && !scopeMatches(root, phase, previous.scopeHash) && previous.docsReview === docs) {
       refuse(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
@@ -245,7 +269,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), locked: lockedDigests(root, phase) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), ...(outside.length ? { outside } : {}), locked: lockedDigests(root, phase) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];
@@ -266,6 +290,7 @@ const commands = {
         else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
         else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
       }
+      if (outside.length) notes.push(`Outside reviewers signed: ${outside.map((o) => describeOutside(root, o)).join('; ')}.${quick && docsOutside.length ? ' A quick approval skips their docs review.' : ''}`);
       const weak = weakReviewerNote(roles.table);
       if (weak) notes.push(`Warning: ${weak}`);
     }
@@ -311,6 +336,9 @@ const commands = {
     if (drift.changed.length) {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
+    const signed = (approval.outside ?? []).filter((o) => o.role === 'code-reviewer');
+    const outsideJudged = signed.length ? judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null)) : { failures: [], warnings: [] };
+    if (outsideJudged.failures.length) refuse(outsideJudged.failures.join('\n'));
     let judged = null;
     try {
       const fp = codeFingerprint(root, approval.base ?? approval.head ?? null);
@@ -326,6 +354,7 @@ const commands = {
     const over = overBudget(scopeBudget(root, phase), measure(root, approval.base ?? approval.head ?? null));
     const warnings = [
       ...(drift.warning ? [drift.warning] : []),
+      ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
       ...(drift.fresh.length > 10 ? [`and ${drift.fresh.length - 10} more untracked files that appeared after the code review`] : []),
       ...(over ? [`this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`] : []),
@@ -407,8 +436,10 @@ const commands = {
       if (!ROLES.includes(name)) refuse(`${name} is not a role. Roles: ${ROLES.join(', ')}`);
       if (!MODELS.includes(model)) refuse(`${model} is not a model. Use one of ${MODELS.join(', ')} (aliases only, not full model IDs)`);
       if (effort !== undefined && !EFFORTS.includes(effort)) refuse(`${effort} is not an effort level. Use one of ${EFFORTS.join(', ')}`);
-      const entry = section[name] && typeof section[name] === 'object' && !Array.isArray(section[name]) ? section[name] : {};
-      section[name] = { ...entry, model, ...(effort ? { effort } : {}) };
+      const [head, ...tail] = Array.isArray(section[name]) ? section[name] : [section[name]];
+      const entry = head && typeof head === 'object' && !Array.isArray(head) ? head : {};
+      const updated = { ...entry, model, ...(effort ? { effort } : {}) };
+      section[name] = tail.length ? [updated, ...tail] : updated;
     } else if (action === 'preset') {
       const [preset, ...extra] = rest;
       if (!PRESETS[preset] || extra.length) refuse(`usage: phaseproof roles preset <${Object.keys(PRESETS).join('|')}>`);
@@ -427,13 +458,43 @@ const commands = {
     const { phase: current } = requireActive(root);
     const phase = padPhase(args[0] ?? current);
     const v = parseVerdict(readText(reviewFile(root, phase, 'code')));
-    if (v.pass || v.reason === 'no review report') refuse(`block is for a failed code review, and phase ${phase} has none`);
-    writeJson(blockFile(root, phase), { phase, blockedAt: new Date().toISOString(), reason: v.reason, blockers: v.blockers.slice(0, 20) });
-    out(`phase ${phase} blocked: ${v.reason}. Code is closed until the owner runs /phaseproof:approve ${phase}.`);
+    const third = thirdRoundFailure(root, phase, (readJson(approvalFile(root, phase), {})?.outside ?? []).filter((o) => o.role === 'code-reviewer'));
+    const claudeFailed = !v.pass && v.reason !== 'no review report';
+    if (!claudeFailed && !third) refuse(`block is for a failed code review, and phase ${phase} has none`);
+    const reason = claudeFailed ? v.reason : third;
+    writeJson(blockFile(root, phase), { phase, blockedAt: new Date().toISOString(), reason, blockers: v.blockers.slice(0, 20) });
+    out(`phase ${phase} blocked: ${reason}. Code is closed until the owner runs /phaseproof:approve ${phase}.`);
+  },
+
+  allow(root, args, out) {
+    const { phase } = requireActive(root);
+    const [first, second, ...extra] = args;
+    const remove = first === '--remove';
+    if (extra.length || !(remove ? second : first) || (!remove && first.startsWith('--'))) refuse('usage: phaseproof allow <provider> | phaseproof allow --remove <provider>');
+    padPhase(phase);
+    out(asRefusal(() => (remove ? removeProvider(root, second) : allowProvider(root, first).join('\n'))));
+    addUnionMerge(root);
+  },
+
+  providers(root, _args, out) {
+    requireActive(root);
+    const rows = providerRows(root);
+    const width = (key) => Math.max(...rows.map((r) => r[key].length));
+    out(rows.map((r) => `${r.name.padEnd(width('name'))}  ${r.kind.padEnd(7)}  ${r.state.padEnd(21)}  ${r.ready.padEnd(28)}  ${r.where}`).join('\n'));
+  },
+
+  review(root, args, out) {
+    const { phase } = requireActive(root);
+    const only = args.indexOf('--only');
+    const [kind] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--only');
+    if (!['docs', 'code'].includes(kind) || (only !== -1 && !args[only + 1])) refuse('usage: phaseproof review docs|code [--only <provider>]');
+    return runReviews(root, { phase: padPhase(phase), kind, only: only === -1 ? null : args[only + 1], out }).catch((e) => {
+      throw e instanceof Refusal ? e : new Refusal(e.message);
+    });
   },
 
   doctor(root, _args, out) {
-    const found = doctor(root);
+    const found = [...doctor(root), ...providerDiagnostics(root)];
     out(found.map(({ level, text }) => `${level.padEnd(4)} ${text}`).join('\n'));
     const failures = found.filter((f) => f.level === 'FAIL').length;
     if (failures) refuse(`${failures} problem${failures === 1 ? '' : 's'} to fix`);
@@ -441,7 +502,7 @@ const commands = {
 
   report(root, _args, out) {
     requireActive(root);
-    out(report(root));
+    out([report(root), ...outsideReport(root)].join('\n'));
   },
 
   next(root, _args, out) {
@@ -460,17 +521,20 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     (name ? err : out)(USAGE);
     return name ? 2 : 0;
   }
-  try {
-    cmd(root, args, out);
-    return 0;
-  } catch (e) {
+  const failed = (e) => {
     if (!(e instanceof Refusal) && !(e instanceof Error && e.message.startsWith('not a phase number'))) throw e;
     err(`phaseproof: ${e.message}`);
     return 1;
+  };
+  try {
+    const done = cmd(root, args, out);
+    return done && typeof done.then === 'function' ? done.then(() => 0, failed) : 0;
+  } catch (e) {
+    return failed(e);
   }
 }
 
 if (isMain(import.meta.url)) {
   const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  process.exitCode = main(process.argv.slice(2), { root: process.argv[2] === 'init' ? start : findRoot(start) });
+  process.exitCode = await main(process.argv.slice(2), { root: process.argv[2] === 'init' ? start : findRoot(start) });
 }
