@@ -16,7 +16,9 @@ The config file is writable by the agent while a phase is being planned. If the 
 
 Roles and providers go into `.phaseproof/config.json`, next to the checks.
 
-They are hashed into the approval, printed by `approve`, and a change after approval closes code until the owner approves again.
+They are stored and hashed in the approval, printed by `approve`, and a change after approval closes code until the owner approves again.
+
+Once a phase is approved, the hook reads each role from the approval, not from the config. The first build read the config at every agent start, and its code review showed the hole: change the reviewer in the config, run the review on the weaker model, change it back, pass the gate. A hash can tell that something changed; only the stored table can say what was signed.
 
 They are added to the hash only when the config has them, so approvals made by earlier versions stay valid.
 
