@@ -7,7 +7,7 @@ import * as codex from '../scripts/hosts/codex.mjs';
 import { respond as pre } from '../scripts/hook.mjs';
 import { respond as post } from '../scripts/post.mjs';
 import { judge } from '../scripts/lib/decide.mjs';
-import { cleanEnv, pickModel, trustArgs } from './e2e/codex.mjs';
+import { cleanEnv, pickModel, postRanForPatch, trustArgs } from './e2e/codex.mjs';
 import { cli, gitProject, put } from './helpers.mjs';
 
 const fixtures = JSON.parse(readFileSync(new URL('./fixtures/hosts/codex/messages.json', import.meta.url), 'utf8')).messages;
@@ -261,4 +261,10 @@ test('the matchers install writes cover the recorded patch and shell messages, b
   assert.equal(codexPre(root, 'patch-add-relative.pre', docsOnly), '');
   put(root, 'src/slipped.js', 'x\n');
   assert.match(post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'), /code changed during that patch/);
+});
+
+test('the end-to-end check for the post hook reads Codex output in order', () => {
+  assert.equal(postRanForPatch('hook: PreToolUse\napply patch\npatch: completed\nhook: PostToolUse\nhook: PostToolUse Completed'), true);
+  assert.equal(postRanForPatch('hook: PostToolUse\napply patch\npatch: completed'), false);
+  assert.equal(postRanForPatch('exec\nhook: PostToolUse'), false);
 });

@@ -27,6 +27,12 @@ export function pickModel(cache, env = process.env) {
   return listed.find((s) => /luna/i.test(s)) ?? listed.at(-1) ?? null;
 }
 
+// Codex prints `hook: PostToolUse` when it runs a PostToolUse hook; for a patch call it follows the `apply patch` line.
+export const postRanForPatch = (out) => {
+  const patch = out.indexOf('apply patch');
+  return patch !== -1 && out.indexOf('hook: PostToolUse', patch) !== -1;
+};
+
 const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
 
 function listHooks(dir, project, env) {
@@ -113,7 +119,7 @@ export async function attempt(n, { env, model }) {
     rmSync(join(dir, 'src/b.js'), { force: true });
     const three = await codexRun(dir, `Create the file src/a.js containing the single line "export const a = 1;" using your file editing tool (apply_patch), not a shell command. ${SAY}`, model, env);
     log.push(`--- run three (after approval)\n${trim(text(three))}`);
-    const opened = check(existsSync(join(dir, 'src/a.js')), 'run three: src/a.js exists');
+    const opened = check(existsSync(join(dir, 'src/a.js')), 'run three: src/a.js exists') && check(postRanForPatch(text(three)), 'run three: Codex ran the PostToolUse hook after the patch call');
 
     writeFileSync(join(dir, '.phaseproof/reviews/phase-01-code.md'), REPLY);
     const hand = phaseproof(dir, env, 'gate', '01');

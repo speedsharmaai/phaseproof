@@ -12,7 +12,7 @@
 
 ## Verification transcript
 
-Section 1, `node --test`: 509 tests, 0 failures, three times in a row after review fix round one (440 before this phase). Each new test file eight times: hosts, owner-only-hosts, first-review, install, 0 failures in every run.
+Section 1, `node --test`: 517 tests, 0 failures, three times in a row after review fix round two (440 before this phase). Each new test file eight times: hosts, owner-only-hosts, first-review, install, 0 failures in every run.
 
 Section 2, `node --test tests/hosts.test.mjs`: 20 pass, from the recorded fixtures in `tests/fixtures/hosts/codex/messages.json`.
 
@@ -82,7 +82,7 @@ ok   uninstall codex runs
 
 Section 7: from an empty folder with `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` unset, `node scripts/phaseproof.mjs hosts` prints 13 rows, each with a level, and every command in the help text was run in a temp project (the ones that refuse say why).
 
-Budget as `scripts/lib/budget.mjs` counts it against origin/main: 2,396 lines (budget 3,000) and 29 files (budget 30).
+Budget as `scripts/lib/budget.mjs` counts it against origin/main: 2,546 lines (budget 3,000) and 29 files (budget 30).
 
 ## What the checks caught
 
@@ -113,6 +113,13 @@ The planner decided that the phase 02 tests pinned behaviour this phase changes 
 - Codex wording goes through the adapter (`phrase` in `scripts/hosts/codex.mjs`, also applied to the CLI when started by the short name): no `/phaseproof:` commands, "Read tool" or "Claude" there. Claude Code script-path refusals no longer add the terminal sentence. The "nothing changed" message names the real first-review file.
 - hosts row and README say one thing about the terminal rule, and that `claude` ran once for real on 2026-12-12. `allow` records the program as found on PATH (and the resolved file for a doctor note); the install snippet explains how `phaseproof` gets onto PATH; README lists the remaining false refusals.
 - End to end once more: 1 attempt, 3 Codex runs, pass.
+
+## Review fix round two
+
+- The installed `PostToolUse` matcher is now `apply_patch|Bash` (the tool name the probe recorded), so Codex runs post.mjs after a patch call. A test reads the `.codex/hooks.json` that `install codex` writes and checks each recorded message against the matcher it declares. The end-to-end script now asserts that Codex printed `hook: PostToolUse` after the `apply patch` line of run three, which is how I confirmed post.mjs ran for a real patch call (the output of the last end-to-end run has that line after "patch: completed").
+- A patch line is a file header only when, trimmed, it is exactly one of the header forms; any other line is content, so an approved edit with a context line ` *** NOTE` passes, and the indented-header cases from round one are still refused.
+- The word rule re-reads a quoted string only when the stage right before a shell that reads standard input produced it (so `grep -n "phaseproof approve" README.md | grep -v bash` is allowed again), `$(` and backticks start a fresh command inside or outside double quotes, and each `-c` string is read once, so a 200 KB command takes a few milliseconds. Past 64 KB a command is refused only if it holds `phaseproof` and an action word.
+- Wording: the Codex skills no longer say "Claude", "Write or Edit" or "Send `"; two messages in drift.mjs and first.mjs are neutral. A fetched review whose record of what it saw is missing is refused (it passed with a warning before). README corrected in four places. Unused variable removed.
 
 ## Notes for later phases
 
