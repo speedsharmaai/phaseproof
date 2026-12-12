@@ -111,6 +111,10 @@ test('copilot: apply_patch is read as patch text, and every key a path may use i
     assert.equal(run('edit', { filePath: rel }).code, 2, `filePath ${rel}`);
     assert.equal(run('create', { paths: ['src/ok.js', rel] }).code, 2, `paths ${rel}`);
   }
+  assert.equal(run('apply_patch', { input: patch('docs/a.md'), path: '.phaseproof/approvals/x.json' }).code, 2, 'a path key beside a patch');
+  assert.equal(run('apply_patch', { input: patch('docs/a.md'), second: patch('.phaseproof/approvals/x.json') }).code, 2, 'a second patch value');
+  assert.equal(run('apply_patch', { input: patch('docs/a.md'), second: patch('docs/b.md') }).code, 0);
+  assert.equal(run('apply_patch', { input: '*** Begin Patch\n*** Rename File: a\n*** End Patch' }).code, 2);
   assert.equal(run('apply_patch', { input: 'not a patch' }).code, 2);
   assert.match(run('apply_patch', {}).err, /path of this apply_patch call could not be read/);
   assert.equal(run('apply_patch', { input: patch('src/ok.js') }).code, 0);

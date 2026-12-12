@@ -28,7 +28,7 @@
 ## 4 · Recording a live session
 
 - [x] `phaseproof hosts --record <host>`: owner-only, added to the list in `scripts/lib/owner.mjs`; installs a hook that appends each message it receives to `.phaseproof/cache/host-messages.jsonl` and allows everything; `--stop` removes it
-- [x] Before saving, replace file contents and command text longer than 200 characters with their length, so a recording is safe to paste into an issue
+- [x] Before saving, replace every string value longer than 40 characters, at any depth, with its length, and keep tool names, key names, numbers and shorter values, so a recording is smaller and still has to be read before it is pasted
 - [x] An issue template, "My tool's hook messages", that asks for the tool's version and the recording
 
 **Check:** With the Codex CLI (the one live tool on this machine besides Claude Code), `phaseproof hosts --record codex`, one headless run that writes a file, then `--stop`: the recording in `.phaseproof/cache/` has at least one message and no line longer than 2,000 characters, and `git status` shows nothing new, because `cache/` is kept out of git.

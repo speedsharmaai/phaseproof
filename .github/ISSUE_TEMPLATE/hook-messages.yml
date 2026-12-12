@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Run `phaseproof hosts --record <your tool>`, start a short session in that folder that makes the agent write a file and run one command, then `phaseproof hosts --record <your tool> --stop`. Open `.phaseproof/cache/host-messages.jsonl` and read it before pasting. File contents, patches and commands over 200 characters are already replaced by their length, but paths and short commands are not.
+        Run `phaseproof hosts --record <your tool>`, start a short session in that folder that makes the agent write a file and run one command, then `phaseproof hosts --record <your tool> --stop`. Open `.phaseproof/cache/host-messages.jsonl` and read it before pasting. Tool names, key names, numbers and values up to 40 characters are kept; every longer string (file contents, patches, commands, long paths) is already replaced by its length. A short path, command or token is not, so read the file before pasting.
   - type: input
     id: tool
     attributes:

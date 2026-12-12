@@ -10,9 +10,9 @@ import * as gemini from '../scripts/hosts/gemini.mjs';
 import { run } from '../scripts/hook.mjs';
 import { judge } from '../scripts/lib/decide.mjs';
 import { formatHosts, hostsTable, LIMITS } from '../scripts/lib/hosts.mjs';
-import { hostProblems, installedHosts } from '../scripts/lib/install.mjs';
+import { hostProblems, installHost, installedHosts, uninstallHost } from '../scripts/lib/install.mjs';
 import { main } from '../scripts/phaseproof.mjs';
-import { recordLine, trim } from '../scripts/record.mjs';
+import { recordLine, startRecord, stopRecord, trim } from '../scripts/record.mjs';
 import { ownerAction } from '../scripts/lib/owner.mjs';
 import { cli, git, gitProject, put, tempProject } from './helpers.mjs';
 
@@ -188,11 +188,11 @@ test('hosts lists thirteen tools, each with a level, and the new ones with the d
 const RECORD = fileURLToPath(new URL('../scripts/record.mjs', import.meta.url));
 const messagesOf = (root) => readFileSync(join(root, '.phaseproof/cache/host-messages.jsonl'), 'utf8').split('\n').filter(Boolean);
 
-test('trim keeps short text and turns long text into its length, at any depth', () => {
-  const long = 'x'.repeat(201);
-  assert.equal(trim('x'.repeat(200)), 'x'.repeat(200));
-  assert.equal(trim(long), '[201 characters]');
-  assert.deepEqual(trim({ a: [long, 1, null, { b: long }], n: 5, ok: true }), { a: ['[201 characters]', 1, null, { b: '[201 characters]' }], n: 5, ok: true });
+test('trim keeps keys, numbers and values up to 40 characters, and turns longer strings into their length at any depth', () => {
+  const long = 'x'.repeat(41);
+  assert.equal(trim('x'.repeat(40)), 'x'.repeat(40));
+  assert.equal(trim(long), '[41 characters]');
+  assert.deepEqual(trim({ a: [long, 1, null, { b: long }], n: 5, ok: true }), { a: ['[41 characters]', 1, null, { b: '[41 characters]' }], n: 5, ok: true });
 });
 
 test('a recorded line is never longer than 2,000 characters, whatever the message holds', () => {
@@ -306,7 +306,7 @@ test('the recording hook writes nothing for a message whose folder is not a phas
   assert.equal(existsSync(join(outside, '.phaseproof')), false);
 });
 
-test('record and install in either order leave no stub config behind', (t) => {
+test('record and install in either order leave no stub config behind (the first version of the order test)', (t) => {
   const orders = [['record', 'install', 'stop', 'uninstall'], ['record', 'install', 'uninstall', 'stop'], ['install', 'record', 'stop', 'uninstall'], ['install', 'record', 'uninstall', 'stop']];
   for (const host of HOSTS) {
     for (const order of orders) {
@@ -327,4 +327,91 @@ test('a config that held something of its own keeps it when record and install o
   for (const args of [['hosts', '--record', 'gemini'], ['install', 'gemini'], ['uninstall', 'gemini'], ['hosts', '--record', 'gemini', '--stop']]) assert.equal(cli(root, ...args).code, 0);
   assert.equal(readFileSync(join(root, CONFIG.gemini), 'utf8'), '{"theme":"dark"}\n');
   assert.equal(status(root), '');
+});
+
+const SECRETS = ['sk-live-SECRET123', 'postgres://admin:hunter2@db.internal:5432', 'AKIAIOSFODNN7EXAMPLE'];
+const leaks = (line) => SECRETS.filter((x) => line.includes(x));
+
+test('a recording keeps no secret from file contents or arguments, however they are wrapped', () => {
+  const file = JSON.stringify({ apiKey: SECRETS[0], database: SECRETS[1], note: 'x'.repeat(250) });
+  const cases = [
+    ['copilot', { toolName: 'create', cwd: '/p', toolArgs: JSON.stringify({ path: 'src/a.js', file_text: file }) }],
+    ['copilot', { toolName: 'create', cwd: '/p', toolArgs: { path: 'src/a.js', file_text: file } }],
+    ['gemini', { tool_name: 'write_file', cwd: '/p', tool_input: { file_path: 'src/a.js', content: file } }],
+    ['gemini', { tool_name: 'write_file', cwd: '/p', tool_input: JSON.stringify({ file_path: 'src/a.js', content: file }) }],
+    ['antigravity', { toolCall: { name: 'write_file', args: JSON.stringify({ Path: 'src/a.js', Content: file }) }, cwd: '/p' }],
+    ['codex', { tool_name: 'Bash', tool_input: { command: `curl -H "Authorization: ${SECRETS[0]}-with-a-long-tail-of-text" ${SECRETS[1]}` } }],
+    ['copilot', { toolName: 'bash', toolArgs: { command: `echo token=${'k'.repeat(50)} ${SECRETS[2]}-padding-padding-padding` } }],
+    ['gemini', { tool_name: 'write_file', tool_input: { content: `[ "${SECRETS[0]}", "${SECRETS[1]}", "padding padding padding" ]` } }],
+    ['gemini', { tool_name: 'write_file', tool_input: { content: [{ deep: { deeper: `${SECRETS[1]} and some more words here` } }] } }],
+  ];
+  for (const [host, message] of cases) {
+    const line = recordLine(host, JSON.stringify(message));
+    assert.deepEqual(leaks(line), [], line);
+    assert.ok(line.length <= 2000);
+  }
+  const kept = JSON.parse(recordLine('gemini', JSON.stringify({ tool_name: 'write_file', n: 3, ok: false, tool_input: { file_path: 'src/a.js', content: file } }))).message;
+  assert.deepEqual([kept.tool_name, kept.n, kept.ok, kept.tool_input.file_path, Object.keys(kept.tool_input)], ['write_file', 3, false, 'src/a.js', ['file_path', 'content']]);
+});
+
+const ORDERS = [['record', 'install', 'stop', 'uninstall'], ['record', 'install', 'uninstall', 'stop'], ['install', 'record', 'stop', 'uninstall'], ['install', 'record', 'uninstall', 'stop']];
+const STEPS = (host) => ({ record: ['hosts', '--record', host], install: ['install', host], stop: ['hosts', '--record', host, '--stop'], uninstall: ['uninstall', host] });
+const CONFIGS = { ...CONFIG, codex: '.codex/hooks.json' };
+
+test('record and install in any order, with a config that already held {} or {"version":1}, put the exact bytes back and leave git clean', (t) => {
+  for (const host of [...HOSTS, 'codex']) {
+    for (const before of ['{}\n', '{"version":1}\n', '{"version": 1, "hooks": {}}\n']) {
+      for (const order of ORDERS) {
+        const root = gitProject(t);
+        put(root, CONFIGS[host], before);
+        git(root, 'add', '-A');
+        git(root, 'commit', '-qm', 'config');
+        for (const name of order) assert.equal(cli(root, ...STEPS(host)[name]).code, 0, `${host} ${JSON.stringify(before)} ${order.join(' ')} at ${name}`);
+        assert.equal(status(root), '', `${host} ${JSON.stringify(before)} ${order.join(' ')}`);
+        assert.equal(readFileSync(join(root, CONFIGS[host]), 'utf8'), before);
+      }
+    }
+  }
+});
+
+test('record and install in any order leave no file behind, codex included', (t) => {
+  for (const host of [...HOSTS, 'codex']) {
+    for (const order of ORDERS) {
+      const root = gitProject(t);
+      for (const name of order) assert.equal(cli(root, ...STEPS(host)[name]).code, 0, `${host} ${order.join(' ')} at ${name}`);
+      assert.equal(status(root), '', `${host} ${order.join(' ')}`);
+      assert.equal(existsSync(join(root, CONFIGS[host])), false, `${host} ${order.join(' ')}`);
+    }
+  }
+});
+
+test('the same orders work when the plugin sits in a Windows-style folder, because entries are known by the record and not by their text', (t) => {
+  const pluginRoot = 'C:\\p\\phase proof';
+  for (const host of HOSTS) {
+    for (const order of ORDERS) {
+      const root = gitProject(t);
+      const steps = { record: () => startRecord(root, host, { pluginRoot }), install: () => installHost(root, host, { pluginRoot }), stop: () => stopRecord(root, host), uninstall: () => uninstallHost(root, host) };
+      steps[order[0]]();
+      assert.match(readFileSync(join(root, CONFIGS[host]), 'utf8'), /C:\\\\\\\\p/, 'the path is written escaped');
+      for (const name of order.slice(1)) steps[name]();
+      assert.equal(status(root), '', `${host} ${order.join(' ')}`);
+      assert.equal(existsSync(join(root, CONFIGS[host])), false, `${host} ${order.join(' ')}`);
+    }
+  }
+});
+
+test('a message with no usable cwd is judged in the folder the hook runs in', (t) => {
+  const root = gitProject(t);
+  cli(root, 'install', 'gemini');
+  const send = (cwd, rel, where = root) => {
+    const message = { hook_event_name: 'BeforeTool', tool_name: 'write_file', tool_input: { file_path: rel, content: 'x' }, ...(cwd === undefined ? {} : { cwd }) };
+    return spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url)), '--host', 'gemini'], { input: JSON.stringify(message), encoding: 'utf8', cwd: where });
+  };
+  for (const cwd of ['', undefined, null]) {
+    assert.equal(send(cwd, '.phaseproof/approvals/x.json').status, 2, String(cwd));
+    assert.equal(send(cwd, 'src/a.js').status, 2, `${cwd} closed code`);
+  }
+  assert.equal(send('', 'docs/a.md').status, 0);
+  const outside = tempProject(t);
+  assert.equal(send('', '.phaseproof/approvals/x.json', outside).status, 0);
 });

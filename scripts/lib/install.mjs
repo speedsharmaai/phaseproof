@@ -34,8 +34,29 @@ export function hookConfigFiles(root) {
   return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === 'hooks').map((f) => f.path));
 }
 
-function hookCommand(file, host = 'codex') {
-  return `node ${JSON.stringify(join(PLUGIN_ROOT, 'scripts', file))} --host ${host}`;
+export const recordState = (root) => readJson(ppPath(root, 'cache', 'record.json'), null);
+
+// The hook entries phaseproof wrote into one config file and still owns: every installed host's, and the recording's.
+// Which entries are ours is read from what was recorded, never from the text of a path in the file.
+export function activeEntries(root, path, skip) {
+  const installed = Object.entries(readHosts(root).hosts).filter(([host]) => host !== skip).flatMap(([, record]) => entriesOf(record).filter((f) => f.kind === 'hooks' && f.path === path));
+  const recording = skip === 'record' ? null : recordState(root)?.entry;
+  return recording?.path === path ? [...installed, recording] : installed;
+}
+
+// What the file was before the first of phaseproof's entries went in, so the last one out can put it back.
+export function originOf(root, path, before, spec) {
+  const prior = activeEntries(root, path)[0];
+  if (prior) return { existed: prior.existed, before: prior.before, added: prior.added ?? [] };
+  let config = {};
+  try {
+    config = JSON.parse(before ?? '{}');
+  } catch {}
+  return { existed: before !== null, before, added: Object.keys(spec.base ?? {}).filter((k) => !(isObject(config) && k in config)) };
+}
+
+function hookCommand(file, host = 'codex', pluginRoot = PLUGIN_ROOT) {
+  return `node ${JSON.stringify(join(pluginRoot, 'scripts', file))} --host ${host}`;
 }
 
 const plain = (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: 'command', command: cmd, timeout: 30 }] });
@@ -50,8 +71,8 @@ export const HOST_CONFIG = {
   devin: { path: '.devin/hooks.v1.json', at: [], events: ['PreToolUse', 'PostToolUse'], entry: plain },
 };
 
-export const installGroups = (host) => ({ [HOST_CONFIG[host].events[0]]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host), SHELL_AND_FILES[host]) });
-export const recordGroups = (host) => Object.fromEntries(HOST_CONFIG[host].events.map((e) => [e, HOST_CONFIG[host].entry(hookCommand('record.mjs', host))]));
+export const installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].events[0]]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host, pluginRoot), SHELL_AND_FILES[host]) });
+export const recordGroups = (host, pluginRoot = PLUGIN_ROOT) => Object.fromEntries(HOST_CONFIG[host].events.map((e) => [e, HOST_CONFIG[host].entry(hookCommand('record.mjs', host, pluginRoot))]));
 
 const getIn = (obj, at) => at.reduce((o, k) => (isObject(o) ? o[k] : undefined), obj);
 const setIn = (obj, at, value) => (at.length ? { ...obj, [at[0]]: setIn(isObject(obj[at[0]]) ? obj[at[0]] : {}, at.slice(1), value) } : value);
@@ -242,7 +263,7 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
   const files = host === 'codex' ? planCodex(root, pluginRoot) : planConfig(root, host);
   out(`phaseproof will write ${files.length} file${files.length === 1 ? '' : 's'} in this project:\n${files.map((f) => `  ${f.path}  ${f.what}`).join('\n')}\nIt writes nothing in your home folder.`);
   const spec = HOST_CONFIG[host];
-  const groups = host === 'codex' ? codexGroups() : installGroups(host);
+  const groups = host === 'codex' ? codexGroups() : installGroups(host, pluginRoot);
   const written = [];
   const dirs = [];
   const record = { installedAt: new Date().toISOString(), plugin: pluginRoot, files: [] };
@@ -265,7 +286,7 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
       let entry;
       if (f.kind === 'hooks') {
         text = mergeHooks(before, groups, f.path, spec);
-        entry = { kind: 'hooks', existed: before !== null, before, groups, at: spec.at, part: sha256(canonical(groups)) };
+        entry = { kind: 'hooks', ...originOf(root, f.path, before, spec), groups, at: spec.at, part: sha256(canonical(groups)) };
       } else if (f.skill) {
         text = f.skill.text;
         entry = { kind: 'skill', existed: false };
@@ -302,18 +323,20 @@ function removeBy(config, at, drop) {
 
 const removeGroups = (config, groups, at = ['hooks']) => removeBy(config, at, (event, g) => groups?.[event] !== undefined && canonical(g) === canonical(groups[event]));
 
-// What is left of a config once every hook entry phaseproof writes (install or record) is taken out.
-const OURS = /scripts(?:\/|\\\\)(?:hook|record)\.mjs/;
-const isShell = (c) => isObject(c) && Object.keys(c).every((k) => k === 'version');
-function withoutOurs(text, at) {
+// Whether the config is what it was before, ignoring an empty hooks object that removing the last entry takes out with it.
+function sameJson(text, value, at) {
   try {
-    return removeBy(JSON.parse(text), at ?? ['hooks'], (_event, g) => OURS.test(JSON.stringify(g)));
+    const was = JSON.parse(text);
+    if (at.length && isObject(getIn(was, at)) && !Object.keys(getIn(was, at)).length) delete was[at[0]];
+    const now = { ...value };
+    if (at.length && isObject(getIn(now, at)) && !Object.keys(getIn(now, at)).length) delete now[at[0]];
+    return canonical(was) === canonical(now);
   } catch {
-    return null;
+    return false;
   }
 }
 
-export function removeOne(root, f) {
+export function removeOne(root, f, others = []) {
   const abs = join(root, f.path);
   const now = readText(abs);
   if (now === null) return `${f.path} was already gone`;
@@ -324,17 +347,21 @@ export function removeOne(root, f) {
     return null;
   }
   if (f.kind === 'hooks') {
-    if (unchanged) {
+    if (unchanged && !others.length) {
       if (f.existed) writeFileSync(abs, f.before);
       else rmSync(abs);
       return null;
     }
     const config = readJson(abs, null);
     if (!isObject(config)) return `${f.path} cannot be read as JSON, so phaseproof's entries were left in place`;
-    const next = removeGroups(config, f.groups, f.at);
-    if (isShell(next) && (!f.existed || isShell(withoutOurs(f.before, f.at)))) rmSync(abs);
-    else writeFileSync(abs, `${JSON.stringify(next, null, 2)}\n`);
-    return `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
+    let next = removeGroups(config, f.groups, f.at);
+    if (!others.length) {
+      const bare = Object.fromEntries(Object.entries(next).filter(([k]) => !(f.added ?? []).includes(k)));
+      if (!Object.keys(bare).length) next = bare;
+      if (!f.existed && !Object.keys(next).length) rmSync(abs);
+      else writeFileSync(abs, f.existed && sameJson(f.before, next, f.at ?? ['hooks']) ? f.before : `${JSON.stringify(next, null, 2)}\n`);
+    } else writeFileSync(abs, `${JSON.stringify(next, null, 2)}\n`);
+    return others.length ? null : `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
   }
   const whole = `${f.prefix}${f.section}\n`;
   const at = now.lastIndexOf(whole);
@@ -356,7 +383,7 @@ export function uninstallHost(root, host, { out = () => {} } = {}) {
   if (!record) throw new Error(`${host} is not installed in this project`);
   const notes = [];
   for (const f of entriesOf(record)) {
-    const note = removeOne(root, f);
+    const note = removeOne(root, f, f.kind === 'hooks' ? activeEntries(root, f.path, host) : []);
     if (note) notes.push(note);
   }
   for (const d of [...(Array.isArray(record.dirs) ? record.dirs : [])].reverse()) {

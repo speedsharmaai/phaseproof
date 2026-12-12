@@ -198,7 +198,7 @@ phaseproof also holds the write gate in the **Codex CLI** (tested live against C
 
 To help move a tool up a level:
 
-- Run `phaseproof hosts --record <tool>`, one short session that writes a file and runs a command, then `phaseproof hosts --record <tool> --stop`. Read `.phaseproof/cache/host-messages.jsonl` and paste it into an issue using "My tool's hook messages". Texts over 200 characters are saved as their length. Paths, short commands and edits under 200 characters stay in it, so read it before you paste it.
+- Run `phaseproof hosts --record <tool>`, one short session that writes a file and runs a command, then `phaseproof hosts --record <tool> --stop`. Read `.phaseproof/cache/host-messages.jsonl` and paste it into an issue using "My tool's hook messages". Tool names, key names and values up to 40 characters are kept and every longer string is saved as its length, so a short path, command or token stays: read it before you paste it.
 - Say what differed: a write that was not refused, or a message the adapter did not read.
 - A recording of Devin's file tools is all its adapter is waiting for.
 
@@ -333,7 +333,7 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 
 `phaseproof install copilot`, `gemini` or `antigravity` writes one file each and `uninstall` takes it back: `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to the settings already there) or `.agents/hooks.json` (Antigravity CLI).
 
-`phaseproof hosts --record <tool>` adds a logging hook to the same file (for Devin CLI, `.devin/hooks.v1.json`) and `--stop` removes it. While it runs, each message the tool's hooks receive is appended to `.phaseproof/cache/host-messages.jsonl`, which git ignores. Every text over 200 characters (file contents, patches, commands) is saved as its length before it is written, and a line over 2,000 characters is cut to its tool name and key names. Paths and short commands stay, so read it before you paste it.
+`phaseproof hosts --record <tool>` adds a logging hook to the same file (for Devin CLI, `.devin/hooks.v1.json`) and `--stop` removes it. While it runs, each message the tool's hooks receive is appended to `.phaseproof/cache/host-messages.jsonl`, which git ignores. Before a line is written, every string longer than 40 characters, at any depth (file contents, patches, commands, long paths), is saved as its length. Tool names, key names, numbers and shorter values stay, and so does a short secret, so read it before you paste it. A line over 2,000 characters is cut to its tool name and key names.
 
 ## What it runs and sends
 

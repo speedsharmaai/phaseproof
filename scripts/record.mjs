@@ -1,29 +1,42 @@
 import { appendFileSync, existsSync, mkdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMain } from './lib/main.mjs';
-import { HOST_CONFIG, mergeHooks, missingDirs, problemWith, recordGroups, removeOne } from './lib/install.mjs';
-import { ensureLine, findRoot, ppPath, readJson, readText, sha256, writeJson } from './lib/project.mjs';
+import { HOST_CONFIG, activeEntries, mergeHooks, missingDirs, originOf, problemWith, recordGroups, recordState, removeOne } from './lib/install.mjs';
+import { ensureLine, findRoot, ppPath, readText, sha256, writeJson } from './lib/project.mjs';
 
-const MAX_TEXT = 200;
+const MAX_TEXT = 40;
+const ARGS = ['toolArgs', 'tool_input', 'args'];
 const MAX_LINE = 2000;
 const messagesFile = (root) => ppPath(root, 'cache', 'host-messages.jsonl');
 const stateFile = (root) => ppPath(root, 'cache', 'record.json');
 
-// File contents, patches and commands become their length, so a recording is safe to paste into an issue.
+// Keys, tool names, numbers and booleans stay. A string longer than MAX_TEXT, at any depth, becomes its length:
+// file contents, patches, commands, paths and anything that looks like a secret. Short values stay, so the file is still read before it is pasted.
 export function trim(value) {
-  if (typeof value === 'string') return /^\s*[{[]/.test(value) ? trimJsonText(value) : value.length > MAX_TEXT ? `[${value.length} characters]` : value;
+  if (typeof value === 'string') return value.length > MAX_TEXT ? `[${value.length} characters]` : value;
   if (Array.isArray(value)) return value.map(trim);
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k.slice(0, 80), trim(v)]));
   return value;
 }
 
-// A tool's arguments can arrive as a JSON string; the keys are kept and the values inside are trimmed.
-function trimJsonText(value) {
-  try {
-    return trim(JSON.parse(value));
-  } catch {
-    return value.length > MAX_TEXT ? `[${value.length} characters]` : value;
-  }
+// A tool's arguments can arrive as a JSON string. The field that holds them is parsed once, so its keys survive,
+// and nothing inside it is parsed: a string value that looks like JSON is just a long string.
+function openArguments(message) {
+  if (!message || typeof message !== 'object' || Array.isArray(message)) return message;
+  const open = (holder) => {
+    if (!holder || typeof holder !== 'object') return holder;
+    const next = { ...holder };
+    for (const key of ARGS) {
+      if (typeof next[key] !== 'string') continue;
+      try {
+        const parsed = JSON.parse(next[key]);
+        if (parsed && typeof parsed === 'object') next[key] = parsed;
+      } catch {}
+    }
+    return next;
+  };
+  const top = open(message);
+  return top.toolCall ? { ...top, toolCall: open(top.toolCall) } : top;
 }
 
 export function recordLine(host, raw, at = new Date().toISOString()) {
@@ -35,7 +48,7 @@ export function recordLine(host, raw, at = new Date().toISOString()) {
   }
   let line;
   try {
-    line = JSON.stringify({ at, host, message: trim(message) });
+    line = JSON.stringify({ at, host, message: trim(openArguments(message)) });
   } catch {
     line = '';
   }
@@ -46,27 +59,28 @@ export function recordLine(host, raw, at = new Date().toISOString()) {
   return JSON.stringify({ at, host, message: { trimmed: `[${line.length} characters]`, ...(tool ? { tool: tool.slice(0, 80) } : {}), keys } });
 }
 
-export function startRecord(root, host, { out = () => {} } = {}) {
+export function startRecord(root, host, { out = () => {}, pluginRoot } = {}) {
   const spec = HOST_CONFIG[host];
   if (!spec) throw new Error(`usage: phaseproof hosts --record <${Object.keys(HOST_CONFIG).join('|')}> [--stop]`);
-  if (existsSync(stateFile(root))) throw new Error(`a recording is already running (${readJson(stateFile(root), {}).host}). Stop it first: phaseproof hosts --record ${readJson(stateFile(root), {}).host} --stop`);
+  if (existsSync(stateFile(root))) throw new Error(`a recording is already running (${recordState(root)?.host}). Stop it first: phaseproof hosts --record ${recordState(root)?.host} --stop`);
   const why = problemWith(root, spec.path);
   if (why) throw new Error(`${spec.path} ${why}, so nothing was written. Fix that path, then run it again`);
   const before = readText(join(root, spec.path));
-  const groups = recordGroups(host);
+  const origin = originOf(root, spec.path, before, spec);
+  const groups = recordGroups(host, pluginRoot);
   const text = mergeHooks(before, groups, spec.path, spec);
   const dirs = missingDirs(root, spec.path);
   for (const d of dirs) mkdirSync(join(root, d));
   writeFileSync(join(root, spec.path), text);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
-  writeJson(stateFile(root), { host, startedAt: new Date().toISOString(), dirs, entry: { path: spec.path, kind: 'hooks', existed: before !== null, before, groups, at: spec.at, after: sha256(text) } });
-  out(`recording ${host}: ${spec.path} now logs every tool call to .phaseproof/cache/host-messages.jsonl and allows all of them.\nFile contents, patches and commands over ${MAX_TEXT} characters are saved as their length, before they are written.\nStart ${host} in this folder (it may ask you to trust the new hook), do a short session that writes a file and runs a command, then run: phaseproof hosts --record ${host} --stop`);
+  writeJson(stateFile(root), { host, startedAt: new Date().toISOString(), dirs, entry: { path: spec.path, kind: 'hooks', ...origin, groups, at: spec.at, after: sha256(text) } });
+  out(`recording ${host}: ${spec.path} now logs every tool call to .phaseproof/cache/host-messages.jsonl and allows all of them.\nBefore each line is written, every string value longer than ${MAX_TEXT} characters (file contents, patches, commands, paths) is replaced by its length. Tool names, key names, numbers and values up to ${MAX_TEXT} characters are kept, so read the file before you paste it.\nStart ${host} in this folder (it may ask you to trust the new hook), do a short session that writes a file and runs a command, then run: phaseproof hosts --record ${host} --stop`);
 }
 
 export function stopRecord(root, host, { out = () => {} } = {}) {
-  const state = readJson(stateFile(root), null);
+  const state = recordState(root);
   if (!state || state.host !== host) throw new Error(`no recording of ${host} is running`);
-  const note = removeOne(root, state.entry);
+  const note = removeOne(root, state.entry, activeEntries(root, state.entry.path, 'record'));
   for (const d of [...(state.dirs ?? [])].reverse()) {
     try {
       rmdirSync(join(root, d));

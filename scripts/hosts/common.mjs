@@ -20,7 +20,7 @@ export function argsOf(value) {
 
 const strings = (values) => values.flat().filter((v) => typeof v === 'string' && v.trim());
 
-// The neutral shape for tools with one path or one patch per call. Every key a tool may use for a path is read,
+// The neutral shape for tools with one path or one patch per call. Every key a tool may use for a path is read, and for a patch tool every patch value and every path key together,
 // and a file tool with no readable path is marked unreadable, which the judge refuses on these hosts.
 export function neutral(input, toolName, rawArgs, { files, patches = [], shells, paths, commands }) {
   const args = argsOf(rawArgs);
@@ -28,8 +28,9 @@ export function neutral(input, toolName, rawArgs, { files, patches = [], shells,
   const at = (p) => resolve(input.cwd ?? '.', p);
   if (shells.includes(toolName)) return { ...base, tool: 'shell', command: strings(commands.map((k) => args[k]))[0] ?? '', background: false };
   if (patches.includes(toolName)) {
-    const found = strings([rawArgs, ...Object.values(args)]).map(patchPaths).find(Boolean);
-    return { ...base, tool: 'write', paths: (found ?? []).map(at), unreadable: !found };
+    const texts = strings([rawArgs, ...Object.values(args)]);
+    const found = [...texts.flatMap((t) => patchPaths(t) ?? []), ...strings(paths.map((k) => args[k]))];
+    return { ...base, tool: 'write', paths: found.map(at), unreadable: !found.length || texts.some((t) => /\*\*\* Begin Patch/.test(t) && !patchPaths(t)) };
   }
   if (!files.includes(toolName)) return { ...base, tool: null };
   const found = strings(paths.map((k) => args[k]));

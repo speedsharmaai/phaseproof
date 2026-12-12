@@ -21,7 +21,7 @@ export function run(raw, projectDir = undefined, host = 'claude') {
   if (!adapter) return NOTHING;
   try {
     const call = adapter.read(raw);
-    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd);
+    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (host === 'claude' ? undefined : process.cwd()));
     if (call.tool === 'agent') return adapter.answer(agentStart(root, call));
     let d = { allow: true };
     try {
