@@ -1,0 +1,154 @@
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
+export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const REVIEWERS = ['doc-reviewer', 'design-reviewer', 'code-reviewer'];
+
+const role = (model, effort) => ({ model, effort });
+
+export const DEFAULTS = {
+  researcher: role('haiku', 'medium'),
+  explorer: role('haiku', 'medium'),
+  builder: role('sonnet', 'medium'),
+  'doc-reviewer': role('opus', 'high'),
+  'design-reviewer': role('opus', 'high'),
+  'code-reviewer': role('opus', 'high'),
+  'ship-verifier': role('sonnet', 'medium'),
+};
+
+export const PRESETS = {
+  default: DEFAULTS,
+  lean: {
+    ...DEFAULTS,
+    'doc-reviewer': role('sonnet', 'high'),
+    'design-reviewer': role('sonnet', 'high'),
+    'code-reviewer': role('sonnet', 'high'),
+  },
+  max: {
+    ...DEFAULTS,
+    builder: role('opus', 'high'),
+    'doc-reviewer': role('fable', 'high'),
+    'design-reviewer': role('fable', 'high'),
+    'code-reviewer': role('fable', 'high'),
+    'ship-verifier': role('opus', 'medium'),
+  },
+};
+
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const tier = (model) => MODELS.indexOf(model);
+const list = (values) => values.join(', ');
+
+export function resolveRoles(raw) {
+  const problems = [];
+  const given = isObject(raw) ? raw : {};
+  if (raw !== undefined && !isObject(raw)) problems.push({ key: 'roles', message: 'must be an object with one entry per role' });
+  for (const name of Object.keys(given)) {
+    if (!ROLES.includes(name)) problems.push({ key: `roles.${name}`, message: `is not a role. Roles: ${list(ROLES)}` });
+  }
+  const table = ROLES.map((name) => {
+    const entry = given[name];
+    const row = { role: name, ...DEFAULTS[name], source: 'default' };
+    if (entry === undefined) return row;
+    if (!isObject(entry)) {
+      problems.push({ key: `roles.${name}`, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
+      return row;
+    }
+    for (const field of Object.keys(entry)) {
+      if (field !== 'model' && field !== 'effort') problems.push({ key: `roles.${name}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
+    }
+    if (entry.model !== undefined) {
+      if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: 'config' });
+      else problems.push({ key: `roles.${name}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
+    }
+    if (entry.effort !== undefined) {
+      if (EFFORTS.includes(entry.effort)) Object.assign(row, { effort: entry.effort, source: 'config' });
+      else problems.push({ key: `roles.${name}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
+    }
+    return row;
+  });
+  return { table, problems };
+}
+
+export function readRolesSection(root) {
+  try {
+    const raw = JSON.parse(readFileSync(join(root, '.phaseproof', 'config.json'), 'utf8'));
+    return isObject(raw) && Object.hasOwn(raw, 'roles') ? { present: true, raw: raw.roles } : { present: false };
+  } catch {
+    return { present: false };
+  }
+}
+
+export function loadRoles(root) {
+  const section = readRolesSection(root);
+  return { present: section.present, ...resolveRoles(section.present ? section.raw : undefined) };
+}
+
+export const signedRoles = (table) => table.map(({ role: name, model, effort }) => [name, model, effort]);
+
+export const differsFromDefaults = (table) => table.filter((r) => r.model !== DEFAULTS[r.role].model || r.effort !== DEFAULTS[r.role].effort);
+
+export const describeRole = (r) => `${r.role} ${r.model}/${r.effort}`;
+
+export function weakReviewers(table) {
+  const builder = table.find((r) => r.role === 'builder');
+  return table.filter((r) => REVIEWERS.includes(r.role) && tier(r.model) < tier(builder.model));
+}
+
+export function weakReviewerNote(table) {
+  const weak = weakReviewers(table);
+  if (!weak.length) return null;
+  const builder = table.find((r) => r.role === 'builder');
+  return `${weak.map((r) => `${r.role} (${r.model})`).join(', ')} ${weak.length === 1 ? 'is' : 'are'} on a lower tier than the builder (${builder.model}). Allowed, but the reviewer then knows less than the model it checks.`;
+}
+
+export function formatRoles(table) {
+  const rows = [{ role: 'role', model: 'model', effort: 'effort', source: 'source' }, ...table];
+  const width = (key) => Math.max(...rows.map((r) => r[key].length));
+  const widths = { role: width('role'), model: width('model'), effort: width('effort') };
+  return rows.map((r) => `${r.role.padEnd(widths.role)}  ${r.model.padEnd(widths.model)}  ${r.effort.padEnd(widths.effort)}  ${r.source}`).join('\n');
+}
+
+export const appliedFile = (root) => join(root, '.phaseproof', 'runs', 'roles-applied.jsonl');
+
+const PLUGIN_AGENT = /^phaseproof:([a-z-]+)$/;
+
+export function roleForAgent(subagentType) {
+  const m = PLUGIN_AGENT.exec(String(subagentType ?? ''));
+  return m && ROLES.includes(m[1]) ? m[1] : null;
+}
+
+export function roleCall(root, toolInput, { phase = null, toolUseId = null, now = new Date() } = {}) {
+  const name = roleForAgent(toolInput?.subagent_type);
+  if (!name) return null;
+  const section = readRolesSection(root);
+  if (!section.present) return null;
+  const { model, effort } = resolveRoles(section.raw).table.find((r) => r.role === name);
+  try {
+    mkdirSync(dirname(appliedFile(root)), { recursive: true });
+    appendFileSync(appliedFile(root), `${JSON.stringify({ at: now.toISOString(), phase, role: name, agent: toolInput.subagent_type, model, effort, toolUseId })}\n`);
+  } catch {
+    // the call is still changed; only the record is missing
+  }
+  return { ...toolInput, model, effort };
+}
+
+export function appliedFor(root, name, phase) {
+  let found = null;
+  let text = '';
+  try {
+    text = readFileSync(appliedFile(root), 'utf8');
+  } catch {
+    return null;
+  }
+  for (const line of text.split('\n')) {
+    try {
+      const e = JSON.parse(line);
+      if (e.role === name && e.phase === phase && MODELS.includes(e.model) && EFFORTS.includes(e.effort)) found = e;
+    } catch {
+      // a damaged line is skipped
+    }
+  }
+  return found && { model: found.model, effort: found.effort };
+}

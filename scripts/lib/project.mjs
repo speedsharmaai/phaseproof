@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSy
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { loadRoles, signedRoles } from './roles.mjs';
 
 export const DIR = '.phaseproof';
 
@@ -292,7 +293,8 @@ export const scopeHash = (root, phase) => scopeHashes(root, phase)?.folded ?? nu
 
 export function configHash(root) {
   const { checks, docPaths } = loadConfig(root);
-  return sha256(JSON.stringify({ checks, docPaths }));
+  const roles = loadRoles(root);
+  return sha256(JSON.stringify(roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths }));
 }
 
 export function configChanged(root, phase) {
