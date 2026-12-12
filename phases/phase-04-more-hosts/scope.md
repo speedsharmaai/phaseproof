@@ -2,7 +2,7 @@
 
 **Goal:** Users of four more coding agents can install phaseproof's write gate, and are told honestly that it was built from each tool's published hook format and has not yet been run on a live install.
 
-**Done when:** For GitHub Copilot CLI, Gemini CLI, Antigravity CLI and Devin CLI, the adapter refuses a code write before approval, allows it after, and allows a docs write, when fed the example hook messages published in each tool's own reference (12 cases, all passing); `phaseproof install <host>` and `uninstall <host>` for each leave `git status` clean; and `phaseproof hosts` shows all four as "built from the docs" with the date the reference was read.
+**Done when:** For GitHub Copilot CLI, Gemini CLI and Antigravity CLI, the adapter refuses a code write before approval, allows it after, and allows a docs write, when fed the example hook messages from each tool's own reference, routed through the matcher its installed config declares (9 cases, all passing); `install <host>` and `uninstall <host>` for each leave `git status` clean; `phaseproof hosts` shows the three as "built from the docs" with the date read, and Devin CLI as "not supported yet" with the reason.
 
 ## Who this is for
 
@@ -40,3 +40,4 @@ Someone on a team that uses one of these four tools, who would otherwise read "C
 - These four were chosen because each has a published hook that runs before a write and can refuse it, and each reference could be read directly in December 2026. The six left out failed that test: redirects to another product's docs, two formats that disagree, or an open bug about calls made by subagents.
 - Two of the four also read Claude Code's own hook settings from a repo. phaseproof does not rely on that. It writes each tool's own config with its own adapter named, so one tool's message is never judged as another's.
 - This phase is small on purpose and can be dropped without touching anything else. If phase 03 slips, 0.13 ships without it.
+- Devin CLI was planned as a fourth tool and left out during the build: its hook reference names no fields for the messages its write tools send and prints no example of one. An adapter built on guessed field names would be invented, not built from the docs. It is listed as "not supported yet", and `phaseproof hosts --record devin` lets a Devin user record real messages so it can be added.
