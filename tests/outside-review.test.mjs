@@ -277,7 +277,8 @@ test('approve needs a PASS from each required outside doc reviewer made against 
   assert.equal(cli(root, 'approve', '01').code, 1, 'the approval of changed docs needs a fresh outside review');
   const quick = cli(root, 'approve', '01', '--quick');
   assert.equal(quick.code, 0, quick.err);
-  assert.match(quick.out, /A quick approval skips their docs review/);
+  assert.match(quick.out, /Skipped, because this is a quick approval with no docs review: ollama \(required\) as outside doc reviewer/);
+  assert.ok(!/Outside reviewers signed: doc-reviewer/.test(quick.out));
 });
 
 test('a config edit made and reverted around a call cannot change who reviewed: model, address and the required flag are all checked', async (t) => {

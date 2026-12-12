@@ -291,7 +291,9 @@ const commands = {
         else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
         else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
       }
-      if (outside.length) notes.push(`Outside reviewers signed: ${outside.map((o) => describeOutside(root, o)).join('; ')}.${quick && docsOutside.length ? ' A quick approval skips their docs review.' : ''}`);
+      const signedNow = outside.filter((o) => !quick || o.role !== 'doc-reviewer');
+      if (signedNow.length) notes.push(`Outside reviewers signed: ${signedNow.map((o) => describeOutside(root, o)).join('; ')}.`);
+      if (quick && docsOutside.length) notes.push(`Skipped, because this is a quick approval with no docs review: ${docsOutside.map((o) => `${o.provider}${o.required ? ' (required)' : ''}`).join(', ')} as outside doc reviewer.`);
       const weak = weakReviewerNote(roles.table);
       if (weak) notes.push(`Warning: ${weak}`);
     }
