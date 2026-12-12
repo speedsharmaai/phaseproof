@@ -14,6 +14,8 @@ function agentStart(root, call) {
 
 // Hosts whose after-hook reports a shell command that wrote closed code. The other hosts have no such report in this release.
 const REPORTED = new Set(['claude', 'codex']);
+// Hosts whose message may carry no cwd; they are judged in the folder the hook runs in. Claude Code and Codex are read as before.
+const FROM_FOLDER = new Set(['copilot', 'gemini', 'antigravity']);
 const NOTHING = { text: '', code: 0, err: '' };
 
 export function run(raw, projectDir = undefined, host = 'claude') {
@@ -21,7 +23,7 @@ export function run(raw, projectDir = undefined, host = 'claude') {
   if (!adapter) return NOTHING;
   try {
     const call = adapter.read(raw);
-    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (host === 'claude' ? undefined : process.cwd()));
+    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : undefined));
     if (call.tool === 'agent') return adapter.answer(agentStart(root, call));
     let d = { allow: true };
     try {

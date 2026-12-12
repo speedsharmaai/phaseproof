@@ -1,14 +1,6 @@
 import { OWNER_ONLY } from './owner.mjs';
 
 const OWNER_WORDS = OWNER_ONLY.map((e) => e.action);
-const FLAGS = Object.fromEntries(OWNER_ONLY.filter((e) => e.flag).map((e) => [e.action, e.flag]));
-
-// The first owner word in a list of words. An action that needs a flag counts only when the flag comes after it, or anywhere in the list when the order is not known (an xargs pipeline).
-function firstHit(words, actions, anyOrder = false) {
-  const flat = words.flatMap((w) => w.split(/\s+/)).map((w) => w.toLowerCase());
-  const at = flat.findIndex((w, i) => actions.includes(w) && (!FLAGS[w] || (anyOrder ? flat : flat.slice(i + 1)).includes(FLAGS[w])));
-  return at === -1 ? null : [flat[at], FLAGS[flat[at]]].filter(Boolean).join(' ');
-}
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const MAX_DEPTH = 3;
@@ -159,8 +151,8 @@ const DASH_C = /^-[a-z]*c[a-z]*$/i;
 function inSegment(list, actions, depth) {
   const at = list.findIndex(isPhaseproof);
   if (at !== -1) {
-    const hit = firstHit(list.slice(at + 1), actions);
-    if (hit) return hit;
+    const hit = list.slice(at + 1).find((w) => actions.includes(w.toLowerCase()));
+    if (hit) return hit.toLowerCase();
   }
   if (depth >= MAX_DEPTH) return null;
   let sawShell = false;
@@ -202,7 +194,7 @@ function readsStdin(list) {
 
 function oversized(command, actions) {
   if (!/phaseproof/i.test(command)) return null;
-  return actions.find((a) => new RegExp(`\\b${a}\\b`, 'i').test(command) && (!FLAGS[a] || command.toLowerCase().includes(FLAGS[a]))) ?? null;
+  return actions.find((a) => new RegExp(`\\b${a}\\b`, 'i').test(command)) ?? null;
 }
 
 // The owner-only action a command runs, or null. An action counts when a word that is
@@ -236,8 +228,8 @@ function read(command, actions, depth) {
     }
     const all = stages.flatMap((s) => s.words);
     if (!all.some((w) => lastPart(w) === 'xargs') || !all.some(isPhaseproof)) continue;
-    const hit = firstHit(all, actions, true);
-    if (hit) return hit;
+    const hit = all.flatMap((w) => w.split(/\s+/)).find((w) => actions.includes(w.toLowerCase()));
+    if (hit) return hit.toLowerCase();
   }
   return null;
 }

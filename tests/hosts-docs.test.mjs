@@ -113,7 +113,6 @@ test('copilot: apply_patch is read as patch text, and every key a path may use i
   }
   assert.equal(run('apply_patch', { input: patch('docs/a.md'), path: '.phaseproof/approvals/x.json' }).code, 2, 'a path key beside a patch');
   assert.equal(run('apply_patch', { input: patch('docs/a.md'), second: patch('.phaseproof/approvals/x.json') }).code, 2, 'a second patch value');
-  assert.equal(run('apply_patch', { input: patch('docs/a.md'), second: patch('docs/b.md') }).code, 0);
   assert.equal(run('apply_patch', { input: '*** Begin Patch\n*** Rename File: a\n*** End Patch' }).code, 2);
   assert.equal(run('apply_patch', { input: 'not a patch' }).code, 2);
   assert.match(run('apply_patch', {}).err, /path of this apply_patch call could not be read/);
@@ -127,4 +126,31 @@ test('gemini and antigravity: every path key their pages use is judged', async (
   for (const [tool, key] of [['write_file', 'file_path'], ['write_file', 'path'], ['write_file', 'absolute_path'], ['replace', 'file_path'], ['replace', 'path']]) assert.equal(runMessage(gemini, 'gemini', WRITES.gemini(gemini, tool, { [key]: rel })).code, 2, `${tool} ${key}`);
   const anti = await project(t, 'antigravity', { approve: true });
   for (const [tool, key] of [['write_file', 'Path'], ['write_file', 'TargetFile'], ['edit_file', 'Path'], ['edit_file', 'TargetFile']]) assert.ok(isRefused('antigravity', runMessage(anti, 'antigravity', WRITES.antigravity(anti, tool, { [key]: rel }))), `${tool} ${key}`);
+});
+
+test('copilot: a JSON-string toolArgs is parsed once, so an honest apply_patch is allowed open and a src patch is refused closed', async (t) => {
+  const patchText = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+  const run = (root, args) => runMessage(root, 'copilot', WRITES.copilot(root, 'apply_patch', JSON.stringify(args)));
+  const open = await project(t, 'copilot', { approve: true });
+  assert.equal(run(open, { input: patchText('src/a.js') }).code, 0);
+  assert.equal(run(open, { patch: patchText('src/a.js') }).code, 0);
+  assert.equal(run(open, { input: patchText('.phaseproof/approvals/x.json') }).code, 2);
+  const closed = await project(t, 'copilot');
+  assert.equal(run(closed, { input: patchText('src/a.js') }).code, 2);
+  assert.match(run(closed, { input: patchText('src/a.js') }).err, /phase 01 is not approved/);
+  assert.equal(run(closed, { input: patchText('docs/a.md') }).code, 0);
+});
+
+test('copilot: a patch hidden in a nested value, an extra path key or a bare header is refused while code is closed, and the documented shapes are not', async (t) => {
+  const patchText = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+  const closed = await project(t, 'copilot');
+  const run = (tool, args) => runMessage(closed, 'copilot', WRITES.copilot(closed, tool, args));
+  for (const args of [{ input: patchText('docs/a.md'), nested: { patch: patchText('src/a.js') } }, { input: patchText('docs/a.md'), target: 'src/x.js' }, { input: patchText('docs/a.md'), extra: '*** Add File: src/q.js' }, { input: patchText('docs/a.md'), extra: ['*** Update File: src/q.js'] }, { input: patchText('docs/a.md'), extra: JSON.stringify({ p: '*** Add File: src/q.js' }) }]) assert.equal(run('apply_patch', args).code, 2, JSON.stringify(args));
+  assert.equal(run('edit', { path: 'docs/a.md', old_str: 'a', new_str: '*** Add File: src/q.js' }).code, 2);
+  assert.equal(run('edit', { path: 'docs/a.md', unknown_key: 1 }).code, 2);
+  assert.equal(run('str_replace_editor', { path: 'docs/a.md', command: 'str_replace', old_str: 'a', new_str: 'b' }).code, 0);
+  assert.equal(run('create', { path: 'docs/new.md', file_text: 'hello' }).code, 0);
+  assert.equal(run('apply_patch', { input: patchText('docs/a.md') }).code, 0);
+  assert.equal(run('apply_patch', patchText('docs/a.md')).code, 0);
+  assert.equal(run('apply_patch', { input: patchText('docs/a.md'), path: 'docs/b.md' }).code, 0);
 });

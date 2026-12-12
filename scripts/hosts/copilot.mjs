@@ -3,7 +3,14 @@ import { neutral, phrase, say } from './common.mjs';
 export const name = 'copilot';
 
 // The runtime names, then Claude's names, which a hook declared as PreToolUse reports.
-const TOOLS = { files: ['create', 'edit', 'str_replace_editor', 'Write', 'Edit', 'MultiEdit'], patches: ['apply_patch'], shells: ['bash', 'powershell', 'Bash'], paths: ['path', 'file_path', 'filePath', 'paths'], commands: ['command'] };
+const TOOLS = {
+  files: ['Write', 'Edit', 'MultiEdit'],
+  careful: ['create', 'edit', 'str_replace_editor', 'apply_patch'],
+  strict: ['input', 'patch', 'command', 'path', 'file_path', 'filePath', 'paths', 'file_text', 'old_str', 'new_str', 'old_string', 'new_string', 'content', 'insert_line', 'view_range'],
+  shells: ['bash', 'powershell', 'Bash'],
+  paths: ['path', 'file_path', 'filePath', 'paths'],
+  commands: ['command'],
+};
 
 // camelCase when the hook is declared as preToolUse, snake_case when it is declared as PreToolUse.
 export function read(raw) {

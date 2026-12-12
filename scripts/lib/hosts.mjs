@@ -19,7 +19,7 @@ export const hostsTable = () => [
   row('GitHub Copilot CLI', DOCS, `yes: ${GATE}`, GATE_PORTED, 'a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine\'s path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool\'s arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin\'s folder can crash, and a crash refuses every call', READ),
   row('Gemini CLI', DOCS, `yes: ${GATE}`, GATE_PORTED, 'any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users', READ),
   row('Antigravity CLI', DOCS, `yes: ${GATE}`, GATE_PORTED, 'the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal', READ),
-  row('Devin CLI', NOT_YET, 'would be yes (exit 2 or a block decision)', 'nothing', 'the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; `phaseproof hosts --record devin` captures them', READ),
+  row('Devin CLI', NOT_YET, 'would be yes (exit 2 or a block decision)', 'nothing', 'the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it', READ),
   row('Mistral Vibe', NOT_YET, 'unclear (a pre_tool hook can deny, per its docs)', 'nothing', 'its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only', READ),
   row('Cursor', NOT_YET, 'unknown', 'nothing', 'the hook docs redirect to other products and disagree with each other'),
   row('Windsurf', NOT_YET, 'unknown', 'nothing', 'the hook docs redirect to another product and are unresolved'),
@@ -49,14 +49,14 @@ const COMMON = [
   '  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.',
   '  - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.',
 ];
-const first = (name) => `Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). ${name} has had no live run, so report what differs: phaseproof hosts --record ${name.toLowerCase()}.`;
+const first = (name) => `Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). ${name} has had no live run, so paste one hook message into an issue ("My tool\'s hook messages") if something differs.`;
 
 export const LIMITS = {
   copilot: [
     'What the Copilot CLI host cannot do:', ...COMMON,
     '  - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine\'s folder, so do not commit .github/hooks/phaseproof.json. Copilot\'s cloud agent also reads that folder.',
     '  - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.',
-    '  - The hook reference does not list the keys inside a file tool\'s arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths`, and the patch text of apply_patch; a file call whose path it cannot read is refused.',
+    '  - The hook reference does not list the keys inside a file tool\'s arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths`, and any patch text in any string of the arguments. The arguments are parsed once; a key it does not know, or a nested value, makes the call unreadable, and a call whose path it cannot read is refused, so a Copilot tool that uses another key is refused until the adapter learns it.',
     '  - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.',
     '  - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin\'s folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.',
     HOOK_TIME,

@@ -23,8 +23,8 @@ const spellings = (a) => [
   `NODE_ENV=x node /p/PHASEPROOF.MJS ${a.toUpperCase()}`,
 ];
 
-test('the list holds approve, allow, install and uninstall, and hosts with --record', () => {
-  assert.deepEqual(OWNER_ONLY.map((e) => [e.action, e.flag]), [['approve', undefined], ['allow', undefined], ['install', undefined], ['uninstall', undefined], ['hosts', '--record']]);
+test('the list holds approve, allow, install and uninstall', () => {
+  assert.deepEqual(OWNER_ONLY.map((e) => e.action), ['approve', 'allow', 'install', 'uninstall']);
 });
 
 test('the script-path forms of approve and allow are refused alike, and the message names the action', (t) => {

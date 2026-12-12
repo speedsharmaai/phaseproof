@@ -7,7 +7,7 @@ export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
 export const PLUGIN_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const HOST_NAMES = ['codex', 'copilot', 'gemini', 'antigravity'];
 
-const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall', 'hosts']);
+const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall']);
 const BEGIN = '<!-- phaseproof:begin -->';
 const END = '<!-- phaseproof:end -->';
 
@@ -34,27 +34,6 @@ export function hookConfigFiles(root) {
   return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === 'hooks').map((f) => f.path));
 }
 
-export const recordState = (root) => readJson(ppPath(root, 'cache', 'record.json'), null);
-
-// The hook entries phaseproof wrote into one config file and still owns: every installed host's, and the recording's.
-// Which entries are ours is read from what was recorded, never from the text of a path in the file.
-export function activeEntries(root, path, skip) {
-  const installed = Object.entries(readHosts(root).hosts).filter(([host]) => host !== skip).flatMap(([, record]) => entriesOf(record).filter((f) => f.kind === 'hooks' && f.path === path));
-  const recording = skip === 'record' ? null : recordState(root)?.entry;
-  return recording?.path === path ? [...installed, recording] : installed;
-}
-
-// What the file was before the first of phaseproof's entries went in, so the last one out can put it back.
-export function originOf(root, path, before, spec) {
-  const prior = activeEntries(root, path)[0];
-  if (prior) return { existed: prior.existed, before: prior.before, added: prior.added ?? [] };
-  let config = {};
-  try {
-    config = JSON.parse(before ?? '{}');
-  } catch {}
-  return { existed: before !== null, before, added: Object.keys(spec.base ?? {}).filter((k) => !(isObject(config) && k in config)) };
-}
-
 function hookCommand(file, host = 'codex', pluginRoot = PLUGIN_ROOT) {
   return `node ${JSON.stringify(join(pluginRoot, 'scripts', file))} --host ${host}`;
 }
@@ -64,15 +43,13 @@ const SHELL_AND_FILES = { copilot: 'create|edit|str_replace_editor|apply_patch|b
 
 // Where each tool keeps its project hook config, and the shape of one entry. `at` is the path to the object that maps event names to lists.
 export const HOST_CONFIG = {
-  codex: { path: '.codex/hooks.json', at: ['hooks'], events: ['PreToolUse', 'PostToolUse'], entry: plain },
-  copilot: { path: '.github/hooks/phaseproof.json', at: ['hooks'], base: { version: 1 }, events: ['preToolUse', 'postToolUse'], entry: (cmd, matcher) => ({ type: 'command', ...(matcher === undefined ? {} : { matcher }), bash: cmd, powershell: cmd, timeoutSec: 30 }) },
-  gemini: { path: '.gemini/settings.json', at: ['hooks'], events: ['BeforeTool', 'AfterTool'], entry: (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ name: 'phaseproof', type: 'command', command: cmd, timeout: 30000 }] }) },
-  antigravity: { path: '.agents/hooks.json', at: ['phaseproof'], events: ['PreToolUse', 'PostToolUse'], entry: plain },
-  devin: { path: '.devin/hooks.v1.json', at: [], events: ['PreToolUse', 'PostToolUse'], entry: plain },
+  codex: { path: '.codex/hooks.json', at: ['hooks'], event: 'PreToolUse', entry: plain },
+  copilot: { path: '.github/hooks/phaseproof.json', at: ['hooks'], base: { version: 1 }, event: 'preToolUse', entry: (cmd, matcher) => ({ type: 'command', ...(matcher === undefined ? {} : { matcher }), bash: cmd, powershell: cmd, timeoutSec: 30 }) },
+  gemini: { path: '.gemini/settings.json', at: ['hooks'], event: 'BeforeTool', entry: (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ name: 'phaseproof', type: 'command', command: cmd, timeout: 30000 }] }) },
+  antigravity: { path: '.agents/hooks.json', at: ['phaseproof'], event: 'PreToolUse', entry: plain },
 };
 
-export const installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].events[0]]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host, pluginRoot), SHELL_AND_FILES[host]) });
-export const recordGroups = (host, pluginRoot = PLUGIN_ROOT) => Object.fromEntries(HOST_CONFIG[host].events.map((e) => [e, HOST_CONFIG[host].entry(hookCommand('record.mjs', host, pluginRoot))]));
+export const installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].event]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host, pluginRoot), SHELL_AND_FILES[host]) });
 
 const getIn = (obj, at) => at.reduce((o, k) => (isObject(o) ? o[k] : undefined), obj);
 const setIn = (obj, at, value) => (at.length ? { ...obj, [at[0]]: setIn(isObject(obj[at[0]]) ? obj[at[0]] : {}, at.slice(1), value) } : value);
@@ -208,6 +185,15 @@ export const missingDirs = (root, rel) => {
   return out;
 };
 
+// Keys the tool's own base (a `version`) put into the file, which come out again with the last entry.
+function addedKeys(before, spec) {
+  let config = {};
+  try {
+    config = JSON.parse(before ?? '{}');
+  } catch {}
+  return Object.keys(spec.base ?? {}).filter((k) => !(isObject(config) && k in config));
+}
+
 export function mergeHooks(before, groups, file, { at = ['hooks'], base = {} } = {}) {
   let config = {};
   if (before !== null) {
@@ -286,7 +272,7 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
       let entry;
       if (f.kind === 'hooks') {
         text = mergeHooks(before, groups, f.path, spec);
-        entry = { kind: 'hooks', ...originOf(root, f.path, before, spec), groups, at: spec.at, part: sha256(canonical(groups)) };
+        entry = { kind: 'hooks', existed: before !== null, before, added: addedKeys(before, spec), groups, at: spec.at, part: sha256(canonical(groups)) };
       } else if (f.skill) {
         text = f.skill.text;
         entry = { kind: 'skill', existed: false };
@@ -336,7 +322,7 @@ function sameJson(text, value, at) {
   }
 }
 
-export function removeOne(root, f, others = []) {
+export function removeOne(root, f) {
   const abs = join(root, f.path);
   const now = readText(abs);
   if (now === null) return `${f.path} was already gone`;
@@ -347,7 +333,7 @@ export function removeOne(root, f, others = []) {
     return null;
   }
   if (f.kind === 'hooks') {
-    if (unchanged && !others.length) {
+    if (unchanged) {
       if (f.existed) writeFileSync(abs, f.before);
       else rmSync(abs);
       return null;
@@ -355,13 +341,11 @@ export function removeOne(root, f, others = []) {
     const config = readJson(abs, null);
     if (!isObject(config)) return `${f.path} cannot be read as JSON, so phaseproof's entries were left in place`;
     let next = removeGroups(config, f.groups, f.at);
-    if (!others.length) {
-      const bare = Object.fromEntries(Object.entries(next).filter(([k]) => !(f.added ?? []).includes(k)));
-      if (!Object.keys(bare).length) next = bare;
-      if (!f.existed && !Object.keys(next).length) rmSync(abs);
-      else writeFileSync(abs, f.existed && sameJson(f.before, next, f.at ?? ['hooks']) ? f.before : `${JSON.stringify(next, null, 2)}\n`);
-    } else writeFileSync(abs, `${JSON.stringify(next, null, 2)}\n`);
-    return others.length ? null : `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
+    const bare = Object.fromEntries(Object.entries(next).filter(([k]) => !(f.added ?? []).includes(k)));
+    if (!Object.keys(bare).length) next = bare;
+    if (!f.existed && !Object.keys(next).length) rmSync(abs);
+    else writeFileSync(abs, f.existed && sameJson(f.before, next, f.at ?? ['hooks']) ? f.before : `${JSON.stringify(next, null, 2)}\n`);
+    return `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
   }
   const whole = `${f.prefix}${f.section}\n`;
   const at = now.lastIndexOf(whole);
@@ -383,7 +367,7 @@ export function uninstallHost(root, host, { out = () => {} } = {}) {
   if (!record) throw new Error(`${host} is not installed in this project`);
   const notes = [];
   for (const f of entriesOf(record)) {
-    const note = removeOne(root, f, f.kind === 'hooks' ? activeEntries(root, f.path, host) : []);
+    const note = removeOne(root, f);
     if (note) notes.push(note);
   }
   for (const d of [...(Array.isArray(record.dirs) ? record.dirs : [])].reverse()) {

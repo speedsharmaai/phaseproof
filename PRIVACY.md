@@ -13,7 +13,6 @@ Files inside your project, under `.phaseproof/`, and one small file in the git d
 - `runs/`: the last output lines of your check commands, the paths and content hashes of the code the code review saw, and a review history (phase, kind, verdict, number of blockers, time and a hash of each review, and the model and effort the hook applied to that reviewer)
 - `runs/outside-reviews.jsonl` and the saved replies in `reviews/`: only after you allowed an outside reviewer: the phase, kind, provider, model, verdict, a hash of the reply and a fingerprint of the code or docs it saw
 - `approvals/hosts.json`: only after `phaseproof install <tool>`: the files install wrote and their hashes
-- `cache/host-messages.jsonl` and `cache/record.json`: only while `phaseproof hosts --record <tool>` runs, and the messages stay after `--stop` until you delete them. Each line is one message the tool's hooks received. Tool names, key names, numbers, true and false, and string values up to 40 characters stay; every longer string value, at any depth (file contents, patches, commands, long paths, anything that looks like a secret), is replaced by its length. Tool arguments sent as a JSON string are opened one level so their keys stay; nothing inside them is parsed. A short value, such as a short path, a short command or a short token, is not cut. Trimming happens before the line is written. A line still over 2,000 characters is cut to its tool name and key names. Nothing is sent anywhere; `cache/` is kept out of git. Read the file before you paste it into an issue
 - `runs/roles-applied.jsonl`: only in a project whose config has a `roles` section, one line each time a phaseproof agent starts: the time, phase, role, and the model and effort the hook asked for
 
 None of these contain names, emails or other personal data unless you put them there. You can delete the folder at any time.
@@ -24,7 +23,7 @@ At gate time the test comparison only reads git history and your working tree; t
 
 ## What `install copilot`, `gemini` and `antigravity` write outside `.phaseproof/`
 
-Only inside your project, and only when you run it: one hook config file each, `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to what is there) or `.agents/hooks.json` (Antigravity CLI). `uninstall` removes what is unchanged and names anything you edited. `phaseproof hosts --record <tool>` adds a logging hook to that tool's config (`.devin/hooks.v1.json` for Devin CLI, `.codex/hooks.json` for Codex) until `--stop`.
+Only inside your project, and only when you run it: one hook config file each, `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to what is there) or `.agents/hooks.json` (Antigravity CLI). `uninstall` removes what is unchanged and names anything you edited.
 
 ## What `install codex` writes outside `.phaseproof/`
 

@@ -85,7 +85,6 @@ phaseproof is the process I ran by hand across a dozen shipped projects, packed 
 | `/phaseproof:build` | Builder, checks, code-reviewer, gate, progress notes |
 | `/phaseproof:ship [env]` | Dry run, spare-port boot, deploy on your go, live check, rollback |
 | `phaseproof hosts` | Every tool phaseproof knows, how far each is supported and what to watch for |
-| `phaseproof hosts --record <tool> [--stop]` | Owner only. Log the messages a tool's hooks receive, trimmed, for an issue |
 | `/phaseproof:status` | Where the phase stands and the one next step |
 | `/phaseproof:doctor` | Checks Node, git, config, checks, phase folder, locked tests and approval, and says what to fix |
 | `/phaseproof:report` | What the reviews and gates caught, phase by phase: review rounds, failed reviews, blockers, gate warnings |
@@ -187,20 +186,19 @@ phaseproof also holds the write gate in the **Codex CLI** (tested live against C
 | GitHub Copilot CLI | built from the docs (read 2026-12-13) | `.github/hooks/phaseproof.json` |
 | Gemini CLI | built from the docs (read 2026-12-13) | `.gemini/settings.json` |
 | Antigravity CLI | built from the docs (read 2026-12-13) | `.agents/hooks.json` |
-| Devin CLI | not supported yet: its hook reference prints no file-write message and does not name the keys of its write, edit and apply_patch tools | none (`hosts --record devin` can record them) |
+| Devin CLI | not supported yet: its hook reference prints no file-write message and does not name the keys of its write, edit and apply_patch tools | none |
 | Mistral Vibe | not supported yet: its docs call the hook `pre_tool`, a release note calls an experimental one `before_tool` | none |
 | Cursor, Windsurf | not supported yet: their hook docs redirect to other products | none |
 | Cline, Roo Code | not supported yet: two config formats disagree | none |
 | opencode | not supported yet: an open bug in how its hooks see subagent calls | none |
 | Aider | advisory: it has no hook that can refuse a write, so reviews and the gate work and nothing blocks | none |
 
-"Built from the docs" means the adapter was written from the tool's published hook reference, tested against messages taken or assembled from it (`tests/fixtures/hosts/<tool>/note.md` says which are which, and the page address), and has not been run on a live install. Gemini's and Antigravity's references print no example for a file write, so those messages are assembled from the field names and the tool pages. Copilot's reference does not list the keys inside a file tool's arguments; phaseproof reads `path`, `file_path`, `filePath` and `paths`, and reads `apply_patch` as patch text.
+"Built from the docs" means the adapter was written from the tool's published hook reference, tested against messages taken or assembled from it (`tests/fixtures/hosts/<tool>/note.md` says which are which, and the page address), and has not been run on a live install. Gemini's and Antigravity's references print no example for a file write, so those messages are assembled from the field names and the tool pages. Copilot's reference does not list the keys inside a file tool's arguments; phaseproof reads `path`, `file_path`, `filePath` and `paths`, and reads `apply_patch` as patch text. For its file tools it accepts only the keys it knows, reads a patch header found in any string, and refuses a call with an unknown key or a nested value, so a Copilot tool that uses another key is refused until the adapter learns it.
 
 To help move a tool up a level:
 
-- Run `phaseproof hosts --record <tool>`, one short session that writes a file and runs a command, then `phaseproof hosts --record <tool> --stop`. Read `.phaseproof/cache/host-messages.jsonl` and paste it into an issue using "My tool's hook messages". Tool names, key names and values up to 40 characters are kept and every longer string is saved as its length, so a short path, command or token stays: read it before you paste it.
+- Paste one hook message into an issue using "My tool's hook messages". Remove file contents, tokens and paths you want to keep private first; phaseproof does not record or trim anything for you.
 - Say what differed: a write that was not refused, or a message the adapter did not read.
-- A recording of Devin's file tools is all its adapter is waiting for.
 
 Install it into a repo from a clone (no npm publish needed):
 
@@ -245,7 +243,6 @@ What changes on Copilot CLI, Gemini CLI and Antigravity CLI, and what does not:
 - Gemini CLI refuses on exit code 2 only; any other failure is a warning and the call goes ahead. Its page does not say what a timeout does. A project hook that changes is untrusted until you accept it in Gemini. It is being replaced by Antigravity CLI for unpaid-tier and Google One users.
 - Antigravity CLI's page documents a JSON refusal and no exit code, and nothing about a crash or a timeout. Its headless page says an action that needs approval it cannot get is soft-denied and the run exits 0; it does not say what a hook's refusal does there.
 - Measured on a repository of 30,000 tracked files the hook took 0.04 to 0.05 s per call (macOS, Node 22), far under each tool's limit.
-- `hosts --record` is owner only like `install`. Its owner-only rule is on the same single list as `approve` and `install`, with the flag: by its script path or its short name it is refused to an agent's shell, and by the short name it also needs a terminal. Plain `phaseproof hosts` stays allowed. It writes the logging hook into the tool's config (any of the five tools above, Devin included), and `--stop` takes it out.
 
 ## What the gate does and does not stop
 
@@ -332,8 +329,6 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 - `AGENTS.md`: a short section between `<!-- phaseproof:begin -->` and `<!-- phaseproof:end -->`, created if the file is missing
 
 `phaseproof install copilot`, `gemini` or `antigravity` writes one file each and `uninstall` takes it back: `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to the settings already there) or `.agents/hooks.json` (Antigravity CLI).
-
-`phaseproof hosts --record <tool>` adds a logging hook to the same file (for Devin CLI, `.devin/hooks.v1.json`) and `--stop` removes it. While it runs, each message the tool's hooks receive is appended to `.phaseproof/cache/host-messages.jsonl`, which git ignores. Before a line is written, every string longer than 40 characters, at any depth (file contents, patches, commands, long paths), is saved as its length. Tool names, key names, numbers and shorter values stay, and so does a short secret, so read it before you paste it. A line over 2,000 characters is cut to its tool name and key names.
 
 ## What it runs and sends
 
