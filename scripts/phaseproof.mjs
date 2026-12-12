@@ -18,7 +18,7 @@ import {
   differsFromDefaults,
   formatRoles,
   loadRoles,
-  appliedCount,
+  appliedState,
   appliedFor,
   unsignedStart,
   weakReviewerNote,
@@ -243,7 +243,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), appliedCount: appliedCount(root) } : {}), locked: lockedDigests(root, phase) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), locked: lockedDigests(root, phase) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];

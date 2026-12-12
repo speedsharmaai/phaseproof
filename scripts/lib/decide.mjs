@@ -26,7 +26,7 @@ import { isTestFile } from './tests-guard.mjs';
 export { toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks)\b|roles-applied\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks)\b/iu;
+const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json)\b|roles-applied\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
 const APPROVE_IN_BASH = /phaseproof\.mjs["']?\s+approve\b/iu;
 const WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
 

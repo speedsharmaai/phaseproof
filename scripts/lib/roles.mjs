@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { padPhase, sha256 } from './project.mjs';
 
 export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -119,6 +120,14 @@ export function roleForAgent(subagentType) {
   return m && ROLES.includes(m[1]) ? m[1] : null;
 }
 
+const readPhase = (phase) => {
+  try {
+    return padPhase(phase);
+  } catch {
+    return null;
+  }
+};
+
 export function readApproval(root, phase) {
   try {
     return phase ? JSON.parse(readFileSync(join(root, '.phaseproof', 'approvals', `phase-${phase}.json`), 'utf8')) : null;
@@ -159,6 +168,8 @@ function append(root, entry) {
 export function roleCall(root, toolInput, { phase = null, toolUseId = null, now = new Date() } = {}) {
   const name = roleForAgent(toolInput?.subagent_type);
   if (!name) return null;
+  phase = readPhase(phase);
+  if (!phase && !BEFORE_SIGNATURE.includes(name)) return null;
   const row = runningRow(root, name, phase);
   if (!row) return null;
   const { model, effort } = row;
@@ -166,28 +177,36 @@ export function roleCall(root, toolInput, { phase = null, toolUseId = null, now 
   return { ...toolInput, model, effort };
 }
 
-export function appliedCount(root) {
+const recordLines = (root) => {
   try {
-    return readFileSync(appliedFile(root), 'utf8').split('\n').filter(Boolean).length;
+    return readFileSync(appliedFile(root), 'utf8').split('\n').filter(Boolean);
   } catch {
-    return 0;
+    return [];
   }
+};
+
+const digest = (lines) => sha256(lines.join('\n'));
+
+export function appliedState(root) {
+  const lines = recordLines(root);
+  return { appliedCount: lines.length, appliedDigest: digest(lines) };
 }
 
+const WORKING = ROLES.filter((r) => !BEFORE_SIGNATURE.includes(r));
+
 export function unsignedStart(root, phase, approval) {
-  if (!Array.isArray(approval?.roles)) return null;
-  let text = '';
-  try {
-    text = readFileSync(appliedFile(root), 'utf8');
-  } catch {
-    return null;
+  if (!Array.isArray(approval?.roles) || !Number.isInteger(approval.appliedCount)) return null;
+  const lines = recordLines(root);
+  if (lines.length < approval.appliedCount || (approval.appliedDigest && digest(lines.slice(0, approval.appliedCount)) !== approval.appliedDigest)) {
+    return `the record of agent starts (${lines.length} lines) no longer begins with the ${approval.appliedCount} lines the approval saw: it was rewound or replaced`;
   }
-  const lines = text.split('\n').filter(Boolean).slice(Number.isInteger(approval.appliedCount) ? approval.appliedCount : 0);
-  for (const line of lines) {
+  for (const line of lines.slice(approval.appliedCount)) {
     try {
       const e = JSON.parse(line);
-      const signed = REVIEWERS.includes(e.role) && e.phase === phase ? signedRow(approval, e.role) : null;
-      if (signed && (signed.model !== e.model || signed.effort !== e.effort)) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
+      const signed = WORKING.includes(e.role) ? signedRow(approval, e.role) : null;
+      if (!signed) continue;
+      if (e.phase !== phase) return `${e.role} was started for phase ${e.phase ?? 'none'} (${e.model}/${e.effort}) but the approval signed ${signed.model}/${signed.effort} for phase ${phase}`;
+      if (signed.model !== e.model || signed.effort !== e.effort) return `${e.role} was started on ${e.model}/${e.effort} but the approval signed ${signed.model}/${signed.effort}`;
     } catch {
       // a damaged line is skipped
     }

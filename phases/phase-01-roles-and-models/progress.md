@@ -107,6 +107,14 @@ Round two made `approve` refuse a docs or design review made on an unsigned mode
 - `measure()` against 8f6b198: 1,069 lines in 11 files (budget 1,200 lines, 14 files)
 - Limits kept: roles govern phaseproof's own agents only; "ask" prompt skipping untested; a file name built from pieces gets past the shell rule; a start refused later by a deny rule still leaves a line
 
+## Fix round three (how the hook and gate find the approval)
+
+- The hook pads the phase with `padPhase` when it looks up the approval and when it writes a record line; if the phase cannot be read, working roles get nothing and no record, and the doc and design reviewers still read the config. `unsignedStart` counts every recorded start of a working role after the approval's stored count, and a line whose phase is missing or not the gated phase is a mismatch. The approval stores the record's line count and a hash of those lines, and the gate refuses when the record no longer begins with them (rewound or replaced). The shell guard names `.phaseproof/state.json`, reads included
+- Tests: phase "1" in state.json still finds the approval; `{}` leaves working roles alone; a line for phase "1", none or "02" is refused; builder counts; a deleted record plus one bad line, and a truncated one plus three, are refused; the earlier "config restored" test now runs the gate; honest path gate 01, next, approve 02 with a role change, start, gate 02 passes
+- With the fix, the six-step sequence ends in the signed model being applied, so its gate passes legitimately; the refusal is tested with the record line the old code would have written
+- `node --test tests/roles.test.mjs` 10 runs: 77 of 77 every time. `node --test` 3 runs: 320 of 320. `measure()` against origin/main: 1,196 lines in 11 files (budget 1,200 and 14)
+- Hash covers the record's first lines only; a Bash command that reaches state.json or the record without naming its path is not caught
+
 ## Notes for later phases
 
 - `resolveRoles`, `roleCall` and `appliedFor` in `scripts/lib/roles.mjs` are the places phase 02 extends for providers
