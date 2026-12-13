@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "orders",
+  "compose": ["docker-compose.yml"],
+  "overlay": "sim/compose.sim.yml",
+  "services": {
+    "app": {"health":"healthcheck"},
+    "mongo-init": {"health":"exit0"},
+    "mongo1": {"health":"healthcheck"},
+    "mongo2": {"health":"healthcheck"},
+    "mongo3": {"health":"healthcheck"},
+    "payments": {"health":"healthcheck"},
+    "redis": {"health":"healthcheck"},
+    "redpanda": {"health":"healthcheck"},
+    "mock-payments": {"health":"healthcheck"}
+  },
+  "door": {
+    "app": 3000
+  },
+  "mocks": {
+    "payments": {"service":"mock-payments","port":8080,"spec":"openapi/payments.yaml","env":{"app":"PAYMENTS_URL"}}
+  }
+}

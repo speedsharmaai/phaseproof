@@ -420,11 +420,9 @@ test('the skill, the page template, kickoff and the docs say what the stack map 
   assert.match(read('README.md'), /Codex.*phaseproof stack/s);
 });
 
-test('the release is 0.14.0 in both manifests and the changelog', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '0.14.0');
+test('0.14.0 stays in the changelog, and the manifests are private', () => {
   assert.equal(JSON.parse(read('package.json')).private, true);
-  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '0.14.0');
-  assert.match(read('CHANGELOG.md').replace(/\r\n?/g, '\n'), /^# Changelog\n\n## 0\.14\.0 /);
+  assert.match(read('CHANGELOG.md').replace(/\r\n?/g, '\n'), /\n## 0\.14\.0 /);
 });
 
 test('"could not read" says the file, the line and a fixed reason, and never a word of the file', (t) => {

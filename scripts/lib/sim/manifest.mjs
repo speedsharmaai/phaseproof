@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+
+export const MANIFEST = 'sim/sim.json';
+export const OVERLAY = 'sim/compose.sim.yml';
+export const DOOR = 'door';
+const HEALTH = ['healthcheck', 'exit0'];
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export class ManifestError extends Error {}
+
+const isPath = (p) => typeof p === 'string' && p !== '' && !isAbsolute(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes('..');
+const isPort = (n) => Number.isInteger(n) && n >= 1 && n <= 65535;
+const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+export function checkManifest(m) {
+  const problems = [];
+  const bad = (key, message) => problems.push({ key, message });
+  if (!plain(m)) return [{ key: 'sim.json', message: 'the file must hold one JSON object' }];
+  if (m.version !== 1) bad('version', 'must be 1');
+  if (typeof m.name !== 'string' || !NAME.test(m.name)) bad('name', 'must be a short name made of letters, digits, "-" and "_"');
+  if (m.compose !== undefined && !(Array.isArray(m.compose) && m.compose.every(isPath))) bad('compose', 'must be a list of paths inside the project');
+  if (m.overlay !== undefined && !isPath(m.overlay)) bad('overlay', 'must be a path inside the project');
+  if (m.timeoutSeconds !== undefined && !(Number.isInteger(m.timeoutSeconds) && m.timeoutSeconds >= 1 && m.timeoutSeconds <= 1800)) bad('timeoutSeconds', 'must be a whole number of seconds from 1 to 1800');
+
+  const services = plain(m.services) ? m.services : {};
+  if (!plain(m.services) || !Object.keys(services).length) bad('services', 'list every service of the simulation, each with how to tell it is healthy');
+  for (const [name, s] of Object.entries(services)) {
+    if (name === DOOR) bad(`services.${name}`, `"${DOOR}" is the proxy phaseproof adds; do not list it`);
+    else if (!NAME.test(name)) bad(`services.${name}`, 'is not a valid service name');
+    else if (!plain(s) || s.health === undefined) bad(`services.${name}.health`, `service "${name}" has no health check: set it to "healthcheck" (its compose definition has one) or "exit0" (a job that runs once and finishes)`);
+    else if (!HEALTH.includes(s.health)) bad(`services.${name}.health`, `service "${name}" has health "${s.health}", which is not known: use "healthcheck" or "exit0"`);
+  }
+
+  if (!plain(m.door) || !Object.keys(m.door).length) bad('door', 'name at least one service and its port, so the host has a way in');
+  else {
+    const seen = new Set();
+    for (const [name, port] of Object.entries(m.door)) {
+      if (!(name in services)) bad(`door.${name}`, `service "${name}" is not in services`);
+      if (!isPort(port)) bad(`door.${name}`, 'must be a port number from 1 to 65535');
+      else if (seen.has(port)) bad(`door.${name}`, `port ${port} is already used by another door entry`);
+      seen.add(port);
+    }
+  }
+
+  if (m.mocks !== undefined && !plain(m.mocks)) bad('mocks', 'must be an object with one entry per mocked API');
+  for (const [api, mock] of Object.entries(plain(m.mocks) ? m.mocks : {})) {
+    if (!NAME.test(api)) bad(`mocks.${api}`, 'is not a valid API name');
+    else if (!plain(mock) || !(mock.service in services)) bad(`mocks.${api}.service`, `must name a service of the simulation that runs the mock for "${api}"`);
+    else if (!isPort(mock.port)) bad(`mocks.${api}.port`, 'must be a port number from 1 to 65535');
+    else if (mock.spec !== undefined && !isPath(mock.spec)) bad(`mocks.${api}.spec`, 'must be a path inside the project');
+    for (const [svc, key] of Object.entries(plain(mock?.env) ? mock.env : {})) {
+      if (!(svc in services) || typeof key !== 'string' || !ENV_KEY.test(key)) bad(`mocks.${api}.env.${svc}`, 'must name a service of the simulation and an environment key');
+    }
+  }
+  return problems;
+}
+
+export const formatProblems = (problems) => problems.map((p) => `${MANIFEST}: ${p.key}: ${p.message}`).join('\n');
+
+export function loadManifest(root) {
+  let text;
+  try {
+    text = readFileSync(join(root, MANIFEST), 'utf8');
+  } catch {
+    throw new ManifestError(`${MANIFEST} was not found. Run phaseproof sim init to write a first one`);
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(text);
+  } catch (e) {
+    throw new ManifestError(`${MANIFEST} is not valid JSON (${e.message})`);
+  }
+  const problems = checkManifest(manifest);
+  if (problems.length) throw new ManifestError(formatProblems(problems));
+  return manifest;
+}

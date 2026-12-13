@@ -11,6 +11,8 @@ Files inside your project, under `.phaseproof/`, and one small file in the git d
 - `stack.json`: only after `phaseproof stack`: what your project depends on (kind, name, folder), each with the file paths and line numbers that show it, the env key names that might name a dependency, and the list of files it read. Env files are read for key names only, never values
 - `reviews/`: reviewer reports written during a session
 - `approvals/` and `gates/`: `approvals/providers.json` (the outside reviewers you allowed: their settings, the name of the key's environment variable, never a key, and where the record of outside reviews stands), timestamps, the git commit hash, check exit codes, hashes of the review files, of the check commands and doc paths, the paths and hashes of locked tests, and in `gates/` any warnings (file paths, and for tests up to 120 characters of the flagged line)
+- `runs/phase-NN-sim.json`: only after `phaseproof sim up`: whether the simulation was sealed, each container's name and networks, and the result of the four probe checks
+- `cache/phase-NN-sim.compose.json`: only after `phaseproof sim up`: the compose model that ran, which Docker filled in from your compose files and your environment, so it can hold values from them. `cache/` is kept out of git
 - `runs/`: the last output lines of your check commands, the paths and content hashes of the code the code review saw, and a review history (phase, kind, verdict, number of blockers, time and a hash of each review, and the model and effort the hook applied to that reviewer)
 - `runs/outside-reviews.jsonl` and the saved replies in `reviews/`: only after you allowed an outside reviewer: the phase, kind, provider, model, verdict, a hash of the reply and a fingerprint of the code or docs it saw
 - `approvals/hosts.json`: only after `phaseproof install <tool>`: the files install wrote and their hashes
@@ -18,11 +20,17 @@ Files inside your project, under `.phaseproof/`, and one small file in the git d
 
 `/phaseproof:stack` also writes `docs/stack.md`, a page for people with the same names and `file:line` positions plus what the explorer agent found in your code. Nothing in `docs/stack.md` or `stack.json` comes from a network call: the scan reads files only.
 
+`phaseproof sim init` also writes `sim/` in your project (not under `.phaseproof/`): `sim.json`, `compose.sim.yml` and WireMock stubs. Stubs hold shapes: header values and anything that looks like a credential are replaced with `<redacted>` before a stub is written.
+
 None of these contain names, emails or other personal data unless you put them there. You can delete the folder at any time.
 
 Outside `.phaseproof/`, it writes one file that stays, and short-lived records. The file that stays exists only after you have allowed an outside reviewer: `outside-rounds.json` in `phaseproof/` inside the repository's common git directory (`.git/phaseproof/outside-rounds.json`, shared by linked worktrees). It holds the phase, the kind of review, the provider's name and a number, for each outside reviewer asked, so a checkout of `.phaseproof/` does not give a reviewer its rounds back. It holds nothing from your project, stays until you run `phaseproof allow` for that provider (which clears its entries) or delete it, and a project without git has none. The short-lived records go to `phaseproof/` inside the git directory (`.git/phaseproof/`, or the worktree's or submodule's git dir) while code is closed: file paths, sizes, modification times, hashes and symlink targets around each shell command, never file contents. Each record is removed after its command. A record left by a command that never ran (denied or interrupted) is pruned by a later snapshot in the same repository once it is a day old.
 
 At gate time the test comparison only reads git history and your working tree; the gate itself writes its record under `.phaseproof/gates/` and runs the check commands you configured.
+
+## What `sim` runs
+
+Only when you or the agent run `phaseproof sim`. It runs the `docker` command on your machine, with an argument list and never a shell, inside your project: `sim up` pulls the images your compose files name from their registries, builds the images they build, creates the containers, inspects them, starts them, and runs one throwaway container to try to reach the internet, the host and the outside by way of the proxy, all of which have to fail. Pulling and building happen with the network on, before the seal exists, and a Dockerfile can fetch anything. phaseproof itself sends nothing anywhere and reads no secrets; what Docker sends to a registry is under Docker's own terms. `sim down` removes only the containers, networks and volumes of the simulation's own compose project. `doctor` runs `docker version`, `docker compose version` and `docker info` only in a project that has `sim/sim.json`.
 
 ## What `install copilot`, `gemini` and `antigravity` write outside `.phaseproof/`
 
