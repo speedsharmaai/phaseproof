@@ -1,0 +1,1 @@
+{"name":"POST /v1/charges","request":{"method":"POST","urlPath":"/v1/charges"},"response":{"status":201,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ch_example","order_id":"example","amount_cents":1001,"currency":"USD","status":"succeeded"}}}

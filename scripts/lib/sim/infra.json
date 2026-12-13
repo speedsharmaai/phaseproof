@@ -1,0 +1,7 @@
+{
+  "mongodb": { "image": "mongo:7.0.25", "health": ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"] },
+  "redis": { "image": "redis:7.4.12-alpine", "health": ["CMD", "redis-cli", "ping"] },
+  "postgres": { "image": "postgres:17.12-alpine", "env": { "POSTGRES_PASSWORD": "sim" }, "health": ["CMD-SHELL", "pg_isready -U postgres"] },
+  "rabbitmq": { "image": "rabbitmq:4.3.8-alpine", "health": ["CMD", "rabbitmq-diagnostics", "-q", "ping"] },
+  "kafka": { "image": "redpandadata/redpanda:v24.3.18", "command": ["redpanda", "start", "--mode=dev-container", "--smp=1", "--memory=512M", "--reserve-memory=0M", "--overprovisioned", "--kafka-addr=internal://0.0.0.0:9092", "--advertise-kafka-addr=internal://kafka:9092"], "health": ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"] }
+}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "myapp",
+  "compose": ["docker-compose.yml"],
+  "overlay": "sim/compose.sim.yml",
+  "timeoutSeconds": 120,
+  "services": {
+    "api": {"health": "healthcheck"},
+    "db": {"health": "healthcheck"},
+    "migrate": {"health": "exit0"},
+    "mock-billing": {"health": "healthcheck"}
+  },
+  "door": {"api": 8080},
+  "mocks": {
+    "billing": {"service": "mock-billing", "port": 8080, "spec": "openapi/billing.yaml", "env": {"api": "BILLING_URL"}}
+  }
+}

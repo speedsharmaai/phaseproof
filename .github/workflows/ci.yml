@@ -25,9 +25,22 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node --test tests/sim-docker.test.mjs
+        env:
+          PHASEPROOF_DOCKER_TESTS: '1'
+
   ci-ok:
     if: always()
-    needs: [test]
+    needs: [test, docker]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

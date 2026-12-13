@@ -16,6 +16,10 @@ import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, jud
 import { report } from './lib/report.mjs';
 import { RootUnreadable, formatStack, scanStack } from './lib/stack.mjs';
 import { isMain } from './lib/main.mjs';
+import { InitRefusal, simInit } from './lib/sim/init.mjs';
+import { SimRefusal, simDown, simStatus, simUp } from './lib/sim/run.mjs';
+import { dockerDiagnostics } from './lib/sim/env.mjs';
+import { DockerError } from './lib/sim/docker.mjs';
 import {
   EFFORTS,
   MODELS,
@@ -97,6 +101,9 @@ const USAGE = `usage: phaseproof <command>
   hosts                       every tool phaseproof knows, and how far each is supported
   stack                       map what this project talks to (databases, queues, outside APIs)
                               from its files, and write .phaseproof/stack.json
+  sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
+                              write a first sim/ from the stack map, run the whole system in Docker
+                              with the network cut off and outside APIs mocked, stop it, inspect it
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -573,8 +580,21 @@ const commands = {
     }
   },
 
+  async sim(root, args, out) {
+    requireActive(root);
+    const [sub, ...rest] = args;
+    const known = { init: () => simInit(root, rest, out), up: () => simUp(root, out), down: () => simDown(root, out), status: () => simStatus(root, rest, out) };
+    if (!known[sub] || (['up', 'down'].includes(sub) && rest.length)) refuse('usage: phaseproof sim init | up | down | status [--calls <api>]');
+    try {
+      await known[sub]();
+    } catch (e) {
+      if (e instanceof InitRefusal || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
+      throw e;
+    }
+  },
+
   doctor(root, _args, out) {
-    const found = [...doctor(root), ...providerDiagnostics(root), ...hostDiagnostics(root)];
+    const found = [...doctor(root), ...providerDiagnostics(root), ...hostDiagnostics(root), ...dockerDiagnostics(root)];
     out(found.map(({ level, text }) => `${level.padEnd(4)} ${text}`).join('\n'));
     const failures = found.filter((f) => f.level === 'FAIL').length;
     if (failures) refuse(`${failures} problem${failures === 1 ? '' : 's'} to fix`);

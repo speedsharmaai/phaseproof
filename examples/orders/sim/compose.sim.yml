@@ -1,0 +1,49 @@
+# Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.
+# phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.
+services:
+  app:
+    networks: ["sealed"]
+    environment:
+      PAYMENTS_URL: "http://mock-payments:8080"
+    depends_on:
+      mock-payments:
+        condition: "service_healthy"
+  mongo-init:
+    networks: ["sealed"]
+  mongo1:
+    networks: ["sealed"]
+  mongo2:
+    networks: ["sealed"]
+  mongo3:
+    networks: ["sealed"]
+  payments:
+    networks: ["sealed"]
+  redis:
+    networks: ["sealed"]
+  redpanda:
+    networks: ["sealed"]
+  mock-payments:
+    image: "wiremock/wiremock:3.13.2"
+    volumes: ["./sim/mocks/payments:/home/wiremock:ro"]
+    healthcheck:
+      test: ["CMD","curl","-sf","http://localhost:8080/__admin/health"]
+      interval: "3s"
+      timeout: "3s"
+      retries: 20
+    networks: ["sealed"]
+  door:
+    image: "nginx:1.30.9-alpine3.24-slim"
+    entrypoint: ["/bin/sh","-c","printf '%s\\n' \"$$DOOR_CONF\" > /tmp/door.conf && exec nginx -c /tmp/door.conf -g 'daemon off;'"]
+    environment:
+      DOOR_CONF: "events {} stream { resolver 127.0.0.11 valid=5s; server { listen 3000; set $$up app:3000; proxy_pass $$up; } }"
+    ports: ["127.0.0.1::3000"]
+    healthcheck:
+      test: ["CMD","nc","-z","127.0.0.1","3000"]
+      interval: "3s"
+      timeout: "3s"
+      retries: 20
+    networks: ["sealed","front"]
+networks:
+  sealed:
+    internal: true
+  front:
