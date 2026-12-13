@@ -1,0 +1,57 @@
+openapi: 3.0.3
+info:
+  title: payments
+  version: 1.0.0
+  description: The two calls the orders service makes to the outside payments API.
+servers:
+  - url: https://api.payments.example
+paths:
+  /v1/charges:
+    post:
+      summary: Charge an order. The Idempotency-Key header is the order id, so a retry never charges twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, amount_cents, currency]
+              properties:
+                order_id: { type: string }
+                amount_cents: { type: integer }
+                currency: { type: string }
+      responses:
+        '201':
+          description: Charged
+          content:
+            application/json:
+              examples:
+                succeeded:
+                  value: { id: ch_example, order_id: example, amount_cents: 1001, currency: USD, status: succeeded }
+        '503':
+          description: The payments service is unavailable
+          content:
+            application/json:
+              examples:
+                unavailable:
+                  value: { error: unavailable }
+  /v1/charges/{id}:
+    get:
+      summary: Look a charge up, to see whether an earlier attempt that timed out went through.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The charge
+          content:
+            application/json:
+              examples:
+                succeeded:
+                  value: { id: ch_example, order_id: example, amount_cents: 1001, currency: USD, status: succeeded }
+        '404':
+          description: No such charge
+          content:
+            application/json:
+              examples:
+                notFound:
+                  value: { error: not_found }

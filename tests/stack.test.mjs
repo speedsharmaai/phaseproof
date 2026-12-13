@@ -1243,3 +1243,19 @@ test('the pom reader walks tags once: out-of-order closers are a note, and value
   assert.deepEqual(readPom(pom, problems), { name: 'app', deps: [{ pkg: 'g:real', line: 8 }] });
   assert.deepEqual(problems, ['line 12: a dependency without a group and an artifact']);
 });
+
+test('a requirements file follows at most 50 includes and says the rest were not followed', (t) => {
+  const root = tempProject(t);
+  const lines = [];
+  for (let i = 0; i < 60; i++) {
+    put(root, `r/f${i}.txt`, `pkg${i}\n`);
+    lines.push(`-r r/f${i}.txt`);
+  }
+  put(root, 'requirements.txt', `${lines.join('\n')}\n`);
+  const r = cli(root, 'stack');
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /more than 50 includes, the rest not followed/);
+  const json = JSON.parse(readFileSync(join(root, '.phaseproof', 'stack.json'), 'utf8'));
+  assert.ok(json.inputs.includes('r/f49.txt'));
+  assert.ok(!json.inputs.includes('r/f50.txt'));
+});

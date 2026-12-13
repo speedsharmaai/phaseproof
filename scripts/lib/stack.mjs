@@ -223,6 +223,7 @@ export function pythonImports(lines) {
 const isBlankChar = (c) => c === ' ' || c === '\t';
 
 const MAX_LINE = 4096;
+const MAX_INCLUDES = 50;
 const LONG_LINES = 'lines over 4,096 characters not read';
 
 function capLines(text) {
@@ -307,6 +308,10 @@ export function scanStack(root, { stats = {} } = {}) {
   };
   const followIncludes = (from, includes, depth, seen) => {
     const deps = [];
+    if (includes.length > MAX_INCLUDES) {
+      unread.push({ file: from, reason: `more than ${MAX_INCLUDES} includes, the rest not followed` });
+      includes = includes.slice(0, MAX_INCLUDES);
+    }
     for (const inc of includes) {
       const problem = (why) => unread.push({ file: from, reason: `line ${inc.line}: ${why}` });
       const rel = posix.normalize(posix.join(dirOf(from), inc.path));

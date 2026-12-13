@@ -95,7 +95,7 @@ The script behind the skills has two more commands you can run yourself. `node $
 | Manifest | What counts as runtime |
 |---|---|
 | `package.json` | `dependencies` only. Not `optionalDependencies`, `peerDependencies`, `devDependencies` or `bundleDependencies` |
-| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, each read once per requirements file that includes it, so folders can share a file). A `#egg=` or `name @` URL line gives that name only; any other URL or path line is a note. `-c` constraint files pin versions and add nothing |
+| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, 50 includes per file at most, each read once per requirements file that includes it, so folders can share a file). A `#egg=` or `name @` URL line gives that name only; any other URL or path line is a note. `-c` constraint files pin versions and add nothing |
 | `pyproject.toml` | `[project].dependencies` and `[tool.poetry.dependencies]`, minus `python` and anything `optional = true` or marked `extra ==` |
 | Go | `require` lines that are not `// indirect` |
 | Maven | A `<dependency>` directly under `<project><dependencies>` with no scope or scope `compile` or `runtime`, and not `<optional>true</optional>`. Nothing inside `<profiles>`, `<dependencyManagement>` or `<build>` |
@@ -366,6 +366,10 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 - Only when you have allowed an outside reviewer, `scripts/phaseproof.mjs review` sends the brief (see Outside reviewers) to it: an HTTP POST to the address in that provider's `baseUrl`, or a run of the command you allowed. It reads the key from the environment variable the provider names, and writes the reply under `.phaseproof/reviews/` and a line under `.phaseproof/runs/`. `doctor` opens a connection to a local provider's port to see if it answers, only for a provider that is allowed. Nothing else in phaseproof makes a network request.
 - `check` and `gate` run the commands you list in `.phaseproof/config.json` (your tests, typecheck, lint) through your shell, in your project directory. Nothing else is executed.
 - No telemetry, no packages are downloaded, and nothing leaves your machine unless you allowed an outside reviewer. The researcher and ship-verifier agents use Claude's own WebSearch and WebFetch tools when a skill asks them to.
+
+## Examples
+
+`examples/` holds two small demo systems, an orders service and a chat page, for trying phaseproof on something real. They are demos, not part of the plugin, and `examples/README.md` says how to start them.
 
 ## Requirements
 
