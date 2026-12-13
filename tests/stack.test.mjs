@@ -139,7 +139,7 @@ test('the yaml reader reads maps, lists, quotes, comments and several documents,
   assert.deepEqual(value(root, 'e').entries, []);
   assert.equal(scalar(value(value(root, 'f'), 'g')), 'http://h:80/p');
   assert.equal(entry(value(root, 'f'), 'g').line, 14);
-  const docs = parseDocs('---\na: 1\n---\nb: 2\n---\nc: |\n  x\n');
+  const docs = parseDocs('---\na: 1\n---\nb: 2\n---\nc: !!str x\n');
   assert.equal(entry(docs[0].node, 'a').line, 2);
   assert.equal(entry(docs[1].node, 'b').line, 4);
   assert.match(docs[2].error, /line 6/);
@@ -148,16 +148,16 @@ test('the yaml reader reads maps, lists, quotes, comments and several documents,
 
 test('the yaml reader refuses what it does not understand, with the line', () => {
   for (const [text, line] of [
-    ['a: |\n  text\n', 1],
-    ['a: &x 1\n', 1],
+    ['a: !!map x\n', 1],
+    ['a: &x *y\n', 1],
     ['a: *x\n', 1],
     ['a: !!str b\n', 1],
-    ['a: {b: 1}\n', 1],
+    ['a: {b: 1\n', 1],
     ['a:\n\tb: 1\n', 2],
     ['a: b: c\n', 1],
     ['a: b\n  continues\n', 2],
     ['a: "open\n', 1],
-    ['a: [1, [2]]\n', 1],
+    ['a: [1, [2]\n', 1],
     ['- a\nb: 1\n', 2],
     ['just text\n', 1],
     ['? complex\n', 1],
@@ -168,11 +168,11 @@ test('the yaml reader refuses what it does not understand, with the line', () =>
 
 test('a file the scanner cannot read is named, and the rest is still mapped', (t) => {
   const root = tempProject(t);
-  put(root, 'docker-compose.yml', 'services:\n  db:\n    image: postgres:16\n    command: |\n      run it\n');
+  put(root, 'docker-compose.yml', 'services:\n  db:\n    image: postgres:16\n    command: !!str run\n');
   put(root, 'other/docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
   const r = cli(root, 'stack');
   assert.equal(r.code, 0);
-  assert.match(r.out, /could not read docker-compose\.yml: line 4: block text/);
+  assert.match(r.out, /could not read docker-compose\.yml: line 4: a tag/);
   assert.match(r.out, /redis {2}\./);
   assert.ok(!/postgres/.test(r.out));
 });
@@ -447,10 +447,10 @@ test('every reason the scanner gives is fixed words, whatever the file holds', (
     () => parseYaml(`a: "${secret}\n`),
     () => parseYaml(`${secret}\n`),
     () => parseYaml(`"${secret}: x"y: 1\n`),
-    () => parseYaml(`- ${secret}: [a, [b]]\n`),
+    () => parseYaml(`- ${secret}: [a, [b]\n`),
     () => parseYaml(`a: ${secret}: b\n`),
     () => parseYaml(`a: 1\na: ${secret}\n`),
-    () => parseYaml(`a: [${secret}, {}]\n`),
+    () => parseYaml(`a: [${secret}, {]\n`),
     () => readNpm(`{ ${secret}`),
     () => readComposer(`["${secret}"]`),
     () => readPyproject(`[project]\ndependencies = ${secret}\n`),
@@ -492,8 +492,8 @@ test('what cannot be read is never dropped silently', (t) => {
   put(root, 'package.json', `{"dependencies":{"mongodb":"6"},"pad":"${'x'.repeat(1024 * 1024)}"}`);
   put(root, 'big/docker-compose.yml', `services:\n  db:\n    image: redis\n# ${'x'.repeat(1024 * 1024)}\n`);
   put(root, 'bin/requirements.txt', 'redis\0\0\n');
-  put(root, 'two/docker-compose.yml', 'services:\n  a:\n    image: redis:7\n---\nservices:\n  b:\n    image: mongo:7\n---\nservices:\n  c:\n    command: |\n      x\n');
-  put(root, 'k8s/a.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n        - image: nats:2\n---\napiVersion: v1\nkind: ConfigMap\ndata:\n  x: |\n    text\n');
+  put(root, 'two/docker-compose.yml', 'services:\n  a:\n    image: redis:7\n---\nservices:\n  b:\n    image: mongo:7\n---\nservices:\n  c:\n    command: !!str x\n');
+  put(root, 'k8s/a.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n        - image: nats:2\n---\napiVersion: v1\nkind: ConfigMap\ndata:\n  x: !!str text\n');
   const r = scanStack(root);
   assert.deepEqual(r.unread.map((u) => u.file).sort(), ['big/docker-compose.yml', 'bin/requirements.txt', 'k8s/a.yaml', 'package.json', 'two/docker-compose.yml']);
   assert.match(r.unread.find((u) => u.file === 'bin/requirements.txt').reason, /binary/);
