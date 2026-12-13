@@ -1038,6 +1038,17 @@ test('twenty thousand env keys against four hundred thousand source lines, and a
   assert.equal(r.entries.length, 1);
 });
 
+test('a PEP 508 name followed by a space and a version in parentheses is still the name, and a pom leaf skips comments and reads CDATA', () => {
+  assert.deepEqual(readRequirements('redis (>=4)\npika ( >= 1 )\nnats-py\n', []).deps.map((d) => d.pkg), ['redis', 'pika', 'nats-py']);
+  assert.deepEqual(readPom('<project><dependencies><dependency><groupId>g</groupId><artifactId><!-- c -->jedis</artifactId></dependency><dependency><groupId><![CDATA[h]]></groupId><artifactId>a<!-- x -->b<!-- y --></artifactId></dependency></dependencies></project>').deps.map((d) => d.pkg), ['g:jedis', 'h:ab']);
+});
+
+test('python imports are read in one pass: an opened from-import swallows its lines once, and a repeated name counts once', () => {
+  const lines = ['from a import (', 'b,', 'import hidden', ')', 'import c, d, c', 'x = 1; import e'];
+  assert.deepEqual(pythonImports(lines), [{ line: 1, top: 'a' }, { line: 5, top: 'c' }, { line: 5, top: 'd' }, { line: 6, top: 'e' }]);
+  assert.deepEqual(pythonImports(['from a import (', ...Array(300).fill('import z'), 'import y']).map((i) => i.top), ['a', 'z', 'y']);
+});
+
 test('Gradle: a one-line dependencies block and a brace on the next line both count', () => {
   assert.deepEqual(readGradle("dependencies { implementation 'redis.clients:jedis:5' }\n").deps, [{ pkg: 'redis.clients:jedis', line: 1 }]);
   assert.deepEqual(readGradle("dependencies\n{\n  implementation 'a:b:1'\n  api 'c:d:1'; runtimeOnly 'e:f:1'\n}\nbuildscript\n{\n  dependencies { implementation 'x:y:1' }\n}\n").deps.map((d) => `${d.pkg}@${d.line}`), ['a:b@3', 'c:d@4', 'e:f@4']);
@@ -1060,7 +1071,7 @@ test('an include that points at an env file is a note and is never opened', (t) 
 
 test('hostile 1 MB inputs finish the whole run in seconds: a million braces, and a quarter of a million bad lines', (t) => {
   const root = tempProject(t);
-  put(root, 'braces/build.gradle', `dependencies ${'{'.repeat(1_048_000)}`);
+  put(root, 'braces/build.gradle', `dependencies {\n${`${'){'.repeat(1900)}\n`.repeat(260)}`);
   put(root, 'lines/requirements.txt', './x\n'.repeat(249_000));
   const started = Date.now();
   const r = cli(root, 'stack');
@@ -1107,6 +1118,9 @@ const HOSTILE = {
   openapi: () => ({ 'api.yaml': fill('openapi: 3.0.0\ninfo:\n  title: T\npaths:\n', (i) => `  /p${i}:\n    get:\n      x: 1\n`) }),
   'asyncapi with a broker': () => ({ 'docker-compose.yml': 'services:\n  q:\n    image: rabbitmq:3\n', 'events.yaml': fill('asyncapi: 2.6.0\ninfo:\n  title: E\nservers:\n  s:\n    protocol: amqp\nchannels:\n', (i) => `  c${i}:\n    publish: {}\n`) }),
   'python source': () => ({ 'requirements.txt': 'redis\n', '.env': 'NEVER_URL=x\n', 'a.py': fill('', (i) => `import m${i}\n`) }),
+  'python from-imports opened and never closed, mostly semicolons': () => ({ 'requirements.txt': 'redis\n', 'a.py': `${`from a import (${';'.repeat(3980)}\n`.repeat(250)}` }),
+  'python from-imports opened and never closed, many short lines': () => ({ 'requirements.txt': 'redis\n', 'a.py': `${`from a import (${';'.repeat(85)}\n`.repeat(10000)}` }),
+  'python import lists of repeated names': () => ({ 'requirements.txt': 'redis\n', 'a.py': `${`from a import (;import b${',b'.repeat(1985)}\n`.repeat(250)}` }),
   'javascript source': () => ({ 'package.json': '{"dependencies":{"ioredis":"5"}}', '.env': 'NEVER_URL=x\n', 'a.js': fill('', (i) => `const x${i} = require('m${i}');\n`) }),
 };
 
@@ -1151,7 +1165,7 @@ const LINE_SHAPES = {
   'build.gradle': { whitespace: (n) => `dependencies {\nimplementation${SPACES(n)}"a:b"\n}`, identifiers: (n) => `dependencies {\nimplementation ${WORD(n)}\n}` },
   Gemfile: { whitespace: (n) => `group${SPACES(n)}:test`, gem: (n) => `gem${SPACES(n)}x`, identifiers: (n) => `gem '${WORD(n)}` },
   '.env': { whitespace: (n) => `A${SPACES(n)}=`, identifiers: (n) => `${WORD(n)}_URL=x` },
-  'a.py': { whitespace: (n) => `import${SPACES(n)}x`, identifiers: (n) => `from ${WORD(n)}`, imports: (n) => `from a import (${SPACES(n)}` },
+  'a.py': { whitespace: (n) => `import${SPACES(n)}x`, identifiers: (n) => `from ${WORD(n)}`, imports: (n) => `from a import (${';'.repeat(n)}`, names: (n) => `from a import (;import b${',b'.repeat(n / 2 - 5)}` },
   'a.js': { whitespace: (n) => `import${SPACES(n)}x`, identifiers: (n) => `const ${WORD(n)} = require(` },
   'docker-compose.yml': { whitespace: (n) => `services:\n  a:${SPACES(n)}x`, identifiers: (n) => `services:\n  ${WORD(n)}:`, closers: (n) => `services:\n  a: ${'}'.repeat(n / 2)}${'{'.repeat(n / 2)}` },
 };

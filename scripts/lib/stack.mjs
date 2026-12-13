@@ -191,30 +191,34 @@ function pyClean(lines) {
 
 export function pythonImports(lines) {
   const clean = pyClean(lines);
-  const out = [];
+  const seen = new Map();
+  const see = (top, line) => {
+    if (!seen.has(top)) seen.set(top, line);
+  };
   for (let i = 0; i < clean.length; i++) {
-    let text = clean[i];
-    if (/^\s*from\s+[\w.]+\s+import\s*\(/.test(text) && !text.includes(')')) {
-      let j = i + 1;
-      while (j < clean.length && !clean[j].includes(')') && j < i + 200) text += ` ${clean[j++].trim()}`;
-      if (j < clean.length) text += ` ${clean[j].trim()}`;
-    }
-    for (const part of text.split(';')) {
+    const parts = clean[i].split(';');
+    for (const part of parts) {
       const s = part.trim();
-      const plain = /^import\s+(.+)$/.exec(s);
-      if (plain) {
-        for (const name of plain[1].split(',')) {
+      if (s.startsWith('import') && isBlankChar(s[6])) {
+        for (const name of s.slice(7).split(',')) {
           const top = /^([A-Za-z_]\w*)/.exec(name.trim());
-          if (top) out.push({ line: i + 1, top: top[1] });
+          if (top) see(top[1], i + 1);
         }
       } else {
         const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(s);
-        if (from) out.push({ line: i + 1, top: from[1] });
+        if (from) see(from[1], i + 1);
       }
     }
+    if (/^from\s+[\w.]+\s+import\s*\($/.test(parts[parts.length - 1].trim())) {
+      let j = i + 1;
+      while (j < clean.length && j < i + 200 && !clean[j].includes(')')) j++;
+      i = j;
+    }
   }
-  return out;
+  return [...seen].map(([top, line]) => ({ line, top }));
 }
+
+const isBlankChar = (c) => c === ' ' || c === '\t';
 
 const MAX_LINE = 4096;
 const LONG_LINES = 'lines over 4,096 characters not read';
@@ -463,9 +467,9 @@ export function scanStack(root, { stats = {} } = {}) {
       }
     }
     if (long) unread.push({ file: src.rel, reason: LONG_LINES });
-    const imported = src.eco === 'pip' ? pythonImports(lines) : null;
+    const imported = src.eco === 'pip' ? new Map(pythonImports(lines).map((s) => [s.top, s.line])) : null;
     for (const p of pending) {
-      const at = imported ? (imported.find((s) => s.top === p.mod)?.line ?? 0) : lines.findIndex((text) => p.re.test(text)) + 1;
+      const at = imported ? (imported.get(p.mod) ?? 0) : lines.findIndex((text) => p.re.test(text)) + 1;
       if (at) p.found = { file: src.rel, line: at };
     }
     lines.forEach((text, i) => {

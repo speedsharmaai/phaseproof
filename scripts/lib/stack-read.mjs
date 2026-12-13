@@ -183,7 +183,7 @@ function pipName(s) {
     i = close + 1;
     while (isBlank(s[i])) i++;
   }
-  return i >= s.length || s[i] === ';' || s[i] === '@' || '<>=!~'.includes(s[i]) ? pkg : null;
+  return i >= s.length || s[i] === ';' || s[i] === '@' || s[i] === '(' || '<>=!~'.includes(s[i]) ? pkg : null;
 }
 
 function quotedStrings(s) {
@@ -338,15 +338,13 @@ export function readPom(text, problems) {
       continue;
     }
     if (c !== '<') continue;
-    if (leaf) {
-      leaf.value = text.slice(leaf.from, i).trim();
-      if (dep) dep[leaf.name] = leaf.value;
-      else if (leaf.name === 'artifactId' && open.length === 2 && open[0] === 'project') name ??= leaf.value;
-      leaf = null;
-    }
     if (text.startsWith('<!--', i)) {
       const end = text.indexOf('-->', i + 4);
       if (end < 0) throw unclosed();
+      if (leaf) {
+        leaf.text += text.slice(leaf.from, i);
+        leaf.from = end + 3;
+      }
       newlines(i, end);
       i = end + 2;
       continue;
@@ -354,9 +352,19 @@ export function readPom(text, problems) {
     if (text.startsWith('<![CDATA[', i)) {
       const end = text.indexOf(']]>', i);
       if (end < 0) throw unclosed();
+      if (leaf) {
+        leaf.text += text.slice(leaf.from, i) + text.slice(i + 9, end);
+        leaf.from = end + 3;
+      }
       newlines(i, end);
       i = end + 2;
       continue;
+    }
+    if (leaf) {
+      leaf.value = (leaf.text + text.slice(leaf.from, i)).trim();
+      if (dep) dep[leaf.name] = leaf.value;
+      else if (leaf.name === 'artifactId' && open.length === 2 && open[0] === 'project') name ??= leaf.value;
+      leaf = null;
     }
     const gt = text.indexOf('>', i);
     if (gt < 0) throw unclosed();
@@ -384,9 +392,9 @@ export function readPom(text, problems) {
     open.push(tag);
     if (open.length === 3 && open[0] === 'project' && open[1] === 'dependencies' && tag === 'dependency') dep = { line: tagLine };
     else if (dep && open.length === 4 && POM_LEAVES.has(tag)) {
-      leaf = { name: tag, from: gt + 1 };
+      leaf = { name: tag, from: gt + 1, text: '' };
       if (tag === 'artifactId') dep.artifactLine = line;
-    } else if (!dep && open.length === 2 && open[0] === 'project' && tag === 'artifactId') leaf = { name: tag, from: gt + 1 };
+    } else if (!dep && open.length === 2 && open[0] === 'project' && tag === 'artifactId') leaf = { name: tag, from: gt + 1, text: '' };
   }
   if (open.length) throw unclosed();
   return { name, deps };

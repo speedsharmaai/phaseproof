@@ -121,6 +121,12 @@ After round 6: full suite 596 of 596 (3 runs), tests/stack.test.mjs 87 of 87 (5 
 
 - After round 8: full suite 601 of 601 (3 runs), tests/stack.test.mjs 92 of 92 (5 runs), slowest hostile case 0.15 s (the 4,000-character-line Python import shape); measure() against 8289d4b: 3,061 lines in 33 files, 161 over the 2,900 budget.
 
+## Fix round 9 (ninth code review: one major)
+
+- `pythonImports` is one pass: an opened `from X import (` consumes lines up to the `)` or 200 lines and the scan continues after them, so no line is read twice; names inside the parentheses are not collected (only X matters); imported names are kept in a Map, so repeats add nothing. The three reviewer inputs are rows in the hostile table, and the `imports` shape uses `;` and `,`.
+- Minors: a pom leaf skips comments and reads CDATA; a PEP 508 name followed by a space and `(` gives the name; the million-braces Gradle test is now 260 lines of `){` under 4,096 characters so it reaches the Gradle reader.
+- After round 9: full suite 604 of 604 (3 runs), tests/stack.test.mjs 94 of 94 (5 runs), slowest case under 1 s; measure() against 8289d4b: {"lines":3087,"files":33}.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.
