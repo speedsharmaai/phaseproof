@@ -78,3 +78,7 @@ After a review of the first commit, the `every()` test waits up to 5 s for the s
 - A failed charge's status write no longer applies to an order that is already paid (the Mongo filter is `status: { $ne: "paid" }`), so the loop paying an order while the first request's charge fails cannot turn it back to "held for retry" and queue a second message. Test: the race, which fails when the guard is taken out of the fake.
 - The body hash reads keys in sorted order, so the same body with its keys in another order is the same order, not a 409.
 - Examples 36 of 36, `npm test` 615 of 615, both patches pass `git apply --check`, and the rounding patch still fails exactly 1 test.
+
+## CI on PR #40
+
+- Windows with Node 20 failed one phase 05 test: the hostile "include flood" (about 83,000 `-r` lines naming missing files) took 6.0 s against the 5 s limit, because each include is a file-system call and those are slow on the Windows runner. Real requirements files have a handful of includes, so the scanner now follows at most 50 per file and notes the rest ("more than 50 includes, the rest not followed"). README and the phase 05 table say so, and a new test checks the note and that include 51 is not read. The flood now takes milliseconds; the slowest hostile case locally is about 1 s. This change goes in the 0.15.0 changelog with phase 07.
