@@ -35,9 +35,9 @@
 
 ## 4 · Kickoff and doctor
 
-- [ ] Kickoff's adopt path runs the stack skill after the explorer's first pass
-- [ ] `doctor` says when `stack.json` is older than the newest compose file or manifest, so a stale map is visible
-- [ ] README "What it writes" and PRIVACY.md "What it stores": add `stack.json` and `docs/stack.md`
+- [x] Kickoff's adopt path runs the stack skill after the explorer's first pass
+- [x] `doctor` says when `stack.json` is older than the newest compose file or manifest, so a stale map is visible
+- [x] README "What it writes" and PRIVACY.md "What it stores": add `stack.json` and `docs/stack.md`
 
 **Check:** After editing a fixture's compose file, `phaseproof doctor` prints one warning that names `stack.json` and the changed file.
 
