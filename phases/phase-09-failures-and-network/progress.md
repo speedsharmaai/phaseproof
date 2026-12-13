@@ -115,6 +115,12 @@ secret kept in the calls: false
 
 Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir` on this tree, in a prepared copy of `examples/orders` whose five failure scenarios had been deleted (committed): it wrote `sim/scenarios/mongo-secondary-down.json` and `payments-500.json`, each with a `title` that is one sentence of the wanted behaviour, ran `phaseproof sim run` on the two, and reported "2 scenarios, 19 steps, all ok", sealed at both ends, no fault left active, a sentence per scenario in plain words. It also removed five noise rules in `sim/sim.json` that named the deleted scenarios (without that edit the run refuses to start), which is the right thing to do. Its closing advice told the owner to run `sim run --online payments-500`; a scenario with a fault step does not run online, so the skill now says to name scenarios that call the API in the normal way.
 
+## Tests and budget
+
+- `npm test`: 821 tests, 818 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 29 tests (16 and 13), green five times in a row.
+- Budget as `measure()` counts it against `0b81cc0`: 1,360 lines in 30 files (limit 3,000 and 42).
+
 ## Notes for later phases
 
 - A failure scenario's pass says the system did what its first sentence says; phase 11's report should list them as "failures tested" with that sentence.
