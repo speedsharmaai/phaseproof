@@ -1,0 +1,10 @@
+services:
+  chat:
+    build: .
+    ports:
+      - "${CHAT_PORT:-3100}:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

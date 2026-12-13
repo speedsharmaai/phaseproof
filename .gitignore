@@ -2,3 +2,4 @@ node_modules/
 .DS_Store
 tests/fixtures/stacks/.env*
 tests/fixtures/stacks/**/.env*
+examples/**/node_modules

@@ -1,0 +1,101 @@
+// node tests/e2e/prepare-example.mjs <name> [--patch <file>] [--proof]   print the path of a prepared copy
+// node tests/e2e/prepare-example.mjs --clean <path>                      remove one
+// Test tooling. It approves a phase in a throwaway copy, so it refuses any folder outside the system temp directory.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { isMain } from '../../scripts/lib/main.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
+const EXAMPLES = fileURLToPath(new URL('../../examples/', import.meta.url));
+const PREFIX = 'phaseproof-example-';
+const TEST_FILES = { orders: 'test/orders.test.mjs', chat: 'test/chat.test.mjs' };
+const PASS = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:1 prepared copy, review written by prepare-example\n';
+
+export const inTmp = (dir) => {
+  try {
+    const rel = relative(realpathSync(tmpdir()), realpathSync(dir));
+    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+  } catch {
+    return false;
+  }
+};
+
+export const exampleNames = () => readdirSync(EXAMPLES, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name in TEST_FILES).map((e) => e.name);
+
+function run(cwd, cmd, args) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('CLAUDE')));
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', env });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed in ${cwd}: ${(r.stderr || r.stdout).trim()}`);
+  return r.stdout;
+}
+
+const pp = (cwd, ...args) => run(cwd, process.execPath, [SCRIPT, ...args]);
+
+export function prepare(name, { patch, proof = false } = {}) {
+  if (!exampleNames().includes(name)) throw new Error(`unknown example "${name}"; known: ${exampleNames().join(', ')}`);
+  const source = join(EXAMPLES, name);
+  const patchFile = patch ? resolve(source, patch) : null;
+  if (patchFile && (relative(source, patchFile).startsWith('..') || !existsSync(patchFile))) throw new Error(`patch ${patch} is not a file inside examples/${name}`);
+
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), PREFIX)));
+  if (!inTmp(dir)) throw new Error(`${dir} is not under the system temp directory`);
+  cpSync(source, dir, { recursive: true, filter: (src) => basename(src) !== 'node_modules' });
+
+  const git = (...args) => run(dir, 'git', args);
+  git('init', '-q');
+  for (const [k, v] of [['user.email', 'prepare@example.com'], ['user.name', 'prepare'], ['commit.gpgsign', 'false']]) git('config', k, v);
+  git('add', '-A');
+  git('commit', '-q', '-m', `example: ${name}`);
+
+  const test = TEST_FILES[name];
+  pp(dir, 'init', '--check', `node --test ${test}`);
+  mkdirSync(join(dir, 'phases/phase-01-demo'), { recursive: true });
+  writeFileSync(join(dir, 'phases/phase-01-demo/scope.md'), [
+    '# Phase 01 - demo', '', `**Goal:** a prepared copy of the ${name} example.`, '', '**Done when:** its tests pass.', '',
+    `**Locked tests:** ${test}`, '', `**Gate runs:** node --test ${test}`, '', ...(proof ? ['**Proof:** required', ''] : []),
+  ].join('\n'));
+  writeFileSync(join(dir, 'phases/phase-01-demo/tasks.md'), '# Phase 01 tasks\n\n- [ ] keep the tests passing\n');
+  mkdirSync(join(dir, '.phaseproof/reviews'), { recursive: true });
+  writeFileSync(join(dir, '.phaseproof/reviews/phase-01-docs.md'), PASS);
+  pp(dir, 'approve', '01');
+
+  if (patchFile) {
+    git('apply', '--index', patchFile);
+    git('commit', '-q', '-m', `planted: ${basename(patchFile)}`);
+  }
+  return dir;
+}
+
+export function clean(dir) {
+  if (!basename(dir).startsWith(PREFIX) || !inTmp(dir)) throw new Error(`refusing to remove ${dir}: not a prepared copy under the system temp directory`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+export function parseArgs(argv) {
+  const opts = { name: null, patch: null, proof: false, clean: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--proof') opts.proof = true;
+    else if (a === '--patch' || a === '--clean') {
+      if (!argv[i + 1]) throw new Error(`${a} needs a value`);
+      opts[a.slice(2)] = argv[++i];
+    } else if (a.startsWith('--') || opts.name) throw new Error(`unexpected argument ${a}`);
+    else opts.name = a;
+  }
+  if (!opts.name && !opts.clean) throw new Error('usage: prepare-example.mjs <name> [--patch <file>] [--proof] | --clean <path>');
+  return opts;
+}
+
+if (isMain(import.meta.url)) {
+  try {
+    const opts = parseArgs(process.argv.slice(2));
+    if (opts.clean) clean(resolve(opts.clean));
+    else console.log(prepare(opts.name, { patch: opts.patch, proof: opts.proof }));
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 1;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "phaseproof-example-chat",
+  "private": true,
+  "type": "module",
+  "description": "Demo chat page for phaseproof: a static page and a WebSocket relay.",
+  "engines": { "node": ">=20" },
+  "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/chat.test.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}

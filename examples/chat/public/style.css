@@ -1,0 +1,10 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f4f4f6; color: #1d1d22; }
+main { max-width: 36rem; margin: 0 auto; padding: 1rem; }
+#status { color: #666; font-size: 0.875rem; }
+#messages { list-style: none; padding: 0; margin: 0 0 1rem; height: 24rem; overflow-y: auto; background: #fff; border: 1px solid #d0d0d8; border-radius: 6px; }
+#messages li { padding: 0.5rem 0.75rem; border-bottom: 1px solid #eee; }
+#messages b { margin-right: 0.5rem; }
+#composer { display: flex; gap: 0.5rem; }
+#text { flex: 1; padding: 0.5rem; font: inherit; }
+#send { padding: 0.5rem 1rem; font: inherit; background: #2f5bd8; color: #fff; border: 0; border-radius: 4px; }
+#send:disabled { background: #9aa6c9; }

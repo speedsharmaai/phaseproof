@@ -26,6 +26,6 @@
   ],
   "packageManager": "pnpm@11.22.0",
   "scripts": {
-    "test": "node --test"
+    "test": "node tests/run.mjs"
   }
 }

@@ -1,0 +1,53 @@
+# Phase 06 progress
+
+**Status:** built on `feat/example-apps`, not pushed · verified 2026-12-13
+
+## Definition of done
+
+- [x] `docker compose up -d --wait` in `examples/orders`: replica set, broker, Redis, stub, app; POST 201, GET "paid", one `order.placed` message; stub fail switch gives 202 "held for retry"
+- [x] Chat: a message from one client reaches a second in well under 2 s
+- [x] `node tests/e2e/prepare-example.mjs orders` prints a temp git repo with phaseproof on and one approved phase
+
+## Verification transcript
+
+Docker on this Mac hangs on `docker pull` and `docker manifest inspect` because the `desktop` credential helper stalls. Every Docker run used `DOCKER_CONFIG=/tmp/pp-dockercfg` (an empty config plus a link to the compose plugin); `~/.docker` was not touched. Compose project names `pp-orders-b1` and `pp-chat-b1`, both taken down with `down -v` (0 containers, volumes and networks left).
+
+```
+images (arm64 and amd64 confirmed from the registry API): mongo:7.0.25, redis:7.4.12-alpine, redpandadata/redpanda:v24.3.18, node:22.23.4-alpine
+docker compose pull (orders, only redis cached): 1:08.8
+docker compose -p pp-orders-b1 up -d --wait   (images pulled, app built): 45 s, exit 0; mongo-init Exited (0), log "primary elected"
+POST /orders (3 lines at 3.335, key a1):  HTTP/1.1 201 Created ... "totalCents":1001,"status":"paid"
+GET /orders/<id>:                         "status":"paid"
+POST again, same key:                     HTTP/1.1 200 OK, same id, one charge
+rpk topic consume order.placed -n 1 (inside redpanda): 0 c5d05452-... {"orderId":"c5d05452-...","totalCents":1001,...}; high watermark 1
+stub fail on (POST :14010/admin/fail?on=1), new order: HTTP/1.1 202 Accepted ... "status":"held for retry" ... "reason":"payments answered 503"
+stub fail off: same order read "held for retry" for 4 s, "paid" at t+5 s (retry delay 5 s)
+broker stopped, order placed: 201 paid; broker started: high watermark went 2 -> 3 within 4 s, third message is that order's id
+memory (docker stats): app 46 MiB, mongo 87-102 MiB each, redpanda 69 MiB, redis 4 MiB
+chat: docker compose -p pp-chat-b1 up -d --wait: 11 s; /, /style.css 200, /package.json 404
+node check/two-clients.mjs ws://localhost:13100/ws: message reached the second client in 49 ms
+```
+
+Unit tests and the rest (Node 22.23.4):
+
+```
+node --test examples/orders/test/orders.test.mjs examples/chat/test/chat.test.mjs (3 runs): 29 tests (21 + 8), 29 pass each, nothing installed in examples/chat
+node --test tests/*.test.mjs (3 runs): 615 pass, 0 fail each (604 before this phase, +10 prepare-example, +1 run)
+npm test on Node 20.19.0 and Node 22.23.4: 615 of 615 on both
+git apply --check orders planted/rounding.patch and chat planted/moved-button.patch, in a prepared copy: ok
+rounding patch applied: test/orders.test.mjs 21 tests, 20 pass, 1 fail ("the total of 3 lines at 3.335 rounds the sum once: 10.01")
+
+node tests/e2e/prepare-example.mjs orders --patch planted/rounding.patch
+  /private/var/folders/.../phaseproof-example-rhYzBb
+  git log --oneline:  24524a2 planted: rounding.patch / fc0221b example: orders
+  phaseproof status:  phase 01 (phase-01-demo), docs review pass, approved yes, gate open, locked tests test/orders.test.mjs
+  approvals/phase-01.json base = head = fc0221b (the first commit)
+```
+
+## Notes
+
+- Bare `node --test` ran 659 tests before the change; 604 of them are `tests/*.test.mjs` and 55 are the local-only `_launch/reel` tests (excluded from git on this machine, absent on CI). The root `test` script is now `node tests/run.mjs`, which names the top-level `tests/*.test.mjs` files, so it behaves the same on Node 20 and 22 and in sh, cmd and pwsh.
+- CI was not run (nothing is pushed). The Node 20 and 22 check was local.
+- `--proof` writes `**Proof:** required` into the prepared scope; no phaseproof code reads that line yet.
+- Orders retries wait 5 s between attempts. A retry first asks the payments API whether the earlier attempt charged, so a timeout that went through is not charged twice.
+- Not unit tested, checked on Docker only: `mongo-store.mjs`, the Kafka publisher, the Express wiring, the stub and the chat server's file serving (all need npm packages).

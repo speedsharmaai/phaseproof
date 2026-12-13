@@ -367,6 +367,10 @@ Commit `.phaseproof/` with the code, except `cache/`. The approvals and gates ar
 - `check` and `gate` run the commands you list in `.phaseproof/config.json` (your tests, typecheck, lint) through your shell, in your project directory. Nothing else is executed.
 - No telemetry, no packages are downloaded, and nothing leaves your machine unless you allowed an outside reviewer. The researcher and ship-verifier agents use Claude's own WebSearch and WebFetch tools when a skill asks them to.
 
+## Examples
+
+`examples/` holds two small demo systems, an orders service and a chat page, for trying phaseproof on something real. They are demos, not part of the plugin, and `examples/README.md` says how to start them.
+
 ## Requirements
 
 - Claude Code with plugin support, and Node.js 20 or later on `PATH` (the hook and the gate script are plain Node, no dependencies)
