@@ -113,7 +113,7 @@ test('flow collections nest 8 deep and no deeper, and what does not close on its
 });
 
 test('block text under a key nothing reads is skipped by its indentation, and the node has no text', () => {
-  const root = parseYaml('command: |\n  one: two\n  - x\n    deeper: {\n\n  # not a comment inside\nentrypoint: >-\n  folded\nargs: |2+\n    kept\nx-note: &blk |\n  anchored text\nsummary: *blk\nhealthcheck:\n  test: |\n    deep\n  other: >\n    also quiet\nlist:\n  description:\n    - |\n      in a list\n  - k: 1\ng: 1\n'.replace('list:\n  description:\n    - |\n      in a list\n  - k: 1\n', 'description:\n  - |\n    in a list\n  - plain\n  - k: |\n      in a map\n    j: 1\n'));
+  const root = parseYaml('command: |\n  one: two\n  - x\n    deeper: {\n\n  # not a comment inside\nentrypoint: >-\n  folded\nargs: |2+\n    kept\nx-note: &blk |\n  anchored text\nsummary: *blk\nhealthcheck:\n  test: |\n    deep\n  other: 1\nlist:\n  description:\n    - |\n      in a list\n  - k: 1\ng: 1\n'.replace('list:\n  description:\n    - |\n      in a list\n  - k: 1\n', 'description:\n  - |\n    in a list\n  - plain\n  - k: plain\n    j: 1\n'));
   assert.deepEqual(keys(root), ['command', 'entrypoint', 'args', 'x-note', 'summary', 'healthcheck', 'description', 'g']);
   for (const k of ['command', 'entrypoint', 'args', 'x-note', 'summary']) {
     assert.equal(scalar(value(root, k)), undefined, k);
@@ -122,8 +122,8 @@ test('block text under a key nothing reads is skipped by its indentation, and th
   assert.equal(value(root, 'summary'), value(root, 'x-note'));
   assert.equal(value(value(root, 'healthcheck'), 'test').unread, true);
   const d = items(value(root, 'description'));
-  assert.deepEqual([d[0].unread, scalar(d[1]), value(d[2], 'k').unread, scalar(value(d[2], 'j'))], [true, 'plain', true, '1']);
-  assert.equal(entry(root, 'g').line, 26);
+  assert.deepEqual([d[0].unread, scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))], [true, 'plain', 'plain', '1']);
+  assert.equal(entry(root, 'g').line, 24);
   unreadable('a: |x\n', /^line 1: block text this reader does not understand/);
 });
 
@@ -304,4 +304,13 @@ test('every new YAML shape, handed a file near 1 MB, finishes a whole `phaseproo
 test('the example files are the ones in the repository, so the test above reads the real ones', () => {
   assert.match(readFileSync(join(ROOT, 'examples/orders/docker-compose.yml'), 'utf8'), /&mongo/);
   assert.match(readFileSync(join(ROOT, 'examples/orders/openapi/payments.yaml'), 'utf8'), /\{ type: string \}/);
+});
+
+test('quiet covers only a quiet key\'s own value: block text deeper under an x- anchor is named, even when merged into a service', () => {
+  unreadable('x-app: &app\n  image: >-\n    postgres:16\nservices:\n  db:\n    <<: *app\n', /^line 2: block text, which this reader does not read$/);
+  unreadable('x-db: &db\n  image: |\n    mongo:7\nservices:\n  m: *db\n', /^line 2: block text, which this reader does not read$/);
+  unreadable('test:\n  image:\n    repository: |\n      redis\n', /^line 3: block text, which this reader does not read$/);
+  unreadable('x-svc:\n  build:\n    context: |\n      ./api\n', /^line 3: block text, which this reader does not read$/);
+  const ok = parseYaml('x-note: |\n  any text\nservices:\n  a:\n    image: redis:7\n    command: |\n      run it\n    entrypoint:\n      - |\n        sh -c x\n    healthcheck:\n      test: >-\n        redis-cli ping\n');
+  assert.equal(scalar(value(value(value(ok, 'services'), 'a'), 'image')), 'redis:7');
 });

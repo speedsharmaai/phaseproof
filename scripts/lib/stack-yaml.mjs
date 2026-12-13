@@ -216,14 +216,15 @@ function inline(text, no, ctx) {
 }
 
 // Block text is skipped by its indentation and never read. The node it leaves has no scalar, so it reads as absent.
-function blockText(header, row, indent, rows, pos) {
+function blockText(header, row, indent, rows, pos, quiet) {
   if (!BLOCK_HEADER.test(header)) bad(row.no, 'block text this reader does not understand');
-  if (!pos.quiet) bad(row.no, 'block text, which this reader does not read');
+  if (!quiet) bad(row.no, 'block text, which this reader does not read');
   while (pos.i < rows.length && rows[pos.i].indent > indent) rows[pos.i++].skipped = true;
   return { line: row.no, unread: true };
 }
 
-function valueOf(rest, row, indent, rows, pos, inList) {
+// quiet: this value belongs directly to a key the scanner never reads (or is an item of a list that does).
+function valueOf(rest, row, indent, rows, pos, inList, quiet = false) {
   let name = null;
   if (rest[0] === '&') {
     const gap = rest.search(/\s/);
@@ -234,8 +235,8 @@ function valueOf(rest, row, indent, rows, pos, inList) {
   }
   let node;
   const next = rows[pos.i];
-  if (!rest) node = next && (next.indent > indent || (!inList && next.indent === indent && isItem(next.text))) ? block(rows, pos) : { line: row.no, scalar: '' };
-  else if (rest[0] === '|' || rest[0] === '>') node = blockText(rest, row, indent, rows, pos);
+  if (!rest) node = next && (next.indent > indent || (!inList && next.indent === indent && isItem(next.text))) ? block(rows, pos, quiet) : { line: row.no, scalar: '' };
+  else if (rest[0] === '|' || rest[0] === '>') node = blockText(rest, row, indent, rows, pos, quiet);
   else {
     if (rest[0] === '*') node = useAlias(rest.slice(1), row.no, pos);
     else node = inline(rest, row.no, pos);
@@ -245,7 +246,7 @@ function valueOf(rest, row, indent, rows, pos, inList) {
   return node;
 }
 
-function list(rows, pos) {
+function list(rows, pos, quiet = false) {
   const indent = rows[pos.i].indent;
   const node = { line: rows[pos.i].no, list: [] };
   while (pos.i < rows.length && rows[pos.i].indent === indent && isItem(rows[pos.i].text)) {
@@ -257,7 +258,7 @@ function list(rows, pos) {
       node.list.push(map(rows, pos));
     } else {
       pos.i++;
-      node.list.push(valueOf(rest, row, indent, rows, pos, true));
+      node.list.push(valueOf(rest, row, indent, rows, pos, true, quiet));
     }
   }
   return withSize(node);
@@ -279,10 +280,7 @@ function map(rows, pos) {
     if (isItem(row.text)) bad(row.no, 'a list item where a key was expected');
     const { key, quoted, rest } = splitKey(row.text, row.no);
     pos.i++;
-    const quiet = isQuiet(key, quoted);
-    if (quiet) pos.quiet++;
-    const value = valueOf(rest, row, indent, rows, pos, false);
-    if (quiet) pos.quiet--;
+    const value = valueOf(rest, row, indent, rows, pos, false, isQuiet(key, quoted));
     if (key === '<<' && !quoted) {
       if (merges.length) bad(row.no, 'two merge keys in one map');
       merges.push({ no: row.no, parts: merged(value, row.no) });
@@ -305,8 +303,9 @@ function map(rows, pos) {
   return withSize(node);
 }
 
-function block(rows, pos) {
-  return isItem(rows[pos.i].text) ? list(rows, pos) : map(rows, pos);
+// Quiet reaches a list directly under a quiet key, never a map: a map below an x- key can be merged into a service.
+function block(rows, pos, quiet = false) {
+  return isItem(rows[pos.i].text) ? list(rows, pos, quiet) : map(rows, pos);
 }
 
 function parseChunk(text, first, budget) {
@@ -318,7 +317,7 @@ function parseChunk(text, first, budget) {
     if (body.trim()) rows.push({ indent: body.length - body.trimStart().length, text: body.trimStart(), no, tab: /^ *\t/.test(line) });
   });
   if (!rows.length) return null;
-  const pos = { i: 0, anchors: new Map(), budget, quiet: 0 };
+  const pos = { i: 0, anchors: new Map(), budget };
   const root = block(rows, pos);
   for (const r of rows) if (r.tab && !r.skipped) bad(r.no, 'a tab used as indentation');
   if (pos.i < rows.length) bad(rows[pos.i].no, 'unexpected indentation');
