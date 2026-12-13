@@ -41,7 +41,7 @@ A developer who wants to try a change against the full system without touching s
 
 **Gate runs:** node --test tests/sim-env.test.mjs tests/sim-seal.test.mjs tests/sim-manifest.test.mjs
 
-**Budget:** 900 lines, 22 files
+**Budget:** 2,800 lines, 40 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 900 and 22, because tests have run about twice the code in phases 01 to 06 and phase 05 ended at 3,100)
 
 ## Decisions
 
