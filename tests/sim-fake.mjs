@@ -2,6 +2,7 @@
 // `docker compose create` of examples/orders (trimmed to the fields the seal reads).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DOOR_DIGEST } from '../scripts/lib/sim/compose.mjs';
 
 const RECORDED = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/sim-inspect.json', import.meta.url)), 'utf8'));
 export const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -10,7 +11,7 @@ export const MANIFEST = { version: 1, name: 'orders', compose: ['docker-compose.
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const service = (c) => c.Config.Labels['com.docker.compose.service'];
 
-export function fakeDocker({ project, mutate, afterStart, health = 'healthy', exitCode = null, noHealth = false, probe = 'https=blocked\ndns=blocked\nhost=blocked\ndoor=blocked\ncontrol=open\n' } = {}) {
+export function fakeDocker({ project, mutate, afterStart, health = 'healthy', exitCode = null, noHealth = false, doorDigest = DOOR_DIGEST, doorBuild = false, probe = 'https=blocked\ndns=blocked\nhost=blocked\ndoor=blocked\ncontrol=open\n' } = {}) {
   const { containers, network } = project ? JSON.parse(JSON.stringify(RECORDED).replaceAll('pp-sim-0281ab21', project)) : recorded();
   if (mutate) mutate({ containers, network });
   containers.forEach((c) => (c.Id = `id-${service(c)}`));
@@ -23,7 +24,8 @@ export function fakeDocker({ project, mutate, afterStart, health = 'healthy', ex
     const line = args.join(' ');
     calls.push(line);
     if (args[0] === 'version') return ok('24.0.2');
-    if (args[0] === 'image') return ok(args.includes('{{json .Config}}') ? JSON.stringify({ Env: [], User: '', WorkingDir: '' }) : 'arm64');
+    if (args[0] === 'image' && args.length === 3) return ok(JSON.stringify([{ RepoDigests: args[2] === 'sha256:doorimg' ? [`nginx@${doorDigest}`] : [], Config: { Env: [], User: '', WorkingDir: '' } }]));
+    if (args[0] === 'image') return ok('arm64');
     if (args[0] === 'info') return ok('aarch64');
     if (args[0] === 'run') return ok(probe);
     if (args[0] === 'logs') return ok('log one\nlog two');
@@ -39,7 +41,7 @@ export function fakeDocker({ project, mutate, afterStart, health = 'healthy', ex
       if (warming > 0 && found.some((c) => c.State?.Status)) warming--;
       return ok(JSON.stringify(shown));
     }
-    if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { ports: [{ target: 3000, published: '3000' }] }, door: { ports: [{ target: 3000 }] } } }));
+    if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { ports: [{ target: 3000, published: '3000' }] }, door: { ports: [{ target: 3000 }], ...(doorBuild ? { build: { context: '/x' } } : {}) } } }));
     if (args[0] === 'compose' && args.includes('create')) return (made = true, ok());
     if (args[0] === 'compose' && args.includes('start')) {
       for (const c of containers) {

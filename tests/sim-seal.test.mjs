@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvedProject, cliAsync, put } from './helpers.mjs';
 import { MANIFEST, fakeDocker, recorded } from './sim-fake.mjs';
 import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
+import { DOOR_DIGEST, doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
 import { judgeSeal, probeProblems, reasonText, runProbe } from '../scripts/lib/sim/seal.mjs';
 
 const door = doorSpec({ app: 3000 });
@@ -15,7 +15,7 @@ let folder = null;
 const judge = (mutate, extra = {}) => {
   const r = recorded();
   mutate?.(r);
-  return judgeSeal({ containers: r.containers, network: r.network, project: PROJECT, door, root: folder, imageConfig: { Env: [] }, ...extra });
+  return judgeSeal({ containers: r.containers, network: r.network, project: PROJECT, door, root: folder, images: { 'sha256:doorimg': { RepoDigests: [`nginx@${DOOR_DIGEST}`], Config: { Env: [] } } }, ...extra });
 };
 const app = (r) => r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'app');
 const doorBox = (r) => r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door');
@@ -62,9 +62,17 @@ test('every mount is allowed or refused: a bind only inside the project, a volum
     app(x).Mounts = [{ Type: 'bind', Source: source, Destination: '/x' }];
     app(x).HostConfig.Binds = [`${source}:/x`];
   };
-  refused(judge(bind('/var/run/docker.sock')), /service app .*bind-mounts \/var\/run\/docker\.sock, which is not inside the project folder/);
+  refused(judge(bind('/var/run/docker.sock')), /service app .*bind-mounts \/var\/run\/docker\.sock, which is not inside sim\//);
   refused(judge(bind('/var/run')), /bind-mounts \/var\/run, which is not inside/);
-  refused(judge(bind(join(folder, 'missing'))), /not inside the project folder/);
+  refused(judge(bind(join(folder, 'sim/missing'))), /not inside sim\//);
+  refused(judge(bind(folder)), /not inside sim\//);
+  refused(judge(bind(join(folder, '.phaseproof'))), /not inside sim\//);
+  if (process.platform !== 'win32') {
+    symlinkSync('/var/run', join(folder, 'sim/link'));
+    refused(judge(bind(join(folder, 'sim/link'))), /not inside sim\//);
+    symlinkSync(join(folder, 'sim/mocks'), join(folder, 'sim/alias'));
+    refused(judge(bind(join(folder, 'sim/alias'))), /not inside sim\//);
+  }
   assert.equal(judge(bind(join(folder, 'sim/mocks'))).sealed, true);
   const vol = (name) => (x) => (app(x).Mounts = [{ Type: 'volume', Name: name, Destination: '/d' }]);
   refused(judge(vol('hostrun'), { volumes: { hostrun: { Name: 'hostrun', Driver: 'local', Options: { type: 'none', o: 'bind', device: '/var/run' }, Labels: { 'com.docker.compose.project': PROJECT } } } }), /not a plain local volume .*"device":"\/var\/run"/);
@@ -108,7 +116,7 @@ test('the door must be, field by field, what phaseproof wrote', () => {
   refused(judge((x) => (doorBox(x).Config.User = 'root')), /User is not what/);
   refused(judge((x) => (doorBox(x).Config.WorkingDir = '/tmp')), /WorkingDir is not what/);
   refused(judge((x) => (doorBox(x).HostConfig.CapDrop = ['ALL'])), /CapDrop is not what/);
-  refused(judge((x) => (doorBox(x).Mounts = [{ Type: 'tmpfs', Destination: '/t' }, { Type: 'bind', Source: folder, Destination: '/b' }])), /service door .*not inside the project folder/);
+  refused(judge((x) => (doorBox(x).Mounts = [{ Type: 'tmpfs', Destination: '/t' }, { Type: 'bind', Source: folder, Destination: '/b' }])), /service door .*not inside sim\//);
   refused(judge((x) => delete doorBox(x).NetworkSettings.Networks[`${PROJECT}_sealed`]), /not to the sealed and front networks alone/);
   refused(judge((x) => (doorBox(x).NetworkSettings.Networks.a = {})), /not to the sealed and front networks alone/);
   refused(judge((x) => (doorBox(x).HostConfig.NetworkMode = 'host')), /network mode "host"/);
@@ -119,6 +127,20 @@ test('a door with a healthcheck of the overlay\'s own, which could start a secon
   refused(judge((x) => (doorBox(x).Config.Healthcheck = evil)), /service door .*Healthcheck is not what phaseproof wrote \(\["CMD-SHELL"/);
   assert.equal(judge((x) => (doorBox(x).Config.Healthcheck = { Test: door.health.test, Interval: 3e9, Timeout: 3e9, Retries: 20 })).sealed, true, 'the door\'s own healthcheck is fine');
   refused(judge((x) => (doorBox(x).Config.Healthcheck = { Test: door.health.test, Interval: 3e9, Timeout: 3e9, Retries: 20, StartPeriod: 5e9 })), /Healthcheck/);
+});
+
+test('every key Docker returns is on a list of harmless ones or empty: device cgroup rules and keys from a newer Docker are not sealed', () => {
+  refused(judge((x) => (app(x).HostConfig.DeviceCgroupRules = ['b *:* rwm'])), /service app .*sets HostConfig\.DeviceCgroupRules, which phaseproof does not allow/);
+  refused(judge((x) => (app(x).HostConfig.FutureThing = ['x'])), /sets HostConfig\.FutureThing/);
+  refused(judge((x) => (app(x).HostConfig.VolumesFrom = ['other'])), /HostConfig\.VolumesFrom/);
+  assert.equal(judge((x) => Object.assign(app(x).HostConfig, { FutureThing: [], Memory: 1e9, RestartPolicy: { Name: 'no' }, ConsoleSize: [0, 0], LogConfig: { Type: 'json-file' }, Runtime: 'runc', MaskedPaths: ['/proc/kcore'], Sysctls: { 'net.core.somaxconn': '1' } })).sealed, true);
+});
+
+test('the door must come from the pinned digest: an image built under our tag, or no digest at all, is not sealed', () => {
+  refused(judge(null, { images: { 'sha256:doorimg': { RepoDigests: [], Config: { Env: [] } } } }), /service door .*image content is not what phaseproof wrote/);
+  refused(judge(null, { images: { 'sha256:doorimg': { RepoDigests: ['nginx@sha256:' + 'b'.repeat(64)], Config: { Env: [] } } } }), /pinned digest/);
+  refused(judge(null, { images: {} }), /pinned digest/);
+  refused(judge((x) => (doorBox(x).Image = 'sha256:built')), /pinned digest/);
 });
 
 test('nothing created means nothing is sealed', () => {
@@ -209,4 +231,19 @@ test('a network connect made while the services start is caught by the second in
   assert.equal(record.sealed, false);
   const ok = await up(t);
   assert.deepEqual(ok.record.inspections, { beforeStart: 2, afterHealthy: 2 });
+});
+
+test('a door that has a build section is refused before anything is created', async (t) => {
+  const { r, fake } = await up(t, { doorBuild: true });
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /the door has a build section/);
+  assert.ok(!fake.calls.some((c) => / create /.test(c)), 'nothing was created');
+});
+
+test('a door whose image carries no pinned digest is refused by sim up with the field named', async (t) => {
+  const { r, record, fake } = await up(t, { doorDigest: 'sha256:' + 'c'.repeat(64) });
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /service door .*image content is not what phaseproof wrote/);
+  assert.equal(record.sealed, false);
+  assert.ok(!fake.calls.some((c) => / start$/.test(c)));
 });

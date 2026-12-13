@@ -41,13 +41,15 @@ function judgeNow(root, project, door) {
   const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === 'volume').map((m) => m.Name)))];
   const volumes = {};
   if (names.length) for (const v of JSON.parse(dockerSync(root, ['volume', 'inspect', ...names]).stdout || '[]')) volumes[v.Name] = v;
-  let imageConfig = {};
-  try {
-    imageConfig = JSON.parse(dockerSync(root, ['image', 'inspect', '--format', '{{json .Config}}', door.image]).stdout || '{}');
-  } catch {
-    // an unreadable image is judged as having no environment, so the door is refused
+  const images = {};
+  for (const id of new Set(containers.map((c) => c.Image).filter(Boolean))) {
+    try {
+      images[id] = JSON.parse(dockerSync(root, ['image', 'inspect', id]).stdout || '[]')[0];
+    } catch {
+      // an image that cannot be read is judged as having no digest, so the door is refused
+    }
   }
-  return { raw: containers, ...judgeSeal({ containers, network: networkOf(root, project), project, door, root, imageConfig, volumes }) };
+  return { raw: containers, ...judgeSeal({ containers, network: networkOf(root, project), project, door, root, images, volumes }) };
 }
 
 export function teardown(root, project) {
@@ -147,6 +149,7 @@ export async function simUp(root, out) {
     const model = await dockerRun(root, composeArgs(root, manifest, 'config', '--format', 'json'), { signal: abort.signal });
     if (model.status !== 0) fail(`docker compose could not read the compose files:\n${tail(model.stderr, 10)}`);
     const rendered = JSON.parse(model.stdout);
+    if (rendered.services?.[DOOR]?.build) fail('the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file');
     for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
     const file = ppPath(root, 'cache', `phase-${record.phase}-sim.compose.json`);
     ensureLine(ppPath(root, '.gitignore'), 'cache/');

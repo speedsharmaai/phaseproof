@@ -155,6 +155,6 @@ test('doctor says when docker is missing, the daemon is down, compose is old, or
   assert.match(run((c) => (c.startsWith('version') ? { status: 1, stdout: '', stderr: 'down' } : null))[0].text, /daemon is not answering/);
   assert.match(run((c) => (c === 'compose version --short' ? { status: 0, stdout: 'v2.12.2\n', stderr: '' } : c.startsWith('version') ? { status: 0, stdout: '24.0.2' } : null)).map((d) => d.text).join('\n'), /docker compose 2\.12\.2 is older than 2\.18\.0/);
   const arch = run((c) => (c.startsWith('version') ? { status: 0, stdout: '24', stderr: '' } : c === 'compose version --short' ? { status: 0, stdout: '2.18.1', stderr: '' } : c.startsWith('info') ? { status: 0, stdout: 'aarch64\n', stderr: '' } : c.startsWith('image inspect') ? { status: 0, stdout: 'amd64\n', stderr: '' } : null));
-  assert.match(arch.map((d) => d.text).join('\n'), /curlimages\/curl:8\.24\.0 is built for amd64, this machine runs arm64/);
+  assert.match(arch.map((d) => d.text).join('\n'), /curlimages\/curl:8\.24\.0@sha256:[0-9a-f]+ is built for amd64, this machine runs arm64/);
   assert.ok(arch.some((d) => d.level === 'ok' && /docker compose 2\.18\.1/.test(d.text)));
 });

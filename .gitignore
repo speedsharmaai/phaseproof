@@ -3,3 +3,5 @@ node_modules/
 tests/fixtures/stacks/.env*
 tests/fixtures/stacks/**/.env*
 examples/**/node_modules
+/.phaseproof/
+examples/**/.phaseproof/

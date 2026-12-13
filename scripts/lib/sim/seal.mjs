@@ -1,29 +1,52 @@
-import { realpathSync } from 'node:fs';
-import { isAbsolute, relative } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { dockerRun, tail } from './docker.mjs';
-import { PROBE_IMAGE, probeName, sealedNetwork } from './compose.mjs';
+import { DOOR_DIGEST, PROBE_IMAGE, probeName, sealedNetwork } from './compose.mjs';
 import { DOOR } from './manifest.mjs';
 
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const none = (v) => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' ? Object.keys(v).length === 0 : v === '' || v === false);
+const none = (v) => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' ? Object.keys(v).length === 0 : v === '' || v === false || v === 0);
 const NAMESPACES = [['PidMode', ['']], ['IpcMode', ['', 'private', 'shareable']], ['UTSMode', ['']], ['UsernsMode', ['']], ['CgroupnsMode', ['', 'private']]];
 const LABEL = 'com.docker.compose.project';
 const SECOND = 1e9;
 
+// Fields read one by one below (or through the container's Mounts, which show what Mounts and Binds really became).
+const CHECKED = new Set(['Binds', 'Mounts', 'NetworkMode', 'PortBindings', 'PublishAllPorts', 'Privileged', 'CapAdd', 'CapDrop', 'SecurityOpt', 'Devices', 'DeviceRequests', 'PidMode', 'IpcMode', 'UTSMode', 'UsernsMode', 'CgroupnsMode']);
+// Fields that give a container no more reach, each with the one word for why. Everything else Docker returns must be empty.
+const NO_REACH = new Set([
+  'ContainerIDFile', 'LogConfig', 'RestartPolicy', 'AutoRemove', 'VolumeDriver', 'ConsoleSize', 'Annotations', 'ShmSize', // bookkeeping
+  'Runtime', 'Init', 'OomKillDisable', 'OomScoreAdj', 'Isolation', // how it runs
+  'CpuShares', 'Memory', 'NanoCpus', 'CgroupParent', 'BlkioWeight', 'BlkioWeightDevice', 'BlkioDeviceReadBps', 'BlkioDeviceWriteBps', 'BlkioDeviceReadIOps', 'BlkioDeviceWriteIOps', // limits
+  'CpuPeriod', 'CpuQuota', 'CpuRealtimePeriod', 'CpuRealtimeRuntime', 'CpusetCpus', 'CpusetMems', 'MemoryReservation', 'MemorySwap', 'MemorySwappiness', 'KernelMemory', 'KernelMemoryTCP', // limits
+  'PidsLimit', 'Ulimits', 'CpuCount', 'CpuPercent', 'IOMaximumIOps', 'IOMaximumBandwidth', // limits
+  'Sysctls', 'ExtraHosts', 'Dns', 'DnsOptions', 'DnsSearch', 'Links', // inside its own network namespace, which has no route out
+  'ReadonlyRootfs', 'ReadonlyPaths', 'MaskedPaths', 'Tmpfs', 'GroupAdd', 'StorageOpt', // narrower or in-memory
+]);
+
 const ports = (bindings) => Object.keys(bindings ?? {}).map((p) => p.split('/')[0]);
-const inside = (root, path) => {
+// A bind is allowed only from inside sim/, with no symbolic link on the way, so no container can write .phaseproof/ or the code.
+function cleanBind(root, source) {
   try {
-    const rel = relative(realpathSync(root), realpathSync(path));
-    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    for (const base of [root, realpathSync(root)]) {
+      const rel = relative(base, source);
+      if (rel.startsWith('..') || isAbsolute(rel) || rel.split(sep)[0] !== 'sim') continue;
+      let at = base;
+      for (const part of rel.split(sep)) {
+        at = join(at, part);
+        if (lstatSync(at).isSymbolicLink()) return false;
+      }
+      return true;
+    }
   } catch {
-    return false;
+    // a path that cannot be looked at is not clean
   }
-};
+  return false;
+}
 
 // An allowlist: a container is sealed only when every field below is something phaseproof expects.
 // Anything else, including a field this code does not know about being set, is not sealed.
-export function judgeSeal({ containers, network, project, door, root, imageConfig = {}, volumes = {} }) {
+export function judgeSeal({ containers, network, project, door, root, images = {}, volumes = {} }) {
   const sealed = sealedNetwork(project);
   const front = `${project}_front`;
   const reasons = [];
@@ -46,6 +69,7 @@ export function judgeSeal({ containers, network, project, door, root, imageConfi
     const why = (reason) => reasons.push({ container: name, service, reason });
     const host = raw.HostConfig ?? {};
     const isDoor = service === DOOR;
+    for (const [key, value] of Object.entries(host)) if (!CHECKED.has(key) && !NO_REACH.has(key) && !none(value)) why(`sets HostConfig.${key}, which phaseproof does not allow (${JSON.stringify(value).slice(0, 80)})`);
 
     if (!none(host.Privileged)) why('runs privileged (field Privileged)');
     if (!none(host.PublishAllPorts)) why('publishes every port it exposes (field PublishAllPorts)');
@@ -62,7 +86,7 @@ export function judgeSeal({ containers, network, project, door, root, imageConfi
       if (m.Type === 'tmpfs') continue;
       if (m.Type === 'bind') {
         bound++;
-        if (isDoor || !root || !inside(root, m.Source)) why(`bind-mounts ${m.Source}, which is not inside the project folder (field Mounts)`);
+        if (isDoor || !root || !cleanBind(root, m.Source)) why(`bind-mounts ${m.Source}, which is not inside sim/ without a link on the way (field Mounts)`);
       } else if (m.Type === 'volume') {
         const v = volumes[m.Name];
         if (isDoor) why(`mounts the volume ${m.Name}, which the door never has (field Mounts)`);
@@ -80,7 +104,10 @@ export function judgeSeal({ containers, network, project, door, root, imageConfi
       continue;
     }
     const wrong = (field, got) => why(`is the door, but ${field} is not what phaseproof wrote${got ? ` (${got})` : ''}`);
+    const image = images[raw.Image];
+    const imageConfig = image?.Config ?? {};
     if (raw.Config?.Image !== door.image) wrong('Image', raw.Config?.Image);
+    if (!(image?.RepoDigests ?? []).some((d) => d.endsWith(`@${DOOR_DIGEST}`))) wrong('image content', 'the image behind it was not pulled from the pinned digest, so it may be built locally or be another image under the same name');
     if (!same(raw.Config?.Entrypoint, door.entrypoint)) wrong('Entrypoint');
     if (!none(raw.Config?.Cmd)) wrong('Cmd');
     if (!same([...(raw.Config?.Env ?? [])].sort(), [...(imageConfig.Env ?? []), `DOOR_CONF=${door.conf}`].sort())) wrong('Env');

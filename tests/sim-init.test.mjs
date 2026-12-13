@@ -52,7 +52,7 @@ test('the door in the overlay is the image and command the seal expects, with ev
   t.after(asCompose(MODEL));
   await cliAsync(root, 'sim', 'init');
   const overlay = readFileSync(join(root, 'sim/compose.sim.yml'), 'utf8');
-  assert.match(overlay, /image: "nginx:1\.30\.9-alpine3\.24-slim"/);
+  assert.match(overlay, /image: "nginx:1\.30\.9-alpine3\.24-slim@sha256:[0-9a-f]{64}"/);
   assert.match(overlay, /DOOR_CONF: "events \{\} stream \{ resolver 127\.0\.0\.11 valid=5s; server \{ listen 3000; set \$\$up app:3000; proxy_pass \$\$up; \} \}"/);
   assert.match(overlay, /printf '%s\\\\n' \\"\$\$DOOR_CONF\\"/);
   assert.match(overlay, /ports: \["127\.0\.0\.1::3000"\]/);
