@@ -11,28 +11,44 @@ function memory() {
   const orders = new Map();
   const outbox = [];
   const keys = new Map();
+  const faults = { insert: 0, update: 0, markPaid: 0 };
   return {
+    faults,
+    keys,
     orders,
     outbox,
     store: {
-      insert: async (o) => void orders.set(o.id, { ...o }),
+      insert: async (o) => {
+        if (faults.insert-- > 0) throw new Error('mongo down');
+        if (orders.has(o.id)) return false;
+        orders.set(o.id, { ...o });
+        return true;
+      },
       get: async (id) => (orders.has(id) ? { ...orders.get(id) } : null),
-      update: async (id, patch) => ({ ...Object.assign(orders.get(id), patch) }),
-      dueHeld: async (now) => [...orders.values()].filter((o) => o.status === STATUS.held && o.nextAttemptAt <= now).map((o) => ({ ...o })),
+      update: async (id, patch) => {
+        if (faults.update-- > 0) throw new Error('mongo down');
+        return { ...Object.assign(orders.get(id), patch) };
+      },
+      due: async (now, staleBefore) =>
+        [...orders.values()].filter((o) => (o.status === STATUS.held && o.nextAttemptAt <= now) || (o.status === STATUS.pending && o.createdAt <= staleBefore)).map((o) => ({ ...o })),
+      // one transaction: both writes or neither
       markPaid: async (id, message) => {
+        if (faults.markPaid-- > 0) throw new Error('transaction aborted');
+        if (orders.get(id).status === STATUS.paid) return { ...orders.get(id) };
         outbox.push({ id: `m${outbox.length}`, message, sent: false });
         return { ...Object.assign(orders.get(id), { status: STATUS.paid }) };
       },
       pendingOutbox: async () => outbox.filter((m) => !m.sent),
       markSent: async (id) => void (outbox.find((m) => m.id === id).sent = true),
     },
-    idem: { claim: async (key, id) => (keys.has(key) ? keys.get(key) : (keys.set(key, id), id)) },
+    idem: { claim: async (key, record) => (keys.has(key) ? keys.get(key) : (keys.set(key, record), record)) },
   };
 }
 
 function world({ charges = [] } = {}) {
   const m = memory();
   const log = { charged: [], found: 0, sent: [] };
+  const made = new Map();
   const script = [...charges];
   const clock = { t: 1000 };
   const broker = { down: false };
@@ -43,9 +59,10 @@ function world({ charges = [] } = {}) {
       charge: async ({ orderId, amountCents }) => {
         log.charged.push({ orderId, amountCents });
         if ((script.shift() ?? 'ok') === 'fail') throw new ChargeError('payments answered 503');
-        return { id: `ch_${orderId}`, status: 'succeeded' };
+        made.set(orderId, { id: `ch_${orderId}`, status: 'succeeded' });
+        return made.get(orderId);
       },
-      find: async () => (log.found++, null),
+      find: async (orderId) => (log.found++, made.get(orderId) ?? null),
     },
     publisher: {
       send: async (topic, message) => {
@@ -109,7 +126,7 @@ test('a bad order is a 400 and nothing is stored or charged', async () => {
 test('a repeated key returns the first order and charges nothing more', async () => {
   const w = world();
   const first = await placeOrder(w.deps, { key: 'same', items: ITEMS });
-  const again = await placeOrder(w.deps, { key: 'same', items: [{ sku: 'z', qty: 9, price: 9 }] });
+  const again = await placeOrder(w.deps, { key: 'same', items: ITEMS });
   assert.equal(again.status, 200);
   assert.equal(again.body.id, first.body.id);
   assert.equal(again.body.totalCents, 1000);
@@ -118,12 +135,78 @@ test('a repeated key returns the first order and charges nothing more', async ()
   assert.equal(w.orders.size, 1);
 });
 
+test('a key reused with a different body is a 409 and changes nothing', async () => {
+  const w = world();
+  await placeOrder(w.deps, { key: 'same', items: ITEMS });
+  const r = await placeOrder(w.deps, { key: 'same', items: [{ sku: 'z', qty: 9, price: 9 }] });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /already used for a different order/);
+  assert.equal(w.orders.size, 1);
+  assert.equal(w.log.charged.length, 1);
+});
+
 test('two requests with the same key at once charge once', async () => {
   const w = world();
   const [a, b] = await Promise.all([placeOrder(w.deps, { key: 'race', items: ITEMS }), placeOrder(w.deps, { key: 'race', items: ITEMS })]);
   assert.equal(w.log.charged.length, 1);
   assert.equal(w.orders.size, 1);
   assert.equal(new Set([a.body.id, b.body.id]).size, 1);
+});
+
+test('crash after the key is claimed and before the insert: the same key runs the order again with the same id', async () => {
+  const w = world();
+  w.faults.insert = 1;
+  await assert.rejects(placeOrder(w.deps, { key: 'k', items: ITEMS }), /mongo down/);
+  assert.equal(w.orders.size, 0);
+  const claimed = w.keys.get('k').id;
+  const r = await placeOrder(w.deps, { key: 'k', items: ITEMS });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.id, claimed);
+  assert.equal(w.log.charged.length, 1);
+});
+
+test('a charge that succeeds and then a markPaid and a status write that both fail leaves a pending order that the loop pays, once', async () => {
+  const w = world();
+  w.faults.markPaid = 1;
+  w.faults.update = 1;
+  await assert.rejects(placeOrder(w.deps, { key: 'k', items: ITEMS }), /mongo down/);
+  const id = w.keys.get('k').id;
+  assert.equal(w.orders.get(id).status, STATUS.pending);
+  assert.equal(await retryHeld(w.deps), 0, 'too young to touch');
+  const again = await placeOrder(w.deps, { key: 'k', items: ITEMS });
+  assert.equal(again.status, 202, 'the same key reports the order as it is');
+  w.clock.t += 11000;
+  assert.equal(await retryHeld(w.deps), 1);
+  assert.equal(w.orders.get(id).status, STATUS.paid);
+  assert.equal(w.log.charged.length, 1, 'payments was asked, not charged again');
+  assert.equal(w.outbox.length, 1);
+});
+
+test('paid and its outbox entry are one write: when it fails neither exists, and the retry makes both once', async () => {
+  const w = world();
+  w.faults.markPaid = 1;
+  const r = await placeOrder(w.deps, { items: ITEMS });
+  assert.equal(r.status, 202);
+  assert.equal(w.outbox.length, 0);
+  assert.equal(w.orders.get(r.body.id).status, STATUS.held);
+  w.clock.t += 6000;
+  await retryHeld(w.deps);
+  assert.equal(w.orders.get(r.body.id).status, STATUS.paid);
+  assert.equal(w.outbox.length, 1);
+  assert.equal(w.log.charged.length, 1);
+});
+
+test('a stale pending order with no charge goes to held for retry and is then charged', async () => {
+  const w = world();
+  w.faults.insert = 0;
+  await w.store.insert({ id: 'lost', items: ITEMS, totalCents: 1000, status: STATUS.pending, retries: 0, createdAt: 1000 });
+  w.clock.t += 11000;
+  await retryHeld(w.deps);
+  assert.equal(w.orders.get('lost').status, STATUS.held);
+  assert.equal(w.log.charged.length, 0);
+  await retryHeld(w.deps);
+  assert.equal(w.orders.get('lost').status, STATUS.paid);
+  assert.equal(w.log.charged.length, 1);
 });
 
 test('orders without a key are separate orders', async () => {

@@ -1,18 +1,25 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { orderTotalCents } from './total.mjs';
 
-export const STATUS = { paid: 'paid', held: 'held for retry', failed: 'failed' };
+export const STATUS = { pending: 'pending', paid: 'paid', held: 'held for retry', failed: 'failed' };
 export const MAX_RETRIES = 3;
 export const RETRY_DELAY_MS = 5000;
 export const TOPIC = 'order.placed';
 
 const placedMessage = (order) => ({ orderId: order.id, totalCents: order.totalCents, items: order.items, customer: order.customer });
 
-// deps: store (orders + outbox, one transaction for "paid and queued"), idem, payments, now
-async function settle({ store, payments, now }, order) {
+export const STALE_PENDING_MS = 10000;
+const bodyHash = (items, customer) => createHash('sha256').update(JSON.stringify({ items, customer: customer ?? null })).digest('hex');
+
+// deps: store (orders + outbox, one transaction for "paid and queued"), idem, payments, now.
+// Every step can crash. The order id is fixed when the key is claimed, the insert is idempotent on it,
+// and an order left "pending" is picked up later by retryHeld, which asks payments before doing anything.
+async function settle({ store, payments, now }, order, { lookFirst = order.status === STATUS.held } = {}) {
   try {
-    // A held order may have been charged by an attempt that timed out, so look before charging again.
-    const earlier = order.status === STATUS.held ? await payments.find(order.id) : null;
+    const earlier = lookFirst ? await payments.find(order.id) : null;
+    if (!earlier && order.status === STATUS.pending && lookFirst) {
+      return await store.update(order.id, { status: STATUS.held, reason: 'recovered, no charge found', nextAttemptAt: now() });
+    }
     const charge = earlier ?? (await payments.charge({ orderId: order.id, amountCents: order.totalCents }));
     if (charge.status !== 'succeeded') throw new Error(`charge ${charge.status}`);
     return await store.markPaid(order.id, placedMessage(order));
@@ -23,6 +30,8 @@ async function settle({ store, payments, now }, order) {
   }
 }
 
+const answer = (order) => ({ status: order.status === STATUS.paid ? 200 : 202, body: order });
+
 export async function placeOrder(deps, { key, items, customer }) {
   let totalCents;
   try {
@@ -30,15 +39,15 @@ export async function placeOrder(deps, { key, items, customer }) {
   } catch (e) {
     return { status: 400, body: { error: e.message } };
   }
-  const id = randomUUID();
-  const owner = key ? await deps.idem.claim(key, id) : id;
-  if (owner !== id) {
-    const first = await deps.store.get(owner);
-    return { status: first?.status === STATUS.paid ? 200 : 202, body: first ?? { id: owner, status: 'pending' } };
-  }
-  const order = { id, items, customer: customer ?? null, totalCents, status: 'pending', retries: 0, createdAt: deps.now() };
-  await deps.store.insert(order);
-  const settled = await settle(deps, order);
+  const hash = bodyHash(items, customer);
+  const mine = { id: randomUUID(), hash };
+  const claim = key ? await deps.idem.claim(key, mine) : mine;
+  if (claim.hash !== hash) return { status: 409, body: { error: 'idempotency key already used for a different order' } };
+  const existing = await deps.store.get(claim.id);
+  if (existing) return answer(existing);
+  const order = { id: claim.id, items, customer: customer ?? null, totalCents, status: STATUS.pending, retries: 0, createdAt: deps.now() };
+  if (!(await deps.store.insert(order))) return answer((await deps.store.get(claim.id)) ?? order);
+  const settled = await settle(deps, order, { lookFirst: false });
   return { status: settled.status === STATUS.paid ? 201 : 202, body: settled };
 }
 
@@ -48,8 +57,8 @@ export async function getOrder({ store }, id) {
 }
 
 export async function retryHeld(deps) {
-  const due = await deps.store.dueHeld(deps.now());
-  for (const order of due) await settle(deps, order);
+  const due = await deps.store.due(deps.now(), deps.now() - STALE_PENDING_MS);
+  for (const order of due) await settle(deps, order, { lookFirst: true });
   return due.length;
 }
 

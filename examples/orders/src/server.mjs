@@ -34,9 +34,11 @@ export async function start() {
   const deps = {
     store: mongoStore({ client, db: client.db() }),
     idem: {
-      async claim(key, id) {
+      async claim(key, record) {
         const redisKey = `idem:${key}`;
-        return (await redis.set(redisKey, id, { NX: true, EX: IDEM_TTL_SECONDS })) ? id : await redis.get(redisKey);
+        if (await redis.set(redisKey, JSON.stringify(record), { NX: true, EX: IDEM_TTL_SECONDS })) return record;
+        const stored = await redis.get(redisKey);
+        return stored ? JSON.parse(stored) : record;
       },
     },
     payments: paymentsClient({ baseUrl: env('PAYMENTS_URL', 'http://payments:4010') }),
@@ -54,6 +56,7 @@ export async function start() {
     res.json({ ok: true });
   });
   app.use((err, _req, res, _next) => {
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'bad request, is the body valid JSON?' });
     console.error(err);
     res.status(503).json({ error: 'temporarily unavailable, try again' });
   });

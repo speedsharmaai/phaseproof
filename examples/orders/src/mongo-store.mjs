@@ -9,19 +9,29 @@ export function mongoStore({ client, db }) {
   const outbox = db.collection('outbox');
   const after = { returnDocument: 'after' };
   return {
-    insert: ({ id, ...rest }) => orders.insertOne({ _id: id, ...rest }),
+    async insert({ id, ...rest }) {
+      try {
+        await orders.insertOne({ _id: id, ...rest });
+        return true;
+      } catch (e) {
+        if (e?.code === 11000) return false;
+        throw e;
+      }
+    },
     get: async (id) => out(await orders.findOne({ _id: id })),
     update: async (id, patch) => out(await orders.findOneAndUpdate({ _id: id }, { $set: patch }, after)),
-    dueHeld: async (now) => (await orders.find({ status: STATUS.held, nextAttemptAt: { $lte: now } }).limit(50).toArray()).map(out),
+    due: async (now, staleBefore) =>
+      (await orders.find({ $or: [{ status: STATUS.held, nextAttemptAt: { $lte: now } }, { status: STATUS.pending, createdAt: { $lte: staleBefore } }] }).limit(50).toArray()).map(out),
     async markPaid(id, message) {
       const session = client.startSession();
       try {
         let paid;
         await session.withTransaction(async () => {
-          paid = await orders.findOneAndUpdate({ _id: id }, { $set: { status: STATUS.paid }, $unset: { reason: '', nextAttemptAt: '' } }, { ...after, session });
+          paid = await orders.findOneAndUpdate({ _id: id, status: { $ne: STATUS.paid } }, { $set: { status: STATUS.paid }, $unset: { reason: '', nextAttemptAt: '' } }, { ...after, session });
+          if (!paid) return;
           await outbox.insertOne({ _id: randomUUID(), message, createdAt: Date.now(), sentAt: null }, { session });
         });
-        return out(paid);
+        return out(paid ?? (await orders.findOne({ _id: id })));
       } finally {
         await session.endSession();
       }

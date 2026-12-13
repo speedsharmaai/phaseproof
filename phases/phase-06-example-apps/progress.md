@@ -65,3 +65,10 @@ After a review of the first commit, the `every()` test waits up to 5 s for the s
 - `--proof` writes `**Proof:** required` into the prepared scope; no phaseproof code reads that line yet.
 - Orders retries wait 5 s between attempts. A retry first asks the payments API whether the earlier attempt charged, so a timeout that went through is not charged twice.
 - Not unit tested, checked on Docker only: `mongo-store.mjs`, the Kafka publisher, the Express wiring, the stub and the chat server's file serving (all need npm packages).
+
+## Fix round 1 (code review: 2 majors, 4 minors)
+
+- Major 1: the key's Redis value is now `{id, hash}`; the order id is fixed at the claim, `insert` is idempotent on `_id`, a repeat of a key with no order yet runs insert and charge again with the same id, and `retryHeld` also takes `pending` orders older than 10 s, asks payments by order id (charged becomes paid, else held for retry). `markPaid` is one transaction and skips an already paid order. Unit tests (orders file now 26 tests) cover: insert throws after the claim, charge ok with markPaid and the status write both failing, markPaid atomic with the outbox, a stale pending order with no charge. Docker (`pp-orders-b2`): stop mongo2 and mongo3, POST key `rv9` gave 503 after 9 s; after starting them, POST `rv9` again gave `HTTP/1.1 200 OK ... "status":"paid"`, not a pending answer.
+- Major 2: mongo-init waits for `db.hello().primary`. Docker: stop mongo1, mongo2 became primary, start mongo1, `up -d --wait` exit 0 in 1.9 s; mongo-init log `primary: mongo2:27017`, exit code 0.
+- Minors: README says at-least-once and the demo order is three lines at 3.335; malformed JSON gives 400 (checked live); same key with another body gives 409 (live); redis, node, mongo and redpanda images confirmed amd64 and arm64 from the registry API earlier (above).
+- Tests: examples 34 of 34 and `npm test` 615 of 615, three runs each; rounding patch still fails exactly 1 test. `measure()` 2,256 lines in 35 files; without lockfiles (799) 1,457 lines in 33 files. Temp Docker config and project removed (`down -v`, 0 containers left).

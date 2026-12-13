@@ -35,7 +35,7 @@ services:
             { _id: 0, host: 'mongo1:27017' }, { _id: 1, host: 'mongo2:27017' }, { _id: 2, host: 'mongo3:27017' } ] });
         }
         for (let i = 0; i < 60; i++) {
-          if (db.hello().isWritablePrimary) { print('primary elected'); quit(0); }
+          if (db.hello().primary) { print('primary: ' + db.hello().primary); quit(0); }
           sleep(1000);
         }
         print('no primary after 60 seconds');
