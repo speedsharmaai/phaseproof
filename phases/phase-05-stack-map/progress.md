@@ -93,6 +93,15 @@ After round 6: full suite 596 of 596 (3 runs), tests/stack.test.mjs 87 of 87 (5 
 - Notes are de-duplicated with a Set and capped at 20 per file plus "and N more problems in <file>" (`more` in `stack.json`). A 1 MB file of a million braces and a 1 MB requirements file of 249,000 bad lines each finish the run in well under 5 seconds (one test, both inputs).
 - A `-r` or `-c` include that names an env-file pattern gets the note "include points at an env file, not read" and is never opened. `-c` files that are not env files are still not followed.
 
+## Fix round 7 (seventh code review: 3 majors, a sweep)
+
+- Swept every function in `scripts/lib/stack*.mjs` for the same three mistakes. No call spreads an array whose size the input sets (`push(...)` and `Math.max(...)` are loops now). No `some`, `find`, `includes` or `indexOf` runs inside a loop over input items on a list that grows: package names, evidence, seen keys, env keys and entries by name use a Set or Map; pom lines come from a binary search over newline offsets and the pom no longer compares a megabyte string once per dependency; Gemfile groups are counted, not searched; owners of a source file are looked up by folder. Env keys are de-duplicated per file, pending packages per manifest.
+- The output is capped: 40 rows per list, 12 evidence per row, with "and N more" lines (everything stays in `stack.json`).
+- An internal failure is reported as "stack scan failed: an unexpected internal error" (or "too large or too deeply nested" for a RangeError); only the project folder itself being unreadable says "cannot read the project folder".
+- One table-driven test builds 21 hostile inputs near 1 MB (package.json, pyproject, go.mod, pom, Gradle, composer, Gemfile twice, env twice, compose twice, k8s, Helm, OpenAPI, AsyncAPI, requirements three ways, Python and JS source). Each run must finish in under 5 seconds with under 200 lines of output; the slowest (the include flood) took 1 to 2 seconds. After round 7: full suite 598 of 598 (3 runs), tests/stack.test.mjs 89 of 89 (5 runs), measure() against origin/main 2,848 lines in 33 files (98 over the 2,750 budget).
+- The env-file check is case-insensitive (`-r .ENV`).
+- Changed expected values in `tests/stack.test.mjs`: the choke-point test expects the new `find` line.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.

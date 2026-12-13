@@ -852,7 +852,7 @@ test('rule B has one choke point: the reviewer\'s stripe project, and no other c
   assert.deepEqual(r.specs.map((s) => s.file), ['openapi/stripe.yaml']);
   assert.equal(r.entries[0].contract.source, 'sdk');
   const callers = readdirSync(join(ROOT, 'scripts/lib')).filter((f) => /^stack.*\.mjs$/.test(f)).flatMap((f) => read(`scripts/lib/${f}`).split('\n').filter((l) => /\brelated\(/.test(l)));
-  assert.deepEqual(callers.map((l) => l.trim().slice(0, 40)), ['const find = (name, folder) => [...entri']);
+  assert.deepEqual(callers.map((l) => l.trim().slice(0, 40)), ['const find = (name, folder) => (byCanon.']);
 });
 
 test('only the runtime sections count', (t) => {
@@ -1072,4 +1072,72 @@ test('hostile 1 MB inputs finish the whole run in seconds: a million braces, and
   assert.equal(notes.filter((l) => l.startsWith('could not read')).length, 20);
   const json = JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8'));
   assert.ok(json.unread.length <= 21);
+});
+
+const LIMIT = 1_000_000;
+const fill = (head, one, tail = '', join = '') => {
+  const parts = [];
+  let size = head.length + tail.length;
+  for (let i = 0; size < LIMIT - 200; i++) {
+    const piece = one(i);
+    size += piece.length + join.length;
+    parts.push(piece);
+  }
+  return `${head}${parts.join(join)}${tail}`;
+};
+
+const HOSTILE = {
+  'package.json': () => ({ 'package.json': fill('{"dependencies":{', (i) => `"p${i}":"1"`, '}}', ',') }),
+  'requirements with -r include': () => ({ 'requirements.txt': '-r base.txt\n', 'base.txt': fill('', (i) => `p${i}\n`) }),
+  'requirements with an include flood': () => ({ 'requirements.txt': fill('', (i) => `-r f${i}.txt\n`) }),
+  'requirements with one package repeated': () => ({ 'requirements.txt': 'redis\n'.repeat(160_000), 'a.py': 'import redis\n' }),
+  pyproject: () => ({ 'pyproject.toml': fill('[project]\ndependencies = [\n', (i) => `  "p${i}",\n`, ']\n') }),
+  'go.mod': () => ({ 'go.mod': fill('module m\nrequire (\n', (i) => `\tx.io/p${i} v1.0.0\n`, ')\n') }),
+  pom: () => ({ 'pom.xml': fill('<project><dependencies>\n', (i) => `<dependency><groupId>g</groupId><artifactId>p${i}</artifactId></dependency>\n`, '</dependencies></project>\n') }),
+  gradle: () => ({ 'build.gradle': fill('dependencies {\n', (i) => `  implementation "g:p${i}:1"\n`, '}\n') }),
+  composer: () => ({ 'composer.json': fill('{"require":{', (i) => `"v/p${i}":"1"`, '}}', ',') }),
+  gemfile: () => ({ Gemfile: fill('', (i) => `gem 'p${i}'\n`) }),
+  'gemfile with groups never closed': () => ({ Gemfile: `${"group :x do\n".repeat(40_000)}${"gem 'redis'\n".repeat(40_000)}` }),
+  'env, one key repeated': () => ({ '.env': 'REDIS_URL=x\n'.repeat(80_000) }),
+  'env, distinct keys': () => ({ '.env': fill('', (i) => `K${i}_URL=x\n`) }),
+  compose: () => ({ 'docker-compose.yml': fill('services:\n', (i) => `  s${i}:\n    image: redis:7\n`) }),
+  'compose, built services': () => ({ 'docker-compose.yml': fill('services:\n', (i) => `  s${i}:\n    build: ./s${i}\n`) }),
+  kubernetes: () => ({ 'k8s/a.yaml': fill('', (i) => `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: d${i}\nspec:\n  template:\n    spec:\n      containers:\n        - image: redis:7\n---\n`) }),
+  helm: () => ({ 'values.yaml': fill('', (i) => `p${i}:\n  image: redis:7\n`) }),
+  openapi: () => ({ 'api.yaml': fill('openapi: 3.0.0\ninfo:\n  title: T\npaths:\n', (i) => `  /p${i}:\n    get:\n      x: 1\n`) }),
+  'asyncapi with a broker': () => ({ 'docker-compose.yml': 'services:\n  q:\n    image: rabbitmq:3\n', 'events.yaml': fill('asyncapi: 2.6.0\ninfo:\n  title: E\nservers:\n  s:\n    protocol: amqp\nchannels:\n', (i) => `  c${i}:\n    publish: {}\n`) }),
+  'python source': () => ({ 'requirements.txt': 'redis\n', '.env': 'NEVER_URL=x\n', 'a.py': fill('', (i) => `import m${i}\n`) }),
+  'javascript source': () => ({ 'package.json': '{"dependencies":{"ioredis":"5"}}', '.env': 'NEVER_URL=x\n', 'a.js': fill('', (i) => `const x${i} = require('m${i}');\n`) }),
+};
+
+test('every reader, handed a file near 1 MB with as many entries as fit, finishes the run in seconds', (t) => {
+  let slowest = ['', 0];
+  for (const [name, make] of Object.entries(HOSTILE)) {
+    const root = tempProject(t);
+    for (const [file, text] of Object.entries(make())) {
+      assert.ok(text.length <= 1024 * 1024, `${name}: ${file} is ${text.length} bytes`);
+      put(root, file, text);
+    }
+    const started = Date.now();
+    const r = cli(root, 'stack');
+    const took = Date.now() - started;
+    if (took > slowest[1]) slowest = [name, took];
+    assert.equal(r.code, 0, `${name}: ${r.err}`);
+    assert.ok(took < 5000, `${name} took ${took} ms`);
+    assert.ok(r.out.split('\n').length < 200, `${name} printed ${r.out.split('\n').length} lines`);
+    assert.ok(!/stack scan failed|cannot read the project/.test(`${r.out}${r.err}`), name);
+  }
+  console.log(`slowest reader: ${slowest[0]}, ${slowest[1]} ms`);
+});
+
+test('an include of .ENV in any case is noted and not opened, and an internal failure is not called an unreadable folder', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', '-r .ENV\n-r Prod.Env\nredis\n');
+  put(root, '.ENV', 'SECRET_TOKEN_QQQ=1\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.unread.map((u) => u.reason), ['line 1: include points at an env file, not read', 'line 2: include points at an env file, not read']);
+  assert.ok(!r.inputs.some((f) => /env/i.test(f)));
+  const missing = cli(join(root, 'nope'), 'stack');
+  assert.match(missing.err, /cannot read the project folder/);
+  assert.equal(cli(root, 'stack').code, 0);
 });

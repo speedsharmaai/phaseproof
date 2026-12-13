@@ -157,11 +157,12 @@ function jsonManifest(text, sections) {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Unreadable('not a JSON object');
   const where = jsonLines(text);
   const deps = [];
+  const named = new Set();
   for (const s of sections) {
     if (json[s] !== undefined && (!json[s] || typeof json[s] !== 'object' || Array.isArray(json[s]))) throw new Unreadable(`${s} is not an object of names and versions`);
     const block = json[s] ?? {};
     for (const pkg of Object.keys(block)) {
-      if (!deps.some((d) => d.pkg === pkg)) deps.push({ pkg, line: where.get(s)?.keys.get(pkg) ?? where.get(s)?.line ?? 1 });
+      if (!named.has(pkg) && named.add(pkg)) deps.push({ pkg, line: where.get(s)?.keys.get(pkg) ?? where.get(s)?.line ?? 1 });
     }
   }
   return { name: typeof json.name === 'string' ? json.name : null, deps };
@@ -277,26 +278,38 @@ const blank = (s) => s.replace(/[^\n]/g, ' ');
 
 export function readPom(text, problems) {
   const count = (re) => (text.match(re) ?? []).length;
-  if (count(/<dependency>/g) !== count(/<\/dependency>/g) || count(/<!--/g) !== count(/-->/g) || count(/<dependencies>/g) !== count(/<\/dependencies>/g)) throw new Unreadable('an XML element or comment that is never closed');
+  const tags = ['dependency', 'dependencies', 'build', 'profiles', 'dependencyManagement', 'pluginManagement', 'plugins', 'reporting', 'parent'];
+  if (tags.some((tag) => count(new RegExp(`<${tag}>`, 'g')) !== count(new RegExp(`</${tag}>`, 'g'))) || count(/<!--/g) !== count(/-->/g)) throw new Unreadable('an XML element or comment that is never closed');
   const clean = text
     .replace(/<!--[\s\S]*?-->/g, blank)
     .replace(/<(dependencyManagement|pluginManagement|plugins|profiles|build|reporting|parent)>[\s\S]*?<\/\1>/g, blank);
+  const breaks = [];
+  for (let i = clean.indexOf('\n'); i >= 0; i = clean.indexOf('\n', i + 1)) breaks.push(i);
+  const lineAt = (pos) => {
+    let lo = 0;
+    let hi = breaks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (breaks[mid] < pos) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo + 1;
+  };
   const deps = [];
   for (const block of clean.matchAll(/<dependencies>([\s\S]*?)<\/dependencies>/g)) {
+    const base = block.index + '<dependencies>'.length;
     for (const m of block[1].matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
+      const inner = base + m.index + '<dependency>'.length;
       const own = m[1].replace(/<exclusions>[\s\S]*?<\/exclusions>/g, blank);
-      const at = block.index + block[0].indexOf(block[1]) + m.index;
-      const line = clean.slice(0, at).split('\n').length;
       const group = /<groupId>\s*([^<\s]+)\s*<\/groupId>/.exec(own);
       const artifact = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(own);
       if (!group || !artifact) {
-        note(problems, line, 'a dependency without a group and an artifact');
+        note(problems, lineAt(base + m.index), 'a dependency without a group and an artifact');
         continue;
       }
       const scope = /<scope>\s*([^<\s]*)\s*<\/scope>/.exec(own)?.[1];
       if ((scope && scope !== 'compile' && scope !== 'runtime') || /<optional>\s*true\s*<\/optional>/.test(own)) continue;
-      const where = block.index + block[0].indexOf(block[1]) + m.index + m[0].indexOf(m[1]) + artifact.index;
-      deps.push({ pkg: `${group[1]}:${artifact[1]}`, line: clean.slice(0, where).split('\n').length });
+      deps.push({ pkg: `${group[1]}:${artifact[1]}`, line: lineAt(inner + artifact.index) });
     }
   }
   const top = clean.replace(/<dependencies>[\s\S]*?<\/dependencies>/g, blank);
@@ -379,15 +392,21 @@ const GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
 export function readGemfile(text) {
   const deps = [];
   const groups = [];
+  let nonRuntime = 0;
   text.split('\n').forEach((raw, i) => {
     const line = raw.replace(/\s#.*$/, '');
     const indent = line.length - line.trimStart().length;
     const g = /^\s*group\b\s*\(?\s*(.*?)\s*\)?\s*do\b/.exec(line);
-    if (g) groups.push({ indent, runtime: /\bdefault\b/.test(g[1]) });
-    else if (/^\s*end\b/.test(line) && groups.length && groups[groups.length - 1].indent === indent) groups.pop();
+    if (g) {
+      const runtime = /\bdefault\b/.test(g[1]);
+      groups.push({ indent, runtime });
+      if (!runtime) nonRuntime++;
+    } else if (/^\s*end\b/.test(line) && groups.length && groups[groups.length - 1].indent === indent) {
+      if (!groups.pop().runtime) nonRuntime--;
+    }
     const m = /^\s*gem\s*\(?\s*["']([^"']+)["'](.*)$/.exec(line);
     if (!m) return;
-    const dev = (GROUP_KEY.test(m[2]) && !/\bdefault\b/.test(m[2])) || groups.some((x) => !x.runtime);
+    const dev = (GROUP_KEY.test(m[2]) && !/\bdefault\b/.test(m[2])) || nonRuntime > 0;
     deps.push({ pkg: m[1], line: i + 1, dev, noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(m[2]) });
   });
   return { name: null, deps };

@@ -14,7 +14,7 @@ import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mj
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
 import { report } from './lib/report.mjs';
-import { formatStack, scanStack } from './lib/stack.mjs';
+import { RootUnreadable, formatStack, scanStack } from './lib/stack.mjs';
 import { isMain } from './lib/main.mjs';
 import {
   EFFORTS,
@@ -562,7 +562,8 @@ const commands = {
     try {
       result = scanStack(root);
     } catch (e) {
-      refuse(`cannot read the project folder ${root} (${e.code ?? e.message})`);
+      if (e instanceof RootUnreadable) refuse(`cannot read the project folder ${root} (${e.message})`);
+      refuse(`stack scan failed: ${e instanceof RangeError ? 'an input was too large or too deeply nested to process' : 'an unexpected internal error'}`);
     }
     out(formatStack(result));
     try {
