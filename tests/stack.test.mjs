@@ -424,7 +424,7 @@ test('the release is 0.14.0 in both manifests and the changelog', () => {
   assert.equal(JSON.parse(read('package.json')).version, '0.14.0');
   assert.equal(JSON.parse(read('package.json')).private, true);
   assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '0.14.0');
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.14\.0 /);
+  assert.match(read('CHANGELOG.md').replace(/\r\n?/g, '\n'), /^# Changelog\n\n## 0\.14\.0 /);
 });
 
 test('"could not read" says the file, the line and a fixed reason, and never a word of the file', (t) => {
