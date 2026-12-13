@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1 - 2026-12-13
+
+- The stack scanner's YAML reader no longer gives up on a whole file at the first anchor, alias, merge key, one-line `{ }` map or block text, which compose and OpenAPI files use all the time. Aliases are counted as they are used and a file past 10,000 expanded nodes is named "too many aliases"; tags and a collection that does not close on its line are still named "could not read". Redpanda images now count as Kafka
+- Changes to earlier tests: five places in `tests/stack.test.mjs` (and the version pin in `tests/sim-release.test.mjs`) that expected block text, an anchor or a `{ }` map to be refused now use a tag, an alias to nothing or an unclosed collection instead
+
 ## 0.15.0 - 2026-12-13
 
 - A simulation of the whole system on your machine: `phaseproof sim init` writes a first `sim/` from the stack map and your compose file (`sim.json`, `compose.sim.yml`, one folder of WireMock stubs per mocked outside API), `sim up` runs it in Docker with the network cut off, `sim status` inspects it (`--calls <api>` prints what a mock received), and `sim down` removes the containers, networks and volumes of its own compose project, twice if you like. phaseproof bundles no Docker client: it runs the `docker` command that is already there, with an argument list and never a shell
