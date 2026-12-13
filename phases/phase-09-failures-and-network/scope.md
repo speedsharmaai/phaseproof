@@ -36,7 +36,7 @@ The on-call engineer and whoever signs off a release. Today "what happens if the
 
 **Gate runs:** node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs
 
-**Budget:** 600 lines, 18 files
+**Budget:** 3,000 lines, 42 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 600 and 18, because tests have run about twice the code in phases 01 to 08 and phase 08 alone used 2,373 lines in 37 files)
 
 ## Decisions
 
