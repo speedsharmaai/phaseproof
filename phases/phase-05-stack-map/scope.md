@@ -51,7 +51,7 @@ A dependency-looking line anywhere else gets no entry, and a line the reader can
 
 **Gate runs:** node --test tests/stack.test.mjs
 
-**Budget:** 2,900 lines, 40 files (code, tests and fixture files together, as phaseproof counts them; the three fixture projects are many small files; raised from 2,200 after seven code reviews and the hostile-input performance test, whose findings each became a test, and the runtime-sections table)
+**Budget:** 3,100 lines, 40 files (code, tests and fixture files together, as phaseproof counts them; the three fixture projects are many small files; raised from 2,200 after eight code reviews, the hostile-input performance test and the hand-written scanners that replaced backtracking regexes, whose findings each became a test, and the runtime-sections table)
 
 ## Decisions
 
