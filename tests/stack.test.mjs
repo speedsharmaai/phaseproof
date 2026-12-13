@@ -237,7 +237,7 @@ test('the manifest readers return package names with their lines', () => {
   assert.deepEqual(readNpm('{"dependencies":{"a":"1"}}').deps, [{ pkg: 'a', line: 1 }]);
   assert.throws(() => readNpm('{ nope'), Unreadable);
   assert.throws(() => readComposer('[]'), Unreadable);
-  assert.deepEqual(readComposer('{\n "require": {\n  "php": ">=8",\n  "predis/predis": "^2"\n }\n}').deps.map((d) => [d.pkg, d.line]), [['php', 3], ['predis/predis', 4]]);
+  assert.deepEqual(readComposer('{\n "require": {\n  "php": ">=8",\n  "predis/predis": "^2"\n }\n}').deps.map((d) => [d.pkg, d.line]), [['predis/predis', 4]]);
   assert.deepEqual(readRequirements('# c\nflask==2\n-r other.txt\nuvicorn[standard]>=0.3 ; python_version>"3"\nhttps://x/y.whl\nredis\nrequests # why\n').deps, [{ pkg: 'flask', line: 2 }, { pkg: 'uvicorn', line: 4 }, { pkg: 'redis', line: 6 }, { pkg: 'requests', line: 7 }]);
   const py = readPyproject('[project]\nname = "svc"\ndependencies = [\n  "pika>=1",\n  "redis",\n]\n[project.optional-dependencies]\ndev = ["pytest"]\n[tool.poetry.dependencies]\npython = "^3.11"\nhttpx = "^0.27"\n');
   assert.deepEqual([py.name, py.deps], ['svc', [{ pkg: 'pika', line: 4 }, { pkg: 'redis', line: 5 }, { pkg: 'httpx', line: 11 }]]);
@@ -255,7 +255,7 @@ const LANG_CASES = [
   ['pip', 'requirements.txt', 'psycopg2-binary==2\n', 'app/db.py', 'import os\nimport psycopg2\n', 'database: postgres'],
   ['pip', 'pyproject.toml', '[project]\ndependencies = ["pika"]\n', 'app/q.py', 'from pika import X\n', 'queue: rabbitmq'],
   ['go', 'go.mod', 'module m\nrequire github.com/nats-io/nats.go v1.0.0\n', 'main.go', 'import (\n\t"fmt"\n\tnats "github.com/nats-io/nats.go"\n)\n', 'queue: nats'],
-  ['java', 'pom.xml', '<dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId></dependency>', 'src/main/java/A.java', 'package a;\nimport org.apache.kafka.clients.producer.Producer;\n', 'queue: kafka'],
+  ['java', 'pom.xml', '<project><dependencies><dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId></dependency></dependencies></project>', 'src/main/java/A.java', 'package a;\nimport org.apache.kafka.clients.producer.Producer;\n', 'queue: kafka'],
   ['gradle', 'build.gradle', "dependencies {\n implementation 'redis.clients:jedis:5'\n}\n", 'src/A.kt', 'import redis.clients.jedis.Jedis\n', 'cache: redis'],
   ['php', 'composer.json', '{"require":{"predis/predis":"^2"}}', 'src/a.php', '<?php\nuse Predis\\Client;\n', 'cache: redis'],
   ['ruby', 'Gemfile', "gem 'bunny'\n", 'lib/q.rb', "require 'bunny'\n", 'queue: rabbitmq'],
@@ -597,7 +597,7 @@ test('dev sections and dev requirement files are never runtime', (t) => {
   for (const f of ['requirements-dev.txt', 'requirements-test.txt', 'requirements-dev-extra.txt', 'dev-requirements.txt', 'dev-requirements-ci.txt', 'test-requirements.txt']) put(root, f, 'redis\nelasticsearch\n');
   put(root, 'app.py', 'import pika, redis, pymongo, nats, psycopg2, motor, kafka, elasticsearch\n');
   const r = scanStack(root);
-  assert.deepEqual(r.entries.map((e) => e.evidence.filter((x) => x.type === 'package').map((x) => x.note)).flat().sort(), ['kafka-python', 'nats-py', 'pika']);
+  assert.deepEqual(r.entries.map((e) => e.evidence.filter((x) => x.type === 'package').map((x) => x.note)).flat().sort(), ['nats-py', 'pika']);
   assert.deepEqual(r.unused, []);
   assert.deepEqual(r.unread, []);
 });
@@ -836,4 +836,109 @@ test('a compose services list, a dependencies array and an unterminated pom.xml 
   put(root, 'package.json', '{"dependencies":[]}');
   put(root, 'pom.xml', '<project><dependency>');
   assert.deepEqual(scanStack(root).unread.map((u) => u.file).sort(), ['docker-compose.yml', 'package.json', 'pom.xml']);
+});
+
+test('rule B has one choke point: the reviewer\'s stripe project, and no other caller of related() touches evidence', (t) => {
+  const root = tempProject(t);
+  put(root, '.env', 'STRIPE_API_KEY=x\n');
+  put(root, 'openapi/stripe.yaml', 'openapi: 3.0.0\ninfo:\n  title: Stripe API\npaths:\n  /v1/charges:\n    post:\n      x: 1\n');
+  put(root, 'billing/package.json', '{"name":"billing","dependencies":{"stripe":"14"}}');
+  put(root, 'billing/index.js', "const Stripe = require('stripe');\n");
+  put(root, 'web/package.json', '{"name":"web"}');
+  put(root, 'web/pay.js', 'const key = process.env.STRIPE_API_KEY;\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => [pair(e), e.folder, e.evidence.map((x) => x.file)]), [['outside API: stripe', 'billing', ['billing/package.json', 'billing/index.js']]]);
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.file, c.use.file]), [['stripe', '.env', 'web/pay.js']]);
+  assert.deepEqual(r.specs.map((s) => s.file), ['openapi/stripe.yaml']);
+  assert.equal(r.entries[0].contract.source, 'sdk');
+  const callers = readdirSync(join(ROOT, 'scripts/lib')).filter((f) => /^stack.*\.mjs$/.test(f)).flatMap((f) => read(`scripts/lib/${f}`).split('\n').filter((l) => /\brelated\(/.test(l)));
+  assert.deepEqual(callers.map((l) => l.trim().slice(0, 40)), ['const find = (name, folder) => [...entri']);
+});
+
+test('only the runtime sections count', (t) => {
+  assert.deepEqual(readNpm('{"dependencies":{"a":"1"},"optionalDependencies":{"b":"1"},"peerDependencies":{"c":"1"},"devDependencies":{"d":"1"},"bundleDependencies":["e"]}').deps.map((d) => d.pkg), ['a']);
+  assert.deepEqual(readComposer('{"require":{"php":">=8","ext-json":"*","a/b":"1"},"require-dev":{"c/d":"1"}}').deps.map((d) => d.pkg), ['a/b']);
+  const pom = '<project>\n<parent><groupId>p</groupId><artifactId>pp</artifactId></parent>\n<dependencyManagement><dependencies><dependency><groupId>m</groupId><artifactId>managed</artifactId></dependency></dependencies></dependencyManagement>\n<dependencies>\n<dependency><groupId>a</groupId><artifactId>compile</artifactId></dependency>\n<dependency><groupId>a</groupId><artifactId>explicit</artifactId><scope>compile</scope></dependency>\n<dependency><groupId>a</groupId><artifactId>run</artifactId><scope>runtime</scope></dependency>\n<dependency><groupId>a</groupId><artifactId>prov</artifactId><scope>provided</scope></dependency>\n<dependency><groupId>a</groupId><artifactId>sys</artifactId><scope>system</scope></dependency>\n<dependency><groupId>a</groupId><artifactId>opt</artifactId><optional>true</optional></dependency>\n</dependencies>\n<profiles><profile><dependencies><dependency><groupId>q</groupId><artifactId>profiled</artifactId></dependency></dependencies></profile></profiles>\n</project>\n';
+  assert.deepEqual(readPom(pom).deps.map((d) => d.pkg), ['a:compile', 'a:explicit', 'a:run']);
+  const gradle = 'dependencies {\n  implementation "a:1:1"\n  api "b:2:1"\n  runtimeOnly "c:3:1"\n  compile "d:4:1"\n  runtime "e:5:1"\n  compileOnly "f:6:1"\n  annotationProcessor "g:7:1"\n  kapt "h:8:1"\n  ksp "i:9:1"\n  testImplementation "j:10:1"\n  debugImplementation "k:11:1"\n}\n';
+  assert.deepEqual(readGradle(gradle).deps.map((d) => d.pkg), ['a:1', 'b:2', 'c:3', 'd:4', 'e:5']);
+  assert.deepEqual(readGoMod('require (\n a.io/x v1.0.0\n b.io/y v1.0.0 // indirect\n)\nreplace c.io/z => ./z\n').deps.map((d) => d.pkg), ['a.io/x']);
+  const root = tempProject(t);
+  put(root, 'package.json', '{"optionalDependencies":{"ioredis":"5"},"peerDependencies":{"pg":"8"}}');
+  put(root, 'a.js', "require('ioredis'); require('pg');\n");
+  const r = scanStack(root);
+  assert.deepEqual([r.entries, r.unused, r.unread], [[], [], []]);
+});
+
+test('a line this reader cannot parse inside an allowed section gives a note', () => {
+  for (const [run, line] of [
+    [(p) => readPyproject('[project]\ndependencies = [\n  "ok",\n  "@@bad",\n]\n', p), 4],
+    [(p) => readPyproject('[tool.poetry.dependencies]\nok = "1"\n???\n', p), 3],
+    [(p) => readGoMod('require (\n a.io/x v1\n garbage\n)\n', p), 3],
+    [(p) => readPom('<project><dependencies>\n<dependency><artifactId>x</artifactId></dependency>\n</dependencies></project>', p), 2],
+  ]) {
+    const problems = [];
+    run(problems);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], new RegExp(`^line ${line}: [a-z ]+$`));
+  }
+});
+
+test('requirements follow -r includes the way a Django project lays them out', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', '-r requirements/production.txt\n');
+  put(root, 'requirements/production.txt', '-r base.txt\n-c constraints.txt\npika\n');
+  put(root, 'requirements/base.txt', 'redis\n# note\npsycopg2\n');
+  put(root, 'requirements/dev.txt', '-r base.txt\nelasticsearch\n');
+  put(root, 'requirements/constraints.txt', 'nats-py\n');
+  put(root, 'app.py', 'import redis, pika, nats, elasticsearch\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'queue: rabbitmq']);
+  assert.deepEqual(r.entries.map((e) => e.evidence.find((x) => x.type === 'package')).map((x) => `${x.file}:${x.line}`).sort(), ['requirements/base.txt:1', 'requirements/production.txt:3']);
+  assert.deepEqual(r.unused.map((u) => `${u.package} ${u.file}:${u.line}`), ['psycopg2 requirements/base.txt:3']);
+  assert.ok(r.inputs.includes('requirements/base.txt'));
+  assert.ok(!r.inputs.includes('requirements/dev.txt') && !r.inputs.includes('requirements/constraints.txt'));
+});
+
+test('an include is read once, stays inside the project, follows no link and goes at most five deep', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements-base.txt', 'redis\n');
+  put(root, 'requirements.txt', '-r requirements-base.txt\n-r ../outside.txt\n-r /etc/hosts.txt\n-r missing.txt\n-r a1.txt\n');
+  for (let i = 1; i <= 6; i++) put(root, `a${i}.txt`, `-r a${i + 1}.txt\n`);
+  put(root, 'a7.txt', 'pika\n');
+  put(root, 'app.py', 'import redis, pika\n');
+  const r = scanStack(root);
+  const notes = r.unread.map((u) => `${u.file} ${u.reason}`).sort();
+  assert.deepEqual(notes, ['a5.txt line 1: includes nested more than 5 deep', 'requirements.txt line 2: an included file outside the project', 'requirements.txt line 3: an included file outside the project', 'requirements.txt line 4: an included file that is missing, is a link, or is too large']);
+  assert.deepEqual(r.entries.map((e) => e.evidence.filter((x) => x.type === 'package').length), [1]);
+  assert.deepEqual(r.inputs.filter((f) => f === 'requirements-base.txt'), ['requirements-base.txt']);
+  try {
+    symlinkSync(join(root, 'a7.txt'), join(root, 'linked.txt'));
+  } catch {
+    return;
+  }
+  put(root, 'requirements.txt', '-r linked.txt\n');
+  assert.match(scanStack(root).unread.map((u) => u.reason).join('\n'), /line 1: an included file that is missing, is a link/);
+});
+
+test('a Gradle version catalog reference is a note, not a silent loss', () => {
+  const problems = [];
+  const got = readGradle('dependencies {\n  implementation libs.redis\n  api(libs.bundles.kafka)\n  implementation "a:b:1"\n  implementation group: "x", name: "y"\n}\n', problems);
+  assert.deepEqual(got.deps, [{ pkg: 'a:b', line: 4 }]);
+  assert.deepEqual(problems, ['line 2: version catalog not read', 'line 3: version catalog not read']);
+});
+
+test('setup.py and setup.cfg are named, a compose image default is read, and skipped folders are named', (t) => {
+  const root = tempProject(t);
+  put(root, 'setup.py', 'from setuptools import setup\n');
+  put(root, 'a/setup.cfg', '[metadata]\n');
+  put(root, 'docker-compose.yml', 'services:\n  db:\n    image: ${DB_IMAGE:-postgres:16}\n  c:\n    image: ${CACHE:-redis}\n  d:\n    image: ${MONGO-mongo:7}\n  e:\n    image: ${NOPE}\n');
+  put(root, 'node_modules/x/package.json', '{}');
+  put(root, 'dist/x.js', '');
+  put(root, 'sub/vendor/y.js', '');
+  const r = scanStack(root);
+  assert.deepEqual(r.unrecognised, ['a/setup.cfg', 'setup.py']);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'database: mongodb', 'database: postgres']);
+  assert.deepEqual(r.skipped, ['dist', 'node_modules', 'vendor']);
+  assert.match(formatStack(r), /folders skipped by name: dist, node_modules, vendor/);
 });

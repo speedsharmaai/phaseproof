@@ -23,6 +23,21 @@ A developer who joins a project they did not build, or who is about to let an AI
 | Contracts | For each outside API: where its contract comes from (a spec file in the repo, the SDK's types, or "worked out from the calls"), and the exact calls the code makes |
 | Kickoff | When kickoff adopts an existing project, it runs the stack skill before the first phase is planned |
 
+## Runtime sections
+
+| Manifest | What counts as runtime |
+|---|---|
+| `package.json` | `dependencies` only. Not `optionalDependencies`, `peerDependencies`, `devDependencies` or `bundleDependencies` |
+| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, each read once). `-c` constraint files pin versions and add nothing |
+| `pyproject.toml` | `[project].dependencies` and `[tool.poetry.dependencies]`, minus `python` and anything `optional = true` or marked `extra ==` |
+| Go | `require` lines that are not `// indirect` |
+| Maven | A `<dependency>` directly under `<project><dependencies>` with no scope or scope `compile` or `runtime`, and not `<optional>true</optional>`. Nothing inside `<profiles>`, `<dependencyManagement>` or `<build>` |
+| Gradle | `implementation`, `api`, `runtimeOnly`, and the old `compile` and `runtime`. Not `compileOnly`, `annotationProcessor`, `kapt`, `ksp`, test or any other configuration. A `libs.*` reference is noted as "version catalog not read" |
+| Composer | `require`, minus `php` and `ext-*` |
+| Bundler | A gem outside any group, or in a group that includes `default` |
+
+A dependency-looking line anywhere else gets no entry, and a line the reader cannot parse inside one of these sections gets a "could not read" note.
+
 ## Out of scope
 
 - Writing mocks or starting containers. Phase 07 does that from this map.

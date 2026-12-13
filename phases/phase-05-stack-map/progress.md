@@ -65,6 +65,15 @@ measure() against origin/main (8289d4b): 1,981 lines in 33 files (budget 2,200 a
 - scope.md "Done when" now says each of the 21 is found, 19 as dependencies and 2 as candidates.
 - Changed expected values: in `tests/stack.test.mjs` the python imports test no longer counts `from messaging import (pika)`; no fixture file changed.
 
+## Fix round 4 (fourth code review: 3 majors)
+
+- Rule A is an allowlist per manifest type (table in scope.md "Runtime sections" and the README). Changed on the way: `optionalDependencies` and `tool.poetry.group.main.dependencies` no longer count; pom dependencies must sit directly under `<project><dependencies>` (not `<profiles>`, `<build>`, `<dependencyManagement>`), with scope compile or runtime and not optional; Gradle counts implementation, api, runtimeOnly, compile and runtime only; composer drops `php` and `ext-*`.
+- Rule B is one function, `add()`, which refuses any evidence whose file is outside the entry's folder unless it is a compose, Kubernetes, Helm or broker line naming the service; an env key is "confirmed" only when `add()` took its env line. The spec-plus-env entry is made only when no entry of that name exists anywhere. `related()` is called only by `find()`.
+- Rule C: `-r` includes are followed (`-c` constraint files are not, because they add no dependencies; that is my reading, please check it), `libs.*` gives "version catalog not read", an unparseable line inside an allowed pyproject, Go or pom section gives a note, `setup.py` and `setup.cfg` are "manifest not recognised", compose `${VAR:-image}` is read, and skipped folders are printed (except `.git` and `.phaseproof`).
+- After round 4: node --test tests/*.test.mjs (3 runs): 588 of 588 each; tests/stack.test.mjs (5 runs): 79 of 79 each; measure() against origin/main: 2,467 lines in 33 files, 67 over the 2,400 budget (tests and readers).
+- Kept as before: a gem with `require: false` still counts when something imports it elsewhere (the round-2 rule), so it is not dropped by the allowlist line.
+- Changed expected values in `tests/stack.test.mjs`: the composer reader no longer returns `php`; the Java pom case wraps its dependency in `<dependencies>`; the dev-sections test no longer expects `kafka-python` from `[tool.poetry.group.main.dependencies]`.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.

@@ -45,7 +45,7 @@ const packageKey = (eco, pkg) => PACKAGES[eco]?.get(eco === 'pip' ? pkg.toLowerC
 const COMPOSE = /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i;
 const ENV_FILE = /^(?:\.env(?:\..+)?|.+\.env)$/;
 const JSON_SPEC = /^(?:openapi|swagger|asyncapi).*\.json$/i;
-const UNRECOGNISED = /^(?:Cargo\.toml|mix\.exs|build\.sbt|pubspec\.yaml|Package\.swift|project\.clj|Pipfile|.+\.csproj)$/;
+const UNRECOGNISED = /^(?:Cargo\.toml|mix\.exs|build\.sbt|pubspec\.yaml|Package\.swift|project\.clj|Pipfile|setup\.py|setup\.cfg|.+\.csproj)$/;
 const MANIFESTS = [
   [/^package\.json$/, 'npm', readNpm],
   [/^composer\.json$/, 'composer', readComposer],
@@ -56,7 +56,8 @@ const MANIFESTS = [
   [/^pyproject\.toml$/, 'pip', readPyproject],
   [/^(?:.+[-_.])?requirements(?:[-_.].*)?\.txt$/i, 'pip', readRequirements],
 ];
-const DEV_WORDS = new Set(['dev', 'test', 'tests', 'testing', 'lint', 'docs', 'ci', 'local']);
+const DEV_WORDS = new Set(['dev', 'test', 'tests', 'testing', 'lint', 'docs', 'ci', 'local', 'optional']);
+const DEPLOY = new Set(['compose', 'kubernetes', 'helm', 'broker']);
 const devRequirements = (name) => /requirements/i.test(name) && MANIFESTS[7][0].test(name) && name.replace(/\.txt$/i, '').toLowerCase().split(/[-_.]/).some((w) => DEV_WORDS.has(w));
 const CONFIG = (name) => ENV_FILE.test(name) || /\.ya?ml$/i.test(name) || JSON_SPEC.test(name) || MANIFESTS.some(([re]) => re.test(name));
 const LANGS = { npm: /\.(?:[cm]?[jt]s|[jt]sx)$/, pip: /\.py$/, go: /\.go$/, maven: /\.(?:java|kt|scala)$/, composer: /\.php$/, gem: /\.rb$/ };
@@ -68,6 +69,7 @@ export function walk(root) {
   const big = [];
   const bigSources = [];
   const unreadable = [];
+  const skipped = new Set();
   const visit = (abs, rel, top) => {
     let list;
     try {
@@ -82,7 +84,9 @@ export function walk(root) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isSymbolicLink()) links.push(r);
       else if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) visit(join(abs, e.name), r, false);
+        if (SKIP_DIRS.has(e.name)) {
+          if (e.name !== '.git' && e.name !== '.phaseproof') skipped.add(e.name);
+        } else visit(join(abs, e.name), r, false);
       } else if (e.isFile()) {
         try {
           const size = lstatSync(join(abs, e.name)).size;
@@ -99,7 +103,7 @@ export function walk(root) {
     }
   };
   visit(root, '', true);
-  return { files, links, big, bigSources, unreadable };
+  return { files, links, big, bigSources, unreadable, skipped: [...skipped].sort() };
 }
 
 const BINARY = 'it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)';
@@ -206,7 +210,7 @@ export function pythonImports(lines) {
 }
 
 export function scanStack(root, { stats = {} } = {}) {
-  const { files, links, big, bigSources, unreadable } = walk(root);
+  const { files, links, big, bigSources, unreadable, skipped } = walk(root);
   const unread = [
     ...big.map((file) => ({ file, reason: 'it is larger than 1 MB, so it was not read' })),
     ...bigSources.map((s) => ({ file: s.rel, reason: 'it is larger than 1 MB, so it was not checked for imports' })),
@@ -237,6 +241,49 @@ export function scanStack(root, { stats = {} } = {}) {
     }
   };
 
+  const reqSeen = new Set();
+  const linkFree = (rel) => {
+    let at = root;
+    for (const part of rel.split('/')) {
+      at = join(at, part);
+      try {
+        if (lstatSync(at).isSymbolicLink()) return false;
+      } catch {
+        return false;
+      }
+    }
+    try {
+      const st = lstatSync(at);
+      return st.isFile() && st.size <= MAX_BYTES;
+    } catch {
+      return false;
+    }
+  };
+  const followIncludes = (from, includes, depth) => {
+    const deps = [];
+    for (const inc of includes) {
+      const problem = (why) => unread.push({ file: from, reason: `line ${inc.line}: ${why}` });
+      const rel = posix.normalize(posix.join(dirOf(from), inc.path));
+      if (/^(?:\/|[A-Za-z]:)/.test(inc.path) || rel === '..' || rel.startsWith('../')) problem('an included file outside the project');
+      else if (depth > 5) problem('includes nested more than 5 deep');
+      else if (reqSeen.has(rel)) continue;
+      else if (devRequirements(`requirements-${posix.basename(rel)}`)) continue;
+      else if (!linkFree(rel)) problem('an included file that is missing, is a link, or is too large');
+      else {
+        reqSeen.add(rel);
+        const got = readText(join(root, ...rel.split('/')));
+        if (got.error) {
+          unread.push({ file: rel, reason: got.error });
+          continue;
+        }
+        inputs.push(rel);
+        const sub = readRequirements(got.text);
+        deps.push(...sub.deps.map((d) => ({ ...d, file: rel })), ...followIncludes(rel, sub.includes, depth + 1));
+      }
+    }
+    return deps;
+  };
+
   for (const f of files) {
     const folder = dirOf(f.rel);
     const manifest = MANIFESTS.find(([re]) => re.test(f.name));
@@ -262,7 +309,12 @@ export function scanStack(root, { stats = {} } = {}) {
     const { text } = got;
     if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text) });
     else if (manifest) {
+      if (manifest[2] === readRequirements && reqSeen.has(f.rel)) continue;
       const read = attempt(f, text, manifest[2]);
+      if (read && manifest[2] === readRequirements) {
+        reqSeen.add(f.rel);
+        read.deps = [...read.deps, ...followIncludes(f.rel, read.includes, 1)];
+      }
       if (read) manifests.push({ ...read, eco: manifest[1], file: f.rel, folder });
     } else if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) {
       const read = attempt(f, text, readSpec);
@@ -351,7 +403,9 @@ export function scanStack(root, { stats = {} } = {}) {
     if (kind && rank > e.rank) Object.assign(e, { kind, rank });
   };
   const add = (e, ev) => {
+    if (!DEPLOY.has(ev.type) && !within(e.folder, ev.file)) return false;
     if (!e.evidence.some((x) => x.type === ev.type && x.file === ev.file && x.line === ev.line)) e.evidence.push(ev);
+    return true;
   };
   const kindOf = (name) => TABLE.services[name]?.kind;
   const attach = (name, folder, evidence, { kind, rank, display, service, create = true } = {}) => {
@@ -371,12 +425,12 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const m of manifests) {
     for (const p of m.pending) {
       if (!p.found || p.svc.kind === 'http') {
-        if (!p.found) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: m.file, line: p.dep.line });
+        if (!p.found) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: p.dep.file ?? m.file, line: p.dep.line });
         continue;
       }
       const e = make(p.key, m.folder);
       raise(e, p.svc.kind, KNOWN);
-      add(e, { type: 'package', file: m.file, line: p.dep.line, note: p.dep.pkg });
+      add(e, { type: 'package', file: p.dep.file ?? m.file, line: p.dep.line, note: p.dep.pkg });
       add(e, { type: 'import', file: p.found.file, line: p.found.line, ...(p.found.note ? { note: p.found.note } : {}) });
       if (p.svc.sdk) e.sdk = p.dep.pkg;
     }
@@ -385,10 +439,11 @@ export function scanStack(root, { stats = {} } = {}) {
   const envStems = new Set(envKeys.map((k) => k.name));
   const deploy = (type, file, dir, w, own) => {
     const folder = ownerFolder(dir);
-    const infra = serviceOfImage(w.image);
+    const image = String(w.image ?? '').replace(/^\$\{[A-Za-z_]\w*:?-(.+)\}$/, '$1') || undefined;
+    const infra = serviceOfImage(image);
     const name = canon(w.name);
-    const ev = { type, file, line: w.imageLine ?? w.line, note: w.image };
-    const service = { name: w.name, ...(w.image ? { image: w.image } : {}), ...(w.ports?.length ? { ports: w.ports } : {}) };
+    const ev = { type, file, line: w.imageLine ?? w.line, note: image };
+    const service = { name: w.name, ...(image ? { image } : {}), ...(w.ports?.length ? { ports: w.ports } : {}) };
     if (infra && TABLE.services[infra].kind !== 'http') attach(infra, folder, [ev], { service });
     else if (own) attach(name, folder, [{ ...ev, line: w.line }], { kind: 'own service', rank: OWN, display: w.name, service });
   };
@@ -408,9 +463,12 @@ export function scanStack(root, { stats = {} } = {}) {
   const confirmed = new Set();
   const withEnv = (k) => [{ type: 'env', file: k.file, line: k.line, note: k.key }, ...(k.use ? [{ type: 'key-use', file: k.use.file, line: k.use.line, note: k.key }] : [])];
   for (const k of envKeys) {
-    const targets = find(k.name, k.folder).filter((e) => within(e.folder, k.file));
-    for (const e of targets) for (const ev of withEnv(k)) if (within(e.folder, ev.file)) add(e, ev);
-    if (targets.length) confirmed.add(k);
+    const [envEvidence, ...rest] = withEnv(k);
+    for (const e of find(k.name, k.folder)) {
+      if (!add(e, envEvidence)) continue;
+      confirmed.add(k);
+      for (const ev of rest) add(e, ev);
+    }
   }
 
   const unmatchedSpecs = [];
@@ -418,14 +476,14 @@ export function scanStack(root, { stats = {} } = {}) {
     const ev = { type: 'spec', file: s.file, line: s.titleLine, note: s.title };
     if (s.type === 'openapi') {
       const name = canon(s.title);
-      let targets = find(name, s.folder).filter((e) => within(e.folder, s.file));
-      const named = envKeys.filter((k) => k.name === name && !confirmed.has(k) && within(k.folder, s.file));
-      if (!targets.length && named.length) {
-        for (const k of named) {
-          attach(name, k.folder, withEnv(k));
-          confirmed.add(k);
+      const targets = find(name, s.folder).filter((e) => add(e, ev));
+      if (!targets.length && ![...entries.values()].some((e) => e.canon === name)) {
+        for (const k of envKeys.filter((x) => x.name === name && !confirmed.has(x) && within(x.folder, s.file))) {
+          for (const e of attach(name, k.folder, withEnv(k))) {
+            confirmed.add(k);
+            if (add(e, ev) && !targets.includes(e)) targets.push(e);
+          }
         }
-        targets = find(name, s.folder).filter((e) => within(e.folder, s.file));
       }
       if (!targets.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.operations.map((o) => o.op) });
       for (const e of targets) {
@@ -482,6 +540,7 @@ export function scanStack(root, { stats = {} } = {}) {
     specs: unmatchedSpecs,
     unread,
     links,
+    skipped,
     unrecognised,
     inputs: [...new Set(inputs)].sort(),
   };
@@ -518,6 +577,7 @@ export function formatStack(result) {
   for (const u of result.unread) out.push(`could not read ${u.file}: ${u.reason}`);
   for (const f of result.unrecognised) out.push(`manifest not recognised: ${f}`);
   for (const f of result.links) out.push(`skipped a link: ${f}`);
+  if (result.skipped.length) out.push(`folders skipped by name: ${result.skipped.join(', ')}`);
   return out.join('\n');
 }
 
