@@ -125,7 +125,7 @@ After round 6: full suite 596 of 596 (3 runs), tests/stack.test.mjs 87 of 87 (5 
 
 - `pythonImports` is one pass: an opened `from X import (` consumes lines up to the `)` or 200 lines and the scan continues after them, so no line is read twice; names inside the parentheses are not collected (only X matters); imported names are kept in a Map, so repeats add nothing. The three reviewer inputs are rows in the hostile table, and the `imports` shape uses `;` and `,`.
 - Minors: a pom leaf skips comments and reads CDATA; a PEP 508 name followed by a space and `(` gives the name; the million-braces Gradle test is now 260 lines of `){` under 4,096 characters so it reaches the Gradle reader.
-- After round 9: full suite 604 of 604 (3 runs), tests/stack.test.mjs 94 of 94 (5 runs), slowest case under 1 s; measure() against 8289d4b: {"lines":3087,"files":33}.
+- After round 9: full suite 603 of 603 (3 runs), tests/stack.test.mjs 94 of 94 (5 runs), slowest case under 1 s; measure() against 8289d4b: {"lines":3087,"files":33}.
 
 ## Differences from the scope
 
