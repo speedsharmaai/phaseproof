@@ -36,7 +36,7 @@ A developer who joins a project they did not build, or who is about to let an AI
 
 **Gate runs:** node --test tests/stack.test.mjs
 
-**Budget:** 2,200 lines, 40 files (code, tests and fixture files together, as phaseproof counts them; the three fixture projects are many small files)
+**Budget:** 2,400 lines, 40 files (code, tests and fixture files together, as phaseproof counts them; the three fixture projects are many small files; raised from 2,200 after three code reviews, whose findings each became a test)
 
 ## Decisions
 
