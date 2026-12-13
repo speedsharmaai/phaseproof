@@ -79,10 +79,12 @@ function splitKey(text, no) {
   return { key, quoted, rest: text.slice(at + 1).trim() };
 }
 
-function useAlias(name, no, ctx) {
+// An alias to skipped block text is as unread as the block text itself, so outside a quiet place it gives the same note.
+function useAlias(name, no, ctx, quiet = false) {
   if (!NAME.test(name)) bad(no, 'an alias name this reader does not understand');
   const target = ctx.anchors.get(name);
   if (!target) bad(no, 'an alias to an anchor that is not defined above it');
+  if (target.unread && !quiet) bad(no, 'block text, which this reader does not read');
   ctx.budget.spent += sizeOf(target);
   if (ctx.budget.spent > MAX_ALIAS_NODES) bad(no, 'too many aliases');
   return target;
@@ -238,7 +240,7 @@ function valueOf(rest, row, indent, rows, pos, inList, quiet = false) {
   if (!rest) node = next && (next.indent > indent || (!inList && next.indent === indent && isItem(next.text))) ? block(rows, pos, quiet) : { line: row.no, scalar: '' };
   else if (rest[0] === '|' || rest[0] === '>') node = blockText(rest, row, indent, rows, pos, quiet);
   else {
-    if (rest[0] === '*') node = useAlias(rest.slice(1), row.no, pos);
+    if (rest[0] === '*') node = useAlias(rest.slice(1), row.no, pos, quiet);
     else node = inline(rest, row.no, pos);
     if (rows[pos.i]?.indent > indent) bad(rows[pos.i].no, 'text continues a value on several lines');
   }

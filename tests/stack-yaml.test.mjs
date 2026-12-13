@@ -314,3 +314,10 @@ test('quiet covers only a quiet key\'s own value: block text deeper under an x- 
   const ok = parseYaml('x-note: |\n  any text\nservices:\n  a:\n    image: redis:7\n    command: |\n      run it\n    entrypoint:\n      - |\n        sh -c x\n    healthcheck:\n      test: >-\n        redis-cli ping\n');
   assert.equal(scalar(value(value(value(ok, 'services'), 'a'), 'image')), 'redis:7');
 });
+
+test('an alias to block text is named outside a quiet place, so an anchored value cannot slip into image unseen', () => {
+  unreadable('x-image: &i |\n  postgres:16\nservices:\n  db:\n    image: *i\n', /^line 5: block text, which this reader does not read$/);
+  unreadable('command: &c >-\n  postgres:16\nimage: *c\n', /^line 3: block text, which this reader does not read$/);
+  unreadable('x-i: &i |\n  redis\nlist: [*i]\n', /^line 3: block text, which this reader does not read$/);
+  assert.equal(value(parseYaml('command: &c |\n  run\nentrypoint: *c\n'), 'entrypoint').unread, true);
+});
