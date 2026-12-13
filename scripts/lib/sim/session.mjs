@@ -7,7 +7,7 @@ import { dockerSync, usePinnedProgram } from './docker.mjs';
 import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
-import { SimRefusal, containerIds, judgeNow, serviceOf, simUp, teardown } from './run.mjs';
+import { SimRefusal, activeFaults, containerIds, judgeNow, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
 import { runScenario } from './steps.mjs';
 import { SECRET_KEY } from './mocks.mjs';
 import { dockerIdentity } from './proof.mjs';
@@ -142,6 +142,11 @@ export async function runOnce(root, o, out) {
   if (!approval) out('this phase is not approved yet, so this runs the code as it is (--ref head) and cannot count as proof');
   const project = projectName(root);
   const release = required && approval?.proof ? holdToSignature(root, phase, approval) : () => {};
+  const stuck = activeFaults(root);
+  if (stuck.length) {
+    release();
+    refuse(`a fault is still active from an earlier run (${stuck.map((f) => `${f.action} ${f.service ?? f.api}`).join(', ')}). Run phaseproof sim down to clear it, then run this again`);
+  }
   if (containerIds(root, project).length) {
     release();
     refuse(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
@@ -149,7 +154,9 @@ export async function runOnce(root, o, out) {
   const tag = o.ref === 'base' ? 'before' : 'after';
   const runId = `phase-${phase ?? 'none'}-${tag}-${randomBytes(4).toString('hex')}`;
   let own = null;
+  let ctx = null;
   const stopGuard = guarded(() => {
+    ctx?.faults?.undoAll('interrupt');
     teardown(root, project);
     own?.remove();
   });
@@ -188,7 +195,7 @@ export async function runOnce(root, o, out) {
     out(`building and starting the ${tag} simulation${useTree ? ` from the base commit ${base.slice(0, 12)}` : ''} (images are built with the network on, then it is sealed)`);
     const up = await simUp(root, () => {}, { rewrite });
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === 'string' && v.length >= 6).map(([, v]) => v)));
-    const ctx = { root, manifest, file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId) };
+    ctx = { root, manifest, file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId) };
     mkdirSync(ctx.dir, { recursive: true });
     const results = [];
     for (const { name, file, scenario } of scenarios) {
@@ -196,6 +203,7 @@ export async function runOnce(root, o, out) {
       for (const [api, mock] of Object.entries(manifest.mocks ?? {})) dockerSync(root, ['compose', '-p', project, '--project-directory', root, '-f', up.file, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
       results.push({ file, ...(await runScenario(ctx, name, scenario, out)) });
     }
+    noteAfter(root, project);
     const end = judgeNow(root, project, doorSpec(manifest.door));
     const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf(c) === service)?.Image ?? null }]));
     const after = { code: fp(), sim: simHash() };

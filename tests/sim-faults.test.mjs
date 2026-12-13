@@ -1,0 +1,302 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cliAsync, put, tempProject } from './helpers.mjs';
+import { clone, fakeDocker } from './sim-fake.mjs';
+import { scenario, simRig } from './sim-run-fake.mjs';
+import { FaultError, createFaults } from '../scripts/lib/sim/faults.mjs';
+import { LIMITS, checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
+import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
+import { projectName } from '../scripts/lib/sim/compose.mjs';
+import { faultFile } from '../scripts/lib/sim/run.mjs';
+import { runOnce } from '../scripts/lib/sim/session.mjs';
+import { runScenario } from '../scripts/lib/sim/steps.mjs';
+
+const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+const svc = (c) => c.Config.Labels['com.docker.compose.service'];
+const MANIFEST = { services: { app: {}, mongo2: {}, mongo3: {}, redpanda: {}, 'mock-payments': {} }, mocks: { payments: { service: 'mock-payments', port: 8080 } }, door: { app: 3000 } };
+const SERVICES = ['mongo2', 'mongo3', 'redpanda', 'mock-payments'];
+
+// Docker as it answered when probed: a plain `network connect` drops the service name from the aliases, `--alias` keeps it.
+// Sits on top of whatever docker is installed (the run rig's, or a fake of its own) and passes down what it does not know.
+function withFaults(t, project, root, { below, extraNet = false, dropAlias = false } = {}) {
+  const net = `${project}_sealed`;
+  const state = { calls: [], gone: new Set(), aliases: {}, mappings: new Set() };
+  let restore = useDocker((args) => fn(args));
+  const under = below ?? ((args) => {
+    restore();
+    try {
+      return dockerSync(root, args);
+    } finally {
+      restore = useDocker(fn);
+    }
+  });
+  const fn = (args) => {
+    const line = args.join(' ');
+    state.calls.push(line);
+    const [a, b] = args;
+    const service = args.find((x) => x.startsWith('label=com.docker.compose.service='))?.split('=').pop();
+    if (a === 'ps' && service) return ok(service === 'app' || SERVICES.includes(service) ? `id-${service}\n` : '');
+    if (['stop', 'start', 'pause', 'unpause'].includes(a)) return ok(args.at(-1));
+    if (a === 'network' && b === 'disconnect') return (state.gone.add(args.at(-1)), ok());
+    if (a === 'network' && b === 'connect') {
+      state.gone.delete(args.at(-1));
+      state.aliases[args.at(-1)] = dropAlias ? [] : args.filter((x, i) => args[i - 1] === '--alias');
+      return ok();
+    }
+    if (a === 'exec' && args.includes('curl')) {
+      if (args.includes('POST')) return ok((state.mappings.add(JSON.parse(args[args.indexOf('-d') + 1]).id), '201'));
+      return ok(state.mappings.delete(args.at(-1).split('/').pop()) ? '200' : '404');
+    }
+    if (a === 'compose' && args.includes('exec')) return { status: args[args.indexOf('-T') + 2] === 'false' ? 1 : 0, stdout: '', stderr: '' };
+    if (a === 'inspect') {
+      const shown = JSON.parse(under(args).stdout).map((c) => {
+        if (svc(c) === 'door') return c;
+        const mine = state.aliases[c.Id] ?? [c.Name.replace(/^\//, ''), svc(c)];
+        const nets = state.gone.has(c.Id) ? {} : { [net]: { Aliases: [...mine, c.Id.slice(0, 12)] }, ...(extraNet && state.aliases[c.Id] ? { bridge: {} } : {}) };
+        return { ...c, NetworkSettings: { ...c.NetworkSettings, Networks: nets } };
+      });
+      return ok(JSON.stringify(shown));
+    }
+    return under(args);
+  };
+  t.after(() => {
+    restore();
+    useDocker(null);
+  });
+  return state;
+}
+
+function harness(t, options) {
+  const root = tempProject(t);
+  const project = projectName(root);
+  const base = fakeDocker({ project, mutate: ({ containers }) => {
+    const app = containers.find((c) => svc(c) === 'app');
+    for (const s of SERVICES) {
+      const c = clone(app);
+      c.Config.Labels['com.docker.compose.service'] = s;
+      c.Name = `/${project}-${s}-1`;
+      containers.push(c);
+    }
+  } });
+  base.fn(['compose', 'x', 'create']);
+  base.fn(['compose', 'x', 'start']);
+  const state = withFaults(t, project, root, { ...options, below: base.fn });
+  const ctx = { root, manifest: MANIFEST, door: {}, file: 'sim.compose.json', secrets: [], dir: join(root, 'cache'), online: false };
+  ctx.faults = createFaults(ctx);
+  return { ...state, root, project, ctx, faults: ctx.faults, net: `${project}_sealed` };
+}
+
+const fault = (action, rest = {}) => ({ kind: 'fault', says: `Do ${action}.`, action, ...rest });
+const text = (h) => h.calls.join('\n');
+const ids = (h) => JSON.parse(readFileSync(faultFile(h.root), 'utf8'));
+
+test('each service fault issues the one docker command it stands for, and a connect asks for the service name back', (t) => {
+  const h = harness(t);
+  const run = (action, service) => h.faults.apply({ action, service });
+  for (const [action, expected] of [['stop', 'stop -t 2 id-mongo2'], ['pause', 'pause id-mongo3'], ['disconnect', `network disconnect ${h.net} id-redpanda`]]) {
+    h.calls.length = 0;
+    run(action, expected.split(' ').at(-1).slice(3));
+    assert.ok(h.calls.includes(expected), `${action}: ${h.calls.join(' | ')}`);
+  }
+  h.calls.length = 0;
+  run('connect', 'redpanda');
+  run('resume', 'mongo3');
+  run('start', 'mongo2');
+  assert.ok(h.calls.includes(`network connect --alias ${h.project}-redpanda-1 --alias redpanda ${h.net} id-redpanda`), h.calls.join('\n'));
+  assert.ok(h.calls.includes('unpause id-mongo3') && h.calls.includes('start id-mongo2'));
+  assert.deepEqual(h.faults.active(), []);
+});
+
+test('a connect is followed by an inspect, and a service that came back without its name or on another network is refused', (t) => {
+  const h = harness(t);
+  h.faults.apply({ action: 'disconnect', service: 'mongo2' });
+  h.calls.length = 0;
+  h.faults.apply({ action: 'connect', service: 'mongo2' });
+  const at = h.calls.findIndex((c) => c.startsWith('network connect'));
+  assert.ok(h.calls.slice(at + 1).some((c) => c.startsWith('inspect id-mongo2')), 'inspected after the connect');
+  const lost = harness(t, { dropAlias: true });
+  lost.faults.apply({ action: 'disconnect', service: 'mongo2' });
+  assert.throws(() => lost.faults.apply({ action: 'connect', service: 'mongo2' }), (e) => e instanceof FaultError && /no longer answers to its name/.test(e.message));
+  const wrongNet = harness(t, { extraNet: true });
+  wrongNet.faults.apply({ action: 'disconnect', service: 'mongo2' });
+  assert.throws(() => wrongNet.faults.apply({ action: 'connect', service: 'mongo2' }), /not to the sealed network alone/);
+  assert.equal(wrongNet.faults.active().length, 1, 'a fault that could not be undone stays on the list');
+});
+
+test('a fault is on the active list from before its command runs until its undo, with both times in the log', (t) => {
+  const h = harness(t);
+  h.faults.apply({ action: 'stop', service: 'mongo2' });
+  assert.deepEqual(ids(h).map((f) => [f.action, f.service]), [['stop', 'mongo2']]);
+  h.faults.apply({ action: 'start', service: 'mongo2' });
+  assert.equal(existsSync(faultFile(h.root)) ? ids(h).length : 0, 0);
+  assert.match(h.faults.log[0].startedAt, /^\d{4}-/);
+  assert.deepEqual([h.faults.log[0].action, h.faults.log[0].endedBy], ['stop', 'step']);
+  assert.match(h.faults.log[0].endedAt, /^\d{4}-/);
+});
+
+test('misordered or unknown faults are refused with the reason, and a command that fails leaves nothing active', (t) => {
+  const h = harness(t);
+  assert.throws(() => h.faults.apply({ action: 'start', service: 'mongo2' }), /undoes a stop of the same service made earlier/);
+  assert.throws(() => h.faults.apply({ action: 'stop', service: 'door' }), /not a service of this simulation/);
+  assert.throws(() => h.faults.apply({ action: 'stop', service: 'nope' }), /not a service/);
+  h.faults.apply({ action: 'stop', service: 'mongo2' });
+  assert.throws(() => h.faults.apply({ action: 'pause', service: 'mongo2' }), /already has a stop fault active/);
+  assert.throws(() => h.faults.apply({ action: 'stop', service: 'mongo2', online: true }), FaultError);
+  const online = createFaults({ ...h.ctx, online: true });
+  assert.throws(() => online.apply({ action: 'stop', service: 'mongo3' }), /does not run with the network on/);
+});
+
+test('every fault is undone in reverse order, and what cannot be undone is returned and stays active', (t) => {
+  const h = harness(t);
+  for (const [action, service] of [['stop', 'mongo2'], ['pause', 'mongo3'], ['disconnect', 'redpanda']]) h.faults.apply({ action, service });
+  h.faults.apply({ action: 'slow', api: 'payments', path: '/v1', ms: 5000 });
+  h.calls.length = 0;
+  assert.deepEqual(h.faults.undoAll('cleanup'), []);
+  const order = h.calls.filter((c) => /^(start|unpause|network connect|exec)/.test(c)).map((c) => c.split(' ')[0] + (c.includes('DELETE') ? '-mock' : ''));
+  assert.deepEqual(order, ['exec-mock', 'network', 'unpause', 'start']);
+  assert.equal(h.faults.active().length, 0);
+  assert.deepEqual(h.faults.log.map((l) => l.endedBy), ['cleanup', 'cleanup', 'cleanup', 'cleanup']);
+});
+
+test('mock faults are set through the admin API as the one mapping the step names, and restore removes it; a mapping that is already gone is fine', (t) => {
+  const h = harness(t);
+  const post = () => JSON.parse(h.calls.findLast((c) => c.includes('POST')).split(' -d ')[1].split(' http://')[0]);
+  h.faults.apply({ action: 'slow', api: 'payments', path: '/v1/charges', method: 'POST', ms: 5000, json: { ok: true } });
+  assert.deepEqual([post().request, post().response.fixedDelayMilliseconds, post().priority], [{ urlPathPattern: '/v1/charges(/.*)?', method: 'POST' }, 5000, 1]);
+  h.faults.apply({ action: 'error', api: 'payments', path: '/v1', status: 500 });
+  assert.deepEqual(post().response, { status: 500 });
+  h.faults.apply({ action: 'drop', api: 'payments', path: '/v1' });
+  assert.equal(post().response.fault, 'CONNECTION_RESET_BY_PEER');
+  assert.equal(h.faults.active().length, 3);
+  h.mappings.clear();
+  h.faults.apply({ action: 'restore', api: 'payments' });
+  assert.equal(h.faults.active().length, 0);
+  assert.equal(h.faults.log.every((l) => l.endedBy === 'step'), true);
+  const refused = createFaults(h.ctx);
+  assert.throws(() => refused.apply({ action: 'error', api: 'shipping', path: '/v1', status: 500 }), /mock is not running/);
+});
+
+test('a scenario that fails after stop still issues start, and its record holds the fault with both times', async (t) => {
+  const h = harness(t);
+  const sc = scenario([fault('stop', { service: 'mongo2' }), { kind: 'run', says: 'Look.', service: 'app', argv: ['false'], expect: { exit: 0 } }], { cleanup: [{ kind: 'run', says: 'Check.', service: 'app', argv: ['true'] }] });
+  const result = await runScenario(h.ctx, 's', sc);
+  assert.equal(result.ok, false);
+  assert.ok(h.calls.includes('start id-mongo2'));
+  assert.deepEqual(result.faults.map((f) => [f.action, f.target, f.endedBy]), [['stop', 'mongo2', 'cleanup']]);
+  assert.deepEqual(result.steps.map((s) => s.kind), ['fault', 'run', 'fault', 'run']);
+  assert.equal(result.steps[2].ok, true);
+  assert.equal(existsSync(faultFile(h.root)) ? ids(h).length : 0, 0);
+});
+
+test('faults are undone before the cleanup steps run, so a whole-system check sees the system restored', async (t) => {
+  const h = harness(t);
+  const sc = scenario([fault('pause', { service: 'mongo3' })], { cleanup: [{ kind: 'run', says: 'Check.', service: 'app', argv: ['true'] }] });
+  await runScenario(h.ctx, 's', sc);
+  assert.ok(h.calls.findIndex((c) => c === 'unpause id-mongo3') < h.calls.findIndex((c) => /exec -T app true/.test(c)));
+});
+
+test('a step that throws still undoes the fault', async (t) => {
+  const h = harness(t);
+  const sc = scenario([fault('stop', { service: 'mongo2' }), { kind: 'run', says: 'Look.', service: 'app', argv: ['x'] }]);
+  const real = h.calls.push.bind(h.calls);
+  h.calls.push = (line) => {
+    if (/exec -T app x/.test(line)) throw new Error('docker crashed');
+    return real(line);
+  };
+  await assert.rejects(() => runScenario(h.ctx, 's', sc), /docker crashed/);
+  assert.ok(h.calls.includes('start id-mongo2'));
+  assert.equal(h.faults.active().length, 0);
+});
+
+test('an interrupted run undoes the fault before it removes the containers and leaves no fault recorded', async (t) => {
+  const rig = await simRig(t, { scenarios: { out: scenario([fault('stop', { service: 'app' }), { kind: 'request', says: 'Ask.', method: 'GET', path: '/health' }]) } });
+  const project = projectName(rig.root);
+  const h = withFaults(t, project, rig.root);
+  const exit = process.exit;
+  let code = null;
+  process.exit = (c) => {
+    code = c;
+  };
+  t.after(() => (process.exit = exit));
+  rig.mutate = () => {
+    if (code === null) process.emit('SIGINT', 'SIGINT');
+  };
+  await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  assert.equal(code, 130);
+  assert.ok(h.calls.indexOf('stop -t 2 id-app') < h.calls.indexOf('start id-app'), 'the fault was started and then undone');
+  assert.ok(h.calls.indexOf('start id-app') < h.calls.findIndex((c) => c.startsWith('rm -f -v')), 'undone before the containers were removed');
+  assert.equal(existsSync(faultFile(rig.root)), false);
+});
+
+test('sim status lists an active fault and sim run refuses to start with one, naming sim down', async (t) => {
+  const rig = await simRig(t);
+  put(rig.root, '.phaseproof/runs/sim-faults.json', JSON.stringify([{ id: 'x', action: 'pause', service: 'app', since: '2026-12-13T00:00:00Z', scenario: 'broker-restart' }]));
+  const status = await cliAsync(rig.root, 'sim', 'status');
+  assert.match(status.out, /ACTIVE FAULTS[\s\S]*pause app \(since 2026-12-13T00:00:00Z, scenario broker-restart\)/);
+  await assert.rejects(() => runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {}), /a fault is still active from an earlier run \(pause app\)\. Run phaseproof sim down/);
+  assert.equal((await cliAsync(rig.root, 'sim', 'down')).code, 0);
+  assert.equal(existsSync(faultFile(rig.root)), false);
+  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /no simulation is running/);
+});
+
+test('the run record keeps what happened to every service at the end, and sim status says so once the simulation is gone', async (t) => {
+  const rig = await simRig(t);
+  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  assert.equal(record.counts, true);
+  const status = await cliAsync(rig.root, 'sim', 'status');
+  assert.match(status.out, /at the end of the last run: 2 services, all healthy; no active faults/);
+});
+
+const CTX = { door: { app: 3000 }, mocks: { payments: { service: 'mock-payments', port: 8080 } }, services: { app: {}, mongo1: {}, 'mock-payments': {} } };
+const problems = (step) => checkScenario(scenario([step]), CTX).map((p) => `${p.at}: ${p.key}: ${p.message}`).join('\n');
+
+test('the fault step is checked as strictly as the others, in fixed words that never repeat the file', () => {
+  assert.equal(problems(fault('stop', { service: 'mongo1' })), '');
+  assert.equal(problems(fault('stop', { service: '{{primary.host}}' })).includes('capture'), true, 'a reference needs an earlier capture');
+  assert.equal(checkScenario(scenario([{ kind: 'run', says: 'x', service: 'mongo1', argv: ['id'], capture: { name: 'primary', pick: { host: 'output' } } }, fault('stop', { service: '{{primary.host}}' })]), CTX).length, 0);
+  assert.equal(problems(fault('slow', { api: 'payments', path: '/v1', ms: 5000 })), '');
+  assert.equal(problems(fault('error', { api: 'payments', path: '/v1', status: 500, method: 'POST' })), '');
+  assert.equal(problems(fault('drop', { api: 'payments', path: '/v1' })), '');
+  assert.equal(problems(fault('restore', { api: 'payments' })), '');
+  for (const [step, expected] of [
+    [fault('explode', { service: 'mongo1' }), /step 1: action: must be one of stop, start/],
+    [fault('stop'), /step 1: service: is missing/],
+    [fault('stop', { service: 'redis' }), /step 1: service: must be a service of this simulation/],
+    [fault('stop', { service: 'mongo1', ms: 5 }), /step 1: ms: is not used by stop/],
+    [fault('slow', { api: 'payments', path: '/v1' }), /step 1: ms: is missing/],
+    [fault('slow', { api: 'payments', path: '/v1', ms: 0 }), /step 1: ms: must be a whole number of milliseconds/],
+    [fault('error', { api: 'payments', path: '/v1', status: 200 }), /step 1: status: must be an error status/],
+    [fault('error', { api: 'shipping', path: '/v1', status: 500 }), /step 1: api: must be an API listed under mocks/],
+    [fault('drop', { api: 'payments' }), /step 1: path: is missing/],
+    [fault('restore', { api: 'payments', ms: 5 }), /step 1: ms: is not used by restore/],
+    [fault('slow', { api: 'payments', path: '/v1', ms: 5, json: [1] }), /step 1: json: must be one JSON object/],
+  ]) assert.match(problems(step), expected, JSON.stringify(step));
+  const hostile = problems(fault('stop', { service: 'SECRET-TEXT-FROM-FILE' }));
+  assert.doesNotMatch(hostile, /SECRET-TEXT/);
+});
+
+test('a 1 MB scenario or a 1 MB value in a fault step is refused in well under 5 seconds', (t) => {
+  const started = Date.now();
+  const root = tempProject(t);
+  put(root, 'sim/scenarios/big.json', `{"title":"${'x'.repeat(1024 * 1024)}"}`);
+  assert.throws(() => loadScenarios(root, { services: {} }), /must be a plain file of at most 128 KB/);
+  const big = checkScenario(scenario([fault('slow', { api: 'payments', path: `/${'a'.repeat(1024 * 1024)}`, ms: 1, json: { v: 'y'.repeat(1024 * 1024) } })]), CTX);
+  assert.ok(big.length > 0);
+  const many = checkScenario(scenario(Array.from({ length: 100000 }, () => fault('stop', { service: 'mongo1' }))), CTX);
+  assert.match(many[0].message, new RegExp(`needs 1 to ${LIMITS.steps} steps`));
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('a wait gives each attempt only the time it has left, so a slow answer cannot pass after its limit', async (t) => {
+  const server = createServer((_req, res) => setTimeout(() => res.end('{"ok":true}'), 3000));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.closeAllConnections() || server.close());
+  const poll = { kind: 'request', method: 'GET', path: '/x', expect: { status: 200 } };
+  const started = Date.now();
+  const r = await runScenario({ root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  assert.equal(r.steps[0].why, 'timeout');
+  assert.ok(Date.now() - started < 2500, `${Date.now() - started} ms`);
+});

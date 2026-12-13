@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
 import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectName, renderedArgs, sealedNetwork } from './compose.mjs';
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
@@ -14,6 +15,12 @@ const refuse = (m) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service'] ?? '';
 const recordFile = (root) => ppPath(root, 'runs', `phase-${currentPhase(root)}-sim.json`);
+export const faultFile = (root) => ppPath(root, 'runs', 'sim-faults.json');
+export const activeFaults = (root) => {
+  const list = readJson(faultFile(root), []);
+  return Array.isArray(list) ? list : [];
+};
+const faultText = (f) => `${f.action} ${f.service ?? `the ${f.api} mock`} (since ${f.since}, scenario ${f.scenario || 'none'})`;
 
 function load(root) {
   try {
@@ -54,6 +61,7 @@ export function judgeNow(root, project, door) {
 
 export function teardown(root, project) {
   dockerSync(root, ['rm', '-f', '-v', probeName(project)]);
+  rmSync(faultFile(root), { force: true });
   const each = (list, rm) => {
     const found = dockerSync(root, [...list, '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
     if (found.length) dockerSync(root, [...rm, ...found]);
@@ -64,6 +72,19 @@ export function teardown(root, project) {
   const volumes = each(['volume', 'ls'], ['volume', 'rm']);
   return { containers, networks, volumes };
 }
+
+// What the run left behind, saved before it tears the simulation down, so sim status can say the system ended whole.
+export function noteAfter(root, project) {
+  const services = inspect(root, containerIds(root, project)).map((c) => ({ service: serviceOf(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
+  const after = { at: new Date().toISOString(), services, faults: activeFaults(root).length };
+  writeJson(recordFile(root), { ...readJson(recordFile(root), {}), after });
+  return after;
+}
+
+const wholeText = (a) => {
+  const bad = a.services.filter((s) => (s.health ?? s.state) !== 'healthy' && !(s.state === 'exited' && s.health === null));
+  return `at the end of the last run: ${a.services.length} services, ${bad.length ? `NOT healthy: ${bad.map((s) => `${s.service} (${s.health ?? s.state})`).join(', ')}` : 'all healthy'}; ${a.faults ? `${a.faults} faults still active` : 'no active faults'}`;
+};
 
 export function simDown(root, out) {
   const project = projectName(root);
@@ -223,9 +244,12 @@ export async function simStatus(root, args, out) {
   if (args.length && (args[0] !== '--calls' || !calls || args.length > 2)) refuse('usage: phaseproof sim status [--calls <api>]');
   const live = inspect(root, containerIds(root, project));
   const saved = readJson(recordFile(root), null);
+  const active = activeFaults(root);
+  if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):\n${active.map((f) => `  ${faultText(f)}`).join('\n')}`);
   if (!live.length) {
     out(`no simulation is running (compose project ${project})`);
     out(saved ? `last run: ${saved.sealed ? 'sealed' : 'not sealed'} at ${saved.at}${saved.reasons?.length ? `: ${saved.reasons.join('; ')}` : ''}` : 'no run is recorded');
+    if (saved?.after) out(wholeText(saved.after));
     if (calls) refuse(`the mock for ${calls} is not running`);
     return;
   }
@@ -234,6 +258,7 @@ export async function simStatus(root, args, out) {
   const seal = judgeNow(root, project, doorSpec(manifest.door));
   if (seal.sealed && saved?.sealed) out(`network: sealed (checked ${saved.at}, probe ${Object.values(saved.probe ?? {}).length ? 'passed' : 'not recorded'})`);
   else out(`network: not sealed${seal.sealed ? ': no passing seal check is recorded for this run' : `: ${seal.reasons.map(reasonText).join('; ')}`}`);
+  if (!active.length) out('faults: none active');
   if (!calls) return;
   const mock = manifest.mocks?.[calls];
   const box = mock && live.find((c) => serviceOf(c) === mock.service);

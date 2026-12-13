@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MOCK_ACTIONS, SERVICE_ACTIONS } from './faults.mjs';
 
 export const SCENARIOS = 'sim/scenarios';
 export const LIMITS = { steps: 40, cleanup: 10, within: 300, argv: 30, text: 2000, says: 200, manual: 30, entries: 30, files: 50, bytes: 128 * 1024, timeout: 120 };
@@ -14,7 +15,8 @@ const KINDS = {
   run: { need: ['service', 'argv'], may: ['expect'] },
   send: { need: ['service', 'topic', 'message'], may: [] },
   receive: { need: ['service', 'topic', 'within'], may: ['match'] },
-  called: { need: ['api', 'method', 'path', 'count'], may: ['body'] },
+  called: { need: ['api', 'method', 'path', 'count'], may: ['body', 'status'] },
+  fault: { need: ['action'], may: ['service', 'api', 'method', 'path', 'ms', 'status', 'json'] },
   wait: { need: ['within', 'poll'], may: ['every'] },
 };
 const POLLABLE = ['request', 'run', 'called'];
@@ -73,6 +75,18 @@ function checkCapture(bad, at, capture, names) {
   }
 }
 
+function checkFault(bad, at, step) {
+  const forService = SERVICE_ACTIONS.includes(step.action);
+  if (!forService && !MOCK_ACTIONS.includes(step.action)) return bad(at, 'action', `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(', ')}`);
+  const allowed = forService ? ['service'] : step.action === 'restore' ? ['api'] : ['api', 'method', 'path', ...{ slow: ['ms', 'status', 'json'], error: ['status'], drop: [] }[step.action]];
+  for (const key of ['service', 'api', 'method', 'path', 'ms', 'status', 'json']) if (step[key] !== undefined && !allowed.includes(key)) bad(at, key, `is not used by ${step.action}`);
+  for (const key of allowed.filter((k) => !['method', 'json', ...(step.action === 'slow' ? ['status'] : [])].includes(k))) if (step[key] === undefined) bad(at, key, 'is missing');
+  if (step.ms !== undefined && !whole(step.ms, 1, 60000)) bad(at, 'ms', 'must be a whole number of milliseconds from 1 to 60000');
+  if (step.action === 'error' && step.status !== undefined && !whole(step.status, 400, 599)) bad(at, 'status', 'must be an error status from 400 to 599');
+  if (step.action === 'slow' && step.status !== undefined && !whole(step.status, 100, 599)) bad(at, 'status', 'must be a status code');
+  if (step.json !== undefined && !plain(step.json)) bad(at, 'json', 'must be one JSON object');
+}
+
 function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (!plain(step)) return bad(at, 'step', 'must be an object');
   const kind = step.kind;
@@ -93,7 +107,8 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (step.topic !== undefined && !(typeof step.topic === 'string' && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step.topic) && step.topic !== '.' && step.topic !== '..')) bad(at, 'topic', 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
   if (step.door !== undefined && !Object.hasOwn(ctx.door, step.door)) bad(at, 'door', 'must be a service listed under door in sim.json');
   if (step.api !== undefined && !Object.hasOwn(ctx.mocks, step.api)) bad(at, 'api', 'must be an API listed under mocks in sim.json');
-  if (step.service !== undefined && !(typeof step.service === 'string' && Object.hasOwn(ctx.services, step.service))) bad(at, 'service', 'must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project');
+  const later = kind === 'fault' && typeof step.service === 'string' && /^\{\{[^{}]{1,100}\}\}$/.test(step.service);
+  if (step.service !== undefined && !later && !(typeof step.service === 'string' && Object.hasOwn(ctx.services, step.service))) bad(at, 'service', 'must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project');
   if (kind === 'request' && step.headers !== undefined && !(plain(step.headers) && Object.keys(step.headers).length <= 20 && Object.values(step.headers).every((v) => typeof v === 'string'))) bad(at, 'headers', 'must be an object of up to 20 text values');
   if (kind === 'run') {
     const argv = step.argv;
@@ -104,6 +119,8 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (kind === 'send' && !(typeof step.message === 'string' ? step.message.length <= LIMITS.text : plain(step.message))) bad(at, 'message', 'must be text or one JSON object');
   for (const key of ['match', 'body']) if (kind !== 'request' && step[key] !== undefined && !(plain(step[key]) && Object.keys(step[key]).length <= LIMITS.entries && Object.keys(step[key]).every((k) => PATH.test(k)))) bad(at, key, 'must be an object of dotted field paths');
   checkExpect(bad, at, kind, step.expect);
+  if (kind === 'called' && step.status !== undefined && !whole(step.status, 100, 599)) bad(at, 'status', 'must be a status code');
+  if (kind === 'fault') checkFault(bad, at, step);
   if (kind === 'wait') {
     if (!(plain(step.poll) && POLLABLE.includes(step.poll.kind))) bad(at, 'poll', `must be a ${POLLABLE.join(', ')} step to repeat until it holds`);
     else checkStep(bad, `${at} poll`, step.poll, ctx, { poll: true });

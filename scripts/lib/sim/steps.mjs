@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { dockerRun } from './docker.mjs';
 import { renderedArgs } from './compose.mjs';
+import { FaultError, createFaults } from './faults.mjs';
 import { redact } from './mocks.mjs';
 import { REF } from './scenario.mjs';
 import { sha256 } from '../project.mjs';
@@ -211,7 +212,7 @@ async function called(ctx, step, caps) {
     throw new StepFail('journal', `the ${step.api} mock did not return its request journal`);
   }
   const path = fill(step.path, caps);
-  const hits = list.filter((q) => q.request?.method === step.method && String(q.request?.url ?? '').split('?')[0] === path).filter((q) => {
+  const hits = list.filter((q) => q.request?.method === step.method && String(q.request?.url ?? '').split('?')[0] === path && (step.status === undefined || (q.response?.status === step.status && !q.response?.fault))).filter((q) => {
     try {
       subset(JSON.parse(q.request.body ?? 'null'), step.body, caps, 'body field');
       return true;
@@ -219,18 +220,30 @@ async function called(ctx, step, caps) {
       return false;
     }
   });
-  if (hits.length !== step.count) throw new StepFail('count', `expected ${step.count} ${step.method} ${path} to ${step.api}, saw ${hits.length}`);
+  if (hits.length !== step.count) throw new StepFail('count', `expected ${step.count} ${step.method} ${path}${step.status === undefined ? '' : ` answered ${step.status}`} to ${step.api}, saw ${hits.length}`);
   return { api: step.api, count: hits.length };
 }
 
-const KINDS = { request, run, send, receive, called };
+async function fault(ctx, step, caps) {
+  const filled = fill(step, caps);
+  try {
+    return ctx.faults.apply(filled);
+  } catch (e) {
+    if (e instanceof FaultError) throw new StepFail(e.why, e.message);
+    throw e;
+  }
+}
+
+const KINDS = { request, run, send, receive, called, fault };
 
 async function wait(ctx, step, caps) {
   const deadline = Date.now() + step.within * 1000;
   let last = null;
   for (;;) {
     try {
-      return await KINDS[step.poll.kind](ctx, step.poll, caps);
+      const seen = await KINDS[step.poll.kind](ctx, { ...step.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1000)) }, caps);
+      if (Date.now() > deadline) throw new StepFail('timeout', `the condition held, but after the ${step.within} seconds the scenario allows`);
+      return seen;
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       last = e;
@@ -294,7 +307,25 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     out(`  FAIL start. ${e.message}`);
     return { name, ok: false, steps: [{ n: 0, label: 'start', kind: 'receive', says: 'Note where each topic ends.', ok: false, ms: 0, at: new Date().toISOString(), hash, why: e.why }] };
   }
-  for (const [i, step] of scenario.steps.entries()) if (!(await go(step, `step-${i + 1}`, i + 1))) break;
-  for (const [i, step] of (scenario.cleanup ?? []).entries()) await go(step, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
-  return { name, ok: results.every((r) => r.ok), steps: results };
+  // Faults end with the steps, before the cleanup steps look at the system, and again if anything threw.
+  const endFaults = () => {
+    if (!ctx.faults.active().length) return;
+    const n = ctx.faults.active().length;
+    const left = ctx.faults.undoAll('cleanup');
+    const label = `faults-${results.length + 1}`;
+    const hash = store(label, { kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ...(left.length ? { why: 'undo', detail: left.join('; ') } : {}) });
+    results.push({ n: results.length + 1, label, kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ms: 0, at: new Date().toISOString(), hash, ...(left.length ? { why: 'undo' } : {}) });
+    out(`  ${left.length ? `FAIL faults. ${left.join('; ')}` : `ok   faults. ${n} fault${n === 1 ? ' was' : 's were'} still active after the steps and ${n === 1 ? 'was' : 'were'} undone`}`);
+  };
+  ctx.faults ??= createFaults(ctx);
+  ctx.faults.scenario = name;
+  try {
+    for (const [i, step] of scenario.steps.entries()) if (!(await go(step, `step-${i + 1}`, i + 1))) break;
+    endFaults();
+    for (const [i, step] of (scenario.cleanup ?? []).entries()) await go(step, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
+  } finally {
+    ctx.faults.undoAll('error');
+  }
+  const faults = ctx.faults.log.filter((l) => l.scenario === name).map(({ id, scenario: _, ...rest }) => rest);
+  return { name, ok: results.every((r) => r.ok), steps: results, ...(faults.length ? { faults } : {}) };
 }
