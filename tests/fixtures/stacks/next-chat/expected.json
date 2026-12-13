@@ -1,14 +1,14 @@
 {
   "entries": [
-    { "kind": "realtime", "name": "websocket" },
-    { "kind": "own service", "name": "chat-api" },
-    { "kind": "database", "name": "postgres" },
-    { "kind": "cache", "name": "redis" },
-    { "kind": "queue", "name": "nats" },
-    { "kind": "outside API", "name": "giphy" },
-    { "kind": "outside API", "name": "sendgrid" }
+    { "kind": "realtime", "name": "websocket", "evidence": [".env.local:2","package.json:12","src/socket.js:1","src/socket.js:6"] },
+    { "kind": "own service", "name": "chat-api", "evidence": [".env.local:3","k8s/deploy.yaml:15","src/services.js:5"] },
+    { "kind": "database", "name": "postgres", "evidence": [".env.local:4","helm/values.yaml:5","package.json:10","src/socket.js:4","src/socket.js:9"] },
+    { "kind": "cache", "name": "redis", "evidence": [".env.local:5","helm/values.yaml:10","package.json:7","src/socket.js:3","src/socket.js:8"] },
+    { "kind": "queue", "name": "nats", "evidence": [".env.local:6","k8s/deploy.yaml:40","package.json:8","src/socket.js:2","src/socket.js:7"] },
+    { "kind": "outside API", "name": "giphy", "evidence": [".env.local:7","src/services.js:7"] },
+    { "kind": "outside API", "name": "sendgrid", "evidence": [".env.local:8","package.json:5","src/services.js:1","src/services.js:3"] }
   ],
   "unused": ["amqplib"],
   "envFile": ".env.local",
-  "secrets": ["pg-fake-pw-5521", "giphy-FAKE-next-chat-77d0aa", "SG.FAKE-next-chat-e8c3"]
+  "secrets": ["pg-fake-pw-5521","giphy-FAKE-next-chat-77d0aa","SG.FAKE-next-chat-e8c3"]
 }

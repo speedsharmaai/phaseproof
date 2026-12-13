@@ -44,7 +44,7 @@ function splitKey(text, no) {
   if (at < 0) bad(no, 'expected "key: value"');
   let key = text.slice(0, at).trim();
   if (/^["']/.test(key)) key = unquote(key, no);
-  else if (/^[?[{&*!|>%@`]/.test(key) || /["']/.test(key)) bad(no, `a key this reader does not understand (${key})`);
+  else if (/^[?[{&*!|>%@`]/.test(key) || /["']/.test(key)) bad(no, 'a key this reader does not understand');
   return { key, rest: text.slice(at + 1).trim() };
 }
 
@@ -77,7 +77,7 @@ function inline(text, no) {
   if (c === '"' || c === "'") return { line: no, scalar: unquote(text, no) };
   if (c === '[') return flowList(text, no);
   if (c === '{') return text === '{}' ? { line: no, entries: [] } : bad(no, 'a { } map');
-  if ('|>&*!%@`'.includes(c)) bad(no, `"${c}" (block text, anchors and tags are not read)`);
+  if ('|>&*!%@`'.includes(c)) bad(no, 'block text, an anchor, an alias or a tag, which this reader does not read');
   if (/:(\s|$)/.test(text)) bad(no, 'a value with ": " in it');
   return { line: no, scalar: text };
 }
@@ -124,6 +124,7 @@ function map(rows, pos) {
       value = inline(rest, row.no);
       if (next?.indent > indent) bad(next.no, 'text continues a value on several lines');
     }
+    if (node.entries.some((e) => e.key === key)) bad(row.no, 'a key that appears twice');
     node.entries.push({ key, line: row.no, value });
   }
   if (rows[pos.i]?.indent > indent) bad(rows[pos.i].no, 'unexpected indentation');
@@ -154,6 +155,7 @@ export function parseDocs(text) {
   const docs = [];
   let chunk = [];
   let first = 1;
+  let skip = false;
   const flush = () => {
     try {
       docs.push({ node: parseChunk(chunk.join('\n'), first) });
@@ -167,7 +169,12 @@ export function parseDocs(text) {
       flush();
       chunk = [];
       first = i + 2;
-    } else chunk.push(line);
+      skip = false;
+      if (/^---\s+(?!#)\S/.test(line)) {
+        docs.push({ node: null, error: `line ${i + 1}: content after "---" on the same line` });
+        skip = true;
+      }
+    } else if (!skip) chunk.push(line);
   });
   flush();
   return docs.filter((d) => d.node || d.error);

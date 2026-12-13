@@ -1,36 +1,43 @@
-import { Unreadable, entry, items, parseDocs, parseYaml, scalar, value } from './stack-yaml.mjs';
+import { Unreadable, entry, items, parseDocs, scalar, value } from './stack-yaml.mjs';
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export { esc };
 
-export function readCompose(text) {
-  const services = value(parseYaml(text), 'services');
-  return (services?.entries ?? []).map(({ key, line, value: svc }) => {
-    const image = entry(svc, 'image');
-    const build = entry(svc, 'build');
-    const dep = value(svc, 'depends_on');
-    return {
-      name: key,
-      line,
-      image: scalar(image?.value),
-      imageLine: image?.line,
-      build: build ? { context: scalar(build.value) || scalar(value(build.value, 'context')) || '.', line: build.line } : null,
-      depends: dep?.list ? dep.list.map(scalar) : (dep?.entries ?? []).map((e) => e.key),
-      ports: items(value(svc, 'ports')).map(scalar),
-    };
-  });
+function* nodes(text, problems) {
+  for (const { node, error } of parseDocs(text)) {
+    if (!error) {
+      if (node) yield node;
+    } else if (problems) problems.push(error);
+    else throw new Unreadable(error);
+  }
+}
+
+export function readCompose(text, problems) {
+  const out = [];
+  for (const root of nodes(text, problems)) {
+    for (const { key, line, value: svc } of value(root, 'services')?.entries ?? []) {
+      const image = entry(svc, 'image');
+      const build = entry(svc, 'build');
+      const dep = value(svc, 'depends_on');
+      out.push({
+        name: key,
+        line,
+        image: scalar(image?.value),
+        imageLine: image?.line,
+        build: build ? { context: scalar(build.value) || scalar(value(build.value, 'context')) || '.', line: build.line } : null,
+        depends: dep?.list ? dep.list.map(scalar) : (dep?.entries ?? []).map((e) => e.key),
+        ports: items(value(svc, 'ports')).map(scalar),
+      });
+    }
+  }
+  return out;
 }
 
 const WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
 
-export function readKube(text) {
+export function readKube(text, problems) {
   const out = [];
-  const problems = [];
-  for (const { node, error } of parseDocs(text)) {
-    if (error) {
-      problems.push(error);
-      continue;
-    }
+  for (const node of nodes(text, problems)) {
     const kind = scalar(value(node, 'kind'));
     if (!WORKLOADS.test(kind ?? '')) continue;
     const name = entry(value(node, 'metadata'), 'name');
@@ -41,52 +48,95 @@ export function readKube(text) {
       if (name && image) out.push({ name: scalar(name.value), line: name.line, image: scalar(image.value), imageLine: image.line, kind });
     }
   }
-  if (problems.length && !out.length) throw new Unreadable(problems[0]);
   return out;
 }
 
-export function readHelm(text) {
-  const root = parseYaml(text);
+export function readHelm(text, problems) {
   const out = [];
-  for (const { key, line, value: v } of root?.entries ?? []) {
-    const image = entry(v, 'image');
-    if (!image || scalar(value(v, 'enabled')) === 'false') continue;
-    const repo = scalar(image.value) ?? scalar(value(image.value, 'repository'));
-    if (repo) out.push({ name: key, line, image: repo, imageLine: entry(image.value, 'repository')?.line ?? image.line });
+  for (const root of nodes(text, problems)) {
+    for (const { key, line, value: v } of root.entries ?? []) {
+      const image = entry(v, 'image');
+      if (!image || scalar(value(v, 'enabled')) === 'false') continue;
+      const repo = scalar(image.value) ?? scalar(value(image.value, 'repository'));
+      if (repo) out.push({ name: key, line, image: repo, imageLine: entry(image.value, 'repository')?.line ?? image.line });
+    }
   }
   return out;
 }
 
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
 
-export function readSpec(text) {
-  const root = parseYaml(text);
-  const info = entry(root, 'info');
-  const title = entry(info?.value, 'title');
-  const base = { title: scalar(title?.value) ?? '', titleLine: title?.line ?? info?.line ?? 1 };
-  if (entry(root, 'asyncapi')) {
-    const server = value(root, 'servers')?.entries?.[0];
-    const channels = (value(root, 'channels')?.entries ?? []).map((c) => ({
-      name: c.key,
-      line: c.line,
-      operations: (c.value.entries ?? []).filter((e) => e.key === 'publish' || e.key === 'subscribe').map((e) => ({ op: `${e.key} ${scalar(value(e.value, 'operationId')) ?? ''}`.trim(), line: e.line })),
-    }));
-    return { ...base, type: 'asyncapi', protocol: (scalar(value(server?.value, 'protocol')) ?? '').toLowerCase(), channels };
+export function readSpec(text, problems) {
+  const out = [];
+  for (const root of nodes(text, problems)) {
+    if (!entry(root, 'openapi') && !entry(root, 'swagger') && !entry(root, 'asyncapi')) continue;
+    const info = entry(root, 'info');
+    const title = entry(info?.value, 'title');
+    const base = { title: scalar(title?.value) ?? '', titleLine: title?.line ?? info?.line ?? 1 };
+    if (entry(root, 'asyncapi')) {
+      const server = value(root, 'servers')?.entries?.[0];
+      const channels = (value(root, 'channels')?.entries ?? []).map((c) => ({
+        name: c.key,
+        line: c.line,
+        operations: (c.value.entries ?? []).filter((e) => e.key === 'publish' || e.key === 'subscribe').map((e) => ({ op: `${e.key} ${scalar(value(e.value, 'operationId')) ?? ''}`.trim(), line: e.line })),
+      }));
+      out.push({ ...base, type: 'asyncapi', protocol: (scalar(value(server?.value, 'protocol')) ?? '').toLowerCase(), channels });
+      continue;
+    }
+    const operations = [];
+    for (const p of value(root, 'paths')?.entries ?? []) {
+      for (const m of p.value.entries ?? []) if (METHODS.has(m.key)) operations.push({ op: `${m.key.toUpperCase()} ${p.key}`, line: m.line });
+    }
+    out.push({ ...base, type: 'openapi', operations });
   }
-  const operations = [];
-  for (const p of value(root, 'paths')?.entries ?? []) {
-    for (const m of p.value.entries ?? []) if (METHODS.has(m.key)) operations.push({ op: `${m.key.toUpperCase()} ${p.key}`, line: m.line });
-  }
-  return { ...base, type: 'openapi', operations };
+  return out;
 }
 
 export function readEnv(text) {
   const keys = [];
+  let open = null;
   text.split('\n').forEach((line, i) => {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
-    if (m) keys.push({ key: m[1], line: i + 1 });
+    if (open) {
+      if (new RegExp(`(?<!\\\\)${open}`).test(line)) open = null;
+      return;
+    }
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["']?)/.exec(line);
+    if (!m) return;
+    keys.push({ key: m[1], line: i + 1 });
+    if (m[2] && !new RegExp(`(?<!\\\\)${m[2]}`).test(line.slice(m[0].length))) open = m[2];
   });
   return keys;
+}
+
+function jsonLines(text) {
+  const sections = new Map();
+  const path = [];
+  let line = 1;
+  let pending = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\n') line++;
+    else if (c === '{' || c === '[') {
+      path.push(c === '{' ? pending : null);
+      pending = null;
+    } else if (c === '}' || c === ']') path.pop();
+    else if (c === '"') {
+      const start = line;
+      let s = '';
+      for (i++; i < text.length && text[i] !== '"'; i++) {
+        if (text[i] === '\\') s += text[++i];
+        else s += text[i];
+        if (text[i] === '\n') line++;
+      }
+      let j = i + 1;
+      while (/\s/.test(text[j] ?? '')) j++;
+      if (text[j] !== ':') continue;
+      pending = s;
+      if (path.length === 1) sections.set(s, sections.get(s) ?? { line: start, keys: new Map() });
+      else if (path.length === 2 && path[1] !== null && sections.has(path[1]) && !sections.get(path[1]).keys.has(s)) sections.get(path[1]).keys.set(s, start);
+    }
+  }
+  return sections;
 }
 
 function jsonManifest(text, sections) {
@@ -97,14 +147,12 @@ function jsonManifest(text, sections) {
     throw new Unreadable('not valid JSON');
   }
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Unreadable('not a JSON object');
-  const lines = text.split('\n');
+  const where = jsonLines(text);
   const deps = [];
   for (const s of sections) {
-    const block = json[s] && typeof json[s] === 'object' ? json[s] : {};
+    const block = json[s] && typeof json[s] === 'object' && !Array.isArray(json[s]) ? json[s] : {};
     for (const pkg of Object.keys(block)) {
-      const re = new RegExp(`^\\s*"${esc(pkg)}"\\s*:`);
-      const at = lines.findIndex((l) => re.test(l));
-      if (!deps.some((d) => d.pkg === pkg)) deps.push({ pkg, line: at < 0 ? 1 : at + 1 });
+      if (!deps.some((d) => d.pkg === pkg)) deps.push({ pkg, line: where.get(s)?.keys.get(pkg) ?? where.get(s)?.line ?? 1 });
     }
   }
   return { name: typeof json.name === 'string' ? json.name : null, deps };
@@ -134,7 +182,7 @@ export function readPyproject(text) {
     }
   };
   text.split('\n').forEach((raw, i) => {
-    const line = raw.trim();
+    const line = raw.replace(/(^|\s)#.*$/, '').trim();
     if (open) {
       quoted(line, i);
       open = !line.includes(']');
@@ -174,34 +222,62 @@ export function readGoMod(text) {
   return { name, deps };
 }
 
+const blank = (s) => s.replace(/[^\n]/g, ' ');
+
 export function readPom(text) {
-  const clean = text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
+  const clean = text
+    .replace(/<!--[\s\S]*?-->/g, blank)
+    .replace(/<(dependencyManagement|pluginManagement|plugins)>[\s\S]*?<\/\1>/g, blank);
   const deps = [];
   for (const m of clean.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
-    const group = /<groupId>\s*([^<\s]+)\s*<\/groupId>/.exec(m[1]);
-    const artifact = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(m[1]);
-    if (!group || !artifact || /<scope>\s*test\s*<\/scope>/.test(m[1])) continue;
-    const at = m.index + m[0].indexOf(artifact[0]);
+    const own = m[1].replace(/<exclusions>[\s\S]*?<\/exclusions>/g, blank);
+    const group = /<groupId>\s*([^<\s]+)\s*<\/groupId>/.exec(own);
+    const artifact = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(own);
+    if (!group || !artifact || /<scope>\s*test\s*<\/scope>/.test(own)) continue;
+    const at = m.index + m[0].indexOf(m[1]) + artifact.index;
     deps.push({ pkg: `${group[1]}:${artifact[1]}`, line: clean.slice(0, at).split('\n').length });
   }
-  return { name: /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(clean.replace(/<dependencies>[\s\S]*<\/dependencies>/g, ''))?.[1] ?? null, deps };
+  const top = clean.replace(/<dependencies>[\s\S]*?<\/dependencies>/g, blank).replace(/<parent>[\s\S]*?<\/parent>/g, blank);
+  return { name: /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(top)?.[1] ?? null, deps };
 }
 
 export function readGradle(text) {
   const deps = [];
-  text.split('\n').forEach((line, i) => {
-    if (!/^\s*(?:implementation|api|compileOnly|runtimeOnly|annotationProcessor|kapt|compile)\b/.test(line)) return;
-    const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(line);
-    if (m) deps.push({ pkg: m[1], line: i + 1 });
+  let depth = 0;
+  let inDeps = false;
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\/\/.*$/, '');
+    if (!inDeps && /^\s*dependencies\s*\{/.test(line)) {
+      inDeps = true;
+      depth = 0;
+    }
+    if (inDeps) {
+      const m = /^\s*(?:implementation|api|compileOnly|runtimeOnly|annotationProcessor|kapt|compile)\b.*?["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(line);
+      if (m) deps.push({ pkg: m[1], line: i + 1 });
+      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+      if (depth <= 0) inDeps = false;
+    }
   });
   return { name: null, deps };
 }
 
+const DEV_GROUPS = new Set(['test', 'development']);
+const onlyDev = (names) => names.length > 0 && names.every((n) => DEV_GROUPS.has(n));
+
 export function readGemfile(text) {
   const deps = [];
-  text.split('\n').forEach((line, i) => {
-    const m = /^\s*gem\s+["']([^"']+)["']/.exec(line);
-    if (m) deps.push({ pkg: m[1], line: i + 1 });
+  const groups = [];
+  text.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\s#.*$/, '');
+    const indent = line.length - line.trimStart().length;
+    const g = /^\s*group\s+(.+?)\s+do\s*$/.exec(line);
+    if (g) groups.push({ indent, names: [...g[1].matchAll(/:?(\w+)/g)].map((x) => x[1]) });
+    else if (/^\s*end\b/.test(line) && groups.length && groups[groups.length - 1].indent === indent) groups.pop();
+    const m = /^\s*gem\s+["']([^"']+)["'](.*)$/.exec(line);
+    if (!m) return;
+    const own = /\bgroups?:\s*(?:\[([^\]]*)\]|(:?\w+))/.exec(m[2]);
+    const inline = own ? [...(own[1] ?? own[2]).matchAll(/:?(\w+)/g)].map((x) => x[1]) : [];
+    deps.push({ pkg: m[1], line: i + 1, dev: onlyDev(inline) || groups.some((x) => onlyDev(x.names)) });
   });
   return { name: null, deps };
 }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from './locks.mjs';
+import { hostsOther } from './install.mjs';
 import { staleStack } from './stack.mjs';
 import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from './roles.mjs';
 import {
@@ -119,7 +120,10 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
     }
   }
   const stale = staleStack(root);
-  if (stale.length) warn(`.phaseproof/stack.json is older than ${stale[0]}${stale.length > 1 ? ` and ${stale.length - 1} more` : ''}, so the stack map may be out of date. Run /phaseproof:stack to refresh it`);
+  const again = hostsOther(root) ? 'phaseproof stack' : '/phaseproof:stack';
+  if (stale.damaged) warn(`.phaseproof/stack.json is damaged (it is not valid JSON, or its list of input files is not a list of project paths). Run ${again} to write it again`);
+  if (stale.deleted.length) warn(`${stale.deleted[0]}${stale.deleted.length > 1 ? ` and ${stale.deleted.length - 1} more` : ''} was deleted since .phaseproof/stack.json was made, so the stack map may be out of date. Run ${again} to refresh it`);
+  if (stale.changed.length) warn(`.phaseproof/stack.json is older than ${stale.changed[0]}${stale.changed.length > 1 ? ` and ${stale.changed.length - 1} more` : ''}, so the stack map may be out of date. Run ${again} to refresh it`);
   if (existsSync(blockFile(root, phase))) warn(`phase ${phase} is blocked after two failed code reviews and waits on the owner`);
 
   if (inGit) {

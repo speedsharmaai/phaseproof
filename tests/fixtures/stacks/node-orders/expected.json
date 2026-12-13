@@ -1,13 +1,13 @@
 {
   "entries": [
-    { "kind": "database", "name": "mongodb" },
-    { "kind": "queue", "name": "kafka" },
-    { "kind": "cache", "name": "redis" },
-    { "kind": "database", "name": "elasticsearch" },
-    { "kind": "outside API", "name": "payments" },
-    { "kind": "own service", "name": "warehouse" }
+    { "kind": "database", "name": "mongodb", "evidence": [".env:3","docker-compose.yml:14","package.json:10","src/index.js:2","src/index.js:9"] },
+    { "kind": "queue", "name": "kafka", "evidence": [".env:4","docker-compose.yml:18","package.json:9","src/index.js:11","src/index.js:4"] },
+    { "kind": "cache", "name": "redis", "evidence": [".env:5","docker-compose.yml:20","package.json:8","src/index.js:10","src/index.js:3"] },
+    { "kind": "database", "name": "elasticsearch", "evidence": [".env:6","docker-compose.yml:22","package.json:5","src/index.js:12","src/index.js:5"] },
+    { "kind": "outside API", "name": "payments", "evidence": [".env:8",".env:9","openapi/payments.yaml:3","src/payments.js:3"] },
+    { "kind": "own service", "name": "warehouse", "evidence": [".env:7","docker-compose.yml:23","src/payments.js:10"] }
   ],
   "unused": ["mysql2"],
   "envFile": ".env",
-  "secrets": ["hunter2-fake-mongo", "sk_test_FAKE_NODE_ORDERS_4f9c1d7a"]
+  "secrets": ["hunter2-fake-mongo","sk_test_FAKE_NODE_ORDERS_4f9c1d7a"]
 }

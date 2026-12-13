@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codexSkills } from '../scripts/lib/install.mjs';
-import { canon, formatStack, scanStack, staleStack } from '../scripts/lib/stack.mjs';
+import { canon, decode, formatStack, scanStack, staleStack } from '../scripts/lib/stack.mjs';
 import { Unreadable, parseDocs, parseYaml, entry, value, scalar, items } from '../scripts/lib/stack-yaml.mjs';
 import { readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readNpm, readPom, readPyproject, readRequirements, readSpec } from '../scripts/lib/stack-read.mjs';
 import { cli, gitProject, put, readAll, tempProject } from './helpers.mjs';
@@ -14,6 +14,7 @@ const NAMES = ['node-orders', 'py-billing', 'next-chat'];
 const expected = (name) => JSON.parse(readFileSync(join(FIXTURES, name, 'expected.json'), 'utf8'));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const names = (r) => r.entries.map(pair);
 
 function fixtureCopy(t, name) {
   const root = tempProject(t);
@@ -50,6 +51,8 @@ for (const name of NAMES) {
     planted += exp.length;
     found += exp.filter((p) => got.includes(p)).length;
     assert.deepEqual(got, exp);
+    for (const e of want.entries) assert.deepEqual(json.entries.find((x) => pair(x) === pair(e)).evidence.map((x) => `${x.file}:${x.line}`).sort(), e.evidence, `${pair(e)}: the exact lines`);
+    assert.deepEqual(json.candidates, []);
     assert.deepEqual(json.unused.map((u) => u.package), want.unused);
     for (const decoy of want.unused) {
       assert.ok(!json.entries.some((e) => e.evidence.some((x) => x.note?.startsWith(decoy))), `${decoy} is not evidence for any entry`);
@@ -96,9 +99,9 @@ test('env.fixture is never read as an env file, a real .env is', (t) => {
   put(root, 'env.fixture', 'GHOST_URL=http://ghost\n');
   assert.deepEqual(scanStack(root).entries, []);
   put(root, '.env', 'GHOST_URL=http://ghost\n');
-  const got = scanStack(root).entries;
-  assert.deepEqual(got.map(pair), ['outside API: ghost']);
-  assert.equal(got[0].strength, 'weak');
+  const got = scanStack(root);
+  assert.deepEqual(got.entries, []);
+  assert.deepEqual(got.candidates.map((c) => [c.name, c.key, c.file, c.line]), [['ghost', 'GHOST_URL', '.env', 1]]);
 });
 
 test('env files give key names only: connection-looking keys become entries, no value is kept', () => {
@@ -167,8 +170,8 @@ test('a file the scanner cannot read is named, and the rest is still mapped', (t
   put(root, 'other/docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
   const r = cli(root, 'stack');
   assert.equal(r.code, 0);
-  assert.match(r.out, /could not read docker-compose\.yml: line 4: "\|"/);
-  assert.match(r.out, /redis {2}other/);
+  assert.match(r.out, /could not read docker-compose\.yml: line 4: block text/);
+  assert.match(r.out, /redis {2}\./);
   assert.ok(!/postgres/.test(r.out));
 });
 
@@ -205,14 +208,14 @@ test('kubernetes and helm: workloads, infra images, disabled charts, own service
   put(root, 'values.yaml', 'mongodb:\n  image: bitnami/mongodb:7\nkafka:\n  enabled: false\n  image:\n    repository: bitnami/kafka\n');
   const r = scanStack(root);
   assert.deepEqual(r.entries.map(pair).sort(), ['cache: redis', 'database: mongodb', 'own service: ledger']);
-  assert.deepEqual(r.entries.find((e) => e.name === 'ledger').evidence.map((x) => `${x.type}:${x.file}:${x.line}`), ['env:.env:1', 'kubernetes:k8s/a.yaml:4']);
+  assert.deepEqual(r.entries.find((e) => e.name === 'ledger').evidence.map((x) => `${x.type}:${x.file}:${x.line}`), ['kubernetes:k8s/a.yaml:4', 'env:.env:1']);
 });
 
 test('openapi and asyncapi: names, operations, and a spec that matches nothing is only noted', () => {
-  const api = readSpec('openapi: 3.0.0\ninfo:\n  title: Pay API\npaths:\n  /a:\n    get:\n      x: 1\n    parameters: []\n  /b/{id}:\n    post:\n      x: 1\n    delete:\n      x: 1\n');
+  const [api] = readSpec('openapi: 3.0.0\ninfo:\n  title: Pay API\npaths:\n  /a:\n    get:\n      x: 1\n    parameters: []\n  /b/{id}:\n    post:\n      x: 1\n    delete:\n      x: 1\n');
   assert.deepEqual([api.type, api.title, api.titleLine], ['openapi', 'Pay API', 3]);
   assert.deepEqual(api.operations.map((o) => [o.op, o.line]), [['GET /a', 6], ['POST /b/{id}', 10], ['DELETE /b/{id}', 12]]);
-  const ev = readSpec('asyncapi: 2.6.0\ninfo:\n  title: Ev\nservers:\n  s:\n    protocol: kafka\nchannels:\n  a.b:\n    publish:\n      operationId: pub\n  c:\n    subscribe: {}\n');
+  const [ev] = readSpec('asyncapi: 2.6.0\ninfo:\n  title: Ev\nservers:\n  s:\n    protocol: kafka\nchannels:\n  a.b:\n    publish:\n      operationId: pub\n  c:\n    subscribe: {}\n');
   assert.equal(ev.protocol, 'kafka');
   assert.deepEqual(ev.channels.map((c) => [c.name, c.line, c.operations.map((o) => o.op)]), [['a.b', 8, ['publish pub']], ['c', 11, ['subscribe']]]);
 });
@@ -241,7 +244,7 @@ test('the manifest readers return package names with their lines', () => {
   assert.deepEqual(readGoMod('module example.com/svc\n\ngo 1.22\n\nrequire (\n\tgithub.com/segmentio/kafka-go v0.4.47\n\tgolang.org/x/sys v0.1.0 // indirect\n)\nrequire github.com/lib/pq v1.10.9\n'), { name: 'example.com/svc', deps: [{ pkg: 'github.com/segmentio/kafka-go', line: 6 }, { pkg: 'github.com/lib/pq', line: 9 }] });
   assert.deepEqual(readPom('<project>\n<artifactId>app</artifactId>\n<dependencies>\n<dependency>\n  <groupId>org.apache.kafka</groupId>\n  <artifactId>kafka-clients</artifactId>\n</dependency>\n<!-- <dependency><groupId>x</groupId><artifactId>y</artifactId></dependency> -->\n<dependency><groupId>junit</groupId><artifactId>junit</artifactId><scope>test</scope></dependency>\n</dependencies>\n</project>\n'), { name: 'app', deps: [{ pkg: 'org.apache.kafka:kafka-clients', line: 6 }] });
   assert.deepEqual(readGradle("dependencies {\n  implementation 'org.postgresql:postgresql:42.7.0'\n  implementation(\"com.rabbitmq:amqp-client:5.20.0\")\n  testImplementation 'junit:junit:4'\n}\n").deps, [{ pkg: 'org.postgresql:postgresql', line: 2 }, { pkg: 'com.rabbitmq:amqp-client', line: 3 }]);
-  assert.deepEqual(readGemfile("source 'https://rubygems.org'\ngem 'redis', '~> 5'\n  gem \"bunny\"\n").deps, [{ pkg: 'redis', line: 2 }, { pkg: 'bunny', line: 3 }]);
+  assert.deepEqual(readGemfile("source 'https://rubygems.org'\ngem 'redis', '~> 5'\n  gem \"bunny\"\n").deps, [{ pkg: 'redis', line: 2, dev: false }, { pkg: 'bunny', line: 3, dev: false }]);
 });
 
 const LANG_CASES = [
@@ -327,7 +330,8 @@ test('files over 1 MB and the skipped folders are not read', (t) => {
   put(root, 'dist/docker-compose.yml', 'services:\n  db:\n    image: redis\n');
   put(root, '.git/config', '');
   const r = scanStack(root);
-  assert.deepEqual([r.entries, r.unused, r.unread], [[], [], []]);
+  assert.deepEqual([r.entries, r.unused], [[], []]);
+  assert.deepEqual(r.unread, [{ file: 'package.json', reason: 'it is larger than 1 MB, so it was not read' }]);
 });
 
 test('an unreadable manifest is named and the scan goes on', (t) => {
@@ -369,7 +373,7 @@ test('stack.json holds names and positions only, so it is safe to commit', (t) =
   stackOf(root);
   const text = readFileSync(join(root, '.phaseproof/stack.json'), 'utf8');
   assert.ok(!/postgres:\/\/|ws:\/\/|http:\/\/chat-api|sk_|SG\./.test(text));
-  assert.ok(staleStack(root).length === 0);
+  assert.deepEqual(staleStack(root), { damaged: false, changed: [], deleted: [] });
 });
 
 test('doctor warns once, naming stack.json and the changed file, when the map is older than an input', (t) => {
@@ -419,4 +423,230 @@ test('the release is 0.14.0 in both manifests and the changelog', () => {
   assert.equal(JSON.parse(read('package.json')).private, true);
   assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '0.14.0');
   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.14\.0 /);
+});
+
+test('"could not read" says the file, the line and a fixed reason, and never a word of the file', (t) => {
+  const root = tempProject(t);
+  put(root, 'docker-compose.yml', 'services:\n  api:\n    image: redis:7\n    environment:\n      - API_TOKEN="ab: COMPOSESEC14"\n');
+  put(root, 'k8s/a.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: x\nspec:\n  args:\n    - --requirepass="KubePa55: x"\n');
+  put(root, 'other/docker-compose.yml', 'services:\n  api:\n    environment:\n      - postgres://user:URLPASS77@host/db: z\n');
+  put(root, 'helm/values.yaml', 'a:\n  "key: SECRETKEY9": 1\n  b: &anchorSEC8 1\n');
+  const r = cli(root, 'stack');
+  assert.equal(r.code, 0);
+  assert.match(r.out, /could not read docker-compose\.yml: line 5: /);
+  assert.match(r.out, /could not read k8s\/a\.yaml: line 7: /);
+  assert.match(r.out, /could not read other\/docker-compose\.yml: line 4: /);
+  const all = `${r.out}\n${readAll(join(root, '.phaseproof'))}`;
+  for (const secret of ['COMPOSESEC14', 'KubePa55', 'URLPASS77', 'SECRETKEY9', 'anchorSEC8', 'API_TOKEN', 'requirepass', 'user:']) assert.ok(!all.includes(secret), secret);
+});
+
+test('every reason the scanner gives is fixed words, whatever the file holds', () => {
+  const secret = 'SECRETWORD42';
+  for (const run of [
+    () => parseYaml(`a: |${secret}\n`),
+    () => parseYaml(`a: "${secret}\n`),
+    () => parseYaml(`${secret}\n`),
+    () => parseYaml(`"${secret}: x"y: 1\n`),
+    () => parseYaml(`- ${secret}: [a, [b]]\n`),
+    () => parseYaml(`a: ${secret}: b\n`),
+    () => parseYaml(`a: 1\na: ${secret}\n`),
+    () => parseYaml(`a: [${secret}, {}]\n`),
+    () => readNpm(`{ ${secret}`),
+    () => readComposer(`["${secret}"]`),
+    () => readPyproject(`[project]\ndependencies = ${secret}\n`),
+  ]) {
+    try {
+      run();
+      assert.fail('should refuse');
+    } catch (e) {
+      assert.ok(e instanceof Unreadable);
+      assert.match(e.message, /^(?:line \d+: [a-z"]|not valid|not a JSON)/);
+      assert.ok(!e.message.includes(secret), e.message);
+    }
+  }
+  assert.ok(!parseDocs(`--- ${secret}\na: 1\n`)[0].error.includes(secret));
+});
+
+test('a package\'s evidence line is inside the section that made it a dependency', () => {
+  const text = '{\n  "scripts": {\n    "ws": "node ws-server.js"\n  },\n  "devDependencies": {\n    "pg": "8"\n  },\n  "dependencies": {\n    "mongodb": "6",\n    "pg": "8",\n    "ws": "8"\n  }\n}\n';
+  assert.deepEqual(readNpm(text).deps, [{ pkg: 'mongodb', line: 9 }, { pkg: 'pg', line: 10 }, { pkg: 'ws', line: 11 }]);
+  assert.deepEqual(readNpm('{\n "dependencies": { "mongodb": "6" }\n}').deps, [{ pkg: 'mongodb', line: 2 }]);
+  assert.deepEqual(readNpm('{\n "dependencies": {\n  "a": { "ws": "1" },\n  "ws": "2"\n }\n}').deps, [{ pkg: 'a', line: 3 }, { pkg: 'ws', line: 4 }]);
+  assert.deepEqual(readNpm('{\n"x": ["dependencies"],\n "dependencies": {\n "q\\"r": "1"\n }\n}').deps, [{ pkg: 'q"r', line: 4 }]);
+  assert.deepEqual(readComposer('{\n "autoload": { "predis/predis": 1 },\n "require": {\n  "predis/predis": "2"\n }\n}').deps, [{ pkg: 'predis/predis', line: 4 }]);
+  assert.deepEqual(readPom('<project>\n<dependencyManagement><dependencies><dependency><groupId>a</groupId><artifactId>managed</artifactId></dependency></dependencies></dependencyManagement>\n<dependencies>\n<dependency>\n<groupId>b</groupId>\n<artifactId>real</artifactId>\n<exclusions><exclusion><groupId>c</groupId><artifactId>gone</artifactId></exclusion></exclusions>\n</dependency>\n</dependencies>\n</project>').deps, [{ pkg: 'b:real', line: 6 }]);
+  assert.deepEqual(readGradle('buildscript { dependencies { classpath "a:b:1" } }\ndependencies {\n  // implementation "c:d:1"\n  implementation "e:f:1"\n}\n').deps, [{ pkg: 'e:f', line: 4 }]);
+  assert.deepEqual(readPyproject('[project]\ndependencies = [\n  # "ghost"\n  "pika",\n]\n').deps, [{ pkg: 'pika', line: 4 }]);
+});
+
+test('a package in scripts or devDependencies is not evidence for an entry', (t) => {
+  const root = tempProject(t);
+  put(root, 'package.json', '{\n  "scripts": { "ws": "node ws-server.js" },\n  "devDependencies": { "pg": "8" },\n  "dependencies": { "ws": "8" }\n}\n');
+  put(root, 'index.js', "import { WebSocketServer } from 'ws';\n");
+  const r = scanStack(root);
+  assert.deepEqual(r.entries[0].evidence.map((x) => `${x.type} ${x.file}:${x.line}`), ['package package.json:4', 'import index.js:1']);
+});
+
+test('what cannot be read is never dropped silently', (t) => {
+  const root = tempProject(t);
+  put(root, 'package.json', `{"dependencies":{"mongodb":"6"},"pad":"${'x'.repeat(1024 * 1024)}"}`);
+  put(root, 'big/docker-compose.yml', `services:\n  db:\n    image: redis\n# ${'x'.repeat(1024 * 1024)}\n`);
+  put(root, 'bin/requirements.txt', 'redis\0\0\n');
+  put(root, 'two/docker-compose.yml', 'services:\n  a:\n    image: redis:7\n---\nservices:\n  b:\n    image: mongo:7\n---\nservices:\n  c:\n    command: |\n      x\n');
+  put(root, 'k8s/a.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n        - image: nats:2\n---\napiVersion: v1\nkind: ConfigMap\ndata:\n  x: |\n    text\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.unread.map((u) => u.file).sort(), ['big/docker-compose.yml', 'bin/requirements.txt', 'k8s/a.yaml', 'package.json', 'two/docker-compose.yml']);
+  assert.match(r.unread.find((u) => u.file === 'bin/requirements.txt').reason, /binary/);
+  assert.match(r.unread.find((u) => u.file === 'two/docker-compose.yml').reason, /^line 11: /);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'database: mongodb', 'queue: nats']);
+});
+
+test('UTF-16 with a byte order mark and a UTF-8 BOM are decoded before reading', (t) => {
+  const root = tempProject(t);
+  writeFileSync(join(root, 'docker-compose.yml'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('services:\r\n  db:\r\n    image: redis:7\r\n', 'utf16le')]));
+  const be = Buffer.from('services:\n  q:\n    image: nats:2\n', 'utf16le').swap16();
+  mkdirSync(join(root, 'be'));
+  writeFileSync(join(root, 'be/docker-compose.yml'), Buffer.concat([Buffer.from([0xfe, 0xff]), be]));
+  mkdirSync(join(root, 'bom'));
+  writeFileSync(join(root, 'bom/package.json'), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"dependencies":{"mongodb":"6"}}')]));
+  put(root, 'bom/a.js', "require('mongodb');\n");
+  const r = scanStack(root);
+  assert.deepEqual(r.unread, []);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'database: mongodb', 'queue: nats']);
+  assert.equal(decode(Buffer.from([0x61])), 'a');
+});
+
+test('every document of a YAML file is read, and a bad one is named', () => {
+  const docs = parseDocs('---\na: 1\n---\n---\nb: 2\n--- c: 3\nd: 4\n---\ne: 5\n');
+  assert.deepEqual(docs.map((d) => d.error ?? Object.keys(d.node.entries.map((e) => e.key))[0]), ['0', '0', 'line 6: content after "---" on the same line', '0']);
+  assert.match(parseDocs('--- !tag\na: 1\n')[0].error, /same line/);
+  assert.equal(parseDocs('--- # note\na: 1\n')[0].error, undefined);
+});
+
+test('a duplicate key and a complex key are "could not read", not a silent pick', () => {
+  assert.throws(() => parseYaml('a: 1\nb: 2\na: 3\n'), /^.*line 3: a key that appears twice/);
+  assert.throws(() => parseYaml('services:\n  db: {}\n  db: {}\n'), /line 3/);
+  assert.throws(() => parseYaml('? a\n: b\n'), /line 1/);
+  assert.throws(() => parseYaml('? a: 1\n'), /line 1/);
+});
+
+test('an env key alone is never an entry: framework prefixes go, the rest is a candidate', (t) => {
+  const root = tempProject(t);
+  put(root, '.env', ['NEXTAUTH_URL=x', 'CALLBACK_URL=x', 'CLIENT_URL=x', 'CORS_ALLOWED_HOST=x', 'LOCAL_HOST=x', 'VITE_API_URL=x', 'PUBLIC_SUPABASE_URL=x', 'REACT_APP_STRIPE_API_KEY=x', 'NEXT_PUBLIC_WS_URL=x', 'EXPO_PUBLIC_API_URL=x', 'NUXT_PUBLIC_API_BASE_URL=x'].join('\n') + '\n');
+  put(root, 'src/a.js', 'const url = process.env.NEXTAUTH_URL;\nconst b = process.env.CLIENT_URL;\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual(r.candidates.map((c) => c.name), ['nextauth', 'callback', 'client', 'cors-allowed', 'local', 'supabase', 'stripe', 'websocket', 'api-base']);
+  assert.deepEqual(r.candidates.map((c) => c.line), [1, 2, 3, 4, 5, 7, 8, 9, 11]);
+  assert.match(r.note, /Phase 07 and later read entries\[\] only/);
+  assert.match(formatStack(r), /possible, from env key names only/);
+  assert.equal(canon('PUBLIC_SUPABASE_URL'), 'supabase');
+  assert.equal(canon('NUXT_PUBLIC_FOO_URL'), 'foo');
+});
+
+test('an env key confirms an entry found elsewhere, and a call that uses it makes an outside API', (t) => {
+  const root = tempProject(t);
+  put(root, '.env', 'REDIS_URL=x\nTAX_API_URL=x\nCLIENT_URL=x\n');
+  put(root, 'docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
+  put(root, 'a.py', 'import os\nbase = os.environ["TAX_API_URL"]\nrequests.get(os.environ["TAX_API_URL"])\nweb = os.environ["CLIENT_URL"]\n');
+  put(root, 'requirements.txt', 'requests\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r), ['cache: redis', 'outside API: tax']);
+  assert.deepEqual(r.entries[1].evidence.map((x) => `${x.type} ${x.file}:${x.line}`), ['env .env:2', 'call a.py:3']);
+  assert.deepEqual(r.candidates.map((c) => c.name), ['client']);
+  assert.deepEqual(r.unused.map((u) => u.package), ['requests']);
+});
+
+test('python imports: several modules on one line, and names in a parenthesised from-import', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', 'redis\npika\npymongo\nnats-py\n');
+  put(root, 'a.py', 'import os, sys as s, redis\nfrom messaging import (\n    helpers,\n    pika,\n)\nfrom . import pymongo\nimport nats_other\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'queue: rabbitmq']);
+  assert.deepEqual(r.entries.map((e) => e.evidence.find((x) => x.type === 'import').line).sort(), [1, 2]);
+  assert.deepEqual(r.unused.map((u) => u.package).sort(), ['nats-py', 'pymongo']);
+});
+
+test('ruby: a Rails app that calls Bundler.require uses every default-group gem, and test gems are not counted', (t) => {
+  const root = tempProject(t);
+  put(root, 'Gemfile', "source 'https://rubygems.org'\ngem 'rails'\ngem 'redis'\ngroup :test do\n  gem 'bunny'\nend\n");
+  put(root, 'config/application.rb', "require_relative 'boot'\nBundler.require(*Rails.groups)\n");
+  const r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => [pair(e), e.evidence.map((x) => `${x.type} ${x.file}:${x.line}`)]), [['cache: redis', ['package Gemfile:3', 'import config/application.rb:2']]]);
+  assert.deepEqual(r.unused.map((u) => u.package), ['bunny']);
+  const plain = tempProject(t);
+  put(plain, 'Gemfile', "gem 'redis'\n");
+  put(plain, 'config/application.rb', 'class A; end\n');
+  assert.deepEqual(scanStack(plain).unused.map((u) => u.package), ['redis']);
+});
+
+test('a line inside a multi-line quoted env value is not a key', () => {
+  assert.deepEqual(readEnv('A_URL="first\nB_URL=inside\nend"\nC_URL=1\nD_HOST=\'x\nE_HOST=y\'\nF_URL="done" # c\nG_URL=1\n').map((k) => k.key), ['A_URL', 'C_URL', 'D_HOST', 'F_URL', 'G_URL']);
+  assert.deepEqual(readEnv('A_URL="a \\" b\nB_URL=1\n c"\nZ_URL=2\n').map((k) => k.key), ['A_URL', 'Z_URL']);
+});
+
+test('doctor: a damaged map, a deleted input and a project with another tool installed', (t) => {
+  const root = gitProject(t);
+  put(root, 'docker-compose.yml', 'services:\n  db:\n    image: redis:7\n');
+  cli(root, 'stack');
+  const file = join(root, '.phaseproof/stack.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  for (const inputs of [5, [5], ['../outside'], ['/etc/passwd'], 'x', [null]]) {
+    writeFileSync(file, JSON.stringify({ ...saved, inputs }));
+    const lines = cli(root, 'doctor').out.split('\n').filter((l) => /stack\.json/.test(l));
+    assert.equal(lines.length, 1, JSON.stringify(inputs));
+    assert.match(lines[0], /is damaged/);
+    assert.ok(!/older than/.test(lines[0]));
+  }
+  writeFileSync(file, '{ not json');
+  assert.match(cli(root, 'doctor').out, /stack\.json is damaged/);
+  writeFileSync(file, JSON.stringify(saved));
+  assert.ok(!/stack\.json/.test(cli(root, 'doctor').out));
+  rmSync(join(root, 'docker-compose.yml'));
+  const gone = cli(root, 'doctor').out.split('\n').filter((l) => /stack\.json/.test(l));
+  assert.equal(gone.length, 1);
+  assert.match(gone[0], /docker-compose\.yml was deleted since \.phaseproof\/stack\.json was made.*Run \/phaseproof:stack/);
+  assert.equal(cli(root, 'install', 'codex').code, 0);
+  assert.match(cli(root, 'doctor').out, /docker-compose\.yml was deleted since .*Run phaseproof stack to refresh/);
+});
+
+test('twenty thousand small files are read one at a time', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', 'redis\n');
+  for (let i = 0; i < 20000; i++) put(root, `pkg/m${String(i).padStart(5, '0')}.py`, `value_${i} = ${i}\n`);
+  put(root, 'pkg/zz_last.py', 'import redis\n');
+  const stats = {};
+  const r = scanStack(root, { stats });
+  assert.equal(stats.filesRead, 20001);
+  assert.equal(stats.peakHeld, 1);
+  assert.deepEqual(names(r), ['cache: redis']);
+  assert.ok(JSON.stringify(r).length < 5000);
+});
+
+test('a link is skipped and named once', (t) => {
+  const root = tempProject(t);
+  put(root, 'real/package.json', '{"dependencies":{"mongodb":"6"}}');
+  put(root, 'real/a.js', "require('mongodb');\n");
+  try {
+    symlinkSync(join(root, 'real'), join(root, 'alias'), 'dir');
+    symlinkSync(join(root, 'real/a.js'), join(root, 'link.js'));
+  } catch (e) {
+    t.skip(`links cannot be made here (${e.code})`);
+    return;
+  }
+  const r = scanStack(root);
+  assert.deepEqual(r.links, ['alias', 'link.js']);
+  assert.equal(names(r).length, 1);
+  assert.equal(formatStack(r).split('\n').filter((l) => l.startsWith('skipped a link')).length, 2);
+});
+
+test('the skill never has an env file opened, by the explorer or by the main agent', () => {
+  const skill = read('skills/stack/SKILL.md');
+  assert.match(skill, /Never open[^.]*env file[^.]*`\.env`[^.]*`\.env\.\*`[^.]*`\*\.env`/i);
+  assert.match(skill, /by key name/);
+  for (const line of skill.split('\n').filter((l) => /^\d\./.test(l))) assert.ok(!/open (?:the )?env/i.test(line), line);
+  assert.doesNotMatch(skill, /including env/i);
+  const step5 = skill.split('\n').find((l) => /^5\./.test(l));
+  assert.match(step5, /source files only/);
+  assert.match(step5, /env/i);
 });

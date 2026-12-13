@@ -8,7 +8,7 @@ Files inside your project, under `.phaseproof/`, and one small file in the git d
 
 - `config.json`: the check commands you chose, and the model and effort for each agent if you set any
 - `state.json`: the current phase number
-- `stack.json`: only after `phaseproof stack`: what your project depends on (kind, name, folder), each with the file paths and line numbers that show it, and the list of files it read. Env files are read for key names only, never values
+- `stack.json`: only after `phaseproof stack`: what your project depends on (kind, name, folder), each with the file paths and line numbers that show it, the env key names that might name a dependency, and the list of files it read. Env files are read for key names only, never values
 - `reviews/`: reviewer reports written during a session
 - `approvals/` and `gates/`: `approvals/providers.json` (the outside reviewers you allowed: their settings, the name of the key's environment variable, never a key, and where the record of outside reviews stands), timestamps, the git commit hash, check exit codes, hashes of the review files, of the check commands and doc paths, the paths and hashes of locked tests, and in `gates/` any warnings (file paths, and for tests up to 120 characters of the flagged line)
 - `runs/`: the last output lines of your check commands, the paths and content hashes of the code the code review saw, and a review history (phase, kind, verdict, number of blockers, time and a hash of each review, and the model and effort the hook applied to that reviewer)

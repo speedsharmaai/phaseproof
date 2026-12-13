@@ -1,15 +1,15 @@
 {
   "entries": [
-    { "kind": "database", "name": "postgres" },
-    { "kind": "queue", "name": "rabbitmq" },
-    { "kind": "queue", "name": "invoice.created" },
-    { "kind": "queue", "name": "payment.settled" },
-    { "kind": "cache", "name": "redis" },
-    { "kind": "own service", "name": "ledger" },
-    { "kind": "outside API", "name": "tax" },
-    { "kind": "outside API", "name": "openai" }
+    { "kind": "database", "name": "postgres", "evidence": [".env.production:2","app/main.py:11","app/main.py:3","docker-compose.yml:11","requirements.txt:3"] },
+    { "kind": "queue", "name": "rabbitmq", "evidence": [".env.production:3","app/events.py:3","app/events.py:7","docker-compose.yml:13","requirements.txt:4"] },
+    { "kind": "queue", "name": "invoice.created", "evidence": ["docker-compose.yml:13","specs/events.asyncapi.yaml:10"] },
+    { "kind": "queue", "name": "payment.settled", "evidence": ["docker-compose.yml:13","specs/events.asyncapi.yaml:13"] },
+    { "kind": "cache", "name": "redis", "evidence": [".env.production:4","app/main.py:12","app/main.py:4","docker-compose.yml:17","requirements.txt:5"] },
+    { "kind": "own service", "name": "ledger", "evidence": [".env.production:5","app/tax.py:6","docker-compose.yml:18"] },
+    { "kind": "outside API", "name": "tax", "evidence": [".env.production:6","app/tax.py:11"] },
+    { "kind": "outside API", "name": "openai", "evidence": [".env.production:7","app/tax.py:4","app/tax.py:7","requirements.txt:7"] }
   ],
   "unused": ["pymongo"],
   "envFile": ".env.production",
-  "secrets": ["rabbit-fake-pw-71", "sk-FAKE-py-billing-b31e90c2"]
+  "secrets": ["rabbit-fake-pw-71","sk-FAKE-py-billing-b31e90c2"]
 }

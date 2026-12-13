@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { Unreadable } from './stack-yaml.mjs';
 import { esc, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from './stack-read.mjs';
@@ -9,7 +9,7 @@ const TABLE = JSON.parse(readFileSync(new URL('./stack-packages.json', import.me
 export const MAX_BYTES = 1024 * 1024;
 export const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', '.phaseproof', 'dist', 'build', 'out', 'target', '.next', '.nuxt', 'coverage', '__pycache__', '.venv', 'venv', '.gradle', '.idea', '.terraform', '.cache']);
 const KIND_ORDER = ['database', 'cache', 'queue', 'realtime', 'outside API', 'own service'];
-const GROUP = { package: 'client', import: 'client', 'key-use': 'client', compose: 'deploy', kubernetes: 'deploy', helm: 'deploy', broker: 'deploy', env: 'env', spec: 'spec' };
+const GROUP = { package: 'client', import: 'client', 'key-use': 'client', call: 'client', compose: 'deploy', kubernetes: 'deploy', helm: 'deploy', broker: 'deploy', env: 'env', spec: 'spec' };
 const OWN = 3;
 const KNOWN = 2;
 const GUESS = 1;
@@ -31,7 +31,7 @@ export function canon(name) {
     .toLowerCase()
     .replace(/[^a-z0-9.@/]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .replace(/^next-public-/, '');
+    .replace(/^(?:next-public|nuxt-public|nuxt|vite|public|react-app|expo-public)-/, '');
   for (let prev = ''; prev !== n; ) {
     prev = n;
     n = n.replace(SUFFIX, '');
@@ -41,43 +41,6 @@ export function canon(name) {
 
 const serviceOfImage = (image) => ALIAS.get(String(image ?? '').split('@')[0].split('/').pop().split(':')[0].toLowerCase());
 const packageKey = (eco, pkg) => PACKAGES[eco]?.get(eco === 'pip' ? pkg.toLowerCase().replace(/_/g, '-') : eco === 'go' ? pkg.replace(/\/v\d+$/, '') : pkg);
-
-export function walk(root) {
-  const files = [];
-  const visit = (abs, rel, top) => {
-    let list;
-    try {
-      list = readdirSync(abs, { withFileTypes: true });
-    } catch (e) {
-      if (top) throw e;
-      return;
-    }
-    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of list) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) visit(join(abs, e.name), r, false);
-      } else if (e.isFile()) {
-        try {
-          if (statSync(join(abs, e.name)).size <= MAX_BYTES) files.push({ rel: r, abs: join(abs, e.name), name: e.name });
-        } catch {
-          // gone between listing and stat
-        }
-      }
-    }
-  };
-  visit(root, '', true);
-  return files;
-}
-
-function readText(abs) {
-  try {
-    const text = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
-    return text.includes('\0') ? null : text;
-  } catch {
-    return null;
-  }
-}
 
 const COMPOSE = /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i;
 const ENV_FILE = /^(?:\.env(?:\..+)?|.+\.env)$/;
@@ -93,8 +56,66 @@ const MANIFESTS = [
   [/^pyproject\.toml$/, 'pip', readPyproject],
   [/^requirements.*\.txt$/, 'pip', readRequirements],
 ];
+const CONFIG = (name) => ENV_FILE.test(name) || /\.ya?ml$/i.test(name) || JSON_SPEC.test(name) || MANIFESTS.some(([re]) => re.test(name));
 const LANGS = { npm: /\.(?:[cm]?[jt]s|[jt]sx)$/, pip: /\.py$/, go: /\.go$/, maven: /\.(?:java|kt|scala)$/, composer: /\.php$/, gem: /\.rb$/ };
 const IS_TEST = /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/;
+const HTTP_CALL = /\b(?:fetch|axios|requests|httpx|aiohttp|urllib|superagent|HttpClient|OkHttp|Guzzle|curl_init|RestTemplate|WebClient|Faraday|HTTParty)\b|\b(?:https?\.(?:get|request|NewRequest|Get|Post)|Net::HTTP|got|ky)\s*[.(]/;
+
+export function walk(root) {
+  const files = [];
+  const links = [];
+  const big = [];
+  const visit = (abs, rel, top) => {
+    let list;
+    try {
+      list = readdirSync(abs, { withFileTypes: true });
+    } catch (e) {
+      if (top) throw e;
+      return;
+    }
+    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of list) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isSymbolicLink()) links.push(r);
+      else if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) visit(join(abs, e.name), r, false);
+      } else if (e.isFile()) {
+        try {
+          const size = lstatSync(join(abs, e.name)).size;
+          if (size <= MAX_BYTES) files.push({ rel: r, abs: join(abs, e.name), name: e.name });
+          else if (CONFIG(e.name)) big.push(r);
+        } catch {
+          // gone between listing and stat
+        }
+      }
+    }
+  };
+  visit(root, '', true);
+  return { files, links, big };
+}
+
+const BINARY = 'it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)';
+
+export function decode(buf) {
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.subarray(3).toString('utf8');
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2, 2 + ((buf.length - 2) & ~1)).toString('utf16le');
+  if (buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.from(buf.subarray(2, 2 + ((buf.length - 2) & ~1)));
+    return swapped.swap16().toString('utf16le');
+  }
+  return buf.toString('utf8');
+}
+
+function readText(abs) {
+  let buf;
+  try {
+    buf = readFileSync(abs);
+  } catch {
+    return { error: 'the file could not be opened' };
+  }
+  const text = decode(buf).replace(/\r\n/g, '\n');
+  return text.includes('\0') ? { error: BINARY } : { text };
+}
 
 const dirOf = (rel) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '.');
 const related = (a, b) => a === b || a === '.' || b === '.' || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -106,8 +127,8 @@ function importPattern(eco, pkg) {
     case 'npm':
       return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*\\(?\\s*)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
     case 'pip': {
-      const mod = imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, '_');
-      return new RegExp(`^\\s*(?:import|from)\\s+${esc(mod)}(?![\\w])`);
+      const mod = esc(imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, '_'));
+      return new RegExp(`^\\s*import\\s+(?:[\\w.]+(?:\\s+as\\s+\\w+)?\\s*,\\s*)*${mod}(?![\\w])|^\\s*from\\s+${mod}(?![\\w])|^\\s*from\\s+(?!\\.)[\\w.]+\\s+import\\s+\\(?[^#]*?(?<![\\w.])${mod}(?![\\w])`);
     }
     case 'go':
       return new RegExp(`^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${esc(pkg)}(?:/[^"]*)?"\\s*$`);
@@ -122,9 +143,23 @@ function importPattern(eco, pkg) {
   }
 }
 
-export function scanStack(root) {
-  const files = walk(root);
-  const unread = [];
+function pythonStatements(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    let text = lines[i];
+    if (/^\s*(?:from\s+[\w.]+\s+)?import\s.*\($/.test(text) || /^\s*from\s+[\w.]+\s+import\s*\(\s*$/.test(text)) {
+      let j = i + 1;
+      while (j < lines.length && !lines[j].includes(')') && j < i + 200) text += ` ${lines[j++].trim()}`;
+      if (j < lines.length) text += ` ${lines[j].trim()}`;
+    }
+    out.push({ line: i + 1, text });
+  }
+  return out;
+}
+
+export function scanStack(root, { stats = {} } = {}) {
+  const { files, links, big } = walk(root);
+  const unread = big.map((file) => ({ file, reason: 'it is larger than 1 MB, so it was not read' }));
   const unrecognised = [];
   const inputs = [];
   const manifests = [];
@@ -134,13 +169,14 @@ export function scanStack(root) {
   const specs = [];
   const envs = [];
   const sources = [];
+  Object.assign(stats, { filesRead: 0, peakHeld: 0 });
 
-  const attempt = (f, read) => {
-    const text = readText(f.abs);
-    if (text === null) return null;
+  const attempt = (f, text, read) => {
+    const problems = [];
     try {
-      const got = read(text);
+      const got = read(text, problems);
       inputs.push(f.rel);
+      if (problems.length) unread.push({ file: f.rel, reason: problems[0] });
       return got;
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
@@ -152,57 +188,98 @@ export function scanStack(root) {
   for (const f of files) {
     const folder = dirOf(f.rel);
     const manifest = MANIFESTS.find(([re]) => re.test(f.name));
-    if (ENV_FILE.test(f.name)) {
-      const text = readText(f.abs);
-      if (text !== null) envs.push({ file: f.rel, folder, keys: readEnv(text) });
-    } else if (manifest) {
-      const got = attempt(f, manifest[2]);
-      if (got) manifests.push({ ...got, eco: manifest[1], file: f.rel, folder });
-    } else if (UNRECOGNISED.test(f.name)) unrecognised.push(f.rel);
-    else if (JSON_SPEC.test(f.name)) unread.push({ file: f.rel, reason: 'JSON specs are not read, only YAML ones' });
-    else if (/\.ya?ml$/i.test(f.name)) {
-      const text = readText(f.abs);
-      if (text === null) continue;
-      if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) {
-        const got = attempt(f, readSpec);
-        if (got) specs.push({ ...got, file: f.rel, folder });
-      } else if (COMPOSE.test(f.name) || (!/^values/i.test(f.name) && /^services\s*:/m.test(text) && !/^apiVersion\s*:/m.test(text))) {
-        const got = attempt(f, readCompose);
-        if (got) composes.push({ file: f.rel, folder, services: got });
-      } else if (/^values.*\.ya?ml$/i.test(f.name)) {
-        const got = attempt(f, readHelm);
-        if (got) helms.push({ file: f.rel, folder, workloads: got });
-      } else if (/^apiVersion\s*:/m.test(text) && /^kind\s*:/m.test(text)) {
-        const got = text.includes('{{') ? (unread.push({ file: f.rel, reason: 'a Helm template, which needs rendering first' }), null) : attempt(f, readKube);
-        if (got) kubes.push({ file: f.rel, folder, workloads: got });
+    const eco = Object.keys(LANGS).find((k) => LANGS[k].test(f.name));
+    if (UNRECOGNISED.test(f.name)) {
+      unrecognised.push(f.rel);
+      continue;
+    }
+    if (!CONFIG(f.name)) {
+      if (eco && !IS_TEST.test(f.rel)) sources.push({ rel: f.rel, abs: f.abs, eco, folder });
+      continue;
+    }
+    if (JSON_SPEC.test(f.name)) {
+      unread.push({ file: f.rel, reason: 'JSON specs are not read, only YAML ones' });
+      continue;
+    }
+    const got = readText(f.abs);
+    if (got.error) {
+      unread.push({ file: f.rel, reason: got.error });
+      continue;
+    }
+    const { text } = got;
+    if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text) });
+    else if (manifest) {
+      const read = attempt(f, text, manifest[2]);
+      if (read) manifests.push({ ...read, eco: manifest[1], file: f.rel, folder });
+    } else if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) {
+      const read = attempt(f, text, readSpec);
+      if (read) for (const s of read) specs.push({ ...s, file: f.rel, folder });
+    } else if (COMPOSE.test(f.name) || (!/^values/i.test(f.name) && /^services\s*:/m.test(text) && !/^apiVersion\s*:/m.test(text))) {
+      const read = attempt(f, text, readCompose);
+      if (read) composes.push({ file: f.rel, folder, services: read });
+    } else if (/^values.*\.ya?ml$/i.test(f.name)) {
+      const read = attempt(f, text, readHelm);
+      if (read) helms.push({ file: f.rel, folder, workloads: read });
+    } else if (/^apiVersion\s*:/m.test(text) && /^kind\s*:/m.test(text)) {
+      if (text.includes('{{')) unread.push({ file: f.rel, reason: 'a Helm template, which needs rendering first' });
+      else {
+        const read = attempt(f, text, readKube);
+        if (read) kubes.push({ file: f.rel, folder, workloads: read });
       }
-    } else {
-      const eco = Object.keys(LANGS).find((k) => LANGS[k].test(f.name));
-      if (eco && !IS_TEST.test(f.rel)) sources.push({ rel: f.rel, abs: f.abs, eco, folder, lines: null });
     }
   }
 
-  const linesOf = (src) => {
-    src.lines ??= (readText(src.abs) ?? '').split('\n');
-    return src.lines;
-  };
-  const firstMatch = (list, re) => {
-    for (const src of list) {
-      const at = linesOf(src).findIndex((l) => re.test(l));
-      if (at >= 0) return { file: src.rel, line: at + 1 };
+  const appNames = new Set(manifests.map((m) => m.name).filter(Boolean).map(canon));
+  const appFolders = new Set(manifests.map((m) => m.folder));
+  const envKeys = [];
+  for (const env of envs) {
+    for (const { key, line } of env.keys) {
+      const name = canon(key);
+      if (ENV_KEY.test(key) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key, line, file: env.file, folder: env.folder, name, use: null, call: null, re: new RegExp(`(?<![A-Za-z0-9_])${esc(key)}(?![A-Za-z0-9_])`) });
     }
-    return null;
-  };
-  for (const m of manifests) m.sources = [];
+  }
+  for (const m of manifests) {
+    m.pending = m.deps.flatMap((d) => {
+      const key = packageKey(m.eco, d.pkg);
+      return key ? [{ dep: d, key, svc: TABLE.services[key], re: importPattern(m.eco, d.pkg), found: null }] : [];
+    });
+  }
+
   for (const src of sources) {
     const owner = manifests.filter((m) => m.eco === src.eco && within(m.folder, src.rel)).sort((a, b) => b.folder.length - a.folder.length)[0];
-    owner?.sources.push(src);
+    const pending = owner ? owner.pending.filter((p) => !p.found) : [];
+    const keys = envKeys.filter((k) => (!k.use || !k.call) && within(k.folder, src.rel));
+    const rails = owner?.eco === 'gem' && /(?:^|\/)config\/application\.rb$/.test(src.rel) && !owner.rails;
+    if (!pending.length && !keys.length && !rails) continue;
+    const got = readText(src.abs);
+    if (got.error) {
+      unread.push({ file: src.rel, reason: got.error });
+      continue;
+    }
+    stats.filesRead++;
+    stats.peakHeld = 1;
+    const lines = got.text.split('\n');
+    const statements = src.eco === 'pip' ? pythonStatements(lines) : lines.map((text, i) => ({ line: i + 1, text }));
+    for (const p of pending) {
+      const hit = statements.find((s) => p.re.test(s.text));
+      if (hit) p.found = { file: src.rel, line: hit.line };
+    }
+    lines.forEach((text, i) => {
+      for (const k of keys) {
+        if (!k.re.test(text)) continue;
+        k.use ??= { file: src.rel, line: i + 1 };
+        if (!k.call && HTTP_CALL.test(text)) k.call = { file: src.rel, line: i + 1 };
+      }
+      if (rails && /^\s*Bundler\.require\b/.test(text)) owner.rails ??= { file: src.rel, line: i + 1 };
+    });
+  }
+  for (const m of manifests) {
+    if (m.rails) for (const p of m.pending) if (!p.found && !p.dep.dev) p.found = { ...m.rails, note: 'Bundler.require' };
   }
 
   const entries = new Map();
-  const appNames = new Set(manifests.map((m) => m.name).filter(Boolean).map(canon));
-  const appFolders = new Set(manifests.map((m) => m.folder));
   const built = [];
+  const ownerFolder = (dir) => manifests.filter((m) => m.folder === '.' || dir === m.folder || dir.startsWith(`${m.folder}/`)).map((m) => m.folder).sort((a, b) => b.length - a.length)[0] ?? '.';
   const find = (name, folder) => [...entries.values()].filter((e) => e.canon === name && related(e.folder, folder));
   const make = (name, folder) => {
     const key = `${name}@${folder}`;
@@ -216,9 +293,9 @@ export function scanStack(root) {
     if (!e.evidence.some((x) => x.type === ev.type && x.file === ev.file && x.line === ev.line)) e.evidence.push(ev);
   };
   const kindOf = (name) => TABLE.services[name]?.kind;
-  const attach = (name, folder, evidence, { kind, rank, display, service } = {}) => {
+  const attach = (name, folder, evidence, { kind, rank, display, service, create = true } = {}) => {
     const targets = find(name, folder);
-    if (!targets.length) targets.push(make(name, folder));
+    if (!targets.length && create) targets.push(make(name, folder));
     for (const e of targets) {
       raise(e, kindOf(name) ?? kind, kindOf(name) ? KNOWN : (rank ?? GUESS));
       if (display) e.display = display;
@@ -230,40 +307,22 @@ export function scanStack(root) {
 
   const unusedCandidates = [];
   for (const m of manifests) {
-    for (const d of m.deps) {
-      const key = packageKey(m.eco, d.pkg);
-      if (!key) continue;
-      const svc = TABLE.services[key];
-      const found = firstMatch(m.sources, importPattern(m.eco, d.pkg));
-      if (svc.kind === 'http' || !found) {
-        if (!found) unusedCandidates.push({ package: d.pkg, key, kind: svc.kind, folder: m.folder, file: m.file, line: d.line });
+    for (const p of m.pending) {
+      if (!p.found || p.svc.kind === 'http') {
+        if (!p.found) unusedCandidates.push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: m.file, line: p.dep.line });
         continue;
       }
-      const e = make(key, m.folder);
-      raise(e, svc.kind, KNOWN);
-      add(e, { type: 'package', file: m.file, line: d.line, note: d.pkg });
-      add(e, { type: 'import', file: found.file, line: found.line });
-      if (svc.sdk) e.sdk = d.pkg;
+      const e = make(p.key, m.folder);
+      raise(e, p.svc.kind, KNOWN);
+      add(e, { type: 'package', file: m.file, line: p.dep.line, note: p.dep.pkg });
+      add(e, { type: 'import', file: p.found.file, line: p.found.line, ...(p.found.note ? { note: p.found.note } : {}) });
+      if (p.svc.sdk) e.sdk = p.dep.pkg;
     }
   }
 
-  const keyUse = (folder, key) => {
-    const re = new RegExp(`(?<![A-Za-z0-9_])${esc(key)}(?![A-Za-z0-9_])`);
-    return firstMatch(sources.filter((s) => within(folder, s.rel)), re);
-  };
-  const envStems = new Set();
-  for (const env of envs) {
-    for (const { key, line } of env.keys) {
-      if (!ENV_KEY.test(key)) continue;
-      const name = canon(key);
-      if (GENERIC.has(name) || appNames.has(name)) continue;
-      envStems.add(name);
-      const used = keyUse(env.folder, key);
-      attach(name, env.folder, [{ type: 'env', file: env.file, line, note: key }, ...(used ? [{ type: 'key-use', file: used.file, line: used.line, note: key }] : [])]);
-    }
-  }
-
-  const deploy = (type, file, folder, w, own) => {
+  const envStems = new Set(envKeys.map((k) => k.name));
+  const deploy = (type, file, dir, w, own) => {
+    const folder = ownerFolder(dir);
     const infra = serviceOfImage(w.image);
     const name = canon(w.name);
     const ev = { type, file, line: w.imageLine ?? w.line, note: w.image };
@@ -275,7 +334,7 @@ export function scanStack(root) {
     for (const s of c.services) {
       if (s.build) {
         const context = posix.normalize(posix.join(c.folder === '.' ? '' : c.folder, s.build.context)) || '.';
-        const app = appFolders.has(context === '' ? '.' : context) || appNames.has(canon(s.name));
+        const app = appFolders.has(context) || appNames.has(canon(s.name));
         built.push({ service: s.name, file: c.file, line: s.line, context, app });
         deploy('compose', c.file, c.folder, { ...s, image: undefined }, !app);
       } else deploy('compose', c.file, c.folder, s, false);
@@ -283,6 +342,16 @@ export function scanStack(root) {
   }
   for (const k of kubes) for (const w of k.workloads) deploy('kubernetes', k.file, k.folder, w, !appNames.has(canon(w.name)) && envStems.has(canon(w.name)));
   for (const h of helms) for (const w of h.workloads) deploy('helm', h.file, h.folder, w, !appNames.has(canon(w.name)) && envStems.has(canon(w.name)));
+
+  const confirmed = new Set();
+  const withEnv = (k) => [{ type: 'env', file: k.file, line: k.line, note: k.key }, ...(k.call ? [{ type: 'call', file: k.call.file, line: k.call.line, note: k.key }] : k.use ? [{ type: 'key-use', file: k.use.file, line: k.use.line, note: k.key }] : [])];
+  for (const pass of [true, false]) {
+    for (const k of envKeys) {
+      if (Boolean(k.call) !== pass) continue;
+      if (attach(k.name, k.folder, withEnv(k), { create: pass }).length) confirmed.add(k);
+    }
+  }
+  const candidates = envKeys.filter((k) => !confirmed.has(k)).map((k) => ({ name: k.name, kind: kindOf(k.name) ?? 'outside API', key: k.key, folder: k.folder, file: k.file, line: k.line, ...(k.use ? { use: k.use } : {}) }));
 
   const unmatchedSpecs = [];
   for (const s of specs) {
@@ -329,8 +398,21 @@ export function scanStack(root) {
   });
   list.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
   unused.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 
-  return { version: 1, entries: list, unused, built, specs: unmatchedSpecs, unread, unrecognised, inputs: [...new Set(inputs)].sort() };
+  return {
+    version: 1,
+    note: 'Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.',
+    entries: list,
+    candidates,
+    unused,
+    built,
+    specs: unmatchedSpecs,
+    unread,
+    links,
+    unrecognised,
+    inputs: [...new Set(inputs)].sort(),
+  };
 }
 
 const where = (e) => e.evidence.map((x) => `${x.file}:${x.line}`).join('  ');
@@ -345,37 +427,45 @@ export function formatStack(result) {
     for (const e of rows) out.push(`  ${e.name.padEnd(w)}  ${e.folder}  ${e.strength === 'strong' ? 'agreed' : 'one source only'}  ${where(e)}`);
   }
   if (!result.entries.length) out.push('no dependencies found');
+  if (result.candidates.length) {
+    out.push('possible, from env key names only (not dependencies until something else agrees)');
+    for (const c of result.candidates) out.push(`  ${c.name}  ${c.folder}  ${c.file}:${c.line}`);
+  }
   if (result.unused.length) {
     out.push('installed, not used (no import line found)');
     for (const u of result.unused) out.push(`  ${u.package}  ${u.kind}: ${u.name}  ${u.folder}  ${u.file}:${u.line}`);
   }
   if (result.specs.length) {
-    out.push('specs that match no dependency (they may describe this project\'s own API)');
+    out.push("specs that match no dependency (they may describe this project's own API)");
     for (const s of result.specs) out.push(`  ${s.file}  ${s.title}`);
   }
   for (const u of result.unread) out.push(`could not read ${u.file}: ${u.reason}`);
   for (const f of result.unrecognised) out.push(`manifest not recognised: ${f}`);
+  for (const f of result.links) out.push(`skipped a link: ${f}`);
   return out.join('\n');
 }
 
 export function staleStack(root) {
-  const saved = readJson(ppPath(root, 'stack.json'), null);
-  if (!saved || !Array.isArray(saved.inputs)) return [];
+  const file = ppPath(root, 'stack.json');
+  const out = { damaged: false, changed: [], deleted: [] };
   let at;
   try {
-    at = statSync(ppPath(root, 'stack.json')).mtimeMs;
+    at = statSync(file).mtimeMs;
   } catch {
-    return [];
+    return out;
   }
-  return saved.inputs
-    .map((rel) => {
-      try {
-        return { rel, time: statSync(join(root, rel)).mtimeMs };
-      } catch {
-        return { rel, time: Infinity };
-      }
-    })
-    .filter((f) => f.time > at)
-    .sort((a, b) => b.time - a.time)
-    .map((f) => f.rel);
+  const saved = readJson(file, null);
+  const ok = (p) => typeof p === 'string' && p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes('..');
+  if (!saved || !Array.isArray(saved.inputs) || !saved.inputs.every(ok)) return { ...out, damaged: true };
+  const changed = [];
+  for (const rel of saved.inputs) {
+    try {
+      const time = statSync(join(root, rel)).mtimeMs;
+      if (time > at) changed.push({ rel, time });
+    } catch {
+      out.deleted.push(rel);
+    }
+  }
+  out.changed = changed.sort((a, b) => b.time - a.time).map((f) => f.rel);
+  return out;
 }
