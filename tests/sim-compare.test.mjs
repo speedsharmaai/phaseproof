@@ -152,7 +152,7 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
   assert.notEqual(context, rig.root);
   assert.match(context, /phaseproof-base-.*tree$/);
   assert.match(rig.models[0].services.app.image, /-before-app$/);
-  assert.equal(record.images.app.how, 'built here from the base commit');
+  assert.match(record.images.app.how, /^built here from the base commit [0-9a-f]{12}$/);
   assert.equal(record.role, 'before');
   assert.match(record.note, /old code with the current compose files and the current sim\//);
   assert.equal(inside, 2, 'the worktree existed while the run ran');
@@ -201,7 +201,10 @@ test('--before-image uses an existing image by id, refuses one that is not there
   const app = rig.models.at(-1).services.app;
   assert.deepEqual([app.image, app.pull_policy, app.build], ['sha256:supplied', 'never', undefined]);
   assert.deepEqual([record.images.app.how, record.images.app.ref], ['image supplied, not built here', 'orders:before']);
-  assert.ok(!rig.calls.some((c) => /worktree/.test(c)));
+  assert.equal(app.build, undefined);
+  assert.match(rig.models.at(-1).services.payments.build.context, /phaseproof-base-.*tree$/, 'what has no supplied image is built from the base commit');
+  assert.match(record.images.payments.how, /^built here from the base commit [0-9a-f]{12}$/);
+  assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   rig.present.add('x:y');
   await assert.rejects(() => runOnce(rig.root, { ref: 'base', images: { door: 'x:y' }, names: [] }, out()), /not built from the repo|not a service/);
 });
@@ -239,6 +242,16 @@ test('compare runs before twice and after once and says what changed, field by f
   assert.match(bad.err, /order-total changed, and \*\*Changes behaviour:\*\* in the scope does not list it/);
   const stale = await simRig(t, { scope: '**Changes behaviour:** health' });
   assert.match((await cliAsync(stale.root, 'sim', 'compare')).err, /health is listed under \*\*Changes behaviour:\*\* and did not change/);
+});
+
+test('compare --before-image for one service still builds the others from the base commit, so a change only there is seen', async (t) => {
+  const sc = scenario([request('/x', { capture: { name: 'c', pick: { v: 'json.v' } } })]);
+  const rig = await simRig(t, { scenarios: { s: sc }, door: (req, state) => ({ body: { v: /phaseproof-base/.test(state.models.at(-1).services.payments.build?.context ?? '') ? 1 : 2 } }), scope: '**Changes behaviour:** s' });
+  rig.present.add('x:y');
+  const r = await cliAsync(rig.root, 'sim', 'compare', '--before-image', 'app=x:y');
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^s: changed {2}before 1 {2}after 2$/m);
+  assert.match(r.out, /^before: app is x:y \(sha256:\w+\), an image supplied, not built here; payments built here from the base commit [0-9a-f]{12}$/m);
 });
 
 test('compare reports a capture that moves between two runs of the same image as noisy, until a rule covers it', async (t) => {

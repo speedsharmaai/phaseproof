@@ -29,11 +29,12 @@ export class ScenarioError extends Error {}
 // Every message is a fixed sentence plus the key it is about. Nothing from the file is repeated back.
 function tokens(value, found = []) {
   if (typeof value === 'string') {
+    let end = -2;
     for (let at = value.indexOf('{{'); at !== -1; at = value.indexOf('{{', at + 2)) {
-      const end = value.indexOf('}}', at);
+      if (end < at + 2) end = value.indexOf('}}', at + 2);
       if (end === -1) break;
       const token = value.slice(at + 2, end).trim();
-      if (REF.test(token)) found.push(token);
+      if (token.length <= 100 && REF.test(token)) found.push(token);
     }
   } else if (Array.isArray(value)) for (const v of value) tokens(v, found);
   else if (plain(value)) for (const v of Object.values(value)) tokens(v, found);

@@ -88,10 +88,11 @@ export async function simCompare(root, args, out) {
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
   const listed = scopeList(scopeText(root, phase), 'Changes behaviour');
   const started = Date.now();
-  const tree = Object.keys(o.images).length ? null : addWorktree(root, approval.base ?? approval.head);
   const runs = [];
+  let tree = null;
   const stop = guarded(() => tree?.remove());
   try {
+    tree = addWorktree(root, approval.base ?? approval.head);
     for (const [ref, role] of [['base', 'before'], ['base', 'before again, to see what moves by itself'], ['head', 'after']]) {
       out(`--- ${role}`);
       const t0 = Date.now();
@@ -109,8 +110,7 @@ export async function simCompare(root, args, out) {
   const problems = judge(results, listed, runs);
   const count = (s) => results.filter((r) => r.status === s).length;
   out(`${count('changed')} changed, ${count('unchanged')} unchanged, ${count('noisy')} noisy, ${count('failed')} failed, in ${Math.round((Date.now() - started) / 1000)} s`);
-  const supplied = Object.entries(runs[0].record.images).filter(([, i]) => i.ref);
-  if (supplied.length) out(`before: ${supplied.map(([s, i]) => `${s} is ${i.ref}, an image supplied, not built here`).join('; ')}`);
+  out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join('; ')}`);
   writeJson(join(RUNS(root), `compare-${randomBytes(4).toString('hex')}.json`), { phase, runs: runs.map((r) => r.record.run), listed, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`) })), problems });
   if (problems.length) throw new SimRefusal(`the comparison does not hold:\n${problems.map((p) => `  ${p}`).join('\n')}`);
 }

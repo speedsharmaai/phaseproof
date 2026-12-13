@@ -39,20 +39,21 @@ function lookup(caps, token) {
 // Replaces {{name.field}} with what an earlier step captured. A string that is only a reference keeps the value's type.
 export function fill(value, caps) {
   if (typeof value === 'string') {
-    const whole = value.slice(2, -2).trim();
-    if (value.startsWith('{{') && value.endsWith('}}') && value.indexOf('{{', 2) === -1 && REF.test(whole)) return lookup(caps, whole);
     let out = '';
     let from = 0;
+    let end = -2;
     for (let at = value.indexOf('{{'); at !== -1; at = value.indexOf('{{', from)) {
-      const end = value.indexOf('}}', at);
+      if (end < at + 2) end = value.indexOf('}}', at + 2);
       if (end === -1) break;
       const token = value.slice(at + 2, end).trim();
-      if (!REF.test(token)) {
+      if (token.length > 100 || !REF.test(token)) {
         out += value.slice(from, at + 2);
         from = at + 2;
         continue;
       }
-      out += value.slice(from, at) + String(lookup(caps, token));
+      const found = lookup(caps, token);
+      if (at === 0 && end + 2 === value.length) return found;
+      out += value.slice(from, at) + String(found);
       from = end + 2;
     }
     return out + value.slice(from);
@@ -141,13 +142,38 @@ async function send(ctx, step, caps) {
   return { topic: step.topic, sent: true };
 }
 
-// Reads the topic from its first message every time, so a message published before this step runs is still found.
+const key = (step) => `${step.service}/${step.topic}`;
+const rows = (text) => text.split('\n').flatMap((l) => {
+  const m = /^(\d+) (\d+)(?: (.*))?$/.exec(l.trim());
+  return m ? [{ p: Number(m[1]), o: Number(m[2]), v: m[3] }] : [];
+});
+
+// Before a scenario's first step: the next offset of every partition of every topic its receive steps read.
+async function noteEnds(ctx, steps) {
+  const ends = {};
+  for (const step of steps.filter((s) => s.kind === 'receive')) {
+    if (key(step) in ends) continue;
+    const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '--offset', ':end', '--format', '%p %o\\n'], { seconds: 30 });
+    const next = {};
+    if (r.exit === 0) {
+      if (r.output.split('\n').some((l) => l.trim() && !/^\d+ \d+$/.test(l.trim()))) throw new StepFail('offsets', `could not read where ${step.topic} ends before the scenario began`);
+      for (const { p, o } of rows(r.output)) next[p] = Math.max(next[p] ?? 0, o + 1);
+    }
+    ends[key(step)] = next;
+  }
+  return ends;
+}
+
+// Reads only what was published after the scenario began: a message an earlier scenario left on the topic never counts.
 async function receive(ctx, step, caps) {
   const deadline = Date.now() + step.within * 1000;
+  const from = ctx.ends?.[key(step)] ?? {};
+  const parts = Object.keys(from);
+  const offset = parts.length === 1 ? `${from[parts[0]]}:end` : ':end';
   let seen = 0;
   for (;;) {
-    const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '--offset', ':end', '--format', '%v\\n'], { seconds: Math.max(5, step.within) });
-    const values = r.exit === 0 ? jsonLines(r.output) : [];
+    const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '--offset', offset, '--format', '%p %o %v\\n'], { seconds: Math.max(5, step.within) });
+    const values = (r.exit === 0 ? rows(r.output) : []).filter((m) => m.o >= (from[m.p] ?? 0)).flatMap((m) => jsonLines(m.v ?? ''));
     seen = values.length;
     const found = values.filter((v) => {
       try {
@@ -158,7 +184,7 @@ async function receive(ctx, step, caps) {
       }
     });
     if (found.length) return { topic: step.topic, count: found.length, value: found[0] };
-    if (Date.now() >= deadline) throw new StepFail('no-message', `no message on ${step.topic} matched within ${step.within} seconds (${seen} messages seen)`);
+    if (Date.now() >= deadline) throw new StepFail('no-message', `no message on ${step.topic} matched within ${step.within} seconds (${seen} new messages seen)`);
     await sleep(1000);
   }
 }
@@ -248,6 +274,14 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     results.push(result);
     return !fail;
   };
+  try {
+    ctx.ends = await noteEnds(ctx, [...scenario.steps, ...(scenario.cleanup ?? [])]);
+  } catch (e) {
+    if (!(e instanceof StepFail)) throw e;
+    const hash = store('start', { kind: 'receive', says: 'Note where each topic ends.', ok: false, why: e.why, detail: e.message, seen: null, capture: null });
+    out(`  FAIL start. ${e.message}`);
+    return { name, ok: false, steps: [{ n: 0, label: 'start', kind: 'receive', says: 'Note where each topic ends.', ok: false, ms: 0, at: new Date().toISOString(), hash, why: e.why }] };
+  }
   for (const [i, step] of scenario.steps.entries()) if (!(await go(step, `step-${i + 1}`, i + 1))) break;
   for (const [i, step] of (scenario.cleanup ?? []).entries()) await go(step, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
   return { name, ok: results.every((r) => r.ok), steps: results };

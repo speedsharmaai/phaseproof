@@ -95,6 +95,9 @@ test('noise rules in sim.json: one scenario, one capture, one field; a wildcard 
   assert.deepEqual(checkManifest(rule({})), []);
   for (const bad of [{ field: '*' }, { field: '' }, { field: 'a.b' }, { field: ['id'] }, { capture: '*' }, { capture: '' }, { scenario: '*' }, { rule: 'ignore-all' }, { by: 'x' }]) assert.ok(checkManifest(rule(bad)).some((p) => /^noise\.0/.test(p.key)), JSON.stringify(bad));
   assert.ok(checkManifest({ ...rule({}), noise: 'all' }).some((p) => p.key === 'noise'));
+  const twice = rule({});
+  twice.noise.push({ ...twice.noise[0], rule: 'ignore' });
+  assert.match(checkManifest(twice).map((p) => `${p.key} ${p.message}`).join('\n'), /noise\.1 names the same scenario, capture and field as noise\.0/);
 });
 
 test('noise rules are crossed with the scenarios: they must name a real capture and field, and not hide all of it', () => {
@@ -225,23 +228,54 @@ test('the called step counts the mock journal by method, path and body, and a co
   assert.deepEqual([wrong.steps[0].why, wrong.ok], ['count', false]);
 });
 
-test('message steps: send passes the message as one argument, receive reads the topic from its start until a match', async (t) => {
-  const { ctx, calls, onDocker } = await rig(t, () => ({}));
+const ends = (n) => `${'0 '.repeat(0)}${Array.from({ length: n }, (_, i) => `0 ${i}`).join('\n')}\n`;
+const msg = (o, p, v) => `${p} ${o} ${JSON.stringify(v)}\n`;
+const rcv = (extra = {}) => ({ kind: 'receive', says: 'Listen.', service: 'redpanda', topic: 'out', within: 1, ...extra });
+
+test('send passes the message as one argument', async (t) => {
+  const { ctx, calls } = await rig(t, () => ({}));
   const trap = '{"x":"\'; touch /tmp/pwned #"}';
   assert.equal((await runScenario(ctx, 's', quick([{ kind: 'send', says: 'Send.', service: 'redpanda', topic: 'in', message: trap }]))).ok, true);
   const sent = calls.at(-1).slice(calls.at(-1).indexOf('exec'));
   assert.equal(sent.includes(trap), true);
   assert.match(sent[sent.indexOf('-c') + 1], /^printf "%s\\n" "\$1" \| rpk topic produce/);
-  let n = 0;
-  onDocker(() => ({ status: 0, stdout: n++ ? '{"orderId":"zz"}\n{"orderId":"o1","items":[1]}\n' : '', stderr: '' }));
-  const step = { kind: 'receive', says: 'Listen.', service: 'redpanda', topic: 'out', within: 20, match: { orderId: 'o1' }, capture: { name: 'm', pick: { count: 'count', items: 'value.items' } } };
+});
+
+test('receive notes where the topic ends before the first step and reads only what comes after', async (t) => {
+  const { ctx, calls, onDocker } = await rig(t, () => ({}));
+  let reads = 0;
+  onDocker((args) => {
+    if (!args.includes('consume')) return { status: 0, stdout: '', stderr: '' };
+    if (args.includes('%p %o\\n')) return { status: 0, stdout: ends(3), stderr: '' };
+    return { status: 0, stdout: reads++ ? msg(1, 0, { orderId: 'old' }) + msg(3, 0, { orderId: 'o1', items: [1] }) : msg(1, 0, { orderId: 'old' }), stderr: '' };
+  });
+  const step = rcv({ within: 20, match: { orderId: 'o1' }, capture: { name: 'm', pick: { count: 'count', items: 'value.items' } } });
   const got = await runScenario(ctx, 'rcv', quick([step]));
   assert.equal(got.ok, true);
-  assert.equal(n, 2);
   assert.deepEqual(JSON.parse(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8')).capture, { count: 1, items: [1] });
-  assert.match(calls.at(-1).join(' '), /rpk topic consume out --offset :end/);
-  onDocker(() => ({ status: 0, stdout: '', stderr: '' }));
-  assert.equal((await runScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]))).steps[0].why, 'no-message');
+  assert.match(calls.at(-1).join(' '), /--offset 3:end/);
+  onDocker((args) => ({ status: 0, stdout: args.includes('%p %o\\n') ? ends(3) : msg(1, 0, { orderId: 'o1' }), stderr: '' }));
+  assert.equal((await runScenario(ctx, 'rcv', quick([{ ...step, match: { orderId: 'old' } }]))).steps[0].why, 'no-message', 'a message from before the scenario began never counts');
+});
+
+test('the stale-message repro: a scenario that publishes nothing does not pass on what an earlier scenario left', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  onDocker((args) => ({ status: 0, stdout: args.includes('consume') ? '{"orderId":"old-1","status":"paid"}\n' : '', stderr: '' }));
+  const r = await runScenario(ctx, 'stale', quick([rcv({ match: { status: 'paid' } })]));
+  assert.equal(r.ok, false);
+  const quiet = await rig(t, () => ({}));
+  quiet.onDocker((args) => ({ status: 0, stdout: args.includes('%p %o\\n') ? ends(1) : msg(0, 0, { status: 'paid' }) + msg(1, 0, { status: 'paid' }), stderr: '' }));
+  assert.equal((await runScenario(quiet.ctx, 'fresh', quick([rcv({ match: { status: 'paid' } })]))).ok, true, 'a message published after the start counts');
+  quiet.onDocker((args) => ({ status: 1, stdout: '', stderr: args.includes('%p %o\\n') ? 'UNKNOWN_TOPIC' : '' }));
+  assert.equal((await runScenario(quiet.ctx, 'missing', quick([rcv()]))).steps[0].why, 'no-message', 'a topic that does not exist yet starts empty');
+});
+
+test('a million repeated braces are read in linear time', () => {
+  const text = '{{'.repeat(500000) + '}}';
+  const t0 = Date.now();
+  assert.deepEqual(checkScenario({ ...good(), steps: [get('/x', { headers: { a: text } })] }, CTX).length > 0, false);
+  assert.equal(fill(text, {}), text);
+  assert.ok(Date.now() - t0 < 5000);
 });
 
 test('a command that prints too much or runs too long fails the step', async (t) => {

@@ -155,7 +155,7 @@ export async function runOnce(root, o, out) {
   });
   try {
     const supplied = imageIds(root, o.images);
-    const useTree = o.ref === 'base' && !Object.keys(supplied).length;
+    const useTree = o.ref === 'base';
     let tree = null;
     if (useTree) {
       if (!o.worktree) own = addWorktree(root, base);
@@ -180,7 +180,7 @@ export async function runOnce(root, o, out) {
             svc.build.context = join(tree, rel);
           }
           svc.image = `${project}-${tag}-${name}`.toLowerCase();
-          built[name] = { how: tree ? 'built here from the base commit' : 'built here from the code as it is' };
+          built[name] = { how: tree ? `built here from the base commit ${base.slice(0, 12)}` : 'built here from the code as it is' };
         }
       }
       for (const name of Object.keys(supplied)) if (!model.services?.[name]) refuse(`${name} is not a service of this simulation, so there is no before image to supply for it`);

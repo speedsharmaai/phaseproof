@@ -47,7 +47,7 @@ export async function simRig(t, { scenarios = { health: HEALTH }, door, approve 
     const line = args.join(' ');
     state.calls.push(line);
     if (state.failOn?.test(line)) return { status: 1, stdout: '', stderr: 'refused by the test' };
-    if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { build: { context: root, dockerfile: 'Dockerfile' }, ports: [{ target: 3000, published: '3000' }] }, door: { ports: [{ target: 3000 }] } } }));
+    if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { build: { context: root, dockerfile: 'Dockerfile' }, ports: [{ target: 3000, published: '3000' }] }, payments: { build: { context: root, dockerfile: 'Dockerfile' } }, door: { ports: [{ target: 3000 }] } } }));
     if (args[0] === 'compose' && args.includes('create')) {
       state.created++;
       fake = make();
