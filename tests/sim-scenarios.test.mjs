@@ -50,6 +50,11 @@ for (const [label, mutate, expected] of BAD) {
   test(`refused: ${label}`, () => assert.match(problems(make(mutate)), expected));
 }
 
+test('a topic name that starts with "-" or is not a plain Kafka name is refused, naming the step', () => {
+  for (const topic of ['-x', '--help', '.', '..', 'a b', '', 'x'.repeat(250), 'a;b']) assert.match(problems(make((s) => s.steps.push({ kind: 'send', says: 'Send.', service: 'redpanda', topic, message: 'm' }))), /step 2: topic: must be a plain Kafka topic name/, topic);
+  assert.equal(problems(make((s) => s.steps.push({ kind: 'send', says: 'Send.', service: 'redpanda', topic: 'order.placed_v-2', message: 'm' }))), '');
+});
+
 test('a good scenario and both shipped templates are accepted', () => {
   assert.deepEqual(checkScenario(good(), CTX), []);
   for (const file of ['templates/scenario.json', 'templates/scenarios/rabbitmq-roundtrip.json']) assert.deepEqual(checkScenario(read(file), CTX), [], file);
@@ -301,6 +306,20 @@ test('a topic missing at the start starts empty; any other broker error fails th
   onDocker(broker({}, { describeFails: 'connection refused' }));
   const down = await runScenario(ctx, 'rcv', quick([rcv()]));
   assert.deepEqual(down.steps.map((s) => [s.label, s.why]), [['start', 'offsets']]);
+});
+
+test('a describe row that does not parse fails the scenario at its start, and a row for another partition is ignored', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  onDocker((args) => ({ status: 0, stdout: args.includes('describe') ? 'PARTITION  LEADER  HIGH-WATERMARK\n0  0  [0]  0  oops\n' : '', stderr: '' }));
+  const bad = await runScenario(ctx, 'rcv', quick([rcv()]));
+  assert.deepEqual(bad.steps.map((s) => [s.label, s.why]), [['start', 'offsets']]);
+  const topics = { out: [[], []] };
+  const inner = broker(topics);
+  onDocker((args) => (args.includes('consume') ? { status: 0, stdout: '0 0 {"id":"x"}\n1 0 {"id":"y"}\n', stderr: '' } : inner(args)));
+  const pending = runScenario(ctx, 'rcv', quick([rcv({ within: 2, match: { id: 'x' } })]));
+  await new Promise((r) => setTimeout(r, 300));
+  topics.out[1].push({ id: 'y' });
+  assert.equal((await pending).steps[0].why, 'no-message', 'a row that says partition 0 while partition 1 is read is not a message of partition 1');
 });
 
 test('the stale-message repro: a scenario that publishes nothing does not pass on what an earlier scenario left', async (t) => {

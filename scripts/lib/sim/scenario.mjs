@@ -90,7 +90,7 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (step.within !== undefined && !whole(step.within, 1, LIMITS.within)) bad(at, 'within', `must be a whole number of seconds from 1 to ${LIMITS.within}`);
   if (step.every !== undefined && !whole(step.every, 1, 30)) bad(at, 'every', 'must be a whole number of seconds from 1 to 30');
   if (step.count !== undefined && !whole(step.count, 0, 10000)) bad(at, 'count', 'must be a whole number');
-  if (step.topic !== undefined && !(typeof step.topic === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(step.topic))) bad(at, 'topic', 'must be a plain topic name');
+  if (step.topic !== undefined && !(typeof step.topic === 'string' && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step.topic) && step.topic !== '.' && step.topic !== '..')) bad(at, 'topic', 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
   if (step.door !== undefined && !Object.hasOwn(ctx.door, step.door)) bad(at, 'door', 'must be a service listed under door in sim.json');
   if (step.api !== undefined && !Object.hasOwn(ctx.mocks, step.api)) bad(at, 'api', 'must be an API listed under mocks in sim.json');
   if (step.service !== undefined && !(typeof step.service === 'string' && Object.hasOwn(ctx.services, step.service))) bad(at, 'service', 'must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project');

@@ -159,6 +159,7 @@ async function marks(ctx, step) {
   for (const line of r.output.split('\n')) {
     const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
     if (m) ends[m[1]] = Number(m[2]);
+    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form`);
   }
   if (!Object.keys(ends).length && r.output.split('\n').filter((l) => l.trim()).length > 1) throw new StepFail('offsets', `could not read where ${step.topic} ends: its description was not in the expected form`);
   return ends;
@@ -183,7 +184,7 @@ async function receive(ctx, step, caps) {
       const start = from[p] ?? 0;
       if (end <= start) continue;
       const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '-p', p, '--offset', `${start}:end`, '--format', '%p %o %v\\n'], { seconds: Math.max(5, step.within) });
-      if (r.exit === 0) values.push(...rows(r.output).filter((m) => m.o >= start).flatMap((m) => jsonLines(m.v ?? '')));
+      if (r.exit === 0) values.push(...rows(r.output).filter((m) => m.p === Number(p) && m.o >= start).flatMap((m) => jsonLines(m.v ?? '')));
     }
     seen = values.length;
     const found = values.filter((v) => {
