@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codexSkills } from '../scripts/lib/install.mjs';
-import { canon, decode, formatStack, scanStack, staleStack } from '../scripts/lib/stack.mjs';
+import { canon, decode, formatStack, pythonImports, scanStack, staleStack } from '../scripts/lib/stack.mjs';
 import { Unreadable, parseDocs, parseYaml, entry, value, scalar, items } from '../scripts/lib/stack-yaml.mjs';
 import { readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readNpm, readPom, readPyproject, readRequirements, readSpec } from '../scripts/lib/stack-read.mjs';
 import { cli, gitProject, put, readAll, tempProject } from './helpers.mjs';
@@ -633,14 +633,30 @@ test('a gem with require: false is not loaded by Bundler.require', (t) => {
   assert.deepEqual(names(scanStack(root)).sort(), ['cache: redis', 'queue: nats']);
 });
 
-test('python imports: several modules on one line, and names in a parenthesised from-import', (t) => {
+test('python imports: real import statements only, and a from-import names its module, not what it imports', (t) => {
   const root = tempProject(t);
-  put(root, 'requirements.txt', 'redis\npika\npymongo\nnats-py\n');
-  put(root, 'a.py', 'import os, sys as s, redis\nfrom messaging import (\n    helpers,\n    pika,\n)\nfrom . import pymongo\nimport nats_other\n');
+  put(root, 'requirements.txt', 'redis\npika\npymongo\nnats-py\npsycopg2\nelasticsearch\nkafka-python\n');
+  put(root, 'a.py', [
+    'import os, sys as s, redis',
+    'from messaging import (',
+    '    helpers,',
+    '    pika,',
+    ')',
+    'from . import pymongo',
+    'from os import path; q = "nats"',
+    'x = "import psycopg2"',
+    "y = '''",
+    'import elasticsearch',
+    "'''",
+    '# import kafka',
+    'from app.cache import psycopg2',
+    'print("a"); import kafka',
+  ].join('\n') + '\n');
   const r = scanStack(root);
-  assert.deepEqual(names(r).sort(), ['cache: redis', 'queue: rabbitmq']);
-  assert.deepEqual(r.entries.map((e) => e.evidence.find((x) => x.type === 'import').line).sort(), [1, 2]);
-  assert.deepEqual(r.unused.map((u) => u.package).sort(), ['nats-py', 'pymongo']);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'queue: kafka']);
+  assert.deepEqual(r.entries.map((e) => e.evidence.find((x) => x.type === 'import').line).sort(), [1, 14]);
+  assert.deepEqual(r.unused.map((u) => u.package).sort(), ['elasticsearch', 'nats-py', 'pika', 'psycopg2', 'pymongo']);
+  assert.deepEqual(pythonImports(['from os import path; q = "pika"', 'import a.b as c, d']), [{ line: 1, top: 'os' }, { line: 2, top: 'a' }, { line: 2, top: 'd' }]);
 });
 
 test('ruby: a Rails app that calls Bundler.require uses every default-group gem, and test gems are not counted', (t) => {
@@ -726,4 +742,98 @@ test('the skill never has an env file opened, by the explorer or by the main age
   const step5 = skill.split('\n').find((l) => /^5\./.test(l));
   assert.match(step5, /source files only/);
   assert.match(step5, /env/i);
+});
+
+test('any requirements file with a dev word in its name is not runtime', (t) => {
+  const root = tempProject(t);
+  const files = ['requirements_dev.txt', 'requirements_test.txt', 'requirements.dev.txt', 'requirements-tests.txt', 'requirements-testing.txt', 'requirements-lint.txt', 'requirements-docs.txt', 'requirements-ci.txt', 'requirements-local.txt', 'Requirements-Dev.txt', 'dev_requirements.txt', 'ci-requirements.txt', 'requirements/dev.txt'];
+  for (const f of files) put(root, f, 'redis\nelasticsearch\n');
+  put(root, 'app.py', 'import redis, elasticsearch\n');
+  let r = scanStack(root);
+  assert.deepEqual([r.entries, r.unused, r.unread], [[], [], []]);
+  put(root, 'requirements-prod.txt', 'redis\n');
+  put(root, 'requirements_base.txt', 'elasticsearch\n');
+  r = scanStack(root);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'database: elasticsearch']);
+});
+
+test('a gem is runtime only when it is plainly in the default group', () => {
+  const gems = (text) => readGemfile(text).deps.map((d) => [d.pkg, d.dev]);
+  assert.deepEqual(gems("gem 'a'\ngem 'b', group: :test\ngem 'c', :group => :test\ngem 'd', group: \"test\"\ngem 'e', groups: %i[test development]\ngem 'f', :groups => [:test]\ngem 'g', group: [:default, :test]\ngem('h', group: :test)\n"), [['a', false], ['b', true], ['c', true], ['d', true], ['e', true], ['f', true], ['g', false], ['h', true]]);
+  assert.deepEqual(gems("group(:test) do\n  gem 'a'\nend\ngroup :x, optional: true do\n  gem 'b'\nend\ngroup :default, :test do\n  gem 'c'\nend\ngroup :ci do\n  gem 'd'\n  group :default do\n    gem 'e'\n  end\n  gem 'f'\nend\ngem 'g'\n"), [['a', true], ['b', true], ['c', false], ['d', true], ['e', true], ['f', true], ['g', false]]);
+});
+
+test('evidence stays in the entry\'s own folder: a root env file and another service\'s source are not evidence for services/b', (t) => {
+  const root = tempProject(t);
+  for (const s of ['a', 'b']) {
+    put(root, `services/${s}/package.json`, `{"name":"${s}","dependencies":{"ioredis":"5"}}`);
+    put(root, `services/${s}/index.js`, "require('ioredis');\n");
+  }
+  put(root, 'services/a/src/x.js', 'new Redis(process.env.REDIS_URL);\n');
+  put(root, '.env', 'REDIS_URL=x\n');
+  put(root, 'docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
+  let r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => [e.folder, e.evidence.map((x) => x.file).sort()]), [['services/a', ['docker-compose.yml', 'services/a/index.js', 'services/a/package.json']], ['services/b', ['docker-compose.yml', 'services/b/index.js', 'services/b/package.json']]]);
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.use?.file]), [['redis', 'services/a/src/x.js']]);
+  put(root, 'services/b/.env', 'REDIS_URL=x\n');
+  put(root, 'services/b/src/y.js', 'const u = process.env.REDIS_URL;\n');
+  r = scanStack(root);
+  assert.deepEqual(r.entries[1].evidence.map((x) => x.file).filter((f) => /env|y\.js/.test(f)), ['services/b/.env', 'services/b/src/y.js']);
+  assert.ok(r.entries[0].evidence.every((x) => !/env|y\.js/.test(x.file)));
+  put(root, 'services/b/api.yaml', 'openapi: 3.0.0\ninfo:\n  title: Redis API\npaths: {}\n');
+  put(root, 'api.yaml', 'openapi: 3.0.0\ninfo:\n  title: Redis API\npaths: {}\n');
+  r = scanStack(root);
+  assert.ok(r.entries[0].evidence.every((x) => x.type !== 'spec'));
+  assert.equal(r.entries[1].evidence.filter((x) => x.type === 'spec').length, 1);
+});
+
+test('a source file over 1 MB is named, and what only it could import is "not checked", not "unused"', (t) => {
+  const root = tempProject(t);
+  put(root, 'package.json', '{"dependencies":{"mongodb":"6","kafkajs":"2"}}');
+  put(root, 'small.js', "require('kafkajs');\n");
+  put(root, 'big.js', `require('mongodb');\n// ${'x'.repeat(1024 * 1024)}\n`);
+  put(root, 'other/requirements.txt', 'redis\n');
+  put(root, 'other/a.py', 'x = 1\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.unread, [{ file: 'big.js', reason: 'it is larger than 1 MB, so it was not checked for imports' }]);
+  assert.deepEqual(r.notChecked.map((u) => u.package), ['mongodb']);
+  assert.deepEqual(r.unused.map((u) => u.package), ['redis']);
+  assert.deepEqual(names(r), ['queue: kafka']);
+  assert.match(formatStack(r), /not checked \(.*\)\n  mongodb /);
+  assert.match(formatStack(r), /could not read big\.js: it is larger than 1 MB, so it was not checked for imports/);
+});
+
+test('a folder that cannot be opened is named', (t) => {
+  if (process.platform === 'win32' || process.getuid?.() === 0) return t.skip('permissions cannot be taken away here');
+  const root = tempProject(t);
+  put(root, 'secret/a.txt', 'x');
+  chmodSync(join(root, 'secret'), 0o000);
+  try {
+    assert.deepEqual(scanStack(root).unread, [{ file: 'secret', reason: 'the folder could not be opened' }]);
+  } finally {
+    chmodSync(join(root, 'secret'), 0o755);
+  }
+});
+
+test('a Gradle block comment, an optional poetry dependency and a poetry dependency table are handled', () => {
+  assert.deepEqual(readGradle('dependencies {\n  /*\n  implementation "a:b:1"\n  */\n  implementation "c:d:1"\n}\n').deps, [{ pkg: 'c:d', line: 5 }]);
+  assert.deepEqual(readGradle('/* dependencies {\n implementation "a:b:1"\n} */\ndependencies {\n implementation "e:f:1"\n}\n').deps, [{ pkg: 'e:f', line: 5 }]);
+  const problems = [];
+  const py = readPyproject('[tool.poetry.dependencies]\nredis = { version = "5", optional = true }\npika = "1"\n[tool.poetry.dependencies.psycopg2]\nversion = "2"\n[project]\ndependencies = ["a ; extra == \\"x\\"", "b"]\n', problems);
+  assert.deepEqual(py.deps.map((d) => d.pkg), ['pika', 'b']);
+  assert.deepEqual(problems, ['line 4: a dependency written as its own table, which this reader does not read']);
+  assert.deepEqual(readRequirements('a\nb ; extra == "x"\n').deps.map((d) => d.pkg), ['a']);
+});
+
+test('a compose services list, a dependencies array and an unterminated pom.xml are "could not read"', (t) => {
+  assert.throws(() => readCompose('services:\n  - a\n  - b\n'), /^.*line 1: services is not a map/);
+  assert.throws(() => readNpm('{"dependencies":["a"]}'), /dependencies is not an object/);
+  assert.throws(() => readComposer('{"require":"x"}'), /require is not an object/);
+  assert.throws(() => readPom('<project><dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId></dependencies>'), Unreadable);
+  assert.throws(() => readPom('<project><!-- never closed <dependencies></dependencies></project>'), Unreadable);
+  const root = tempProject(t);
+  put(root, 'docker-compose.yml', 'services:\n  - a\n');
+  put(root, 'package.json', '{"dependencies":[]}');
+  put(root, 'pom.xml', '<project><dependency>');
+  assert.deepEqual(scanStack(root).unread.map((u) => u.file).sort(), ['docker-compose.yml', 'package.json', 'pom.xml']);
 });

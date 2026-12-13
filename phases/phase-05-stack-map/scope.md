@@ -2,7 +2,7 @@
 
 **Goal:** In a project that already has code, one command tells the owner everything the system talks to (databases, queues, realtime channels, outside APIs), with the file and line that proves each one.
 
-**Done when:** On the three fixture projects in `tests/fixtures/stacks/`, `phaseproof stack` lists every planted dependency (21 of 21) and nothing else as a dependency, lists the one unused package per fixture separately as "installed, not used", and every `file:line` it prints points at a line that exists.
+**Done when:** On the three fixture projects in `tests/fixtures/stacks/`, `phaseproof stack` finds each of the 21 planted things, 19 as dependencies and 2 as candidates (an env key name alone never makes a dependency), and lists nothing else as a dependency, lists the one unused package per fixture separately as "installed, not used", and every `file:line` it prints points at a line that exists.
 
 ## Who this is for
 

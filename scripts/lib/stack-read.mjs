@@ -3,6 +3,12 @@ import { Unreadable, entry, items, parseDocs, scalar, value } from './stack-yaml
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export { esc };
 
+const note = (problems, line, why) => {
+  const msg = `line ${line}: ${why}`;
+  if (problems) problems.push(msg);
+  else throw new Unreadable(msg);
+};
+
 function* nodes(text, problems) {
   for (const { node, error } of parseDocs(text)) {
     if (!error) {
@@ -15,7 +21,9 @@ function* nodes(text, problems) {
 export function readCompose(text, problems) {
   const out = [];
   for (const root of nodes(text, problems)) {
-    for (const { key, line, value: svc } of value(root, 'services')?.entries ?? []) {
+    const services = value(root, 'services');
+    if (services && !services.entries) note(problems, entry(root, 'services').line, 'services is not a map of names');
+    for (const { key, line, value: svc } of services?.entries ?? []) {
       const image = entry(svc, 'image');
       const build = entry(svc, 'build');
       const dep = value(svc, 'depends_on');
@@ -150,7 +158,8 @@ function jsonManifest(text, sections) {
   const where = jsonLines(text);
   const deps = [];
   for (const s of sections) {
-    const block = json[s] && typeof json[s] === 'object' && !Array.isArray(json[s]) ? json[s] : {};
+    if (json[s] !== undefined && (!json[s] || typeof json[s] !== 'object' || Array.isArray(json[s]))) throw new Unreadable(`${s} is not an object of names and versions`);
+    const block = json[s] ?? {};
     for (const pkg of Object.keys(block)) {
       if (!deps.some((d) => d.pkg === pkg)) deps.push({ pkg, line: where.get(s)?.keys.get(pkg) ?? where.get(s)?.line ?? 1 });
     }
@@ -164,7 +173,7 @@ export function readRequirements(text) {
   const deps = [];
   text.split('\n').forEach((raw, i) => {
     const line = raw.replace(/\s#.*$/, '').trim();
-    const m = line && !line.startsWith('-') && !line.startsWith('#') ? PIP_NAME.exec(line) : null;
+    const m = line && !line.startsWith('-') && !line.startsWith('#') && !/extra\s*==/.test(line) ? PIP_NAME.exec(line) : null;
     if (m) deps.push({ pkg: m[1], line: i + 1 });
   });
   return { name: null, deps };
@@ -185,16 +194,17 @@ function bracketDepth(s) {
   return depth;
 }
 
-export function readPyproject(text) {
+export function readPyproject(text, problems) {
   const deps = [];
   let name = null;
   let table = '';
   let open = false;
   let depth = 0;
   const quoted = (s, i) => {
-    for (const m of s.matchAll(/["']([^"']+)["']/g)) {
-      const d = PIP_NAME.exec(m[1].trim());
-      if (d) deps.push({ pkg: d[1], line: i + 1 });
+    for (const m of s.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)) {
+      const text = m[1] ?? m[2];
+      const d = PIP_NAME.exec(text.trim());
+      if (d && !/extra\s*==/.test(text)) deps.push({ pkg: d[1], line: i + 1 });
     }
   };
   text.split('\n').forEach((raw, i) => {
@@ -206,7 +216,10 @@ export function readPyproject(text) {
       return;
     }
     const head = /^\[+\s*([^\]]+?)\s*\]+$/.exec(line);
-    if (head) table = head[1];
+    if (head) {
+      table = head[1];
+      if (/^tool\.poetry(\.group\.main)?\.dependencies\./.test(table)) note(problems, i + 1, 'a dependency written as its own table, which this reader does not read');
+    }
     else if (table === 'project' && /^dependencies\s*=/.test(line)) {
       if (!line.includes('[')) throw new Unreadable(`line ${i + 1}: dependencies that are not a list`);
       quoted(line.slice(line.indexOf('[')), i);
@@ -214,7 +227,7 @@ export function readPyproject(text) {
       open = depth > 0;
     } else if (/^tool\.poetry(\.group\.main)?\.dependencies$/.test(table)) {
       const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(line);
-      if (m && m[1].toLowerCase() !== 'python') deps.push({ pkg: m[1], line: i + 1 });
+      if (m && m[1].toLowerCase() !== 'python' && !/\boptional\s*=\s*true\b/.test(line)) deps.push({ pkg: m[1], line: i + 1 });
     }
     const n = /^name\s*=\s*["']([^"']+)["']/.exec(line);
     if (n && (table === 'project' || table === 'tool.poetry')) name = n[1];
@@ -243,6 +256,8 @@ export function readGoMod(text) {
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 
 export function readPom(text) {
+  const count = (re) => (text.match(re) ?? []).length;
+  if (count(/<dependency>/g) !== count(/<\/dependency>/g) || count(/<!--/g) !== count(/-->/g) || count(/<dependencies>/g) !== count(/<\/dependencies>/g)) throw new Unreadable('an XML element or comment that is never closed');
   const clean = text
     .replace(/<!--[\s\S]*?-->/g, blank)
     .replace(/<(dependencyManagement|pluginManagement|plugins)>[\s\S]*?<\/\1>/g, blank);
@@ -263,7 +278,7 @@ export function readGradle(text) {
   const deps = [];
   let depth = 0;
   let inDeps = false;
-  text.split('\n').forEach((raw, i) => {
+  text.replace(/\/\*[\s\S]*?\*\//g, blank).split('\n').forEach((raw, i) => {
     const line = raw.replace(/\/\/.*$/, '');
     if (!inDeps && /^\s*dependencies\s*\{/.test(line)) {
       inDeps = true;
@@ -279,8 +294,7 @@ export function readGradle(text) {
   return { name: null, deps };
 }
 
-const DEV_GROUPS = new Set(['test', 'development']);
-const onlyDev = (names) => names.length > 0 && names.every((n) => DEV_GROUPS.has(n));
+const GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
 
 export function readGemfile(text) {
   const deps = [];
@@ -288,14 +302,13 @@ export function readGemfile(text) {
   text.split('\n').forEach((raw, i) => {
     const line = raw.replace(/\s#.*$/, '');
     const indent = line.length - line.trimStart().length;
-    const g = /^\s*group\s+(.+?)\s+do\s*$/.exec(line);
-    if (g) groups.push({ indent, names: [...g[1].matchAll(/:?(\w+)/g)].map((x) => x[1]) });
+    const g = /^\s*group\b\s*\(?\s*(.*?)\s*\)?\s*do\b/.exec(line);
+    if (g) groups.push({ indent, runtime: /\bdefault\b/.test(g[1]) });
     else if (/^\s*end\b/.test(line) && groups.length && groups[groups.length - 1].indent === indent) groups.pop();
-    const m = /^\s*gem\s+["']([^"']+)["'](.*)$/.exec(line);
+    const m = /^\s*gem\s*\(?\s*["']([^"']+)["'](.*)$/.exec(line);
     if (!m) return;
-    const own = /\bgroups?:\s*(?:\[([^\]]*)\]|(:?\w+))/.exec(m[2]);
-    const inline = own ? [...(own[1] ?? own[2]).matchAll(/:?(\w+)/g)].map((x) => x[1]) : [];
-    deps.push({ pkg: m[1], line: i + 1, dev: onlyDev(inline) || groups.some((x) => onlyDev(x.names)), noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(m[2]) });
+    const dev = (GROUP_KEY.test(m[2]) && !/\bdefault\b/.test(m[2])) || groups.some((x) => !x.runtime);
+    deps.push({ pkg: m[1], line: i + 1, dev, noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(m[2]) });
   });
   return { name: null, deps };
 }

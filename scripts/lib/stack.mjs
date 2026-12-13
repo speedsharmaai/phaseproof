@@ -54,8 +54,10 @@ const MANIFESTS = [
   [/^build\.gradle(?:\.kts)?$/, 'maven', readGradle],
   [/^Gemfile$/, 'gem', readGemfile],
   [/^pyproject\.toml$/, 'pip', readPyproject],
-  [/^(?!(?:requirements-(?:dev|test)|dev-requirements|test-requirements)[^/]*\.txt$)requirements.*\.txt$/, 'pip', readRequirements],
+  [/^(?:.+[-_.])?requirements(?:[-_.].*)?\.txt$/i, 'pip', readRequirements],
 ];
+const DEV_WORDS = new Set(['dev', 'test', 'tests', 'testing', 'lint', 'docs', 'ci', 'local']);
+const devRequirements = (name) => /requirements/i.test(name) && MANIFESTS[7][0].test(name) && name.replace(/\.txt$/i, '').toLowerCase().split(/[-_.]/).some((w) => DEV_WORDS.has(w));
 const CONFIG = (name) => ENV_FILE.test(name) || /\.ya?ml$/i.test(name) || JSON_SPEC.test(name) || MANIFESTS.some(([re]) => re.test(name));
 const LANGS = { npm: /\.(?:[cm]?[jt]s|[jt]sx)$/, pip: /\.py$/, go: /\.go$/, maven: /\.(?:java|kt|scala)$/, composer: /\.php$/, gem: /\.rb$/ };
 const IS_TEST = /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/;
@@ -64,12 +66,15 @@ export function walk(root) {
   const files = [];
   const links = [];
   const big = [];
+  const bigSources = [];
+  const unreadable = [];
   const visit = (abs, rel, top) => {
     let list;
     try {
       list = readdirSync(abs, { withFileTypes: true });
     } catch (e) {
       if (top) throw e;
+      unreadable.push(rel);
       return;
     }
     list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -82,7 +87,11 @@ export function walk(root) {
         try {
           const size = lstatSync(join(abs, e.name)).size;
           if (size <= MAX_BYTES) files.push({ rel: r, abs: join(abs, e.name), name: e.name });
-          else if (CONFIG(e.name)) big.push(r);
+          else if (CONFIG(e.name) && !devRequirements(e.name)) big.push(r);
+          else {
+            const eco = Object.keys(LANGS).find((k) => LANGS[k].test(e.name));
+            if (eco && !IS_TEST.test(r)) bigSources.push({ rel: r, eco });
+          }
         } catch {
           // gone between listing and stat
         }
@@ -90,7 +99,7 @@ export function walk(root) {
     }
   };
   visit(root, '', true);
-  return { files, links, big };
+  return { files, links, big, bigSources, unreadable };
 }
 
 const BINARY = 'it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)';
@@ -125,10 +134,8 @@ function importPattern(eco, pkg) {
   switch (eco) {
     case 'npm':
       return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*\\(?\\s*)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
-    case 'pip': {
-      const mod = esc(imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, '_'));
-      return new RegExp(`^\\s*import\\s+(?:[\\w.]+(?:\\s+as\\s+\\w+)?\\s*,\\s*)*${mod}(?![\\w])|^\\s*from\\s+${mod}(?![\\w])|^\\s*from\\s+(?!\\.)[\\w.]+\\s+import\\s+\\(?[^#]*?(?<![\\w.])${mod}(?![\\w])`);
-    }
+    case 'pip':
+      return null;
     case 'go':
       return new RegExp(`^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${esc(pkg)}(?:/[^"]*)?"\\s*$`);
     case 'maven': {
@@ -142,23 +149,69 @@ function importPattern(eco, pkg) {
   }
 }
 
-function pythonStatements(lines) {
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    let text = lines[i];
-    if (/^\s*(?:from\s+[\w.]+\s+)?import\s.*\($/.test(text) || /^\s*from\s+[\w.]+\s+import\s*\(\s*$/.test(text)) {
-      let j = i + 1;
-      while (j < lines.length && !lines[j].includes(')') && j < i + 200) text += ` ${lines[j++].trim()}`;
-      if (j < lines.length) text += ` ${lines[j].trim()}`;
+const pipModule = (pkg) => (TABLE.imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, '_')).split('.')[0];
+
+function pyClean(lines) {
+  let triple = null;
+  return lines.map((line) => {
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (triple) {
+        if (line.startsWith(triple, i)) {
+          triple = null;
+          i += 2;
+        }
+      } else if ((c === '"' || c === "'") && line.startsWith(c.repeat(3), i)) {
+        triple = c.repeat(3);
+        i += 2;
+        out += '""';
+      } else if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < line.length && line[j] !== c) j += line[j] === '\\' ? 2 : 1;
+        i = j;
+        out += '""';
+      } else if (c === '#') break;
+      else out += c;
     }
-    out.push({ line: i + 1, text });
+    return out;
+  });
+}
+
+export function pythonImports(lines) {
+  const clean = pyClean(lines);
+  const out = [];
+  for (let i = 0; i < clean.length; i++) {
+    let text = clean[i];
+    if (/^\s*from\s+[\w.]+\s+import\s*\(/.test(text) && !text.includes(')')) {
+      let j = i + 1;
+      while (j < clean.length && !clean[j].includes(')') && j < i + 200) text += ` ${clean[j++].trim()}`;
+      if (j < clean.length) text += ` ${clean[j].trim()}`;
+    }
+    for (const part of text.split(';')) {
+      const s = part.trim();
+      const plain = /^import\s+(.+)$/.exec(s);
+      if (plain) {
+        for (const name of plain[1].split(',')) {
+          const top = /^([A-Za-z_]\w*)/.exec(name.trim());
+          if (top) out.push({ line: i + 1, top: top[1] });
+        }
+      } else {
+        const from = /^from\s+([A-Za-z_]\w*)[\w.]*\s+import\b/.exec(s);
+        if (from) out.push({ line: i + 1, top: from[1] });
+      }
+    }
   }
   return out;
 }
 
 export function scanStack(root, { stats = {} } = {}) {
-  const { files, links, big } = walk(root);
-  const unread = big.map((file) => ({ file, reason: 'it is larger than 1 MB, so it was not read' }));
+  const { files, links, big, bigSources, unreadable } = walk(root);
+  const unread = [
+    ...big.map((file) => ({ file, reason: 'it is larger than 1 MB, so it was not read' })),
+    ...bigSources.map((s) => ({ file: s.rel, reason: 'it is larger than 1 MB, so it was not checked for imports' })),
+    ...unreadable.map((file) => ({ file, reason: 'the folder could not be opened' })),
+  ];
   const unrecognised = [];
   const inputs = [];
   const manifests = [];
@@ -188,6 +241,7 @@ export function scanStack(root, { stats = {} } = {}) {
     const folder = dirOf(f.rel);
     const manifest = MANIFESTS.find(([re]) => re.test(f.name));
     const eco = Object.keys(LANGS).find((k) => LANGS[k].test(f.name));
+    if (devRequirements(f.name)) continue;
     if (UNRECOGNISED.test(f.name)) {
       unrecognised.push(f.rel);
       continue;
@@ -240,10 +294,16 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const m of manifests) {
     m.pending = m.deps.flatMap((d) => {
       const key = packageKey(m.eco, d.pkg);
-      return key && !d.dev ? [{ dep: d, key, svc: TABLE.services[key], re: importPattern(m.eco, d.pkg), found: null }] : [];
+      return key && !d.dev ? [{ dep: d, key, svc: TABLE.services[key], re: importPattern(m.eco, d.pkg), mod: m.eco === 'pip' ? pipModule(d.pkg) : null, found: null }] : [];
     });
   }
 
+  const ownersOf = (eco, rel) => {
+    const around = manifests.filter((m) => m.eco === eco && within(m.folder, rel));
+    const deepest = Math.max(-1, ...around.map((m) => m.folder.length));
+    return around.filter((m) => m.folder.length === deepest);
+  };
+  for (const s of bigSources) for (const m of ownersOf(s.eco, s.rel)) m.unchecked = true;
   for (const src of sources) {
     const around = manifests.filter((m) => m.eco === src.eco && within(m.folder, src.rel));
     const deepest = Math.max(-1, ...around.map((m) => m.folder.length));
@@ -255,15 +315,16 @@ export function scanStack(root, { stats = {} } = {}) {
     const got = readText(src.abs);
     if (got.error) {
       unread.push({ file: src.rel, reason: got.error });
+      for (const m of owners) m.unchecked = true;
       continue;
     }
     stats.filesRead++;
     stats.peakHeld = 1;
     const lines = got.text.split('\n');
-    const statements = src.eco === 'pip' ? pythonStatements(lines) : lines.map((text, i) => ({ line: i + 1, text }));
+    const imported = src.eco === 'pip' ? pythonImports(lines) : null;
     for (const p of pending) {
-      const hit = statements.find((s) => p.re.test(s.text));
-      if (hit) p.found = { file: src.rel, line: hit.line };
+      const at = imported ? (imported.find((s) => s.top === p.mod)?.line ?? 0) : lines.findIndex((text) => p.re.test(text)) + 1;
+      if (at) p.found = { file: src.rel, line: at };
     }
     lines.forEach((text, i) => {
       for (const k of keys) {
@@ -306,10 +367,11 @@ export function scanStack(root, { stats = {} } = {}) {
   };
 
   const unusedCandidates = [];
+  const notChecked = [];
   for (const m of manifests) {
     for (const p of m.pending) {
       if (!p.found || p.svc.kind === 'http') {
-        if (!p.found) unusedCandidates.push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: m.file, line: p.dep.line });
+        if (!p.found) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: m.file, line: p.dep.line });
         continue;
       }
       const e = make(p.key, m.folder);
@@ -345,21 +407,25 @@ export function scanStack(root, { stats = {} } = {}) {
 
   const confirmed = new Set();
   const withEnv = (k) => [{ type: 'env', file: k.file, line: k.line, note: k.key }, ...(k.use ? [{ type: 'key-use', file: k.use.file, line: k.use.line, note: k.key }] : [])];
-  for (const k of envKeys) if (attach(k.name, k.folder, withEnv(k), { create: false }).length) confirmed.add(k);
+  for (const k of envKeys) {
+    const targets = find(k.name, k.folder).filter((e) => within(e.folder, k.file));
+    for (const e of targets) for (const ev of withEnv(k)) if (within(e.folder, ev.file)) add(e, ev);
+    if (targets.length) confirmed.add(k);
+  }
 
   const unmatchedSpecs = [];
   for (const s of specs) {
     const ev = { type: 'spec', file: s.file, line: s.titleLine, note: s.title };
     if (s.type === 'openapi') {
       const name = canon(s.title);
-      let targets = find(name, s.folder);
-      const named = envKeys.filter((k) => k.name === name && !confirmed.has(k) && related(k.folder, s.folder));
+      let targets = find(name, s.folder).filter((e) => within(e.folder, s.file));
+      const named = envKeys.filter((k) => k.name === name && !confirmed.has(k) && within(k.folder, s.file));
       if (!targets.length && named.length) {
         for (const k of named) {
           attach(name, k.folder, withEnv(k));
           confirmed.add(k);
         }
-        targets = find(name, s.folder);
+        targets = find(name, s.folder).filter((e) => within(e.folder, s.file));
       }
       if (!targets.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.operations.map((o) => o.op) });
       for (const e of targets) {
@@ -369,7 +435,7 @@ export function scanStack(root, { stats = {} } = {}) {
       }
     } else {
       const broker = ALIAS.get(s.protocol) ?? ALIAS.get(s.protocol.replace(/s$/, ''));
-      const brokers = broker ? find(broker, s.folder) : [];
+      const brokers = broker ? find(broker, s.folder).filter((b) => within(b.folder, s.file)) : [];
       if (!brokers.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.channels.map((c) => c.name) });
       for (const b of brokers) {
         for (const c of s.channels) {
@@ -411,6 +477,7 @@ export function scanStack(root, { stats = {} } = {}) {
     entries: list,
     candidates,
     unused,
+    notChecked: notChecked.map((u) => ({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line })),
     built,
     specs: unmatchedSpecs,
     unread,
@@ -439,6 +506,10 @@ export function formatStack(result) {
   if (result.unused.length) {
     out.push('installed, not used (no import line found)');
     for (const u of result.unused) out.push(`  ${u.package}  ${u.kind}: ${u.name}  ${u.folder}  ${u.file}:${u.line}`);
+  }
+  if (result.notChecked.length) {
+    out.push('not checked (a source file that could import them was too large or could not be read)');
+    for (const u of result.notChecked) out.push(`  ${u.package}  ${u.kind}: ${u.name}  ${u.folder}  ${u.file}:${u.line}`);
   }
   if (result.specs.length) {
     out.push("specs that match no dependency (they may describe this project's own API)");

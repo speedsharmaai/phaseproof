@@ -56,6 +56,15 @@ measure() against origin/main (8289d4b): 1,981 lines in 33 files (budget 2,200 a
 - Changed expected values in this phase's own files: every `expected.json` gained `candidates` (node-orders none, py-billing tax at `.env.production:6` and `app/tax.py:11`, next-chat giphy at `.env.local:7` and `src/services.js:7`) and lost entries `tax` and `giphy`, so the planted things are 19 entries and 2 candidates (21). In `tests/stack.test.mjs` the 21-of-21 test counts both, the Gemfile reader test expects `noRequire`, the Rails test expects no unused test gem, and the "env key confirms" test expects tax as a candidate.
 - After round 2: node --test tests/*.test.mjs (3 runs): 574 of 574 each; tests/stack.test.mjs (5 runs): 65 of 65 each; measure() against origin/main: 2,086 lines in 33 files.
 
+## Fix round 3 (third code review: 5 majors, minors)
+
+- Three general rules: when unsure a dependency is not runtime; evidence stays in the entry's own folder (compose, Kubernetes and Helm files that name the service excepted); anything skipped or not understood gives a "could not read" note.
+- 1: env and source evidence and specs attach only to an entry whose folder holds the file. 2: any requirements file with dev, test, tests, testing, lint, docs, ci or local in its name is not read. 3: any Gemfile `group`/`groups` key or block that does not include `default` makes a gem non-runtime. 4: a source file over 1 MB or unreadable is named and the packages only it could import are "not checked" (`notChecked` in `stack.json`); an unreadable folder is named. 5: Python imports are parsed as statements (strings and comments blanked, `;` splits, `from a.b import c` is `a`).
+- Minors: Gradle block comments, poetry `optional = true` and `extra ==` markers, a poetry dependency table, a compose `services` list, an array `dependencies` and an unterminated pom.xml.
+- After round 3: node --test tests/*.test.mjs (3 runs): 581 of 581 each; tests/stack.test.mjs (5 runs): 72 of 72 each; measure() against origin/main: 2,280 lines in 33 files, 80 lines over the 2,200 budget (tests are most of it).
+- scope.md "Done when" now says each of the 21 is found, 19 as dependencies and 2 as candidates.
+- Changed expected values: in `tests/stack.test.mjs` the python imports test no longer counts `from messaging import (pika)`; no fixture file changed.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.
