@@ -212,7 +212,8 @@ export function pythonImports(lines) {
     if (/^from\s+[\w.]+\s+import\s*\($/.test(parts[parts.length - 1].trim())) {
       let j = i + 1;
       while (j < clean.length && j < i + 200 && !clean[j].includes(')')) j++;
-      i = j;
+      if (j < clean.length && clean[j].includes(')')) clean[j] = clean[j].slice(clean[j].indexOf(')') + 1);
+      i = j - 1;
     }
   }
   return [...seen].map(([top, line]) => ({ line, top }));

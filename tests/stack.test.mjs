@@ -1049,6 +1049,11 @@ test('python imports are read in one pass: an opened from-import swallows its li
   assert.deepEqual(pythonImports(['from a import (', ...Array(300).fill('import z'), 'import y']).map((i) => i.top), ['a', 'z', 'y']);
 });
 
+test('python imports: code after the closing parenthesis is read, and the line where the 200-line limit stops is read', () => {
+  assert.deepEqual(pythonImports(['from x import (', '    a); import redis']), [{ line: 1, top: 'x' }, { line: 2, top: 'redis' }]);
+  assert.deepEqual(pythonImports(['from x import (', ...Array(199).fill('a,'), 'import redis']).map((i) => i.top), ['x', 'redis']);
+});
+
 test('Gradle: a one-line dependencies block and a brace on the next line both count', () => {
   assert.deepEqual(readGradle("dependencies { implementation 'redis.clients:jedis:5' }\n").deps, [{ pkg: 'redis.clients:jedis', line: 1 }]);
   assert.deepEqual(readGradle("dependencies\n{\n  implementation 'a:b:1'\n  api 'c:d:1'; runtimeOnly 'e:f:1'\n}\nbuildscript\n{\n  dependencies { implementation 'x:y:1' }\n}\n").deps.map((d) => `${d.pkg}@${d.line}`), ['a:b@3', 'c:d@4', 'e:f@4']);
