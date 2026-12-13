@@ -1,0 +1,17 @@
+{
+  "title": "Orders are accepted again within 30 seconds after the MongoDB primary goes down.",
+  "why": "Losing the primary stops writes until the others elect one. Uses stop (a crash, so the election really has to happen); pause and resume would be a hung primary, which keeps connections open and shows up as the app's own timeout. The 30 second limit is the example's: set the number your owner can live with, and keep the wait longer than the driver's timeout.",
+  "manual": ["Find the primary (mongosh, db.hello().primary).", "Stop that container (docker stop).", "Keep placing the same order (same Idempotency-Key) until it answers 201 or 200, at most 30 seconds.", "Start the container and wait until rs.status() shows three healthy members."],
+  "steps": [
+    {"kind": "run", "says": "Find the primary member.", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print(db.hello().primary.split(':')[0])"], "expect": {"exit": 0}, "capture": {"name": "primary", "pick": {"host": "output", "exit": "exit"}}},
+    {"kind": "fault", "says": "Stop the primary: a crashed machine.", "action": "stop", "service": "{{primary.host}}"},
+    {"kind": "wait", "says": "Orders are accepted again within 30 seconds.", "within": 30, "poll": {"kind": "request", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "primdown-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": [200, 201]}}},
+    {"kind": "request", "says": "The same order, asked again, answers with the one order.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "primdown-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": [200, 201]}, "capture": {"name": "placed", "pick": {"id": "json.id"}}},
+    {"kind": "fault", "says": "Start the old primary again.", "action": "start", "service": "{{primary.host}}"}
+  ],
+  "cleanup": [
+    {"kind": "wait", "says": "The replica set has three healthy members again.", "within": 90, "every": 2, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('healthy=' + rs.status().members.filter(m => m.health === 1 && ['PRIMARY','SECONDARY'].includes(m.stateStr)).length)"], "expect": {"exit": 0, "output": {"contains": "healthy=3"}}}},
+    {"kind": "wait", "says": "Every message that was queued has been sent.", "within": 30, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('unsent=' + db.getSiblingDB('orders').outbox.countDocuments({sentAt: null}))"], "expect": {"exit": 0, "output": {"contains": "unsent=0"}}}},
+    {"kind": "wait", "says": "The order reads back as paid.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{placed.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}}
+  ]
+}

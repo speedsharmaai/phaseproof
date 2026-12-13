@@ -28,6 +28,14 @@
     {"scenario":"message-published","capture":"placed","field":"id","rule":"any-id"},
     {"scenario":"message-published","capture":"message","field":"orderId","rule":"any-id"},
     {"scenario":"charge-called-once","capture":"placed","field":"id","rule":"any-id"},
-    {"scenario":"held-when-payments-fail","capture":"held","field":"id","rule":"any-id"}
+    {"scenario":"held-when-payments-fail","capture":"held","field":"id","rule":"any-id"},
+    {"scenario":"mongo-secondary-down","capture":"secondary","field":"host","rule":"ignore"},
+    {"scenario":"mongo-secondary-down","capture":"last","field":"id","rule":"any-id"},
+    {"scenario":"mongo-primary-down","capture":"primary","field":"host","rule":"ignore"},
+    {"scenario":"mongo-primary-down","capture":"placed","field":"id","rule":"any-id"},
+    {"scenario":"broker-restart","capture":"before","field":"id","rule":"any-id"},
+    {"scenario":"broker-restart","capture":"during","field":"id","rule":"any-id"},
+    {"scenario":"payments-500","capture":"held","field":"id","rule":"any-id"},
+    {"scenario":"payments-slow","capture":"held","field":"id","rule":"any-id"}
   ]
 }

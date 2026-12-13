@@ -1,1 +1,1 @@
-{"name":"GET /v1/charges/{id}","request":{"method":"GET","urlPathPattern":"/v1/charges/[^/]+"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ch_example","order_id":"example","amount_cents":1001,"currency":"USD","status":"succeeded"}}}
+{"name":"GET /v1/charges/{id}","request":{"method":"GET","urlPathPattern":"/v1/charges/[^/]+"},"response":{"status":404,"headers":{"Content-Type":"application/json"},"jsonBody":{"error":"no such charge"}}}

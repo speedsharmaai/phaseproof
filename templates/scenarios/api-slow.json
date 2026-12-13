@@ -1,0 +1,15 @@
+{
+  "title": "An order is held for retry while the payments API is slow, and paid once it answers fast again.",
+  "why": "An outside API that answers late must not freeze the order or charge it twice. The mock is slowed, not stopped, so the call is accepted and answered late like a struggling vendor. Set the delay above the app's own timeout, and the wait for recovery above its retry delay. It replaces stop and pause, which act on containers, not on a mock.",
+  "manual": ["Make payments answer after 5 seconds.", "Place an order: the app gives up after 2 seconds and answers 202, held for retry.", "Make payments fast again and check a call answers in under 200 ms.", "Wait for the retry: the order is paid."],
+  "steps": [
+    {"kind": "fault", "says": "Make every payments call take 5 seconds.", "action": "slow", "api": "payments", "path": "/v1", "ms": 5000},
+    {"kind": "request", "says": "Place an order: the app gives up waiting and holds it.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "payslow-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 202, "json": {"status": "held for retry"}}, "capture": {"name": "held", "pick": {"id": "json.id"}}},
+    {"kind": "fault", "says": "Make payments fast again.", "action": "restore", "api": "payments"},
+    {"kind": "run", "says": "The mock answers in under 200 ms again.", "service": "mock-payments", "argv": ["curl", "-s", "--max-time", "0.2", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", "-H", "Content-Type: application/json", "-d", "{}", "http://localhost:8080/v1/charges"], "expect": {"exit": 0, "output": {"contains": "201"}}},
+    {"kind": "wait", "says": "The order is paid on a retry.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{held.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}}
+  ],
+  "cleanup": [
+    {"kind": "wait", "says": "Every message that was queued has been sent.", "within": 30, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('unsent=' + db.getSiblingDB('orders').outbox.countDocuments({sentAt: null}))"], "expect": {"exit": 0, "output": {"contains": "unsent=0"}}}}
+  ]
+}

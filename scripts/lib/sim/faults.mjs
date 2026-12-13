@@ -17,7 +17,8 @@ export const MOCK_ACTIONS = ['slow', 'error', 'drop', 'restore'];
 // What each action that starts a fault is undone by, and the other way round.
 const UNDO = { stop: 'start', pause: 'resume', disconnect: 'connect' };
 const STARTS = Object.fromEntries(Object.entries(UNDO).map(([a, b]) => [b, a]));
-const DOCKER = { stop: (id) => ['stop', '-t', '2', id], start: (id) => ['start', id], pause: (id) => ['pause', id], resume: (id) => ['unpause', id] };
+// stop is a kill: the process dies at once with no chance to step down, which is what a crashed machine does.
+const DOCKER = { stop: (id) => ['kill', id], start: (id) => ['start', id], pause: (id) => ['pause', id], resume: (id) => ['unpause', id] };
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const when = () => new Date().toISOString();
 

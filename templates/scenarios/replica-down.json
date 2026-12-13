@@ -1,0 +1,20 @@
+{
+  "title": "Orders are still accepted while one MongoDB secondary is down.",
+  "why": "One database replica dying is routine, so orders must still be taken. Uses stop (a crashed machine refuses connections at once). To test a hung replica, use pause and resume instead: a paused member keeps its connections open, so the app waits for its own timeouts and your wait must be longer than they are. Set the order count and limit yourself.",
+  "manual": ["Find which member is a secondary (mongosh, rs.status()).", "Stop that container (docker stop).",  "Place five orders, each with its own Idempotency-Key: all five answer 201.", "Start the container again and wait until rs.status() shows three healthy members and the last order reads back as paid."],
+  "steps": [
+    {"kind": "run", "says": "Find a secondary member.", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print(rs.status().members.filter(m => m.stateStr === 'SECONDARY')[0].name.split(':')[0])"], "expect": {"exit": 0}, "capture": {"name": "secondary", "pick": {"host": "output", "exit": "exit"}}},
+    {"kind": "fault", "says": "Stop that secondary: a crashed replica.", "action": "stop", "service": "{{secondary.host}}"},
+    {"kind": "request", "says": "Place order 1 of 5 while the replica is down.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "secdown-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}},
+    {"kind": "request", "says": "Place order 2 of 5 while the replica is down.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "secdown-2"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}},
+    {"kind": "request", "says": "Place order 3 of 5 while the replica is down.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "secdown-3"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}},
+    {"kind": "request", "says": "Place order 4 of 5 while the replica is down.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "secdown-4"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}},
+    {"kind": "request", "says": "Place order 5 of 5 while the replica is down.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "secdown-5"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "last", "pick": {"id": "json.id"}}},
+    {"kind": "fault", "says": "Start the secondary again.", "action": "start", "service": "{{secondary.host}}"}
+  ],
+  "cleanup": [
+    {"kind": "wait", "says": "The replica set has three healthy members again.", "within": 90, "every": 2, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('healthy=' + rs.status().members.filter(m => m.health === 1 && ['PRIMARY','SECONDARY'].includes(m.stateStr)).length)"], "expect": {"exit": 0, "output": {"contains": "healthy=3"}}}},
+    {"kind": "wait", "says": "Every message that was queued has been sent.", "within": 30, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('unsent=' + db.getSiblingDB('orders').outbox.countDocuments({sentAt: null}))"], "expect": {"exit": 0, "output": {"contains": "unsent=0"}}}},
+    {"kind": "wait", "says": "The last order reads back as paid.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{last.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}}
+  ]
+}

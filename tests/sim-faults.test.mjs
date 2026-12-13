@@ -39,7 +39,7 @@ function withFaults(t, project, root, { below, extraNet = false, dropAlias = fal
     const [a, b] = args;
     const service = args.find((x) => x.startsWith('label=com.docker.compose.service='))?.split('=').pop();
     if (a === 'ps' && service) return ok(service === 'app' || SERVICES.includes(service) ? `id-${service}\n` : '');
-    if (['stop', 'start', 'pause', 'unpause'].includes(a)) return ok(args.at(-1));
+    if (['kill', 'start', 'pause', 'unpause'].includes(a)) return ok(args.at(-1));
     if (a === 'network' && b === 'disconnect') return (state.gone.add(args.at(-1)), ok());
     if (a === 'network' && b === 'connect') {
       state.gone.delete(args.at(-1));
@@ -96,7 +96,7 @@ const ids = (h) => JSON.parse(readFileSync(faultFile(h.root), 'utf8'));
 test('each service fault issues the one docker command it stands for, and a connect asks for the service name back', (t) => {
   const h = harness(t);
   const run = (action, service) => h.faults.apply({ action, service });
-  for (const [action, expected] of [['stop', 'stop -t 2 id-mongo2'], ['pause', 'pause id-mongo3'], ['disconnect', `network disconnect ${h.net} id-redpanda`]]) {
+  for (const [action, expected] of [['stop', 'kill id-mongo2'], ['pause', 'pause id-mongo3'], ['disconnect', `network disconnect ${h.net} id-redpanda`]]) {
     h.calls.length = 0;
     run(action, expected.split(' ').at(-1).slice(3));
     assert.ok(h.calls.includes(expected), `${action}: ${h.calls.join(' | ')}`);
@@ -226,7 +226,7 @@ test('an interrupted run undoes the fault before it removes the containers and l
   };
   await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
   assert.equal(code, 130);
-  assert.ok(h.calls.indexOf('stop -t 2 id-app') < h.calls.indexOf('start id-app'), 'the fault was started and then undone');
+  assert.ok(h.calls.indexOf('kill id-app') < h.calls.indexOf('start id-app'), 'the fault was started and then undone');
   assert.ok(h.calls.indexOf('start id-app') < h.calls.findIndex((c) => c.startsWith('rm -f -v')), 'undone before the containers were removed');
   assert.equal(existsSync(faultFile(rig.root)), false);
 });
@@ -299,4 +299,22 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
   const r = await runScenario({ root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
   assert.equal(r.steps[0].why, 'timeout');
   assert.ok(Date.now() - started < 2500, `${Date.now() - started} ms`);
+});
+
+const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+const RECIPES = ['replica-down', 'primary-down', 'broker-restart', 'api-slow', 'api-error', 'connection-dropped'];
+const FAILURES = ['mongo-secondary-down', 'mongo-primary-down', 'broker-restart', 'payments-500', 'payments-slow'];
+
+test('the six recipes and the example failure scenarios are valid, open with the wanted behaviour, say why this fault, and end by checking the system is whole', () => {
+  const ctx = { door: { app: 3000 }, mocks: { payments: { service: 'mock-payments', port: 8080 } }, services: { app: {}, mongo1: {}, redpanda: {}, 'mock-payments': {} } };
+  const files = [...RECIPES.map((n) => `templates/scenarios/${n}.json`), ...FAILURES.map((n) => `examples/orders/sim/scenarios/${n}.json`)];
+  for (const file of files) {
+    const sc = read(file);
+    assert.deepEqual(checkScenario(sc, ctx), [], file);
+    assert.ok(/^[A-Z].*\.$/.test(sc.title) && !sc.title.includes('. '), `${file} opens with one sentence`);
+    assert.match(sc.why, /stop|pause|slowed|erroring|answers the status|resets the connection/, `${file} says which fault and why`);
+    assert.ok(sc.cleanup?.some((s) => s.kind === 'wait'), `${file} ends by checking the system is whole`);
+  }
+  for (const file of files.filter((f) => /replica|primary|broker/.test(f))) assert.match(read(file).why, /\bstop\b/, `${file} says stop against pause`);
+  assert.deepEqual(read('examples/orders/sim/scenarios/mongo-primary-down.json').steps.find((s) => s.kind === 'wait').within, 30);
 });
