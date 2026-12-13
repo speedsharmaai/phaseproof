@@ -112,6 +112,7 @@ function list(rows, pos) {
 function map(rows, pos) {
   const indent = rows[pos.i].indent;
   const node = { line: rows[pos.i].no, entries: [] };
+  const seen = new Set();
   while (pos.i < rows.length && rows[pos.i].indent === indent) {
     const row = rows[pos.i];
     if (isItem(row.text)) bad(row.no, 'a list item where a key was expected');
@@ -124,7 +125,8 @@ function map(rows, pos) {
       value = inline(rest, row.no);
       if (next?.indent > indent) bad(next.no, 'text continues a value on several lines');
     }
-    if (node.entries.some((e) => e.key === key)) bad(row.no, 'a key that appears twice');
+    if (seen.has(key)) bad(row.no, 'a key that appears twice');
+    seen.add(key);
     node.entries.push({ key, line: row.no, value });
   }
   if (rows[pos.i]?.indent > indent) bad(rows[pos.i].no, 'unexpected indentation');

@@ -238,7 +238,7 @@ test('the manifest readers return package names with their lines', () => {
   assert.throws(() => readNpm('{ nope'), Unreadable);
   assert.throws(() => readComposer('[]'), Unreadable);
   assert.deepEqual(readComposer('{\n "require": {\n  "php": ">=8",\n  "predis/predis": "^2"\n }\n}').deps.map((d) => [d.pkg, d.line]), [['predis/predis', 4]]);
-  assert.deepEqual(readRequirements('# c\nflask==2\n-r other.txt\nuvicorn[standard]>=0.3 ; python_version>"3"\nhttps://x/y.whl\nredis\nrequests # why\n').deps, [{ pkg: 'flask', line: 2 }, { pkg: 'uvicorn', line: 4 }, { pkg: 'redis', line: 6 }, { pkg: 'requests', line: 7 }]);
+  assert.deepEqual(readRequirements('# c\nflask==2\n-r other.txt\nuvicorn[standard]>=0.3 ; python_version>"3"\nhttps://x/y.whl\nredis\nrequests # why\n', []).deps, [{ pkg: 'flask', line: 2 }, { pkg: 'uvicorn', line: 4 }, { pkg: 'redis', line: 6 }, { pkg: 'requests', line: 7 }]);
   const py = readPyproject('[project]\nname = "svc"\ndependencies = [\n  "pika>=1",\n  "redis",\n]\n[project.optional-dependencies]\ndev = ["pytest"]\n[tool.poetry.dependencies]\npython = "^3.11"\nhttpx = "^0.27"\n');
   assert.deepEqual([py.name, py.deps], ['svc', [{ pkg: 'pika', line: 4 }, { pkg: 'redis', line: 5 }, { pkg: 'httpx', line: 11 }]]);
   assert.deepEqual(readPyproject('[project]\ndependencies = ["a", "b"]\n').deps.map((d) => d.pkg), ['a', 'b']);
@@ -941,4 +941,99 @@ test('setup.py and setup.cfg are named, a compose image default is read, and ski
   assert.deepEqual(names(r).sort(), ['cache: redis', 'database: mongodb', 'database: postgres']);
   assert.deepEqual(r.skipped, ['dist', 'node_modules', 'vendor']);
   assert.match(formatStack(r), /folders skipped by name: dist, node_modules, vendor/);
+});
+
+test('Gradle: only a top-level dependencies block (or one in allprojects or subprojects) is runtime', () => {
+  const text = [
+    'buildscript { dependencies { classpath "a:b:1" } }',
+    'testing {',
+    '  suites {',
+    '    test {',
+    '      dependencies {',
+    '        implementation "c:d:1"',
+    '      }',
+    '    }',
+    '  }',
+    '}',
+    'sourceSets { main { dependencies { implementation "m:n:1" } } }',
+    'dependencies {',
+    '  "implementation"("e:f:1")',
+    "  'api'('o:p:1')",
+    '  constraints {',
+    '    implementation "g:h:1"',
+    '  }',
+    '  api "i:j:1"',
+    '}',
+    'subprojects {',
+    '  dependencies {',
+    '    implementation "k:l:1"',
+    '  }',
+    '}',
+    'allprojects { dependencies { implementation "q:r:1" } }',
+    'project(":x") {',
+    '  dependencies { implementation "s:t:1" }',
+    '}',
+  ].join('\n');
+  assert.deepEqual(readGradle(text).deps.map((d) => `${d.pkg}@${d.line}`), ['e:f@13', 'o:p@14', 'i:j@18', 'k:l@22']);
+});
+
+test('pip includes belong to the root file that walks them, so folders can share one and each keeps its own entries', (t) => {
+  const root = tempProject(t);
+  put(root, 'common/base.txt', 'redis\n');
+  put(root, 'api/requirements.txt', '-r ../common/base.txt\n');
+  put(root, 'worker/requirements.txt', '-r ../common/base.txt\n');
+  put(root, 'worker/w.py', 'import redis\n');
+  let r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => [pair(e), e.folder, e.evidence.map((x) => `${x.type} ${x.file}:${x.line}`)]), [['cache: redis', 'worker', ['package common/base.txt:1', 'import worker/w.py:1']]]);
+  assert.deepEqual(r.unused, []);
+  assert.deepEqual(r.inputs.filter((f) => f === 'common/base.txt'), ['common/base.txt']);
+  const other = tempProject(t);
+  put(other, 'requirements.txt', 'redis\n');
+  put(other, 'api/requirements.txt', '-r ../requirements.txt\n');
+  put(other, 'worker.py', 'import redis\n');
+  r = scanStack(other);
+  assert.deepEqual(r.entries.map((e) => [pair(e), e.folder, e.evidence.map((x) => `${x.type} ${x.file}:${x.line}`)]), [['cache: redis', '.', ['package requirements.txt:1', 'import worker.py:1']]]);
+  assert.deepEqual(r.unused, []);
+});
+
+test('requirements with a URL: a #egg= or name @ gives the name only, anything else is a note, and no URL text is printed', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', ['git+https://TOKEN_AAA@github.com/a/b.git#egg=redis', '-e git+https://TOKEN_BBB@x.io/y.git#egg=pika&subdirectory=z', 'https://user:TOKEN_CCC@h.io/x.whl', '-e .', 'nats-py @ https://TOKEN_DDD@h.io/n.whl', '--index-url https://u:TOKEN_EEE@h.io/simple', 'elasticsearch>=8'].join('\n') + '\n');
+  put(root, 'a.py', 'import redis, pika, nats, elasticsearch\n');
+  const r = cli(root, 'stack');
+  assert.equal(r.code, 0);
+  const json = readFileSync(join(root, '.phaseproof/stack.json'), 'utf8');
+  assert.ok(!/TOKEN_/.test(`${r.out}${json}`));
+  assert.deepEqual(JSON.parse(json).entries.map((e) => e.name).sort(), ['elasticsearch', 'nats', 'rabbitmq', 'redis']);
+  assert.match(r.out, /could not read requirements\.txt: line 3: a URL or path requirement/);
+  assert.match(r.out, /could not read requirements\.txt: line 4: a URL or path requirement/);
+});
+
+test('a Python string continued with a backslash, or a triple-quoted one, hides what is inside', () => {
+  assert.deepEqual(pythonImports(['x = "abc \\', 'import redis"', 'import pika']).map((i) => i.top), ['pika']);
+  assert.deepEqual(pythonImports(["x = 'a\\", "b\\", "import redis'", 'import nats']).map((i) => i.top), ['nats']);
+  assert.deepEqual(pythonImports(['x = """', 'import redis', '"""; import pika', "y = '''a", "import kafka", "''' + 'b'", 'import nats']).map((i) => i.top), ['pika', 'nats']);
+  assert.deepEqual(pythonImports(['x = "unterminated', 'import redis']).map((i) => i.top), ['redis']);
+});
+
+test('twenty thousand env keys against four hundred thousand source lines, and a big compose file, stay fast', (t) => {
+  const root = tempProject(t);
+  const keys = [];
+  for (let i = 0; i < 20000; i++) keys.push(`SVC${i}_URL=x`);
+  put(root, '.env', `${keys.join('\n')}\n`);
+  for (let f = 0; f < 40; f++) {
+    const lines = [];
+    for (let i = 0; i < 10000; i++) lines.push(`const v${i} = compute(${i}, 'text');`);
+    if (f === 39) lines.push('const u = process.env.SVC19999_URL;');
+    put(root, `src/f${String(f).padStart(2, '0')}.js`, lines.join('\n') + '\n');
+  }
+  const services = ['services:'];
+  for (let i = 0; i < 20000; i++) services.push(`  s${i}:`, `    image: redis:7`);
+  put(root, 'docker-compose.yml', `${services.join('\n')}\n`);
+  const started = Date.now();
+  const r = scanStack(root);
+  assert.ok(Date.now() - started < 20000, `${Date.now() - started} ms`);
+  assert.equal(r.candidates.length, 20000);
+  assert.deepEqual(r.candidates.at(-1).use, { file: 'src/f39.js', line: 10001 });
+  assert.equal(r.entries.length, 1);
 });

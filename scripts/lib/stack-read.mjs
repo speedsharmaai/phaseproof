@@ -169,14 +169,25 @@ function jsonManifest(text, sections) {
 
 const PIP_NAME = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:[<>=!~]=?|;|@|$)/;
 
-export function readRequirements(text) {
+const EGG = /[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)/;
+
+export function readRequirements(text, problems) {
   const deps = [];
   const includes = [];
   text.split('\n').forEach((raw, i) => {
-    const line = raw.replace(/\s#.*$/, '').trim();
+    let line = raw.replace(/\s#.*$/, '').trim();
     const inc = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(line);
     if (inc) includes.push({ path: inc[1], line: i + 1 });
-    const m = line && !line.startsWith('-') && !line.startsWith('#') && !/extra\s*==/.test(line) ? PIP_NAME.exec(line) : null;
+    line = line.replace(/^(?:-e|--editable)[\s=]+/, (m) => (line.length > m.length ? '' : m));
+    const editable = line !== raw.replace(/\s#.*$/, '').trim();
+    if (!line || line.startsWith('#') || (line.startsWith('-') && !editable) || /extra\s*==/.test(line)) return;
+    if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|git\+|file:|\.{0,2}\/|\.$)/.test(line)) {
+      const egg = EGG.exec(raw.trim());
+      if (egg) deps.push({ pkg: egg[1], line: i + 1 });
+      else note(problems, i + 1, 'a URL or path requirement');
+      return;
+    }
+    const m = PIP_NAME.exec(line);
     if (m) deps.push({ pkg: m[1], line: i + 1 });
   });
   return { name: null, deps, includes };
@@ -290,24 +301,23 @@ export function readPom(text, problems) {
   return { name: /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(top)?.[1] ?? null, deps };
 }
 
+const GRADLE_RUNTIME = /^\s*["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
+
 export function readGradle(text, problems) {
   const deps = [];
-  let depth = 0;
-  let inDeps = false;
+  const stack = [];
   text.replace(/\/\*[\s\S]*?\*\//g, blank).split('\n').forEach((raw, i) => {
     const line = raw.replace(/\/\/.*$/, '');
-    if (!inDeps && /^\s*dependencies\s*\{/.test(line)) {
-      inDeps = true;
-      depth = 0;
+    const runtime = (stack.length === 1 && stack[0] === 'dependencies') || (stack.length === 2 && (stack[0] === 'allprojects' || stack[0] === 'subprojects') && stack[1] === 'dependencies');
+    if (runtime && GRADLE_RUNTIME.test(line)) {
+      const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(line);
+      if (m) deps.push({ pkg: m[1], line: i + 1 });
+      else if (/\blibs\./.test(line)) note(problems, i + 1, 'version catalog not read');
     }
-    if (inDeps) {
-      if (/^\s*(?:implementation|api|runtimeOnly|compile|runtime)\b/.test(line)) {
-        const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(line);
-        if (m) deps.push({ pkg: m[1], line: i + 1 });
-        else if (/\blibs\./.test(line)) note(problems, i + 1, 'version catalog not read');
-      }
-      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
-      if (depth <= 0) inDeps = false;
+    const bare = line.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+    for (let c = 0; c < bare.length; c++) {
+      if (bare[c] === '{') stack.push(/(\w+)\s*(?:\([^)]*\))?\s*$/.exec(bare.slice(0, c))?.[1] ?? '');
+      else if (bare[c] === '}') stack.pop();
     }
   });
   return { name: null, deps };

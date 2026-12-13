@@ -95,11 +95,11 @@ The script behind the skills has two more commands you can run yourself. `node $
 | Manifest | What counts as runtime |
 |---|---|
 | `package.json` | `dependencies` only. Not `optionalDependencies`, `peerDependencies`, `devDependencies` or `bundleDependencies` |
-| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, each read once). `-c` constraint files pin versions and add nothing |
+| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, each read once per requirements file that includes it, so folders can share a file). A `#egg=` or `name @` URL line gives that name only; any other URL or path line is a note. `-c` constraint files pin versions and add nothing |
 | `pyproject.toml` | `[project].dependencies` and `[tool.poetry.dependencies]`, minus `python` and anything `optional = true` or marked `extra ==` |
 | Go | `require` lines that are not `// indirect` |
 | Maven | A `<dependency>` directly under `<project><dependencies>` with no scope or scope `compile` or `runtime`, and not `<optional>true</optional>`. Nothing inside `<profiles>`, `<dependencyManagement>` or `<build>` |
-| Gradle | `implementation`, `api`, `runtimeOnly`, and the old `compile` and `runtime`. Not `compileOnly`, `annotationProcessor`, `kapt`, `ksp`, test or any other configuration. A `libs.*` reference is noted as "version catalog not read" |
+| Gradle | `implementation`, `api`, `runtimeOnly`, and the old `compile` and `runtime`. Only in a top-level `dependencies { }` block, or one directly inside `allprojects` or `subprojects`: a `dependencies` block nested anywhere else (`testing`, `sourceSets`, `buildscript`) and a `constraints { }` block inside it are not runtime. The quoted form `"implementation"("g:a:v")` is read. Not `compileOnly`, `annotationProcessor`, `kapt`, `ksp`, test or any other configuration. A `libs.*` reference is noted as "version catalog not read" |
 | Composer | `require`, minus `php` and `ext-*` |
 | Bundler | A gem outside any group, or in a group that includes `default` |
 

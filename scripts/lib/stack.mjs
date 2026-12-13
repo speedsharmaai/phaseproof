@@ -157,6 +157,7 @@ const pipModule = (pkg) => (TABLE.imports.pip[pkg.toLowerCase()] ?? pkg.toLowerC
 
 function pyClean(lines) {
   let triple = null;
+  let single = null;
   return lines.map((line) => {
     let out = '';
     for (let i = 0; i < line.length; i++) {
@@ -166,18 +167,22 @@ function pyClean(lines) {
           triple = null;
           i += 2;
         }
+      } else if (single) {
+        if (c === '\\') {
+          if (i === line.length - 1) return out;
+          i++;
+        } else if (c === single) single = null;
       } else if ((c === '"' || c === "'") && line.startsWith(c.repeat(3), i)) {
         triple = c.repeat(3);
         i += 2;
         out += '""';
       } else if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < line.length && line[j] !== c) j += line[j] === '\\' ? 2 : 1;
-        i = j;
+        single = c;
         out += '""';
       } else if (c === '#') break;
       else out += c;
     }
+    single = null;
     return out;
   });
 }
@@ -232,7 +237,7 @@ export function scanStack(root, { stats = {} } = {}) {
     try {
       const got = read(text, problems);
       inputs.push(f.rel);
-      if (problems.length) unread.push({ file: f.rel, reason: problems[0] });
+      for (const why of problems) unread.push({ file: f.rel, reason: why });
       return got;
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
@@ -241,7 +246,6 @@ export function scanStack(root, { stats = {} } = {}) {
     }
   };
 
-  const reqSeen = new Set();
   const linkFree = (rel) => {
     let at = root;
     for (const part of rel.split('/')) {
@@ -259,26 +263,28 @@ export function scanStack(root, { stats = {} } = {}) {
       return false;
     }
   };
-  const followIncludes = (from, includes, depth) => {
+  const followIncludes = (from, includes, depth, seen) => {
     const deps = [];
     for (const inc of includes) {
       const problem = (why) => unread.push({ file: from, reason: `line ${inc.line}: ${why}` });
       const rel = posix.normalize(posix.join(dirOf(from), inc.path));
       if (/^(?:\/|[A-Za-z]:)/.test(inc.path) || rel === '..' || rel.startsWith('../')) problem('an included file outside the project');
       else if (depth > 5) problem('includes nested more than 5 deep');
-      else if (reqSeen.has(rel)) continue;
+      else if (seen.has(rel)) continue;
       else if (devRequirements(`requirements-${posix.basename(rel)}`)) continue;
       else if (!linkFree(rel)) problem('an included file that is missing, is a link, or is too large');
       else {
-        reqSeen.add(rel);
+        seen.add(rel);
         const got = readText(join(root, ...rel.split('/')));
         if (got.error) {
           unread.push({ file: rel, reason: got.error });
           continue;
         }
         inputs.push(rel);
-        const sub = readRequirements(got.text);
-        deps.push(...sub.deps.map((d) => ({ ...d, file: rel })), ...followIncludes(rel, sub.includes, depth + 1));
+        const problems = [];
+        const sub = readRequirements(got.text, problems);
+        for (const why of problems) unread.push({ file: rel, reason: why });
+        deps.push(...sub.deps.map((d) => ({ ...d, file: rel })), ...followIncludes(rel, sub.includes, depth + 1, seen));
       }
     }
     return deps;
@@ -309,12 +315,8 @@ export function scanStack(root, { stats = {} } = {}) {
     const { text } = got;
     if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text) });
     else if (manifest) {
-      if (manifest[2] === readRequirements && reqSeen.has(f.rel)) continue;
       const read = attempt(f, text, manifest[2]);
-      if (read && manifest[2] === readRequirements) {
-        reqSeen.add(f.rel);
-        read.deps = [...read.deps, ...followIncludes(f.rel, read.includes, 1)];
-      }
+      if (read && manifest[2] === readRequirements) read.deps = [...read.deps, ...followIncludes(f.rel, read.includes, 1, new Set([f.rel]))];
       if (read) manifests.push({ ...read, eco: manifest[1], file: f.rel, folder });
     } else if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) {
       const read = attempt(f, text, readSpec);
@@ -340,7 +342,7 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const env of envs) {
     for (const { key, line } of env.keys) {
       const name = canon(key);
-      if (ENV_KEY.test(key) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key, line, file: env.file, folder: env.folder, name, use: null, re: new RegExp(`(?<![A-Za-z0-9_])${esc(key)}(?![A-Za-z0-9_])`) });
+      if (ENV_KEY.test(key) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key, line, file: env.file, folder: env.folder, name, use: null });
     }
   }
   for (const m of manifests) {
@@ -350,6 +352,22 @@ export function scanStack(root, { stats = {} } = {}) {
     });
   }
 
+  const keyIndex = new Map();
+  const unresolved = new Map();
+  for (const k of envKeys) {
+    keyIndex.set(k.key, [...(keyIndex.get(k.key) ?? []), k]);
+    unresolved.set(k.folder, (unresolved.get(k.folder) ?? 0) + 1);
+  }
+  const keysAround = (rel) => {
+    const parts = rel.split('/');
+    let dir = '.';
+    if (unresolved.get(dir) > 0) return true;
+    for (let i = 0; i < parts.length - 1; i++) {
+      dir = i ? `${dir}/${parts[i]}` : parts[i];
+      if (unresolved.get(dir) > 0) return true;
+    }
+    return false;
+  };
   const ownersOf = (eco, rel) => {
     const around = manifests.filter((m) => m.eco === eco && within(m.folder, rel));
     const deepest = Math.max(-1, ...around.map((m) => m.folder.length));
@@ -361,9 +379,8 @@ export function scanStack(root, { stats = {} } = {}) {
     const deepest = Math.max(-1, ...around.map((m) => m.folder.length));
     const owners = around.filter((m) => m.folder.length === deepest);
     const pending = owners.flatMap((m) => m.pending).filter((p) => !p.found);
-    const keys = envKeys.filter((k) => !k.use && within(k.folder, src.rel));
     const rails = src.eco === 'gem' && /(?:^|\/)config\/application\.rb$/.test(src.rel) && owners.some((m) => !m.rails);
-    if (!pending.length && !keys.length && !rails) continue;
+    if (!pending.length && !rails && !keysAround(src.rel)) continue;
     const got = readText(src.abs);
     if (got.error) {
       unread.push({ file: src.rel, reason: got.error });
@@ -379,9 +396,12 @@ export function scanStack(root, { stats = {} } = {}) {
       if (at) p.found = { file: src.rel, line: at };
     }
     lines.forEach((text, i) => {
-      for (const k of keys) {
-        if (!k.re.test(text)) continue;
-        k.use ??= { file: src.rel, line: i + 1 };
+      for (const word of text.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
+        for (const k of keyIndex.get(word) ?? []) {
+          if (k.use || !within(k.folder, src.rel)) continue;
+          k.use = { file: src.rel, line: i + 1 };
+          unresolved.set(k.folder, unresolved.get(k.folder) - 1);
+        }
       }
       if (rails && /^\s*Bundler\.require\b/.test(text)) for (const m of owners) m.rails ??= { file: src.rel, line: i + 1 };
     });
@@ -403,7 +423,7 @@ export function scanStack(root, { stats = {} } = {}) {
     if (kind && rank > e.rank) Object.assign(e, { kind, rank });
   };
   const add = (e, ev) => {
-    if (!DEPLOY.has(ev.type) && !within(e.folder, ev.file)) return false;
+    if (!DEPLOY.has(ev.type) && !within(e.folder, ev.file) && !(ev.root && within(e.folder, ev.root))) return false;
     if (!e.evidence.some((x) => x.type === ev.type && x.file === ev.file && x.line === ev.line)) e.evidence.push(ev);
     return true;
   };
@@ -425,12 +445,12 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const m of manifests) {
     for (const p of m.pending) {
       if (!p.found || p.svc.kind === 'http') {
-        if (!p.found) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: p.dep.file ?? m.file, line: p.dep.line });
+        if (!p.found && !(p.dep.file && !within(m.folder, p.dep.file))) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: p.dep.file ?? m.file, line: p.dep.line });
         continue;
       }
       const e = make(p.key, m.folder);
       raise(e, p.svc.kind, KNOWN);
-      add(e, { type: 'package', file: p.dep.file ?? m.file, line: p.dep.line, note: p.dep.pkg });
+      add(e, { type: 'package', file: p.dep.file ?? m.file, line: p.dep.line, note: p.dep.pkg, ...(p.dep.file && !within(m.folder, p.dep.file) ? { root: m.file } : {}) });
       add(e, { type: 'import', file: p.found.file, line: p.found.line, ...(p.found.note ? { note: p.found.note } : {}) });
       if (p.svc.sdk) e.sdk = p.dep.pkg;
     }
@@ -538,7 +558,7 @@ export function scanStack(root, { stats = {} } = {}) {
     notChecked: notChecked.map((u) => ({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line })),
     built,
     specs: unmatchedSpecs,
-    unread,
+    unread: unread.filter((u, i) => unread.findIndex((x) => x.file === u.file && x.reason === u.reason) === i),
     links,
     skipped,
     unrecognised,

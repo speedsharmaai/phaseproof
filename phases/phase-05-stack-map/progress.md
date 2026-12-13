@@ -74,6 +74,17 @@ measure() against origin/main (8289d4b): 1,981 lines in 33 files (budget 2,200 a
 - Kept as before: a gem with `require: false` still counts when something imports it elsewhere (the round-2 rule), so it is not dropped by the allowlist line.
 - Changed expected values in `tests/stack.test.mjs`: the composer reader no longer returns `php`; the Java pom case wraps its dependency in `<dependencies>`; the dev-sections test no longer expects `kafka-python` from `[tool.poetry.group.main.dependencies]`.
 
+## Fix round 5 (fifth code review: 4 majors)
+
+- Gradle: only a top-level `dependencies { }` (or one inside `allprojects` or `subprojects`) counts, found by tracking the block names; `constraints` inside it does not; `"implementation"("g:a:v")` is read.
+- pip includes: each requirements file is a root that walks its own includes with its own seen set, nothing is skipped because another folder included it, and package evidence from an included file is kept for the root's folder (`root` field). A package that only an outside include declares is not reported "installed, not used" in that folder.
+- URL, VCS and editable lines: `#egg=` or `name @` gives the name, anything else is the note "a URL or path requirement"; no URL text is printed (a test plants tokens).
+- Python strings: a backslash-continued string and a triple-quoted one hide their lines.
+- Env key search is a Set lookup per identifier word (no RegExp from key names), and the YAML duplicate-key check is a Set, so 20,000 keys over 400,000 lines and a 20,000-service compose file take about 5 seconds together.
+- Changed expected values in `tests/stack.test.mjs`: the readers test passes a problems array to `readRequirements` because the `https://` line is now a note instead of dropped silently.
+
+- After round 5: node --test tests/*.test.mjs (3 runs): 593 of 593 each; tests/stack.test.mjs (5 runs): 84 of 84 each; measure() against origin/main: 2,594 lines in 33 files, 94 over the 2,500 budget. Every problem a reader finds in a file is now printed, not only the first.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.
