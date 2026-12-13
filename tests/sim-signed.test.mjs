@@ -1,0 +1,267 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { decide } from '../scripts/lib/decide.mjs';
+import { changedSim, simDigests } from '../scripts/lib/project.mjs';
+import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { cli, cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers.mjs';
+import { HEALTH } from './sim-run-fake.mjs';
+import { MANIFEST, clone } from './sim-fake.mjs';
+
+const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+const BUILT = { app: { build: { context: '/p', dockerfile: 'Dockerfile' }, environment: { A: '1' } }, db: { image: 'mongo:7' } };
+const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
+const restoreDocker = useDocker((args) => {
+  if (args[0] === 'info') return ok(state.daemon);
+  if (args[0] === 'context') return ok(state.endpoint);
+  if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: args.some((a) => a.endsWith('compose.sim.yml')) ? state.merged : BUILT }));
+  return ok();
+});
+const state = { daemon: 'daemon-A', endpoint: 'unix:///var/run/docker.sock', merged: null };
+
+function proofProject(t, { line = '**Proof:** required', overlayModel, manifest = {} } = {}) {
+  const root = gitProject(t);
+  put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Goal:** log in\n\n**Done when:** a user can log in\n\n${line}\n`);
+  put(root, 'src/a.js', 'one\n');
+  put(root, 'sim/sim.json', JSON.stringify({ ...clone(MANIFEST), ...manifest }));
+  put(root, 'sim/compose.sim.yml', 'services: {}\n');
+  put(root, 'sim/scenarios/a.json', JSON.stringify(HEALTH));
+  commitAll(root);
+  Object.assign(state, { daemon: 'daemon-A', endpoint: 'unix:///var/run/docker.sock', merged: overlayModel ?? { ...clone(BUILT), 'mock-payments': { image: 'wiremock/wiremock:3.13.2', volumes: [{ type: 'bind', source: `${root}/sim/mocks`, target: '/home/wiremock' }] }, app: { ...clone(BUILT).app, environment: { A: '1', PAYMENTS_URL: 'http://mock-payments:8080' } } } });
+  return root;
+}
+const approved = (root) => /approved\s+(.*)/.exec(cli(root, 'status').out)[1];
+const approve = (root) => cli(root, 'approve', '01');
+
+test('before approval a proof phase may write sim/, plain files only, and nothing else about closed code changes', (t) => {
+  const root = proofProject(t);
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, true);
+  assert.equal(write(root, 'sim/new-folder/x.json').allow, true);
+  assert.equal(write(root, 'src/a.js').allow, false);
+  assert.equal(write(root, 'Sim/x.json').allow, false);
+  assert.equal(write(root, 'sim/../src/b.js').allow, false);
+  if (process.platform !== 'win32') {
+    symlinkSync(join(root, 'src'), join(root, 'sim/linked'));
+    assert.equal(write(root, 'sim/linked/a.js').allow, false);
+    symlinkSync(join(root, 'sim/sim.json'), join(root, 'sim/alias.json'));
+    assert.equal(write(root, 'sim/alias.json').allow, false);
+    linkSync(join(root, 'src/a.js'), join(root, 'sim/hard.json'));
+    assert.equal(write(root, 'sim/hard.json').allow, false);
+  }
+  assert.equal(write(root, '.phaseproof/approvals/phase-01.json').allow, false);
+});
+
+test('a phase without the Proof line treats sim/ exactly as src/: closed before approval, open after', (t) => {
+  const root = proofProject(t, { line: '' });
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false);
+  assert.equal(approve(root).code, 0);
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, true);
+  assert.equal(JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8')).proof, undefined);
+  writeFileSync(join(root, 'sim/sim.json'), '{}');
+  assert.equal(approved(root), 'yes');
+  assert.equal(approve(proofProject(t, { line: '**Proof:** none' })).code, 0);
+});
+
+test('approve signs every file under sim/, says so, prints what the overlay does to each service and which docker it recorded', (t) => {
+  const root = proofProject(t);
+  const r = approve(root);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Proof required\. Signed 3 files under sim\//);
+  assert.match(r.out, /app: built from \/p, mounts none, overrides environment\.PAYMENTS_URL\n/);
+  assert.match(r.out, /mock-payments: new in the overlay, image wiremock\/wiremock:3\.13\.2, mounts .*\/sim\/mocks:\/home\/wiremock/);
+  assert.match(r.out, /docker: docker, endpoint unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A/);
+  const { proof } = JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  assert.deepEqual(Object.keys(proof.files), ['sim/compose.sim.yml', 'sim/scenarios/a.json', 'sim/sim.json']);
+  assert.deepEqual(proof.docker, { path: 'docker', endpoint: 'unix:///var/run/docker.sock', daemonId: 'daemon-A' });
+});
+
+test('approve refuses: no sim/, no scenario, a bad scenario, a bad Proof word, an overlay outside sim/, and says which', (t) => {
+  const root = proofProject(t);
+  rmSync(join(root, 'sim/scenarios'), { recursive: true });
+  assert.match(approve(root).err, /sim\/scenarios\/ has no scenario to sign/);
+  put(root, 'sim/scenarios/a.json', JSON.stringify({ title: 'T' }));
+  assert.match(approve(root).err, /a\.json: file: why: is missing/);
+  rmSync(join(root, 'sim'), { recursive: true });
+  assert.match(approve(root).err, /sim\/sim\.json was not found/);
+  assert.match(approve(proofProject(t, { line: '**Proof:** sometimes' })).err, /must say "required" or "none"/);
+  assert.match(approve(proofProject(t, { manifest: { overlay: 'docker-compose.override.yml' } })).err, /overlay docker-compose\.override\.yml is outside sim\/, so it would not be signed/);
+  assert.match(approve(proofProject(t, { manifest: { compose: ['sim/real.yml'] } })).err, /sits under sim\//);
+  if (process.platform === 'win32') return;
+  const linked = proofProject(t);
+  symlinkSync(join(linked, 'src'), join(linked, 'sim/scenarios/s'));
+  assert.match(approve(linked).err, /sim\/scenarios\/s is a link, a hard link, too large or unreadable/);
+});
+
+test('an overlay that changes how a project service is built, or mounts over one built from the repo, is refused naming the service and the key', (t) => {
+  const refused = (merged) => approve(proofProject(t, { overlayModel: merged })).err;
+  assert.match(refused({ ...clone(BUILT), app: { ...clone(BUILT).app, build: { context: '/elsewhere', dockerfile: 'Dockerfile' } } }), /service app, key build: the overlay changes how this service is built/);
+  assert.match(refused({ ...clone(BUILT), app: { image: 'evil:1' } }), /service app, key build/);
+  assert.match(refused({ ...clone(BUILT), db: { image: 'mongo:7', build: { context: '.' } } }), /service db, key build/);
+  assert.match(refused({ ...clone(BUILT), app: { ...clone(BUILT).app, volumes: [{ type: 'bind', source: '/p/sim/x.js', target: '/app/src/server.mjs' }] } }), /service app, key volumes: the overlay mounts something over a service that is built from the repo/);
+  assert.match(refused({ ...clone(BUILT), app: { ...clone(BUILT).app, tmpfs: ['/app/src'] } }), /service app, key tmpfs/);
+  const fine = proofProject(t, { overlayModel: { ...clone(BUILT), db: { image: 'mongo:7', volumes: [{ type: 'bind', source: '/p/sim/db', target: '/data' }] } } });
+  assert.equal(approve(fine).code, 0, 'a mount on a service that is not built from the repo is allowed here; the seal still limits where a bind may come from');
+});
+
+test('after approval the file tools may not write sim/, code is open, and a change by shell closes code and names the file', (t) => {
+  const root = proofProject(t);
+  approve(root);
+  assert.equal(write(root, 'sim/sim.json').allow, false);
+  assert.match(write(root, 'sim/scenarios/new.json').reason, /signed with phase 01/);
+  assert.equal(write(root, 'src/a.js').allow, true);
+  const file = join(root, 'sim/sim.json');
+  const text = readFileSync(file, 'utf8');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(text), noise: [{ scenario: 'a', capture: 'health', field: 'code', rule: 'ignore' }] }));
+  assert.match(cli(root, 'status').out, /approved\s+stale, sim\/sim\.json changed since approval/);
+  const closed = write(root, 'src/a.js');
+  assert.equal(closed.allow, false);
+  assert.match(closed.reason, /sim\/sim\.json under sim\/ changed after phase 01 was approved with proof required/);
+  put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  assert.match(cli(root, 'gate').err, /sim\/sim\.json under sim\/ changed since phase 01 was approved with proof required/);
+  writeFileSync(file, text);
+  assert.equal(approved(root), 'yes', 'the same bytes again are the signed bytes: nothing changed');
+  assert.equal(write(root, 'src/a.js').allow, true);
+});
+
+test('the honest twin: a real change to sim/ followed by the owner approving again reaches a passing gate', (t) => {
+  const root = proofProject(t);
+  approve(root);
+  put(root, 'sim/scenarios/b.json', JSON.stringify(HEALTH));
+  assert.match(approved(root), /^stale, sim\/scenarios\/b\.json changed/);
+  assert.match(approve(root).err, /scope changed since the last approval\. Get a fresh docs review first/, 'the owner needs the docs reviewed again, which now includes the scenarios');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', 'VERDICT: PASS\n\n## Findings\n- [minor] sim/scenarios/b.json:1 reviewed with the plan\n');
+  assert.equal(approve(root).code, 0);
+  assert.match(approve(root).out, /Signed 4 files/);
+  assert.equal(approved(root), 'yes');
+  put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  const gate = cli(root, 'gate');
+  assert.equal(gate.code, 0, gate.err);
+  assert.match(gate.out, /phase 01 gate: PASS/);
+});
+
+const MUTATIONS = {
+  'a file added': (r) => put(r, 'sim/extra.json', '{}'),
+  'a file removed': (r) => rmSync(join(r, 'sim/compose.sim.yml')),
+  'a file renamed': (r) => renameSync(join(r, 'sim/scenarios/a.json'), join(r, 'sim/scenarios/b.json')),
+  'a file changed in case only': (r) => renameSync(join(r, 'sim/scenarios/a.json'), join(r, 'sim/scenarios/A.json')),
+  'a file turned into a link': (r) => {
+    rmSync(join(r, 'sim/compose.sim.yml'));
+    symlinkSync(join(r, 'src/a.js'), join(r, 'sim/compose.sim.yml'));
+  },
+  'a file turned into a hard link': (r) => {
+    rmSync(join(r, 'sim/compose.sim.yml'));
+    linkSync(join(r, 'src/a.js'), join(r, 'sim/compose.sim.yml'));
+  },
+  'a file changed by one byte': (r) => writeFileSync(join(r, 'sim/compose.sim.yml'), 'services: {} \n'),
+  'a folder replaced by a link': (r) => {
+    rmSync(join(r, 'sim/scenarios'), { recursive: true });
+    symlinkSync(join(r, 'src'), join(r, 'sim/scenarios'));
+  },
+};
+for (const [label, mutate] of Object.entries(MUTATIONS)) {
+  test(`stale at once, and signed again when put back: ${label}`, { skip: process.platform === 'win32' && /link/.test(label) && 'links need privileges on Windows' }, (t) => {
+    const root = proofProject(t);
+    approve(root);
+    const signed = simDigests(root);
+    mutate(root);
+    assert.match(approved(root), /^stale, sim\//, label);
+    assert.ok(changedSim(root, '01').length > 0);
+    assert.equal(write(root, 'src/a.js').allow, false, 'code is closed while it differs');
+    rmSync(join(root, 'sim'), { recursive: true, force: true });
+    git(root, 'checkout', '--', 'sim');
+    assert.deepEqual(simDigests(root), signed);
+    assert.equal(approved(root), 'yes', 'rewound to the signed files, it is the signed approval again');
+  });
+}
+
+test('a change committed and then reset away leaves the signed state, one left in place does not', (t) => {
+  const root = proofProject(t);
+  approve(root);
+  put(root, 'sim/extra.json', '{}');
+  git(root, 'add', 'sim');
+  git(root, 'commit', '-q', '-m', 'sim');
+  assert.match(approved(root), /^stale/);
+  git(root, 'reset', '--hard', 'HEAD~1');
+  assert.equal(approved(root), 'yes');
+});
+
+test('the digest of a file does not depend on its line endings, and a link and a hard link are marked', (t) => {
+  const root = tempProject(t);
+  put(root, 'sim/a.json', '{\r\n}\r\n');
+  const crlf = simDigests(root)['sim/a.json'];
+  put(root, 'sim/a.json', '{\n}\n');
+  assert.equal(simDigests(root)['sim/a.json'], crlf);
+  if (process.platform === 'win32') return;
+  put(root, 'x.txt', 'x');
+  symlinkSync(join(root, 'x.txt'), join(root, 'sim/l'));
+  linkSync(join(root, 'x.txt'), join(root, 'sim/h'));
+  assert.match(simDigests(root)['sim/l'], /^link:/);
+  assert.match(simDigests(root)['sim/h'], /^hardlink:/);
+});
+
+test('a respelled state.json cannot reopen sim/: "1" for "01", an empty object, or another phase', (t) => {
+  const root = proofProject(t);
+  approve(root);
+  put(root, 'phases/phase-1-other/scope.md', '# Phase 1\n\n**Proof:** required\n');
+  const spell = (s) => writeFileSync(join(root, '.phaseproof/state.json'), JSON.stringify(s));
+  spell({ version: 1, phase: '1' });
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false, '"1" is phase 01 as far as the approval is concerned');
+  spell({});
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false);
+  spell({ version: 1, phase: '02' });
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false, 'phase 02 has no scope, so sim/ is ordinary closed code there');
+  spell({ version: 1, phase: '01' });
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false);
+});
+
+test('a deleted or emptied approval closes everything; the sim/ files are not writable before it is back either', (t) => {
+  const root = proofProject(t);
+  approve(root);
+  const file = join(root, '.phaseproof/approvals/phase-01.json');
+  rmSync(file);
+  assert.equal(write(root, 'src/a.js').allow, false);
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, true, 'an unapproved proof phase is the planning stage: sim/ is open again, code is not');
+  writeFileSync(file, '');
+  assert.equal(write(root, 'sim/scenarios/new.json').allow, false, 'a truncated approval is still an approval file: sim/ stays closed');
+});
+
+test('sim run uses the recorded daemon: another daemon id or endpoint is refused, in words, before anything is built', async (t) => {
+  const root = proofProject(t);
+  approve(root);
+  state.daemon = 'daemon-B';
+  assert.match((await cliAsync(root, 'sim', 'run')).err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is unix:\/\/\/var\/run\/docker\.sock, daemon daemon-B/);
+  Object.assign(state, { daemon: 'daemon-A', endpoint: 'tcp://10.0.0.5:2375' });
+  assert.match((await cliAsync(root, 'sim', 'run')).err, /another Docker/);
+  Object.assign(state, { endpoint: 'unix:///var/run/docker.sock' });
+  put(root, 'sim/scenarios/late.json', JSON.stringify(HEALTH));
+  assert.match((await cliAsync(root, 'sim', 'run')).err, /sim\/ differs from what the owner signed: sim\/scenarios\/late\.json/);
+});
+
+test('a different docker first on PATH is not used for a signed phase', { skip: process.platform === 'win32' && 'a stand-in docker script cannot be run on Windows' }, async (t) => {
+  restoreDocker();
+  const root = gitProject(t);
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n\n**Proof:** required\n');
+  put(root, 'sim/sim.json', JSON.stringify(clone(MANIFEST)));
+  put(root, 'sim/scenarios/a.json', JSON.stringify(HEALTH));
+  commitAll(root);
+  const bin = (name) => {
+    const dir = tempProject(t);
+    const file = join(dir, 'docker');
+    writeFileSync(file, `#!/bin/sh\necho "$@" >> "${join(dir, 'log')}"\ncase "$1" in info) echo daemon-A;; context) echo unix:///x;; version) echo 24.0.2;; esac\nexit 0\n`);
+    chmodSync(file, 0o755);
+    return dir;
+  };
+  const [real, other] = [bin('real'), bin('other')];
+  const path = process.env.PATH;
+  t.after(() => (process.env.PATH = path));
+  process.env.PATH = `${real}${delimiter}${path}`;
+  const done = approve(root);
+  assert.equal(done.code, 0, done.err);
+  assert.ok(done.out.includes(`docker: ${join(real, 'docker')}`), done.out);
+  process.env.PATH = `${other}${delimiter}${path}`;
+  await cliAsync(root, 'sim', 'run').catch(() => {});
+  const seen = (dir) => { try { return readFileSync(join(dir, 'log'), 'utf8'); } catch { return ''; } };
+  assert.ok(seen(real).length > 0, 'the approved program was used');
+  assert.equal(seen(other), '', 'the one first on PATH was not');
+});

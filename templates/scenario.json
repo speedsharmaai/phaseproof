@@ -1,0 +1,16 @@
+{
+  "title": "A customer places an order and is charged once",
+  "why": "Placing an order is the money path: a missing order loses a sale, a double charge loses a customer.",
+  "manual": [
+    "Send POST /orders with one item and an Idempotency-Key header.",
+    "Check the answer is 201 and carries an order id.",
+    "Read the order back with GET /orders/<id> until it says paid.",
+    "Open the payments mock's request journal: one POST /v1/charges for that order id."
+  ],
+  "steps": [
+    {"kind": "request", "says": "Place an order for one item.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "template-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}]}, "expect": {"status": 201}, "capture": {"name": "placed", "pick": {"httpStatus": "status", "id": "json.id"}}},
+    {"kind": "wait", "says": "Wait until the order reads back as paid.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{placed.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}},
+    {"kind": "called", "says": "The payments mock saw exactly one charge for this order.", "api": "payments", "method": "POST", "path": "/v1/charges", "count": 1, "body": {"order_id": "{{placed.id}}"}, "capture": {"name": "charge", "pick": {"count": "count"}}}
+  ],
+  "cleanup": []
+}

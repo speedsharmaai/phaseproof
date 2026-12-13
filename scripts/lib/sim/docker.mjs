@@ -4,6 +4,14 @@ import { resolveProgram } from '../providers.mjs';
 export class DockerError extends Error {}
 
 let fake = null;
+let pinned = null;
+// A phase that signed its simulation runs the docker program the owner approved, not the first one on PATH.
+export function usePinnedProgram(path) {
+  pinned = path;
+  return () => {
+    pinned = null;
+  };
+}
 export function useDocker(fn) {
   const before = fake;
   fake = fn;
@@ -12,8 +20,9 @@ export function useDocker(fn) {
   };
 }
 
-function program(root) {
-  const path = resolveProgram(root, 'docker');
+export function dockerProgram(root) {
+  if (fake) return 'docker';
+  const path = pinned ?? resolveProgram(root, 'docker');
   if (!path) throw new DockerError('docker was not found on PATH. phaseproof drives the docker command and installs nothing: install Docker, then run this again');
   if (/\.(cmd|bat)$/i.test(path)) throw new DockerError(`${path} is a .cmd or .bat file, which phaseproof does not run. Put docker.exe on PATH`);
   return path;
@@ -21,24 +30,34 @@ function program(root) {
 
 export function dockerSync(root, args, { timeout = 60000 } = {}) {
   if (fake) return fake(args);
-  const r = spawnSync(program(root), args, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  const r = spawnSync(dockerProgram(root), args, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? r.error.message : '') };
 }
 
-export async function dockerRun(root, args, { timeout = 600000, signal } = {}) {
+export async function dockerRun(root, args, { timeout = 600000, signal, maxBytes = Infinity } = {}) {
   if (fake) return fake(args);
-  const path = program(root);
+  const path = dockerProgram(root);
   return new Promise((resolve) => {
-    const child = spawn(path, args, { cwd: root, windowsHide: true, signal });
+    const child = spawn(path, args, { cwd: root, windowsHide: true, signal, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => child.kill(), timeout);
-    child.stdout.on('data', (d) => (stdout += d));
+    let cut = null;
+    const timer = setTimeout(() => {
+      cut = 'timeout';
+      child.kill();
+    }, timeout);
+    child.stdout.on('data', (d) => {
+      stdout += d;
+      if (stdout.length > maxBytes) {
+        cut = 'too-large';
+        child.kill();
+      }
+    });
     child.stderr.on('data', (d) => (stderr += d));
     child.on('error', (e) => resolve({ status: 1, stdout, stderr: stderr + e.message }));
     child.on('close', (code) => {
       clearTimeout(timer);
-      resolve({ status: code ?? 1, stdout, stderr });
+      resolve({ status: code ?? 1, stdout, stderr, ...(cut ? { cut } : {}) });
     });
   });
 }

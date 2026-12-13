@@ -1,0 +1,13 @@
+{
+  "title": "A message published to RabbitMQ is read back",
+  "why": "Shows how a scenario talks to a broker that has no step of its own: with a run step and the tool that ships inside the broker's container.",
+  "manual": ["Start the RabbitMQ container and wait until rabbitmq-diagnostics ping answers.", "Declare the queue pp-roundtrip and publish the message \"hello from phaseproof\" to it (rabbitmqadmin, the management page, or the rabbitmqctl command in this file).", "Read one message back from the queue and check it says \"hello from phaseproof\"."],
+  "steps": [
+    {"kind": "wait", "says": "Wait until the broker has finished starting.", "within": 90, "every": 2, "poll": {"kind": "run", "service": "rabbitmq", "argv": ["rabbitmq-diagnostics", "-q", "check_running"], "expect": {"exit": 0}}},
+    {"kind": "run", "says": "Declare the queue and publish one message, waiting for the broker to confirm it.", "service": "rabbitmq", "argv": ["rabbitmqctl", "eval", "{ok,C}=amqp_connection:start({amqp_params_direct,none,none,<<\"/\">>,node(),none,[]}), {ok,Ch}=amqp_connection:open_channel(C), {'queue.declare_ok',_,_,_}=amqp_channel:call(Ch,{'queue.declare',0,<<\"pp-roundtrip\">>,false,true,false,false,false,[]}), {'confirm.select_ok'}=amqp_channel:call(Ch,{'confirm.select',false}), ok=amqp_channel:cast(Ch,{'basic.publish',0,<<>>,<<\"pp-roundtrip\">>,false,false},{amqp_msg,{'P_basic',undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined},<<\"hello from phaseproof\">>}), amqp_channel:wait_for_confirms(Ch)."], "timeout": 60, "expect": {"exit": 0, "output": {"contains": "true"}}},
+    {"kind": "run", "says": "Read one message back from the queue.", "service": "rabbitmq", "argv": ["rabbitmqctl", "eval", "{ok,C}=amqp_connection:start({amqp_params_direct,none,none,<<\"/\">>,node(),none,[]}), {ok,Ch}=amqp_connection:open_channel(C), {{'basic.get_ok',_,_,_,_,_},{amqp_msg,_,P}}=amqp_channel:call(Ch,{'basic.get',0,<<\"pp-roundtrip\">>,true}), P."], "timeout": 60, "expect": {"exit": 0, "output": {"contains": "hello from phaseproof"}}}
+  ],
+  "cleanup": [
+    {"kind": "run", "says": "Delete the queue.", "service": "rabbitmq", "argv": ["rabbitmqctl", "eval", "{ok,C}=amqp_connection:start({amqp_params_direct,none,none,<<\"/\">>,node(),none,[]}), {ok,Ch}=amqp_connection:open_channel(C), {'queue.delete_ok',N}=amqp_channel:call(Ch,{'queue.delete',0,<<\"pp-roundtrip\">>,false,false,false}), N."], "timeout": 60}
+  ]
+}

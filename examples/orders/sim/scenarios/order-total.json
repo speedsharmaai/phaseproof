@@ -1,0 +1,8 @@
+{
+  "title": "An order of three items is totalled and rounded once",
+  "why": "Money is the one place a rounding change hurts a customer: the total must be exactly what the price list says.",
+  "manual": ["Place an order for three items at 3.335 each, on three lines.", "Read the total from the answer.", "Check it is the price list sum, 10.01 (rounded once, on the whole order)."],
+  "steps": [
+    {"kind": "request", "says": "Place three items at 3.335 each.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "total-1"}, "body": {"items": [{"sku": "a", "qty": 1, "price": 3.335}, {"sku": "b", "qty": 1, "price": 3.335}, {"sku": "c", "qty": 1, "price": 3.335}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "total", "pick": {"amount": {"path": "json.totalCents", "format": "cents"}}}}
+  ]
+}

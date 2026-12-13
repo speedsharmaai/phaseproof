@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSy
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isDoc } from './decide.mjs';
-import { inStateDir, loadConfig, readJson, sha256 } from './project.mjs';
+import { inStateDir, loadConfig, readJson, sha256, simZone } from './project.mjs';
 
 const MAX_HASHED_BYTES = 1024 * 1024;
 const MAX_HASHED_FILES = 2000;
@@ -69,7 +69,7 @@ function changedPaths(root, state, docPaths) {
     paths.push(parts[i].slice(3));
     if (code.includes('R') || code.includes('C')) paths.push(parts[++i]);
   }
-  return toCode(state, docPaths, paths);
+  return toCode(state, docPaths, paths).filter((rel) => simZone(root, rel) !== 'open');
 }
 
 export function dirtyCodeFiles(root) {

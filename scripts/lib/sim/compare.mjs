@@ -1,0 +1,116 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { SimRefusal } from './run.mjs';
+import { RUNS, addWorktree, guarded, load, parseRunArgs, runOnce } from './session.mjs';
+import { getPath } from './steps.mjs';
+import { approvalFile, currentPhase, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
+
+const ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
+const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+const order = (a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
+
+export function normalise(value, rule) {
+  if (rule?.rule === 'any-id') return typeof value === 'string' && ID.test(value) ? '<id>' : value;
+  if (rule?.rule === 'sort' && Array.isArray(value)) return [...value].sort((a, b) => order(rule.by ? getPath(a, rule.by) : a, rule.by ? getPath(b, rule.by) : b));
+  return value;
+}
+
+// What a run kept under each capture name, read back from cache/ and checked against the hash in its record.
+export function captures(run, name) {
+  const found = run.record.scenarios.find((s) => s.name === name);
+  const out = {};
+  for (const step of found?.steps ?? []) {
+    if (!step.capture) continue;
+    let text;
+    try {
+      text = readFileSync(join(run.dir, name, `${step.label}.json`), 'utf8');
+    } catch {
+      throw new SimRefusal(`what ${name} step ${step.n} saw is missing from .phaseproof/cache/sim/. Run it again`);
+    }
+    if (sha256(text) !== step.hash) throw new SimRefusal(`what ${name} step ${step.n} saw does not match the hash in its record, so it was changed after the run. Run it again`);
+    out[step.capture] = JSON.parse(text).capture ?? {};
+  }
+  return out;
+}
+
+export function compareScenario(name, [b1, b2, a], rules) {
+  const bad = [[b1, 'before'], [b2, 'before (second run)'], [a, 'after']].map(([r, role]) => [r.record.scenarios.find((s) => s.name === name), role]).find(([s]) => !s?.ok);
+  if (bad) {
+    const step = bad[0]?.steps.find((s) => !s.ok);
+    return { name, status: 'failed', note: `${bad[1]} run: ${bad[0] ? `step ${step?.n} failed (${step?.why})` : 'the scenario did not run'}`, changed: [], noisy: [] };
+  }
+  const [c1, c2, c3] = [b1, b2, a].map((r) => captures(r, name));
+  const changed = [];
+  const noisy = [];
+  for (const cap of Object.keys(c3)) {
+    for (const field of new Set([c1, c2, c3].flatMap((c) => Object.keys(c[cap] ?? {})))) {
+      const rule = rules.find((r) => r.scenario === name && r.capture === cap && r.field === field);
+      if (rule?.rule === 'ignore') continue;
+      const [x, y, z] = [c1, c2, c3].map((c) => normalise(c[cap]?.[field], rule));
+      if (!isDeepStrictEqual(x, y)) noisy.push({ capture: cap, field, was: x, then: y });
+      else if (!isDeepStrictEqual(x, z)) changed.push({ capture: cap, field, before: x, after: z });
+    }
+  }
+  return { name, status: noisy.length ? 'noisy' : changed.length ? 'changed' : 'unchanged', changed, noisy };
+}
+
+export function describe(r) {
+  if (r.status === 'failed') return [`${r.name}: FAILED  ${r.note}`];
+  if (r.status === 'unchanged') return [`${r.name}: unchanged`];
+  if (r.status === 'noisy') return [`${r.name}: noisy`, ...r.noisy.map((n) => `  ${n.capture}.${n.field} differs between two runs of the same before image: ${show(n.was)} then ${show(n.then)}. A noise rule in sim/sim.json may cover it, the narrowest one`)];
+  if (r.changed.length === 1) return [`${r.name}: changed  before ${show(r.changed[0].before)}  after ${show(r.changed[0].after)}`];
+  return [`${r.name}: changed`, ...r.changed.map((c) => `  ${c.capture}.${c.field}  before ${show(c.before)}  after ${show(c.after)}`)];
+}
+
+export function judge(results, listed, runs) {
+  const problems = [];
+  const names = results.map((r) => r.name);
+  for (const r of results) {
+    if (r.status === 'failed') problems.push(`${r.name} did not pass: ${r.note}`);
+    if (r.status === 'noisy') problems.push(`${r.name} is noisy, so a change in it cannot be trusted`);
+    if (r.status === 'changed' && !listed.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
+  }
+  for (const name of listed) {
+    if (!names.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
+    else if (results.find((r) => r.name === name).status === 'unchanged') problems.push(`${name} is listed under **Changes behaviour:** and did not change`);
+  }
+  for (const { record } of runs) if (!record.counts) problems.push(`the ${record.role} run ${record.run} cannot count as proof: ${record.why.join('; ')}`);
+  return problems;
+}
+
+export async function simCompare(root, args, out) {
+  const o = parseRunArgs(['--ref', 'base', ...args]);
+  const { manifest } = load(root, o.names);
+  const phase = currentPhase(root);
+  const approval = phase ? readJson(approvalFile(root, phase), null) : null;
+  if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
+  const listed = scopeList(scopeText(root, phase), 'Changes behaviour');
+  const started = Date.now();
+  const runs = [];
+  let tree = null;
+  const stop = guarded(() => tree?.remove());
+  try {
+    tree = addWorktree(root, approval.base ?? approval.head);
+    for (const [ref, role] of [['base', 'before'], ['base', 'before again, to see what moves by itself'], ['head', 'after']]) {
+      out(`--- ${role}`);
+      const t0 = Date.now();
+      runs.push(await runOnce(root, { ...o, ref, images: ref === 'base' ? o.images : {}, worktree: ref === 'base' ? tree : null }, out));
+      out(`    ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  } finally {
+    tree?.remove();
+    stop();
+  }
+  const names = runs[2].record.scenarios.map((s) => s.name);
+  const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
+  out('--- compared');
+  for (const r of results) for (const line of describe(r)) out(line);
+  const problems = judge(results, listed, runs);
+  const count = (s) => results.filter((r) => r.status === s).length;
+  out(`${count('changed')} changed, ${count('unchanged')} unchanged, ${count('noisy')} noisy, ${count('failed')} failed, in ${Math.round((Date.now() - started) / 1000)} s`);
+  out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join('; ')}`);
+  writeJson(join(RUNS(root), `compare-${randomBytes(4).toString('hex')}.json`), { phase, runs: runs.map((r) => r.record.run), listed, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`) })), problems });
+  if (problems.length) throw new SimRefusal(`the comparison does not hold:\n${problems.map((p) => `  ${p}`).join('\n')}`);
+}

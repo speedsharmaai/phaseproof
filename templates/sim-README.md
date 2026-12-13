@@ -14,3 +14,11 @@ The one file that describes the simulation. `phaseproof sim init` writes a first
 | `mocks` | One entry per outside API that is replaced by a WireMock container: the `service` that runs it, its `port`, the OpenAPI file the first stubs came from (`spec`, optional), and the environment key (`env`: service to key) that is pointed at the mock in the overlay. Stubs live in `sim/mocks/<api>/mappings/`. They hold shapes, not secrets: header values and anything that looks like a credential are replaced with `<redacted>` before a stub is written. |
 
 Every problem is reported with the key it is about, for example `sim/sim.json: services.api.health: service "api" has no health check`.
+
+Two more keys arrive with scenarios (phase 08):
+
+| Key | What it is |
+|---|---|
+| `noise` | Rules for `sim compare`: each names one `scenario`, one `capture`, one `field` and a `rule` (`any-id`, `sort` with an optional `by`, or `ignore`). A wildcard or a rule over a whole capture is refused. See `templates/scenarios-README.md`. |
+
+When a phase's scope says `**Proof:** required`, everything under `sim/` is signed when the owner approves, `overlay` must be a file under `sim/`, and the overlay may not change how a service of the project is built or mount anything over a service built from the repo.

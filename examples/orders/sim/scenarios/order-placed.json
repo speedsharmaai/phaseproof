@@ -1,0 +1,13 @@
+{
+  "title": "An order is placed and paid",
+  "why": "This is the main thing the service does: take an order, charge it once and tell the rest of the company.",
+  "manual": ["Send POST /orders with one item and an Idempotency-Key header.", "Check the answer is 201 and the order is paid.", "Look at the order.placed topic for one message with that order id.", "Look at the payments mock: one charge for that order.", "Read the order back with GET /orders/<id>."],
+  "steps": [
+    {"kind": "request", "says": "Place an order for one item.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "order-placed-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201, "json": {"status": "paid"}}, "capture": {"name": "placed", "pick": {"httpStatus": "status", "state": "json.status", "id": "json.id"}}},
+    {"kind": "wait", "says": "Wait until the order reads back as paid.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{placed.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}},
+    {"kind": "receive", "says": "Wait for one order.placed message with this order id.", "service": "redpanda", "topic": "order.placed", "within": 30, "match": {"orderId": "{{placed.id}}"}, "capture": {"name": "message", "pick": {"count": "count"}}},
+    {"kind": "called", "says": "The payments mock saw exactly one charge for this order.", "api": "payments", "method": "POST", "path": "/v1/charges", "count": 1, "body": {"order_id": "{{placed.id}}"}},
+    {"kind": "request", "says": "Read the order back.", "method": "GET", "path": "/orders/{{placed.id}}", "expect": {"status": 200, "json": {"id": "{{placed.id}}"}}, "capture": {"name": "read", "pick": {"httpStatus": "status", "state": "json.status"}}},
+    {"kind": "request", "says": "The service still reports healthy.", "method": "GET", "path": "/health", "expect": {"status": 200}}
+  ]
+}

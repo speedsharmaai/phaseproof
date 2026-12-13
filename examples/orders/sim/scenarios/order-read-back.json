@@ -1,0 +1,9 @@
+{
+  "title": "A placed order can be read back",
+  "why": "A customer who placed an order must be able to look it up later.",
+  "manual": ["Place an order.", "Send GET /orders/<id> with the id from the answer.", "Check it is the same order and that it is paid."],
+  "steps": [
+    {"kind": "request", "says": "Place an order.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "read-back-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "placed", "pick": {"id": "json.id"}}},
+    {"kind": "request", "says": "Read it back by its id.", "method": "GET", "path": "/orders/{{placed.id}}", "expect": {"status": 200, "json": {"id": "{{placed.id}}", "status": "paid"}}, "capture": {"name": "order", "pick": {"id": "json.id", "state": "json.status"}}}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Sending the same order twice charges once",
+  "why": "A customer who taps twice, or a client that retries, must not be charged twice.",
+  "manual": ["Send POST /orders with an Idempotency-Key and one item.", "Send exactly the same request again.", "Check both answers carry the same order id.", "Look at the payments mock: one charge only."],
+  "steps": [
+    {"kind": "request", "says": "Place the order.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "repeat-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "first", "pick": {"httpStatus": "status", "orderId": "json.id"}}},
+    {"kind": "request", "says": "Send exactly the same order again.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "repeat-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 200, "json": {"id": "{{first.orderId}}"}}, "capture": {"name": "second", "pick": {"httpStatus": "status", "state": "json.status"}}},
+    {"kind": "called", "says": "The payments mock saw one charge for the order, not two.", "api": "payments", "method": "POST", "path": "/v1/charges", "count": 1, "body": {"order_id": "{{first.orderId}}"}}
+  ]
+}

@@ -1,0 +1,1 @@
+{"name":"POST /v1/charges for 7777 cents is refused","priority":1,"request":{"method":"POST","urlPath":"/v1/charges","bodyPatterns":[{"equalToJson":"{\"amount_cents\":7777}","ignoreExtraElements":true}]},"response":{"status":503,"headers":{"Content-Type":"application/json"},"jsonBody":{"error":"unavailable"}}}

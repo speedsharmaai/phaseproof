@@ -12,7 +12,7 @@ const refuse = (m) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service'] ?? '';
+export const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service'] ?? '';
 const recordFile = (root) => ppPath(root, 'runs', `phase-${currentPhase(root)}-sim.json`);
 
 function load(root) {
@@ -24,8 +24,8 @@ function load(root) {
   }
 }
 
-const containerIds = (root, project) => dockerSync(root, ['ps', '-a', '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
-const inspect = (root, list) => (list.length ? JSON.parse(dockerSync(root, ['inspect', ...list]).stdout || '[]') : []);
+export const containerIds = (root, project) => dockerSync(root, ['ps', '-a', '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
+export const inspect = (root, list) => (list.length ? JSON.parse(dockerSync(root, ['inspect', ...list]).stdout || '[]') : []);
 
 function networkOf(root, project) {
   const r = dockerSync(root, ['network', 'inspect', sealedNetwork(project)]);
@@ -36,7 +36,7 @@ function networkOf(root, project) {
   }
 }
 
-function judgeNow(root, project, door) {
+export function judgeNow(root, project, door) {
   const containers = inspect(root, containerIds(root, project));
   const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === 'volume').map((m) => m.Name)))];
   const volumes = {};
@@ -116,7 +116,8 @@ function guard(root, project, out, abort) {
   };
 }
 
-export async function simUp(root, out) {
+// opts.rewrite(model) may change the rendered compose model (image names, build contexts) before anything is created.
+export async function simUp(root, out, opts = {}) {
   const manifest = load(root);
   const project = projectName(root);
   try {
@@ -150,6 +151,7 @@ export async function simUp(root, out) {
     if (model.status !== 0) fail(`docker compose could not read the compose files:\n${tail(model.stderr, 10)}`);
     const rendered = JSON.parse(model.stdout);
     if (rendered.services?.[DOOR]?.build) fail('the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file');
+    opts.rewrite?.(rendered);
     for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
     const file = ppPath(root, 'cache', `phase-${record.phase}-sim.compose.json`);
     ensureLine(ppPath(root, '.gitignore'), 'cache/');
@@ -204,6 +206,7 @@ export async function simUp(root, out) {
     out(`sim up: ${live.length} containers running, ${Object.keys(manifest.services).length} services healthy in ${Math.round((Date.now() - t0) / 1000)} s`);
     out('network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)');
     for (const [service, port] of Object.entries(manifest.door)) out(`door: ${service} http://127.0.0.1:${hostOf(port)}`);
+    return { project, file, rendered, manifest, door: Object.fromEntries(Object.entries(manifest.door).map(([service, port]) => [service, hostOf(port)])), probe: record.probe };
   } catch (e) {
     if (e instanceof DockerError) fail(e.message);
     if (!(e instanceof SimRefusal)) teardown(root, project);

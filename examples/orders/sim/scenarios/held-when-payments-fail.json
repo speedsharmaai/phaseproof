@@ -1,0 +1,9 @@
+{
+  "title": "An order is held for retry when payments is down",
+  "why": "The customer keeps their order and is told it is waiting, instead of an error or a lost order.",
+  "manual": ["Place an order for 77.77 (the payments mock answers 503 for exactly that amount).", "Check the answer is 202 and the order is \"held for retry\".", "Read it back: still held, not failed and not paid."],
+  "steps": [
+    {"kind": "request", "says": "Place an order the payments mock refuses.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "held-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 77.77}], "customer": {"name": "Asha"}}, "expect": {"status": 202, "json": {"status": "held for retry"}}, "capture": {"name": "held", "pick": {"httpStatus": "status", "state": "json.status", "retries": "json.retries", "id": "json.id"}}},
+    {"kind": "request", "says": "Read it back: still waiting.", "method": "GET", "path": "/orders/{{held.id}}", "expect": {"status": 200, "json": {"status": "held for retry"}}, "capture": {"name": "later", "pick": {"state": "json.status"}}}
+  ]
+}

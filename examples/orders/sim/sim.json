@@ -19,5 +19,15 @@
   },
   "mocks": {
     "payments": {"service":"mock-payments","port":8080,"spec":"openapi/payments.yaml","env":{"app":"PAYMENTS_URL"}}
-  }
+  },
+  "noise": [
+    {"scenario":"order-placed","capture":"placed","field":"id","rule":"any-id"},
+    {"scenario":"order-read-back","capture":"placed","field":"id","rule":"any-id"},
+    {"scenario":"order-read-back","capture":"order","field":"id","rule":"any-id"},
+    {"scenario":"repeated-key-charges-once","capture":"first","field":"orderId","rule":"any-id"},
+    {"scenario":"message-published","capture":"placed","field":"id","rule":"any-id"},
+    {"scenario":"message-published","capture":"message","field":"orderId","rule":"any-id"},
+    {"scenario":"charge-called-once","capture":"placed","field":"id","rule":"any-id"},
+    {"scenario":"held-when-payments-fail","capture":"held","field":"id","rule":"any-id"}
+  ]
 }

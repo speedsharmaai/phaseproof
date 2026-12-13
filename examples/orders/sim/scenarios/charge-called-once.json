@@ -1,0 +1,9 @@
+{
+  "title": "Placing an order charges the payments API once",
+  "why": "Charging twice costs the customer money; charging never loses the sale.",
+  "manual": ["Place an order.", "Look at the payments mock: one POST /v1/charges for that order."],
+  "steps": [
+    {"kind": "request", "says": "Place an order.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "charge-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "placed", "pick": {"id": "json.id"}}},
+    {"kind": "called", "says": "The payments mock saw one charge for this order.", "api": "payments", "method": "POST", "path": "/v1/charges", "count": 1, "body": {"order_id": "{{placed.id}}"}, "capture": {"name": "charge", "pick": {"count": "count"}}}
+  ]
+}
