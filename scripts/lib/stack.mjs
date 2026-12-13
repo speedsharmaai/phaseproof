@@ -210,9 +210,10 @@ export function pythonImports(lines) {
       }
     }
     if (/^from\s+[\w.]+\s+import\s*\($/.test(parts[parts.length - 1].trim())) {
+      const limit = Math.min(clean.length, i + 200);
       let j = i + 1;
-      while (j < clean.length && j < i + 200 && !clean[j].includes(')')) j++;
-      if (j < clean.length && clean[j].includes(')')) clean[j] = clean[j].slice(clean[j].indexOf(')') + 1);
+      while (j < limit && !clean[j].includes(')')) j++;
+      if (j < limit) clean[j] = clean[j].slice(clean[j].indexOf(')') + 1);
       i = j - 1;
     }
   }
