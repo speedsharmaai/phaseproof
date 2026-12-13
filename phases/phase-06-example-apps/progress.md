@@ -72,3 +72,9 @@ After a review of the first commit, the `every()` test waits up to 5 s for the s
 - Major 2: mongo-init waits for `db.hello().primary`. Docker: stop mongo1, mongo2 became primary, start mongo1, `up -d --wait` exit 0 in 1.9 s; mongo-init log `primary: mongo2:27017`, exit code 0.
 - Minors: README says at-least-once and the demo order is three lines at 3.335; malformed JSON gives 400 (checked live); same key with another body gives 409 (live); redis, node, mongo and redpanda images confirmed amd64 and arm64 from the registry API earlier (above).
 - Tests: examples 34 of 34 and `npm test` 615 of 615, three runs each; rounding patch still fails exactly 1 test. `measure()` 2,256 lines in 35 files; without lockfiles (799) 1,457 lines in 33 files. Temp Docker config and project removed (`down -v`, 0 containers left).
+
+## Second review: PASS, and two minors fixed after it
+
+- A failed charge's status write no longer applies to an order that is already paid (the Mongo filter is `status: { $ne: "paid" }`), so the loop paying an order while the first request's charge fails cannot turn it back to "held for retry" and queue a second message. Test: the race, which fails when the guard is taken out of the fake.
+- The body hash reads keys in sorted order, so the same body with its keys in another order is the same order, not a 409.
+- Examples 36 of 36, `npm test` 615 of 615, both patches pass `git apply --check`, and the rounding patch still fails exactly 1 test.
