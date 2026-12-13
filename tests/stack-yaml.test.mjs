@@ -31,7 +31,7 @@ test('an anchor in a list item, on its own line or before a value, and an anchor
 });
 
 test('merge keys: one map, a flow list of maps, explicit keys win, the earlier map wins', () => {
-  const root = parseYaml('a: &a\n  image: one\n  tag: a\nb: &b\n  image: two\n  extra: b\nuse1:\n  <<: *a\n  tag: mine\nuse2:\n  <<: [*a, *b]\n  own: 1\nuse3:\n  <<: *a\n  <<: *b\nuse4:\n  - <<: *a\n    name: x\n');
+  const root = parseYaml('a: &a\n  image: one\n  tag: a\nb: &b\n  image: two\n  extra: b\nuse1:\n  <<: *a\n  tag: mine\nuse2:\n  <<: [*a, *b]\n  own: 1\nuse3:\n  <<: [*a, *b]\nuse4:\n  - <<: *a\n    name: x\n');
   const u1 = value(root, 'use1');
   assert.deepEqual([scalar(value(u1, 'image')), scalar(value(u1, 'tag'))], ['one', 'mine']);
   const u2 = value(root, 'use2');
@@ -112,16 +112,54 @@ test('flow collections nest 8 deep and no deeper, and what does not close on its
   unreadable('a: { x: "open }\n', /^line 1: a quote that is never closed/);
 });
 
-test('block text is skipped by its indentation and gives a node with no text', () => {
-  const root = parseYaml('a: |\n  one: two\n  - x\n    deeper: {\n\n  # not a comment inside\nb: >-\n  folded\nc: |2+\n    kept\nd:\n  - |\n    list text\n  - plain\n  - k: |\n      in a map\n    j: 1\ne: &blk |\n  anchored text\nf: *blk\ng: 1\n');
-  assert.deepEqual(keys(root), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
-  assert.equal(scalar(value(root, 'a')), '');
-  assert.equal(scalar(value(root, 'f')), '');
-  const d = items(value(root, 'd'));
-  assert.deepEqual([scalar(d[0]), scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))], ['', 'plain', '', '1']);
-  assert.equal(entry(root, 'g').line, 21);
+test('block text under a key nothing reads is skipped by its indentation, and the node has no text', () => {
+  const root = parseYaml('command: |\n  one: two\n  - x\n    deeper: {\n\n  # not a comment inside\nentrypoint: >-\n  folded\nargs: |2+\n    kept\nx-note: &blk |\n  anchored text\nsummary: *blk\nhealthcheck:\n  test: |\n    deep\n  other: >\n    also quiet\nlist:\n  description:\n    - |\n      in a list\n  - k: 1\ng: 1\n'.replace('list:\n  description:\n    - |\n      in a list\n  - k: 1\n', 'description:\n  - |\n    in a list\n  - plain\n  - k: |\n      in a map\n    j: 1\n'));
+  assert.deepEqual(keys(root), ['command', 'entrypoint', 'args', 'x-note', 'summary', 'healthcheck', 'description', 'g']);
+  for (const k of ['command', 'entrypoint', 'args', 'x-note', 'summary']) {
+    assert.equal(scalar(value(root, k)), undefined, k);
+    assert.equal(value(root, k).unread, true, k);
+  }
+  assert.equal(value(root, 'summary'), value(root, 'x-note'));
+  assert.equal(value(value(root, 'healthcheck'), 'test').unread, true);
+  const d = items(value(root, 'description'));
+  assert.deepEqual([d[0].unread, scalar(d[1]), value(d[2], 'k').unread, scalar(value(d[2], 'j'))], [true, 'plain', true, '1']);
+  assert.equal(entry(root, 'g').line, 26);
   unreadable('a: |x\n', /^line 1: block text this reader does not understand/);
-  unreadable('a: |\n\tx\n', /^line 2: a tab used as indentation/);
+});
+
+test('block text under any other key is a note, and an unread node is never a value', () => {
+  for (const [text, line] of [['image: >-\n  postgres:16\n', 1], ['a:\n  image: |\n    nats:2\n', 2], ['title: |\n  x\n', 1], ['a:\n  - |\n    x\n', 2], ['a: &x |\n  y\n', 1], ['b:\n  repository: |\n    redis\n', 2]]) {
+    unreadable(text, new RegExp(`^line ${line}: block text, which this reader does not read$`));
+  }
+  const got = readCompose('services:\n  db:\n    image: postgres:16\n    command: |\n      run\n    entrypoint:\n      - |\n        x\n');
+  assert.deepEqual([got[0].image, got[0].ports, got[0].depends], ['postgres:16', [], []]);
+});
+
+test('the four inputs that used to be named are still named, in the whole run', (t) => {
+  const root = tempProject(t);
+  put(root, 'docker-compose.yml', 'services:\n  db:\n    image: >-\n      postgres:16\n');
+  put(root, 'k8s/a.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n        - name: c\n          image: |\n            nats:2\n');
+  put(root, 'values.yaml', 'redis:\n  image:\n    repository: |\n      redis\n');
+  put(root, 'api.yaml', 'openapi: 3.0.0\ninfo:\n  title: >-\n    Pay API\npaths: {}\n');
+  const r = cli(root, 'stack');
+  assert.equal(r.code, 0, r.err);
+  for (const [file, line] of [['docker-compose.yml', 3], ['k8s/a.yaml', 10], ['values.yaml', 3], ['api.yaml', 3]]) {
+    assert.match(r.out, new RegExp(`could not read ${file.replace('.', '\\.')}: line ${line}: block text, which this reader does not read`), file);
+  }
+  assert.ok(!/Pay API|postgres|nats/.test(r.out));
+});
+
+test('a tab inside block text does not make the file unread, and a tab anywhere else still does', () => {
+  const root = parseYaml('command: |\n    \tx\n  \ty\nb: 1\n');
+  assert.equal(entry(root, 'b').line, 4);
+  assert.ok(parseYaml('command: |\n\tx\n'));
+  unreadable('command: |\n  x\nb:\n\tc: 1\n', /^line 4: a tab used as indentation/);
+  unreadable('a:\n  \tb: 1\n', /^line 2: a tab used as indentation/);
+  unreadable('a:\n  - x\n\t- y\n', /^line 3: /);
+});
+
+test('two merge keys in one map are a note', () => {
+  unreadable('a: &a { x: 1 }\nb: &b\n  y: 2\nc:\n  <<: *a\n  <<: *b\n', /^line 6: two merge keys in one map$/);
 });
 
 test('tags are still a note', () => {
@@ -206,7 +244,7 @@ test('every reason is fixed words, whatever the file holds', () => {
 });
 
 test('carriage returns do not change what is read or the line numbers', () => {
-  const root = parseYaml('a: &a\r\n  x: 1\r\nb: { y: *a }\r\nc: |\r\n  text\r\nd: 1\r\n');
+  const root = parseYaml('a: &a\r\n  x: 1\r\nb: { y: *a }\r\ncommand: |\r\n  text\r\nd: 1\r\n');
   assert.equal(entry(root, 'd').line, 6);
   assert.equal(scalar(value(value(value(root, 'b'), 'y'), 'x')), '1');
 });

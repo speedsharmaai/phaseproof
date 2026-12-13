@@ -2,8 +2,8 @@
 
 ## 0.15.1 - 2026-12-13
 
-- The stack scanner's YAML reader no longer gives up on a whole file at the first anchor, alias, merge key, one-line `{ }` map or block text, which compose and OpenAPI files use all the time. Aliases are counted as they are used and a file past 10,000 expanded nodes is named "too many aliases"; tags and a collection that does not close on its line are still named "could not read". Redpanda images now count as Kafka
-- Changes to earlier tests: five places in `tests/stack.test.mjs` (and the version pin in `tests/sim-release.test.mjs`) that expected block text, an anchor or a `{ }` map to be refused now use a tag, an alias to nothing or an unclosed collection instead
+- The stack scanner's YAML reader no longer gives up on a whole file at the first anchor, alias, merge key, or one-line `{ }` map, which compose and OpenAPI files use all the time. Block text (`|`, `>`) is skipped without a note under keys the scanner never reads (`command`, `entrypoint`, `args`, `description`, `summary`, `script`, `test`, `healthcheck`, `x-` keys) and named "could not read" anywhere else, so a lost image or title is never silent. Aliases are counted as they are used and a file past 10,000 expanded nodes is named "too many aliases"; tags and a collection that does not close on its line are still named "could not read". Redpanda images now count as Kafka
+- Changes to earlier tests: ten inputs across five tests in `tests/stack.test.mjs` expected block text, an anchor, a `{ }` map or a nested `[ ]` to be refused; they now use a tag, an alias to nothing or an unclosed collection. The version pin in `tests/sim-release.test.mjs` moved to 0.15.1
 
 ## 0.15.0 - 2026-12-13
 

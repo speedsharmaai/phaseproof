@@ -5,6 +5,19 @@ const MAX_ALIAS_NODES = 10_000;
 const BLOCK_HEADER = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/;
 const NAME = /^[\w.-]{1,100}$/;
 
+// Block text under these keys is skipped without a note: no reader here looks at it.
+const QUIET_KEYS = new Map([
+  ['command', 'shell'],
+  ['entrypoint', 'shell'],
+  ['args', 'shell'],
+  ['description', 'prose'],
+  ['summary', 'prose'],
+  ['script', 'shell'],
+  ['test', 'check'],
+  ['healthcheck', 'check'],
+]);
+const isQuiet = (key, quoted) => !quoted && (QUIET_KEYS.has(key) || key.startsWith('x-'));
+
 const bad = (line, why) => {
   throw new Unreadable(`line ${line}: ${why}`);
 };
@@ -202,11 +215,12 @@ function inline(text, no, ctx) {
   return { line: no, scalar: text };
 }
 
-// Block text is skipped by its indentation and never read: the node it leaves has no text.
+// Block text is skipped by its indentation and never read. The node it leaves has no scalar, so it reads as absent.
 function blockText(header, row, indent, rows, pos) {
   if (!BLOCK_HEADER.test(header)) bad(row.no, 'block text this reader does not understand');
-  while (pos.i < rows.length && rows[pos.i].indent > indent) pos.i++;
-  return { line: row.no, scalar: '' };
+  if (!pos.quiet) bad(row.no, 'block text, which this reader does not read');
+  while (pos.i < rows.length && rows[pos.i].indent > indent) rows[pos.i++].skipped = true;
+  return { line: row.no, unread: true };
 }
 
 function valueOf(rest, row, indent, rows, pos, inList) {
@@ -239,7 +253,7 @@ function list(rows, pos) {
     const rest = row.text === '-' ? '' : row.text.slice(2).trimStart();
     if (isItem(rest)) bad(row.no, 'a list inside a list item on one line');
     else if (rest && looksLikeKey(rest)) {
-      rows[pos.i] = { indent: indent + row.text.length - rest.length, text: rest, no: row.no };
+      rows[pos.i] = { indent: indent + row.text.length - rest.length, text: rest, no: row.no, tab: row.tab, skipped: row.skipped };
       node.list.push(map(rows, pos));
     } else {
       pos.i++;
@@ -265,8 +279,12 @@ function map(rows, pos) {
     if (isItem(row.text)) bad(row.no, 'a list item where a key was expected');
     const { key, quoted, rest } = splitKey(row.text, row.no);
     pos.i++;
+    const quiet = isQuiet(key, quoted);
+    if (quiet) pos.quiet++;
     const value = valueOf(rest, row, indent, rows, pos, false);
+    if (quiet) pos.quiet--;
     if (key === '<<' && !quoted) {
+      if (merges.length) bad(row.no, 'two merge keys in one map');
       merges.push({ no: row.no, parts: merged(value, row.no) });
       continue;
     }
@@ -296,13 +314,13 @@ function parseChunk(text, first, budget) {
   text.split('\n').forEach((raw, i) => {
     const no = first + i;
     const line = raw.replace(/\r$/, '');
-    if (/^ *\t/.test(line)) bad(no, 'a tab used as indentation');
     const body = stripComment(line).trimEnd();
-    if (body.trim()) rows.push({ indent: body.length - body.trimStart().length, text: body.trimStart(), no });
+    if (body.trim()) rows.push({ indent: body.length - body.trimStart().length, text: body.trimStart(), no, tab: /^ *\t/.test(line) });
   });
   if (!rows.length) return null;
-  const pos = { i: 0, anchors: new Map(), budget };
+  const pos = { i: 0, anchors: new Map(), budget, quiet: 0 };
   const root = block(rows, pos);
+  for (const r of rows) if (r.tab && !r.skipped) bad(r.no, 'a tab used as indentation');
   if (pos.i < rows.length) bad(rows[pos.i].no, 'unexpected indentation');
   return root;
 }
