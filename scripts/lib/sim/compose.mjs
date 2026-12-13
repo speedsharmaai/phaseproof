@@ -19,6 +19,8 @@ export function composeArgs(root, manifest, ...rest) {
 
 export const renderedArgs = (root, file, ...rest) => ['compose', '-p', projectName(root), '--project-directory', root, '-f', file, ...rest];
 
+export const doorHealth = (port) => ({ test: ['CMD', 'nc', '-z', '127.0.0.1', String(port)], interval: '3s', timeout: '3s', retries: 20 });
+
 export function doorSpec(door) {
   const servers = Object.entries(door).map(([service, port]) => `server { listen ${port}; set $up ${service}:${port}; proxy_pass $up; }`);
   return {
@@ -26,6 +28,7 @@ export function doorSpec(door) {
     conf: `events {} stream { resolver 127.0.0.11 valid=5s; ${servers.join(' ')} }`,
     entrypoint: ['/bin/sh', '-c', `printf '%s\\n' "$DOOR_CONF" > /tmp/door.conf && exec nginx -c /tmp/door.conf -g 'daemon off;'`],
     ports: Object.values(door),
+    health: doorHealth(Object.values(door)[0] ?? 80),
     service: DOOR,
   };
 }

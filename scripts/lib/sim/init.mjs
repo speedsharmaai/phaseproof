@@ -112,7 +112,7 @@ export function simInit(root, args, out) {
     entrypoint: spec.entrypoint,
     environment: { DOOR_CONF: spec.conf },
     ports: spec.ports.map((p) => `127.0.0.1::${p}`),
-    healthcheck: { test: ['CMD', 'nc', '-z', '127.0.0.1', String(spec.ports[0] ?? 80)], interval: '3s', timeout: '3s', retries: 20 },
+    healthcheck: spec.health,
     networks: ['sealed', 'front'],
   };
   const name = basename(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sim';

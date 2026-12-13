@@ -1,18 +1,42 @@
+import { realpathSync } from 'node:fs';
+import { isAbsolute, relative } from 'node:path';
 import { dockerRun, tail } from './docker.mjs';
 import { PROBE_IMAGE, probeName, sealedNetwork } from './compose.mjs';
 import { DOOR } from './manifest.mjs';
 
-const SOCKET = /docker(?:\.sock|_engine)/;
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const none = (v) => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' ? Object.keys(v).length === 0 : v === '' || v === false);
+const NAMESPACES = [['PidMode', ['']], ['IpcMode', ['', 'private', 'shareable']], ['UTSMode', ['']], ['UsernsMode', ['']], ['CgroupnsMode', ['', 'private']]];
+const LABEL = 'com.docker.compose.project';
+const SECOND = 1e9;
 
 const ports = (bindings) => Object.keys(bindings ?? {}).map((p) => p.split('/')[0]);
+const inside = (root, path) => {
+  try {
+    const rel = relative(realpathSync(root), realpathSync(path));
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  } catch {
+    return false;
+  }
+};
 
-export function judgeSeal({ containers, network, project, door }) {
+// An allowlist: a container is sealed only when every field below is something phaseproof expects.
+// Anything else, including a field this code does not know about being set, is not sealed.
+export function judgeSeal({ containers, network, project, door, root, imageConfig = {}, volumes = {} }) {
   const sealed = sealedNetwork(project);
+  const front = `${project}_front`;
   const reasons = [];
   const rows = [];
-  if (network?.Internal !== true) reasons.push({ container: null, service: null, reason: `the network ${sealed} is not marked internal, so it has a route out` });
-  if (!containers.length) reasons.push({ container: null, service: null, reason: 'no container was created, so there is nothing to inspect' });
+  const note = (reason) => reasons.push({ container: null, service: null, reason });
+  if (!network) note(`the network ${sealed} does not exist`);
+  else {
+    if (network.Internal !== true) note(`the network ${sealed} is not marked internal (field Internal), so it has a route out`);
+    if (network.Labels?.[LABEL] !== project) note(`the network ${sealed} was not created by this run: it does not carry the label of compose project ${project}`);
+    const ids = new Set(containers.map((c) => c.Id));
+    for (const [id, c] of Object.entries(network.Containers ?? {})) if (!ids.has(id)) note(`container ${c?.Name ?? id} is attached to ${sealed} but is not part of this simulation`);
+  }
+  if (!containers.length) note('no container was created, so there is nothing to inspect');
 
   for (const raw of containers) {
     const name = String(raw.Name ?? '').replace(/^\//, '');
@@ -21,29 +45,55 @@ export function judgeSeal({ containers, network, project, door }) {
     rows.push({ name, service, networks: nets });
     const why = (reason) => reasons.push({ container: name, service, reason });
     const host = raw.HostConfig ?? {};
-    const mode = host.NetworkMode ?? '';
-    if (mode === 'host') why('uses the host network (network mode "host")');
-    if (mode.startsWith('container:')) why(`shares another container's network (network mode "${mode}")`);
-    if (host.Privileged) why('runs privileged');
-    if ([...(host.Binds ?? []), ...(raw.Mounts ?? []).flatMap((m) => [m.Source, m.Destination])].some((s) => SOCKET.test(String(s)))) why('mounts the Docker socket');
-    if (host.PublishAllPorts) why('publishes every port it exposes');
+    const isDoor = service === DOOR;
 
-    const others = nets.filter((n) => n !== sealed);
-    if (service !== DOOR) {
-      if (others.length) why(`is attached to ${others.join(', ')}, not to the sealed network alone`);
-      if (!nets.includes(sealed)) why('is not on the sealed network');
+    if (!none(host.Privileged)) why('runs privileged (field Privileged)');
+    if (!none(host.PublishAllPorts)) why('publishes every port it exposes (field PublishAllPorts)');
+    if (!none(host.CapAdd)) why(`adds capabilities ${host.CapAdd.join(', ')} (field CapAdd)`);
+    if (!none(host.Devices) || !none(host.DeviceRequests)) why('is given host devices (field Devices or DeviceRequests)');
+    if (!none(host.SecurityOpt) && !host.SecurityOpt.every((o) => /^no-new-privileges(:true)?$/.test(o))) why(`changes its security options to ${host.SecurityOpt.join(', ')} (field SecurityOpt)`);
+    for (const [field, ok] of NAMESPACES) if (host[field] != null && !ok.includes(host[field])) why(`shares a namespace with the host or another container (field ${field} is "${host[field]}")`);
+    const mode = host.NetworkMode ?? '';
+    if (!(isDoor ? [sealed, front] : [sealed]).includes(mode)) why(`has network mode "${mode}", not ${isDoor ? 'the sealed or front network' : 'the sealed network'} (field NetworkMode)`);
+
+    const binds = (host.Binds ?? []).length;
+    let bound = 0;
+    for (const m of raw.Mounts ?? []) {
+      if (m.Type === 'tmpfs') continue;
+      if (m.Type === 'bind') {
+        bound++;
+        if (isDoor || !root || !inside(root, m.Source)) why(`bind-mounts ${m.Source}, which is not inside the project folder (field Mounts)`);
+      } else if (m.Type === 'volume') {
+        const v = volumes[m.Name];
+        if (isDoor) why(`mounts the volume ${m.Name}, which the door never has (field Mounts)`);
+        else if (!v) why(`mounts the volume ${m.Name}, which could not be inspected (field Mounts)`);
+        else if (v.Driver !== 'local' || !none(v.Options)) why(`mounts the volume ${m.Name}, which is not a plain local volume (driver ${v.Driver}, options ${JSON.stringify(v.Options)}) (field Mounts)`);
+        else if (v.Labels?.[LABEL] !== project && !/^[0-9a-f]{64}$/.test(m.Name)) why(`mounts the volume ${m.Name}, which is not this project's (field Mounts)`);
+      } else why(`has a mount of type ${m.Type} (field Mounts)`);
+    }
+    if (binds > bound) why('has binds that are not in its mount list (field Binds)');
+
+    if (!isDoor) {
+      if (!same(nets, [sealed])) why(`is attached to ${nets.join(', ') || 'no network'}, not to the sealed network alone (field Networks)`);
       const open = ports(host.PortBindings);
-      if (open.length) why(`publishes port ${open.join(', ')} to the host`);
+      if (open.length) why(`publishes port ${open.join(', ')} to the host (field PortBindings)`);
       continue;
     }
-    if (!nets.includes(sealed)) why('is not on the sealed network');
-    if (others.length > 1) why(`is attached to ${others.length} networks besides the sealed one`);
-    const listed = ports(host.PortBindings);
-    const wanted = door.ports.map(String);
-    if (listed.some((p) => !wanted.includes(p))) why(`publishes ${listed.filter((p) => !wanted.includes(p)).join(', ')}, which sim.json does not list`);
-    for (const list of Object.values(host.PortBindings ?? {})) if ((list ?? []).some((b) => b.HostIp !== '127.0.0.1')) why('publishes a port on an address other than 127.0.0.1');
-    const written = raw.Config?.Image === door.image && same(raw.Config?.Entrypoint, door.entrypoint) && !(raw.Config?.Cmd ?? []).length && (raw.Config?.Env ?? []).includes(`DOOR_CONF=${door.conf}`);
-    if (!written) why('is the door, but not with the image and command phaseproof writes for it');
+    const wrong = (field, got) => why(`is the door, but ${field} is not what phaseproof wrote${got ? ` (${got})` : ''}`);
+    if (raw.Config?.Image !== door.image) wrong('Image', raw.Config?.Image);
+    if (!same(raw.Config?.Entrypoint, door.entrypoint)) wrong('Entrypoint');
+    if (!none(raw.Config?.Cmd)) wrong('Cmd');
+    if (!same([...(raw.Config?.Env ?? [])].sort(), [...(imageConfig.Env ?? []), `DOOR_CONF=${door.conf}`].sort())) wrong('Env');
+    const h = raw.Config?.Healthcheck;
+    const ours = door.health;
+    if (!none(h) && !(same(h.Test, ours.test) && h.Interval === 3 * SECOND && h.Timeout === 3 * SECOND && h.Retries === ours.retries && none(h.StartPeriod))) wrong('Healthcheck', JSON.stringify(h.Test));
+    if ((raw.Config?.User ?? '') !== (imageConfig.User ?? '')) wrong('User');
+    if ((raw.Config?.WorkingDir ?? '') !== (imageConfig.WorkingDir ?? '')) wrong('WorkingDir');
+    if (!none(host.CapDrop)) wrong('CapDrop');
+    if (!same(nets, [front, sealed].sort())) why(`is attached to ${nets.join(', ')}, not to the sealed and front networks alone (field Networks)`);
+    const listed = ports(host.PortBindings).sort();
+    if (!same(listed, door.ports.map(String).sort())) why(`publishes ${listed.join(', ') || 'nothing'}, but sim.json lists ${door.ports.join(', ')} (field PortBindings)`);
+    for (const list of Object.values(host.PortBindings ?? {})) if (list?.length !== 1 || list[0].HostIp !== '127.0.0.1' || !['', '0'].includes(list[0].HostPort)) why('publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)');
   }
   return { sealed: reasons.length === 0, reasons, containers: rows };
 }

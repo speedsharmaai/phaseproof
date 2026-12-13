@@ -36,6 +36,20 @@ function networkOf(root, project) {
   }
 }
 
+function judgeNow(root, project, door) {
+  const containers = inspect(root, containerIds(root, project));
+  const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === 'volume').map((m) => m.Name)))];
+  const volumes = {};
+  if (names.length) for (const v of JSON.parse(dockerSync(root, ['volume', 'inspect', ...names]).stdout || '[]')) volumes[v.Name] = v;
+  let imageConfig = {};
+  try {
+    imageConfig = JSON.parse(dockerSync(root, ['image', 'inspect', '--format', '{{json .Config}}', door.image]).stdout || '{}');
+  } catch {
+    // an unreadable image is judged as having no environment, so the door is refused
+  }
+  return { raw: containers, ...judgeSeal({ containers, network: networkOf(root, project), project, door, root, imageConfig, volumes }) };
+}
+
 export function teardown(root, project) {
   dockerSync(root, ['rm', '-f', '-v', probeName(project)]);
   const each = (list, rm) => {
@@ -141,13 +155,13 @@ export async function simUp(root, out) {
     const created = await dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal });
     if (created.status !== 0) fail(`docker compose could not create the simulation:\n${tail(created.stderr, 15)}`);
 
-    const made = inspect(root, containerIds(root, project));
-    const seal = judgeSeal({ containers: made, network: networkOf(root, project), project, door });
+    const seal = judgeNow(root, project, door);
+    record.created = seal.sealed ? seal.containers.length : 0;
     record.containers = seal.containers;
     record.reasons = seal.reasons.map(reasonText);
     if (!seal.sealed) fail(`not sealed, and nothing was started:\n${record.reasons.map((r) => `  ${r}`).join('\n')}`);
-    out(`inspected ${made.length} containers before starting: all on ${record.network} only`);
-    for (const text of archIssues(root, made.map((c) => c.Config?.Image).filter(Boolean))) out(`warning: ${text}`);
+    out(`inspected ${seal.containers.length} containers before starting: every field checked against what phaseproof allows`);
+    for (const text of archIssues(root, seal.raw.map((c) => c.Config?.Image).filter(Boolean))) out(`warning: ${text}`);
 
     let started = null;
     dockerRun(root, renderedArgs(root, file, 'start'), { timeout: seconds * 1000, signal: abort.signal }).then((r) => (started = r));
@@ -178,6 +192,9 @@ export async function simUp(root, out) {
     const leaks = probeProblems(probe);
     if (leaks.length) fail(`not sealed: ${leaks.join('; ')}.`);
 
+    const again = judgeNow(root, project, door);
+    record.inspections = { beforeStart: record.created, afterHealthy: again.sealed ? again.containers.length : 0 };
+    if (!again.sealed) fail(`not sealed after the services were healthy (something changed while they started):\n${again.reasons.map((r) => `  ${reasonText(r)}`).join('\n')}`);
     record.sealed = true;
     record.reasons = [];
     writeJson(recordFile(root), record);
@@ -208,7 +225,7 @@ export async function simStatus(root, args, out) {
   }
   out(`compose project ${project}`);
   for (const c of live) out(`  ${serviceOf(c).padEnd(16)} ${c.State?.Status}${c.State?.Health ? ` (${c.State.Health.Status})` : c.State?.Status === 'exited' ? ` (exit ${c.State.ExitCode})` : ''}`);
-  const seal = judgeSeal({ containers: live, network: networkOf(root, project), project, door: doorSpec(manifest.door) });
+  const seal = judgeNow(root, project, doorSpec(manifest.door));
   if (seal.sealed && saved?.sealed) out(`network: sealed (checked ${saved.at}, probe ${Object.values(saved.probe ?? {}).length ? 'passed' : 'not recorded'})`);
   else out(`network: not sealed${seal.sealed ? ': no passing seal check is recorded for this run' : `: ${seal.reasons.map(reasonText).join('; ')}`}`);
   if (!calls) return;
