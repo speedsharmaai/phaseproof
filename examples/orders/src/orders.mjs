@@ -9,7 +9,12 @@ export const TOPIC = 'order.placed';
 const placedMessage = (order) => ({ orderId: order.id, totalCents: order.totalCents, items: order.items, customer: order.customer });
 
 export const STALE_PENDING_MS = 10000;
-const bodyHash = (items, customer) => createHash('sha256').update(JSON.stringify({ items, customer: customer ?? null })).digest('hex');
+const stable = (v) => {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`;
+  return JSON.stringify(v ?? null);
+};
+const bodyHash = (items, customer) => createHash('sha256').update(stable({ items, customer: customer ?? null })).digest('hex');
 
 // deps: store (orders + outbox, one transaction for "paid and queued"), idem, payments, now.
 // Every step can crash. The order id is fixed when the key is claimed, the insert is idempotent on it,

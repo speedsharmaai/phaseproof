@@ -27,6 +27,7 @@ function memory() {
       get: async (id) => (orders.has(id) ? { ...orders.get(id) } : null),
       update: async (id, patch) => {
         if (faults.update-- > 0) throw new Error('mongo down');
+        if (orders.get(id).status === STATUS.paid) return { ...orders.get(id) };
         return { ...Object.assign(orders.get(id), patch) };
       },
       due: async (now, staleBefore) =>
@@ -343,4 +344,29 @@ test('every() does not start a run while the last one is still going', async (t)
   while (runs < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
   assert.ok(runs >= 2, 'the loop ran again after the first run finished');
   assert.equal(peak, 1);
+});
+
+test('a failed charge never turns an order the loop already paid back into held, so it is queued once', async () => {
+  const w = world();
+  const charge = w.deps.payments.charge;
+  w.deps.payments.charge = async (args) => {
+    await w.deps.store.markPaid(args.orderId, { orderId: args.orderId });
+    await charge(args);
+    throw new ChargeError('payments answered 503');
+  };
+  const r = await placeOrder(w.deps, { key: 'race', items: ITEMS });
+  assert.equal(r.body.status, STATUS.paid);
+  assert.equal(w.orders.get(r.body.id).status, STATUS.paid);
+  assert.equal(w.outbox.length, 1);
+  w.clock.t += 60000;
+  await retryHeld(w.deps);
+  assert.equal(w.outbox.length, 1);
+});
+
+test('the same body with its keys in another order is the same order, not a 409', async () => {
+  const w = world();
+  const a = await placeOrder(w.deps, { key: 'k', items: [{ sku: 'a', qty: 2, price: 5 }], customer: { name: 'x', email: 'y' } });
+  const b = await placeOrder(w.deps, { key: 'k', items: [{ price: 5, qty: 2, sku: 'a' }], customer: { email: 'y', name: 'x' } });
+  assert.equal(b.body.id, a.body.id);
+  assert.notEqual(b.status, 409);
 });

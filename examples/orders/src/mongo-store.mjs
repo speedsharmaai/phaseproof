@@ -19,7 +19,8 @@ export function mongoStore({ client, db }) {
       }
     },
     get: async (id) => out(await orders.findOne({ _id: id })),
-    update: async (id, patch) => out(await orders.findOneAndUpdate({ _id: id }, { $set: patch }, after)),
+    update: async (id, patch) =>
+      out((await orders.findOneAndUpdate({ _id: id, status: { $ne: STATUS.paid } }, { $set: patch }, after)) ?? (await orders.findOne({ _id: id }))),
     due: async (now, staleBefore) =>
       (await orders.find({ $or: [{ status: STATUS.held, nextAttemptAt: { $lte: now } }, { status: STATUS.pending, createdAt: { $lte: staleBefore } }] }).limit(50).toArray()).map(out),
     async markPaid(id, message) {
