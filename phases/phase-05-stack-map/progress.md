@@ -102,6 +102,25 @@ After round 6: full suite 596 of 596 (3 runs), tests/stack.test.mjs 87 of 87 (5 
 - The env-file check is case-insensitive (`-r .ENV`).
 - Changed expected values in `tests/stack.test.mjs`: the choke-point test expects the new `find` line.
 
+## Fix round 8 (eighth code review: regex backtracking)
+
+- Cap: a line over 4,096 characters is blanked before any line-based reader (requirements, pyproject, go.mod, Gradle, Gemfile, env, YAML, Python and JS source, includes) sees it, with one note per file, "lines over 4,096 characters not read". The JSON readers (package.json, composer.json) and the pom scanner are exempt.
+- Regexes audited in `scripts/lib/stack*.mjs`; changed, and why:
+  - `PIP_NAME` (adjacent `\s*` around an optional group) became the hand scan `pipName`.
+  - pyproject table head `^\[+\s*([^\]]+?)\s*\]+$` (lazy group between two `\s*`) became `tableHead`.
+  - pyproject quoted-string regex (an unterminated quote rescanned from every later quote) became `quotedStrings`, one pass.
+  - Gemfile `group` regex (`\s*\(?\s*(.*?)\s*\)?\s*do`) and `gem` regex (`\s*\(?\s*`) became `groupNames` and `gemLine`, string scans.
+  - pom: all of the `[\s\S]*?` regexes, the tag-count check and the line counting became one tag scanner with a stack of element names (comments skipped with a forward `indexOf`); closers before openers and unclosed elements are errors.
+  - JS import pattern `import\s*\(?\s*` became `import\s*(?:\(\s*)?`.
+  - Python `from` regex `[A-Za-z_]\w*[\w.]*` (two overlapping runs) became `[A-Za-z_]\w*(?:\.[\w.]*)?`.
+  - `canon` trimmed dashes with `^-+|-+$`; it splits and joins now.
+  - The whole-file `/m` tests for `openapi:`, `services:`, `apiVersion:` and `kind:` used `\s*`, which crosses newlines; they use `[ \t]*`.
+  - Checked and left: the env, requirements `-r`, `-c`, `-e`, URL and egg regexes, go.mod regexes, the Gradle bounded slices (300 characters), the YAML key and comment regexes, `SUFFIX`, `ENV_KEY`, `IS_TEST`, the file-name patterns. Each has one quantifier per run, or is anchored, or runs on a bounded string.
+- Tests: the hostile table now has three families (a run of spaces in a construct, a run of identifier characters, closers before openers) for requirements, pyproject, go.mod, Gradle, Gemfile, env, Python, JS and compose, each as one 990,000-character line and as 240 lines of 3,900 characters, plus seven pom shapes in two layouts. A 4,096-character line is read, a 4,097 one is not. The pom scanner has its own test. The test that was named for the "stack scan failed" branch is renamed to what it tests (a missing folder); the branch itself has no injection point and I did not add a hook to production code for it.
+- Changed expected values in `tests/stack.test.mjs`: the million-braces test now allows 22 notes in `stack.json` (the Gradle line-length note joined them).
+
+- After round 8: full suite 601 of 601 (3 runs), tests/stack.test.mjs 92 of 92 (5 runs), slowest hostile case 0.15 s (the 4,000-character-line Python import shape); measure() against 8289d4b: 3,061 lines in 33 files, 161 over the 2,900 budget.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.

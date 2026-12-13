@@ -30,7 +30,7 @@ export function canon(name) {
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase()
     .replace(/[^a-z0-9.@/]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .split('-').filter(Boolean).join('-')
     .replace(/^(?:next-public|nuxt-public|nuxt|vite|public|react-app|expo-public)-/, '');
   for (let prev = ''; prev !== n; ) {
     prev = n;
@@ -139,7 +139,7 @@ function importPattern(eco, pkg) {
   const imports = TABLE.imports;
   switch (eco) {
     case 'npm':
-      return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*\\(?\\s*)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
+      return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
     case 'pip':
       return null;
     case 'go':
@@ -208,12 +208,28 @@ export function pythonImports(lines) {
           if (top) out.push({ line: i + 1, top: top[1] });
         }
       } else {
-        const from = /^from\s+([A-Za-z_]\w*)[\w.]*\s+import\b/.exec(s);
+        const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(s);
         if (from) out.push({ line: i + 1, top: from[1] });
       }
     }
   }
   return out;
+}
+
+const MAX_LINE = 4096;
+const LONG_LINES = 'lines over 4,096 characters not read';
+
+function capLines(text) {
+  if (text.length <= MAX_LINE) return { text, long: false };
+  const lines = text.split('\n');
+  let long = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].length > MAX_LINE) {
+      lines[i] = '';
+      long = true;
+    }
+  }
+  return { text: long ? lines.join('\n') : text, long };
 }
 
 const MAX_NOTES = 20;
@@ -307,7 +323,9 @@ export function scanStack(root, { stats = {} } = {}) {
         }
         inputs.push(rel);
         const problems = [];
-        const sub = readRequirements(got.text, problems);
+        const capped = capLines(got.text);
+        if (capped.long) unread.push({ file: rel, reason: LONG_LINES });
+        const sub = readRequirements(capped.text, problems);
         for (const why of problems) unread.push({ file: rel, reason: why });
         for (const d of sub.deps) deps.push({ ...d, file: rel });
         for (const d of followIncludes(rel, sub.includes, depth + 1, seen)) deps.push(d);
@@ -338,22 +356,27 @@ export function scanStack(root, { stats = {} } = {}) {
       unread.push({ file: f.rel, reason: got.error });
       continue;
     }
-    const { text } = got;
+    let { text } = got;
+    if (![readNpm, readComposer, readPom].includes(manifest?.[2])) {
+      const capped = capLines(text);
+      text = capped.text;
+      if (capped.long) unread.push({ file: f.rel, reason: LONG_LINES });
+    }
     if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text) });
     else if (manifest) {
       const read = attempt(f, text, manifest[2]);
       if (read && manifest[2] === readRequirements) for (const d of followIncludes(f.rel, read.includes, 1, new Set([f.rel]))) read.deps.push(d);
       if (read) manifests.push({ ...read, eco: manifest[1], file: f.rel, folder });
-    } else if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) {
+    } else if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text)) {
       const read = attempt(f, text, readSpec);
       if (read) for (const s of read) specs.push({ ...s, file: f.rel, folder });
-    } else if (COMPOSE.test(f.name) || (!/^values/i.test(f.name) && /^services\s*:/m.test(text) && !/^apiVersion\s*:/m.test(text))) {
+    } else if (COMPOSE.test(f.name) || (!/^values/i.test(f.name) && /^services[ \t]*:/m.test(text) && !/^apiVersion[ \t]*:/m.test(text))) {
       const read = attempt(f, text, readCompose);
       if (read) composes.push({ file: f.rel, folder, services: read });
     } else if (/^values.*\.ya?ml$/i.test(f.name)) {
       const read = attempt(f, text, readHelm);
       if (read) helms.push({ file: f.rel, folder, workloads: read });
-    } else if (/^apiVersion\s*:/m.test(text) && /^kind\s*:/m.test(text)) {
+    } else if (/^apiVersion[ \t]*:/m.test(text) && /^kind[ \t]*:/m.test(text)) {
       if (text.includes('{{')) unread.push({ file: f.rel, reason: 'a Helm template, which needs rendering first' });
       else {
         const read = attempt(f, text, readKube);
@@ -432,6 +455,14 @@ export function scanStack(root, { stats = {} } = {}) {
     stats.filesRead++;
     stats.peakHeld = 1;
     const lines = got.text.split('\n');
+    let long = false;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].length > MAX_LINE) {
+        lines[i] = '';
+        long = true;
+      }
+    }
+    if (long) unread.push({ file: src.rel, reason: LONG_LINES });
     const imported = src.eco === 'pip' ? pythonImports(lines) : null;
     for (const p of pending) {
       const at = imported ? (imported.find((s) => s.top === p.mod)?.line ?? 0) : lines.findIndex((text) => p.re.test(text)) + 1;

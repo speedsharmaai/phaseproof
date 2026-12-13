@@ -168,7 +168,52 @@ function jsonManifest(text, sections) {
   return { name: typeof json.name === 'string' ? json.name : null, deps };
 }
 
-const PIP_NAME = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:[<>=!~]=?|;|@|$)/;
+const isNameChar = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '.' || c === '_' || c === '-';
+const isBlank = (c) => c === ' ' || c === '\t' || c === '\r' || c === '\n';
+
+function pipName(s) {
+  if (!s || !isNameChar(s[0]) || s[0] === '.' || s[0] === '_' || s[0] === '-') return null;
+  let i = 1;
+  while (i < s.length && isNameChar(s[i])) i++;
+  const pkg = s.slice(0, i);
+  while (isBlank(s[i])) i++;
+  if (s[i] === '[') {
+    const close = s.indexOf(']', i);
+    if (close < 0) return null;
+    i = close + 1;
+    while (isBlank(s[i])) i++;
+  }
+  return i >= s.length || s[i] === ';' || s[i] === '@' || '<>=!~'.includes(s[i]) ? pkg : null;
+}
+
+function quotedStrings(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c !== '"' && c !== "'") continue;
+    let j = i + 1;
+    let text = '';
+    while (j < s.length && s[j] !== c) {
+      if (c === '"' && s[j] === '\\') j++;
+      text += s[j] ?? '';
+      j++;
+    }
+    if (j >= s.length) break;
+    out.push(text);
+    i = j;
+  }
+  return out;
+}
+
+function tableHead(line) {
+  let a = 0;
+  while (line[a] === '[') a++;
+  let b = line.length;
+  while (b > a && line[b - 1] === ']') b--;
+  if (a === 0 || b === line.length) return null;
+  const mid = line.slice(a, b).trim();
+  return mid && !mid.includes(']') ? mid : null;
+}
 
 const EGG = /[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)/;
 
@@ -190,8 +235,8 @@ export function readRequirements(text, problems) {
       else note(problems, i + 1, 'a URL or path requirement');
       return;
     }
-    const m = PIP_NAME.exec(line);
-    if (m) deps.push({ pkg: m[1], line: i + 1 });
+    const pkg = pipName(line);
+    if (pkg) deps.push({ pkg, line: i + 1 });
   });
   return { name: null, deps, includes };
 }
@@ -218,11 +263,10 @@ export function readPyproject(text, problems) {
   let open = false;
   let depth = 0;
   const quoted = (s, i) => {
-    for (const m of s.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)) {
-      const text = m[1] ?? m[2];
-      const d = PIP_NAME.exec(text.trim());
+    for (const text of quotedStrings(s)) {
+      const pkg = pipName(text.trim());
       if (/extra\s*==/.test(text)) continue;
-      if (d) deps.push({ pkg: d[1], line: i + 1 });
+      if (pkg) deps.push({ pkg, line: i + 1 });
       else note(problems, i + 1, 'a dependency this reader cannot parse');
     }
   };
@@ -234,9 +278,9 @@ export function readPyproject(text, problems) {
       open = depth > 0;
       return;
     }
-    const head = /^\[+\s*([^\]]+?)\s*\]+$/.exec(line);
+    const head = tableHead(line);
     if (head) {
-      table = head[1];
+      table = head;
       if (/^tool\.poetry\.dependencies\./.test(table)) note(problems, i + 1, 'a dependency written as its own table, which this reader does not read');
     }
     else if (table === 'project' && /^dependencies\s*=/.test(line)) {
@@ -274,46 +318,78 @@ export function readGoMod(text, problems) {
   return { name, deps };
 }
 
-const blank = (s) => s.replace(/[^\n]/g, ' ');
+const POM_LEAVES = new Set(['groupId', 'artifactId', 'scope', 'optional']);
 
 export function readPom(text, problems) {
-  const count = (re) => (text.match(re) ?? []).length;
-  const tags = ['dependency', 'dependencies', 'build', 'profiles', 'dependencyManagement', 'pluginManagement', 'plugins', 'reporting', 'parent'];
-  if (tags.some((tag) => count(new RegExp(`<${tag}>`, 'g')) !== count(new RegExp(`</${tag}>`, 'g'))) || count(/<!--/g) !== count(/-->/g)) throw new Unreadable('an XML element or comment that is never closed');
-  const clean = text
-    .replace(/<!--[\s\S]*?-->/g, blank)
-    .replace(/<(dependencyManagement|pluginManagement|plugins|profiles|build|reporting|parent)>[\s\S]*?<\/\1>/g, blank);
-  const breaks = [];
-  for (let i = clean.indexOf('\n'); i >= 0; i = clean.indexOf('\n', i + 1)) breaks.push(i);
-  const lineAt = (pos) => {
-    let lo = 0;
-    let hi = breaks.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (breaks[mid] < pos) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo + 1;
-  };
+  const open = [];
   const deps = [];
-  for (const block of clean.matchAll(/<dependencies>([\s\S]*?)<\/dependencies>/g)) {
-    const base = block.index + '<dependencies>'.length;
-    for (const m of block[1].matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
-      const inner = base + m.index + '<dependency>'.length;
-      const own = m[1].replace(/<exclusions>[\s\S]*?<\/exclusions>/g, blank);
-      const group = /<groupId>\s*([^<\s]+)\s*<\/groupId>/.exec(own);
-      const artifact = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(own);
-      if (!group || !artifact) {
-        note(problems, lineAt(base + m.index), 'a dependency without a group and an artifact');
-        continue;
-      }
-      const scope = /<scope>\s*([^<\s]*)\s*<\/scope>/.exec(own)?.[1];
-      if ((scope && scope !== 'compile' && scope !== 'runtime') || /<optional>\s*true\s*<\/optional>/.test(own)) continue;
-      deps.push({ pkg: `${group[1]}:${artifact[1]}`, line: lineAt(inner + artifact.index) });
+  let name = null;
+  let line = 1;
+  let dep = null;
+  let leaf = null;
+  const unclosed = () => new Unreadable('an XML element or comment that is never closed');
+  const newlines = (from, to) => {
+    for (let k = from; k < to; k++) if (text.charCodeAt(k) === 10) line++;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\n') {
+      line++;
+      continue;
     }
+    if (c !== '<') continue;
+    if (leaf) {
+      leaf.value = text.slice(leaf.from, i).trim();
+      if (dep) dep[leaf.name] = leaf.value;
+      else if (leaf.name === 'artifactId' && open.length === 2 && open[0] === 'project') name ??= leaf.value;
+      leaf = null;
+    }
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4);
+      if (end < 0) throw unclosed();
+      newlines(i, end);
+      i = end + 2;
+      continue;
+    }
+    if (text.startsWith('<![CDATA[', i)) {
+      const end = text.indexOf(']]>', i);
+      if (end < 0) throw unclosed();
+      newlines(i, end);
+      i = end + 2;
+      continue;
+    }
+    const gt = text.indexOf('>', i);
+    if (gt < 0) throw unclosed();
+    const tagLine = line;
+    newlines(i, gt);
+    const inner = text.slice(i + 1, gt);
+    i = gt;
+    if (inner[0] === '?' || inner[0] === '!') continue;
+    if (inner[0] === '/') {
+      const closing = inner.slice(1).trim();
+      if (open.length === 0 || open[open.length - 1] !== closing) throw new Unreadable('XML elements closed out of order');
+      if (dep && open.length === 3 && closing === 'dependency') {
+        const { groupId, artifactId, scope, optional } = dep;
+        if (!groupId || !artifactId) note(problems, dep.line, 'a dependency without a group and an artifact');
+        else if (!((scope && scope !== 'compile' && scope !== 'runtime') || optional === 'true')) deps.push({ pkg: `${groupId}:${artifactId}`, line: dep.artifactLine });
+        dep = null;
+      }
+      open.pop();
+      continue;
+    }
+    let end = 0;
+    while (end < inner.length && !isSpace(inner[end]) && inner[end] !== '/') end++;
+    const tag = inner.slice(0, end);
+    if (inner.endsWith('/')) continue;
+    open.push(tag);
+    if (open.length === 3 && open[0] === 'project' && open[1] === 'dependencies' && tag === 'dependency') dep = { line: tagLine };
+    else if (dep && open.length === 4 && POM_LEAVES.has(tag)) {
+      leaf = { name: tag, from: gt + 1 };
+      if (tag === 'artifactId') dep.artifactLine = line;
+    } else if (!dep && open.length === 2 && open[0] === 'project' && tag === 'artifactId') leaf = { name: tag, from: gt + 1 };
   }
-  const top = clean.replace(/<dependencies>[\s\S]*?<\/dependencies>/g, blank);
-  return { name: /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(top)?.[1] ?? null, deps };
+  if (open.length) throw unclosed();
+  return { name, deps };
 }
 
 const GRADLE_RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
@@ -389,6 +465,32 @@ export function readGradle(text, problems) {
 
 const GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
 
+function groupNames(line) {
+  const s = line.trim();
+  if (!s.startsWith('group') || isWord(s[5] ?? ' ')) return null;
+  let rest = s.slice(5).trimEnd();
+  if (!rest.endsWith('do') || isWord(rest[rest.length - 3] ?? ' ')) return null;
+  rest = rest.slice(0, -2).trim();
+  if (rest.startsWith('(')) rest = rest.slice(1).trim();
+  return rest.endsWith(')') ? rest.slice(0, -1) : rest;
+}
+
+function gemLine(line) {
+  const s = line.trimStart();
+  if (!s.startsWith('gem') || isWord(s[3] ?? ' ')) return null;
+  let i = 3;
+  while (isSpace(s[i])) i++;
+  if (s[i] === '(') {
+    i++;
+    while (isSpace(s[i])) i++;
+  }
+  const q = s[i];
+  if (q !== '"' && q !== "'") return null;
+  const end = s.indexOf(q, i + 1);
+  const pkg = end < 0 ? '' : s.slice(i + 1, end);
+  return pkg && !pkg.includes('"') && !pkg.includes("'") ? { pkg, rest: s.slice(end + 1) } : null;
+}
+
 export function readGemfile(text) {
   const deps = [];
   const groups = [];
@@ -396,18 +498,18 @@ export function readGemfile(text) {
   text.split('\n').forEach((raw, i) => {
     const line = raw.replace(/\s#.*$/, '');
     const indent = line.length - line.trimStart().length;
-    const g = /^\s*group\b\s*\(?\s*(.*?)\s*\)?\s*do\b/.exec(line);
-    if (g) {
-      const runtime = /\bdefault\b/.test(g[1]);
+    const names = groupNames(line);
+    if (names !== null) {
+      const runtime = /\bdefault\b/.test(names);
       groups.push({ indent, runtime });
       if (!runtime) nonRuntime++;
-    } else if (/^\s*end\b/.test(line) && groups.length && groups[groups.length - 1].indent === indent) {
+    } else if (line.trimStart().startsWith('end') && !isWord(line.trimStart()[3] ?? ' ') && groups.length && groups[groups.length - 1].indent === indent) {
       if (!groups.pop().runtime) nonRuntime--;
     }
-    const m = /^\s*gem\s*\(?\s*["']([^"']+)["'](.*)$/.exec(line);
-    if (!m) return;
-    const dev = (GROUP_KEY.test(m[2]) && !/\bdefault\b/.test(m[2])) || nonRuntime > 0;
-    deps.push({ pkg: m[1], line: i + 1, dev, noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(m[2]) });
+    const gem = gemLine(line);
+    if (!gem) return;
+    const dev = (GROUP_KEY.test(gem.rest) && !/\bdefault\b/.test(gem.rest)) || nonRuntime > 0;
+    deps.push({ pkg: gem.pkg, line: i + 1, dev, noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(gem.rest) });
   });
   return { name: null, deps };
 }

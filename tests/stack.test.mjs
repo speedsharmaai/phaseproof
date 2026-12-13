@@ -1071,7 +1071,7 @@ test('hostile 1 MB inputs finish the whole run in seconds: a million braces, and
   assert.equal(notes.at(-1), 'and 248999 more problems in lines/requirements.txt'.replace('248999', String(248_999 - 19)));
   assert.equal(notes.filter((l) => l.startsWith('could not read')).length, 20);
   const json = JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8'));
-  assert.ok(json.unread.length <= 21);
+  assert.ok(json.unread.length <= 22);
 });
 
 const LIMIT = 1_000_000;
@@ -1130,7 +1130,7 @@ test('every reader, handed a file near 1 MB with as many entries as fit, finishe
   console.log(`slowest reader: ${slowest[0]}, ${slowest[1]} ms`);
 });
 
-test('an include of .ENV in any case is noted and not opened, and an internal failure is not called an unreadable folder', (t) => {
+test('an include of .ENV in any case is noted and not opened, and a missing folder is called what it is', (t) => {
   const root = tempProject(t);
   put(root, 'requirements.txt', '-r .ENV\n-r Prod.Env\nredis\n');
   put(root, '.ENV', 'SECRET_TOKEN_QQQ=1\n');
@@ -1140,4 +1140,84 @@ test('an include of .ENV in any case is noted and not opened, and an internal fa
   const missing = cli(join(root, 'nope'), 'stack');
   assert.match(missing.err, /cannot read the project folder/);
   assert.equal(cli(root, 'stack').code, 0);
+});
+
+const SPACES = (n) => ' '.repeat(n);
+const WORD = (n) => 'a'.repeat(n);
+const LINE_SHAPES = {
+  'requirements.txt': { whitespace: (n) => `a${SPACES(n)}x`, identifiers: (n) => WORD(n), brackets: (n) => `a[x${SPACES(n)}` },
+  'pyproject.toml': { whitespace: (n) => `[x${SPACES(n)}y`, identifiers: (n) => `dependencies = [${WORD(n)}`, quotes: (n) => `dependencies = ["${'\\"'.repeat(n / 2)}` },
+  'go.mod': { whitespace: (n) => `x${SPACES(n)}v`, identifiers: (n) => `require ${WORD(n)}` },
+  'build.gradle': { whitespace: (n) => `dependencies {\nimplementation${SPACES(n)}"a:b"\n}`, identifiers: (n) => `dependencies {\nimplementation ${WORD(n)}\n}` },
+  Gemfile: { whitespace: (n) => `group${SPACES(n)}:test`, gem: (n) => `gem${SPACES(n)}x`, identifiers: (n) => `gem '${WORD(n)}` },
+  '.env': { whitespace: (n) => `A${SPACES(n)}=`, identifiers: (n) => `${WORD(n)}_URL=x` },
+  'a.py': { whitespace: (n) => `import${SPACES(n)}x`, identifiers: (n) => `from ${WORD(n)}`, imports: (n) => `from a import (${SPACES(n)}` },
+  'a.js': { whitespace: (n) => `import${SPACES(n)}x`, identifiers: (n) => `const ${WORD(n)} = require(` },
+  'docker-compose.yml': { whitespace: (n) => `services:\n  a:${SPACES(n)}x`, identifiers: (n) => `services:\n  ${WORD(n)}:`, closers: (n) => `services:\n  a: ${'}'.repeat(n / 2)}${'{'.repeat(n / 2)}` },
+};
+const SIDE_FILES = { 'a.py': { 'requirements.txt': 'redis\n' }, 'a.js': { 'package.json': '{"dependencies":{"ioredis":"5"}}' }, 'pyproject.toml': {}, '.env': { 'a.js': 'x\n' } };
+const POM_SHAPES = {
+  'comment closers first': (n) => `${'-->'.repeat(n / 3)}${'<!--'.repeat(n / 4)}`,
+  'dependencies closers first': (n) => `${'</dependencies>'.repeat(n / 15)}${'<dependencies>'.repeat(n / 14)}`,
+  'build closers first': (n) => `${'</build>'.repeat(n / 8)}${'<build>'.repeat(n / 7)}`,
+  'whitespace in a tag': (n) => `<project><dependencies><dependency${SPACES(n)}></dependency></dependencies></project>`,
+  'long identifiers': (n) => `<project><${WORD(n)}></${WORD(n)}></project>`,
+  'unclosed openers': (n) => '<a>'.repeat(n / 3),
+  'many dependencies on one line': (n) => `<project><dependencies>${'<dependency><groupId>g</groupId><artifactId>p</artifactId></dependency>'.repeat(n / 70)}</dependencies></project>`,
+};
+
+test('long runs of spaces, of identifier characters and closers before openers cannot slow any reader', (t) => {
+  let slowest = ['', 0];
+  const run = (name, files) => {
+    const root = tempProject(t);
+    for (const [file, text] of Object.entries(files)) put(root, file, text);
+    const started = Date.now();
+    const r = cli(root, 'stack');
+    const took = Date.now() - started;
+    if (took > slowest[1]) slowest = [name, took];
+    assert.equal(r.code, 0, `${name}: ${r.err}`);
+    assert.ok(took < 5000, `${name} took ${took} ms`);
+    assert.ok(r.out.split('\n').length < 200, `${name} printed ${r.out.split('\n').length} lines`);
+    assert.ok(!/stack scan failed|cannot read the project/.test(`${r.out}${r.err}`), name);
+    return r;
+  };
+  for (const [file, shapes] of Object.entries(LINE_SHAPES)) {
+    for (const [shape, make] of Object.entries(shapes)) {
+      const side = SIDE_FILES[file] ?? {};
+      const one = run(`${file} ${shape}, one line`, { ...side, [file]: make(990_000) });
+      assert.match(one.out, /lines over 4,096 characters not read/);
+      run(`${file} ${shape}, 4,000-character lines`, { ...side, [file]: Array.from({ length: 240 }, () => make(3_900)).join('\n') });
+    }
+  }
+  for (const [shape, make] of Object.entries(POM_SHAPES)) {
+    const body = make(990_000);
+    run(`pom ${shape}`, { 'pom.xml': body.length > 990_000 ? body.slice(0, 990_000) : body });
+    run(`pom ${shape}, in short lines`, { 'pom.xml': make(990_000).replace(/(.{3900})/g, '$1\n') });
+  }
+  console.log(`slowest hostile case: ${slowest[0]}, ${slowest[1]} ms`);
+});
+
+test('a line of 4,096 characters is read and one of 4,097 is not, with one note per file', (t) => {
+  const root = tempProject(t);
+  const exact = `redis ${' '.repeat(4096 - 'redis '.length - 1)}#`;
+  assert.equal(exact.length, 4096);
+  put(root, 'requirements.txt', `${exact}\npika\n${'x'.repeat(4097)}\nnats-py\n${'y'.repeat(5000)}\n`);
+  put(root, 'a.py', 'import redis, pika, nats\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r).sort(), ['cache: redis', 'queue: nats', 'queue: rabbitmq']);
+  assert.deepEqual(r.unread, [{ file: 'requirements.txt', reason: 'lines over 4,096 characters not read' }]);
+  put(root, '0.py', `import nats${' '.repeat(5000)}\n`);
+  assert.deepEqual(scanStack(root).unread.map((u) => u.file).sort(), ['0.py', 'requirements.txt']);
+});
+
+test('the pom reader walks tags once: out-of-order closers are a note, and values and lines are right', () => {
+  assert.throws(() => readPom('<project></dependencies><dependencies></project>'), /closed out of order/);
+  assert.throws(() => readPom('<project><a></project>'), /out of order/);
+  assert.throws(() => readPom('<project><a>'), /never closed/);
+  assert.throws(() => readPom('<project><!-- <a></project>'), /never closed/);
+  assert.throws(() => readPom('<project></project></project>'), /out of order/);
+  const pom = '<?xml version="1.0"?>\n<project xmlns="x">\n<artifactId>app</artifactId>\n<dependencies>\n  <dependency>\n    <groupId> g </groupId>\n    <!-- <artifactId>ghost</artifactId> -->\n    <artifactId>real</artifactId>\n    <exclusions><exclusion><artifactId>no</artifactId></exclusion></exclusions>\n  </dependency>\n  <dependency><groupId>h</groupId><artifactId>skip</artifactId><scope>test</scope></dependency>\n  <dependency><groupId>i</groupId></dependency>\n  <dependency/>\n</dependencies>\n</project>\n';
+  const problems = [];
+  assert.deepEqual(readPom(pom, problems), { name: 'app', deps: [{ pkg: 'g:real', line: 8 }] });
+  assert.deepEqual(problems, ['line 12: a dependency without a group and an artifact']);
 });
