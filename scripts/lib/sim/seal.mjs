@@ -12,7 +12,7 @@ const LABEL = 'com.docker.compose.project';
 const SECOND = 1e9;
 
 // Fields read one by one below (or through the container's Mounts, which show what Mounts and Binds really became).
-const CHECKED = new Set(['Binds', 'Mounts', 'NetworkMode', 'PortBindings', 'PublishAllPorts', 'Privileged', 'CapAdd', 'CapDrop', 'SecurityOpt', 'Devices', 'DeviceRequests', 'PidMode', 'IpcMode', 'UTSMode', 'UsernsMode', 'CgroupnsMode']);
+const CHECKED = new Set(['Binds', 'Mounts', 'NetworkMode', 'PortBindings', 'PublishAllPorts', 'Privileged', 'CapAdd', 'CapDrop', 'SecurityOpt', 'Devices', 'DeviceRequests', 'PidMode', 'IpcMode', 'UTSMode', 'UsernsMode', 'CgroupnsMode', 'MaskedPaths', 'ReadonlyPaths']);
 // Fields that give a container no more reach, each with the one word for why. Everything else Docker returns must be empty.
 const NO_REACH = new Set([
   'ContainerIDFile', 'LogConfig', 'RestartPolicy', 'AutoRemove', 'VolumeDriver', 'ConsoleSize', 'Annotations', 'ShmSize', // bookkeeping
@@ -21,8 +21,12 @@ const NO_REACH = new Set([
   'CpuPeriod', 'CpuQuota', 'CpuRealtimePeriod', 'CpuRealtimeRuntime', 'CpusetCpus', 'CpusetMems', 'MemoryReservation', 'MemorySwap', 'MemorySwappiness', 'KernelMemory', 'KernelMemoryTCP', // limits
   'PidsLimit', 'Ulimits', 'CpuCount', 'CpuPercent', 'IOMaximumIOps', 'IOMaximumBandwidth', // limits
   'Sysctls', 'ExtraHosts', 'Dns', 'DnsOptions', 'DnsSearch', 'Links', // inside its own network namespace, which has no route out
-  'ReadonlyRootfs', 'ReadonlyPaths', 'MaskedPaths', 'Tmpfs', 'GroupAdd', 'StorageOpt', // narrower or in-memory
+  'ReadonlyRootfs', 'Tmpfs', 'GroupAdd', 'StorageOpt', // narrower or in-memory
 ]);
+// Docker hides and freezes these by default. Emptying either list makes /proc/sys writable, a known way onto the host.
+const MASKED = ['/proc/acpi', '/proc/kcore', '/proc/keys', '/proc/latency_stats', '/proc/sched_debug', '/proc/scsi', '/proc/timer_list', '/proc/timer_stats', '/sys/firmware'];
+const READONLY = ['/proc/bus', '/proc/fs', '/proc/irq', '/proc/sys', '/proc/sysrq-trigger'];
+const missing = (list, need) => need.filter((p) => !(Array.isArray(list) && list.includes(p)));
 
 const ports = (bindings) => Object.keys(bindings ?? {}).map((p) => p.split('/')[0]);
 // A bind is allowed only from inside sim/, with no symbolic link on the way, so no container can write .phaseproof/ or the code.
@@ -72,6 +76,8 @@ export function judgeSeal({ containers, network, project, door, root, images = {
     for (const [key, value] of Object.entries(host)) if (!CHECKED.has(key) && !NO_REACH.has(key) && !none(value)) why(`sets HostConfig.${key}, which phaseproof does not allow (${JSON.stringify(value).slice(0, 80)})`);
 
     if (!none(host.Privileged)) why('runs privileged (field Privileged)');
+    const unmasked = [...missing(host.MaskedPaths, MASKED), ...missing(host.ReadonlyPaths, READONLY)];
+    if (unmasked.length) why(`leaves ${unmasked.join(', ')} open, which Docker hides or makes read-only by default (fields MaskedPaths and ReadonlyPaths)`);
     if (!none(host.PublishAllPorts)) why('publishes every port it exposes (field PublishAllPorts)');
     if (!none(host.CapAdd)) why(`adds capabilities ${host.CapAdd.join(', ')} (field CapAdd)`);
     if (!none(host.Devices) || !none(host.DeviceRequests)) why('is given host devices (field Devices or DeviceRequests)');

@@ -133,7 +133,7 @@ test('every key Docker returns is on a list of harmless ones or empty: device cg
   refused(judge((x) => (app(x).HostConfig.DeviceCgroupRules = ['b *:* rwm'])), /service app .*sets HostConfig\.DeviceCgroupRules, which phaseproof does not allow/);
   refused(judge((x) => (app(x).HostConfig.FutureThing = ['x'])), /sets HostConfig\.FutureThing/);
   refused(judge((x) => (app(x).HostConfig.VolumesFrom = ['other'])), /HostConfig\.VolumesFrom/);
-  assert.equal(judge((x) => Object.assign(app(x).HostConfig, { FutureThing: [], Memory: 1e9, RestartPolicy: { Name: 'no' }, ConsoleSize: [0, 0], LogConfig: { Type: 'json-file' }, Runtime: 'runc', MaskedPaths: ['/proc/kcore'], Sysctls: { 'net.core.somaxconn': '1' } })).sealed, true);
+  assert.equal(judge((x) => Object.assign(app(x).HostConfig, { FutureThing: [], Memory: 1e9, RestartPolicy: { Name: 'no' }, ConsoleSize: [0, 0], LogConfig: { Type: 'json-file' }, Runtime: 'runc', Sysctls: { 'net.core.somaxconn': '1' } })).sealed, true);
 });
 
 test('the door must come from the pinned digest: an image built under our tag, or no digest at all, is not sealed', () => {
@@ -246,4 +246,11 @@ test('a door whose image carries no pinned digest is refused by sim up with the 
   assert.match(r.err, /service door .*image content is not what phaseproof wrote/);
   assert.equal(record.sealed, false);
   assert.ok(!fake.calls.some((c) => / start$/.test(c)));
+});
+
+test('a container whose masked or read-only paths were emptied is not sealed, because /proc/sys becomes writable', () => {
+  refused(judge((x) => (app(x).HostConfig.ReadonlyPaths = [])), /service app .*leaves \/proc\/bus, \/proc\/fs, \/proc\/irq, \/proc\/sys, \/proc\/sysrq-trigger open/);
+  refused(judge((x) => (app(x).HostConfig.MaskedPaths = ['/proc/kcore'])), /leaves \/proc\/acpi, .*\/sys\/firmware open/);
+  refused(judge((x) => delete app(x).HostConfig.MaskedPaths), /MaskedPaths and ReadonlyPaths/);
+  assert.equal(judge((x) => app(x).HostConfig.MaskedPaths.push('/sys/devices/virtual/powercap')).sealed, true, 'a newer Docker that hides more is fine');
 });
