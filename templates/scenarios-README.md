@@ -28,7 +28,7 @@ What a step saw is saved under `.phaseproof/cache/sim/`, with secrets replaced, 
 
 **send** puts one message on a Kafka-compatible topic with `rpk` inside the broker's container: `service`, `topic`, `message` (text, or one JSON object).
 
-**receive** waits for a message on a topic and checks it: `service`, `topic`, `within` (seconds), `match` (dotted paths of the JSON message to values). It reads the topic from its first message each time it looks, so a message published before the step runs is still found, and it keeps looking until `within` passes. It sees `count` and `value` (the first match).
+**receive** waits for a message on a topic and checks it: `service`, `topic`, `within` (seconds), `match` (dotted paths of the JSON message to values). Before the scenario's first step the runner notes where every partition of the topic ends; this step then reads each partition from there and keeps looking until `within` passes. A message from before the scenario began never counts, and a message published by an earlier step of the same scenario does. It sees `count` and `value` (the first match).
 
 **called** checks the request journal of a mocked API: `api` (a key of `mocks` in `sim.json`), `method`, `path`, `count`, optional `body` (dotted paths into the JSON body the app sent). The journal is emptied before each scenario. It sees `count`.
 

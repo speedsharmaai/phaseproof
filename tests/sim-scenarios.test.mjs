@@ -228,8 +228,20 @@ test('the called step counts the mock journal by method, path and body, and a co
   assert.deepEqual([wrong.steps[0].why, wrong.ok], ['count', false]);
 });
 
-const ends = (n) => `${'0 '.repeat(0)}${Array.from({ length: n }, (_, i) => `0 ${i}`).join('\n')}\n`;
-const msg = (o, p, v) => `${p} ${o} ${JSON.stringify(v)}\n`;
+// A broker with partitions: topics[name][partition] is the list of messages, and the offset is the index.
+function broker(topics, { describeFails } = {}) {
+  return (args) => {
+    const ok = (stdout) => ({ status: 0, stdout, stderr: '' });
+    const topic = args.includes('describe') ? args[args.indexOf('describe') + 1] : args[args.indexOf('consume') + 1];
+    if (!args.includes('describe') && !args.includes('consume')) return ok('');
+    if (describeFails) return { status: 1, stdout: '', stderr: describeFails };
+    const parts = topics[topic];
+    if (args.includes('describe')) return ok(`PARTITION  LEADER  EPOCH  REPLICAS  LOG-START-OFFSET  HIGH-WATERMARK\n${(parts ?? []).map((m, p) => `${p}          0       1      [0]       0                 ${m.length}`).join('\n')}\n`);
+    const p = Number(args[args.lastIndexOf('-p') + 1]);
+    const from = Number(args[args.indexOf('--offset') + 1].split(':')[0]);
+    return ok(parts[p].map((v, o) => ({ v, o })).filter(({ o }) => o >= from).map(({ v, o }) => `${p} ${o} ${JSON.stringify(v)}\n`).join(''));
+  };
+}
 const rcv = (extra = {}) => ({ kind: 'receive', says: 'Listen.', service: 'redpanda', topic: 'out', within: 1, ...extra });
 
 test('send passes the message as one argument', async (t) => {
@@ -241,33 +253,61 @@ test('send passes the message as one argument', async (t) => {
   assert.match(sent[sent.indexOf('-c') + 1], /^printf "%s\\n" "\$1" \| rpk topic produce/);
 });
 
-test('receive notes where the topic ends before the first step and reads only what comes after', async (t) => {
-  const { ctx, calls, onDocker } = await rig(t, () => ({}));
-  let reads = 0;
+test('receive reads each partition from its own mark: old messages on one partition, a new one on another is found', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  const topics = { out: [[{ id: 'old0' }, { id: 'old1' }], [], [{ id: 'old2' }]] };
+  onDocker(broker(topics));
+  const step = rcv({ within: 3, match: { id: 'new1' }, capture: { name: 'm', pick: { count: 'count', id: 'value.id' } } });
+  const first = await runScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
+  assert.equal(first.steps[0].why, 'no-message');
+  const ran = [];
   onDocker((args) => {
-    if (!args.includes('consume')) return { status: 0, stdout: '', stderr: '' };
-    if (args.includes('%p %o\\n')) return { status: 0, stdout: ends(3), stderr: '' };
-    return { status: 0, stdout: reads++ ? msg(1, 0, { orderId: 'old' }) + msg(3, 0, { orderId: 'o1', items: [1] }) : msg(1, 0, { orderId: 'old' }), stderr: '' };
+    if (args.includes('consume') && args.includes('-p')) ran.push(args[args.lastIndexOf('-p') + 1] + '@' + args[args.indexOf('--offset') + 1]);
+    return broker(topics)(args);
   });
-  const step = rcv({ within: 20, match: { orderId: 'o1' }, capture: { name: 'm', pick: { count: 'count', items: 'value.items' } } });
-  const got = await runScenario(ctx, 'rcv', quick([step]));
-  assert.equal(got.ok, true);
-  assert.deepEqual(JSON.parse(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8')).capture, { count: 1, items: [1] });
-  assert.match(calls.at(-1).join(' '), /--offset 3:end/);
-  onDocker((args) => ({ status: 0, stdout: args.includes('%p %o\\n') ? ends(3) : msg(1, 0, { orderId: 'o1' }), stderr: '' }));
-  assert.equal((await runScenario(ctx, 'rcv', quick([{ ...step, match: { orderId: 'old' } }]))).steps[0].why, 'no-message', 'a message from before the scenario began never counts');
+  const hook = quick([step]);
+  const pending = runScenario(ctx, 'rcv', hook);
+  await new Promise((r) => setTimeout(r, 300));
+  topics.out[1].push({ id: 'new1' });
+  assert.equal((await pending).ok, true);
+  assert.deepEqual(ran, ['1@0:end']);
+  assert.deepEqual(JSON.parse(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8')).capture, { count: 1, id: 'new1' });
+});
+
+test('a message before a partition\'s mark never counts, and a partition added later reads from 0', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  const topics = { out: [[{ id: 'a' }], [{ id: 'b' }]] };
+  onDocker(broker(topics));
+  const step = rcv({ within: 3, match: { id: 'late' } });
+  const pending = runScenario(ctx, 'rcv', quick([step]));
+  await new Promise((r) => setTimeout(r, 300));
+  topics.out.push([{ id: 'late' }]);
+  assert.equal((await pending).ok, true);
+  onDocker(broker({ out: [[{ id: 'late' }], []] }));
+  const old = await runScenario(ctx, 'rcv2', quick([rcv({ match: { id: 'late' } })]));
+  assert.equal(old.steps[0].why, 'no-message', 'it was there when the scenario began');
+});
+
+test('a topic missing at the start starts empty; any other broker error fails the scenario at its start', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  const topics = {};
+  onDocker(broker(topics));
+  const pending = runScenario(ctx, 'rcv', quick([rcv({ within: 3, match: { id: 'x' } })]));
+  await new Promise((r) => setTimeout(r, 300));
+  topics.out = [[{ id: 'x' }]];
+  assert.equal((await pending).ok, true);
+  onDocker(broker({}, { describeFails: 'UNKNOWN_TOPIC_OR_PARTITION: no' }));
+  assert.equal((await runScenario(ctx, 'rcv', quick([rcv()]))).steps[0].why, 'no-message');
+  onDocker(broker({}, { describeFails: 'connection refused' }));
+  const down = await runScenario(ctx, 'rcv', quick([rcv()]));
+  assert.deepEqual(down.steps.map((s) => [s.label, s.why]), [['start', 'offsets']]);
 });
 
 test('the stale-message repro: a scenario that publishes nothing does not pass on what an earlier scenario left', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
-  onDocker((args) => ({ status: 0, stdout: args.includes('consume') ? '{"orderId":"old-1","status":"paid"}\n' : '', stderr: '' }));
+  onDocker(broker({ out: [[{ orderId: 'old-1', status: 'paid' }]] }));
   const r = await runScenario(ctx, 'stale', quick([rcv({ match: { status: 'paid' } })]));
-  assert.equal(r.ok, false);
-  const quiet = await rig(t, () => ({}));
-  quiet.onDocker((args) => ({ status: 0, stdout: args.includes('%p %o\\n') ? ends(1) : msg(0, 0, { status: 'paid' }) + msg(1, 0, { status: 'paid' }), stderr: '' }));
-  assert.equal((await runScenario(quiet.ctx, 'fresh', quick([rcv({ match: { status: 'paid' } })]))).ok, true, 'a message published after the start counts');
-  quiet.onDocker((args) => ({ status: 1, stdout: '', stderr: args.includes('%p %o\\n') ? 'UNKNOWN_TOPIC' : '' }));
-  assert.equal((await runScenario(quiet.ctx, 'missing', quick([rcv()]))).steps[0].why, 'no-message', 'a topic that does not exist yet starts empty');
+  assert.deepEqual([r.ok, r.steps[0].label, r.steps[0].why], [false, 'step-1', 'no-message']);
 });
 
 test('a million repeated braces are read in linear time', () => {

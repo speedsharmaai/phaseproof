@@ -148,32 +148,43 @@ const rows = (text) => text.split('\n').flatMap((l) => {
   return m ? [{ p: Number(m[1]), o: Number(m[2]), v: m[3] }] : [];
 });
 
-// Before a scenario's first step: the next offset of every partition of every topic its receive steps read.
-async function noteEnds(ctx, steps) {
-  const ends = {};
-  for (const step of steps.filter((s) => s.kind === 'receive')) {
-    if (key(step) in ends) continue;
-    const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '--offset', ':end', '--format', '%p %o\\n'], { seconds: 30 });
-    const next = {};
-    if (r.exit === 0) {
-      if (r.output.split('\n').some((l) => l.trim() && !/^\d+ \d+$/.test(l.trim()))) throw new StepFail('offsets', `could not read where ${step.topic} ends before the scenario began`);
-      for (const { p, o } of rows(r.output)) next[p] = Math.max(next[p] ?? 0, o + 1);
-    }
-    ends[key(step)] = next;
+// The high watermark of every partition, empty ones too: the offset the next message there will get. A topic that does not exist yet has none.
+async function marks(ctx, step) {
+  const r = await exec(ctx, step.service, ['rpk', 'topic', 'describe', step.topic, '-p'], { seconds: 30 });
+  if (r.exit !== 0) {
+    if (r.error.includes('UNKNOWN_TOPIC_OR_PARTITION') || r.output.includes('UNKNOWN_TOPIC_OR_PARTITION')) return {};
+    throw new StepFail('offsets', `could not read where ${step.topic} ends: ${r.error.trim().split('\n').pop().slice(0, 200)}`);
   }
+  const ends = {};
+  for (const line of r.output.split('\n')) {
+    const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
+    if (m) ends[m[1]] = Number(m[2]);
+  }
+  if (!Object.keys(ends).length && r.output.split('\n').filter((l) => l.trim()).length > 1) throw new StepFail('offsets', `could not read where ${step.topic} ends: its description was not in the expected form`);
   return ends;
 }
 
-// Reads only what was published after the scenario began: a message an earlier scenario left on the topic never counts.
+// Before a scenario's first step: where every partition of every topic its receive steps read ends.
+async function noteEnds(ctx, steps) {
+  const ends = {};
+  for (const step of steps.filter((s) => s.kind === 'receive')) if (!(key(step) in ends)) ends[key(step)] = await marks(ctx, step);
+  return ends;
+}
+
+// Reads each partition from its own mark, so nothing published before the scenario began counts, and a partition added later reads from 0.
 async function receive(ctx, step, caps) {
   const deadline = Date.now() + step.within * 1000;
   const from = ctx.ends?.[key(step)] ?? {};
-  const parts = Object.keys(from);
-  const offset = parts.length === 1 ? `${from[parts[0]]}:end` : ':end';
   let seen = 0;
   for (;;) {
-    const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '--offset', offset, '--format', '%p %o %v\\n'], { seconds: Math.max(5, step.within) });
-    const values = (r.exit === 0 ? rows(r.output) : []).filter((m) => m.o >= (from[m.p] ?? 0)).flatMap((m) => jsonLines(m.v ?? ''));
+    const now = await marks(ctx, step);
+    const values = [];
+    for (const [p, end] of Object.entries(now)) {
+      const start = from[p] ?? 0;
+      if (end <= start) continue;
+      const r = await exec(ctx, step.service, ['rpk', 'topic', 'consume', step.topic, '-p', p, '--offset', `${start}:end`, '--format', '%p %o %v\\n'], { seconds: Math.max(5, step.within) });
+      if (r.exit === 0) values.push(...rows(r.output).filter((m) => m.o >= start).flatMap((m) => jsonLines(m.v ?? '')));
+    }
     seen = values.length;
     const found = values.filter((v) => {
       try {
