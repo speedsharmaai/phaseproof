@@ -44,6 +44,20 @@ node tests/e2e/prepare-example.mjs orders --patch planted/rounding.patch
   approvals/phase-01.json base = head = fc0221b (the first commit)
 ```
 
+Fresh clone of `feat/example-apps` into a temp folder, nothing installed, no `node_modules` anywhere:
+
+```
+node --test examples/orders/test/orders.test.mjs examples/chat/test/chat.test.mjs: 29 tests, 29 pass
+npm test on Node 22.23.4: 615 of 615; on Node 20.19.0: 615 of 615
+node tests/e2e/prepare-example.mjs orders --patch planted/rounding.patch: ok
+```
+
+Tasks section 6, "orders answering in under 5 minutes, images not yet pulled": node image pull 19 s, compose pull 1:09 (redis was cached), `up -d --wait` with the build 45 s, so about 2 minutes 15 s. Met.
+
+The Docker workaround (`DOCKER_CONFIG`) is a fault of this machine, not of the repo: the README commands as written would hang here on the credential helper. The temp config and scratch files were removed afterwards.
+
+After a review of the first commit, the `every()` test waits up to 5 s for the second run instead of a fixed 400 ms window; 29 of 29 three times, and the rounding patch still fails exactly the one total test.
+
 ## Notes
 
 - Bare `node --test` ran 659 tests before the change; 604 of them are `tests/*.test.mjs` and 55 are the local-only `_launch/reel` tests (excluded from git on this machine, absent on CI). The root `test` script is now `node tests/run.mjs`, which names the top-level `tests/*.test.mjs` files, so it behaves the same on Node 20 and 22 and in sh, cmd and pwsh.
