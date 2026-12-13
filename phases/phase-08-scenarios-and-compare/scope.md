@@ -46,7 +46,7 @@ A developer or reviewer who is asked "is this change safe?" and today can only a
 
 **Gate runs:** node --test tests/sim-scenarios.test.mjs tests/sim-compare.test.mjs tests/sim-signed.test.mjs
 
-**Budget:** 1,300 lines, 26 files
+**Budget:** 3,600 lines, 45 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 1,300 and 26, because tests have run about twice the code in phases 01 to 07 and phase 07 alone used 1,900 lines)
 
 ## Decisions
 
