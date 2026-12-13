@@ -85,11 +85,29 @@ phaseproof is the process I ran by hand across a dozen shipped projects, packed 
 | `/phaseproof:build` | Builder, checks, code-reviewer, gate, progress notes |
 | `/phaseproof:ship [env]` | Dry run, spare-port boot, deploy on your go, live check, rollback |
 | `phaseproof hosts` | Every tool phaseproof knows, how far each is supported and what to watch for |
+| `/phaseproof:stack` | Maps what an existing project talks to (databases, caches, queues, realtime, outside APIs, its own services), each with the `file:line` that proves it, and writes `docs/stack.md` |
 | `/phaseproof:status` | Where the phase stands and the one next step |
 | `/phaseproof:doctor` | Checks Node, git, config, checks, phase folder, locked tests and approval, and says what to fix |
 | `/phaseproof:report` | What the reviews and gates caught, phase by phase: review rounds, failed reviews, blockers, gate warnings |
 
-The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `providers` lists the outside reviewers and which are allowed, and `review docs` or `review code` asks each allowed one (see Outside reviewers). `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
+The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `providers` lists the outside reviewers and which are allowed, and `review docs` or `review code` asks each allowed one (see Outside reviewers). `stack` reads the project's files (compose, package manifests, the names of keys in env files, OpenAPI and AsyncAPI, Kubernetes and Helm) and prints what the project depends on, with the line that shows each, then writes `.phaseproof/stack.json`; it runs nothing, starts nothing and reads no network. A package name alone is only "one source only", and a client package with no import line is listed as "installed, not used"; values in env files are never read, only the names before `=`, and an env key name alone is never a dependency: it confirms something found elsewhere, or is listed as a candidate. It reads the plain, regular part of each file format and says "could not read <file>" on the rest, and names manifests of other languages as "manifest not recognised". What counts as a runtime dependency is a fixed list, not a guess:
+
+| Manifest | What counts as runtime |
+|---|---|
+| `package.json` | `dependencies` only. Not `optionalDependencies`, `peerDependencies`, `devDependencies` or `bundleDependencies` |
+| pip requirements | A file whose name has no dev, test, tests, testing, lint, docs, ci, local or optional word, and the files it pulls in with `-r` (a path relative to the including file, inside the project, no links, five deep at most, each read once per requirements file that includes it, so folders can share a file). A `#egg=` or `name @` URL line gives that name only; any other URL or path line is a note. `-c` constraint files pin versions and add nothing |
+| `pyproject.toml` | `[project].dependencies` and `[tool.poetry.dependencies]`, minus `python` and anything `optional = true` or marked `extra ==` |
+| Go | `require` lines that are not `// indirect` |
+| Maven | A `<dependency>` directly under `<project><dependencies>` with no scope or scope `compile` or `runtime`, and not `<optional>true</optional>`. Nothing inside `<profiles>`, `<dependencyManagement>` or `<build>` |
+| Gradle | `implementation`, `api`, `runtimeOnly`, and the old `compile` and `runtime`. Only in a top-level `dependencies { }` block, or one directly inside `allprojects` or `subprojects`: a `dependencies` block nested anywhere else (`testing`, `sourceSets`, `buildscript`) and a `constraints { }` block inside it are not runtime. The quoted form `"implementation"("g:a:v")` is read. Not `compileOnly`, `annotationProcessor`, `kapt`, `ksp`, test or any other configuration. A `libs.*` reference is noted as "version catalog not read" |
+| Composer | `require`, minus `php` and `ext-*` |
+| Bundler | A gem outside any group, or in a group that includes `default` |
+
+A dependency-looking line anywhere else gets no entry, and a line the reader cannot parse inside one of these sections gets a "could not read" note.
+
+Limits, in plain words: an import split over lines with a backslash (`import os, \`) is not seen, nor is an import that sits inside a condition on one line; the Gradle named-argument form (`implementation group: 'a', name: 'b'`) is not read; and a compose file that uses flow maps (`{ }`) or anchors is named as "could not read" and not mapped. Folders skipped by name (`node_modules`, `vendor`, build output and the like) are listed in the output.
+
+On Codex and the other tools without skills, run `phaseproof stack` yourself; the explorer pass that fills `docs/stack.md` is the Claude Code skill. `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
 
 ## Model routing
 
@@ -296,6 +314,7 @@ your-project/
 ├── README.md                     one number, rules, phases table
 ├── WORKLIST.md                   now, next, waiting on the owner
 ├── docs/
+│   ├── stack.md                  what the project talks to, written by /phaseproof:stack
 │   ├── decisions/0001-stack.md   ADRs
 │   ├── learnings.md              what earlier phases taught, read before planning and review
 │   └── design/                   screens table, tokens, exports/
@@ -310,6 +329,7 @@ your-project/
 └── .phaseproof/
     ├── config.json               the check commands, and the roles if you set any
     ├── state.json                current phase
+    ├── stack.json                the stack map: names, kinds and file:line positions only, safe to commit
     ├── reviews/                  reviewer reports, verbatim, and outside reviews the script saved
     ├── approvals/                owner sign-offs, providers.json (the providers the owner allowed) and hosts.json (the other tools installed)
     ├── runs/                     last check results, what code the review saw, review history, outside reviews, facts checked at gates

@@ -1,0 +1,18 @@
+openapi: 3.0.3
+info:
+  title: Payments API
+  version: "2.1"
+servers:
+  - url: https://api.payments.example.com
+paths:
+  /v1/charges:
+    post:
+      operationId: createCharge
+    get:
+      operationId: listCharges
+  /v1/charges/{id}:
+    get:
+      operationId: getCharge
+  /v1/refunds:
+    post:
+      operationId: createRefund
