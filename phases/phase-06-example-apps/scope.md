@@ -34,7 +34,7 @@ The builders of phases 07 to 11, who need real behaviour to simulate, compare an
 
 **Gate runs:** node --test examples/orders/test/orders.test.mjs examples/chat/test/chat.test.mjs
 
-**Budget:** 900 lines, 30 files
+**Budget:** 1,800 lines, 45 files, not counting the two examples' lockfiles (code and tests together, as phaseproof counts them; re-set when the phase started, because tests have run about twice the code in phases 01 to 05; `measure()` counts the lockfiles too, so they are reported separately)
 
 ## Decisions
 
