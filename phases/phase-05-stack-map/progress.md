@@ -85,6 +85,14 @@ measure() against origin/main (8289d4b): 1,981 lines in 33 files (budget 2,200 a
 
 - After round 5: node --test tests/*.test.mjs (3 runs): 593 of 593 each; tests/stack.test.mjs (5 runs): 84 of 84 each; measure() against origin/main: 2,594 lines in 33 files, 94 over the 2,500 budget. Every problem a reader finds in a file is now printed, not only the first.
 
+## Fix round 6 (sixth code review: 2 majors, 2 minors)
+
+After round 6: full suite 596 of 596 (3 runs), tests/stack.test.mjs 87 of 87 (5 runs), measure() against origin/main 2,704 lines in 33 files (4 over the 2,700 budget).
+
+- Gradle is one linear pass over the text: block names come from a bounded scan back from each brace (no regex over the prefix), comments and strings are skipped as they are met, so a one-line `dependencies { implementation 'g:a:v' }` and a brace on the next line both count. A one-line `allprojects { dependencies { ... } }` counts now too (a round-5 test expected it not to; changed).
+- Notes are de-duplicated with a Set and capped at 20 per file plus "and N more problems in <file>" (`more` in `stack.json`). A 1 MB file of a million braces and a 1 MB requirements file of 249,000 bad lines each finish the run in well under 5 seconds (one test, both inputs).
+- A `-r` or `-c` include that names an env-file pattern gets the note "include points at an env file, not read" and is never opened. `-c` files that are not env files are still not followed.
+
 ## Differences from the scope
 
 - The scope named 4, 3 and 2 planted dependencies. By the coordinator's decision the fixtures hold 6, 8 and 7 (21): AsyncAPI channels count as entries, and I added Elasticsearch and an own service (node-orders), Redis, an own service and the OpenAI SDK (py-billing), Postgres, Redis, NATS and SendGrid (next-chat). tasks.md says so.

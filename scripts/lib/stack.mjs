@@ -214,6 +214,24 @@ export function pythonImports(lines) {
   return out;
 }
 
+const MAX_NOTES = 20;
+
+function tidy(unread) {
+  const seen = new Set();
+  const counts = new Map();
+  const out = [];
+  for (const u of unread) {
+    const key = `${u.file}\0${u.reason}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const n = counts.get(u.file) ?? 0;
+    counts.set(u.file, n + 1);
+    if (n < MAX_NOTES) out.push(u);
+  }
+  for (const [file, n] of counts) if (n > MAX_NOTES) out.push({ file, more: n - MAX_NOTES });
+  return out;
+}
+
 export function scanStack(root, { stats = {} } = {}) {
   const { files, links, big, bigSources, unreadable, skipped } = walk(root);
   const unread = [
@@ -268,6 +286,11 @@ export function scanStack(root, { stats = {} } = {}) {
     for (const inc of includes) {
       const problem = (why) => unread.push({ file: from, reason: `line ${inc.line}: ${why}` });
       const rel = posix.normalize(posix.join(dirOf(from), inc.path));
+      if (ENV_FILE.test(posix.basename(rel))) {
+        problem('include points at an env file, not read');
+        continue;
+      }
+      if (inc.constraint) continue;
       if (/^(?:\/|[A-Za-z]:)/.test(inc.path) || rel === '..' || rel.startsWith('../')) problem('an included file outside the project');
       else if (depth > 5) problem('includes nested more than 5 deep');
       else if (seen.has(rel)) continue;
@@ -558,7 +581,7 @@ export function scanStack(root, { stats = {} } = {}) {
     notChecked: notChecked.map((u) => ({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line })),
     built,
     specs: unmatchedSpecs,
-    unread: unread.filter((u, i) => unread.findIndex((x) => x.file === u.file && x.reason === u.reason) === i),
+    unread: tidy(unread),
     links,
     skipped,
     unrecognised,
@@ -594,7 +617,7 @@ export function formatStack(result) {
     out.push("specs that match no dependency (they may describe this project's own API)");
     for (const s of result.specs) out.push(`  ${s.file}  ${s.title}`);
   }
-  for (const u of result.unread) out.push(`could not read ${u.file}: ${u.reason}`);
+  for (const u of result.unread) out.push(u.more ? `and ${u.more} more problems in ${u.file}` : `could not read ${u.file}: ${u.reason}`);
   for (const f of result.unrecognised) out.push(`manifest not recognised: ${f}`);
   for (const f of result.links) out.push(`skipped a link: ${f}`);
   if (result.skipped.length) out.push(`folders skipped by name: ${result.skipped.join(', ')}`);

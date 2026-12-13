@@ -178,6 +178,8 @@ export function readRequirements(text, problems) {
     let line = raw.replace(/\s#.*$/, '').trim();
     const inc = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(line);
     if (inc) includes.push({ path: inc[1], line: i + 1 });
+    const con = /^(?:-c|--constraint)[\s=]*(\S+)/.exec(line);
+    if (con) includes.push({ path: con[1], line: i + 1, constraint: true });
     line = line.replace(/^(?:-e|--editable)[\s=]+/, (m) => (line.length > m.length ? '' : m));
     const editable = line !== raw.replace(/\s#.*$/, '').trim();
     if (!line || line.startsWith('#') || (line.startsWith('-') && !editable) || /extra\s*==/.test(line)) return;
@@ -301,25 +303,74 @@ export function readPom(text, problems) {
   return { name: /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(top)?.[1] ?? null, deps };
 }
 
-const GRADLE_RUNTIME = /^\s*["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
+const GRADLE_RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
+const isSpace = (c) => c === ' ' || c === '\t' || c === '\r' || c === '\n';
+const isWord = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_';
+
+function wordBefore(text, at) {
+  let j = at - 1;
+  let steps = 0;
+  while (j >= 0 && isSpace(text[j]) && steps++ < 200) j--;
+  if (text[j] === ')') {
+    let depth = 0;
+    while (j >= 0 && steps++ < 400) {
+      if (text[j] === ')') depth++;
+      else if (text[j] === '(' && --depth === 0) {
+        j--;
+        break;
+      }
+      j--;
+    }
+    while (j >= 0 && isSpace(text[j]) && steps++ < 600) j--;
+  }
+  const end = j;
+  while (j >= 0 && isWord(text[j]) && end - j < 64) j--;
+  return text.slice(j + 1, end + 1);
+}
 
 export function readGradle(text, problems) {
   const deps = [];
   const stack = [];
-  text.replace(/\/\*[\s\S]*?\*\//g, blank).split('\n').forEach((raw, i) => {
-    const line = raw.replace(/\/\/.*$/, '');
-    const runtime = (stack.length === 1 && stack[0] === 'dependencies') || (stack.length === 2 && (stack[0] === 'allprojects' || stack[0] === 'subprojects') && stack[1] === 'dependencies');
-    if (runtime && GRADLE_RUNTIME.test(line)) {
-      const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(line);
-      if (m) deps.push({ pkg: m[1], line: i + 1 });
-      else if (/\blibs\./.test(line)) note(problems, i + 1, 'version catalog not read');
+  let line = 1;
+  let start = true;
+  const runtime = () => (stack.length === 1 && stack[0] === 'dependencies') || (stack.length === 2 && (stack[0] === 'allprojects' || stack[0] === 'subprojects') && stack[1] === 'dependencies');
+  const statement = (at) => {
+    if (!runtime()) return;
+    const seg = text.slice(at, at + 300).split('\n')[0].split('//')[0].split('/*')[0];
+    if (!GRADLE_RUNTIME.test(seg)) return;
+    const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(seg.replace(GRADLE_RUNTIME, ''));
+    if (m) deps.push({ pkg: m[1], line });
+    else if (/\blibs\./.test(seg)) note(problems, line, 'version catalog not read');
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\n') {
+      line++;
+      start = true;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '/' && text[i + 1] === '*') {
+      for (i += 2; i < text.length && !(text[i] === '*' && text[i + 1] === '/'); i++) if (text[i] === '\n') line++;
+      i++;
+    } else if (!isSpace(c)) {
+      if (start) {
+        start = false;
+        statement(i);
+      }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < text.length && text[j] !== c && text[j] !== '\n') j += text[j] === '\\' ? 2 : 1;
+        i = Math.min(j, text.length - 1);
+        if (text[i] === '\n') i--;
+      } else if (c === '{') {
+        stack.push(wordBefore(text, i));
+        start = true;
+      } else if (c === '}') {
+        stack.pop();
+        start = true;
+      } else if (c === ';') start = true;
     }
-    const bare = line.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
-    for (let c = 0; c < bare.length; c++) {
-      if (bare[c] === '{') stack.push(/(\w+)\s*(?:\([^)]*\))?\s*$/.exec(bare.slice(0, c))?.[1] ?? '');
-      else if (bare[c] === '}') stack.pop();
-    }
-  });
+  }
   return { name: null, deps };
 }
 

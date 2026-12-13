@@ -974,7 +974,7 @@ test('Gradle: only a top-level dependencies block (or one in allprojects or subp
     '  dependencies { implementation "s:t:1" }',
     '}',
   ].join('\n');
-  assert.deepEqual(readGradle(text).deps.map((d) => `${d.pkg}@${d.line}`), ['e:f@13', 'o:p@14', 'i:j@18', 'k:l@22']);
+  assert.deepEqual(readGradle(text).deps.map((d) => `${d.pkg}@${d.line}`), ['e:f@13', 'o:p@14', 'i:j@18', 'k:l@22', 'q:r@25']);
 });
 
 test('pip includes belong to the root file that walks them, so folders can share one and each keeps its own entries', (t) => {
@@ -1036,4 +1036,40 @@ test('twenty thousand env keys against four hundred thousand source lines, and a
   assert.equal(r.candidates.length, 20000);
   assert.deepEqual(r.candidates.at(-1).use, { file: 'src/f39.js', line: 10001 });
   assert.equal(r.entries.length, 1);
+});
+
+test('Gradle: a one-line dependencies block and a brace on the next line both count', () => {
+  assert.deepEqual(readGradle("dependencies { implementation 'redis.clients:jedis:5' }\n").deps, [{ pkg: 'redis.clients:jedis', line: 1 }]);
+  assert.deepEqual(readGradle("dependencies\n{\n  implementation 'a:b:1'\n  api 'c:d:1'; runtimeOnly 'e:f:1'\n}\nbuildscript\n{\n  dependencies { implementation 'x:y:1' }\n}\n").deps.map((d) => `${d.pkg}@${d.line}`), ['a:b@3', 'c:d@4', 'e:f@4']);
+  assert.deepEqual(readGradle("dependencies {\n  implementation 'a:b:1' // 'c:d:1'\n  implementation /* x */ 'e:f:1'\n  /* implementation 'g:h:1' */\n}\n").deps.map((d) => d.pkg), ['a:b']);
+});
+
+test('an include that points at an env file is a note and is never opened', (t) => {
+  const root = tempProject(t);
+  put(root, 'requirements.txt', '-r .env\n-c prod.env\n-r .env.production\n-c constraints.txt\nredis\n');
+  put(root, '.env', 'SECRET_TOKEN_ZZZ=1\nREDIS_URL=x\n');
+  put(root, 'prod.env', 'pika\n');
+  put(root, '.env.production', 'nats-py\n');
+  put(root, 'constraints.txt', 'elasticsearch\n');
+  put(root, 'a.py', 'import redis, pika, nats, elasticsearch\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r), ['cache: redis']);
+  assert.deepEqual(r.unread.map((u) => u.reason), ['line 1: include points at an env file, not read', 'line 2: include points at an env file, not read', 'line 3: include points at an env file, not read']);
+  assert.ok(!r.inputs.some((f) => /env/.test(f)));
+});
+
+test('hostile 1 MB inputs finish the whole run in seconds: a million braces, and a quarter of a million bad lines', (t) => {
+  const root = tempProject(t);
+  put(root, 'braces/build.gradle', `dependencies ${'{'.repeat(1_048_000)}`);
+  put(root, 'lines/requirements.txt', './x\n'.repeat(249_000));
+  const started = Date.now();
+  const r = cli(root, 'stack');
+  assert.equal(r.code, 0);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  const notes = r.out.split('\n').filter((l) => /lines\/requirements\.txt/.test(l));
+  assert.equal(notes.length, 21);
+  assert.equal(notes.at(-1), 'and 248999 more problems in lines/requirements.txt'.replace('248999', String(248_999 - 19)));
+  assert.equal(notes.filter((l) => l.startsWith('could not read')).length, 20);
+  const json = JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8'));
+  assert.ok(json.unread.length <= 21);
 });
