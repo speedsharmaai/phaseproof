@@ -1,0 +1,53 @@
+# Scenarios
+
+A scenario is one JSON file in `sim/scenarios/`. `phaseproof sim run` plays it against the sealed simulation and records every step; `phaseproof sim compare` plays all of them against the image from before the change and the image after it, and says what moved. A scenario is data, not code: the script runs it, so it cannot skip itself, and a tester can read it without knowing a test framework. The file name is the scenario's name (`order-total.json` is `order-total`): lower-case letters, digits and "-".
+
+Every scenario needs:
+
+| Key | What it is |
+|---|---|
+| `title` | One line. |
+| `why` | One line on why this behaviour matters to someone. |
+| `manual` | The steps a person follows to check the same thing by hand, in plain words. |
+| `steps` | The steps, at most 40, run in order. The first one that fails stops the scenario. |
+| `cleanup` | Optional. Steps that always run last, whatever happened. |
+
+Every step needs `kind` and `says`, one plain sentence a tester can read. Any step can also carry `timeout` (seconds) and `capture`.
+
+## Captures
+
+`"capture": {"name": "placed", "pick": {"id": "json.id", "httpStatus": "status"}}` keeps the named fields of what the step saw, under the name `placed`. Later steps use them as `{{placed.id}}` (in a path, a header, a body, an expected value, a command argument). A string that is only a reference keeps the value's type. Captures are what `sim compare` compares, so keep what you want compared and nothing else: no `pick`, no capture. A pick can also format whole cents as money: `{"path": "json.totalCents", "format": "cents"}` gives `"10.01"`.
+
+What a step saw is saved under `.phaseproof/cache/sim/`, with secrets replaced, and is never committed. The run record in `.phaseproof/runs/sim/` holds a hash of it, never the content.
+
+## The steps
+
+**request** goes through the door: `method`, `path`, optional `door` (a service listed under `door` in `sim.json`, default the first), `headers`, `body` (JSON), and `expect` with `status` (a code or a list), `json` (dotted paths to values) and `headers` (lower-case name to text it must contain). It sees `status`, `json` (or `text`) and the checked headers.
+
+**run** executes a command inside one named service's container with `docker compose exec`: `service` (a service listed in `sim.json`, never a host command and never a container outside the project), `argv` (a list, one argument each; there is no shell unless you start one), `expect` with `exit` (default 0) and `output.contains`. This is how a scenario talks to any broker or database, using the tool that already ships in that container. If the tool is not in the image the step says so. It sees `exit` and `output`.
+
+**send** puts one message on a Kafka-compatible topic with `rpk` inside the broker's container: `service`, `topic`, `message` (text, or one JSON object).
+
+**receive** waits for a message on a topic and checks it: `service`, `topic`, `within` (seconds), `match` (dotted paths of the JSON message to values). It reads the topic from its first message each time it looks, so a message published before the step runs is still found, and it keeps looking until `within` passes. It sees `count` and `value` (the first match).
+
+**called** checks the request journal of a mocked API: `api` (a key of `mocks` in `sim.json`), `method`, `path`, `count`, optional `body` (dotted paths into the JSON body the app sent). The journal is emptied before each scenario. It sees `count`.
+
+**wait** polls until a condition holds: `within` (seconds, at most 300), optional `every` (seconds, default 1) and `poll`, a `request`, `run` or `called` step with its `expect` (no `says` of its own). There is no fixed sleep: a `sleep` step, a wait with `seconds`, and a command that runs `sleep` are refused when the file is read.
+
+## What is refused when the file is read
+
+Every problem names the file, the step and the key, in fixed words: an unknown step kind or key, a missing `title`, `why`, `manual` or `says`, a wait with no limit, a fixed sleep, a capture name used twice or a `{{reference}}` to one that no earlier step makes, a `service`, `door` or `api` that is not in `sim.json`, a `run` whose first argument is an option, more than 40 steps, more than 300 seconds. Text from the file is never repeated back.
+
+## Noise
+
+Some captures differ between two runs of the same image (an id, a timestamp). `sim compare` runs "before" twice first and calls such a capture **noisy**; a noisy capture is never counted as a change. A rule in `sim/sim.json` says what to do about one field:
+
+```json
+"noise": [{"scenario": "order-read-back", "capture": "order", "field": "id", "rule": "any-id"}]
+```
+
+A rule names one scenario, one capture and one field. Rules: `any-id` (a UUID or a long hex id becomes `<id>`; anything else is left alone, so a value that stopped being an id still shows), `sort` (a list is sorted, optionally `"by": "<field>"`), `ignore` (the field is dropped). A wildcard, a path, a whole capture, or a set of `ignore` rules that together hide everything a capture keeps is refused. When a phase asks for proof, the rules are signed with the phase.
+
+## Templates
+
+`templates/scenario.json` is a worked example. `templates/scenarios/rabbitmq-roundtrip.json` publishes and reads back one message with the tool inside the RabbitMQ container.

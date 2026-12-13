@@ -1,0 +1,9 @@
+{
+  "title": "A paid order is announced on the order.placed topic",
+  "why": "The rest of the company learns about orders from this message: it must exist, once, with the right items.",
+  "manual": ["Place an order for two pens.", "Read the order.placed topic from the beginning.", "Check one message carries this order id and the customer."],
+  "steps": [
+    {"kind": "request", "says": "Place an order.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "message-1"}, "body": {"items": [{"sku": "pen", "qty": 2, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "placed", "pick": {"id": "json.id"}}},
+    {"kind": "receive", "says": "Wait for the message that carries this order id.", "service": "redpanda", "topic": "order.placed", "within": 30, "match": {"orderId": "{{placed.id}}"}, "capture": {"name": "message", "pick": {"count": "count", "orderId": "value.orderId", "customer": "value.customer"}}}
+  ]
+}

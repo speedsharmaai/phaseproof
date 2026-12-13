@@ -1,7 +1,8 @@
-// node tests/e2e/prepare-example.mjs <name> [--patch <file>] [--proof]   print the path of a prepared copy
+// node tests/e2e/prepare-example.mjs <name> [--patch <file>] [--proof] [--changes <scenario>] [--bust]   print the path of a prepared copy
 // node tests/e2e/prepare-example.mjs --clean <path>                      remove one
 // Test tooling. It approves a phase in a throwaway copy, so it refuses any folder outside the system temp directory.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +35,7 @@ function run(cwd, cmd, args) {
 
 const pp = (cwd, ...args) => run(cwd, process.execPath, [SCRIPT, ...args]);
 
-export function prepare(name, { patch, proof = false } = {}) {
+export function prepare(name, { patch, proof = false, changes, bust = false } = {}) {
   if (!exampleNames().includes(name)) throw new Error(`unknown example "${name}"; known: ${exampleNames().join(', ')}`);
   const source = join(EXAMPLES, name);
   const patchFile = patch ? resolve(source, patch) : null;
@@ -44,6 +45,16 @@ export function prepare(name, { patch, proof = false } = {}) {
   if (!inTmp(dir)) throw new Error(`${dir} is not under the system temp directory`);
   cpSync(source, dir, { recursive: true, filter: (src) => basename(src) !== 'node_modules' });
 
+  if (bust) {
+    const file = join(dir, 'Dockerfile');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^(FROM .*)$/m, `$1\nRUN echo ${randomUUID()}`));
+  }
+  if (proof && !existsSync(join(dir, 'sim'))) {
+    const home = { title: 'home page', why: 'the page is what a visitor sees first', manual: ['Open the page in a browser.'], steps: [{ kind: 'request', says: 'The page answers.', method: 'GET', path: '/', expect: { status: 200 } }] };
+    mkdirSync(join(dir, 'sim/scenarios'), { recursive: true });
+    writeFileSync(join(dir, 'sim/sim.json'), `${JSON.stringify({ version: 1, name, services: { [name]: { health: 'healthcheck' } }, door: { [name]: 3000 } })}\n`);
+    writeFileSync(join(dir, 'sim/scenarios/home.json'), `${JSON.stringify(home)}\n`);
+  }
   const git = (...args) => run(dir, 'git', args);
   git('init', '-q');
   for (const [k, v] of [['user.email', 'prepare@example.com'], ['user.name', 'prepare'], ['commit.gpgsign', 'false']]) git('config', k, v);
@@ -55,7 +66,7 @@ export function prepare(name, { patch, proof = false } = {}) {
   mkdirSync(join(dir, 'phases/phase-01-demo'), { recursive: true });
   writeFileSync(join(dir, 'phases/phase-01-demo/scope.md'), [
     '# Phase 01 - demo', '', `**Goal:** a prepared copy of the ${name} example.`, '', '**Done when:** its tests pass.', '',
-    `**Locked tests:** ${test}`, '', `**Gate runs:** node --test ${test}`, '', ...(proof ? ['**Proof:** required', ''] : []),
+    `**Locked tests:** ${test}`, '', `**Gate runs:** node --test ${test}`, '', ...(proof ? ['**Proof:** required', ''] : []), ...(changes ? [`**Changes behaviour:** ${changes}`, ''] : []),
   ].join('\n'));
   writeFileSync(join(dir, 'phases/phase-01-demo/tasks.md'), '# Phase 01 tasks\n\n- [ ] keep the tests passing\n');
   mkdirSync(join(dir, '.phaseproof/reviews'), { recursive: true });
@@ -78,14 +89,14 @@ export function parseArgs(argv) {
   const opts = { name: null, patch: null, proof: false, clean: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--proof') opts.proof = true;
-    else if (a === '--patch' || a === '--clean') {
+    if (a === '--proof' || a === '--bust') opts[a.slice(2)] = true;
+    else if (a === '--patch' || a === '--clean' || a === '--changes') {
       if (!argv[i + 1]) throw new Error(`${a} needs a value`);
       opts[a.slice(2)] = argv[++i];
     } else if (a.startsWith('--') || opts.name) throw new Error(`unexpected argument ${a}`);
     else opts.name = a;
   }
-  if (!opts.name && !opts.clean) throw new Error('usage: prepare-example.mjs <name> [--patch <file>] [--proof] | --clean <path>');
+  if (!opts.name && !opts.clean) throw new Error('usage: prepare-example.mjs <name> [--patch <file>] [--proof] [--changes <scenario>] [--bust] | --clean <path>');
   return opts;
 }
 
@@ -93,7 +104,7 @@ if (isMain(import.meta.url)) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.clean) clean(resolve(opts.clean));
-    else console.log(prepare(opts.name, { patch: opts.patch, proof: opts.proof }));
+    else console.log(prepare(opts.name, { patch: opts.patch, proof: opts.proof, changes: opts.changes, bust: opts.bust }));
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

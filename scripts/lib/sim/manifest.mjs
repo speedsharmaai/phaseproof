@@ -54,7 +54,23 @@ export function checkManifest(m) {
       if (!(svc in services) || typeof key !== 'string' || !ENV_KEY.test(key)) bad(`mocks.${api}.env.${svc}`, 'must name a service of the simulation and an environment key');
     }
   }
+  if (m.noise !== undefined) checkNoise(m.noise, bad);
   return problems;
+}
+
+const RULES = ['ignore', 'any-id', 'sort'];
+const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
+// A rule names one scenario, one capture and one field. A wildcard, a whole capture or a path is not a field.
+function checkNoise(noise, bad) {
+  if (!Array.isArray(noise) || noise.length > 100) return bad('noise', 'must be a list of at most 100 rules');
+  noise.forEach((r, i) => {
+    const key = `noise.${i}`;
+    if (!plain(r) || Object.keys(r).some((k) => !['scenario', 'capture', 'field', 'rule', 'by'].includes(k))) return bad(key, 'must be an object with scenario, capture, field and rule');
+    for (const k of ['scenario', 'capture']) if (!(typeof r[k] === 'string' && /^[a-z0-9][a-z0-9-]{0,60}$/.test(r[k]))) bad(`${key}.${k}`, `must name one ${k} exactly: no wildcard, no list, no empty value`);
+    if (!(typeof r.field === 'string' && FIELD.test(r.field))) bad(`${key}.field`, 'must name one field exactly: no wildcard, no path, no empty value, and never the whole capture');
+    if (!RULES.includes(r.rule)) bad(`${key}.rule`, `must be one of ${RULES.join(', ')}`);
+    if (r.by !== undefined && !(r.rule === 'sort' && typeof r.by === 'string' && FIELD.test(r.by))) bad(`${key}.by`, 'is only for the sort rule and must be one field name');
+  });
 }
 
 export const formatProblems = (problems) => problems.map((p) => `${MANIFEST}: ${p.key}: ${p.message}`).join('\n');

@@ -18,6 +18,9 @@ import { RootUnreadable, formatStack, scanStack } from './lib/stack.mjs';
 import { isMain } from './lib/main.mjs';
 import { InitRefusal, simInit } from './lib/sim/init.mjs';
 import { SimRefusal, simDown, simStatus, simUp } from './lib/sim/run.mjs';
+import { simRun } from './lib/sim/session.mjs';
+import { simCompare } from './lib/sim/compare.mjs';
+import { ProofRefusal, signProof } from './lib/sim/proof.mjs';
 import { dockerDiagnostics } from './lib/sim/env.mjs';
 import { DockerError } from './lib/sim/docker.mjs';
 import {
@@ -38,6 +41,7 @@ import {
   approvalFile,
   blockFile,
   changedLocked,
+  changedSim,
   DEFAULT_CONFIG,
   configChanged,
   configHash,
@@ -65,6 +69,7 @@ import {
   scopeMatches,
   scopeBudget,
   scopeHash,
+  scopeField,
   scopeList,
   scopeText,
   sha256,
@@ -104,6 +109,10 @@ const USAGE = `usage: phaseproof <command>
   sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
                               write a first sim/ from the stack map, run the whole system in Docker
                               with the network cut off and outside APIs mocked, stop it, inspect it
+  sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
+                              build the images, run the scenarios in the sealed simulation, write the record
+  sim compare [--before-image <service>=<image>]... [scenario...]
+                              run the scenarios against the before image (twice) and the after image
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -129,6 +138,17 @@ const asRefusal = (fn) => {
 const removalAllowance = (root, phase) => scopeList(scopeText(root, phase), 'Removes tests').join(', ');
 
 const MAX_WARNINGS = 50;
+
+function proofFor(root, phase) {
+  const word = (scopeField(scopeText(root, phase), 'Proof') ?? 'none').toLowerCase();
+  if (word === 'none') return null;
+  if (word !== 'required') refuse('**Proof:** in scope.md must say "required" or "none"');
+  try {
+    return signProof(root);
+  } catch (e) {
+    throw e instanceof ProofRefusal ? new Refusal(e.message) : e;
+  }
+}
 
 function requireLockable(root, phase) {
   const issues = lockIssues(root, phase);
@@ -248,7 +268,7 @@ const commands = {
     const lines = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ' (no phase folder yet)'}${size === 'quick' ? ', approved as quick' : ''}`,
       `  docs review  ${docs.pass ? 'pass' : size === 'quick' ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? (scopeChanged(root, phase) ? 'stale, scope changed since approval' : configChanged(root, phase) ? `stale, ${configWhat(root)} changed since approval` : 'yes') : 'no'}`,
+      `  approved     ${approved ? (scopeChanged(root, phase) ? (changedSim(root, phase).length ? `stale, ${listed(changedSim(root, phase), 3)} changed since approval` : 'stale, scope changed since approval') : configChanged(root, phase) ? `stale, ${configWhat(root)} changed since approval` : 'yes') : 'no'}`,
       `  checks       ${run ? (allPassed(run.results) ? 'pass' : 'failing') : 'not run'}`,
       `  code review  ${code.pass ? 'pass' : code.reason}`,
       `  gate         ${existsSync(gateFile(root, phase)) ? 'passed' : 'open'}`,
@@ -288,6 +308,7 @@ const commands = {
     const docs = docsText ? sha256(docsText) : null;
     if (existsSync(join(dir, 'screens.md'))) requireReview(root, phase, 'design');
     const locked = requireLockable(root, phase);
+    const proof = proofFor(root, phase);
     const roles = loadRoles(root);
     if (roles.problems.length) refuse(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
     const outside = roles.outside;
@@ -305,7 +326,7 @@ const commands = {
     const head = gitHead(root);
     const base = args.includes('--new-base') ? head : (previous?.base ?? previous?.head ?? head);
     addUnionMerge(root);
-    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), ...(outside.length ? { outside } : {}), locked: lockedDigests(root, phase), ...(installedHosts(root).length ? { hosts: installedHosts(root) } : {}) });
+    writeJson(approvalFile(root, phase), { phase, approvedAt: new Date().toISOString(), head, base, size: quick ? 'quick' : 'full', scopeHash: scope, docsReview: docs, configHash: configHash(root), ...(roles.present ? { roles: roles.table.map(({ role, model, effort }) => ({ role, model, effort })), ...appliedState(root) } : {}), ...(outside.length ? { outside } : {}), locked: lockedDigests(root, phase), ...(proof ? { proof: { files: proof.files, docker: proof.docker } } : {}), ...(installedHosts(root).length ? { hosts: installedHosts(root) } : {}) });
     const unblocked = existsSync(blockFile(root, phase));
     if (unblocked) rmSync(blockFile(root, phase));
     const notes = [];
@@ -341,6 +362,10 @@ const commands = {
     if (budget) notes.push(`Budget: ${[budget.lines !== null ? count(budget.lines, 'line') : null, budget.files !== null ? count(budget.files, 'file') : null].filter(Boolean).join(', ')} of code.`);
     if (JSON.stringify(docPaths) !== JSON.stringify(DEFAULT_CONFIG.docPaths)) notes.push(`Always writable as docs: ${docPaths.filter(usableDocPath).join(', ') || 'Markdown files only'}.`);
     out(`phase ${phase} approved. Code is open for this phase.${unblocked ? ' Block cleared.' : ''}${notes.length ? ` ${notes.join(' ')}` : ''}`);
+    if (proof) {
+      const d = proof.docker;
+      out([`Proof required. Signed ${Object.keys(proof.files).length} files under sim/. They are closed to edits now; a change by any route closes code until you approve again.`, ...(proof.lines.length ? ['What the overlay does to each service:', ...proof.lines] : []), d ? `docker: ${d.path}, endpoint ${d.endpoint ?? 'unknown'}, daemon ${String(d.daemonId).slice(0, 12)}. sim run uses this program and refuses any other daemon.` : 'Docker was not found or is not answering, so no docker program is recorded. sim run refuses until you approve again with Docker running.'].join('\n'));
+    }
   },
 
   check(root, args, out) {
@@ -360,7 +385,8 @@ const commands = {
     if (existsSync(blockFile(root, phase))) refuse(`phase ${phase} is blocked. The owner has to approve it again first`);
     if (scopeChanged(root, phase)) {
       const locked = changedLocked(root, phase);
-      refuse(locked.length ? `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+      const sim = changedSim(root, phase);
+      refuse(locked.length ? `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
     if (configChanged(root, phase)) refuse(`the ${configWhat(root)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = (readJson(approvalFile(root, phase), {}) ?? {});
@@ -583,8 +609,8 @@ const commands = {
   async sim(root, args, out) {
     requireActive(root);
     const [sub, ...rest] = args;
-    const known = { init: () => simInit(root, rest, out), up: () => simUp(root, out), down: () => simDown(root, out), status: () => simStatus(root, rest, out) };
-    if (!known[sub] || (['up', 'down'].includes(sub) && rest.length)) refuse('usage: phaseproof sim init | up | down | status [--calls <api>]');
+    const known = { init: () => simInit(root, rest, out), up: () => simUp(root, out), down: () => simDown(root, out), status: () => simStatus(root, rest, out), run: () => simRun(root, rest, out), compare: () => simCompare(root, rest, out) };
+    if (!Object.hasOwn(known, sub) || (['up', 'down'].includes(sub) && rest.length)) refuse('usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...]');
     try {
       await known[sub]();
     } catch (e) {

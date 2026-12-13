@@ -1,0 +1,8 @@
+{
+  "title": "The service reports healthy",
+  "why": "The first thing a deploy or a load balancer asks.",
+  "manual": ["Send GET /health.", "Check the answer is 200 and says ok."],
+  "steps": [
+    {"kind": "request", "says": "Ask the service how it is.", "method": "GET", "path": "/health", "expect": {"status": 200, "json": {"ok": true}}, "capture": {"name": "health", "pick": {"httpStatus": "status", "ok": "json.ok"}}}
+  ]
+}

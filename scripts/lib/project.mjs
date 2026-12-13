@@ -276,6 +276,71 @@ export function changedLocked(root, phase) {
 }
 
 const lf = (text) => text.replace(/\r\n/g, '\n');
+export const SIM_DIR = 'sim';
+const SIM_MAX_FILES = 1000;
+const SIM_MAX_BYTES = 16 * 1024 * 1024;
+export const proofRequired = (root, phase) => (scopeField(scopeText(root, phase), 'Proof') ?? '').toLowerCase() === 'required';
+
+// Every entry under sim/ by the name the file system gives it, so a rename in case only, a link or a hard link changes the map.
+export function simDigests(root) {
+  const out = Object.create(null);
+  let seen = 0;
+  const walk = (rel) => {
+    let names;
+    try {
+      names = readdirSync(join(root, rel)).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const path = `${rel}/${name}`;
+      if (++seen > SIM_MAX_FILES) return void (out[`${SIM_DIR}/...`] = 'too-many');
+      try {
+        const st = lstatSync(join(root, path));
+        if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync(join(root, path)))}`;
+        else if (st.isDirectory()) walk(path);
+        else if (!st.isFile()) out[path] = 'not-a-file';
+        else if (st.size > SIM_MAX_BYTES) out[path] = `too-large:${st.size}`;
+        else {
+          const bytes = readFileSync(join(root, path));
+          out[path] = `${st.nlink > 1 ? 'hardlink:' : ''}${sha256(bytes.includes(0) ? bytes : bytes.toString('utf8').replace(/\r\n/g, '\n'))}`;
+        }
+      } catch {
+        out[path] = 'unreadable';
+      }
+    }
+  };
+  try {
+    if (lstatSync(join(root, SIM_DIR)).isSymbolicLink()) out[SIM_DIR] = 'link';
+    else walk(SIM_DIR);
+  } catch {
+    // no sim/ folder
+  }
+  return out;
+}
+
+export function changedSim(root, phase) {
+  const signed = readJson(approvalFile(root, phase), null)?.proof?.files;
+  if (!signed || typeof signed !== 'object') return [];
+  const now = simDigests(root);
+  return [...new Set([...Object.keys(signed), ...Object.keys(now)])].filter((p) => signed[p] !== now[p]).sort();
+}
+
+const approvedAs = (root, phase) => {
+  try {
+    return readdirSync(ppPath(root, 'approvals')).some((n) => /^phase-\d{1,3}\.json$/.test(n) && Number(n.slice(6, -5)) === Number(phase));
+  } catch {
+    return false;
+  }
+};
+
+// 'open': a proof phase that is not approved yet, where sim/ may be written. 'signed': one that is, where it may not. null: sim/ is ordinary code.
+export function simZone(root, rel, phase = currentPhase(root)) {
+  if (!phase || fold(rel).split('/')[0] !== SIM_DIR || !proofRequired(root, phase)) return null;
+  if (approvedAs(root, phase)) return 'signed';
+  return rel.split('/')[0] === SIM_DIR ? 'open' : null;
+}
+
 const unticked = (text) => lf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, '$1[ ]');
 
 function scopeHashes(root, phase) {
@@ -284,6 +349,7 @@ function scopeHashes(root, phase) {
   const hash = (normalize) => {
     const parts = SCOPE_FILES.map((name) => `${name}\n${normalize(name, readText(join(dir, name)) ?? '')}`);
     for (const path of lockedTests(root, phase)) parts.push(`locked ${path}\n${lockedDigest(root, path)}`);
+    if (proofRequired(root, phase)) parts.push(`sim\n${JSON.stringify(Object.entries(simDigests(root)))}`);
     return sha256(parts.join('\n---\n'));
   };
   return { folded: hash((name, t) => (name === 'tasks.md' ? unticked(t) : lf(t))), raw: hash((_name, t) => t) };

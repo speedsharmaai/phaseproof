@@ -1,0 +1,251 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkNoiseAgainst, checkScenario, formatScenarioProblems, loadScenarios, ScenarioError } from '../scripts/lib/sim/scenario.mjs';
+import { checkManifest } from '../scripts/lib/sim/manifest.mjs';
+import { fill, getPath, pick, runScenario, scrub } from '../scripts/lib/sim/steps.mjs';
+import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { sha256 } from '../scripts/lib/project.mjs';
+import { put, tempProject } from './helpers.mjs';
+
+const read = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));
+const CTX = { door: { app: 3000 }, mocks: { payments: { service: 'mock-payments', port: 8080 } }, services: { app: {}, redpanda: {}, rabbitmq: {}, 'mock-payments': {} } };
+const MANIFEST = { ...CTX, mocks: CTX.mocks };
+const get = (path, extra = {}) => ({ kind: 'request', says: 'Ask for a page.', method: 'GET', path, ...extra });
+const good = () => ({ title: 'T', why: 'W', manual: ['Do it by hand.'], steps: [get('/health', { expect: { status: 200 } })] });
+const problems = (sc) => formatScenarioProblems('sim/scenarios/x.json', checkScenario(sc, CTX));
+const make = (mutate) => {
+  const sc = good();
+  mutate(sc);
+  return sc;
+};
+
+const BAD = [
+  ['no manual', (s) => delete s.manual, /x\.json: file: manual: is missing/],
+  ['no title', (s) => delete s.title, /file: title: is missing/],
+  ['no why', (s) => delete s.why, /file: why: is missing/],
+  ['a step without a sentence', (s) => delete s.steps[0].says, /step 1: says: needs one plain sentence/],
+  ['an unknown step kind', (s) => (s.steps[0].kind = 'teleport'), /step 1: kind: must be one of/],
+  ['a wait with no limit', (s) => s.steps.push({ kind: 'wait', says: 'Wait.', poll: get('/health', { says: undefined, expect: { status: 200 } }) }), /step 2: within: is missing/],
+  ['a fixed sleep step', (s) => s.steps.push({ kind: 'sleep', says: 'Pause.', seconds: 5 }), /step 2: kind: a fixed sleep is not allowed/],
+  ['a wait that is a fixed time', (s) => s.steps.push({ kind: 'wait', says: 'Pause.', within: 5, seconds: 5, poll: get('/health') }), /step 2: kind: a fixed sleep is not allowed/],
+  ['a sleep hidden in a command', (s) => s.steps.push({ kind: 'run', says: 'Pause.', service: 'app', argv: ['sh', '-c', 'sleep 5'] }), /step 2: argv: a fixed sleep is not allowed/],
+  ['a capture name used twice', (s) => (s.steps = [0, 1].map(() => get('/health', { capture: { name: 'a', pick: { code: 'status' } } }))), /step 2: capture\.name: is used by an earlier capture/],
+  ['a capture that keeps nothing', (s) => (s.steps[0].capture = { name: 'a', pick: {} }), /step 1: capture\.pick: must name 1 to 30 fields/],
+  ['a reference to a capture never made', (s) => (s.steps[0].path = '/orders/{{placed.id}}'), /step 1: capture: a \{\{reference\}\} names a capture that no earlier step makes/],
+  ['a run on a container outside the project', (s) => s.steps.push({ kind: 'run', says: 'Look.', service: 'pe-ci-garage', argv: ['ls'] }), /step 2: service: must be a service of this simulation/],
+  ['a run on a name from the prototype chain', (s) => s.steps.push({ kind: 'run', says: 'Look.', service: 'constructor', argv: ['ls'] }), /step 2: service: must be a service of this simulation/],
+  ['a run step that names a host command', (s) => s.steps.push({ kind: 'run', says: 'Look.', service: 'app', argv: ['ls'], command: 'rm -rf /' }), /step 2: keys: a key that is not part of this kind/],
+  ['a run whose first argument is an option', (s) => s.steps.push({ kind: 'run', says: 'Look.', service: 'app', argv: ['--privileged', 'ls'] }), /step 2: argv: must start with the name of a tool/],
+  ['a path that leaves for another host', (s) => (s.steps[0].path = '//evil.test/x'), /step 1: path: must start with one "\/"/],
+  ['a wait longer than the cap', (s) => s.steps.push({ kind: 'wait', says: 'Wait.', within: 9999, poll: get('/health', { says: undefined, expect: { status: 200 } }) }), /step 2: within: must be a whole number of seconds from 1 to 300/],
+  ['more steps than the cap', (s) => (s.steps = Array.from({ length: 41 }, () => get('/health'))), /file: steps: needs 1 to 40 steps/],
+  ['a door that is not in sim.json', (s) => (s.steps[0].door = 'admin'), /step 1: door: must be a service listed under door/],
+];
+
+for (const [label, mutate, expected] of BAD) {
+  test(`refused: ${label}`, () => assert.match(problems(make(mutate)), expected));
+}
+
+test('a good scenario and both shipped templates are accepted', () => {
+  assert.deepEqual(checkScenario(good(), CTX), []);
+  for (const file of ['templates/scenario.json', 'templates/scenarios/rabbitmq-roundtrip.json']) assert.deepEqual(checkScenario(read(file), CTX), [], file);
+});
+
+test('no message repeats text from the file, whichever field the text sits in', () => {
+  const mark = 'MARKER_7f3a';
+  const hostile = {
+    title: 7, why: [mark], manual: [mark, 3], [mark]: 1, cleanup: mark,
+    steps: [{ kind: mark, says: mark }, { kind: 'request', says: mark, method: mark, path: mark, door: mark, headers: { [mark]: 1 }, expect: { status: mark, json: { [mark]: 1 } }, capture: { name: mark, pick: { [mark]: mark } }, [mark]: mark }, { kind: 'run', service: mark, argv: [mark, 1] }, { kind: 'wait', within: mark, poll: { kind: mark } }, mark, null],
+  };
+  const text = problems(hostile);
+  assert.ok(text.split('\n').length > 10);
+  assert.ok(!text.includes(mark));
+});
+
+test('a hostile scenario is checked in linear time and a deep or huge file is refused, not crashed on', (t) => {
+  const big = { ...good(), steps: Array.from({ length: 40 }, () => get('/x'.repeat(200), { expect: { status: 200, json: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`a${i}`, 'v'.repeat(500)])) } })) };
+  const t0 = Date.now();
+  checkScenario(big, CTX);
+  assert.ok(Date.now() - t0 < 2000, 'a generous ceiling in seconds, not a benchmark');
+
+  const root = tempProject(t);
+  put(root, 'sim/scenarios/deep.json', `{"title":"t","steps":[{"kind":"request","body":${'['.repeat(60000)}${']'.repeat(60000)}}]}`);
+  put(root, 'sim/scenarios/huge.json', JSON.stringify({ ...good(), why: 'x'.repeat(200 * 1024) }));
+  put(root, 'sim/scenarios/Upper.json', JSON.stringify(good()));
+  put(root, 'sim/scenarios/fine.json', JSON.stringify(good()));
+  assert.throws(() => loadScenarios(root, MANIFEST), (e) => e instanceof ScenarioError && /deep\.json: file: is (nested too deeply|not valid JSON)/.test(e.message) && /huge\.json: file: must be a plain file of at most 128 KB/.test(e.message) && /Upper\.json: file: the name must be lower-case/.test(e.message) && !/fine\.json/.test(e.message));
+});
+
+test('loadScenarios reads sorted files and refuses a link', { skip: process.platform === 'win32' && 'links need privileges on Windows' }, (t) => {
+  const root = tempProject(t);
+  put(root, 'sim/scenarios/b.json', JSON.stringify(good()));
+  put(root, 'sim/scenarios/a.json', JSON.stringify(good()));
+  assert.deepEqual(loadScenarios(root, MANIFEST).map((s) => s.name), ['a', 'b']);
+  put(root, 'elsewhere.json', JSON.stringify(good()));
+  symlinkSync(join(root, 'elsewhere.json'), join(root, 'sim/scenarios/c.json'));
+  assert.throws(() => loadScenarios(root, MANIFEST), /c\.json: file: must be a plain file/);
+});
+
+test('noise rules in sim.json: one scenario, one capture, one field; a wildcard or a whole-capture rule is refused when the file is read', () => {
+  const rule = (extra) => ({ version: 1, name: 'x', services: { app: { health: 'healthcheck' } }, door: { app: 3000 }, noise: [{ scenario: 'a', capture: 'c', field: 'id', rule: 'any-id', ...extra }] });
+  assert.deepEqual(checkManifest(rule({})), []);
+  for (const bad of [{ field: '*' }, { field: '' }, { field: 'a.b' }, { field: ['id'] }, { capture: '*' }, { capture: '' }, { scenario: '*' }, { rule: 'ignore-all' }, { by: 'x' }]) assert.ok(checkManifest(rule(bad)).some((p) => /^noise\.0/.test(p.key)), JSON.stringify(bad));
+  assert.ok(checkManifest({ ...rule({}), noise: 'all' }).some((p) => p.key === 'noise'));
+});
+
+test('noise rules are crossed with the scenarios: they must name a real capture and field, and not hide all of it', () => {
+  const sc = good();
+  sc.steps[0].capture = { name: 'c', pick: { id: 'json.id', state: 'json.status' } };
+  const found = [{ name: 'a', scenario: sc }];
+  const at = (rules) => checkNoiseAgainst({ noise: rules.map((r) => ({ scenario: 'a', capture: 'c', rule: 'ignore', ...r })) }, found);
+  assert.deepEqual(at([{ field: 'id' }]), []);
+  assert.match(at([{ field: 'nope' }])[0], /noise\.0\.field: is not one of the fields/);
+  assert.match(at([{ capture: 'zzz', field: 'id' }])[0], /noise\.0\.capture: names a capture that no scenario makes/);
+  assert.match(at([{ field: 'id' }, { field: 'state' }])[0], /hides the whole capture/);
+  assert.deepEqual(at([{ field: 'id', rule: 'any-id' }, { field: 'state', rule: 'any-id' }]), []);
+});
+
+test('fill, getPath and pick', () => {
+  const caps = { placed: { id: 'o1', n: 3 } };
+  assert.equal(fill('/orders/{{placed.id}}/x', caps), '/orders/o1/x');
+  assert.equal(fill('{{placed.n}}', caps), 3);
+  assert.deepEqual(fill({ a: ['{{placed.id}}'] }, caps), { a: ['o1'] });
+  assert.throws(() => fill('{{nope.id}}', caps), /was not made/);
+  assert.throws(() => fill('{{placed.zzz}}', caps), /did not keep this field/);
+  assert.equal(getPath({ a: { b: 1 } }, 'a.b'), 1);
+  assert.equal(getPath({}, '__proto__.polluted'), undefined);
+  assert.equal(getPath({ a: 1 }, 'constructor'), undefined);
+  assert.deepEqual({ ...pick({ json: { totalCents: 1001, id: 'x' } }, { amount: { path: 'json.totalCents', format: 'cents' }, id: 'json.id', gone: 'json.zip' }) }, { amount: '10.01', id: 'x', gone: null });
+});
+
+test('scrub replaces credential-looking keys and values and any known secret, wherever it sits in a string', () => {
+  const got = scrub({ token: 'x', note: 'has hunter2-hunter2 inside', out: 'Bearer abcdef' }, ['hunter2-hunter2']);
+  assert.deepEqual(got, { token: '<redacted>', note: 'has <redacted> inside', out: '<redacted>' });
+});
+
+async function rig(t, handler) {
+  const hits = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      hits.push({ method: req.method, url: req.url, body, headers: req.headers });
+      const r = handler(req, hits.length) ?? { status: 200, body: {} };
+      res.writeHead(r.status ?? 200, { 'content-type': 'application/json' }).end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const root = tempProject(t);
+  const calls = [];
+  let docker = () => ({ status: 0, stdout: '', stderr: '' });
+  t.after(useDocker((args) => (calls.push(args), docker(args))));
+  const ctx = { root, manifest: MANIFEST, file: join(root, 'rendered.json'), door: { app: server.address().port }, secrets: [], dir: join(root, 'cache') };
+  return { ctx, hits, calls, root, onDocker: (fn) => (docker = fn) };
+}
+const quick = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: ['m'], steps, ...extra });
+const req = (path, extra = {}) => get(path, extra);
+
+test('request steps pass and fail on status and body fields; a failed step stops the scenario and cleanup still runs', async (t) => {
+  const { ctx, hits } = await rig(t, (r) => (r.url === '/bad' ? { status: 500, body: { error: 'x' } } : { body: { ok: true, n: { deep: 2 } } }));
+  const ok = await runScenario(ctx, 'ok', quick([req('/a', { expect: { status: 200, json: { ok: true, 'n.deep': 2 } } })]));
+  assert.equal(ok.ok, true);
+  const out = [];
+  const failing = await runScenario(ctx, 'failing', quick([req('/bad', { expect: { status: 200 } }), req('/never')], { cleanup: [req('/cleanup')] }), (l) => out.push(l));
+  assert.deepEqual(failing.steps.map((s) => [s.ok, s.why]), [[false, 'status'], [true, undefined]]);
+  assert.deepEqual(hits.map((h) => h.url), ['/a', '/bad', '/cleanup']);
+  assert.match(out.join('\n'), /FAIL step 1\..*\n\s+expected status 200, got 500/);
+  const wrongField = await runScenario(ctx, 'field', quick([req('/a', { expect: { json: { ok: false } } })]));
+  assert.equal(wrongField.steps[0].why, 'field');
+});
+
+test('a capture feeds the next request, and what each step saw is kept with a hash and no body in the result', async (t) => {
+  const { ctx, hits } = await rig(t, (r) => (r.method === 'POST' ? { status: 201, body: { id: 'abc', token: 'sk-live-0123456789abcdef', note: 'swordfish99 here' } } : { body: { id: 'abc' } }));
+  ctx.secrets = ['swordfish99'];
+  const post = { kind: 'request', says: 'Place.', method: 'POST', path: '/orders', headers: { 'Idempotency-Key': 'k1' }, body: { a: 1 }, capture: { name: 'placed', pick: { id: 'json.id' } } };
+  const result = await runScenario(ctx, 'flow', quick([post, req('/orders/{{placed.id}}', { expect: { json: { id: '{{placed.id}}' } } })]));
+  assert.equal(result.ok, true);
+  assert.equal(hits[0].headers['idempotency-key'], 'k1');
+  assert.equal(hits[0].headers['content-type'], 'application/json');
+  assert.equal(hits[1].url, '/orders/abc');
+  const text = readFileSync(join(ctx.dir, 'flow', 'step-1.json'), 'utf8');
+  assert.equal(sha256(text), result.steps[0].hash);
+  assert.doesNotMatch(text, /sk-live|swordfish99/);
+  assert.equal(JSON.parse(text).capture.id, 'abc');
+  assert.doesNotMatch(JSON.stringify(result), /abc"|token|swordfish/);
+});
+
+test('an answer over the cap, an unreachable door and a path that fills in badly fail the step with a short reason', async (t) => {
+  const { ctx } = await rig(t, () => ({ body: 'x'.repeat(300 * 1024) }));
+  assert.equal((await runScenario(ctx, 'big', quick([req('/big')]))).steps[0].why, 'too-large');
+  assert.equal((await runScenario({ ...ctx, door: { app: 1 } }, 'down', quick([req('/x')]))).steps[0].why, 'unreachable');
+  const bad = quick([{ ...req('/a'), capture: { name: 'c', pick: { v: 'json.v' } } }, req('/{{c.v}}')]);
+  const { ctx: c2 } = await rig(t, () => ({ body: { v: '/evil.test/x' } }));
+  assert.equal((await runScenario(c2, 'path', bad)).steps[1].why, 'path');
+});
+
+test('wait polls until the condition holds, and gives up at its limit', async (t) => {
+  const { ctx, hits } = await rig(t, (r, n) => ({ body: { ready: n >= 3 } }));
+  const poll = req('/ready', { says: undefined, expect: { json: { ready: true } } });
+  const ok = await runScenario(ctx, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 20, every: 1, poll }]));
+  assert.equal(ok.ok, true);
+  assert.equal(hits.length, 3);
+  const { ctx: never } = await rig(t, () => ({ body: { ready: false } }));
+  const late = await runScenario(never, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  assert.equal(late.steps[0].why, 'timeout');
+});
+
+test('run steps go to one compose exec of one named service, with the arguments as a list', async (t) => {
+  const { ctx, calls, onDocker } = await rig(t, () => ({}));
+  onDocker(() => ({ status: 3, stdout: 'hello world', stderr: '' }));
+  const step = { kind: 'run', says: 'Say.', service: 'app', argv: ['echo', '; rm -rf /', '$(id)'], expect: { exit: 3, output: { contains: 'hello' } } };
+  assert.equal((await runScenario(ctx, 'r', quick([step]))).ok, true);
+  const args = calls.at(-1);
+  assert.deepEqual(args.slice(0, 3), ['compose', '-p', args[2]]);
+  assert.deepEqual(args.slice(args.indexOf('exec')), ['exec', '-T', 'app', 'echo', '; rm -rf /', '$(id)']);
+  assert.equal((await runScenario(ctx, 'r', quick([{ ...step, expect: { exit: 0 } }]))).steps[0].why, 'exit');
+  onDocker(() => ({ status: 127, stdout: '', stderr: 'exec: "rabbitmqadmin": executable file not found' }));
+  const missing = await runScenario(ctx, 'r', quick([{ ...step, argv: ['rabbitmqadmin'] }]));
+  assert.equal(missing.steps[0].why, 'no-tool');
+  assert.ok(calls.every((a) => a[0] === 'compose'), 'nothing ran outside docker compose');
+});
+
+test('the called step counts the mock journal by method, path and body, and a count that is not met fails', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  const entry = (method, url, body) => ({ request: { method, url, body: JSON.stringify(body) } });
+  onDocker(() => ({ status: 0, stdout: JSON.stringify({ requests: [entry('POST', '/v1/charges', { order_id: 'a' }), entry('POST', '/v1/charges?x=1', { order_id: 'a' }), entry('POST', '/v1/charges', { order_id: 'b' }), entry('GET', '/v1/charges', {})] }), stderr: '' }));
+  const step = (count, body) => ({ kind: 'called', says: 'Count.', api: 'payments', method: 'POST', path: '/v1/charges', count, ...(body ? { body } : {}) });
+  assert.equal((await runScenario(ctx, 'c', quick([step(3)]))).ok, true);
+  assert.equal((await runScenario(ctx, 'c', quick([step(2, { order_id: 'a' })]))).ok, true);
+  const wrong = await runScenario(ctx, 'c', quick([step(1, { order_id: 'a' })]));
+  assert.deepEqual([wrong.steps[0].why, wrong.ok], ['count', false]);
+});
+
+test('message steps: send passes the message as one argument, receive reads the topic from its start until a match', async (t) => {
+  const { ctx, calls, onDocker } = await rig(t, () => ({}));
+  const trap = '{"x":"\'; touch /tmp/pwned #"}';
+  assert.equal((await runScenario(ctx, 's', quick([{ kind: 'send', says: 'Send.', service: 'redpanda', topic: 'in', message: trap }]))).ok, true);
+  const sent = calls.at(-1).slice(calls.at(-1).indexOf('exec'));
+  assert.equal(sent.includes(trap), true);
+  assert.match(sent[sent.indexOf('-c') + 1], /^printf "%s\\n" "\$1" \| rpk topic produce/);
+  let n = 0;
+  onDocker(() => ({ status: 0, stdout: n++ ? '{"orderId":"zz"}\n{"orderId":"o1","items":[1]}\n' : '', stderr: '' }));
+  const step = { kind: 'receive', says: 'Listen.', service: 'redpanda', topic: 'out', within: 20, match: { orderId: 'o1' }, capture: { name: 'm', pick: { count: 'count', items: 'value.items' } } };
+  const got = await runScenario(ctx, 'rcv', quick([step]));
+  assert.equal(got.ok, true);
+  assert.equal(n, 2);
+  assert.deepEqual(JSON.parse(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8')).capture, { count: 1, items: [1] });
+  assert.match(calls.at(-1).join(' '), /rpk topic consume out --offset :end/);
+  onDocker(() => ({ status: 0, stdout: '', stderr: '' }));
+  assert.equal((await runScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]))).steps[0].why, 'no-message');
+});
+
+test('a command that prints too much or runs too long fails the step', async (t) => {
+  const { ctx, onDocker } = await rig(t, () => ({}));
+  onDocker(() => ({ status: 1, stdout: '', stderr: '', cut: 'too-large' }));
+  assert.equal((await runScenario(ctx, 'r', quick([{ kind: 'run', says: 'Say.', service: 'app', argv: ['yes'] }]))).steps[0].why, 'too-large');
+});

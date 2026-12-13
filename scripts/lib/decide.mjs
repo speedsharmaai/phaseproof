@@ -5,6 +5,7 @@ import {
   approvalFile,
   blockFile,
   changedLocked,
+  changedSim,
   configChanged,
   configWhat,
   currentPhase,
@@ -18,6 +19,7 @@ import {
   readJson,
   samePath,
   scopeChanged,
+  simZone,
   toProjectPath,
   writeTarget,
 } from './project.mjs';
@@ -94,6 +96,9 @@ function judgeFile(root, host, file) {
   if (locked !== undefined && (locked || !linked)) return locked ? deny(locked) : allow;
 
   const phase = currentPhase(root);
+  const zone = simZone(root, rel, phase);
+  if (zone === 'signed') return deny(`${rel} is signed with phase ${phase}, which needs proof: the simulation was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they approve again after the change.`);
+  if (zone === 'open' && typed === rel && !linked && !linkedPath(root, rel)) return allow;
   const docPaths = phase && configChanged(root, phase) ? DEFAULT_CONFIG.docPaths : loadConfig(root).docPaths;
   if (isDoc(rel, docPaths) && !linked) return allow;
 
@@ -162,8 +167,10 @@ export function closedReason(root) {
   if (scopeChanged(root, phase)) {
     const quick = readJson(approvalFile(root, phase), {}).size === 'quick';
     const locked = changedLocked(root, phase);
+    const sim = changedSim(root, phase);
     const what = locked.length
       ? `locked test ${locked.join(', ')} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`
+      : sim.length ? `${sim.slice(0, 5).join(', ')}${sim.length > 5 ? ` and ${sim.length - 5} more` : ''} under sim/ changed after phase ${phase} was approved with proof required.`
       : `phase ${phase} scope changed after it was approved.`;
     return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
   }

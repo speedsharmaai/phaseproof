@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node --test tests/sim-docker.test.mjs
+      - run: node --test tests/sim-docker.test.mjs tests/sim-docker-run.test.mjs
         env:
           PHASEPROOF_DOCKER_TESTS: '1'
 
