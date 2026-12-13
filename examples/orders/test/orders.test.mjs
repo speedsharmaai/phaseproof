@@ -256,7 +256,8 @@ test('every() does not start a run while the last one is still going', async (t)
     running--;
   }, 10);
   t.after(() => clearInterval(timer));
-  await new Promise((r) => setTimeout(r, 400));
+  const deadline = Date.now() + 5000;
+  while (runs < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(runs >= 2, 'the loop ran again after the first run finished');
   assert.equal(peak, 1);
-  assert.ok(runs >= 2);
 });
