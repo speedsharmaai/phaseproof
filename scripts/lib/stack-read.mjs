@@ -100,7 +100,7 @@ export function readEnv(text) {
       if (new RegExp(`(?<!\\\\)${open}`).test(line)) open = null;
       return;
     }
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["']?)/.exec(line);
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/.exec(line);
     if (!m) return;
     keys.push({ key: m[1], line: i + 1 });
     if (m[2] && !new RegExp(`(?<!\\\\)${m[2]}`).test(line.slice(m[0].length))) open = m[2];
@@ -170,11 +170,27 @@ export function readRequirements(text) {
   return { name: null, deps };
 }
 
+function bracketDepth(s) {
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '[') depth++;
+    else if (c === ']') depth--;
+  }
+  return depth;
+}
+
 export function readPyproject(text) {
   const deps = [];
   let name = null;
   let table = '';
   let open = false;
+  let depth = 0;
   const quoted = (s, i) => {
     for (const m of s.matchAll(/["']([^"']+)["']/g)) {
       const d = PIP_NAME.exec(m[1].trim());
@@ -185,7 +201,8 @@ export function readPyproject(text) {
     const line = raw.replace(/(^|\s)#.*$/, '').trim();
     if (open) {
       quoted(line, i);
-      open = !line.includes(']');
+      depth += bracketDepth(line);
+      open = depth > 0;
       return;
     }
     const head = /^\[+\s*([^\]]+?)\s*\]+$/.exec(line);
@@ -193,8 +210,9 @@ export function readPyproject(text) {
     else if (table === 'project' && /^dependencies\s*=/.test(line)) {
       if (!line.includes('[')) throw new Unreadable(`line ${i + 1}: dependencies that are not a list`);
       quoted(line.slice(line.indexOf('[')), i);
-      open = !line.includes(']');
-    } else if (/^tool\.poetry(\.group\.[\w-]+)?\.dependencies$/.test(table)) {
+      depth = bracketDepth(line.slice(line.indexOf('[')));
+      open = depth > 0;
+    } else if (/^tool\.poetry(\.group\.main)?\.dependencies$/.test(table)) {
       const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(line);
       if (m && m[1].toLowerCase() !== 'python') deps.push({ pkg: m[1], line: i + 1 });
     }
@@ -277,7 +295,7 @@ export function readGemfile(text) {
     if (!m) return;
     const own = /\bgroups?:\s*(?:\[([^\]]*)\]|(:?\w+))/.exec(m[2]);
     const inline = own ? [...(own[1] ?? own[2]).matchAll(/:?(\w+)/g)].map((x) => x[1]) : [];
-    deps.push({ pkg: m[1], line: i + 1, dev: onlyDev(inline) || groups.some((x) => onlyDev(x.names)) });
+    deps.push({ pkg: m[1], line: i + 1, dev: onlyDev(inline) || groups.some((x) => onlyDev(x.names)), noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(m[2]) });
   });
   return { name: null, deps };
 }

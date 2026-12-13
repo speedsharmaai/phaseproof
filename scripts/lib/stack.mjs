@@ -9,7 +9,7 @@ const TABLE = JSON.parse(readFileSync(new URL('./stack-packages.json', import.me
 export const MAX_BYTES = 1024 * 1024;
 export const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', '.phaseproof', 'dist', 'build', 'out', 'target', '.next', '.nuxt', 'coverage', '__pycache__', '.venv', 'venv', '.gradle', '.idea', '.terraform', '.cache']);
 const KIND_ORDER = ['database', 'cache', 'queue', 'realtime', 'outside API', 'own service'];
-const GROUP = { package: 'client', import: 'client', 'key-use': 'client', call: 'client', compose: 'deploy', kubernetes: 'deploy', helm: 'deploy', broker: 'deploy', env: 'env', spec: 'spec' };
+const GROUP = { package: 'client', import: 'client', 'key-use': 'client', compose: 'deploy', kubernetes: 'deploy', helm: 'deploy', broker: 'deploy', env: 'env', spec: 'spec' };
 const OWN = 3;
 const KNOWN = 2;
 const GUESS = 1;
@@ -21,7 +21,7 @@ for (const [key, svc] of Object.entries(TABLE.services)) {
   for (const eco of ['npm', 'pip', 'go', 'maven', 'composer', 'gem']) for (const p of svc[eco] ?? []) (PACKAGES[eco] ??= new Map()).set(p, key);
 }
 
-const GENERIC = new Set(['', 'host', 'api', 'database', 'db', 'app', 'public', 'service', 'server', 'backend', 'frontend', 'site', 'web', 'base']);
+const GENERIC = new Set(['', 'host', 'url', 'api', 'database', 'db', 'app', 'public', 'service', 'server', 'backend', 'frontend', 'site', 'web', 'base']);
 const SUFFIX = /-(?:api|url|uri|host|key|brokers|endpoint|dsn|addr|address)$/;
 const ENV_KEY = /(?:^|_)(?:URL|URI|HOST|BROKERS|ENDPOINT|API_KEY|DSN)$/;
 
@@ -54,12 +54,11 @@ const MANIFESTS = [
   [/^build\.gradle(?:\.kts)?$/, 'maven', readGradle],
   [/^Gemfile$/, 'gem', readGemfile],
   [/^pyproject\.toml$/, 'pip', readPyproject],
-  [/^requirements.*\.txt$/, 'pip', readRequirements],
+  [/^(?!(?:requirements-(?:dev|test)|dev-requirements|test-requirements)[^/]*\.txt$)requirements.*\.txt$/, 'pip', readRequirements],
 ];
 const CONFIG = (name) => ENV_FILE.test(name) || /\.ya?ml$/i.test(name) || JSON_SPEC.test(name) || MANIFESTS.some(([re]) => re.test(name));
 const LANGS = { npm: /\.(?:[cm]?[jt]s|[jt]sx)$/, pip: /\.py$/, go: /\.go$/, maven: /\.(?:java|kt|scala)$/, composer: /\.php$/, gem: /\.rb$/ };
 const IS_TEST = /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/;
-const HTTP_CALL = /\b(?:fetch|axios|requests|httpx|aiohttp|urllib|superagent|HttpClient|OkHttp|Guzzle|curl_init|RestTemplate|WebClient|Faraday|HTTParty)\b|\b(?:https?\.(?:get|request|NewRequest|Get|Post)|Net::HTTP|got|ky)\s*[.(]/;
 
 export function walk(root) {
   const files = [];
@@ -235,21 +234,23 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const env of envs) {
     for (const { key, line } of env.keys) {
       const name = canon(key);
-      if (ENV_KEY.test(key) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key, line, file: env.file, folder: env.folder, name, use: null, call: null, re: new RegExp(`(?<![A-Za-z0-9_])${esc(key)}(?![A-Za-z0-9_])`) });
+      if (ENV_KEY.test(key) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key, line, file: env.file, folder: env.folder, name, use: null, re: new RegExp(`(?<![A-Za-z0-9_])${esc(key)}(?![A-Za-z0-9_])`) });
     }
   }
   for (const m of manifests) {
     m.pending = m.deps.flatMap((d) => {
       const key = packageKey(m.eco, d.pkg);
-      return key ? [{ dep: d, key, svc: TABLE.services[key], re: importPattern(m.eco, d.pkg), found: null }] : [];
+      return key && !d.dev ? [{ dep: d, key, svc: TABLE.services[key], re: importPattern(m.eco, d.pkg), found: null }] : [];
     });
   }
 
   for (const src of sources) {
-    const owner = manifests.filter((m) => m.eco === src.eco && within(m.folder, src.rel)).sort((a, b) => b.folder.length - a.folder.length)[0];
-    const pending = owner ? owner.pending.filter((p) => !p.found) : [];
-    const keys = envKeys.filter((k) => (!k.use || !k.call) && within(k.folder, src.rel));
-    const rails = owner?.eco === 'gem' && /(?:^|\/)config\/application\.rb$/.test(src.rel) && !owner.rails;
+    const around = manifests.filter((m) => m.eco === src.eco && within(m.folder, src.rel));
+    const deepest = Math.max(-1, ...around.map((m) => m.folder.length));
+    const owners = around.filter((m) => m.folder.length === deepest);
+    const pending = owners.flatMap((m) => m.pending).filter((p) => !p.found);
+    const keys = envKeys.filter((k) => !k.use && within(k.folder, src.rel));
+    const rails = src.eco === 'gem' && /(?:^|\/)config\/application\.rb$/.test(src.rel) && owners.some((m) => !m.rails);
     if (!pending.length && !keys.length && !rails) continue;
     const got = readText(src.abs);
     if (got.error) {
@@ -268,13 +269,12 @@ export function scanStack(root, { stats = {} } = {}) {
       for (const k of keys) {
         if (!k.re.test(text)) continue;
         k.use ??= { file: src.rel, line: i + 1 };
-        if (!k.call && HTTP_CALL.test(text)) k.call = { file: src.rel, line: i + 1 };
       }
-      if (rails && /^\s*Bundler\.require\b/.test(text)) owner.rails ??= { file: src.rel, line: i + 1 };
+      if (rails && /^\s*Bundler\.require\b/.test(text)) for (const m of owners) m.rails ??= { file: src.rel, line: i + 1 };
     });
   }
   for (const m of manifests) {
-    if (m.rails) for (const p of m.pending) if (!p.found && !p.dep.dev) p.found = { ...m.rails, note: 'Bundler.require' };
+    if (m.rails) for (const p of m.pending) if (!p.found && !p.dep.noRequire) p.found = { ...m.rails, note: 'Bundler.require' };
   }
 
   const entries = new Map();
@@ -344,20 +344,23 @@ export function scanStack(root, { stats = {} } = {}) {
   for (const h of helms) for (const w of h.workloads) deploy('helm', h.file, h.folder, w, !appNames.has(canon(w.name)) && envStems.has(canon(w.name)));
 
   const confirmed = new Set();
-  const withEnv = (k) => [{ type: 'env', file: k.file, line: k.line, note: k.key }, ...(k.call ? [{ type: 'call', file: k.call.file, line: k.call.line, note: k.key }] : k.use ? [{ type: 'key-use', file: k.use.file, line: k.use.line, note: k.key }] : [])];
-  for (const pass of [true, false]) {
-    for (const k of envKeys) {
-      if (Boolean(k.call) !== pass) continue;
-      if (attach(k.name, k.folder, withEnv(k), { create: pass }).length) confirmed.add(k);
-    }
-  }
-  const candidates = envKeys.filter((k) => !confirmed.has(k)).map((k) => ({ name: k.name, kind: kindOf(k.name) ?? 'outside API', key: k.key, folder: k.folder, file: k.file, line: k.line, ...(k.use ? { use: k.use } : {}) }));
+  const withEnv = (k) => [{ type: 'env', file: k.file, line: k.line, note: k.key }, ...(k.use ? [{ type: 'key-use', file: k.use.file, line: k.use.line, note: k.key }] : [])];
+  for (const k of envKeys) if (attach(k.name, k.folder, withEnv(k), { create: false }).length) confirmed.add(k);
 
   const unmatchedSpecs = [];
   for (const s of specs) {
     const ev = { type: 'spec', file: s.file, line: s.titleLine, note: s.title };
     if (s.type === 'openapi') {
-      const targets = find(canon(s.title), s.folder);
+      const name = canon(s.title);
+      let targets = find(name, s.folder);
+      const named = envKeys.filter((k) => k.name === name && !confirmed.has(k) && related(k.folder, s.folder));
+      if (!targets.length && named.length) {
+        for (const k of named) {
+          attach(name, k.folder, withEnv(k));
+          confirmed.add(k);
+        }
+        targets = find(name, s.folder);
+      }
       if (!targets.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.operations.map((o) => o.op) });
       for (const e of targets) {
         add(e, ev);
@@ -380,9 +383,11 @@ export function scanStack(root, { stats = {} } = {}) {
     }
   }
 
+  const candidates = envKeys.filter((k) => !confirmed.has(k)).map((k) => ({ name: k.name, kind: kindOf(k.name) ?? 'outside API', key: k.key, folder: k.folder, file: k.file, line: k.line, ...(k.use ? { use: k.use } : {}) }));
+
   const unused = [];
   for (const u of unusedCandidates) {
-    const targets = u.kind === 'http' ? [] : find(u.key, u.folder);
+    const targets = u.kind === 'http' ? [] : find(u.key, u.folder).filter((e) => e.folder === u.folder);
     if (targets.length) for (const e of targets) add(e, { type: 'package', file: u.file, line: u.line, note: `${u.package} (no import found)` });
     else unused.push({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line });
   }

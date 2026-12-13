@@ -7,6 +7,7 @@
     { "kind": "outside API", "name": "payments", "evidence": [".env:8",".env:9","openapi/payments.yaml:3","src/payments.js:3"] },
     { "kind": "own service", "name": "warehouse", "evidence": [".env:7","docker-compose.yml:23","src/payments.js:10"] }
   ],
+  "candidates": [],
   "unused": ["mysql2"],
   "envFile": ".env",
   "secrets": ["hunter2-fake-mongo","sk_test_FAKE_NODE_ORDERS_4f9c1d7a"]

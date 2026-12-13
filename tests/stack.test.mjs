@@ -48,11 +48,12 @@ for (const name of NAMES) {
     const { out, err, json } = stackOf(root);
     const got = json.entries.map(pair).sort();
     const exp = want.entries.map(pair).sort();
-    planted += exp.length;
-    found += exp.filter((p) => got.includes(p)).length;
+    const gotCandidates = json.candidates.map((c) => ({ name: c.name, evidence: [`${c.file}:${c.line}`, ...(c.use ? [`${c.use.file}:${c.use.line}`] : [])].sort() }));
+    planted += exp.length + want.candidates.length;
+    found += exp.filter((p) => got.includes(p)).length + want.candidates.filter((c) => gotCandidates.some((g) => JSON.stringify(g) === JSON.stringify(c))).length;
     assert.deepEqual(got, exp);
     for (const e of want.entries) assert.deepEqual(json.entries.find((x) => pair(x) === pair(e)).evidence.map((x) => `${x.file}:${x.line}`).sort(), e.evidence, `${pair(e)}: the exact lines`);
-    assert.deepEqual(json.candidates, []);
+    assert.deepEqual(gotCandidates, want.candidates);
     assert.deepEqual(json.unused.map((u) => u.package), want.unused);
     for (const decoy of want.unused) {
       assert.ok(!json.entries.some((e) => e.evidence.some((x) => x.note?.startsWith(decoy))), `${decoy} is not evidence for any entry`);
@@ -86,12 +87,13 @@ for (const name of NAMES) {
   });
 }
 
-test('21 of 21 planted entries are found across the three fixtures, and the three expected.json files add up', () => {
-  const total = NAMES.reduce((n, name) => n + expected(name).entries.length, 0);
+test('21 of 21 planted things are found across the three fixtures: 19 entries and 2 candidates', () => {
+  const total = NAMES.reduce((n, name) => n + expected(name).entries.length + expected(name).candidates.length, 0);
+  assert.equal(NAMES.reduce((n, name) => n + expected(name).entries.length, 0), 19);
   assert.equal(total, 21);
   assert.equal(planted, 21);
   assert.equal(found, 21);
-  console.log(`${found} of ${planted} planted entries found`);
+  console.log(`${found} of ${planted} planted entries and candidates found`);
 });
 
 test('env.fixture is never read as an env file, a real .env is', (t) => {
@@ -244,7 +246,7 @@ test('the manifest readers return package names with their lines', () => {
   assert.deepEqual(readGoMod('module example.com/svc\n\ngo 1.22\n\nrequire (\n\tgithub.com/segmentio/kafka-go v0.4.47\n\tgolang.org/x/sys v0.1.0 // indirect\n)\nrequire github.com/lib/pq v1.10.9\n'), { name: 'example.com/svc', deps: [{ pkg: 'github.com/segmentio/kafka-go', line: 6 }, { pkg: 'github.com/lib/pq', line: 9 }] });
   assert.deepEqual(readPom('<project>\n<artifactId>app</artifactId>\n<dependencies>\n<dependency>\n  <groupId>org.apache.kafka</groupId>\n  <artifactId>kafka-clients</artifactId>\n</dependency>\n<!-- <dependency><groupId>x</groupId><artifactId>y</artifactId></dependency> -->\n<dependency><groupId>junit</groupId><artifactId>junit</artifactId><scope>test</scope></dependency>\n</dependencies>\n</project>\n'), { name: 'app', deps: [{ pkg: 'org.apache.kafka:kafka-clients', line: 6 }] });
   assert.deepEqual(readGradle("dependencies {\n  implementation 'org.postgresql:postgresql:42.7.0'\n  implementation(\"com.rabbitmq:amqp-client:5.20.0\")\n  testImplementation 'junit:junit:4'\n}\n").deps, [{ pkg: 'org.postgresql:postgresql', line: 2 }, { pkg: 'com.rabbitmq:amqp-client', line: 3 }]);
-  assert.deepEqual(readGemfile("source 'https://rubygems.org'\ngem 'redis', '~> 5'\n  gem \"bunny\"\n").deps, [{ pkg: 'redis', line: 2, dev: false }, { pkg: 'bunny', line: 3, dev: false }]);
+  assert.deepEqual(readGemfile("source 'https://rubygems.org'\ngem 'redis', '~> 5'\n  gem \"bunny\"\n").deps, [{ pkg: 'redis', line: 2, dev: false, noRequire: false }, { pkg: 'bunny', line: 3, dev: false, noRequire: false }]);
 });
 
 const LANG_CASES = [
@@ -544,17 +546,91 @@ test('an env key alone is never an entry: framework prefixes go, the rest is a c
   assert.equal(canon('NUXT_PUBLIC_FOO_URL'), 'foo');
 });
 
-test('an env key confirms an entry found elsewhere, and a call that uses it makes an outside API', (t) => {
+test('an env key confirms an entry found elsewhere and never makes one, even when a call uses it', (t) => {
   const root = tempProject(t);
   put(root, '.env', 'REDIS_URL=x\nTAX_API_URL=x\nCLIENT_URL=x\n');
   put(root, 'docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
   put(root, 'a.py', 'import os\nbase = os.environ["TAX_API_URL"]\nrequests.get(os.environ["TAX_API_URL"])\nweb = os.environ["CLIENT_URL"]\n');
   put(root, 'requirements.txt', 'requests\n');
   const r = scanStack(root);
-  assert.deepEqual(names(r), ['cache: redis', 'outside API: tax']);
-  assert.deepEqual(r.entries[1].evidence.map((x) => `${x.type} ${x.file}:${x.line}`), ['env .env:2', 'call a.py:3']);
-  assert.deepEqual(r.candidates.map((c) => c.name), ['client']);
+  assert.deepEqual(names(r), ['cache: redis']);
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.use.line]), [['tax', 2], ['client', 4]]);
   assert.deepEqual(r.unused.map((u) => u.package), ['requests']);
+});
+
+test('a key read near a call is no entry: own host, a static file, a log line, a message and a comment', (t) => {
+  const root = tempProject(t);
+  put(root, '.env', 'NEXTAUTH_URL=x\nPUBLIC_URL=x\nSENTRY_DSN=x\nLOGGER_ENDPOINT=x\nOLD_API_URL=x\n');
+  put(root, 'src/a.js', [
+    'const s = await fetch(`${process.env.NEXTAUTH_URL}/api/auth/session`);',
+    "const m = await fetch(process.env.PUBLIC_URL + '/manifest.json');",
+    "console.log('fetch failed', process.env.SENTRY_DSN);",
+    "logger.info({ endpoint: process.env.LOGGER_ENDPOINT, msg: 'requests' });",
+    '// const old = await fetch(process.env.OLD_API_URL)',
+  ].join('\n') + '\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual(r.candidates.map((c) => [c.name, c.use.line]), [['nextauth', 1], ['sentry', 3], ['logger', 4], ['old', 5]]);
+});
+
+test('an OpenAPI file and an env key that name the same API agree on one entry, either alone does not', (t) => {
+  const root = tempProject(t);
+  put(root, 'api.yaml', 'openapi: 3.0.0\ninfo:\n  title: Pay API\npaths:\n  /x:\n    get:\n      x: 1\n');
+  assert.deepEqual(scanStack(root).entries, []);
+  put(root, '.env', 'PAY_API_URL=x\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => [pair(e), e.strength, e.evidence.map((x) => x.type)]), [['outside API: pay', 'strong', ['env', 'spec']]]);
+  assert.deepEqual(r.candidates, []);
+});
+
+test('every manifest in a folder is searched for imports', (t) => {
+  const root = tempProject(t);
+  put(root, 'pyproject.toml', '[project]\nname = "svc"\ndependencies = ["fastapi"]\n');
+  put(root, 'requirements.txt', 'redis\npsycopg2\n');
+  put(root, 'app/main.py', 'import psycopg2\nimport redis\n');
+  assert.deepEqual(names(scanStack(root)).sort(), ['cache: redis', 'database: postgres']);
+});
+
+test('dev sections and dev requirement files are never runtime', (t) => {
+  const root = tempProject(t);
+  put(root, 'pyproject.toml', ['[project]', 'dependencies = ["pika"]', '[project.optional-dependencies]', 'cache = ["redis"]', '[dependency-groups]', 'dev = ["pymongo"]', '[tool.poetry.dependencies]', 'python = "^3.11"', 'nats-py = "1"', '[tool.poetry.group.dev.dependencies]', 'psycopg2 = "2"', '[tool.poetry.group.test.dependencies]', 'motor = "1"', '[tool.poetry.group.main.dependencies]', 'kafka-python = "2"'].join('\n') + '\n');
+  for (const f of ['requirements-dev.txt', 'requirements-test.txt', 'requirements-dev-extra.txt', 'dev-requirements.txt', 'dev-requirements-ci.txt', 'test-requirements.txt']) put(root, f, 'redis\nelasticsearch\n');
+  put(root, 'app.py', 'import pika, redis, pymongo, nats, psycopg2, motor, kafka, elasticsearch\n');
+  const r = scanStack(root);
+  assert.deepEqual(r.entries.map((e) => e.evidence.filter((x) => x.type === 'package').map((x) => x.note)).flat().sort(), ['kafka-python', 'nats-py', 'pika']);
+  assert.deepEqual(r.unused, []);
+  assert.deepEqual(r.unread, []);
+});
+
+test('a manifest in another folder is never evidence for an entry, and a dev gem is none at all', (t) => {
+  const root = tempProject(t);
+  put(root, 'package.json', '{"dependencies":{"ioredis":"5"}}');
+  put(root, 'index.js', "require('ioredis');\n");
+  put(root, 'docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
+  put(root, 'rb/Gemfile', 'group :test do\n  gem "redis"\nend\ngem "redis-extra"\n');
+  put(root, 'other/Gemfile', 'gem "redis"\n');
+  const r = scanStack(root);
+  assert.equal(r.entries.length, 1);
+  assert.ok(r.entries[0].evidence.every((x) => !x.file.startsWith('rb/') && !x.file.startsWith('other/')), JSON.stringify(r.entries[0].evidence));
+  assert.deepEqual(r.unused.map((u) => [u.package, u.file]), [['redis', 'other/Gemfile']]);
+});
+
+test('a ] inside a quoted dependency does not close a pyproject list', () => {
+  const py = readPyproject('[project]\ndependencies = [\n  "redis[hiredis]>=5",\n  "pika",\n]\n[project.optional-dependencies]\nx = ["psycopg2"]\n');
+  assert.deepEqual(py.deps, [{ pkg: 'redis', line: 3 }, { pkg: 'pika', line: 4 }]);
+  assert.deepEqual(readPyproject('[project]\ndependencies = ["redis[hiredis]", "pika"]\n').deps.map((d) => d.pkg), ['redis', 'pika']);
+  assert.deepEqual(readPyproject("[project]\ndependencies = [\n  'a[x]',\n  \"b\"]\n[tool]\nz = 1\n").deps.map((d) => d.pkg), ['a', 'b']);
+});
+
+test('a gem with require: false is not loaded by Bundler.require', (t) => {
+  const root = tempProject(t);
+  put(root, 'Gemfile', "gem 'redis', require: false\ngem 'bunny', :require => false\ngem 'nats-pure'\n");
+  put(root, 'config/application.rb', 'Bundler.require(*Rails.groups)\n');
+  const r = scanStack(root);
+  assert.deepEqual(names(r), ['queue: nats']);
+  assert.deepEqual(r.unused.map((u) => u.package).sort(), ['bunny', 'redis']);
+  put(root, 'lib/q.rb', "require 'redis'\n");
+  assert.deepEqual(names(scanStack(root)).sort(), ['cache: redis', 'queue: nats']);
 });
 
 test('python imports: several modules on one line, and names in a parenthesised from-import', (t) => {
@@ -573,7 +649,7 @@ test('ruby: a Rails app that calls Bundler.require uses every default-group gem,
   put(root, 'config/application.rb', "require_relative 'boot'\nBundler.require(*Rails.groups)\n");
   const r = scanStack(root);
   assert.deepEqual(r.entries.map((e) => [pair(e), e.evidence.map((x) => `${x.type} ${x.file}:${x.line}`)]), [['cache: redis', ['package Gemfile:3', 'import config/application.rb:2']]]);
-  assert.deepEqual(r.unused.map((u) => u.package), ['bunny']);
+  assert.deepEqual(r.unused, []);
   const plain = tempProject(t);
   put(plain, 'Gemfile', "gem 'redis'\n");
   put(plain, 'config/application.rb', 'class A; end\n');
@@ -581,6 +657,7 @@ test('ruby: a Rails app that calls Bundler.require uses every default-group gem,
 });
 
 test('a line inside a multi-line quoted env value is not a key', () => {
+  assert.deepEqual(readEnv('A_URL=`first\nB_URL=inside\nend`\nC_URL=1\nD_URL=`one` # c\nE_URL=1\n').map((k) => k.key), ['A_URL', 'C_URL', 'D_URL', 'E_URL']);
   assert.deepEqual(readEnv('A_URL="first\nB_URL=inside\nend"\nC_URL=1\nD_HOST=\'x\nE_HOST=y\'\nF_URL="done" # c\nG_URL=1\n').map((k) => k.key), ['A_URL', 'C_URL', 'D_HOST', 'F_URL', 'G_URL']);
   assert.deepEqual(readEnv('A_URL="a \\" b\nB_URL=1\n c"\nZ_URL=2\n').map((k) => k.key), ['A_URL', 'Z_URL']);
 });

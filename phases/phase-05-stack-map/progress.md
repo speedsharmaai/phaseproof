@@ -44,10 +44,17 @@ measure() against origin/main (8289d4b): 1,981 lines in 33 files (budget 2,200 a
 - 1: every "could not read" reason is the line number and a fixed sentence; no text of the file reaches stdout or `stack.json` (tests plant secrets in compose, Kubernetes and Helm forms, and a `user:pass@host` URL).
 - 2: a package's line is found by walking the JSON with its own braces, inside `dependencies` (or `optionalDependencies`, `require`); fallback is the section's own line. Pom, Gradle, Gemfile and pyproject only count their real dependency sections. `expected.json` now lists the exact `file:line` for every entry and the test compares it.
 - 3: oversized, binary, bad-`---`-document and partly unreadable files each give a note; UTF-16 and UTF-8 BOM are decoded; every YAML document is read.
-- 4: an env key alone is never an entry; it confirms an existing one or goes to `candidates` (shown under "Not sure about"). An outside API with no spec, SDK or compose service (tax, giphy) is still found because a line of code that makes an HTTP call uses its key: that call line counts as evidence. Framework prefixes are stripped.
+- 4: an env key alone is never an entry; it confirms an existing one or goes to `candidates` (shown under "Not sure about"). (Round 2 removed the HTTP-call rule that round 1 added here: an outside API with no spec, SDK or compose service, tax and giphy, is a candidate.) Framework prefixes are stripped.
 - 5: `import a, redis`, parenthesised from-imports and Rails `Bundler.require` count; Gemfile test and development groups do not.
 - 6: the skill forbids opening any env file in every step.
 - 7 to 11: multi-line quoted env values, duplicate and complex YAML keys, doctor's damaged, deleted and other-host wording, one file read at a time (`stats.peakHeld` is 1 over 20,001 files), and "skipped a link".
+
+## Fix round 2 (second code review: 1 blocker, 3 majors, 3 minors)
+
+- Blocker: the env-key HTTP-call rule is gone; no route turns an env key into an entry. A key confirms an entry found elsewhere, and an OpenAPI file whose title matches a key name is the one place a key and a spec agree on an entry (payments, pay). Tax and giphy are candidates. The five reviewer lines (own-host fetch, static file, log, message, comment) are a test that produces no entry.
+- 1: every manifest of the deepest folder is searched for imports. 2: poetry groups other than main, `[project.optional-dependencies]`, `[dependency-groups]` and `requirements-dev*`, `requirements-test*`, `dev-requirements*`, `test-requirements*` are not runtime (those files are not read at all). 3: a package with no import adds evidence only to an entry of its own folder, and a dev gem is never pending. 4: brackets are counted outside quotes. 5: `require: false` gems are not loaded by Bundler.require. 6: backtick env values are tracked. `url` joined the generic env stems.
+- Changed expected values in this phase's own files: every `expected.json` gained `candidates` (node-orders none, py-billing tax at `.env.production:6` and `app/tax.py:11`, next-chat giphy at `.env.local:7` and `src/services.js:7`) and lost entries `tax` and `giphy`, so the planted things are 19 entries and 2 candidates (21). In `tests/stack.test.mjs` the 21-of-21 test counts both, the Gemfile reader test expects `noRequire`, the Rails test expects no unused test gem, and the "env key confirms" test expects tax as a candidate.
+- After round 2: node --test tests/*.test.mjs (3 runs): 574 of 574 each; tests/stack.test.mjs (5 runs): 65 of 65 each; measure() against origin/main: 2,086 lines in 33 files.
 
 ## Differences from the scope
 
