@@ -4,18 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { SimRefusal } from './run.mjs';
 import { RUNS, addWorktree, guarded, load, parseRunArgs, runOnce } from './session.mjs';
+import { normalise } from './drift.mjs';
 import { getPath } from './steps.mjs';
 import { approvalFile, currentPhase, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
 
-const ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
 const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
-const order = (a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
 
-export function normalise(value, rule) {
-  if (rule?.rule === 'any-id') return typeof value === 'string' && ID.test(value) ? '<id>' : value;
-  if (rule?.rule === 'sort' && Array.isArray(value)) return [...value].sort((a, b) => order(rule.by ? getPath(a, rule.by) : a, rule.by ? getPath(b, rule.by) : b));
-  return value;
-}
+export { normalise };
 
 // What a run kept under each capture name, read back from cache/ and checked against the hash in its record.
 export function captures(run, name) {

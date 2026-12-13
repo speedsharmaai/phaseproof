@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { chmodSync, rmSync } from 'node:fs';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
 import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectName, renderedArgs, sealedNetwork } from './compose.mjs';
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
@@ -8,6 +8,7 @@ import { parseJournal } from './mocks.mjs';
 import { currentPhase, ensureLine, ppPath, readJson, writeJson } from '../project.mjs';
 
 export class SimRefusal extends Error {}
+export const WARNING = 'with the network on, these containers can reach anything this machine can';
 const refuse = (m) => {
   throw new SimRefusal(m);
 };
@@ -177,6 +178,7 @@ export async function simUp(root, out, opts = {}) {
     const file = ppPath(root, 'cache', `phase-${record.phase}-sim.compose.json`);
     ensureLine(ppPath(root, '.gitignore'), 'cache/');
     writeJson(file, rendered);
+    if (opts.online) chmodSync(file, 0o600);
     out('creating the containers: images are pulled and built now, with the network on, and nothing runs yet');
     const created = await dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal });
     if (created.status !== 0) fail(`docker compose could not create the simulation:\n${tail(created.stderr, 15)}`);
@@ -185,8 +187,9 @@ export async function simUp(root, out, opts = {}) {
     record.created = seal.sealed ? seal.containers.length : 0;
     record.containers = seal.containers;
     record.reasons = seal.reasons.map(reasonText);
-    if (!seal.sealed) fail(`not sealed, and nothing was started:\n${record.reasons.map((r) => `  ${r}`).join('\n')}`);
-    out(`inspected ${seal.containers.length} containers before starting: every field checked against what phaseproof allows`);
+    if (!seal.sealed && !opts.online) fail(`not sealed, and nothing was started:\n${record.reasons.map((r) => `  ${r}`).join('\n')}`);
+    if (opts.online) record.reasons = ['the network is on (--online), so this simulation is not sealed'];
+    else out(`inspected ${seal.containers.length} containers before starting: every field checked against what phaseproof allows`);
     for (const text of archIssues(root, seal.raw.map((c) => c.Config?.Image).filter(Boolean))) out(`warning: ${text}`);
 
     let started = null;
@@ -213,19 +216,20 @@ export async function simUp(root, out, opts = {}) {
     const doorBox = live.find((c) => serviceOf(c) === DOOR);
     const hostOf = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
     if (!hostOf(door.ports[0])) fail('the door has no published port, so the host has no way in');
-    const probe = await runProbe(root, { project, hostPort: hostOf(door.ports[0]), doorPort: door.ports[0] });
-    record.probe = probe.results;
-    const leaks = probeProblems(probe);
-    if (leaks.length) fail(`not sealed: ${leaks.join('; ')}.`);
-
-    const again = judgeNow(root, project, door);
-    record.inspections = { beforeStart: record.created, afterHealthy: again.sealed ? again.containers.length : 0 };
-    if (!again.sealed) fail(`not sealed after the services were healthy (something changed while they started):\n${again.reasons.map((r) => `  ${reasonText(r)}`).join('\n')}`);
-    record.sealed = true;
-    record.reasons = [];
+    if (!opts.online) {
+      const probe = await runProbe(root, { project, hostPort: hostOf(door.ports[0]), doorPort: door.ports[0] });
+      record.probe = probe.results;
+      const leaks = probeProblems(probe);
+      if (leaks.length) fail(`not sealed: ${leaks.join('; ')}.`);
+      const again = judgeNow(root, project, door);
+      record.inspections = { beforeStart: record.created, afterHealthy: again.sealed ? again.containers.length : 0 };
+      if (!again.sealed) fail(`not sealed after the services were healthy (something changed while they started):\n${again.reasons.map((r) => `  ${reasonText(r)}`).join('\n')}`);
+      record.sealed = true;
+      record.reasons = [];
+    }
     writeJson(recordFile(root), record);
     out(`sim up: ${live.length} containers running, ${Object.keys(manifest.services).length} services healthy in ${Math.round((Date.now() - t0) / 1000)} s`);
-    out('network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)');
+    out(opts.online ? `network: ON. ${WARNING}` : 'network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)');
     for (const [service, port] of Object.entries(manifest.door)) out(`door: ${service} http://127.0.0.1:${hostOf(port)}`);
     return { project, file, rendered, manifest, door: Object.fromEntries(Object.entries(manifest.door).map(([service, port]) => [service, hostOf(port)])), probe: record.probe };
   } catch (e) {
