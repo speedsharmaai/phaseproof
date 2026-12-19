@@ -136,11 +136,17 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - `simUp` writes a provisional record with its run id at the start, so an interrupt stamps the right run.
 - Tested by sending real signals, twice each, to the real `sim up`, `sim run` (during create and during a scenario) and `sim compare` (during the before build) in a child process with the sim tests' fake docker (`tests/fixtures/cli-child.mjs`; create still finishes after the signal): exit 130/129, compose model gone, record stamped, containers removed after the create settled, no worktree left, nothing on stdout after the signal. `--online` needs a terminal, so these run the sealed commands; the online path is the same `simUp` and registry, and a test checks no other file installs a listener. Skipped on Windows with the reason. Not done: a real pty-close check with `script`.
 
+## Fix round 5: what the cleanup waits for
+
+- A tracked docker call is over only when the child process has closed. `spawn`'s own `signal` option reports an error at once, so abort is now ours: SIGTERM, then SIGKILL after 2 s. After the teardown by label the registry waits 1.5 s and tears down again, because the daemon can finish a create after the program that sent it is gone; if the second look still finds containers, the message says how many and to run `sim down`, instead of "removed".
+- The step runner stops at the registry before each step and after each await (including `wait` and `receive` polls), writes nothing once interrupted (all scenario output goes through one function), and a request step is a tracked fetch aborted by the registry's signal.
+- Tests that failed before the fix and pass after: the real CLI with a real `docker` program on PATH (`tests/fixtures/fake-docker.mjs`) whose create, on TERM, waits 1 s and then makes its container (the container is swept, the message is honest, SIGINT and SIGHUP); a slow `run` step with a following step (no output after the signal, the next step's exec never logged). The "message cannot be written" test is back, against the registry.
+
 ## Tests and budget
 
-- `npm test`: 839 tests, 836 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 47 tests, green five times in a row.
-- Budget as `measure()` counts it against `0b81cc0`: 1,739 lines in 33 files (limit 3,000 and 45).
+- `npm test`: 844 tests, 841 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 52 tests, green five times in a row.
+- Budget as `measure()` counts it against `0b81cc0`: 1,912 lines in 34 files (limit 3,000 and 45).
 
 ## Notes for later phases
 

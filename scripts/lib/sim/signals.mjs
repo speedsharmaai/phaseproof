@@ -5,10 +5,12 @@ export const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 export const EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
 export const ORDER = ['keys', 'abort', 'faults', 'stamp', 'teardown', 'worktree'];
 export const SETTLE_MS = 5000;
+export const SWEEP_MS = 1500;
 
 const steps = Object.fromEntries(ORDER.map((p) => [p, new Set()]));
 const inflight = new Set();
 let hit = null;
+let controller = new AbortController();
 let listening = false;
 let open;
 let gate = new Promise((r) => (open = r));
@@ -23,6 +25,9 @@ export function track(promise) {
   return promise;
 }
 
+// Aborted on the first signal: a fetch or a docker call started with it is stopped, and tracked, so the cleanup waits for it.
+export const abortSignal = () => controller.signal;
+
 // After a signal the main path waits here, and the process exits under it.
 export async function settle(value) {
   const v = await value;
@@ -33,6 +38,8 @@ export async function settle(value) {
 async function handler(sig) {
   if (hit) return;
   hit = sig;
+  controller.abort();
+  let left = 0;
   for (const phase of ORDER) {
     for (const fn of [...steps[phase]]) {
       try {
@@ -42,10 +49,21 @@ async function handler(sig) {
       }
     }
     if (phase === 'abort') await Promise.race([Promise.allSettled([...inflight]), new Promise((r) => setTimeout(r, SETTLE_MS))]);
+    if (phase === 'teardown') {
+      // The daemon can still finish a create request after the program that sent it is gone: look again, and say what is left.
+      await new Promise((r) => setTimeout(r, SWEEP_MS));
+      for (const fn of [...steps.teardown]) {
+        try {
+          left += Number(await fn(sig)) || 0;
+        } catch {
+          left += 1;
+        }
+      }
+    }
   }
   if (sig !== 'SIGHUP') {
     try {
-      process.stderr.write('interrupted: what was started has been removed\n');
+      process.stderr.write(left ? `interrupted: ${left} container${left === 1 ? '' : 's'} of the simulation could not be removed. Run phaseproof sim down\n` : 'interrupted: what was started has been removed\n');
     } catch {
       // a message that cannot be written does not matter
     }
@@ -53,6 +71,7 @@ async function handler(sig) {
   process.exit(EXIT[sig] ?? 143);
   // Only reached when exit is replaced, as in a test: the main path goes on, and the next run starts clean.
   hit = null;
+  controller = new AbortController();
   open();
   gate = new Promise((r) => (open = r));
 }

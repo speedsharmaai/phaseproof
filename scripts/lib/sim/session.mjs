@@ -145,7 +145,7 @@ export async function runOnce(root, o, out) {
     on('keys', () => rmSync(composeFile(root), { force: true })),
     on('faults', () => ctx?.faults?.undoAll('interrupt')),
     on('stamp', () => markInterrupted(root, runId)),
-    on('teardown', () => teardown(root, project)),
+    on('teardown', () => (teardown(root, project), containerIds(root, project).length)),
     on('worktree', () => own?.remove()),
   ];
   const stopGuard = () => undo.forEach((f) => f());

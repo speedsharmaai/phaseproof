@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, put, tempProject } from './helpers.mjs';
 import { clone, fakeDocker } from './sim-fake.mjs';
@@ -15,6 +15,7 @@ import { projectName } from '../scripts/lib/sim/compose.mjs';
 import { composeFile, faultFile } from '../scripts/lib/sim/run.mjs';
 import { runOnce } from '../scripts/lib/sim/session.mjs';
 import { runScenario } from '../scripts/lib/sim/steps.mjs';
+import { on } from '../scripts/lib/sim/signals.mjs';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const svc = (c) => c.Config.Labels['com.docker.compose.service'];
@@ -378,4 +379,77 @@ for (const [name, argv, marker, when] of CASES) {
 test('no file in scripts/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
   const dir = fileURLToPath(new URL('../scripts/lib/sim/', import.meta.url));
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'signals.mjs')) assert.doesNotMatch(readFileSync(join(dir, file), 'utf8'), /process\.(on|once)\(|SIGINT|SIGHUP/, file);
+});
+
+// A real `docker` program on PATH: the abort that spawn reports at once is not the exit, and the create that was in flight still makes its container.
+const withFakeDocker = (t) => {
+  const dir = tempProject(t);
+  mkdirSync(join(dir, 'bin'));
+  writeFileSync(join(dir, 'bin/docker'), `#!${process.execPath}\n${readFileSync(new URL('./fixtures/fake-docker.mjs', import.meta.url), 'utf8')}`);
+  chmodSync(join(dir, 'bin/docker'), 0o755);
+  return { dir, env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_DOCKER_DIR: dir } };
+};
+
+for (const [signal, code] of [['SIGINT', 130], ['SIGHUP', 129]]) {
+  test(`${signal} during a docker create that finishes after TERM: the container it makes is swept, and the message says so`, { skip: POSIX }, async (t) => {
+    const rig = await simRig(t);
+    const fake = withFakeDocker(t);
+    const proc = spawn(process.execPath, [fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url)), 'sim', 'up'], { cwd: rig.root, env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    t.after(() => proc.kill('SIGKILL'));
+    let err = '';
+    proc.stderr.on('data', (d) => (err += d));
+    const exited = new Promise((done) => proc.on('exit', (c, sig) => done({ code: c, sig })));
+    await waitFor(join(fake.dir, 'calls.log'), /create started/);
+    proc.kill(signal);
+    assert.deepEqual(await exited, { code, sig: null });
+    const calls = readFileSync(join(fake.dir, 'calls.log'), 'utf8').split('\n');
+    assert.ok(calls.includes('CONTAINER CREATED'), 'the create did finish after the signal');
+    assert.deepEqual(readdirSync(join(fake.dir, 'containers')), [], 'and what it made was removed');
+    assert.ok(calls.findLastIndex((c) => c.startsWith('rm -f -v c1')) > calls.indexOf('CONTAINER CREATED'));
+    assert.equal(err, signal === 'SIGHUP' ? '' : 'interrupted: what was started has been removed\n');
+  });
+}
+
+for (const signal of ['SIGINT', 'SIGHUP']) {
+  test(`${signal} during a slow run step: no output after it, and the next step never starts`, { skip: POSIX }, async (t) => {
+    const slow = scenario([{ kind: 'run', says: 'Slow one.', service: 'app', argv: ['slow'], expect: { exit: 0 } }, { kind: 'run', says: 'Next one.', service: 'app', argv: ['next'] }]);
+    const rig = await simRig(t, { scenarios: { slow } });
+    const logFile = join(rig.root, 'docker.log');
+    const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '300', '0', 'sim', 'run'], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
+    t.after(() => proc.kill('SIGKILL'));
+    let out = '';
+    proc.stdout.on('data', (d) => (out += d));
+    proc.stderr.resume();
+    const exited = new Promise((done) => proc.on('exit', (c) => done(c)));
+    await waitFor(logFile, / exec -T app slow/);
+    await new Promise((r) => setTimeout(r, 300));
+    const before = out;
+    proc.kill(signal);
+    await exited;
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(out, before, 'nothing printed after the signal');
+    assert.doesNotMatch(readFileSync(logFile, 'utf8'), / exec -T app next/);
+  });
+}
+
+test('a message that cannot be written does not stop the cleanup, which runs before it', async (t) => {
+  const exit = process.exit;
+  const write = process.stderr.write;
+  const ran = [];
+  const done = new Promise((resolve) => {
+    process.exit = (c) => resolve(c);
+  });
+  process.stderr.write = () => {
+    ran.push('message');
+    throw new Error('terminal closed');
+  };
+  t.after(() => {
+    process.exit = exit;
+    process.stderr.write = write;
+  });
+  const off = [on('keys', () => ran.push('keys')), on('teardown', () => ran.push('teardown'))];
+  process.emit('SIGINT', 'SIGINT');
+  assert.equal(await done, 130);
+  off.forEach((f) => f());
+  assert.deepEqual(ran, ['keys', 'teardown', 'teardown', 'message'], 'teardown runs twice, the second a sweep, and the message comes last');
 });

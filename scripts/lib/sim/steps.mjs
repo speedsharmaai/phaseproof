@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { dockerRun } from './docker.mjs';
 import { renderedArgs } from './compose.mjs';
 import { FaultError, createFaults } from './faults.mjs';
+import { abortSignal, interrupted, settle, track } from './signals.mjs';
 import { redact } from './mocks.mjs';
 import { REF } from './scenario.mjs';
 import { sha256 } from '../project.mjs';
@@ -82,15 +83,18 @@ async function request(ctx, step, caps) {
   let res;
   let raw = '';
   try {
-    res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout((step.timeout ?? 30) * 1000) });
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body ?? []) {
-      size += chunk.length;
-      if (size > MAX_BODY) throw new StepFail('too-large', `the answer is larger than ${MAX_BODY / 1024} KB`);
-      chunks.push(chunk);
-    }
-    raw = Buffer.concat(chunks).toString('utf8');
+    // Tracked and stopped by the registry on a signal, so the cleanup waits for it.
+    await track((async () => {
+      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout((step.timeout ?? 30) * 1000), abortSignal()]) });
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of res.body ?? []) {
+        size += chunk.length;
+        if (size > MAX_BODY) throw new StepFail('too-large', `the answer is larger than ${MAX_BODY / 1024} KB`);
+        chunks.push(chunk);
+      }
+      raw = Buffer.concat(chunks).toString('utf8');
+    })());
   } catch (e) {
     if (e instanceof StepFail) throw e;
     throw new StepFail(e?.name === 'TimeoutError' ? 'timeout' : 'unreachable', `the request did not complete (${e?.cause?.code ?? e?.name ?? 'error'})`);
@@ -198,7 +202,7 @@ async function receive(ctx, step, caps) {
     });
     if (found.length) return { topic: step.topic, count: found.length, value: found[0] };
     if (Date.now() >= deadline) throw new StepFail('no-message', `no message on ${step.topic} matched within ${step.within} seconds (${seen} new messages seen)`);
-    await sleep(1000);
+    await settle(sleep(1000));
   }
 }
 
@@ -248,8 +252,9 @@ async function wait(ctx, step, caps) {
       if (!(e instanceof StepFail)) throw e;
       last = e;
     }
+    await settle();
     if (Date.now() >= deadline) throw new StepFail('timeout', `the condition did not hold within ${step.within} seconds (last: ${last.message})`);
-    await sleep((step.every ?? 1) * 1000);
+    await settle(sleep((step.every ?? 1) * 1000));
   }
 }
 
@@ -279,7 +284,11 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     writeFileSync(join(ctx.dir, name, `${label}.json`), text);
     return sha256(text);
   };
+  const say = (line) => {
+    if (!interrupted()) out(line);
+  };
   const go = async (step, label, n) => {
+    await settle();
     const started = new Date();
     const t0 = Date.now();
     let seen = null;
@@ -290,12 +299,13 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
       if (!(e instanceof StepFail)) throw e;
       fail = e;
     }
+    await settle();
     const kept = seen && step.capture ? pick(seen, step.capture.pick) : null;
     if (kept) caps[step.capture.name] = kept;
     const clean = (v) => scrub(v, ctx.secrets);
     const hash = store(label, { kind: step.kind, says: step.says, ok: !fail, ...(fail ? { why: fail.why, detail: clean(fail.message) } : {}), seen: seen ? clean(seen) : null, capture: kept ? clean(kept) : null });
     const result = { n, label, kind: step.kind, says: step.says, ok: !fail, ms: Date.now() - t0, at: started.toISOString(), hash, ...(step.capture ? { capture: step.capture.name } : {}), ...(fail ? { why: fail.why } : {}) };
-    out(`  ${fail ? 'FAIL' : 'ok  '} ${label.replace('-', ' ')}. ${step.says}${fail ? `\n         ${clean(fail.message)}` : ''}`);
+    say(`  ${fail ? 'FAIL' : 'ok  '} ${label.replace('-', ' ')}. ${step.says}${fail ? `\n         ${clean(fail.message)}` : ''}`);
     results.push(result);
     return !fail;
   };
@@ -304,7 +314,7 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
   } catch (e) {
     if (!(e instanceof StepFail)) throw e;
     const hash = store('start', { kind: 'receive', says: 'Note where each topic ends.', ok: false, why: e.why, detail: e.message, seen: null, capture: null });
-    out(`  FAIL start. ${e.message}`);
+    say(`  FAIL start. ${e.message}`);
     return { name, ok: false, steps: [{ n: 0, label: 'start', kind: 'receive', says: 'Note where each topic ends.', ok: false, ms: 0, at: new Date().toISOString(), hash, why: e.why }] };
   }
   // Faults end with the steps, before the cleanup steps look at the system, and again if anything threw.
@@ -315,7 +325,7 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     const label = `faults-${results.length + 1}`;
     const hash = store(label, { kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ...(left.length ? { why: 'undo', detail: left.join('; ') } : {}) });
     results.push({ n: results.length + 1, label, kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ms: 0, at: new Date().toISOString(), hash, ...(left.length ? { why: 'undo' } : {}) });
-    out(`  ${left.length ? `FAIL faults. ${left.join('; ')}` : `ok   faults. ${n} fault${n === 1 ? ' was' : 's were'} still active after the steps and ${n === 1 ? 'was' : 'were'} undone`}`);
+    say(`  ${left.length ? `FAIL faults. ${left.join('; ')}` : `ok   faults. ${n} fault${n === 1 ? ' was' : 's were'} still active after the steps and ${n === 1 ? 'was' : 'were'} undone`}`);
   };
   ctx.faults ??= createFaults(ctx);
   ctx.faults.scenario = name;

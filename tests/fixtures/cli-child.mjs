@@ -25,7 +25,7 @@ useDocker((args) => {
   const line = args.join(' ');
   log(line);
   if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { build, ports: [{ target: 3000, published: '3000' }] }, payments: { build }, door: { ports: [{ target: 3000 }] } } }));
-  if (args[0] === 'compose' && args.includes('exec')) return ok('');
+  if (args[0] === 'compose' && args.includes('exec')) return args.includes('slow') ? new Promise((done) => setTimeout(() => done({ status: 1, stdout: '', stderr: 'killed' }), 2500)) : ok('');
   if (args[0] === 'compose' && args.includes('create')) return new Promise((done) => setTimeout(() => (log('create settled'), done(base.fn(args))), Number(createMs)));
   return base.fn(args);
 });

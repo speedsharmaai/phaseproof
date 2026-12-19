@@ -158,7 +158,7 @@ export async function simUp(root, out, opts = {}) {
     on('keys', () => rmSync(composeFile(root), { force: true })),
     on('abort', () => abort.abort()),
     on('stamp', () => markInterrupted(root, run)),
-    on('teardown', () => teardown(root, project)),
+    on('teardown', () => (teardown(root, project), containerIds(root, project).length)),
   ];
   const stop = () => undo.forEach((f) => f());
   const fail = (message) => {

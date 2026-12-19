@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { resolveProgram } from '../providers.mjs';
 import { track } from './signals.mjs';
 
+export const KILL_AFTER_MS = 2000;
 export class DockerError extends Error {}
 
 let fake = null;
@@ -43,7 +44,7 @@ async function runDocker(root, args, { timeout = 600000, signal, maxBytes = Infi
   if (fake) return fake(args);
   const path = dockerProgram(root);
   return new Promise((resolve) => {
-    const child = spawn(path, args, { cwd: root, windowsHide: true, signal, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(path, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let cut = null;
@@ -59,7 +60,19 @@ async function runDocker(root, args, { timeout = 600000, signal, maxBytes = Infi
       }
     });
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (e) => resolve({ status: 1, stdout, stderr: stderr + e.message }));
+    // An abort asks the process to stop and then makes it; the call is over only when the process has exited, not when the abort was sent.
+    const stop = () => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), KILL_AFTER_MS).unref();
+    };
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
+    child.on('error', (e) => {
+      if (child.pid === undefined) {
+        clearTimeout(timer);
+        resolve({ status: 1, stdout, stderr: stderr + e.message });
+      }
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve({ status: code ?? 1, stdout, stderr, ...(cut ? { cut } : {}) });
