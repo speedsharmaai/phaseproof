@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.0 - 2026-12-13
+## 0.17.0 - 2026-12-19
 
 - Failures on purpose. A scenario gains a `fault` step: `stop` (the process is killed, a crashed machine), `pause` (it freezes with its connections open, a hung one), `disconnect` from the sealed network, and the matching `start`, `resume` and `connect`; and, for a mocked API, `slow`, `error` or `drop` for one path, set through WireMock's admin API, with `restore`. A service can be named by a capture, so a scenario can stop whichever MongoDB member is the primary now. A fault is written to the run's record when it starts and when it ends, and every fault still active is undone in reverse order when the steps end, fail, throw or are interrupted, before the `cleanup` steps run. `connect` puts the service back under its own name (a plain reconnect drops it, and the other services stop finding it, which the probe showed on Docker 24) and inspects it again: one network, the sealed one, and still sealed. `sim status` lists an active fault and says after a run whether every service ended healthy; `sim run` refuses to start while one is active and says to run `sim down`
 - A `wait` step now gives each try only the time it has left, so a slow answer cannot pass after its limit. `called` takes an optional `status`
