@@ -14,7 +14,9 @@ import { dockerRun, dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs'
 import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
 import { composeFile, faultFile, judgeNow } from '../scripts/lib/sim/run.mjs';
 import { runOnce } from '../scripts/lib/sim/session.mjs';
-import { runScenario } from '../scripts/lib/sim/steps.mjs';
+import { runScenario, scrub } from '../scripts/lib/sim/steps.mjs';
+import { redact } from '../scripts/lib/sim/mocks.mjs';
+import { keepCalls } from '../scripts/lib/sim/drift.mjs';
 import { on } from '../scripts/lib/sim/signals.mjs';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
@@ -627,4 +629,17 @@ test('a row that is wrong before the scenario starts still fails at once', async
   const r = await runScenario(ctx, 'c', receiving(10));
   assert.equal(r.ok, false);
   assert.equal(r.steps[0].label, 'start');
+});
+
+test('a body nested 100,000 deep, in a mock journal or in anything a step saw, cannot overflow the stack: it is not kept, or it is replaced', (t) => {
+  const deepText = `${'['.repeat(30000)}${']'.repeat(30000)}`;
+  const root = tempProject(t);
+  t.after(useDocker(() => ok(JSON.stringify({ requests: [{ request: { method: 'POST', url: '/v1/x', body: deepText, loggedDate: 1 }, response: { status: 200, body: deepText } }] }))));
+  const kept = keepCalls({ root, manifest: { mocks: { payments: { service: 'app', port: 1 } } }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
+  assert.equal(kept.payments.n, 1);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'))[0].response, null);
+  let deep = {};
+  for (let i = 0; i < 100000; i++) deep = { a: deep };
+  assert.match(JSON.stringify(scrub(deep)), /too deep/);
+  assert.match(JSON.stringify(redact({ list: [deep] })), /too deep/);
 });

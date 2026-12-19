@@ -10,6 +10,7 @@ import { REF } from './scenario.mjs';
 import { sha256 } from '../project.mjs';
 
 const MAX_BODY = 256 * 1024;
+const ABORT_WAIT_MS = 300;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class StepFail extends Error {
@@ -82,10 +83,19 @@ async function request(ctx, step, caps) {
   if (body !== undefined) headers['content-type'] ??= 'application/json';
   let res;
   let raw = '';
+  // One controller of our own, held for the whole call: AbortSignal.timeout and AbortSignal.any are held weakly on Node 20 and can lose the abort.
+  const control = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    control.abort();
+  }, (step.timeout ?? 30) * 1000);
+  const stop = () => control.abort();
+  abortSignal().addEventListener('abort', stop, { once: true });
   try {
-    // Tracked and stopped by the registry on a signal, so the cleanup waits for it.
-    await track((async () => {
-      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout((step.timeout ?? 30) * 1000), abortSignal()]) });
+    // Tracked and stopped by the registry on a signal, so the cleanup waits for it. After an abort it is waited for only a moment.
+    const work = track((async () => {
+      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: control.signal });
       const chunks = [];
       let size = 0;
       for await (const chunk of res.body ?? []) {
@@ -95,9 +105,15 @@ async function request(ctx, step, caps) {
       }
       raw = Buffer.concat(chunks).toString('utf8');
     })());
+    work.catch(() => {});
+    const giveUp = new Promise((_, reject) => control.signal.addEventListener('abort', () => setTimeout(() => reject(new Error('aborted')), ABORT_WAIT_MS), { once: true }));
+    await Promise.race([work, giveUp]);
   } catch (e) {
     if (e instanceof StepFail) throw e;
-    throw new StepFail(e?.name === 'TimeoutError' ? 'timeout' : 'unreachable', `the request did not complete (${e?.cause?.code ?? e?.name ?? 'error'})`);
+    throw new StepFail(timedOut ? 'timeout' : 'unreachable', `the request did not complete (${e?.cause?.code ?? e?.name ?? 'error'})`);
+  } finally {
+    clearTimeout(timer);
+    abortSignal().removeEventListener('abort', stop);
   }
   let json;
   try {

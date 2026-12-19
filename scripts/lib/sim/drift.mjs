@@ -6,6 +6,7 @@ import { renderedArgs } from './compose.mjs';
 import { SimRefusal } from './run.mjs';
 import { loadManifest } from './manifest.mjs';
 import { getPath, scrub } from './steps.mjs';
+import { MAX_DEPTH } from './mocks.mjs';
 import { ppPath, readJson, sha256 } from '../project.mjs';
 
 const MAX_BODY = 64 * 1024;
@@ -21,8 +22,25 @@ export function normalise(value, rule) {
   return value;
 }
 
+// How deep a body nests, counted over its text so nothing recurses; a body deeper than MAX_DEPTH, or bigger than MAX_BODY, is not kept.
+function depthOf(text) {
+  let depth = 0;
+  let deepest = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{' || c === '[') deepest = Math.max(deepest, ++depth);
+    else if (c === '}' || c === ']') depth--;
+  }
+  return deepest;
+}
+
 const parse = (text) => {
-  if (typeof text !== 'string' || !text || text.length > MAX_BODY) return null;
+  if (typeof text !== 'string' || !text || text.length > MAX_BODY || depthOf(text) > MAX_DEPTH) return null;
   try {
     return JSON.parse(text);
   } catch {

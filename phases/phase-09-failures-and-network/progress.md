@@ -159,10 +159,15 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - The Windows failure was the docs test reading `CHANGELOG.md` with `\r\n`; both `read` helpers in `tests/sim-drift.test.mjs` now normalise line endings (no other test of this phase reads a text file by its line breaks).
 - The Ubuntu `order-placed` failure ("a partition row was not in the expected form", step 3, the first read after the topic was made) did not reproduce on Docker Desktop in two real runs and a 200-read race at the topic's creation. The two causes I could find in this phase's code are fixed regardless: the 1.5 s bound after `exit` applied to every call and now only to a call whose group was killed (the late-output test failed before), and a partition row that is not ready while the topic is being made no longer ends the step at once: `receive` looks again until its limit and the message now shows the row. The strict reading is unchanged, and still fails at once before the scenario starts. If CI still fails, the message now says which row rpk printed.
 
+## Node 20 fixes
+
+- A journal body nested deeper than 64, or over 64 KB, is not kept: depth is counted over the text, never by recursion. `redact` (and so `scrub`) replaces anything deeper than 64 with `<too deep>`, so no walk of a parsed body can overflow the stack, whatever its depth (tested at 100,000).
+- The request step now owns one `AbortController` for the whole call, with its own timer and the registry's signal, and waits at most 300 ms for the fetch after an abort. `AbortSignal.timeout` and `AbortSignal.any` are held weakly on Node 20 and can lose the abort (the intermittent 3 s wait on CI; I could not make it fail locally on Node 20.19, 20 of 20 passed before and after).
+
 ## Tests and budget
 
-- `npm test`: 854 tests, 851 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 62 tests, green five times in a row.
+- `npm test`: 855 tests, 852 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 63 tests, green five times in a row.
 - Budget as `measure()` counts it against `0b81cc0`: 2,140 lines in 34 files (limit 3,000 and 45).
 
 ## Notes for later phases

@@ -102,16 +102,20 @@ export function parseSpec(text) {
   return block({ i: 0 }, rows[0].indent);
 }
 
+export const MAX_DEPTH = 64;
+
+// Any depth is safe: below MAX_DEPTH a value is replaced, not walked.
 export function redact(value, names = []) {
   const secret = new Set(names.map((n) => n.toLowerCase()));
-  const walk = (v, key = '', inHeaders = false) => {
+  const walk = (v, key = '', inHeaders = false, depth = 0) => {
+    if (depth > MAX_DEPTH && v !== null && typeof v === 'object') return '<too deep>';
     if (typeof v === 'string') return SECRET_VALUE.test(v.trim()) ? REDACTED : v;
-    if (Array.isArray(v)) return v.map((x) => walk(x, key, inHeaders));
+    if (Array.isArray(v)) return v.map((x) => walk(x, key, inHeaders, depth + 1));
     if (v === null || typeof v !== 'object') return v;
     return Object.fromEntries(Object.entries(v).map(([k, x]) => {
       if (SECRET_KEY.test(k) || secret.has(k.toLowerCase())) return [k, REDACTED];
       if (inHeaders) return [k, k.toLowerCase() === 'content-type' ? x : REDACTED];
-      return [k, walk(x, k, /^headers$/i.test(k))];
+      return [k, walk(x, k, /^headers$/i.test(k), depth + 1)];
     }));
   };
   return walk(value);
