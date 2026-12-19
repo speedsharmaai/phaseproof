@@ -23,7 +23,7 @@ const SECRETS = ['sk_live_PLANTED1234567890', 'planted-key-9999', 'planted-cooki
 // A WireMock journal entry as 3.13 returns it, with the secrets a real vendor call would carry.
 const entry = ({ method = 'POST', url = '/v1/charges', at = 0, status = 201, request = { order_id: 'o1', amount_cents: 5 }, body, fault }) => ({
   request: { method, url: `${url}?api_key=planted-query-777`, loggedDate: at, headers: { Authorization: 'Bearer sk_live_PLANTED1234567890', 'x-api-key': 'planted-key-9999', Cookie: 'session=planted-cookie' }, body: JSON.stringify(request) },
-  response: { status, headers: { 'Set-Cookie': 'planted-set-cookie' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(fault ? { fault } : {}) },
+  response: { status, headers: { 'Set-Cookie': 'planted-set-cookie' }, ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }), ...(fault ? { fault } : {}) },
 });
 const CHARGE = { id: 'ch_1', order_id: 'o1', amount_cents: 1001, currency: 'USD', status: 'succeeded', token: 'planted-body-token' };
 
@@ -137,7 +137,7 @@ test('a journal that is not JSON is recorded as unreadable, and big or deeply ne
   const ctx = { root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'cache'), secrets: [] };
   t.after(useDocker(() => ok('not json')));
   assert.deepEqual(keepCalls(ctx, 's'), { payments: { error: 'the mock did not return its request journal' } });
-  t.after(useDocker((args) => ok(JSON.stringify({ requests: [entry({ body: { v: 'x'.repeat(1024 * 1024) } }), entry({ body: JSON.parse(`${'{"a":'.repeat(1000)}1${'}'.repeat(1000)}`) })] }))));
+  t.after(useDocker((args) => ok(JSON.stringify({ requests: [entry({ body: { v: 'x'.repeat(1024 * 1024) } }), entry({ body: `${'{"a":'.repeat(1000)}1${'}'.repeat(1000)}` })] }))));
   const started = Date.now();
   const kept = keepCalls(ctx, 's');
   assert.equal(kept.payments.n, 2);
@@ -241,9 +241,10 @@ test('the online compose model, which holds resolved keys, is created 0600 from 
     return null;
   });
   await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
-  assert.deepEqual(modes, [0o600], 'not readable by anyone else when docker compose first reads it');
+  const POSIX_MODES = process.platform !== 'win32';
+  if (POSIX_MODES) assert.deepEqual(modes, [0o600], 'not readable by anyone else when docker compose first reads it');
   await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
-  assert.deepEqual(modes, [0o600, 0o600], 'a sealed run writes it 0600 too');
+  if (POSIX_MODES) assert.deepEqual(modes, [0o600, 0o600], 'a sealed run writes it 0600 too');
   assert.equal(existsSync(compose(rig)), false);
   rig.failOn = /create/;
   const setup = await online(rig);
