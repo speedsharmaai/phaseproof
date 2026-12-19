@@ -11,7 +11,7 @@ import { checkManifest, HSTS_NAMES } from '../scripts/lib/sim/manifest.mjs';
 import { checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
 import { runScenario } from '../scripts/lib/sim/steps.mjs';
 import { PINNED, browserDiagnostics, checkFiles, imageRef, referencesFor, BrowserFail } from '../scripts/lib/sim/browser.mjs';
-import { EvidenceError, collect, keepNewest, readShots } from '../scripts/lib/sim/evidence.mjs';
+import { EvidenceError, collect, copyHashed, keepNewest, readShots } from '../scripts/lib/sim/evidence.mjs';
 import { compareScenario, compareScreens, describe, judge } from '../scripts/lib/sim/compare.mjs';
 import { judgeSeal, reasonText } from '../scripts/lib/sim/seal.mjs';
 import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
@@ -283,6 +283,35 @@ test('a browser container that hangs is stopped at the limit, removed, and the s
   assert.ok(box.order.includes('kill'));
 });
 
+test('the step limit reaches docker: 180 seconds by default, the sim.json value when set, the step\'s own when it has one', async (t) => {
+  const limit = async (t2, extra) => {
+    const rig = await rigOf(t2, extra);
+    const box = browserFake(t2, rig);
+    assert.equal((await run(rig)).code, 0);
+    return box.startTimeout;
+  };
+  await t.test('default', async (t2) => assert.equal(await limit(t2, {}), 180000));
+  await t.test('sim.json', async (t2) => assert.equal(await limit(t2, { manifest: { browser: { ...BROWSER, timeoutSeconds: 45 } } }), 45000));
+  await t.test('the step', async (t2) => assert.equal(await limit(t2, { rig: { scenarios: { shots: scenario([{ kind: 'browser', says: 'Look.', test: 'shots.spec.mjs', timeout: 90 }]) } } }), 90000));
+});
+
+test('more than 4 MB of output is said to be that, and a docker cp out that fails fails the step, with the container removed', async (t) => {
+  const big = await rigOf(t);
+  browserFake(t, big, { cut: 'too-large' });
+  const r = await run(big);
+  assert.match(r.out, /the browser printed more than 4 MB of output and was stopped/);
+  assert.doesNotMatch(r.out, /did not finish within/);
+  await t.test('cp out', async (t2) => {
+    const rig = await rigOf(t2);
+    const box = browserFake(t2, rig, { cpOutFails: true });
+    const out = await run(rig);
+    assert.notEqual(out.code, 0);
+    assert.match(out.out, /docker cp did not finish \(exit 1\): no such container/);
+    assert.equal(box.made, false);
+    assert.equal(record(rig.root)[0].evidence, undefined);
+  });
+});
+
 test('a failing browser test fails the step with its last lines, and its video is still kept', async (t) => {
   const rig = await rigOf(t);
   browserFake(t, rig, { exit: 1 });
@@ -339,6 +368,17 @@ test('host mode runs the command on this machine, is recorded "browser not seale
   assert.notEqual(r.code, 0, 'and sim run says so');
 });
 
+test('host mode is "browser not sealed" for any run with a browser step, also when the step never ran', async (t) => {
+  const steps = [{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health', expect: { status: 500 } }, { kind: 'browser', says: 'Look.', test: 'shots.spec.mjs' }];
+  const rig = await rigOf(t, { manifest: { browser: { ...BROWSER, mode: 'host', command: [process.execPath, 'host.mjs'] } }, rig: { scenarios: { shots: scenario(steps) }, files: { ...TESTS, 'sim/browser/host.mjs': '' } } });
+  browserFake(t, rig);
+  await run(rig);
+  const [rec] = record(rig.root);
+  assert.equal(rec.evidence, undefined);
+  assert.deepEqual([rec.browser.mode, rec.counts], ['host', false]);
+  assert.match(rec.why.join(), /browser not sealed/);
+});
+
 // --- evidence
 
 test('evidence: symbolic links are never followed, two files with one name are refused, a video over 50 MB is flagged, old runs are pruned by position', { skip: POSIX }, (t) => {
@@ -368,13 +408,46 @@ test('evidence: symbolic links are never followed, two files with one name are r
   assert.equal(large.sha256, sha(Buffer.alloc(51 * 1024 * 1024)));
 });
 
+test('evidence: a screenshot the index lists but the folder does not hold as a plain file fails the step and names the file; copyHashed vouches for the bytes it wrote', { skip: POSIX }, (t) => {
+  const dir = tempProject(t);
+  const raw = join(dir, 'raw');
+  mkdirSync(join(raw, 'shots'), { recursive: true });
+  const index = (extra = {}) => writeFileSync(join(raw, 'shots/index.json'), JSON.stringify([{ name: 'heading', file: 'heading.png', verdict: 'written', ...extra }]));
+  const run = () => collect(raw, join(dir, 'ev'), { scenario: 's', step: 'step-1' });
+  index();
+  assert.throws(run, /shots\/heading\.png is missing, or is a link/);
+  writeFileSync(join(dir, 'secret.png'), 'not ours');
+  symlinkSync(join(dir, 'secret.png'), join(raw, 'shots/heading.png'));
+  assert.throws(run, /shots\/heading\.png is missing, or is a link/);
+  rmSync(join(raw, 'shots/heading.png'));
+  writeFileSync(join(raw, 'shots/heading.png'), 'png');
+  assert.equal(run().length, 1);
+  index({ verdict: 'changed', diff: 'heading.diff.png' });
+  assert.throws(run, /shots\/heading\.diff\.png is missing/);
+  writeFileSync(join(raw, 'shots/heading.diff.png'), '');
+  truncateSync(join(raw, 'shots/heading.diff.png'), 1024 ** 3 + 1);
+  assert.throws(run, /shots\/heading\.diff\.png is larger than 1 GB/);
+  const from = join(dir, 'a.bin');
+  writeFileSync(from, 'one two three');
+  const got = copyHashed(from, join(dir, 'b.bin'));
+  assert.deepEqual(got, { size: 13, sha256: sha('one two three') });
+  assert.equal(sha(readFileSync(join(dir, 'b.bin'))), got.sha256);
+  symlinkSync(from, join(dir, 'link.bin'));
+  assert.throws(() => copyHashed(join(dir, 'link.bin'), join(dir, 'c.bin')), 'a link swapped in for the file is refused');
+});
+
 test('evidence: pruning keeps the newest 3 runs of the phase by their place in the list, even when the clock says they are all the same millisecond', (t) => {
   const root = tempProject(t);
   const cache = join(root, 'cache');
-  const make = (run) => {
+  const make = (run, record = true) => {
     mkdirSync(join(cache, run, 'evidence'), { recursive: true });
     writeFileSync(join(cache, run, 'evidence', 'x'), 'x');
+    if (record) {
+      mkdirSync(join(root, '.phaseproof/runs/sim'), { recursive: true });
+      writeFileSync(join(root, `.phaseproof/runs/sim/${run}.json`), '{}');
+    }
   };
+  make('cut-off', false);
   const gone = [];
   for (const run of ['r1', 'r2', 'r3', 'r4', 'r5']) {
     make(run);
@@ -386,6 +459,8 @@ test('evidence: pruning keeps the newest 3 runs of the phase by their place in t
   keepNewest(root, '02', 'o1', cache);
   assert.ok(existsSync(join(cache, 'o1', 'evidence')), 'another phase is not counted');
   assert.ok(!existsSync(join(cache, 'r1', 'evidence')));
+  assert.ok(!existsSync(join(cache, 'cut-off')), 'a run folder with no record (cut off by a signal) is removed with the next prune, and the current run and its records are not');
+  assert.ok(existsSync(join(cache, 'o1', 'evidence')));
 });
 
 test('the screenshot list is parsed strictly: 1 MB of hostile text is refused fast, and each shape error is named', (t) => {
@@ -439,6 +514,16 @@ test('compare: each screenshot is same, changed (with its difference image), new
   assert.equal(noisy.status, 'noisy', 'a screenshot that differs between two runs of the same before image is noisy');
   assert.match(describe(noisy).join('\n'), /s \/ a: noisy  it differs between two runs/);
   assert.equal(judge([noisy], [], []).length, 1);
+});
+
+test('compare: a screenshot the second before run did not take or did not compare is noisy, and a compare-mode "written" is never "same"', () => {
+  const status = (first, again, after) => compareScreens('s', trio(first, again, after))[0].status;
+  assert.equal(status([['a', 'written']], [], [['a', 'same']]), 'noisy', 'missing from the second before run');
+  assert.equal(status([['a', 'written']], [['a', 'written']], [['a', 'same']]), 'noisy', 'the second before run compared nothing');
+  assert.equal(status([['a', 'written']], [['a', 'new']], [['a', 'same']]), 'noisy');
+  assert.equal(status([['a', 'written']], [['a', 'same']], [['a', 'written']]), 'new', 'the after run had no reference');
+  assert.equal(status([], [], [['a', 'new']]), 'new', 'a screen only the after run has is new, not noisy');
+  assert.equal(status([['a', 'written']], [['a', 'same']], [['a', 'same']]), 'same');
 });
 
 test('compare: a changed screen in a scenario not listed under Changes behaviour fails, a listed one that did not change fails, a listed one that did passes', () => {
@@ -521,8 +606,8 @@ const alive = (pid) => {
     return false;
   }
 };
-async function signalled(t, rig, env) {
-  const proc = spawn(process.execPath, [CHILD, rig.root, '100', '0', 'sim', 'run'], { cwd: rig.root, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+async function signalled(t, rig, env, command = ['sim', 'run']) {
+  const proc = spawn(process.execPath, [CHILD, rig.root, '100', '0', ...command], { cwd: rig.root, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => {
     try {
       process.kill(-proc.pid, 'SIGKILL');
@@ -545,13 +630,35 @@ test('Ctrl-C while the browser container runs: exit 130, the container is remove
   const rig = await rigOf(t);
   const child = await signalled(t, rig, { FAKE_BROWSER: 'container' });
   await until(() => /^start -a /m.test(child.log()), child);
-  process.kill(-child.proc.pid, 'SIGINT');
-  assert.deepEqual(await child.exited, { code: 130, sig: null });
+  try {
+    process.kill(-child.proc.pid, 'SIGINT');
+  } catch (e) {
+    assert.fail(`${e.message} ${JSON.stringify(child.seen)}`);
+  }
+  const exited = await child.exited;
+  assert.deepEqual(exited, { code: 130, sig: null }, JSON.stringify(child.seen) + child.log());
   const calls = child.log().split('\n');
-  const at = calls.findIndex((c) => /^rm -f -v .*browser-0$/.test(c));
+  const at = calls.findIndex((c) => /^rm -f -v .*(browser-0|id-browser)$/.test(c));
   assert.ok(at > calls.findIndex((c) => /^start -a /.test(c)), calls.join('\n'));
   assert.match(child.seen.err, /^interrupted: what was started has been removed\n$/);
   assert.doesNotMatch(child.seen.out, /sim run \(after\)/);
+  assert.doesNotMatch(calls.join('\n'), /^cp pp-sim-[0-9a-f]+-browser-0:/m, 'nothing is copied out after the signal');
+  const cache = join(rig.root, '.phaseproof/cache/sim');
+  for (const run of existsSync(cache) ? readdirSync(cache) : []) {
+    assert.ok(!existsSync(join(cache, run, 'evidence')), 'no evidence of a run that never wrote a record');
+    assert.deepEqual(existsSync(join(cache, run, 'browser-raw')) ? readdirSync(join(cache, run, 'browser-raw'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [], [], 'nothing was copied out');
+  }
+  assert.equal(existsSync(join(rig.root, '.phaseproof/runs/sim')) ? readdirSync(join(rig.root, '.phaseproof/runs/sim')).length : 0, 0);
+});
+
+test('Ctrl-C during sim pull-browser: the pull is stopped through the registry and the command exits 130', { skip: POSIX }, async (t) => {
+  const rig = await rigOf(t);
+  const child = await signalled(t, rig, { FAKE_BROWSER: 'pull' }, ['sim', 'pull-browser']);
+  await until(() => /^pull /m.test(child.log()), child);
+  process.kill(-child.proc.pid, 'SIGINT');
+  assert.deepEqual(await child.exited, { code: 130, sig: null });
+  assert.match(child.log(), /^pull aborted$/m, 'the pull call was aborted');
+  assert.match(child.seen.err, /^interrupted: what was started has been removed\n$/);
 });
 
 test('Ctrl-C while a host-mode browser runs: the command and everything it started is gone', { skip: POSIX }, async (t) => {
@@ -576,5 +683,6 @@ test('the skill stops before the first pull, and the docs name the image, its si
   assert.match(read('agents/design-reviewer.md'), /look at the screenshots from the run too/);
   for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /mcr\.microsoft\.com\/playwright:v1\.65\.2-noble[\s\S]*1 GB/, file);
   assert.match(read('PRIVACY.md'), /cache\/sim\/<run>\/evidence\//);
+  assert.match(read('README.md'), /on Windows[^\n]*without a shell[^\n]*node_modules\/@playwright\/test\/cli\.js[^\n]*only the direct child/);
   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.18\.0 - 2026-12-19\n/);
 });

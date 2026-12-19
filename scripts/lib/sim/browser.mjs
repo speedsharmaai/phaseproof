@@ -5,7 +5,7 @@ import { doorSpec, projectName, sealedNetwork } from './compose.mjs';
 import { SimRefusal, judgeNow } from './run.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { collect, EvidenceError, hashFile } from './evidence.mjs';
-import { track } from './signals.mjs';
+import { on, settle, track } from './signals.mjs';
 import { ppPath } from '../project.mjs';
 
 export class BrowserFail extends Error {
@@ -82,7 +82,14 @@ export async function pullBrowser(root, spec, out) {
   if (imagePresent(root, ref)) return out(`the browser image is already here: ${ref}`);
   const free = freeGigabytes(root);
   out(`pulling ${ref}: ${PINNED[spec.version].size}${free === null ? '' : `, and ${free} GB are free here`}`);
-  const r = await dockerRun(root, ['pull', ref], { timeout: 3600000 });
+  // Registered with the signal registry like the probe's pull in simUp: Ctrl-C or a closed terminal stops the docker group, and the process exits 130.
+  const undo = on('abort', () => {});
+  let r;
+  try {
+    r = await settle(dockerRun(root, ['pull', ref], { timeout: 3600000 }));
+  } finally {
+    undo();
+  }
   if (r.status !== 0) throw new BrowserFail('pull', `could not pull ${ref}: ${tail(r.stderr, 3)}`);
   out(`pulled ${ref}`);
 }
@@ -166,7 +173,8 @@ async function inContainer(ctx, step, raw, env, refsIn, seconds) {
     must(root, args);
     sealOrFail(ctx, project, name, 'before starting');
     if (refsIn) must(root, ['cp', `${refsIn}${process.platform === 'win32' ? '\\' : '/'}.`, `${name}:/out/refs`]);
-    const r = await dockerRun(root, ['start', '-a', name], { timeout: seconds * 1000, maxBytes: MAX_LOG });
+    // After a signal the main path stops here: the registry removes the container by its label and exits, and nothing is copied out or written.
+    const r = await settle(dockerRun(root, ['start', '-a', name], { timeout: seconds * 1000, maxBytes: MAX_LOG }));
     if (r.cut) dockerSync(root, ['kill', name]);
     sealOrFail(ctx, project, name, 'after');
     must(root, ['cp', `${name}:/out/.`, raw]);
@@ -178,7 +186,7 @@ async function inContainer(ctx, step, raw, env, refsIn, seconds) {
 
 async function onHost(ctx, spec, raw, env, seconds) {
   const [program, ...rest] = spec.command;
-  const r = await track(runProgram(program, rest, { cwd: join(ctx.root, BROWSER_DIR), env: { ...process.env, ...env, PP_OUT: raw }, timeout: seconds * 1000, maxBytes: MAX_LOG }));
+  const r = await settle(track(runProgram(program, rest, { cwd: join(ctx.root, BROWSER_DIR), env: { ...process.env, ...env, PP_OUT: raw }, timeout: seconds * 1000, maxBytes: MAX_LOG })));
   return { status: r.status, cut: r.cut, log: `${r.stdout}\n${r.stderr}` };
 }
 
@@ -224,7 +232,7 @@ export async function runBrowser(ctx, step) {
     rmSync(refsIn, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   ctx.evidence.push(...found);
-  if (host) ctx.browser.hostRan = true;
+  if (ran.cut === 'too-large') throw new BrowserFail('too-large', `the browser printed more than ${MAX_LOG / 1024 / 1024} MB of output and was stopped`);
   if (ran.cut) throw new BrowserFail('timeout', `the browser did not finish within ${seconds} seconds and was stopped`);
   if (ran.status !== 0) throw new BrowserFail('test', `the browser test failed (exit ${ran.status}):\n${tail(ran.log, 15).slice(-1500)}`);
   return { screenshots: found.filter((e) => e.kind === 'screenshot').map((e) => ({ name: e.name, verdict: e.verdict })), videos: found.filter((e) => e.kind === 'video').length };

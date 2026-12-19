@@ -53,6 +53,7 @@ export function browserFake(base, root, o = {}) {
       return ok(JSON.stringify([...list, c]));
     }
     if (a === 'cp' && args[1].startsWith(`${box.name}:`)) {
+      if (o.cpOutFails) return { status: 1, stdout: '', stderr: 'no such container' };
       for (const [rel, bytes] of Object.entries(o.output?.(box) ?? output())) {
         mkdirSync(dirname(join(args[2], rel)), { recursive: true });
         writeFileSync(join(args[2], rel), bytes);
@@ -65,10 +66,16 @@ export function browserFake(base, root, o = {}) {
     }
     if (a === 'start' && b === '-a') {
       box.started = true;
+      box.startTimeout = options?.timeout;
+      if (o.cut) return Promise.resolve({ status: 137, stdout: '', stderr: '', cut: o.cut });
       if (o.hang) return new Promise((done) => setTimeout(() => done({ status: 137, stdout: '', stderr: '', cut: 'timeout' }), options.timeout));
       // What docker does when it is stopped: the client dies and the container goes on.
       if (o.hangUntilAbort) return new Promise((done) => abortSignal().addEventListener('abort', () => done({ status: 130, stdout: '', stderr: '' }), { once: true }));
       return Promise.resolve({ status: o.exit ?? 0, stdout: 'running 1 test\n', stderr: o.exit ? 'Error: boom' : '' });
+    }
+    if (a === 'pull') {
+      box.pulls = (box.pulls ?? 0) + 1;
+      return new Promise((done) => abortSignal().addEventListener('abort', () => (o.note?.('pull aborted'), done({ status: 130, stdout: '', stderr: '' })), { once: true }));
     }
     if (a === 'kill') return (box.killed = true, ok());
     if (a === 'rm' && (args.includes(box.name) || args.includes('id-browser'))) box.made = false;

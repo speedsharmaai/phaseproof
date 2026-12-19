@@ -39,7 +39,9 @@ export function compareScreens(name, [b1, b2, a]) {
   const out = [];
   for (const [key, shot] of after) {
     const diff = shot.diff ? `.phaseproof/cache/sim/${a.record.run}/evidence/${shot.diff}` : null;
-    const status = again.get(key)?.verdict === 'changed' ? 'noisy' : shot.verdict === 'changed' ? 'changed' : shot.verdict === 'new' || !first.has(key) ? 'new' : 'same';
+    // A screenshot the first before run took must have been compared, and found the same, by the second; anything else (changed, missing, written, new) means the before side cannot be trusted.
+    const trusted = !first.has(key) || again.get(key)?.verdict === 'same';
+    const status = !trusted ? 'noisy' : !first.has(key) || ['new', 'written'].includes(shot.verdict) ? 'new' : shot.verdict === 'changed' ? 'changed' : 'same';
     out.push({ step: shot.step, name: shot.name, status, ...(diff && status === 'changed' ? { diff } : {}) });
   }
   for (const [key, shot] of first) if (!after.has(key)) out.push({ step: shot.step, name: shot.name, status: 'gone' });

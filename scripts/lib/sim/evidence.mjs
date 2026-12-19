@@ -1,4 +1,4 @@
-import { closeSync, copyFileSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync } from 'node:fs';
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { ppPath, readJson, writeJson } from '../project.mjs';
@@ -22,6 +22,27 @@ export function hashFile(path) {
     closeSync(fd);
   }
   return hash.digest('hex');
+}
+
+// One read of the bytes: they are hashed and written from the same buffer, and the size is what was written, so a file swapped after the copy is
+// not vouched for. A symbolic link at the source is refused where the system can (O_NOFOLLOW).
+export function copyHashed(from, to) {
+  const hash = createHash('sha256');
+  const buffer = Buffer.alloc(1024 * 1024);
+  const source = openSync(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const target = openSync(to, 'w');
+  let size = 0;
+  try {
+    for (let n = readSync(source, buffer, 0, buffer.length, null); n > 0; n = readSync(source, buffer, 0, buffer.length, null)) {
+      hash.update(buffer.subarray(0, n));
+      writeSync(target, buffer, 0, n);
+      size += n;
+    }
+  } finally {
+    closeSync(source);
+    closeSync(target);
+  }
+  return { size, sha256: hash.digest('hex') };
 }
 
 // The regular files under a folder the container wrote: no symbolic link is followed or listed, and the walk has a depth and a count limit,
@@ -88,18 +109,24 @@ export function collect(raw, evidence, { scenario, step }) {
   const files = new Map(walk(raw).map((f) => [f.path, f.size]));
   const entries = [];
   const keep = (kind, name, from, extra = {}) => {
-    const size = files.get(from);
-    if (size === undefined || size > LIMITS.file) return;
+    const seen = files.get(from);
+    if (seen === undefined) throw new EvidenceError(`${from} is missing, or is a link and not a file, so the ${kind} "${name}" cannot be kept`);
+    if (seen > LIMITS.file) throw new EvidenceError(`${from} is larger than ${LIMITS.file / 1024 ** 3} GB, so the ${kind} "${name}" cannot be kept`);
     const ext = from.slice(from.lastIndexOf('.'));
     const file = `${scenario}.${step}.${kind}.${name}${ext}`;
     mkdirSync(evidence, { recursive: true });
-    copyFileSync(join(raw, from), join(evidence, file));
-    const sha256 = hashFile(join(evidence, file));
+    let copied;
+    try {
+      copied = copyHashed(join(raw, from), join(evidence, file));
+    } catch {
+      throw new EvidenceError(`${from} could not be read as a plain file, so the ${kind} "${name}" cannot be kept`);
+    }
+    const { size, sha256 } = copied;
     entries.push({ kind, name, scenario, step, file, size, sha256, ...(kind === 'video' && size > LARGE_VIDEO ? { large: true } : {}), ...extra });
   };
   for (const s of readShots(raw)) {
-    keep('screenshot', s.name, `shots/${s.file}`, { verdict: s.verdict, ...(s.diff && files.has(`shots/${s.diff}`) ? { diff: `${scenario}.${step}.diff.${s.name}.png` } : {}) });
-    if (s.diff && files.has(`shots/${s.diff}`)) keep('diff', s.name, `shots/${s.diff}`);
+    keep('screenshot', s.name, `shots/${s.file}`, { verdict: s.verdict, ...(s.diff ? { diff: `${scenario}.${step}.diff.${s.name}.png` } : {}) });
+    if (s.diff) keep('diff', s.name, `shots/${s.diff}`);
   }
   for (const [path] of files) {
     const m = /^results\/(?:.*\/)?([^/]+)\/(video\.webm|trace\.zip)$/.exec(path);
@@ -118,6 +145,16 @@ const orderFile = (root) => ppPath(root, 'runs', 'sim-evidence.json');
 // The newest KEEP_RUNS runs of a phase keep their evidence; older folders go. "Newest" is the place in this list, which only grows at its end:
 // two runs in the same millisecond are not ordered by a clock.
 export function keepNewest(root, phase, run, cacheDir, protect = []) {
+  // A run folder with no record is one that was cut off before it wrote one (a signal): nothing else would ever remove it.
+  let names = [];
+  try {
+    names = readdirSync(cacheDir);
+  } catch {
+    // no cache yet
+  }
+  for (const name of names) {
+    if (name !== run && !protect.includes(name) && !existsSync(ppPath(root, 'runs', 'sim', `${name}.json`))) rmSync(join(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
   const list = (readJson(orderFile(root), []) ?? []).filter((r) => r && typeof r.run === 'string');
   if (!list.some((r) => r.run === run)) list.push({ phase: String(phase), run });
   const mine = list.filter((r) => r.phase === String(phase));

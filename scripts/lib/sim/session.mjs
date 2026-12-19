@@ -220,7 +220,7 @@ export async function runOnce(root, o, out) {
     const why = [];
     if (before.code === null || after.code === null) why.push('git could not list the code, so this run is not tied to it');
     if (before.code !== after.code) why.push('code changed during the run');
-    if (ctx.browser?.hostRan) why.push('browser not sealed: a browser step ran on the host, which can reach anything this machine can');
+    if (wantsBrowser && spec.mode === 'host') why.push('browser not sealed: a browser step ran on the host, which can reach anything this machine can');
     if (online) why.push('this run had the network on: it is not sealed, so it is never proof');
     else if (!end.sealed) why.push('the simulation was not sealed when the run ended');
     if (before.sim !== after.sim || (signed && changedSim(root, phase).length)) why.push('sim/ changed during the run');
