@@ -14,7 +14,7 @@ export const scenario = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: 
 export const HEALTH = scenario([request('/health', { expect: { status: 200 }, capture: { name: 'health', pick: { code: 'status' } } })]);
 
 // door(req, state): the reply of the stand-in door. state.created counts `compose create` calls, so it says which run this is.
-export async function simRig(t, { scenarios = { health: HEALTH }, door, approve = true, manifest = {}, scope = '', link = false } = {}) {
+export async function simRig(t, { scenarios = { health: HEALTH }, door, approve = true, manifest = {}, scope = '', link = false, files = {}, fakeOptions = {} } = {}) {
   const main = gitProject(t);
   let root = main;
   put(root, 'src/a.js', 'one\n');
@@ -22,6 +22,7 @@ export async function simRig(t, { scenarios = { health: HEALTH }, door, approve 
   put(root, 'sim/sim.json', JSON.stringify({ ...clone(MANIFEST), timeoutSeconds: 30, ...manifest }));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
   for (const [name, sc] of Object.entries(scenarios)) put(root, `sim/scenarios/${name}.json`, JSON.stringify(sc));
+  for (const [rel, text] of Object.entries(files)) put(root, rel, text);
   commitAll(root);
   if (link) {
     root = join(tempProject(t), 'linked');
@@ -37,7 +38,7 @@ export async function simRig(t, { scenarios = { health: HEALTH }, door, approve 
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  const make = () => fakeDocker({ project: projectName(root), afterStart: ({ containers }) => {
+  const make = () => fakeDocker({ project: projectName(root), ...fakeOptions, afterStart: ({ containers }) => {
     const box = containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door');
     box.NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: String(server.address().port) }] };
   } });
@@ -58,6 +59,7 @@ export async function simRig(t, { scenarios = { health: HEALTH }, door, approve 
     if (args[0] === 'image' && args[1] === 'inspect' && args[2] === '--format') return state.present.has(args[4]) ? ok('sha256:supplied') : { status: 1, stdout: '', stderr: 'no such image' };
     return fake.fn(args);
   };
+  state.fn = fn;
   t.after(useDocker(fn));
   if (approve) {
     const r = cli(root, 'approve', '01');

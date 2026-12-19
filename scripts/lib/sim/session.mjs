@@ -11,6 +11,8 @@ import { SimRefusal, activeFaults, composeFile, containerIds, judgeNow, markInte
 import { checkpoint, on, settle } from './signals.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
+import { BrowserFail, browserSpec, buildImage, checkFiles, imageRef, usesBrowser } from './browser.mjs';
+import { keepNewest } from './evidence.mjs';
 import { onlineSetup } from './online.mjs';
 import { SECRET_KEY } from './mocks.mjs';
 import { dockerIdentity } from './proof.mjs';
@@ -181,13 +183,26 @@ export async function runOnce(root, o, out) {
       }
       for (const name of Object.keys(supplied)) if (!model.services?.[name]) refuse(`${name} is not a service of this simulation, so there is no before image to supply for it`);
     };
+    const spec = browserSpec(manifest);
+    const wantsBrowser = Boolean(spec) && usesBrowser(scenarios);
+    let browserImage = null;
+    if (wantsBrowser && spec.mode === 'container') {
+      try {
+        checkFiles(root, spec);
+        out(`building the browser image from ${imageRef(spec.version).split('@')[0]} and sim/browser/package-lock.json (the network is on until the simulation is sealed)`);
+        browserImage = await settle(buildImage(root, spec, project));
+      } catch (e) {
+        if (e instanceof BrowserFail) refuse(e.message);
+        throw e;
+      }
+    }
     out(online ? 'building and starting the simulation with the network on' : `building and starting the ${tag} simulation${useTree ? ` from the base commit ${base.slice(0, 12)}` : ''} (images are built with the network on, then it is sealed)`);
     const up = await settle(simUp(root, () => {}, { run: runId, rewrite: (model) => {
       rewrite(model);
       online?.rewrite(model);
     }, online: Boolean(online) }));
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === 'string' && v.length >= 6).map(([, v]) => v)));
-    ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId) };
+    ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId), evidence: [], refs: o.references ?? null, browser: wantsBrowser ? { spec, image: browserImage, runs: 0 } : null };
     mkdirSync(ctx.dir, { recursive: true });
     const results = [];
     for (const { name, file, scenario } of scenarios) {
@@ -205,6 +220,7 @@ export async function runOnce(root, o, out) {
     const why = [];
     if (before.code === null || after.code === null) why.push('git could not list the code, so this run is not tied to it');
     if (before.code !== after.code) why.push('code changed during the run');
+    if (wantsBrowser && spec.mode === 'host') why.push('browser not sealed: a browser step ran on the host, which can reach anything this machine can');
     if (online) why.push('this run had the network on: it is not sealed, so it is never proof');
     else if (!end.sealed) why.push('the simulation was not sealed when the run ended');
     if (before.sim !== after.sim || (signed && changedSim(root, phase).length)) why.push('sim/ changed during the run');
@@ -216,9 +232,12 @@ export async function runOnce(root, o, out) {
       fingerprint: { before: before.code, after: after.code },
       seal: online ? { start: { sealed: false, probe: null }, end: { sealed: false, reasons: ['the network was on for this run'] } } : { start: { sealed: true, probe: up.probe }, end: { sealed: end.sealed, reasons: end.reasons.map((r) => r.reason) } },
       sim: { before: before.sim, after: after.sim, signed }, images, scenarios: results,
+      ...(ctx.browser ? { browser: spec.mode === 'host' ? { mode: 'host', sealed: false, note: 'browser not sealed' } : { mode: 'container', sealed: true, playwright: spec.version, image: browserImage.ref, imageId: browserImage.id } } : {}),
+      ...(ctx.evidence.length ? { evidence: ctx.evidence } : {}),
       counts: why.length === 0, why,
     };
     writeJson(join(RUNS(root), `${runId}.json`), record);
+    if (ctx.evidence.length) keepNewest(root, phase ?? 'none', runId, CACHE(root), o.references ? [o.references.record.run] : []);
     return { record, dir: ctx.dir };
   } finally {
     await checkpoint();
@@ -239,6 +258,11 @@ export function summary(record, out) {
   const failed = record.scenarios.filter((s) => !s.ok).map((s) => s.name);
   out(`sim run (${record.role}): ${record.scenarios.length} scenario${record.scenarios.length === 1 ? '' : 's'}, ${steps.length} steps, ${failed.length ? `FAILED: ${failed.join(', ')}` : 'all ok'}`);
   out(record.online ? 'network: ON, not sealed. This run is never proof.' : `seal: ${record.seal.start.sealed ? 'sealed at the start' : 'not sealed at the start'}, ${record.seal.end.sealed ? 'sealed at the end' : 'NOT sealed at the end'}`);
+  if (record.browser) out(record.browser.sealed ? `browser: in a container on the sealed network (Playwright ${record.browser.playwright}, image ${String(record.browser.imageId).slice(0, 19)})` : 'browser: NOT sealed (it ran on this machine). This run is never proof.');
+  if (record.evidence) {
+    const n = (kind) => record.evidence.filter((e) => e.kind === kind).length;
+    out(`evidence: ${n('video')} video${n('video') === 1 ? '' : 's'}, ${n('screenshot')} screenshot${n('screenshot') === 1 ? '' : 's'}${n('trace') ? `, ${n('trace')} trace${n('trace') === 1 ? '' : 's'}` : ''} in .phaseproof/cache/sim/${record.run}/evidence/${record.evidence.some((e) => e.large) ? ' (a video over 50 MB is kept but is not for embedding)' : ''}`);
+  }
   for (const [service, image] of Object.entries(record.images)) out(`image ${service}: ${image.how}${image.ref ? ` (${image.ref})` : ''} ${String(image.id).slice(0, 19)}`);
   out(record.online ? `record: .phaseproof/runs/sim/${record.run}.json, not sealed, not proof (addresses called: ${Object.values(record.online.addresses).join(', ')})` : record.counts ? `record: .phaseproof/runs/sim/${record.run}.json, code and seal unchanged during the run` : `record: .phaseproof/runs/sim/${record.run}.json, CANNOT COUNT AS PROOF: ${record.why.join('; ')}`);
   return failed.length === 0 && (record.counts || Boolean(record.online));

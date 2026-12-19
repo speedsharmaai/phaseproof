@@ -39,7 +39,7 @@ The manual tester and the product owner. They do not read test output. They watc
 
 **Gate runs:** node --test tests/sim-browser.test.mjs
 
-**Budget:** 700 lines, 18 files
+**Budget:** 3,000 lines, 45 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 700 and 18, because phases 08 and 09 each used about 2,400 to 2,600 lines in 46 to 49 files)
 
 ## Decisions
 
@@ -50,3 +50,9 @@ The manual tester and the product owner. They do not read test output. They watc
 - Video is kept for passing runs. Playwright's usual advice is to keep it only on failure to save space; here a passing video is the deliverable. Old runs are pruned instead: the last 3 per phase are kept.
 - Animations, carets and clocks are frozen during screenshots, and a screenshot of unchanged code must match itself in the stability pass before any comparison is trusted.
 - Browser test files live under `sim/browser/` and are signed with the rest of `sim/` when a phase requires proof.
+- Settled when the phase started (2026-12-19), so the seal from phase 07 stays as it is:
+  - Nothing is mounted for writing. The browser container is created without `--rm`, the base references are copied in with `docker cp` before it starts, and its output folder is copied out with `docker cp` after it exits, then the container is removed. This also means the video, which Playwright writes when the context closes, is always complete when it is collected.
+  - The test files from `sim/browser/` are a read-only bind, which the seal already allows.
+  - No `--ipc=host`, which the seal refuses. Chromium gets `--disable-dev-shm-usage` from the template config, and the container may set `ShmSize` and `Init`, which the seal already accepts.
+  - The image is pinned by digest as well as by version, like the door and the probe: `mcr.microsoft.com/playwright:v1.65.2-noble`, about 1 GB to download on either arm64 or amd64.
+  - The browser container carries the project label, goes through the same docker call path as every other container (own process group, abort, exit status checked), and is torn down by the signal registry from phase 09 on Ctrl-C or a closed terminal. The step limit stops it the same way.

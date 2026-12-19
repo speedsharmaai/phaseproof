@@ -1,0 +1,20 @@
+{
+  "title": "A message sent over the WebSocket comes back to the room",
+  "why": "The chat is a relay: a message that is sent must reach everyone who is connected, the sender included.",
+  "manual": [
+    "Open the chat page.",
+    "Type \"hello from the realtime step\" and press Send.",
+    "The message appears in the list with the sender's name."
+  ],
+  "steps": [
+    {
+      "kind": "realtime",
+      "says": "Connect through the door, send a message, and wait for the relay to send it back.",
+      "path": "/ws",
+      "send": {"name": "realtime", "text": "hello from the realtime step"},
+      "match": {"type": "message", "message.text": "hello from the realtime step", "message.name": "realtime"},
+      "within": 10,
+      "capture": {"name": "relayed", "pick": {"name": "value.message.name", "text": "value.message.text"}}
+    }
+  ]
+}

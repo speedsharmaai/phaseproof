@@ -55,7 +55,27 @@ export function checkManifest(m) {
     }
   }
   if (m.noise !== undefined) checkNoise(m.noise, bad);
+  if (m.browser !== undefined) checkBrowser(m.browser, services, bad);
   return problems;
+}
+
+// Names Chromium upgrades to https by itself (the whole top-level domain is on its HSTS preload list), so http://<name>:port never loads.
+export const HSTS_NAMES = ['app', 'dev', 'page', 'new', 'day', 'foo', 'how', 'soy', 'zip', 'mov', 'nexus', 'channel'];
+const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const VIEW = /^[a-z][a-z0-9-]{0,20}$/;
+function checkBrowser(b, services, bad) {
+  if (!plain(b) || Object.keys(b).some((k) => !['playwright', 'app', 'viewports', 'mode', 'command', 'timeoutSeconds'].includes(k))) return bad('browser', 'must be an object with playwright, app, viewports, mode, command and timeoutSeconds only');
+  if (!(typeof b.playwright === 'string' && VERSION.test(b.playwright))) bad('browser.playwright', 'must be the exact Playwright version, like "1.65.2": it names the image, and the test files must install the same one');
+  if (!plain(b.app) || !(b.app.service in services) || !isPort(b.app.port)) bad('browser.app', 'must name a service of the simulation and its port, {"service": "...", "port": 3000}: the address the browser opens');
+  else if (HSTS_NAMES.includes(b.app.service)) bad('browser.app.service', `"${b.app.service}" is also a top-level domain that Chromium always opens over https, so http://${b.app.service}:${b.app.port} never loads. Give the service another name in the compose files`);
+  const views = b.viewports;
+  if (views !== undefined && (!plain(views) || !Object.keys(views).length || Object.keys(views).length > 8)) bad('browser.viewports', 'must list 1 to 8 named sizes, like {"desktop": {"width": 1280, "height": 720}}: the first is the default (1280 by 720 when not set)');
+  else for (const [name, v] of Object.entries(views ?? {})) if (!VIEW.test(name) || !plain(v) || Object.keys(v).sort().join() !== 'height,width' || ![v.width, v.height].every((n) => Number.isInteger(n) && n >= 200 && n <= 4000)) bad(`browser.viewports.${name}`, 'must be a lower-case name with {"width", "height"} whole numbers from 200 to 4000');
+  if (b.mode !== undefined && !['container', 'host'].includes(b.mode)) bad('browser.mode', 'must be "container" (the default, sealed) or "host" (a browser on this machine, never proof)');
+  if (b.mode === 'host') {
+    if (!Array.isArray(b.command) || !b.command.length || b.command.length > 20 || !b.command.every((a) => typeof a === 'string' && a !== '' && a.length < 500)) bad('browser.command', 'host mode needs the command to run, as a list: ["npx", "playwright", "test"]');
+  } else if (b.command !== undefined) bad('browser.command', 'is only for host mode');
+  if (b.timeoutSeconds !== undefined && !(Number.isInteger(b.timeoutSeconds) && b.timeoutSeconds >= 10 && b.timeoutSeconds <= 1800)) bad('browser.timeoutSeconds', 'must be a whole number of seconds from 10 to 1800');
 }
 
 const RULES = ['ignore', 'any-id', 'sort'];

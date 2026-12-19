@@ -72,7 +72,9 @@ test('each planted patch applies cleanly to its example, and the chat one change
   assert.match(readFileSync(join(dir, 'public/style.css'), 'utf8'), /flex-direction: column/);
 });
 
-test('--proof adds the Proof line to the scope', (t) => {
+const dockerAnswers = () => spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 20000 }).status === 0;
+
+test('--proof adds the Proof line to the scope', { skip: !dockerAnswers() && 'both examples carry sim/, so approving with proof reads the compose config through Docker' }, (t) => {
   assert.match(readFileSync(join(prepared(t, 'chat', { proof: true }), 'phases/phase-01-demo/scope.md'), 'utf8'), /\*\*Proof:\*\* required/);
   assert.doesNotMatch(readFileSync(join(prepared(t, 'chat'), 'phases/phase-01-demo/scope.md'), 'utf8'), /Proof:/);
 });

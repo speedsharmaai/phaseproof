@@ -1,0 +1,20 @@
+# Every service sits on the sealed (internal) network; the door is the one way in. The browser container joins the same network by itself.
+services:
+  chat:
+    networks: ["sealed"]
+  door:
+    image: "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682"
+    entrypoint: ["/bin/sh","-c","printf '%s\\n' \"$$DOOR_CONF\" > /tmp/door.conf && exec nginx -c /tmp/door.conf -g 'daemon off;'"]
+    environment:
+      DOOR_CONF: "events {} stream { resolver 127.0.0.11 valid=5s; server { listen 3100; set $$up chat:3100; proxy_pass $$up; } }"
+    ports: ["127.0.0.1::3100"]
+    healthcheck:
+      test: ["CMD","nc","-z","127.0.0.1","3100"]
+      interval: "3s"
+      timeout: "3s"
+      retries: 20
+    networks: ["sealed","front"]
+networks:
+  sealed:
+    internal: true
+  front:

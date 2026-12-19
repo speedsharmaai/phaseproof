@@ -7,6 +7,7 @@ import { FaultError, createFaults } from './faults.mjs';
 import { abortSignal, interrupted, settle, track } from './signals.mjs';
 import { redact } from './mocks.mjs';
 import { REF } from './scenario.mjs';
+import { BrowserFail, runBrowser } from './browser.mjs';
 import { sha256 } from '../project.mjs';
 
 const MAX_BODY = 256 * 1024;
@@ -73,11 +74,16 @@ const subset = (value, want, caps, what) => {
   }
 };
 
-async function request(ctx, step, caps) {
+function doorTarget(ctx, step, caps) {
   const port = ctx.door[step.door ?? Object.keys(ctx.door)[0]];
   const path = fill(step.path, caps);
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || [...path].some((c) => c <= ' ' || c === '#' || c === '\\')) throw new StepFail('path', 'the path after filling in the captures is not a plain path');
   if (!port) throw new StepFail('door', 'the simulation has no door port for this request');
+  return { port, path };
+}
+
+async function request(ctx, step, caps) {
+  const { port, path } = doorTarget(ctx, step, caps);
   const headers = Object.fromEntries(Object.entries(fill(step.headers ?? {}, caps)).map(([k, v]) => [k.toLowerCase(), v]));
   const body = step.body === undefined ? undefined : JSON.stringify(fill(step.body, caps));
   if (body !== undefined) headers['content-type'] ??= 'application/json';
@@ -262,7 +268,67 @@ async function fault(ctx, step, caps) {
   }
 }
 
-const KINDS = { request, run, send, receive, called, fault };
+export const NODE_22 = 'this step needs Node 22, which has WebSocket built in';
+const MAX_FRAMES = 500;
+
+// Opens a WebSocket through the door, sends one message, and waits for a message that matches. Frames that are not JSON or are too large are skipped.
+async function realtime(ctx, step, caps) {
+  if (typeof globalThis.WebSocket !== 'function') throw new StepFail('node22', `${NODE_22}. This is Node ${process.versions.node}`);
+  const { port, path } = doorTarget(ctx, step, caps);
+  const sent = fill(step.send, caps);
+  const text = typeof sent === 'string' ? sent : JSON.stringify(sent);
+  return new Promise((resolve, reject) => {
+    let socket;
+    let frames = 0;
+    let over = false;
+    const end = (fn, value) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      abortSignal().removeEventListener('abort', aborted);
+      try {
+        socket?.close();
+      } catch {
+        // already closed
+      }
+      fn(value);
+    };
+    const timer = setTimeout(() => end(reject, new StepFail('no-message', `no message matched within ${step.within} seconds (${frames} seen)`)), step.within * 1000);
+    const aborted = () => end(reject, new StepFail('aborted', 'the run was interrupted'));
+    abortSignal().addEventListener('abort', aborted, { once: true });
+    try {
+      socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+    } catch {
+      return end(reject, new StepFail('unreachable', 'the WebSocket address was refused'));
+    }
+    socket.onerror = () => end(reject, new StepFail('unreachable', 'the WebSocket did not open'));
+    socket.onclose = () => end(reject, new StepFail('closed', `the connection closed before a message matched (${frames} seen)`));
+    socket.onopen = () => socket.send(text);
+    socket.onmessage = (event) => {
+      if (typeof event.data !== 'string' || event.data.length > MAX_BODY) return;
+      if (++frames > MAX_FRAMES) return end(reject, new StepFail('too-many', `more than ${MAX_FRAMES} messages arrived and none matched`));
+      let value;
+      try {
+        value = JSON.parse(event.data);
+        subset(value, step.match, caps, 'message field');
+      } catch {
+        return;
+      }
+      end(resolve, { count: frames, value });
+    };
+  });
+}
+
+async function browser(ctx, step) {
+  try {
+    return await runBrowser(ctx, step);
+  } catch (e) {
+    if (e instanceof BrowserFail) throw new StepFail(e.why, e.message);
+    throw e;
+  }
+}
+
+const KINDS = { request, run, send, receive, called, fault, realtime, browser };
 
 async function wait(ctx, step, caps) {
   const deadline = Date.now() + step.within * 1000;
@@ -317,6 +383,7 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     const t0 = Date.now();
     let seen = null;
     let fail = null;
+    ctx.at = { scenario: name, label };
     try {
       seen = await (step.kind === 'wait' ? wait : KINDS[step.kind])(ctx, step, caps);
     } catch (e) {
