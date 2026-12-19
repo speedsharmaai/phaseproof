@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, gitProject, put, readAll, tempProject } from './helpers.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
@@ -9,10 +9,10 @@ import { ONLINE_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
 import { ownerWord } from '../scripts/lib/words.mjs';
 import { main } from '../scripts/phaseproof.mjs';
 import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
-import { WARNING } from '../scripts/lib/sim/run.mjs';
+import { WARNING, composeFile } from '../scripts/lib/sim/run.mjs';
 import { addressesFrom, onlineModel, onlineSetup } from '../scripts/lib/sim/online.mjs';
 import { differences, driftLines, keepCalls, simDrift } from '../scripts/lib/sim/drift.mjs';
-import { runOnce } from '../scripts/lib/sim/session.mjs';
+import { parseRunArgs, runOnce } from '../scripts/lib/sim/session.mjs';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
@@ -57,13 +57,13 @@ function drifting(t, noise = []) {
   put(root, 'sim/sim.json', JSON.stringify({ version: 1, name: 'orders', services: { app: { health: 'healthcheck' } }, door: { app: 3000 }, mocks: MOCKS, noise }));
   const journal = { now: [] };
   journals(t, journal);
-  const record = (run, { online = false, at, scenarios, sealed = true }) => {
+  const record = (run, { online = false, at, scenarios, sealed = true, commit = 'c1', simHash = 'h1' }) => {
     const dir = join(root, '.phaseproof/cache/sim', run);
     const kept = Object.entries(scenarios).map(([name, entries]) => {
       journal.now = entries;
       return { name, ok: true, steps: [], calls: keepCalls({ root, manifest: { mocks: MOCKS }, file: 'f.json', dir, secrets: ['planted-env-secret'] }, name) };
     });
-    put(root, `.phaseproof/runs/sim/${run}.json`, JSON.stringify({ run, at, ...(online ? { online: { addresses: ENV } } : {}), seal: { end: { sealed } }, scenarios: kept }));
+    put(root, `.phaseproof/runs/sim/${run}.json`, JSON.stringify({ run, at, commit, sim: { after: simHash }, ...(online ? { online: { addresses: ENV } } : {}), seal: { end: { sealed } }, scenarios: kept }));
   };
   return { root, record, drift: () => { const lines = []; simDrift(root, [], (l) => lines.push(l)); return lines; } };
 }
@@ -207,24 +207,108 @@ test('sim run --online and sim up --online are owner-only: refused from the agen
   const err = [];
   for (const argv of [['sim', 'run', '--online'], ['sim', 'up', '--online']]) assert.equal(main(argv, { root, out: () => {}, err: (s) => err.push(s), terminal: () => false }), 1, argv.join(' '));
   assert.match(err[0], /sim run --online belongs to the owner and needs a terminal/);
-  assert.equal(main(['sim', 'run', '--ref', 'base', '--online'], { root, out: () => {}, err: () => {}, terminal: () => true }) instanceof Promise, true);
+  const lied = [];
+  assert.equal(main(['sim', 'run', '--online'], { root, out: () => {}, err: (s) => lied.push(s), terminal: () => true, env: ENV, confirm: async () => true }), 1, 'an io argument cannot stand in for the terminal, the environment or the prompt');
+  assert.match(lied[0], /needs a terminal/);
 });
 
-test('with a terminal, --online still refuses when the address is not in the environment, and from compare', async (t) => {
+test('--online refuses when the address is not in the environment, and goes with neither --ref base nor compare', async (t) => {
   const rig = await simRig(t, { manifest: { mocks: MOCKS } });
-  const run = (...argv) => new Promise((done) => {
-    const err = [];
-    Promise.resolve(main(argv, { root: rig.root, out: () => {}, err: (s) => err.push(s), terminal: () => true, env: {} })).then((code) => done({ code, err: err.join('\n') }));
-  });
-  assert.match((await run('sim', 'run', '--online')).err, /PAYMENTS_URL is not set to an address/);
-  assert.match((await run('sim', 'run', '--ref', 'base', '--online')).err, /--online runs the code as it is/);
+  await assert.rejects(() => onlineSetup(rig.root, () => {}, { terminal: () => true, env: {}, confirm: async () => true }), /PAYMENTS_URL is not set to an address/);
+  assert.throws(() => parseRunArgs(['--ref', 'base', '--online']), /--online runs the code as it is/);
   assert.match((await cliAsync(rig.root, 'sim', 'compare', '--online')).err, /--online runs the code as it is/);
 });
 
 test('README, PRIVACY.md, the changelog and the skill tell users an online run is the owner\'s, sends real requests, and is never proof', () => {
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-  for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /--online[\s\S]{0,400}(real requests|real keys)/i, file);
+  for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
   assert.match(read('PRIVACY.md'), /unless the owner types/i);
   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.17\.0 /);
   assert.match(read('skills/simulate/SKILL.md'), /never runs? (it )?online|never run `?--online/i);
+});
+
+const online = async (rig) => onlineSetup(rig.root, () => {}, { terminal: () => true, env: ENV, confirm: async () => true });
+const compose = (rig) => composeFile(rig.root);
+
+test('the online compose model, which holds resolved keys, is created 0600 from its first byte and is gone after a pass, a failed up, an interrupt and sim down', async (t) => {
+  const rig = await simRig(t, { manifest: { mocks: MOCKS } });
+  const modes = [];
+  over(t, (args) => {
+    if (args.includes('create')) modes.push(statSync(compose(rig)).mode & 0o777);
+    return null;
+  });
+  await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
+  assert.deepEqual(modes, [0o600], 'not readable by anyone else when docker compose first reads it');
+  assert.equal(existsSync(compose(rig)), false);
+  rig.failOn = /create/;
+  const setup = await online(rig);
+  await assert.rejects(() => runOnce(rig.root, { ref: 'head', images: {}, names: [], online: setup }, () => {}), /could not create the simulation/);
+  assert.equal(existsSync(compose(rig)), false, 'a failed up leaves no file');
+  rig.failOn = null;
+  put(rig.root, '.phaseproof/cache/phase-01-sim.compose.json', '{}');
+  assert.equal((await cliAsync(rig.root, 'sim', 'down')).code, 0);
+  assert.equal(existsSync(compose(rig)), false, 'sim down removes it');
+});
+
+test('an interrupted online run removes the compose model at once and sim status says it was interrupted, not that it was sealed', async (t) => {
+  const rig = await simRig(t, { scenarios: { a: scenario([{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health' }]) }, manifest: { mocks: MOCKS } });
+  const exit = process.exit;
+  let code = null;
+  process.exit = (c) => {
+    code = c;
+  };
+  t.after(() => (process.exit = exit));
+  let leftBehind = null;
+  rig.mutate = () => {
+    if (code !== null) return;
+    process.emit('SIGINT', 'SIGINT');
+    leftBehind = existsSync(compose(rig));
+  };
+  await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
+  assert.equal(code, 130);
+  assert.equal(leftBehind, false);
+  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /last run: interrupted at \d{4}-/);
+});
+
+test('drift on a journal of tens of thousands of calls stays linear, and its output is one line per call', () => {
+  const calls = (n, extra) => Array.from({ length: n }, (_, i) => ({ method: 'POST', path: i % 2 ? '/v1/charges' : `/v1/charges/ch_${String(i).padStart(24, '0')}`, status: 201, response: { id: i, ...extra } }));
+  const started = Date.now();
+  const lines = driftLines('s', 'payments', calls(40000, {}), calls(40000, { amount: 1 }), []);
+  assert.equal(lines.length, 40000);
+  assert.ok(lines.every((l) => !l.same));
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
+test('keeping a journal of about 1 MB is quick, and a noise rule applies only to its own API and its top-level field', (t) => {
+  const root = tempProject(t);
+  t.after(useDocker(() => ok(JSON.stringify({ requests: Array.from({ length: 4000 }, (_, i) => entry({ at: i, body: { id: i, note: 'x'.repeat(120) } })) }))));
+  const started = Date.now();
+  const kept = keepCalls({ root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
+  assert.equal(kept.payments.n, 4000);
+  assert.ok(Date.now() - started < 5000);
+  const call = (response) => [{ method: 'GET', path: '/x', status: 200, response }];
+  const rule = (capture, field) => [{ scenario: 's', capture, field, rule: 'ignore' }];
+  const text = (noise) => driftLines('s', 'payments', call({ a: 1, inner: { a: 1 } }), call({ a: 2, inner: { a: 2 } }), noise)[0].text;
+  assert.match(text(rule('payments', 'a')), /inner\.a: mock 1, real 2/, 'the top-level field is ignored, the same name deeper is not');
+  assert.match(text(rule('shipping', 'a')), /; a: mock 1, real 2|differs: a: mock 1/, 'another API\'s rule does not apply');
+});
+
+test('drift says when the two runs are not of the same code', (t) => {
+  const d = drifting(t);
+  d.record('s', { at: '2026-12-01T00:00:00Z', commit: 'aaaaaaaaaaaaaaaa', scenarios: { a: [entry({ body: CHARGE })] } });
+  d.record('o', { online: true, at: '2026-12-02T00:00:00Z', commit: 'bbbbbbbbbbbbbbbb', scenarios: { a: [entry({ body: CHARGE })] } });
+  assert.match(d.drift()[1], /^note: the two runs are not of the same code: the sealed run was at commit aaaaaaaaaaaa .* the online run at commit bbbbbbbbbbbb/);
+  const same = drifting(t);
+  same.record('s', { at: '2026-12-01T00:00:00Z', scenarios: { a: [entry({ body: CHARGE })] } });
+  same.record('o', { online: true, at: '2026-12-02T00:00:00Z', scenarios: { a: [entry({ body: CHARGE })] } });
+  assert.doesNotMatch(same.drift().join('\n'), /not of the same code/);
+});
+
+test('the refusal names the --online command that was typed, and no doc claims more than the rules do', (t) => {
+  const root = gitProject(t);
+  assert.match(bash(root, 'phaseproof sim up --online').reason, /sim up --online belongs to the owner.*phaseproof sim up --online/);
+  assert.match(bash(root, 'node /p/scripts/phaseproof.mjs sim run --online').reason, /phaseproof sim run --online/);
+  const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+  for (const file of ['README.md', 'PRIVACY.md', 'CHANGELOG.md', 'docs/decisions/0007-owner-only-actions-on-every-host.md', 'phases/phase-09-failures-and-network/progress.md']) assert.doesNotMatch(read(file), /refuses? (without a terminal )?under every name|under every name the agent/i, file);
+  assert.match(read('docs/decisions/0007-owner-only-actions-on-every-host.md'), /not refused[\s\S]{0,300}(alias|faked terminal)/i);
 });

@@ -1,6 +1,6 @@
 {
   "title": "An order is held for retry when the connection to the payments API is dropped mid-request.",
-  "why": "A vendor that cuts the connection without an answer leaves the app not knowing whether the charge happened. The mock resets the connection on every call under the path; the app must hold the order and look the charge up before charging again. Set the wait for recovery above the app's retry delay but below its retry limit.",
+  "why": "A vendor that cuts the connection without an answer leaves the app not knowing whether the charge happened. The mock resets the connection on every call under the path; the order must be held and charged once when the API is back. The mock keeps no state, so a lookup never finds an earlier charge: this does not prove the app looks one up. Set the wait above the retry delay, below the retry limit.",
   "manual": ["Make every payments call drop the connection.", "Place an order: 202 and \"held for retry\".", "Wait for the first retry: still held.", "Restore the API, and wait for the next retry: the order is paid, with one successful charge."],
   "steps": [
     {"kind": "fault", "says": "Make every payments call drop the connection.", "action": "drop", "api": "payments", "path": "/v1"},

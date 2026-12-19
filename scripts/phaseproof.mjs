@@ -658,7 +658,8 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     err = (s) => e(phrase(s));
   }
   const cmd = commands[name];
-  if (cmd && onlineSim(name, args) && !terminal()) {
+  const online = Boolean(cmd) && onlineSim(name, args);
+  if (online && !hasTerminal()) {
     err(`phaseproof: sim ${args[0]} --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`);
     return 1;
   }
@@ -676,7 +677,7 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     return 1;
   };
   try {
-    const done = cmd(root, args, out, { ...io, terminal });
+    const done = cmd(root, args, out, online ? { terminal: hasTerminal } : { ...io, terminal });
     return done && typeof done.then === 'function' ? done.then(() => 0, failed) : 0;
   } catch (e) {
     return failed(e);

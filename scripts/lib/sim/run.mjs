@@ -1,4 +1,5 @@
-import { chmodSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
 import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectName, renderedArgs, sealedNetwork } from './compose.mjs';
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
@@ -16,6 +17,13 @@ const refuse = (m) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service'] ?? '';
 const recordFile = (root) => ppPath(root, 'runs', `phase-${currentPhase(root)}-sim.json`);
+// The compose model Docker filled in from the environment: with --online it holds the owner's real keys.
+export const composeFile = (root) => ppPath(root, 'cache', `phase-${currentPhase(root)}-sim.compose.json`);
+export function markInterrupted(root) {
+  const file = recordFile(root);
+  const saved = readJson(file, null);
+  if (saved) writeJson(file, { ...saved, interrupted: new Date().toISOString() });
+}
 export const faultFile = (root) => ppPath(root, 'runs', 'sim-faults.json');
 export const activeFaults = (root) => {
   const list = readJson(faultFile(root), []);
@@ -63,6 +71,7 @@ export function judgeNow(root, project, door) {
 export function teardown(root, project) {
   dockerSync(root, ['rm', '-f', '-v', probeName(project)]);
   rmSync(faultFile(root), { force: true });
+  rmSync(composeFile(root), { force: true });
   const each = (list, rm) => {
     const found = dockerSync(root, [...list, '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
     if (found.length) dockerSync(root, [...rm, ...found]);
@@ -126,6 +135,7 @@ function guard(root, project, out, abort) {
   const handler = async (sig) => {
     out('interrupted: removing what sim up started');
     abort.abort();
+    markInterrupted(root);
     await sleep(1500);
     teardown(root, project);
     process.exit(sig === 'SIGINT' ? 130 : 143);
@@ -175,10 +185,13 @@ export async function simUp(root, out, opts = {}) {
     if (rendered.services?.[DOOR]?.build) fail('the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file');
     opts.rewrite?.(rendered);
     for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
-    const file = ppPath(root, 'cache', `phase-${record.phase}-sim.compose.json`);
+    const file = composeFile(root);
     ensureLine(ppPath(root, '.gitignore'), 'cache/');
-    writeJson(file, rendered);
-    if (opts.online) chmodSync(file, 0o600);
+    if (opts.online) {
+      mkdirSync(dirname(file), { recursive: true });
+      rmSync(file, { force: true });
+      writeFileSync(file, `${JSON.stringify(rendered)}\n`, { mode: 0o600 });
+    } else writeJson(file, rendered);
     out('creating the containers: images are pulled and built now, with the network on, and nothing runs yet');
     const created = await dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal });
     if (created.status !== 0) fail(`docker compose could not create the simulation:\n${tail(created.stderr, 15)}`);
@@ -252,7 +265,7 @@ export async function simStatus(root, args, out) {
   if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):\n${active.map((f) => `  ${faultText(f)}`).join('\n')}`);
   if (!live.length) {
     out(`no simulation is running (compose project ${project})`);
-    out(saved ? `last run: ${saved.sealed ? 'sealed' : 'not sealed'} at ${saved.at}${saved.reasons?.length ? `: ${saved.reasons.join('; ')}` : ''}` : 'no run is recorded');
+    out(saved?.interrupted ? `last run: interrupted at ${saved.interrupted}, before it finished; what it left was removed` : saved ? `last run: ${saved.sealed ? 'sealed' : 'not sealed'} at ${saved.at}${saved.reasons?.length ? `: ${saved.reasons.join('; ')}` : ''}` : 'no run is recorded');
     if (saved?.after) out(wholeText(saved.after));
     if (calls) refuse(`the mock for ${calls} is not running`);
     return;

@@ -59,12 +59,15 @@ function leaves(value, rules, at = '', rule = null, out = new Map(), depth = 0) 
   const v = normalise(value, rule);
   if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at}.${i}`, null, out, depth + 1));
   else if (v !== null && typeof v === 'object') {
-    for (const [k, item] of Object.entries(v)) if (rules.get(k)?.rule !== 'ignore') leaves(item, rules, at ? `${at}.${k}` : k, rules.get(k), out, depth + 1);
+    for (const [k, item] of Object.entries(v)) {
+      const rule = at === '' ? rules.get(k) : null;
+      if (rule?.rule !== 'ignore') leaves(item, rules, at ? `${at}.${k}` : k, rule, out, depth + 1);
+    }
   } else out.set(at, v);
   return out;
 }
 
-// The same noise rules as compare, by scenario and field name: ignore drops the field, any-id and sort tidy its value.
+// The same noise rules as compare. A rule whose capture is the API's name, in its own scenario, applies to that field of the answer's body, at the top level only: ignore drops it, any-id and sort tidy its value.
 export function differences(mock, real, rules) {
   const found = [];
   if ((mock.fault ? `fault ${mock.fault}` : mock.status) !== (real.fault ? `fault ${real.fault}` : real.status)) found.push(`status mock ${mock.fault ?? mock.status}, real ${real.fault ?? real.status}`);
@@ -80,13 +83,17 @@ export function differences(mock, real, rules) {
 const keyOf = (c) => `${String(c.method).toUpperCase()} ${c.path.replace(IN_PATH, '<id>')}`;
 const group = (calls) => {
   const by = new Map();
-  for (const c of calls) by.set(keyOf(c), [...(by.get(keyOf(c)) ?? []), c]);
+  for (const c of calls) {
+    const key = keyOf(c);
+    if (by.has(key)) by.get(key).push(c);
+    else by.set(key, [c]);
+  }
   return by;
 };
 
 // Pairs each call of the sealed run with the same call (method, path with ids left out, n-th time) of the online run. One line each.
 export function driftLines(scenario, api, sealed, online, noise) {
-  const rules = new Map(noise.filter((r) => r.scenario === scenario).map((r) => [r.field, r]));
+  const rules = new Map(noise.filter((r) => r.scenario === scenario && r.capture === api).map((r) => [r.field, r]));
   const [a, b] = [group(sealed), group(online)];
   const lines = [];
   for (const key of new Set([...a.keys(), ...b.keys()])) {
@@ -144,10 +151,11 @@ export function simDrift(root, args, out) {
     }
     for (const [api, calls] of Object.entries(scenario.calls)) {
       if (calls.error || !twin.calls[api] || twin.calls[api].error) lines.push({ same: false, text: `${scenario.name}  ${api}: not compared: ${calls.error ?? twin.calls[api]?.error ?? 'the sealed run has no record of this mock'}` });
-      else lines.push(...driftLines(scenario.name, api, keptFor(root, sealed, scenario.name, api, twin.calls[api]), keptFor(root, online, scenario.name, api, calls), manifest.noise ?? []));
+      else for (const line of driftLines(scenario.name, api, keptFor(root, sealed, scenario.name, api, twin.calls[api]), keptFor(root, online, scenario.name, api, calls), manifest.noise ?? [])) lines.push(line);
     }
   }
   out(`drift: sealed run ${sealed.run} against online run ${online.run}`);
+  if (sealed.commit !== online.commit || sealed.sim?.after !== online.sim?.after) out(`note: the two runs are not of the same code: the sealed run was at commit ${String(sealed.commit).slice(0, 12)} with sim/ ${String(sealed.sim?.after).slice(0, 8)}, the online run at commit ${String(online.commit).slice(0, 12)} with sim/ ${String(online.sim?.after).slice(0, 8)}. A difference may come from that and not from the API`);
   for (const l of lines) out(`  ${l.text}`);
   if (missing.length) out(`not compared (the last sealed run did not run them): ${missing.join(', ')}`);
   const bad = lines.filter((l) => !l.same).length;

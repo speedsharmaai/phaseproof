@@ -1,6 +1,6 @@
 {
   "title": "An order is held for retry while the payments API is slow, and paid once it answers fast again.",
-  "why": "The app waits 2 seconds for payments. A 5 second answer must not freeze the order or charge it twice: it is held and retried. The mock is slowed, not stopped (stop would refuse the call at once): the call is accepted and answered late, as a struggling vendor does.",
+  "why": "The app waits 2 seconds for payments. A 5 second answer must not freeze the order: it is held and retried. The mock is slowed, not stopped (stop would refuse the call at once): the call is accepted and answered late, as a struggling vendor does.",
   "manual": ["Make payments answer after 5 seconds.", "Place an order: the app gives up after 2 seconds and answers 202, held for retry.", "Make payments fast again and check a call answers in under 200 ms.", "Wait for the retry: the order is paid."],
   "steps": [
     {"kind": "fault", "says": "Make every payments call take 5 seconds.", "action": "slow", "api": "payments", "path": "/v1", "ms": 5000},

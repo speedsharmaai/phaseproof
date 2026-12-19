@@ -7,7 +7,7 @@ import { dockerSync, usePinnedProgram } from './docker.mjs';
 import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
-import { SimRefusal, activeFaults, containerIds, judgeNow, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
+import { SimRefusal, activeFaults, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
 import { onlineSetup } from './online.mjs';
@@ -160,11 +160,10 @@ export async function runOnce(root, o, out) {
   const runId = `phase-${phase ?? 'none'}-${tag}-${randomBytes(4).toString('hex')}`;
   let own = null;
   let ctx = null;
-  let rendered = null;
   const stopGuard = guarded(() => {
     ctx?.faults?.undoAll('interrupt');
+    markInterrupted(root);
     teardown(root, project);
-    if (online && rendered) rmSync(rendered, { force: true });
     own?.remove();
   });
   try {
@@ -204,7 +203,6 @@ export async function runOnce(root, o, out) {
       rewrite(model);
       online?.rewrite(model);
     }, online: Boolean(online) });
-    rendered = up.file;
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === 'string' && v.length >= 6).map(([, v]) => v)));
     ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId) };
     mkdirSync(ctx.dir, { recursive: true });
@@ -241,7 +239,6 @@ export async function runOnce(root, o, out) {
     return { record, dir: ctx.dir };
   } finally {
     teardown(root, project);
-    if (online && rendered) rmSync(rendered, { force: true });
     own?.remove();
     stopGuard();
     release();
