@@ -13,12 +13,18 @@ const made = (code) => {
   process.exit(code);
 };
 log(args.join(' '));
+// What a docker command does when Ctrl-C reaches it: it stops, with nothing on stdout.
+process.on('SIGINT', () => process.exit(130));
+const later = (name, fn) => setTimeout(fn, Number(process.env[name] ?? 0));
 if (args[0] === 'version') process.stdout.write('24.0.2\n');
-else if (args[0] === 'ps') process.stdout.write(readdirSync(`${dir}/containers`).map((f) => `${f}\n`).join(''));
-else if (args[0] === 'rm') for (const id of args) rmSync(`${dir}/containers/${id}`, { force: true });
+else if (args[0] === 'ps') later('FAKE_PS_MS', () => process.stdout.write(readdirSync(`${dir}/containers`).map((f) => `${f}\n`).join('')));
+else if (args[0] === 'rm') later('FAKE_RM_MS', () => args.forEach((id) => rmSync(`${dir}/containers/${id}`, { force: true })));
 else if (args[0] === 'compose' && args.includes('config')) process.stdout.write(JSON.stringify({ services: { app: { ports: [{ target: 3000, published: '3000' }] }, door: { ports: [{ target: 3000 }] } } }));
 else if (args[0] === 'compose' && args.includes('create')) {
   log('create started');
+  // The daemon has the request: a Ctrl-C that reaches this program does not stop the create.
+  process.removeAllListeners('SIGINT');
+  process.on('SIGINT', () => log('create got SIGINT'));
   process.on('SIGTERM', () => {
     log('create got SIGTERM');
     setTimeout(() => made(143), 1000);

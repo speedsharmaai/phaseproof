@@ -28,6 +28,10 @@ export function track(promise) {
 // Aborted on the first signal: a fetch or a docker call started with it is stopped, and tracked, so the cleanup waits for it.
 export const abortSignal = () => controller.signal;
 
+// One turn of the event loop, so a signal that arrived while the main path ran without yielding is handled (and the process exits under us)
+// before the main path goes on or finishes.
+export const checkpoint = () => settle(new Promise((r) => setImmediate(r)));
+
 // After a signal the main path waits here, and the process exits under it.
 export async function settle(value) {
   const v = await value;
@@ -86,9 +90,12 @@ export function on(phase, fn) {
   }
   return () => {
     steps[phase].delete(fn);
-    if (!hit && listening && ORDER.every((p) => !steps[p].size)) {
-      listening = false;
-      for (const sig of SIGNALS) process.off(sig, handler);
-    }
+    // Not at once: a signal already waiting for the event loop must find the listener, or it would take its default action.
+    setImmediate(() => {
+      if (!hit && listening && ORDER.every((p) => !steps[p].size)) {
+        listening = false;
+        for (const sig of SIGNALS) process.off(sig, handler);
+      }
+    });
   };
 }

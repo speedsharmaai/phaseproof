@@ -8,7 +8,7 @@ import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
 import { SimRefusal, activeFaults, composeFile, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
-import { on, settle } from './signals.mjs';
+import { checkpoint, on, settle } from './signals.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
 import { onlineSetup } from './online.mjs';
@@ -221,11 +221,13 @@ export async function runOnce(root, o, out) {
     writeJson(join(RUNS(root), `${runId}.json`), record);
     return { record, dir: ctx.dir };
   } finally {
-    await settle();
+    await checkpoint();
     teardown(root, project);
     own?.remove();
+    await checkpoint();
     stopGuard();
     release();
+    await checkpoint();
   }
 }
 

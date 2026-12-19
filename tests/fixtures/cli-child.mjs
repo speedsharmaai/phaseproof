@@ -21,9 +21,15 @@ const base = fakeDocker({ project: projectName(root), afterStart: ({ containers 
 } });
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const build = { context: root, dockerfile: 'Dockerfile' };
+let sent = false;
 useDocker((args) => {
   const line = args.join(' ');
   log(line);
+  // Ctrl-C landing while the end-of-run cleanup runs without yielding: the signal is queued until the main path next yields.
+  if (process.env.SELF_SIGINT_ON_RM && !sent && line.startsWith('rm -f -v id-')) {
+    sent = true;
+    process.kill(process.pid, 'SIGINT');
+  }
   if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { build, ports: [{ target: 3000, published: '3000' }] }, payments: { build }, door: { ports: [{ target: 3000 }] } } }));
   if (args[0] === 'compose' && args.includes('exec')) return args.includes('slow') ? new Promise((done) => setTimeout(() => done({ status: 1, stdout: '', stderr: 'killed' }), 2500)) : ok('');
   if (args[0] === 'compose' && args.includes('create')) return new Promise((done) => setTimeout(() => (log('create settled'), done(base.fn(args))), Number(createMs)));

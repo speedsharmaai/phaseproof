@@ -142,11 +142,18 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - The step runner stops at the registry before each step and after each await (including `wait` and `receive` polls), writes nothing once interrupted (all scenario output goes through one function), and a request step is a tracked fetch aborted by the registry's signal.
 - Tests that failed before the fix and pass after: the real CLI with a real `docker` program on PATH (`tests/fixtures/fake-docker.mjs`) whose create, on TERM, waits 1 s and then makes its container (the container is swept, the message is honest, SIGINT and SIGHUP); a slow `run` step with a following step (no output after the signal, the next step's exec never logged). The "message cannot be written" test is back, against the registry.
 
+## Fix round 6: Ctrl-C reaches the docker children, and a signal that arrives while the main path runs
+
+- Every docker child, sync and async, is started in its own process group on POSIX (Windows keeps the shared console, and this is not tested there), so a terminal Ctrl-C reaches phaseproof and not the `ps` it is reading. Every docker call whose output is read (`ps`, `inspect`, the network and volume lists, the teardown's lists) now checks its exit status, tries once more, and fails loudly instead of reading "nothing there". `fail()` says "N containers could not be removed" instead of "Everything was removed" when a look afterwards still finds some.
+- The registry's listeners and steps stay until the main path has yielded to the event loop (`checkpoint`), so a signal that arrived while it ran without yielding is handled, with the steps still registered, before the run finishes or a `finally` unregisters anything. Unregistering removes the listeners one turn later, and never while a signal is pending.
+- Every async docker call (exec, probe, pull included) is stopped by the registry's signal by default, so the SIGTERM then SIGKILL reaches them and they are waited for.
+- Tests, each failing before the fix and passing after: the real CLI in its own process group with a real `docker` on PATH that exits 130 with empty output on SIGINT (Ctrl-C to the group just after create returned; Ctrl-C repeated over the teardown's `ps` and the sweep's), and a self-sent SIGINT during the end-of-run `rm -f` of a normal `sim run`.
+
 ## Tests and budget
 
-- `npm test`: 844 tests, 841 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 52 tests, green five times in a row.
-- Budget as `measure()` counts it against `0b81cc0`: 1,912 lines in 34 files (limit 3,000 and 45).
+- `npm test`: 847 tests, 844 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 55 tests, green five times in a row.
+- Budget as `measure()` counts it against `0b81cc0`: 2,030 lines in 34 files (limit 3,000 and 45).
 
 ## Notes for later phases
 

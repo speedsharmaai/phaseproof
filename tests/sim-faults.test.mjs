@@ -453,3 +453,65 @@ test('a message that cannot be written does not stop the cleanup, which runs bef
   off.forEach((f) => f());
   assert.deepEqual(ran, ['keys', 'teardown', 'teardown', 'message'], 'teardown runs twice, the second a sweep, and the message comes last');
 });
+
+// Ctrl-C goes to the whole process group, so these children are started in one of their own and the test signals the group, as a terminal does.
+const spawnGroup = (t, cwd, args, env) => {
+  const proc = spawn(process.execPath, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => {
+    try {
+      process.kill(-proc.pid, 'SIGKILL');
+    } catch {
+      // already gone
+    }
+  });
+  const seen = { out: '', err: '' };
+  proc.stdout.on('data', (d) => (seen.out += d));
+  proc.stderr.on('data', (d) => (seen.err += d));
+  return { proc, seen, exited: new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig }))), ctrlC: () => process.kill(-proc.pid, 'SIGINT') };
+};
+const CLI = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
+
+test('Ctrl-C to the process group just after create returned: docker children are not hit, so it is 130, stamped, swept, and never "no container was created"', { skip: POSIX }, async (t) => {
+  const rig = await simRig(t);
+  const fake = withFakeDocker(t);
+  const run = spawnGroup(t, rig.root, [CLI, 'sim', 'up'], { ...fake.env, FAKE_CREATE_MS: '400', FAKE_PS_MS: '500' });
+  await waitFor(join(fake.dir, 'calls.log'), /CONTAINER CREATED/);
+  await new Promise((r) => setTimeout(r, 100));
+  run.ctrlC();
+  assert.deepEqual(await run.exited, { code: 130, sig: null });
+  assert.match(String(JSON.parse(readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')).interrupted), /^\d{4}-/, readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8') + JSON.stringify(run.seen));
+  assert.deepEqual(readdirSync(join(fake.dir, 'containers')), []);
+  assert.doesNotMatch(run.seen.out + run.seen.err, /no container was created|Everything was removed/);
+});
+
+test('Ctrl-C landing on the teardown\'s ps and on the sweep\'s cannot make it read "no containers": what the create made is swept and the message is true', { skip: POSIX }, async (t) => {
+  const rig = await simRig(t);
+  const fake = withFakeDocker(t);
+  const run = spawnGroup(t, rig.root, [CLI, 'sim', 'up'], { ...fake.env, FAKE_PS_MS: '500' });
+  await waitFor(join(fake.dir, 'calls.log'), /create started/);
+  run.ctrlC();
+  for (let i = 0; i < 24; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    try {
+      run.ctrlC();
+    } catch {
+      break;
+    }
+  }
+  assert.deepEqual(await run.exited, { code: 130, sig: null });
+  assert.deepEqual(readdirSync(join(fake.dir, 'containers')), [], 'nothing is left');
+  assert.doesNotMatch(run.seen.out + run.seen.err, /Everything was removed/);
+  assert.match(run.seen.err, /removed|sim down/);
+  assert.ok(existsSync(join(rig.root, '.phaseproof')));
+});
+
+test('Ctrl-C landing during the end-of-run cleanup of a normal sim run is handled: exit 130, the user is told, the containers are removed, no summary', { skip: POSIX }, async (t) => {
+  const rig = await simRig(t);
+  const run = spawnGroup(t, rig.root, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '100', '0', 'sim', 'run'], { ...process.env, SELF_SIGINT_ON_RM: '1' });
+  assert.deepEqual(await run.exited, { code: 130, sig: null });
+  assert.match(run.seen.err, /^interrupted: what was started has been removed\n$/);
+  assert.doesNotMatch(run.seen.out, /sim run \(after\)/);
+  const calls = readFileSync(join(rig.root, 'docker.log'), 'utf8').split('\n');
+  const at = calls.findIndex((c) => c.startsWith('rm -f -v id-'));
+  assert.ok(calls.slice(at + 1).filter((c) => c.startsWith('ps -a -q')).length >= 2, 'the registry looked again, twice, after the one that was cut in on');
+});

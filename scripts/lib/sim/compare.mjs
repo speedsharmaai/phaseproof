@@ -6,6 +6,7 @@ import { SimRefusal } from './run.mjs';
 import { RUNS, addWorktree, guarded, load, parseRunArgs, runOnce } from './session.mjs';
 import { normalise } from './drift.mjs';
 import { getPath } from './steps.mjs';
+import { checkpoint } from './signals.mjs';
 import { approvalFile, currentPhase, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
 
 const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
@@ -97,6 +98,7 @@ export async function simCompare(root, args, out) {
   } finally {
     tree?.remove();
     stop();
+    await checkpoint();
   }
   const names = runs[2].record.scenarios.map((s) => s.name);
   const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));

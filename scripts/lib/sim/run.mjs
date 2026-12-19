@@ -6,7 +6,7 @@ import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectNa
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
 import { judgeSeal, probeProblems, reasonText, runProbe } from './seal.mjs';
 import { archIssues } from './env.mjs';
-import { on, settle } from './signals.mjs';
+import { checkpoint, on, settle } from './signals.mjs';
 import { parseJournal } from './mocks.mjs';
 import { currentPhase, ensureLine, ppPath, readJson, writeJson } from '../project.mjs';
 
@@ -43,23 +43,32 @@ function load(root) {
   }
 }
 
-export const containerIds = (root, project) => dockerSync(root, ['ps', '-a', '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
-export const inspect = (root, list) => (list.length ? JSON.parse(dockerSync(root, ['inspect', ...list]).stdout || '[]') : []);
+// A docker call that did not finish (killed, daemon not answering) is an error and is tried once more: its empty output never means "nothing there".
+function must(root, args) {
+  let r;
+  for (let i = 0; i < 2; i++) {
+    r = dockerSync(root, args);
+    if (r.status === 0) return r;
+  }
+  throw new DockerError(`docker ${args.slice(0, 2).join(' ')} did not finish (exit ${r.status}): ${tail(r.stderr, 2)}`);
+}
+export const containerIds = (root, project) => must(root, ['ps', '-a', '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
+export const inspect = (root, list) => (list.length ? JSON.parse(must(root, ['inspect', ...list]).stdout || '[]') : []);
 
 function networkOf(root, project) {
   const r = dockerSync(root, ['network', 'inspect', sealedNetwork(project)]);
-  try {
-    return r.status === 0 ? JSON.parse(r.stdout)[0] : null;
-  } catch {
-    return null;
+  if (r.status !== 0) {
+    if (/no such network/i.test(r.stderr)) return null;
+    return JSON.parse(must(root, ['network', 'inspect', sealedNetwork(project)]).stdout)[0];
   }
+  return JSON.parse(r.stdout)[0];
 }
 
 export function judgeNow(root, project, door) {
   const containers = inspect(root, containerIds(root, project));
   const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === 'volume').map((m) => m.Name)))];
   const volumes = {};
-  if (names.length) for (const v of JSON.parse(dockerSync(root, ['volume', 'inspect', ...names]).stdout || '[]')) volumes[v.Name] = v;
+  if (names.length) for (const v of JSON.parse(must(root, ['volume', 'inspect', ...names]).stdout || '[]')) volumes[v.Name] = v;
   const images = {};
   for (const id of new Set(containers.map((c) => c.Image).filter(Boolean))) {
     try {
@@ -76,7 +85,7 @@ export function teardown(root, project) {
   rmSync(faultFile(root), { force: true });
   rmSync(composeFile(root), { force: true });
   const each = (list, rm) => {
-    const found = dockerSync(root, [...list, '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
+    const found = must(root, [...list, '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
     if (found.length) dockerSync(root, [...rm, ...found]);
     return found.length;
   };
@@ -164,8 +173,9 @@ export async function simUp(root, out, opts = {}) {
   const fail = (message) => {
     abort.abort();
     const n = teardown(root, project);
+    const left = containerIds(root, project).length;
     writeJson(recordFile(root), { ...record, reasons: record.reasons.length ? record.reasons : [message] });
-    refuse(`${message}\nEverything was removed (${n.containers} containers, ${n.networks} networks, ${n.volumes} volumes).`);
+    refuse(`${message}\n${left ? `${left} containers could not be removed. Run phaseproof sim down.` : `Everything was removed (${n.containers} containers, ${n.networks} networks, ${n.volumes} volumes).`}`);
   };
   try {
     if (dockerSync(root, ['image', 'inspect', PROBE_IMAGE]).status !== 0) {
@@ -238,13 +248,14 @@ export async function simUp(root, out, opts = {}) {
     for (const [service, port] of Object.entries(manifest.door)) out(`door: ${service} http://127.0.0.1:${hostOf(port)}`);
     return { project, file, rendered, manifest, door: Object.fromEntries(Object.entries(manifest.door).map(([service, port]) => [service, hostOf(port)])), probe: record.probe };
   } catch (e) {
-    await settle();
+    await checkpoint();
     if (e instanceof DockerError) fail(e.message);
     if (!(e instanceof SimRefusal)) teardown(root, project);
     throw e;
   } finally {
-    await settle();
+    await checkpoint();
     stop();
+    await checkpoint();
   }
 }
 

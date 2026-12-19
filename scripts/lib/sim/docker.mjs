@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { resolveProgram } from '../providers.mjs';
-import { track } from './signals.mjs';
+import { abortSignal, track } from './signals.mjs';
 
 export const KILL_AFTER_MS = 2000;
 export class DockerError extends Error {}
@@ -32,7 +32,8 @@ export function dockerProgram(root) {
 
 export function dockerSync(root, args, { timeout = 60000 } = {}) {
   if (fake) return fake(args);
-  const r = spawnSync(dockerProgram(root), args, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  // Its own process group on POSIX: a Ctrl-C at the terminal reaches phaseproof, which decides what to stop, and not this call. Windows keeps the shared console.
+  const r = spawnSync(dockerProgram(root), args, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, detached: process.platform !== 'win32' });
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? r.error.message : '') };
 }
 
@@ -40,11 +41,12 @@ export function dockerRun(root, args, options) {
   return track(runDocker(root, args, options));
 }
 
-async function runDocker(root, args, { timeout = 600000, signal, maxBytes = Infinity } = {}) {
+// With no signal of its own a call is stopped by the registry's, so the cleanup can stop and wait for it.
+async function runDocker(root, args, { timeout = 600000, signal = abortSignal(), maxBytes = Infinity } = {}) {
   if (fake) return fake(args);
   const path = dockerProgram(root);
   return new Promise((resolve) => {
-    const child = spawn(path, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(path, args, { cwd: root, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let cut = null;
