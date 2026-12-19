@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
 import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectName, renderedArgs, sealedNetwork } from './compose.mjs';
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
@@ -19,10 +20,11 @@ export const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service']
 const recordFile = (root) => ppPath(root, 'runs', `phase-${currentPhase(root)}-sim.json`);
 // The compose model Docker filled in from the environment: with --online it holds the owner's real keys.
 export const composeFile = (root) => ppPath(root, 'cache', `phase-${currentPhase(root)}-sim.compose.json`);
-export function markInterrupted(root) {
+// Only the record this run wrote: an interrupt before it is written must not mark the run before.
+export function markInterrupted(root, run) {
   const file = recordFile(root);
   const saved = readJson(file, null);
-  if (saved) writeJson(file, { ...saved, interrupted: new Date().toISOString() });
+  if (saved && run && saved.run === run) writeJson(file, { ...saved, interrupted: new Date().toISOString() });
 }
 export const faultFile = (root) => ppPath(root, 'runs', 'sim-faults.json');
 export const activeFaults = (root) => {
@@ -131,20 +133,22 @@ function readiness(manifest, containers) {
   return { fatal, waiting };
 }
 
-function guard(root, project, out, abort) {
+// SIGHUP is what closing the terminal window sends.
+export const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+export const EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
+
+function guard(root, project, out, abort, run) {
   const handler = async (sig) => {
     out('interrupted: removing what sim up started');
     abort.abort();
-    markInterrupted(root);
+    markInterrupted(root, run);
     await sleep(1500);
     teardown(root, project);
-    process.exit(sig === 'SIGINT' ? 130 : 143);
+    process.exit(EXIT[sig] ?? 143);
   };
-  process.once('SIGINT', handler);
-  process.once('SIGTERM', handler);
+  for (const sig of SIGNALS) process.once(sig, handler);
   return () => {
-    process.off('SIGINT', handler);
-    process.off('SIGTERM', handler);
+    for (const sig of SIGNALS) process.off(sig, handler);
   };
 }
 
@@ -161,12 +165,13 @@ export async function simUp(root, out, opts = {}) {
   }
   if (containerIds(root, project).length) refuse(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
 
-  const record = { phase: currentPhase(root), project, at: new Date().toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
+  const run = opts.run ?? `up-${randomBytes(4).toString('hex')}`;
+  const record = { run, phase: currentPhase(root), project, at: new Date().toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
   const door = doorSpec(manifest.door);
   const seconds = Math.round((manifest.timeoutSeconds ?? 120));
   const t0 = Date.now();
   const abort = new AbortController();
-  const stop = guard(root, project, out, abort);
+  const stop = guard(root, project, out, abort, run);
   const fail = (message) => {
     abort.abort();
     const n = teardown(root, project);
@@ -187,11 +192,9 @@ export async function simUp(root, out, opts = {}) {
     for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
     const file = composeFile(root);
     ensureLine(ppPath(root, '.gitignore'), 'cache/');
-    if (opts.online) {
-      mkdirSync(dirname(file), { recursive: true });
-      rmSync(file, { force: true });
-      writeFileSync(file, `${JSON.stringify(rendered)}\n`, { mode: 0o600 });
-    } else writeJson(file, rendered);
+    mkdirSync(dirname(file), { recursive: true });
+    rmSync(file, { force: true });
+    writeFileSync(file, `${JSON.stringify(rendered)}\n`, { mode: 0o600 });
     out('creating the containers: images are pulled and built now, with the network on, and nothing runs yet');
     const created = await dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal });
     if (created.status !== 0) fail(`docker compose could not create the simulation:\n${tail(created.stderr, 15)}`);

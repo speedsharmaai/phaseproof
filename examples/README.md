@@ -6,7 +6,7 @@ Two small systems to run phaseproof against. They are demos: no login, no migrat
 
 An Express service that takes orders. Orders go in MongoDB (a three-member replica set), a repeated `Idempotency-Key` is remembered in Redis, the charge is a call to an outside payments API with a 2 second timeout, and each paid order sends an `order.placed` message to a Kafka-compatible broker (Redpanda).
 
-On a bad day it does what a real one has to. When the charge fails or times out, the order is saved as "held for retry", the request gets a 202, and a background loop retries up to 3 times before marking it "failed". The `order.placed` message is written to an outbox collection in the same transaction that marks the order paid, and sent until the broker accepts it. That is at-least-once: a crash can make a message go out twice, and it is never lost. A repeated `Idempotency-Key` with the same body returns the first order; with a different body it is a 409.
+On a bad day it does what a real one has to. When the charge fails or times out, the order is saved as "held for retry", the request gets a 202, and a background loop retries up to 3 times before marking it "failed". The `order.placed` message is written to an outbox collection in the same transaction that marks the order paid, and sent until the broker accepts it. That is at-least-once: a crash can make a message go out twice, and it is never lost. With a slow vendor the example can charge twice: the retry cannot see a charge the vendor finished after the app gave up. A real app needs an idempotency key on the charge. A repeated `Idempotency-Key` with the same body returns the first order; with a different body it is a 409.
 
 ```
 cd examples/orders

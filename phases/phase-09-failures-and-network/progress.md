@@ -121,7 +121,13 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - **Keys on disk:** the compose model is written 0600 from the first byte (created with mode, after removing any old file), `teardown` removes it, so every path that tears down does (pass, fail, throw, SIGINT/SIGTERM through the guards registered before the write), and so does `sim down`. Tested: the mode when `docker compose create` first reads it, a failed up, an interrupt, `sim down`.
 - **Quadratic drift:** the call grouping pushed into the existing array; the spread into `push` is gone. 40,000 calls pair in well under 5 s, and a ~1 MB journal is kept in well under 5 s. No other spread, `some` or `find` runs inside a loop over journal input in `drift.mjs` or `faults.mjs`.
 - **Minors:** a note names both commits and `sim/` hashes when the runs differ; a noise rule applies to the capture named after the API and a top-level field only; `sim up --online` is named when it was the one refused; `sim status` says "interrupted" for a cut-off run.
-- **The stateful charges mapping: not done, wording changed.** A WireMock scenario state is global to the mock and not per charge id, and a slow or dropped fault answers from its own priority-1 mapping, so the base stub never runs and the state never changes. The scenarios and recipes now claim only held, retried and charged once after recovery, and say the mock cannot prove the app looks a charge up.
+- **The stateful charges mapping: not done, wording changed.** A WireMock scenario state is global to the mock and not per charge id, and a slow or dropped fault answers from its own priority-1 mapping, so the base stub never runs and the state never changes. The scenarios and recipes now claim only that the order is held and then paid (`payments-500` alone proves one successful charge), and say the mock cannot prove the app looks a charge up.
+
+## Fix round 2
+
+- **SIGHUP** (closing the terminal) is in every guard beside SIGINT and SIGTERM, exit 129: faults undone, containers and compose model removed, worktree removed, run marked interrupted. Tested for all three signals.
+- `markInterrupted` stamps only a record carrying this run's id. The compose model is written 0600 from the first byte on the sealed path too.
+- The slow scenario proves held then paid, not one charge: a live run showed the slow call completing at the vendor (200) after the app gave up, then a 201 on the retry. The example app can charge twice with a slow vendor; noted in `examples/README.md`, behaviour not changed.
 
 ## Tests and budget
 

@@ -7,7 +7,7 @@ import { dockerSync, usePinnedProgram } from './docker.mjs';
 import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
-import { SimRefusal, activeFaults, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
+import { EXIT, SIGNALS, SimRefusal, activeFaults, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
 import { onlineSetup } from './online.mjs';
@@ -31,16 +31,14 @@ export function guarded(cleanup) {
   if (!signals) {
     signals = (sig) => {
       for (const fn of cleanups) fn();
-      process.exit(sig === 'SIGINT' ? 130 : 143);
+      process.exit(EXIT[sig] ?? 143);
     };
-    process.once('SIGINT', signals);
-    process.once('SIGTERM', signals);
+    for (const sig of SIGNALS) process.once(sig, signals);
   }
   return () => {
     cleanups.delete(cleanup);
     if (!cleanups.size && signals) {
-      process.off('SIGINT', signals);
-      process.off('SIGTERM', signals);
+      for (const sig of SIGNALS) process.off(sig, signals);
       signals = null;
     }
   };
@@ -162,7 +160,7 @@ export async function runOnce(root, o, out) {
   let ctx = null;
   const stopGuard = guarded(() => {
     ctx?.faults?.undoAll('interrupt');
-    markInterrupted(root);
+    markInterrupted(root, runId);
     teardown(root, project);
     own?.remove();
   });
@@ -199,7 +197,7 @@ export async function runOnce(root, o, out) {
       for (const name of Object.keys(supplied)) if (!model.services?.[name]) refuse(`${name} is not a service of this simulation, so there is no before image to supply for it`);
     };
     out(online ? 'building and starting the simulation with the network on' : `building and starting the ${tag} simulation${useTree ? ` from the base commit ${base.slice(0, 12)}` : ''} (images are built with the network on, then it is sealed)`);
-    const up = await simUp(root, () => {}, { rewrite: (model) => {
+    const up = await simUp(root, () => {}, { run: runId, rewrite: (model) => {
       rewrite(model);
       online?.rewrite(model);
     }, online: Boolean(online) });

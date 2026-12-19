@@ -9,7 +9,7 @@ import { ONLINE_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
 import { ownerWord } from '../scripts/lib/words.mjs';
 import { main } from '../scripts/phaseproof.mjs';
 import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
-import { WARNING, composeFile } from '../scripts/lib/sim/run.mjs';
+import { WARNING, composeFile, markInterrupted } from '../scripts/lib/sim/run.mjs';
 import { addressesFrom, onlineModel, onlineSetup } from '../scripts/lib/sim/online.mjs';
 import { differences, driftLines, keepCalls, simDrift } from '../scripts/lib/sim/drift.mjs';
 import { parseRunArgs, runOnce } from '../scripts/lib/sim/session.mjs';
@@ -193,7 +193,7 @@ test('an online run is recorded as not sealed and never proof, with the addresse
   assert.ok(!readAll(rig.root).includes('sk_live_PLANTED'));
 });
 
-test('sim run --online and sim up --online are owner-only: refused from the agent shell under every name, and by the command itself without a terminal', (t) => {
+test('sim run --online and sim up --online are owner-only: refused from the agent shell when typed the plain way, and by the command itself without a real terminal', (t) => {
   assert.deepEqual(ONLINE_ONLY.map((e) => `${e.action} ${e.sub} ${e.flag}`), ['sim run --online', 'sim up --online']);
   const root = gitProject(t);
   for (const command of ['node /p/scripts/phaseproof.mjs sim run --online', 'node /p/scripts/phaseproof.mjs sim up --online', 'phaseproof sim run --online order-placed', 'npx phaseproof sim run --online', 'bash -c "phaseproof sim run --online"', 'echo sim | xargs node /p/scripts/phaseproof.mjs run --online', `phaseproof sim run ${' '.repeat(70000)} --online`]) {
@@ -239,6 +239,8 @@ test('the online compose model, which holds resolved keys, is created 0600 from 
   });
   await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
   assert.deepEqual(modes, [0o600], 'not readable by anyone else when docker compose first reads it');
+  await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  assert.deepEqual(modes, [0o600, 0o600], 'a sealed run writes it 0600 too');
   assert.equal(existsSync(compose(rig)), false);
   rig.failOn = /create/;
   const setup = await online(rig);
@@ -250,7 +252,7 @@ test('the online compose model, which holds resolved keys, is created 0600 from 
   assert.equal(existsSync(compose(rig)), false, 'sim down removes it');
 });
 
-test('an interrupted online run removes the compose model at once and sim status says it was interrupted, not that it was sealed', async (t) => {
+for (const [signal, expected] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) test(`${signal} (closing the terminal sends SIGHUP) stops an online run the same way: compose model removed at once, exit ${expected}, status says interrupted`, async (t) => {
   const rig = await simRig(t, { scenarios: { a: scenario([{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health' }]) }, manifest: { mocks: MOCKS } });
   const exit = process.exit;
   let code = null;
@@ -261,11 +263,11 @@ test('an interrupted online run removes the compose model at once and sim status
   let leftBehind = null;
   rig.mutate = () => {
     if (code !== null) return;
-    process.emit('SIGINT', 'SIGINT');
+    process.emit(signal, signal);
     leftBehind = existsSync(compose(rig));
   };
   await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
-  assert.equal(code, 130);
+  assert.equal(code, expected);
   assert.equal(leftBehind, false);
   assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /last run: interrupted at \d{4}-/);
 });
@@ -311,4 +313,17 @@ test('the refusal names the --online command that was typed, and no doc claims m
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
   for (const file of ['README.md', 'PRIVACY.md', 'CHANGELOG.md', 'docs/decisions/0007-owner-only-actions-on-every-host.md', 'phases/phase-09-failures-and-network/progress.md']) assert.doesNotMatch(read(file), /refuses? (without a terminal )?under every name|under every name the agent/i, file);
   assert.match(read('docs/decisions/0007-owner-only-actions-on-every-host.md'), /not refused[\s\S]{0,300}(alias|faked terminal)/i);
+});
+
+test('an interrupt stamps only the record this run wrote, never the one before it', (t) => {
+  const root = tempProject(t);
+  put(root, '.phaseproof/state.json', JSON.stringify({ phase: '01' }));
+  const file = join(root, '.phaseproof/runs/phase-01-sim.json');
+  put(root, '.phaseproof/runs/phase-01-sim.json', JSON.stringify({ run: 'earlier', sealed: true }));
+  markInterrupted(root, 'this-one');
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).interrupted, undefined);
+  markInterrupted(root, 'earlier');
+  assert.match(JSON.parse(readFileSync(file, 'utf8')).interrupted, /^\d{4}-/);
+  markInterrupted(root);
+  assert.equal(existsSync(file), true);
 });
