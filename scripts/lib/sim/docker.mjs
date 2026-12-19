@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { resolveProgram } from '../providers.mjs';
+import { track } from './signals.mjs';
 
 export class DockerError extends Error {}
 
@@ -34,7 +35,11 @@ export function dockerSync(root, args, { timeout = 60000 } = {}) {
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? r.error.message : '') };
 }
 
-export async function dockerRun(root, args, { timeout = 600000, signal, maxBytes = Infinity } = {}) {
+export function dockerRun(root, args, options) {
+  return track(runDocker(root, args, options));
+}
+
+async function runDocker(root, args, { timeout = 600000, signal, maxBytes = Infinity } = {}) {
   if (fake) return fake(args);
   const path = dockerProgram(root);
   return new Promise((resolve) => {

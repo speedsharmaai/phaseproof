@@ -129,16 +129,18 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - `markInterrupted` stamps only a record carrying this run's id. The compose model is written 0600 from the first byte on the sealed path too.
 - The slow scenario proves held then paid, not one charge: a live run showed the slow call completing at the vendor (200) after the app gave up, then a 201 on the retry. The example app can charge twice with a slow vendor; noted in `examples/README.md`, behaviour not changed.
 
-## Fix round 3
+## Fix rounds 3 and 4: one owner for the cleanup after a signal
 
-- One handler, `onSignals` in `run.mjs`, for every guard: cleanup first (compose model with the keys, then faults, marking the record, containers, worktree), then any message in a try/catch, none on SIGHUP. The listeners stay on until cleanup is done and ignore repeats. `simUp` writes a provisional record with its run id at the start, so an interrupt stamps the right run.
-- Tested with real signals to a child process (`tests/fixtures/signal-child.mjs`): SIGHUP, SIGINT and SIGTERM, each sent twice during a slow cleanup, and a message that throws. Skipped on Windows with the reason printed. The `process.emit` tests stay: they cover the run's own cleanup. Not done: a real pty-close check with `script`.
+- `scripts/lib/sim/signals.mjs` is the only code that listens for SIGINT, SIGTERM and SIGHUP (a test greps for it). Each layer registers steps by phase: keys (the compose model), abort (in-flight docker calls, then wait for them to settle, at most 5 s), faults, stamp (the run's own record "interrupted"), teardown by compose project label, worktree. On the first signal the registry runs them in that order, prints one line on stderr (none on SIGHUP), exits 130/129/143, and ignores repeats until then. Listeners are removed only when the last step is taken back, never during cleanup.
+- The main path never cleans up after a signal: every long await goes through `settle`, which waits for the registry (which exits the process) instead of letting `fail()`, a refusal or a `finally` run. In a test, where `process.exit` is replaced, `settle` is released after the registry finishes.
+- `simUp` writes a provisional record with its run id at the start, so an interrupt stamps the right run.
+- Tested by sending real signals, twice each, to the real `sim up`, `sim run` (during create and during a scenario) and `sim compare` (during the before build) in a child process with the sim tests' fake docker (`tests/fixtures/cli-child.mjs`; create still finishes after the signal): exit 130/129, compose model gone, record stamped, containers removed after the create settled, no worktree left, nothing on stdout after the signal. `--online` needs a terminal, so these run the sealed commands; the online path is the same `simUp` and registry, and a test checks no other file installs a listener. Skipped on Windows with the reason. Not done: a real pty-close check with `script`.
 
 ## Tests and budget
 
-- `npm test`: 821 tests, 818 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 29 tests (16 and 13), green five times in a row.
-- Budget as `measure()` counts it against `0b81cc0`: 1,360 lines in 30 files (limit 3,000 and 42).
+- `npm test`: 839 tests, 836 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 47 tests, green five times in a row.
+- Budget as `measure()` counts it against `0b81cc0`: 1,739 lines in 33 files (limit 3,000 and 45).
 
 ## Notes for later phases
 

@@ -6,6 +6,7 @@ import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectNa
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
 import { judgeSeal, probeProblems, reasonText, runProbe } from './seal.mjs';
 import { archIssues } from './env.mjs';
+import { on, settle } from './signals.mjs';
 import { parseJournal } from './mocks.mjs';
 import { currentPhase, ensureLine, ppPath, readJson, writeJson } from '../project.mjs';
 
@@ -133,47 +134,6 @@ function readiness(manifest, containers) {
   return { fatal, waiting };
 }
 
-// SIGHUP is what closing the terminal window sends.
-export const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-export const EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
-
-// Cleanup first, then any message: a write to a closed terminal can block for ever. Nothing is written on SIGHUP, there is no one to read it.
-// The listeners stay until cleanup is done and ignore a repeated signal, so a second one cannot kill it half-way.
-export function onSignals(cleanup, say = null) {
-  let started = false;
-  const handler = async (sig) => {
-    if (started) return;
-    started = true;
-    try {
-      await cleanup(sig);
-    } catch {
-      // the exit code still says the run was cut off
-    }
-    if (sig !== 'SIGHUP' && say) {
-      try {
-        say();
-      } catch {
-        // a message that cannot be written does not matter
-      }
-    }
-    process.exit(EXIT[sig] ?? 143);
-  };
-  for (const sig of SIGNALS) process.on(sig, handler);
-  return () => {
-    for (const sig of SIGNALS) process.off(sig, handler);
-  };
-}
-
-function guard(root, project, out, abort, run) {
-  return onSignals(async () => {
-    rmSync(composeFile(root), { force: true });
-    abort.abort();
-    markInterrupted(root, run);
-    await sleep(1500);
-    teardown(root, project);
-  }, () => out('interrupted: removed what sim up started'));
-}
-
 // opts.rewrite(model) may change the rendered compose model (image names, build contexts) before anything is created.
 export async function simUp(root, out, opts = {}) {
   const manifest = load(root);
@@ -194,7 +154,13 @@ export async function simUp(root, out, opts = {}) {
   const seconds = Math.round((manifest.timeoutSeconds ?? 120));
   const t0 = Date.now();
   const abort = new AbortController();
-  const stop = guard(root, project, out, abort, run);
+  const undo = [
+    on('keys', () => rmSync(composeFile(root), { force: true })),
+    on('abort', () => abort.abort()),
+    on('stamp', () => markInterrupted(root, run)),
+    on('teardown', () => teardown(root, project)),
+  ];
+  const stop = () => undo.forEach((f) => f());
   const fail = (message) => {
     abort.abort();
     const n = teardown(root, project);
@@ -204,10 +170,10 @@ export async function simUp(root, out, opts = {}) {
   try {
     if (dockerSync(root, ['image', 'inspect', PROBE_IMAGE]).status !== 0) {
       out(`pulling ${PROBE_IMAGE} (the network is on until the containers are created)`);
-      const pulled = await dockerRun(root, ['pull', PROBE_IMAGE]);
+      const pulled = await settle(dockerRun(root, ['pull', PROBE_IMAGE]));
       if (pulled.status !== 0) fail(`could not pull ${PROBE_IMAGE}: ${tail(pulled.stderr, 3)}`);
     }
-    const model = await dockerRun(root, composeArgs(root, manifest, 'config', '--format', 'json'), { signal: abort.signal });
+    const model = await settle(dockerRun(root, composeArgs(root, manifest, 'config', '--format', 'json'), { signal: abort.signal }));
     if (model.status !== 0) fail(`docker compose could not read the compose files:\n${tail(model.stderr, 10)}`);
     const rendered = JSON.parse(model.stdout);
     if (rendered.services?.[DOOR]?.build) fail('the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file');
@@ -219,7 +185,7 @@ export async function simUp(root, out, opts = {}) {
     rmSync(file, { force: true });
     writeFileSync(file, `${JSON.stringify(rendered)}\n`, { mode: 0o600 });
     out('creating the containers: images are pulled and built now, with the network on, and nothing runs yet');
-    const created = await dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal });
+    const created = await settle(dockerRun(root, renderedArgs(root, file, 'create', '--build'), { timeout: 900000, signal: abort.signal }));
     if (created.status !== 0) fail(`docker compose could not create the simulation:\n${tail(created.stderr, 15)}`);
 
     const seal = judgeNow(root, project, door);
@@ -248,7 +214,7 @@ export async function simUp(root, out, opts = {}) {
       const line = `waiting on ${waiting.service} (${waiting.state})`;
       if (line !== last) out(line);
       last = line;
-      await sleep(1000);
+      await settle(sleep(1000));
     }
 
     const live = inspect(root, containerIds(root, project));
@@ -256,7 +222,7 @@ export async function simUp(root, out, opts = {}) {
     const hostOf = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
     if (!hostOf(door.ports[0])) fail('the door has no published port, so the host has no way in');
     if (!opts.online) {
-      const probe = await runProbe(root, { project, hostPort: hostOf(door.ports[0]), doorPort: door.ports[0] });
+      const probe = await settle(runProbe(root, { project, hostPort: hostOf(door.ports[0]), doorPort: door.ports[0] }));
       record.probe = probe.results;
       const leaks = probeProblems(probe);
       if (leaks.length) fail(`not sealed: ${leaks.join('; ')}.`);
@@ -272,10 +238,12 @@ export async function simUp(root, out, opts = {}) {
     for (const [service, port] of Object.entries(manifest.door)) out(`door: ${service} http://127.0.0.1:${hostOf(port)}`);
     return { project, file, rendered, manifest, door: Object.fromEntries(Object.entries(manifest.door).map(([service, port]) => [service, hostOf(port)])), probe: record.probe };
   } catch (e) {
+    await settle();
     if (e instanceof DockerError) fail(e.message);
     if (!(e instanceof SimRefusal)) teardown(root, project);
     throw e;
   } finally {
+    await settle();
     stop();
   }
 }

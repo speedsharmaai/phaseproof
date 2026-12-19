@@ -7,7 +7,8 @@ import { dockerSync, usePinnedProgram } from './docker.mjs';
 import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
-import { SimRefusal, activeFaults, composeFile, containerIds, judgeNow, markInterrupted, noteAfter, onSignals, serviceOf, simUp, teardown } from './run.mjs';
+import { SimRefusal, activeFaults, composeFile, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
+import { on, settle } from './signals.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
 import { onlineSetup } from './online.mjs';
@@ -23,28 +24,8 @@ const refuse = (m) => {
 };
 const USAGE = 'usage: phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [--online] [scenario...]';
 
-const cleanups = new Set();
-let release = null;
-// One handler for the whole command: whatever was started (containers, a temporary worktree) is removed on an interrupt too.
-export function guarded(cleanup) {
-  cleanups.add(cleanup);
-  release ??= onSignals(() => {
-    for (const fn of cleanups) {
-      try {
-        fn();
-      } catch {
-        // the next cleanup still runs
-      }
-    }
-  });
-  return () => {
-    cleanups.delete(cleanup);
-    if (!cleanups.size && release) {
-      release();
-      release = null;
-    }
-  };
-}
+// A temporary worktree is removed on an interrupt too, last, after the containers that were built from it.
+export const guarded = (cleanup) => on('worktree', cleanup);
 
 export function parseRunArgs(args) {
   const o = { ref: 'head', images: {}, names: [] };
@@ -160,13 +141,14 @@ export async function runOnce(root, o, out) {
   const runId = `phase-${phase ?? 'none'}-${tag}-${randomBytes(4).toString('hex')}`;
   let own = null;
   let ctx = null;
-  const stopGuard = guarded(() => {
-    rmSync(composeFile(root), { force: true });
-    ctx?.faults?.undoAll('interrupt');
-    markInterrupted(root, runId);
-    teardown(root, project);
-    own?.remove();
-  });
+  const undo = [
+    on('keys', () => rmSync(composeFile(root), { force: true })),
+    on('faults', () => ctx?.faults?.undoAll('interrupt')),
+    on('stamp', () => markInterrupted(root, runId)),
+    on('teardown', () => teardown(root, project)),
+    on('worktree', () => own?.remove()),
+  ];
+  const stopGuard = () => undo.forEach((f) => f());
   try {
     const supplied = imageIds(root, o.images);
     const useTree = o.ref === 'base';
@@ -200,10 +182,10 @@ export async function runOnce(root, o, out) {
       for (const name of Object.keys(supplied)) if (!model.services?.[name]) refuse(`${name} is not a service of this simulation, so there is no before image to supply for it`);
     };
     out(online ? 'building and starting the simulation with the network on' : `building and starting the ${tag} simulation${useTree ? ` from the base commit ${base.slice(0, 12)}` : ''} (images are built with the network on, then it is sealed)`);
-    const up = await simUp(root, () => {}, { run: runId, rewrite: (model) => {
+    const up = await settle(simUp(root, () => {}, { run: runId, rewrite: (model) => {
       rewrite(model);
       online?.rewrite(model);
-    }, online: Boolean(online) });
+    }, online: Boolean(online) }));
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === 'string' && v.length >= 6).map(([, v]) => v)));
     ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId) };
     mkdirSync(ctx.dir, { recursive: true });
@@ -211,7 +193,7 @@ export async function runOnce(root, o, out) {
     for (const { name, file, scenario } of scenarios) {
       out(`scenario ${name}: ${scenario.title}`);
       for (const [api, mock] of Object.entries(manifest.mocks ?? {})) dockerSync(root, ['compose', '-p', project, '--project-directory', root, '-f', up.file, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
-      const result = await runScenario(ctx, name, scenario, out);
+      const result = await settle(runScenario(ctx, name, scenario, out));
       const calls = keepCalls(ctx, name);
       results.push({ file, ...result, ...(Object.keys(calls).length ? { calls } : {}) });
     }
@@ -239,6 +221,7 @@ export async function runOnce(root, o, out) {
     writeJson(join(RUNS(root), `${runId}.json`), record);
     return { record, dir: ctx.dir };
   } finally {
+    await settle();
     teardown(root, project);
     own?.remove();
     stopGuard();

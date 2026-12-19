@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, put, tempProject } from './helpers.mjs';
 import { clone, fakeDocker } from './sim-fake.mjs';
@@ -12,7 +12,7 @@ import { FaultError, createFaults } from '../scripts/lib/sim/faults.mjs';
 import { LIMITS, checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
 import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
 import { projectName } from '../scripts/lib/sim/compose.mjs';
-import { faultFile } from '../scripts/lib/sim/run.mjs';
+import { composeFile, faultFile } from '../scripts/lib/sim/run.mjs';
 import { runOnce } from '../scripts/lib/sim/session.mjs';
 import { runScenario } from '../scripts/lib/sim/steps.mjs';
 
@@ -321,34 +321,61 @@ test('the six recipes and the example failure scenarios are valid, open with the
   assert.deepEqual(read('examples/orders/sim/scenarios/mongo-primary-down.json').steps.find((s) => s.kind === 'wait').within, 30);
 });
 
-// Real signals to a real child: process.emit cannot show that a second signal does not kill the cleanup half-way.
-const POSIX = process.platform === 'win32' ? 'POSIX signals: the guard is not tested on Windows, which has no SIGHUP' : false;
-const child = (t, say) => {
-  const dir = tempProject(t);
-  const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/signal-child.mjs', import.meta.url)), dir, say], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => proc.kill('SIGKILL'));
-  const exited = new Promise((done) => proc.on('exit', (code, signal) => done({ code, signal })));
-  const ready = new Promise((done) => proc.stdout.once('data', done));
-  return { dir, proc, exited, ready };
+// Real signals sent to the real command in its own process: process.emit cannot show that a second signal, or the main path failing at the same time,
+// leaves the cleanup alone. The online path is the same simUp and the same registry; `--online` itself needs a terminal, so these run the sealed commands.
+const POSIX = process.platform === 'win32' ? 'POSIX signals: closing a terminal sends SIGHUP, which Windows has not' : false;
+const waitFor = async (file, pattern) => {
+  for (let i = 0; i < 400; i++) {
+    if (existsSync(file) && pattern.test(readFileSync(file, 'utf8'))) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`${pattern} never appeared in ${file}`);
 };
 
-for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
-  test(`a second ${signal} during cleanup does not stop it: the keys are gone at once, cleanup finishes, exit ${code}`, { skip: POSIX }, async (t) => {
-    const c = child(t, 'ok');
-    await c.ready;
-    c.proc.kill(signal);
-    await new Promise((r) => setTimeout(r, 150));
-    assert.equal(existsSync(join(c.dir, 'keys.json')), false, 'secrets are removed before anything slow');
-    c.proc.kill(signal);
-    assert.deepEqual(await c.exited, { code, signal: null });
-    assert.equal(readFileSync(join(c.dir, 'done'), 'utf8'), 'finished');
-  });
+async function cut(t, { argv, marker, signal }) {
+  const rig = await simRig(t, { scenarios: { health: scenario([{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health', expect: { status: 200 } }]) } });
+  const logFile = join(rig.root, 'docker.log');
+  const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '3000', '4000', ...argv], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => proc.kill('SIGKILL'));
+  const seen = { out: '', err: '' };
+  proc.stdout.on('data', (d) => (seen.out += d));
+  proc.stderr.on('data', (d) => (seen.err += d));
+  const exited = new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig })));
+  await waitFor(logFile, marker);
+  await new Promise((r) => setTimeout(r, 300));
+  const before = { ...seen };
+  proc.kill(signal);
+  await new Promise((r) => setTimeout(r, 150));
+  proc.kill(signal);
+  const { code, sig } = await exited;
+  return { rig, code, sig, before, seen, log: readFileSync(logFile, 'utf8').split('\n') };
 }
 
-test('a message that throws cannot stop the cleanup, which runs before it', { skip: POSIX }, async (t) => {
-  const c = child(t, 'throws');
-  await c.ready;
-  c.proc.kill('SIGINT');
-  assert.deepEqual(await c.exited, { code: 130, signal: null });
-  assert.equal(readFileSync(join(c.dir, 'done'), 'utf8'), 'finished');
+const CASES = [
+  ['sim up', ['sim', 'up'], /create --build/, 'during create'],
+  ['sim run', ['sim', 'run'], /create --build/, 'during create'],
+  ['sim run', ['sim', 'run'], /^DOOR$/m, 'during a scenario'],
+  ['sim compare', ['sim', 'compare'], /create --build/, 'during the before run\'s build'],
+];
+for (const [name, argv, marker, when] of CASES) {
+  for (const [signal, code] of [['SIGINT', 130], ['SIGHUP', 129]]) {
+    test(`${name} ${when}: ${signal} sent twice leaves exit ${code}, no keys, a stamped record, nothing built left, and no output before the cleanup`, { skip: POSIX }, async (t) => {
+      const r = await cut(t, { argv, marker, signal });
+      assert.deepEqual([r.code, r.sig], [code, null]);
+      assert.equal(existsSync(composeFile(r.rig.root)), false);
+      assert.match(JSON.parse(readFileSync(join(r.rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')).interrupted, /^\d{4}-/);
+      assert.equal(r.seen.out, r.before.out, 'nothing was printed on stdout after the signal');
+      assert.doesNotMatch(r.seen.out + r.seen.err, /aborted|could not create|Everything was removed/);
+      assert.equal(r.seen.err, signal === 'SIGHUP' ? r.before.err : `${r.before.err}interrupted: what was started has been removed\n`);
+      const rm = r.log.findIndex((l) => l.startsWith('rm -f -v'));
+      if (/create/.test(when)) assert.ok(r.log.indexOf('create settled') > -1 && rm > r.log.indexOf('create settled'), 'the containers are removed after the create in flight finished');
+      assert.ok(rm > -1, 'the containers were removed');
+      assert.equal(spawnSync('git', ['worktree', 'list'], { cwd: r.rig.root, encoding: 'utf8' }).stdout.trim().split('\n').length, 1, 'no worktree left');
+    });
+  }
+}
+
+test('no file in scripts/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
+  const dir = fileURLToPath(new URL('../scripts/lib/sim/', import.meta.url));
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'signals.mjs')) assert.doesNotMatch(readFileSync(join(dir, file), 'utf8'), /process\.(on|once)\(|SIGINT|SIGHUP/, file);
 });
