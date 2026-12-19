@@ -129,6 +129,11 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - `markInterrupted` stamps only a record carrying this run's id. The compose model is written 0600 from the first byte on the sealed path too.
 - The slow scenario proves held then paid, not one charge: a live run showed the slow call completing at the vendor (200) after the app gave up, then a 201 on the retry. The example app can charge twice with a slow vendor; noted in `examples/README.md`, behaviour not changed.
 
+## Fix round 3
+
+- One handler, `onSignals` in `run.mjs`, for every guard: cleanup first (compose model with the keys, then faults, marking the record, containers, worktree), then any message in a try/catch, none on SIGHUP. The listeners stay on until cleanup is done and ignore repeats. `simUp` writes a provisional record with its run id at the start, so an interrupt stamps the right run.
+- Tested with real signals to a child process (`tests/fixtures/signal-child.mjs`): SIGHUP, SIGINT and SIGTERM, each sent twice during a slow cleanup, and a message that throws. Skipped on Windows with the reason printed. The `process.emit` tests stay: they cover the run's own cleanup. Not done: a real pty-close check with `script`.
+
 ## Tests and budget
 
 - `npm test`: 821 tests, 818 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.

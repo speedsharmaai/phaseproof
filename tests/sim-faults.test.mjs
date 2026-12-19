@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, put, tempProject } from './helpers.mjs';
@@ -317,4 +319,36 @@ test('the six recipes and the example failure scenarios are valid, open with the
   }
   for (const file of files.filter((f) => /replica|primary|broker/.test(f))) assert.match(read(file).why, /\bstop\b/, `${file} says stop against pause`);
   assert.deepEqual(read('examples/orders/sim/scenarios/mongo-primary-down.json').steps.find((s) => s.kind === 'wait').within, 30);
+});
+
+// Real signals to a real child: process.emit cannot show that a second signal does not kill the cleanup half-way.
+const POSIX = process.platform === 'win32' ? 'POSIX signals: the guard is not tested on Windows, which has no SIGHUP' : false;
+const child = (t, say) => {
+  const dir = tempProject(t);
+  const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/signal-child.mjs', import.meta.url)), dir, say], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => proc.kill('SIGKILL'));
+  const exited = new Promise((done) => proc.on('exit', (code, signal) => done({ code, signal })));
+  const ready = new Promise((done) => proc.stdout.once('data', done));
+  return { dir, proc, exited, ready };
+};
+
+for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
+  test(`a second ${signal} during cleanup does not stop it: the keys are gone at once, cleanup finishes, exit ${code}`, { skip: POSIX }, async (t) => {
+    const c = child(t, 'ok');
+    await c.ready;
+    c.proc.kill(signal);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(existsSync(join(c.dir, 'keys.json')), false, 'secrets are removed before anything slow');
+    c.proc.kill(signal);
+    assert.deepEqual(await c.exited, { code, signal: null });
+    assert.equal(readFileSync(join(c.dir, 'done'), 'utf8'), 'finished');
+  });
+}
+
+test('a message that throws cannot stop the cleanup, which runs before it', { skip: POSIX }, async (t) => {
+  const c = child(t, 'throws');
+  await c.ready;
+  c.proc.kill('SIGINT');
+  assert.deepEqual(await c.exited, { code: 130, signal: null });
+  assert.equal(readFileSync(join(c.dir, 'done'), 'utf8'), 'finished');
 });

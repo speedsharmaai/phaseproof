@@ -234,7 +234,10 @@ test('the online compose model, which holds resolved keys, is created 0600 from 
   const rig = await simRig(t, { manifest: { mocks: MOCKS } });
   const modes = [];
   over(t, (args) => {
-    if (args.includes('create')) modes.push(statSync(compose(rig)).mode & 0o777);
+    if (args.includes('create')) {
+      modes.push(statSync(compose(rig)).mode & 0o777);
+      assert.match(JSON.parse(readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')).run, /^phase-01-(online|after)-/, 'a record with this run\'s id exists before anything is built');
+    }
     return null;
   });
   await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});

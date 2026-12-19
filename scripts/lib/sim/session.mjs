@@ -7,7 +7,7 @@ import { dockerSync, usePinnedProgram } from './docker.mjs';
 import { doorSpec, projectName } from './compose.mjs';
 import { ManifestError, loadManifest } from './manifest.mjs';
 import { ScenarioError, checkNoiseAgainst, loadScenarios } from './scenario.mjs';
-import { EXIT, SIGNALS, SimRefusal, activeFaults, containerIds, judgeNow, markInterrupted, noteAfter, serviceOf, simUp, teardown } from './run.mjs';
+import { SimRefusal, activeFaults, composeFile, containerIds, judgeNow, markInterrupted, noteAfter, onSignals, serviceOf, simUp, teardown } from './run.mjs';
 import { runScenario } from './steps.mjs';
 import { keepCalls } from './drift.mjs';
 import { onlineSetup } from './online.mjs';
@@ -24,22 +24,24 @@ const refuse = (m) => {
 const USAGE = 'usage: phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [--online] [scenario...]';
 
 const cleanups = new Set();
-let signals = null;
+let release = null;
 // One handler for the whole command: whatever was started (containers, a temporary worktree) is removed on an interrupt too.
 export function guarded(cleanup) {
   cleanups.add(cleanup);
-  if (!signals) {
-    signals = (sig) => {
-      for (const fn of cleanups) fn();
-      process.exit(EXIT[sig] ?? 143);
-    };
-    for (const sig of SIGNALS) process.once(sig, signals);
-  }
+  release ??= onSignals(() => {
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {
+        // the next cleanup still runs
+      }
+    }
+  });
   return () => {
     cleanups.delete(cleanup);
-    if (!cleanups.size && signals) {
-      for (const sig of SIGNALS) process.off(sig, signals);
-      signals = null;
+    if (!cleanups.size && release) {
+      release();
+      release = null;
     }
   };
 }
@@ -159,6 +161,7 @@ export async function runOnce(root, o, out) {
   let own = null;
   let ctx = null;
   const stopGuard = guarded(() => {
+    rmSync(composeFile(root), { force: true });
     ctx?.faults?.undoAll('interrupt');
     markInterrupted(root, runId);
     teardown(root, project);

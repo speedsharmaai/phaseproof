@@ -137,19 +137,41 @@ function readiness(manifest, containers) {
 export const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 export const EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
 
-function guard(root, project, out, abort, run) {
+// Cleanup first, then any message: a write to a closed terminal can block for ever. Nothing is written on SIGHUP, there is no one to read it.
+// The listeners stay until cleanup is done and ignore a repeated signal, so a second one cannot kill it half-way.
+export function onSignals(cleanup, say = null) {
+  let started = false;
   const handler = async (sig) => {
-    out('interrupted: removing what sim up started');
+    if (started) return;
+    started = true;
+    try {
+      await cleanup(sig);
+    } catch {
+      // the exit code still says the run was cut off
+    }
+    if (sig !== 'SIGHUP' && say) {
+      try {
+        say();
+      } catch {
+        // a message that cannot be written does not matter
+      }
+    }
+    process.exit(EXIT[sig] ?? 143);
+  };
+  for (const sig of SIGNALS) process.on(sig, handler);
+  return () => {
+    for (const sig of SIGNALS) process.off(sig, handler);
+  };
+}
+
+function guard(root, project, out, abort, run) {
+  return onSignals(async () => {
+    rmSync(composeFile(root), { force: true });
     abort.abort();
     markInterrupted(root, run);
     await sleep(1500);
     teardown(root, project);
-    process.exit(EXIT[sig] ?? 143);
-  };
-  for (const sig of SIGNALS) process.once(sig, handler);
-  return () => {
-    for (const sig of SIGNALS) process.off(sig, handler);
-  };
+  }, () => out('interrupted: removed what sim up started'));
 }
 
 // opts.rewrite(model) may change the rendered compose model (image names, build contexts) before anything is created.
@@ -167,6 +189,7 @@ export async function simUp(root, out, opts = {}) {
 
   const run = opts.run ?? `up-${randomBytes(4).toString('hex')}`;
   const record = { run, phase: currentPhase(root), project, at: new Date().toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
+  writeJson(recordFile(root), record);
   const door = doorSpec(manifest.door);
   const seconds = Math.round((manifest.timeoutSeconds ?? 120));
   const t0 = Date.now();
