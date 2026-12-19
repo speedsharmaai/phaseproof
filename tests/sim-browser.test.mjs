@@ -21,6 +21,8 @@ import { MANIFEST } from './sim-fake.mjs';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
 
+const lf = (text) => text.replace(/\r\n/g, '\n');
+
 const POSIX = process.platform === 'win32' ? 'no process groups or symbolic links on Windows' : false;
 const VERSION = '1.65.2';
 const FIXTURE = fileURLToPath(new URL('./fixtures/browser-inspect.json', import.meta.url));
@@ -212,7 +214,7 @@ test('a browser step: the image is built before the seal from the pinned base an
   assert.equal(r.code, 0, r.err + r.out);
   const [build] = box.builds;
   assert.deepEqual(build.files, ['Dockerfile', 'package-lock.json', 'package.json']);
-  assert.match(build.dockerfile, new RegExp(`^FROM ${imageRef(VERSION).replace(/[.]/g, '\\.')}\\n`));
+  assert.ok(build.dockerfile.startsWith(`FROM ${imageRef(VERSION)}\n`), build.dockerfile);
   assert.match(build.dockerfile, /RUN npm ci --ignore-scripts/);
   assert.ok(build.args.includes('--pull=false'), 'the build never pulls the base');
   assert.ok(box.order.indexOf('build') < box.order.indexOf('compose create'), 'the browser image is built before the simulation is created');
@@ -592,7 +594,7 @@ test('the shipped chat example: its scenarios pass the checker, its browser test
   const spec = readFileSync(join(root, 'sim/browser/send-message.spec.mjs'), 'utf8');
   assert.deepEqual([...spec.matchAll(/shot\([^,]+, '([a-z-]+)'/g)].map((m) => m[1]), ['heading', 'connected', 'composer', 'messages']);
   checkFiles(root, { version: manifest.browser.playwright });
-  for (const f of ['package.json', 'package-lock.json', 'playwright.config.mjs', 'shots.mjs']) assert.equal(readFileSync(join(root, 'sim/browser', f), 'utf8'), readFileSync(fileURLToPath(new URL(`../templates/sim-browser/${f}`, import.meta.url)), 'utf8'), `${f} is the template's`);
+  for (const f of ['package.json', 'package-lock.json', 'playwright.config.mjs', 'shots.mjs']) assert.equal(lf(readFileSync(join(root, 'sim/browser', f), 'utf8')), lf(readFileSync(fileURLToPath(new URL(`../templates/sim-browser/${f}`, import.meta.url)), 'utf8')), `${f} is the template's`);
 });
 
 // --- real signals, sent to the real command in a process group, as a terminal does
