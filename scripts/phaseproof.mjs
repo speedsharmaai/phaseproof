@@ -23,6 +23,7 @@ import { simDrift } from './lib/sim/drift.mjs';
 import { onlineSetup } from './lib/sim/online.mjs';
 import { onlineSim } from './lib/owner.mjs';
 import { simCompare } from './lib/sim/compare.mjs';
+import { browserDiagnostics, simPullBrowser } from './lib/sim/browser.mjs';
 import { ProofRefusal, signProof } from './lib/sim/proof.mjs';
 import { dockerDiagnostics } from './lib/sim/env.mjs';
 import { DockerError } from './lib/sim/docker.mjs';
@@ -116,6 +117,8 @@ const USAGE = `usage: phaseproof <command>
                               build the images, run the scenarios in the sealed simulation, write the record
   sim compare [--before-image <service>=<image>]... [scenario...]
                               run the scenarios against the before image (twice) and the after image
+  sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
+                              (without --check) the download, which is large; the owner says yes first
   sim drift                   what the mocks answered in the last sealed run against what the real
                               APIs answered in the last online run, call by call
   sim run --online [scenario...] | sim up --online
@@ -616,8 +619,8 @@ const commands = {
   async sim(root, args, out, io = {}) {
     requireActive(root);
     const [sub, ...rest] = args;
-    const known = { init: () => simInit(root, rest, out), up: async () => simUp(root, out, rest.length ? { online: true, rewrite: (await onlineSetup(root, out, io)).rewrite } : {}), down: () => simDown(root, out), status: () => simStatus(root, rest, out), run: () => simRun(root, rest, out, io), compare: () => simCompare(root, rest, out), drift: () => simDrift(root, rest, out) };
-    if (!Object.hasOwn(known, sub) || (['down', 'drift'].includes(sub) && rest.length) || (sub === 'up' && rest.length && (rest.length > 1 || rest[0] !== '--online'))) refuse('usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift. The owner alone types: sim up --online, sim run --online [scenario...]');
+    const known = { init: () => simInit(root, rest, out), up: async () => simUp(root, out, rest.length ? { online: true, rewrite: (await onlineSetup(root, out, io)).rewrite } : {}), down: () => simDown(root, out), status: () => simStatus(root, rest, out), run: () => simRun(root, rest, out, io), compare: () => simCompare(root, rest, out), drift: () => simDrift(root, rest, out), 'pull-browser': () => simPullBrowser(root, rest, out) };
+    if (!Object.hasOwn(known, sub) || (['down', 'drift'].includes(sub) && rest.length) || (sub === 'up' && rest.length && (rest.length > 1 || rest[0] !== '--online'))) refuse('usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]');
     try {
       await known[sub]();
     } catch (e) {
@@ -627,7 +630,7 @@ const commands = {
   },
 
   doctor(root, _args, out) {
-    const found = [...doctor(root), ...providerDiagnostics(root), ...hostDiagnostics(root), ...dockerDiagnostics(root)];
+    const found = [...doctor(root), ...providerDiagnostics(root), ...hostDiagnostics(root), ...dockerDiagnostics(root), ...browserDiagnostics(root)];
     out(found.map(({ level, text }) => `${level.padEnd(4)} ${text}`).join('\n'));
     const failures = found.filter((f) => f.level === 'FAIL').length;
     if (failures) refuse(`${failures} problem${failures === 1 ? '' : 's'} to fix`);

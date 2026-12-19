@@ -17,8 +17,12 @@ const KINDS = {
   receive: { need: ['service', 'topic', 'within'], may: ['match'] },
   called: { need: ['api', 'method', 'path', 'count'], may: ['body', 'status'] },
   fault: { need: ['action'], may: ['service', 'api', 'method', 'path', 'ms', 'status', 'json'] },
+  realtime: { need: ['path', 'send', 'match', 'within'], may: ['door'] },
+  browser: { need: ['test'], may: ['viewport'] },
   wait: { need: ['within', 'poll'], may: ['every'] },
 };
+const TEST_FILE = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
+export const BROWSER_TIMEOUT = 600;
 const POLLABLE = ['request', 'run', 'called'];
 const SLEEPS = ['sleep', 'delay', 'pause'];
 const FIXED = ['seconds', 'ms', 'duration', 'for', 'sleep'];
@@ -98,7 +102,8 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (Object.keys(step).some((k) => !allowed.includes(k))) bad(at, 'keys', 'a key that is not part of this kind of step');
   for (const key of spec.need) if (step[key] === undefined) bad(at, key, 'is missing');
   if (!poll && !text(step.says, LIMITS.says)) bad(at, 'says', 'needs one plain sentence a tester can read');
-  if (step.timeout !== undefined && !whole(step.timeout, 1, LIMITS.timeout)) bad(at, 'timeout', `must be a whole number of seconds from 1 to ${LIMITS.timeout}`);
+  const maxTimeout = kind === 'browser' ? BROWSER_TIMEOUT : LIMITS.timeout;
+  if (step.timeout !== undefined && !whole(step.timeout, 1, maxTimeout)) bad(at, 'timeout', `must be a whole number of seconds from 1 to ${maxTimeout}`);
   if (step.method !== undefined && !METHODS.includes(step.method)) bad(at, 'method', `must be one of ${METHODS.join(', ')}`);
   if (step.path !== undefined && !(text(step.path, 500) && step.path.startsWith('/') && !step.path.startsWith('//') && ![...step.path].some((c) => c <= ' ' || c === '#' || c === '\\'))) bad(at, 'path', 'must start with one "/" and hold no spaces, "#" or backslashes');
   if (step.within !== undefined && !whole(step.within, 1, LIMITS.within)) bad(at, 'within', `must be a whole number of seconds from 1 to ${LIMITS.within}`);
@@ -115,6 +120,13 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
     if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS.argv || !argv.every((a) => typeof a === 'string' && a.length <= LIMITS.text)) bad(at, 'argv', `must be a list of 1 to ${LIMITS.argv} text arguments`);
     else if (argv[0].startsWith('-') || argv[0] === '') bad(at, 'argv', 'must start with the name of a tool, not an option');
     else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes('sleep'))) bad(at, 'argv', 'a fixed sleep is not allowed: use a wait step with a condition and a limit');
+  }
+  if (kind === 'realtime' && !(typeof step.send === 'string' ? step.send.length <= LIMITS.text : plain(step.send))) bad(at, 'send', 'must be text or one JSON object');
+  if (kind === 'realtime' && plain(step.match) && !Object.keys(step.match).length) bad(at, 'match', 'must name at least one field of the message to wait for');
+  if (kind === 'browser') {
+    if (!(typeof step.test === 'string' && TEST_FILE.test(step.test))) bad(at, 'test', 'must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder');
+    if (!ctx.browser) bad(at, 'kind', 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
+    else if (step.viewport !== undefined && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step.viewport)) bad(at, 'viewport', 'must be one of the sizes listed under browser.viewports in sim.json');
   }
   if (kind === 'send' && !(typeof step.message === 'string' ? step.message.length <= LIMITS.text : plain(step.message))) bad(at, 'message', 'must be text or one JSON object');
   for (const key of ['match', 'body']) if (kind !== 'request' && step[key] !== undefined && !(plain(step[key]) && Object.keys(step[key]).length <= LIMITS.entries && Object.keys(step[key]).every((k) => PATH.test(k)))) bad(at, key, 'must be an object of dotted field paths');
@@ -158,7 +170,7 @@ export const formatScenarioProblems = (file, problems) => problems.map((p) => `$
 
 // Reads every file in sim/scenarios, strictly. Throws ScenarioError with all the problems.
 export function loadScenarios(root, manifest) {
-  const ctx = { door: manifest.door ?? {}, mocks: manifest.mocks ?? {}, services: manifest.services ?? {} };
+  const ctx = { door: manifest.door ?? {}, mocks: manifest.mocks ?? {}, services: manifest.services ?? {}, browser: manifest.browser };
   let names = [];
   try {
     names = readdirSync(join(root, SCENARIOS)).filter((n) => n.endsWith('.json')).sort();

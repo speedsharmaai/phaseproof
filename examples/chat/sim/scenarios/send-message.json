@@ -1,0 +1,17 @@
+{
+  "title": "A person types a message in the page and sees it appear",
+  "why": "The page is what people use: the composer, the Send button and the list of messages must work together and look right.",
+  "manual": [
+    "Open the chat page and wait for it to say Connected.",
+    "Type \"hello from the browser\" in the box.",
+    "Press Send.",
+    "The message appears at the bottom of the list and the box is empty again."
+  ],
+  "steps": [
+    {
+      "kind": "browser",
+      "says": "Open the page, type a message, send it, and look at four parts of the screen on the way.",
+      "test": "send-message.spec.mjs"
+    }
+  ]
+}

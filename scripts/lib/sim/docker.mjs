@@ -61,11 +61,16 @@ export function dockerRun(root, args, options) {
 }
 
 // With no signal of its own a call is stopped by the registry's, so the cleanup can stop and wait for it.
-async function runDocker(root, args, { timeout = 600000, signal = abortSignal(), maxBytes = Infinity } = {}) {
-  if (fake) return fake(args);
-  const path = dockerProgram(root);
+async function runDocker(root, args, options = {}) {
+  if (fake) return fake(args, options);
+  return runProgram(dockerProgram(root), args, { cwd: root, ...options });
+}
+
+// Any program, the way docker is run: its own process group, killed whole on a timeout, an abort or too much output, and over only when it has exited.
+// A host-mode browser run uses it too, so there is one way to run and stop a child.
+export function runProgram(path, args, { cwd, env, timeout = 600000, signal = abortSignal(), maxBytes = Infinity } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(path, args, { cwd: root, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(path, args, { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let cut = null;

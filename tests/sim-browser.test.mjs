@@ -1,0 +1,580 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkManifest, HSTS_NAMES } from '../scripts/lib/sim/manifest.mjs';
+import { checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
+import { runScenario } from '../scripts/lib/sim/steps.mjs';
+import { PINNED, browserDiagnostics, checkFiles, imageRef, referencesFor, BrowserFail } from '../scripts/lib/sim/browser.mjs';
+import { EvidenceError, collect, keepNewest, readShots } from '../scripts/lib/sim/evidence.mjs';
+import { compareScenario, compareScreens, describe, judge } from '../scripts/lib/sim/compare.mjs';
+import { judgeSeal, reasonText } from '../scripts/lib/sim/seal.mjs';
+import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
+import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { cliAsync, git, tempProject } from './helpers.mjs';
+import { MANIFEST } from './sim-fake.mjs';
+import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake.mjs';
+import { scenario, simRig } from './sim-run-fake.mjs';
+
+const POSIX = process.platform === 'win32' ? 'no process groups or symbolic links on Windows' : false;
+const VERSION = '1.65.2';
+const FIXTURE = fileURLToPath(new URL('./fixtures/browser-inspect.json', import.meta.url));
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+const BROWSER = { playwright: VERSION, app: { service: 'web', port: 3000 } };
+const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+const SHOTS = scenario([{ kind: 'browser', says: 'Look at the page.', test: 'shots.spec.mjs' }]);
+const TESTS = {
+  'sim/browser/package.json': JSON.stringify({ devDependencies: { '@playwright/test': VERSION } }),
+  'sim/browser/package-lock.json': JSON.stringify({ packages: { 'node_modules/@playwright/test': { version: VERSION } } }),
+  'sim/browser/shots.spec.mjs': '// the test\n',
+};
+const ctxOf = (extra = {}) => ({ door: { web: 3000 }, mocks: {}, services: { web: {} }, browser: BROWSER, ...extra });
+const problems = (step, ctx) => checkScenario(scenario([step]), ctx).map((p) => `${p.key}: ${p.message}`).join('\n');
+
+test('the realtime step: one good form is accepted and the four format mistakes are each refused', () => {
+  const good = { kind: 'realtime', says: 'Send and wait.', path: '/ws', send: { text: 'hi' }, match: { type: 'message' }, within: 5 };
+  assert.equal(problems(good, ctxOf()), '');
+  assert.match(problems({ ...good, send: undefined }, ctxOf()), /send: is missing/);
+  assert.match(problems({ ...good, within: 0 }, ctxOf()), /within: must be a whole number of seconds/);
+  assert.match(problems({ ...good, path: 'ws' }, ctxOf()), /path: must start with one "\/"/);
+  assert.match(problems({ ...good, match: {} }, ctxOf()), /match: must name at least one field/);
+  assert.match(problems({ ...good, door: 'other' }, ctxOf()), /door: must be a service listed under door/);
+});
+
+test('the browser step: a test file in sim/browser/ and a size from sim.json, and only with a browser section', () => {
+  const step = { kind: 'browser', says: 'Look.', test: 'a.spec.mjs' };
+  assert.equal(problems(step, ctxOf()), '');
+  assert.match(problems({ ...step, test: '../a.spec.mjs' }, ctxOf()), /test: must be the name of one file/);
+  assert.match(problems({ ...step, test: `${'a'.repeat(1e6)}.spec.mjs` }, ctxOf()), /test: must be/);
+  assert.match(problems(step, ctxOf({ browser: undefined })), /needs a "browser" section/);
+  assert.match(problems({ ...step, viewport: 'phone' }, ctxOf()), /viewport: must be one of the sizes/);
+  assert.equal(problems({ ...step, viewport: 'phone', timeout: 300 }, ctxOf({ browser: { ...BROWSER, viewports: { desktop: {}, phone: {} } } })), '');
+});
+
+test('sim.json browser section: pinned version, the app, sizes, mode; a service Chromium forces to https is refused; host mode needs a command', () => {
+  const check = (browser) => checkManifest({ ...MANIFEST, services: { app: { health: 'healthcheck' }, web: { health: 'healthcheck' } }, door: { web: 3000 }, browser }).map((p) => p.key).join();
+  assert.equal(check(BROWSER), '');
+  assert.equal(check({ ...BROWSER, viewports: { desktop: { width: 1280, height: 720 }, phone: { width: 390, height: 844 } } }), '');
+  assert.equal(check({ ...BROWSER, mode: 'host', command: ['npx', 'playwright', 'test'] }), '');
+  assert.match(check({ ...BROWSER, playwright: '^1.65' }), /browser.playwright/);
+  assert.match(check({ ...BROWSER, mode: 'host' }), /browser.command/);
+  assert.match(check({ ...BROWSER, command: ['x'] }), /browser.command/);
+  assert.match(check({ ...BROWSER, viewports: { desktop: { width: 10, height: 720 } } }), /browser.viewports.desktop/);
+  assert.match(check({ ...BROWSER, app: { service: 'nope', port: 3000 } }), /browser.app/);
+  assert.match(check({ ...BROWSER, app: { service: 'app', port: 3000 } }), /browser.app.service/, 'app is a name Chromium opens over https');
+  assert.ok(HSTS_NAMES.includes('app') && HSTS_NAMES.includes('dev'));
+  assert.match(check({ ...BROWSER, extra: 1 }), /^browser$/);
+});
+
+// --- the realtime step against a real WebSocket server
+
+function wsServer(t, onOpen) {
+  const server = createServer();
+  const sockets = new Set();
+  server.on('upgrade', (req, socket) => {
+    sockets.add(socket);
+    const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    socket.on('error', () => {});
+    const frame = (text) => {
+      const body = Buffer.from(text);
+      const head = body.length < 126 ? Buffer.from([0x81, body.length]) : body.length < 65536 ? Buffer.from([0x81, 126, body.length >> 8, body.length & 255]) : Buffer.concat([Buffer.from([0x81, 127, 0, 0, 0, 0]), Buffer.from([(body.length >> 24) & 255, (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255])]);
+      return Buffer.concat([head, body]);
+    };
+    socket.on('data', () => onOpen((text) => socket.write(frame(text)), socket));
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => {
+    sockets.forEach((x) => x.destroy());
+    server.close();
+  });
+  return new Promise((done) => server.on('listening', () => done(server.address().port)));
+}
+const rt = (port, step) => runScenario({ root: tempProjectDir(), manifest: { mocks: {} }, door: { web: port }, secrets: [], dir: tempProjectDir() }, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: { text: 'hi' }, match: { type: 'message' }, within: 3, ...step }] });
+const dirs = [];
+function tempProjectDir() {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-rt-')));
+  dirs.push(d);
+  return d;
+}
+test.after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 5 })));
+const hasWs = typeof globalThis.WebSocket === 'function' ? false : 'this Node has no built-in WebSocket (Node 20)';
+
+test('realtime: the matching message is found, and other frames, non-JSON frames and one over 256 KB are skipped', { skip: hasWs }, async (t) => {
+  const port = await wsServer(t, (send) => {
+    send('not json');
+    send(JSON.stringify({ type: 'history', pad: 'x'.repeat(300 * 1024) }));
+    send(JSON.stringify({ type: 'other' }));
+    send(JSON.stringify({ type: 'message', message: { text: 'hi' } }));
+  });
+  const r = await rt(port, { match: { type: 'message', 'message.text': 'hi' } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('realtime: no match within the limit fails in seconds, a flood fails, and a closed socket is said', { skip: hasWs }, async (t) => {
+  const port = await wsServer(t, (send) => send(JSON.stringify({ type: 'tick' })));
+  const started = Date.now();
+  const none = await rt(port, { within: 1 });
+  assert.deepEqual([none.ok, none.steps[0].why], [false, 'no-message']);
+  assert.ok(Date.now() - started < 5000);
+  const flood = await wsServer(t, (send) => {
+    for (let i = 0; i < 700; i++) send(JSON.stringify({ type: 'tick', i }));
+  });
+  assert.equal((await rt(flood, { within: 3 })).steps[0].why, 'too-many');
+  const closing = await wsServer(t, (_send, socket) => socket.end());
+  assert.equal((await rt(closing, { within: 3 })).steps[0].why, 'closed');
+  assert.equal((await rt(1, { within: 2 })).steps[0].why, 'unreachable');
+});
+
+test('realtime: a Node without WebSocket (Node 20) fails the step with "this step needs Node 22" and does not crash', async () => {
+  const saved = globalThis.WebSocket;
+  delete globalThis.WebSocket;
+  try {
+    const dir = tempProjectDir();
+    const lines = [];
+    const ctx = { root: dir, manifest: { mocks: {} }, door: { web: 1 }, secrets: [], dir };
+    const r = await runScenario(ctx, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: 'hi', match: { a: 1 }, within: 1 }] }, (l) => lines.push(l));
+    assert.deepEqual([r.ok, r.steps[0].why], [false, 'node22']);
+    assert.match(lines.join('\n'), /this step needs Node 22, which has WebSocket built in\. This is Node \d+/);
+  } finally {
+    if (saved) globalThis.WebSocket = saved;
+  }
+});
+
+test('doctor says a scenario that uses the realtime step needs Node 22, on Node 20 and not on 22; the check reads files with a size limit', (t) => {
+  const root = tempProject(t);
+  mkdirSync(join(root, 'sim/scenarios'), { recursive: true });
+  writeFileSync(join(root, 'sim/scenarios/chat.json'), JSON.stringify({ steps: [{ kind: 'realtime' }] }));
+  writeFileSync(join(root, 'sim/scenarios/big.json'), `${' '.repeat(1e6)}"kind": "realtime"`);
+  const on20 = browserDiagnostics(root, { node: '20.11.0' });
+  assert.match(on20[0].text, /^chat\.json uses the realtime step, and this step needs Node 22 \(this is Node 20\.11\.0\)/);
+  assert.deepEqual(browserDiagnostics(root, { node: '22.1.0' }), []);
+});
+
+// --- the files, the image and the run
+
+test('the Playwright version in the test files, the lockfile and sim.json must be the same release, or the step refuses before any docker call', (t) => {
+  const root = tempProject(t);
+  const spec = { version: VERSION };
+  const put = (rel, text) => {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+  for (const [rel, text] of Object.entries(TESTS)) put(rel, text);
+  checkFiles(root, spec);
+  const refused = (re) => assert.throws(() => checkFiles(root, spec), (e) => e instanceof BrowserFail && re.test(e.message));
+  put('sim/browser/package.json', JSON.stringify({ devDependencies: { '@playwright/test': '^1.65.2' } }));
+  refused(/asks for @playwright\/test \^1\.65\.2, but sim\.json pins Playwright 1\.65\.2/);
+  put('sim/browser/package.json', TESTS['sim/browser/package.json']);
+  put('sim/browser/package-lock.json', JSON.stringify({ packages: { 'node_modules/@playwright/test': { version: '1.64.0' } } }));
+  refused(/locks @playwright\/test 1\.64\.0, not 1\.65\.2/);
+  put('sim/browser/package-lock.json', TESTS['sim/browser/package-lock.json']);
+  assert.throws(() => checkFiles(root, { version: '1.1.1' }), /knows the image for 1\.65\.2 only/);
+  mkdirSync(join(root, 'sim/browser/node_modules'));
+  refused(/node_modules exists/);
+  rmSync(join(root, 'sim/browser/node_modules'), { recursive: true });
+  put('sim/browser/package.json', `{"x":"${'a'.repeat(1.1e6)}"}`);
+  refused(/larger than 1 MB/);
+  rmSync(join(root, 'sim/browser/package-lock.json'));
+  put('sim/browser/package.json', TESTS['sim/browser/package.json']);
+  refused(/package-lock\.json was not found/);
+});
+
+test('the image is pinned by version and by index digest, and the pin is the one the scope names', () => {
+  assert.equal(imageRef(VERSION), 'mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5');
+  assert.match(PINNED[VERSION].size, /1 GB/);
+});
+
+const browserFake = (t, rig, o = {}) => {
+  const made = makeBrowserFake(rig.fn, rig.root, o);
+  t.after(useDocker(made.fn));
+  return made.box;
+};
+const rigOf = (t, extra = {}) => simRig(t, {
+  scenarios: { shots: SHOTS }, files: TESTS, manifest: { services: { web: { health: 'healthcheck' } }, door: { web: 3000 }, browser: BROWSER, ...extra.manifest }, scope: extra.scope,
+  fakeOptions: { mutate: renameApp }, ...extra.rig,
+});
+const record = (root) => {
+  const dir = join(root, '.phaseproof/runs/sim');
+  return readdirSync(dir).filter((n) => n.startsWith('phase-')).sort().map((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')));
+};
+const run = async (rig, ...names) => cliAsync(rig.root, 'sim', 'run', ...names);
+
+test('a browser step: the image is built before the seal from the pinned base and the lockfile, and run once on the sealed network with a read-only mount', async (t) => {
+  const rig = await rigOf(t);
+  const box = browserFake(t, rig);
+  const r = await run(rig);
+  assert.equal(r.code, 0, r.err + r.out);
+  const [build] = box.builds;
+  assert.deepEqual(build.files, ['Dockerfile', 'package-lock.json', 'package.json']);
+  assert.match(build.dockerfile, new RegExp(`^FROM ${imageRef(VERSION).replace(/[.]/g, '\\.')}\\n`));
+  assert.match(build.dockerfile, /RUN npm ci --ignore-scripts/);
+  assert.ok(build.args.includes('--pull=false'), 'the build never pulls the base');
+  assert.ok(box.order.indexOf('build') < box.order.indexOf('compose create'), 'the browser image is built before the simulation is created');
+  const project = projectName(rig.root);
+  const args = box.args.join(' ');
+  assert.match(args, new RegExp(`--label com\\.docker\\.compose\\.project=${project} --network ${project}_sealed --init --shm-size 512m --mount type=bind,source=${join(rig.root, 'sim/browser').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')},target=/work/tests,readonly`));
+  assert.doesNotMatch(args, /--ipc|-p |--publish|--privileged|--network host/);
+  assert.match(args, /sha256:browserimg npx playwright test/, 'the container runs the image that was just built, by id');
+  const calls = rig.calls.join('\n');
+  assert.ok(box.order.indexOf('create') < box.order.indexOf('inspect', box.order.indexOf('create')) && box.order.indexOf('inspect', box.order.indexOf('create')) < box.order.indexOf('start'), 'the seal is checked after create and before start');
+  assert.ok(box.order.lastIndexOf('rm') > box.order.indexOf('cp'), calls);
+  const [rec] = record(rig.root);
+  assert.deepEqual([rec.browser.mode, rec.browser.sealed, rec.browser.imageId, rec.browser.image], ['container', true, 'sha256:browserimg', imageRef(VERSION)]);
+  assert.equal(rec.counts, true, rec.why.join());
+  assert.match(r.out, /browser: in a container on the sealed network \(Playwright 1\.65\.2/);
+});
+
+test('evidence is copied out after the container exits, hashed after the copy, and listed in the run record, not only in cache', async (t) => {
+  const rig = await rigOf(t);
+  const box = browserFake(t, rig);
+  const r = await run(rig);
+  assert.equal(r.code, 0, r.err);
+  assert.ok(box.order.indexOf('start') < box.order.lastIndexOf('cp'), 'copied out after start returned');
+  const [rec] = record(rig.root);
+  assert.deepEqual(rec.evidence.map((e) => [e.kind, e.name, e.scenario, e.step]), [['screenshot', 'composer', 'shots', 'step-1'], ['screenshot', 'heading', 'shots', 'step-1'], ['video', 'shots-a-test', 'shots', 'step-1']]);
+  const folder = join(rig.root, '.phaseproof/cache/sim', rec.run, 'evidence');
+  for (const e of rec.evidence) {
+    assert.equal(e.sha256, sha(readFileSync(join(folder, e.file))), e.file);
+    assert.equal(e.size, lstatSync(join(folder, e.file)).size);
+  }
+  assert.match(rec.evidence[0].file, /^shots\.step-1\.screenshot\.composer\.png$/);
+  assert.equal(readdirSync(join(rig.root, '.phaseproof/cache/sim', rec.run)).includes('browser-raw'), true, 'the raw folder is the only thing besides evidence and step files');
+  assert.deepEqual(git(rig.root, 'status', '--porcelain', '--', '.phaseproof/cache').trim(), '', 'cache/ is ignored by git');
+  assert.match(r.out, /evidence: 1 video, 2 screenshots in \.phaseproof\/cache\/sim\//);
+});
+
+test('a container the seal check does not accept is never started, is removed, and the reason names it: an honest twin per field', async (t) => {
+  const twins = {
+    'a shared IPC namespace': [(c) => (c.HostConfig.IpcMode = 'host'), /shares a namespace with the host.*IpcMode/],
+    'a second network': [(c) => (c.NetworkSettings.Networks.bridge = {}), /not to the sealed network alone/],
+    'a published port': [(c) => (c.HostConfig.PortBindings = { '80/tcp': [{ HostIp: '', HostPort: '80' }] }), /publishes port 80/],
+    'a mount outside sim/': [(c) => (c.Mounts[0].Source = tmpdir()), /not inside sim\//],
+    'a writable test mount': [(c) => (c.Mounts[0].RW = true), /sim\/browser mount must be read-only/],
+    'a second mount': [(c) => c.Mounts.push({ ...c.Mounts[0] }), /exactly one mount/],
+  };
+  for (const [what, [mutate, re]] of Object.entries(twins)) {
+    await t.test(what, async (t2) => {
+      const rig = await rigOf(t2);
+      const box = browserFake(t2, rig, { mutate });
+      const r = await run(rig);
+      assert.notEqual(r.code, 0);
+      assert.match(r.err + r.out, re);
+      assert.equal(box.started, undefined, 'not started');
+      assert.equal(box.made, false, 'removed');
+    });
+  }
+});
+
+test('a browser container that hangs is stopped at the limit, removed, and the step fails; the evidence so far is kept', async (t) => {
+  const rig = await rigOf(t, { rig: { scenarios: { shots: scenario([{ kind: 'browser', says: 'Look at the page.', test: 'shots.spec.mjs', timeout: 1 }]) } } });
+  const box = browserFake(t, rig, { hang: true });
+  const started = Date.now();
+  const r = await run(rig);
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /did not finish within 1 seconds and was stopped/);
+  assert.ok(Date.now() - started < 20000);
+  assert.deepEqual([box.killed, box.made], [true, false]);
+  assert.ok(box.order.includes('kill'));
+});
+
+test('a failing browser test fails the step with its last lines, and its video is still kept', async (t) => {
+  const rig = await rigOf(t);
+  browserFake(t, rig, { exit: 1 });
+  const r = await run(rig);
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /sim run \(after\).*FAILED: shots/);
+  const [rec] = record(rig.root);
+  assert.equal(rec.scenarios[0].steps[0].why, 'test');
+  assert.ok(rec.evidence.some((e) => e.kind === 'video'));
+});
+
+test('the browser image is not on the machine: the step names it and its size, pulls nothing and builds nothing', async (t) => {
+  const rig = await rigOf(t);
+  const box = browserFake(t, rig, { absent: true });
+  const r = await run(rig);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err, /the browser image mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:d25b33f3.*about 1 GB.*phaseproof sim pull-browser/);
+  assert.deepEqual(box.order.filter((c) => ['pull', 'build', 'create'].includes(c)), []);
+  assert.equal(rig.calls.filter((c) => c.startsWith('pull')).length, 0);
+});
+
+test('sim pull-browser --check names the image and its size and pulls nothing; without --check it pulls once, and not when the image is there', async (t) => {
+  const rig = await rigOf(t);
+  let here = false;
+  const pulls = [];
+  t.after(useDocker((args, options) => {
+    if (args[0] === 'image' && args[1] === 'inspect') return here ? ok('sha256:base') : { status: 1, stdout: '', stderr: 'no such image' };
+    if (args[0] === 'pull') return (pulls.push(args.join(' ')), (here = true), ok());
+    return rig.fn(args, options);
+  }));
+  let r = await cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  assert.match(r.out, /browser image: mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:.*\nsize: about 1 GB.*\nstate: not present/);
+  assert.deepEqual(pulls, []);
+  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser', '--now')).code, 1);
+  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
+  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
+  assert.deepEqual(pulls, [`pull ${imageRef(VERSION)}`]);
+  r = await cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  assert.match(r.out, /state: present/);
+});
+
+test('host mode runs the command on this machine, is recorded "browser not sealed", and never counts as proof', async (t) => {
+  const script = "import { mkdirSync, writeFileSync } from 'node:fs';\nconst o = process.env.PP_OUT;\nmkdirSync(`${o}/results/host-test`, { recursive: true });\nwriteFileSync(`${o}/results/host-test/video.webm`, 'v');\nwriteFileSync('host-ran.txt', `${process.env.PP_APP_URL} ${process.env.PP_MODE}`);\n";
+  const rig = await rigOf(t, { manifest: { browser: { ...BROWSER, mode: 'host', command: [process.execPath, 'host.mjs'] } }, rig: { files: { ...TESTS, 'sim/browser/host.mjs': script } } });
+  const box = browserFake(t, rig);
+  const r = await run(rig);
+  assert.equal(box.created, undefined, 'no container was made for the browser');
+  assert.match(r.out, /browser: NOT sealed \(it ran on this machine\)\. This run is never proof/);
+  const [rec] = record(rig.root);
+  assert.deepEqual([rec.browser.mode, rec.browser.sealed, rec.counts], ['host', false, false]);
+  assert.match(rec.why.join(), /browser not sealed/);
+  assert.match(readFileSync(join(rig.root, 'sim/browser/host-ran.txt'), 'utf8'), /^http:\/\/127\.0\.0\.1:\d+ write$/);
+  assert.equal(rec.evidence[0].kind, 'video');
+  assert.notEqual(r.code, 0, 'and sim run says so');
+});
+
+// --- evidence
+
+test('evidence: symbolic links are never followed, two files with one name are refused, a video over 50 MB is flagged, old runs are pruned by position', { skip: POSIX }, (t) => {
+  const dir = tempProject(t);
+  const raw = join(dir, 'raw');
+  const put = (rel, bytes) => {
+    mkdirSync(dirname(join(raw, rel)), { recursive: true });
+    writeFileSync(join(raw, rel), bytes);
+  };
+  put('shots/index.json', '[]');
+  put('results/a/video.webm', 'v');
+  symlinkSync('/etc/passwd', join(raw, 'results/a/trace.zip'));
+  put('results/deep/er/er/er/er/er/er/er/er/er/video.webm', 'too deep');
+  const found = collect(raw, join(dir, 'ev'), { scenario: 's', step: 'step-1' });
+  assert.deepEqual(found.map((e) => e.file), ['s.step-1.video.a.webm']);
+  put('results/b/a/video.webm', 'w');
+  put('results/c/a/video.webm', 'x');
+  assert.throws(() => collect(raw, join(dir, 'ev2'), { scenario: 's', step: 'step-1' }), EvidenceError);
+  const big = join(raw, 'results/big/video.webm');
+  mkdirSync(dirname(big), { recursive: true });
+  writeFileSync(big, '');
+  truncateSync(big, 51 * 1024 * 1024);
+  rmSync(join(raw, 'results/b'), { recursive: true });
+  rmSync(join(raw, 'results/c'), { recursive: true });
+  const large = collect(raw, join(dir, 'ev3'), { scenario: 's', step: 'step-1' }).find((e) => e.name === 'big');
+  assert.equal(large.large, true);
+  assert.equal(large.sha256, sha(Buffer.alloc(51 * 1024 * 1024)));
+});
+
+test('evidence: pruning keeps the newest 3 runs of the phase by their place in the list, even when the clock says they are all the same millisecond', (t) => {
+  const root = tempProject(t);
+  const cache = join(root, 'cache');
+  const make = (run) => {
+    mkdirSync(join(cache, run, 'evidence'), { recursive: true });
+    writeFileSync(join(cache, run, 'evidence', 'x'), 'x');
+  };
+  const gone = [];
+  for (const run of ['r1', 'r2', 'r3', 'r4', 'r5']) {
+    make(run);
+    gone.push(...keepNewest(root, '01', run, cache, run === 'r5' ? ['r3'] : []));
+  }
+  assert.deepEqual(gone, ['r1', 'r2'].concat([]));
+  assert.deepEqual(['r1', 'r2', 'r3', 'r4', 'r5'].filter((r) => existsSync(join(cache, r, 'evidence'))), ['r3', 'r4', 'r5']);
+  make('o1');
+  keepNewest(root, '02', 'o1', cache);
+  assert.ok(existsSync(join(cache, 'o1', 'evidence')), 'another phase is not counted');
+  assert.ok(!existsSync(join(cache, 'r1', 'evidence')));
+});
+
+test('the screenshot list is parsed strictly: 1 MB of hostile text is refused fast, and each shape error is named', (t) => {
+  const raw = tempProject(t);
+  mkdirSync(join(raw, 'shots'));
+  const index = (v) => writeFileSync(join(raw, 'shots/index.json'), typeof v === 'string' ? v : JSON.stringify(v));
+  index([{ name: 'a', file: 'a.png', verdict: 'same' }]);
+  assert.equal(readShots(raw).length, 1);
+  const started = Date.now();
+  index(`[${'{"name":"a"},'.repeat(1e6 / 13)}]`);
+  assert.throws(() => readShots(raw), /larger than 256 KB/);
+  index(`[${'['.repeat(100000)}`);
+  assert.throws(() => readShots(raw), EvidenceError);
+  assert.ok(Date.now() - started < 5000);
+  for (const bad of [{ a: 1 }, [{ name: 'A b', file: 'A b.png', verdict: 'same' }], [{ name: 'a', file: 'b.png', verdict: 'same' }], [{ name: 'a', file: 'a.png', verdict: 'maybe' }], [{ name: 'a', file: 'a.png', verdict: 'same', diff: '../x' }]]) {
+    index(bad);
+    assert.throws(() => readShots(raw), EvidenceError);
+  }
+  index([{ name: 'a', file: 'a.png', verdict: 'same' }, { name: 'a', file: 'a.png', verdict: 'same' }]);
+  assert.throws(() => readShots(raw), /two screenshots are both called a/);
+});
+
+// --- references and compare
+
+test('references go in only when their hash matches the run that wrote them and the mode is the same', (t) => {
+  const dir = tempProject(t);
+  mkdirSync(join(dir, 'evidence'));
+  writeFileSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'), 'ref');
+  const refs = { dir, record: { browser: { mode: 'container' }, evidence: [{ kind: 'screenshot', name: 'composer', scenario: 's', step: 'step-1', file: 's.step-1.screenshot.composer.png', sha256: sha('ref') }, { kind: 'screenshot', name: 'other', scenario: 't', step: 'step-1', file: 'none', sha256: '0' }] } };
+  assert.equal(referencesFor(refs, 'container', 's', 'step-1', join(dir, 'in')), 1);
+  assert.equal(readFileSync(join(dir, 'in/composer.png'), 'utf8'), 'ref');
+  assert.equal(referencesFor(null, 'container', 's', 'step-1', join(dir, 'x')), 0);
+  assert.throws(() => referencesFor(refs, 'host', 's', 'step-1', join(dir, 'y')), /never compared with each other/);
+  writeFileSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'), 'changed after the run');
+  assert.throws(() => referencesFor(refs, 'container', 's', 'step-1', join(dir, 'z')), /no longer matches the hash in its record/);
+  rmSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'));
+  assert.throws(() => referencesFor(refs, 'container', 's', 'step-1', join(dir, 'w')), /missing or no longer matches/);
+});
+
+const shotRun = (run, shots) => ({ record: { run, role: 'x', counts: true, why: [], scenarios: [{ name: 's', ok: true, steps: [{ n: 1, ok: true }] }], evidence: shots.map(([name, verdict, diff]) => ({ kind: 'screenshot', name, scenario: 's', step: 'step-1', file: `s.${name}.png`, verdict, ...(diff ? { diff: `s.diff.${name}.png` } : {}) })) }, dir: '/x' });
+const trio = (first, again, after) => [shotRun('b1', first), shotRun('b2', again), shotRun('a', after)];
+
+test('compare: each screenshot is same, changed (with its difference image), new, gone or noisy, and a scenario takes the worst', () => {
+  const runs = trio([['a', 'written'], ['b', 'written'], ['c', 'written']], [['a', 'same'], ['b', 'same'], ['c', 'same']], [['a', 'same'], ['b', 'changed', true], ['d', 'new']]);
+  assert.deepEqual(compareScreens('s', runs), [{ step: 'step-1', name: 'a', status: 'same' }, { step: 'step-1', name: 'b', status: 'changed', diff: '.phaseproof/cache/sim/a/evidence/s.diff.b.png' }, { step: 'step-1', name: 'd', status: 'new' }, { step: 'step-1', name: 'c', status: 'gone' }]);
+  const r = compareScenario('s', runs, []);
+  assert.equal(r.status, 'changed');
+  assert.deepEqual(describe(r), ['s: changed', 's / a: same', 's / b: changed  difference image: .phaseproof/cache/sim/a/evidence/s.diff.b.png', 's / d: new', 's / c: gone']);
+  assert.equal(compareScenario('s', trio([['a', 'written']], [['a', 'same']], [['a', 'same']]), []).status, 'unchanged');
+  const noisy = compareScenario('s', trio([['a', 'written']], [['a', 'changed']], [['a', 'same']]), []);
+  assert.equal(noisy.status, 'noisy', 'a screenshot that differs between two runs of the same before image is noisy');
+  assert.match(describe(noisy).join('\n'), /s \/ a: noisy  it differs between two runs/);
+  assert.equal(judge([noisy], [], []).length, 1);
+});
+
+test('compare: a changed screen in a scenario not listed under Changes behaviour fails, a listed one that did not change fails, a listed one that did passes', () => {
+  const changed = compareScenario('s', trio([['a', 'written']], [['a', 'same']], [['a', 'changed', true]]), []);
+  const same = compareScenario('s', trio([['a', 'written']], [['a', 'same']], [['a', 'same']]), []);
+  assert.match(judge([changed], [], []).join(), /s changed, and \*\*Changes behaviour:\*\* in the scope does not list it/);
+  assert.deepEqual(judge([changed], ['s'], []), []);
+  assert.match(judge([same], ['s'], []).join(), /listed under \*\*Changes behaviour:\*\* and did not change/);
+});
+
+test('compare end to end on the fake: the first before run writes the references, the second and the after run are compared with them, one screenshot changes in the after run', async (t) => {
+  const rig = await rigOf(t, { scope: '**Changes behaviour:** shots\n' });
+  const box = browserFake(t, rig, { output: (b) => {
+    const mode = /PP_MODE=(\w+)/.exec(b.args.join(' '))[1];
+    const head = rig.created === 3;
+    const verdict = (n) => (mode === 'write' ? 'written' : !b.refs.includes(`${n}.png`) ? 'new' : head && n === 'composer' ? 'changed' : 'same');
+    return output(['composer', 'heading'].map((name) => ({ name, file: `${name}.png`, verdict: verdict(name), ...(verdict(name) === 'changed' ? { diff: `${name}.diff.png` } : {}) })));
+  } });
+  const r = await cliAsync(rig.root, 'sim', 'compare');
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.match(r.out, /shots \/ composer: changed  difference image: \.phaseproof\/cache\/sim\/phase-01-after-[0-9a-f]+\/evidence\/shots\.step-1\.diff\.composer\.png/);
+  assert.match(r.out, /shots \/ heading: same/);
+  assert.equal(box.refs.join(), 'composer.png,heading.png', 'the references went in by docker cp before the container started');
+  const runs = record(rig.root);
+  assert.equal(runs.length, 3);
+  const verdicts = (x) => x.evidence.filter((e) => e.kind === 'screenshot').map((e) => e.verdict).join();
+  assert.deepEqual(runs.filter((x) => x.role === 'before').map(verdicts).sort(), ['same,same', 'written,written']);
+  assert.equal(verdicts(runs.find((x) => x.role === 'after')), 'changed,same');
+});
+
+// --- the seal check covers the browser container, as docker created it
+
+const sealed = (mutate) => {
+  const c = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-bseal-')));
+  mkdirSync(join(folder, 'sim/browser'), { recursive: true });
+  c.Mounts[0].Source = join(folder, 'sim/browser');
+  mutate?.(c);
+  const network = { Internal: true, Labels: { 'com.docker.compose.project': 'pp-sim-0281ab21' }, Containers: {} };
+  const r = judgeSeal({ containers: [c], network, project: 'pp-sim-0281ab21', door: doorSpec({ web: 3000 }), root: folder });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  return r;
+};
+
+test('the browser container as docker created it (recorded with docker inspect) is sealed, and each way of loosening it is not', () => {
+  const r = sealed();
+  assert.equal(r.sealed, true, r.reasons.map(reasonText).join('\n'));
+  assert.deepEqual(r.containers.map((c) => [c.service, c.networks]), [['pp-sim-0281ab21-browser-0', ['pp-sim-0281ab21_sealed']]]);
+  const refused = (mutate, re) => {
+    const bad = sealed(mutate);
+    assert.equal(bad.sealed, false);
+    assert.match(bad.reasons.map(reasonText).join('\n'), re);
+  };
+  refused((c) => (c.HostConfig.IpcMode = 'host'), /IpcMode is "host"/);
+  refused((c) => (c.HostConfig.NetworkMode = 'bridge'), /network mode "bridge"/);
+  refused((c) => (c.HostConfig.PortBindings = { '9323/tcp': [{ HostIp: '', HostPort: '9323' }] }), /publishes port 9323/);
+  refused((c) => (c.NetworkSettings.Networks.bridge = {}), /not to the sealed network alone/);
+  refused((c) => (c.HostConfig.Privileged = true), /privileged/);
+});
+
+test('the shipped chat example: its scenarios pass the checker, its browser test takes the four named screenshots, and its files pin the same Playwright as the template', () => {
+  const root = fileURLToPath(new URL('../examples/chat', import.meta.url));
+  const manifest = JSON.parse(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
+  assert.deepEqual(checkManifest(manifest), []);
+  assert.deepEqual(loadScenarios(root, manifest).map((s) => s.name), ['send-message-realtime', 'send-message']);
+  const spec = readFileSync(join(root, 'sim/browser/send-message.spec.mjs'), 'utf8');
+  assert.deepEqual([...spec.matchAll(/shot\([^,]+, '([a-z-]+)'/g)].map((m) => m[1]), ['heading', 'connected', 'composer', 'messages']);
+  checkFiles(root, { version: manifest.browser.playwright });
+  for (const f of ['package.json', 'package-lock.json', 'playwright.config.mjs', 'shots.mjs']) assert.equal(readFileSync(join(root, 'sim/browser', f), 'utf8'), readFileSync(fileURLToPath(new URL(`../templates/sim-browser/${f}`, import.meta.url)), 'utf8'), `${f} is the template's`);
+});
+
+// --- real signals, sent to the real command in a process group, as a terminal does
+
+const CHILD = fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url));
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+async function signalled(t, rig, env) {
+  const proc = spawn(process.execPath, [CHILD, rig.root, '100', '0', 'sim', 'run'], { cwd: rig.root, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => {
+    try {
+      process.kill(-proc.pid, 'SIGKILL');
+    } catch {
+      // gone
+    }
+  });
+  const seen = { out: '', err: '' };
+  proc.stdout.on('data', (d) => (seen.out += d));
+  proc.stderr.on('data', (d) => (seen.err += d));
+  const exited = new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig })));
+  return { proc, seen, exited, log: () => (existsSync(join(rig.root, 'docker.log')) ? readFileSync(join(rig.root, 'docker.log'), 'utf8') : '') };
+}
+const until = async (fn, child) => {
+  for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(fn(), `timed out waiting: ${JSON.stringify(child?.seen)}`);
+};
+
+test('Ctrl-C while the browser container runs: exit 130, the container is removed, and nothing is started or printed after', { skip: POSIX }, async (t) => {
+  const rig = await rigOf(t);
+  const child = await signalled(t, rig, { FAKE_BROWSER: 'container' });
+  await until(() => /^start -a /m.test(child.log()), child);
+  process.kill(-child.proc.pid, 'SIGINT');
+  assert.deepEqual(await child.exited, { code: 130, sig: null });
+  const calls = child.log().split('\n');
+  const at = calls.findIndex((c) => /^rm -f -v .*browser-0$/.test(c));
+  assert.ok(at > calls.findIndex((c) => /^start -a /.test(c)), calls.join('\n'));
+  assert.match(child.seen.err, /^interrupted: what was started has been removed\n$/);
+  assert.doesNotMatch(child.seen.out, /sim run \(after\)/);
+});
+
+test('Ctrl-C while a host-mode browser runs: the command and everything it started is gone', { skip: POSIX }, async (t) => {
+  const script = "import { writeFileSync } from 'node:fs';\nwriteFileSync('host.pid', String(process.pid));\nsetInterval(() => {}, 1000);\n";
+  const rig = await rigOf(t, { manifest: { browser: { ...BROWSER, mode: 'host', command: [process.execPath, 'host.mjs'] } }, rig: { files: { ...TESTS, 'sim/browser/host.mjs': script } } });
+  const child = await signalled(t, rig, { FAKE_BROWSER: 'host' });
+  const pidFile = join(rig.root, 'sim/browser/host.pid');
+  await until(() => existsSync(pidFile) && /\d/.test(readFileSync(pidFile, 'utf8')), child);
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
+  process.kill(-child.proc.pid, 'SIGINT');
+  assert.deepEqual(await child.exited, { code: 130, sig: null });
+  await until(() => !alive(pid));
+});
+
+test('the skill stops before the first pull, and the docs name the image, its size and where evidence is written', () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8').replace(/\r\n?/g, '\n');
+  const skill = read('skills/simulate/SKILL.md');
+  assert.match(skill, /## Part 4 - browser evidence/);
+  assert.match(skill, /Before the first pull, stop\.[^\n]*sim pull-browser --check[^\n]*not present[^\n]*image name and the size[^\n]*nothing has been pulled[^\n]*Continue only when the owner's own message says to pull it/);
+  assert.match(skill, /no fixed waits/);
+  assert.match(read('agents/design-reviewer.md'), /look at the screenshots from the run too/);
+  for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /mcr\.microsoft\.com\/playwright:v1\.65\.2-noble[\s\S]*1 GB/, file);
+  assert.match(read('PRIVACY.md'), /cache\/sim\/<run>\/evidence\//);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.18\.0 - 2026-12-19\n/);
+});

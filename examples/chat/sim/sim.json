@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "chat",
+  "compose": ["docker-compose.yml"],
+  "overlay": "sim/compose.sim.yml",
+  "services": {
+    "chat": {"health":"healthcheck"}
+  },
+  "door": {
+    "chat": 3100
+  },
+  "browser": {
+    "playwright": "1.65.2",
+    "app": {"service":"chat","port":3100},
+    "viewports": {"desktop": {"width": 1280, "height": 720}}
+  }
+}
