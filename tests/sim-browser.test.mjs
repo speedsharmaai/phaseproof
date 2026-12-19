@@ -436,6 +436,11 @@ test('evidence: a screenshot the index lists but the folder does not hold as a p
   assert.equal(sha(readFileSync(join(dir, 'b.bin'))), got.sha256);
   symlinkSync(from, join(dir, 'link.bin'));
   assert.throws(() => copyHashed(join(dir, 'link.bin'), join(dir, 'c.bin')), 'a link swapped in for the file is refused');
+  writeFileSync(join(dir, 'other.bin'), 'keep');
+  symlinkSync(join(dir, 'other.bin'), join(dir, 'planted.bin'));
+  copyHashed(from, join(dir, 'planted.bin'));
+  assert.equal(readFileSync(join(dir, 'other.bin'), 'utf8'), 'keep', 'a link already at the target is replaced, not written through');
+  assert.equal(readFileSync(join(dir, 'planted.bin'), 'utf8'), 'one two three');
 });
 
 test('evidence: pruning keeps the newest 3 runs of the phase by their place in the list, even when the clock says they are all the same millisecond', (t) => {
@@ -463,6 +468,15 @@ test('evidence: pruning keeps the newest 3 runs of the phase by their place in t
   assert.ok(!existsSync(join(cache, 'r1', 'evidence')));
   assert.ok(!existsSync(join(cache, 'cut-off')), 'a run folder with no record (cut off by a signal) is removed with the next prune, and the current run and its records are not');
   assert.ok(existsSync(join(cache, 'o1', 'evidence')));
+  const outside = join(root, 'outside');
+  mkdirSync(join(outside, 'evidence'), { recursive: true });
+  const order = join(root, '.phaseproof/runs/sim-evidence.json');
+  writeFileSync(order, JSON.stringify([{ phase: '03', run: '../outside' }, ...JSON.parse(readFileSync(order, 'utf8'))]));
+  for (const run of ['p1', 'p2', 'p3', 'p4']) {
+    make(run);
+    keepNewest(root, '03', run, cache);
+  }
+  assert.ok(existsSync(join(outside, 'evidence')), 'a run name that is not a run id never becomes a path');
 });
 
 test('the screenshot list is parsed strictly: 1 MB of hostile text is refused fast, and each shape error is named', (t) => {

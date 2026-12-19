@@ -30,9 +30,11 @@ export function copyHashed(from, to) {
   const hash = createHash('sha256');
   const buffer = Buffer.alloc(1024 * 1024);
   const source = openSync(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-  const target = openSync(to, 'w');
+  let target;
   let size = 0;
   try {
+    rmSync(to, { force: true });
+    target = openSync(to, 'wx');
     for (let n = readSync(source, buffer, 0, buffer.length, null); n > 0; n = readSync(source, buffer, 0, buffer.length, null)) {
       hash.update(buffer.subarray(0, n));
       writeSync(target, buffer, 0, n);
@@ -40,7 +42,7 @@ export function copyHashed(from, to) {
     }
   } finally {
     closeSync(source);
-    closeSync(target);
+    if (target !== undefined) closeSync(target);
   }
   return { size, sha256: hash.digest('hex') };
 }
@@ -140,6 +142,7 @@ export function collect(raw, evidence, { scenario, step }) {
   return entries;
 }
 
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const orderFile = (root) => ppPath(root, 'runs', 'sim-evidence.json');
 
 // The newest KEEP_RUNS runs of a phase keep their evidence; older folders go. "Newest" is the place in this list, which only grows at its end:
@@ -148,14 +151,14 @@ export function keepNewest(root, phase, run, cacheDir, protect = []) {
   // A run folder with no record is one that was cut off before it wrote one (a signal): nothing else would ever remove it.
   let names = [];
   try {
-    names = readdirSync(cacheDir);
+    if (!lstatSync(cacheDir).isSymbolicLink()) names = readdirSync(cacheDir);
   } catch {
     // no cache yet
   }
   for (const name of names) {
     if (name !== run && !protect.includes(name) && !existsSync(ppPath(root, 'runs', 'sim', `${name}.json`))) rmSync(join(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  const list = (readJson(orderFile(root), []) ?? []).filter((r) => r && typeof r.run === 'string');
+  const list = (readJson(orderFile(root), []) ?? []).filter((r) => r && typeof r.run === 'string' && RUN_ID.test(r.run));
   if (!list.some((r) => r.run === run)) list.push({ phase: String(phase), run });
   const mine = list.filter((r) => r.phase === String(phase));
   const old = mine.slice(0, Math.max(0, mine.length - KEEP_RUNS)).filter((r) => !protect.includes(r.run));
