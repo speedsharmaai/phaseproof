@@ -223,7 +223,7 @@ test('README, PRIVACY.md, the changelog and the skill tell users an online run i
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
   for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
   assert.match(read('PRIVACY.md'), /unless the owner types/i);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.17\.0 /);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.18\.0 /);
   assert.match(read('skills/simulate/SKILL.md'), /never runs? (it )?online|never run `?--online/i);
 });
 
