@@ -82,7 +82,9 @@ async function runDocker(root, args, { timeout = 600000, signal = abortSignal(),
     });
     child.stderr.on('data', (d) => (stderr += d));
     // An abort asks the process to stop and then makes it; the call is over only when the process has exited, not when the abort was sent.
+    let killed = false;
     const stop = () => {
+      killed = true;
       killTree(child, 'SIGTERM');
       setTimeout(() => killTree(child, 'SIGKILL'), KILL_AFTER_MS).unref();
     };
@@ -102,8 +104,9 @@ async function runDocker(root, args, { timeout = 600000, signal = abortSignal(),
       resolve({ status: code ?? 1, stdout, stderr, ...(cut ? { cut } : {}) });
     };
     child.on('close', finish);
-    // A grandchild that still holds the pipes keeps 'close' from coming: once the program has exited, give the output a moment and go on.
-    child.on('exit', (code) => setTimeout(() => finish(code), SETTLE_AFTER_EXIT_MS).unref());
+    // A grandchild that still holds the pipes keeps 'close' from coming: once the group was killed and the program has exited, give the output a moment and go on.
+    // Only after a kill: a call that ended on its own is read to the end of its output, however late the last of it arrives.
+    child.on('exit', (code) => killed && setTimeout(() => finish(code), SETTLE_AFTER_EXIT_MS).unref());
   });
 }
 

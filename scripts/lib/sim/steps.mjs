@@ -164,7 +164,7 @@ async function marks(ctx, step) {
   for (const line of r.output.split('\n')) {
     const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
     if (m) ends[m[1]] = Number(m[2]);
-    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form`);
+    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form (${line.trim().slice(0, 80)})`);
   }
   if (!Object.keys(ends).length && r.output.split('\n').filter((l) => l.trim()).length > 1) throw new StepFail('offsets', `could not read where ${step.topic} ends: its description was not in the expected form`);
   return ends;
@@ -183,7 +183,15 @@ async function receive(ctx, step, caps) {
   const from = ctx.ends?.[key(step)] ?? {};
   let seen = 0;
   for (;;) {
-    const now = await marks(ctx, step);
+    let now;
+    try {
+      now = await marks(ctx, step);
+    } catch (e) {
+      // A topic that is still being made can show a partition without its numbers yet: look again until the limit, and then say what it showed.
+      if (!(e instanceof StepFail) || e.why !== 'offsets' || Date.now() >= deadline) throw e;
+      await settle(sleep(1000));
+      continue;
+    }
     const values = [];
     for (const [p, end] of Object.entries(now)) {
       const start = from[p] ?? 0;

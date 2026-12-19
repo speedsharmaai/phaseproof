@@ -578,3 +578,53 @@ test('sim status says a compose model from an earlier run is still on disk, and 
   await cliAsync(rig.root, 'sim', 'down');
   assert.doesNotMatch((await cliAsync(rig.root, 'sim', 'status')).out, /compose model/);
 });
+
+test('the output of a call that ended on its own is read to its end, even when the last of it comes after the program exited', { skip: POSIX }, async (t) => {
+  const fake = withFakeDocker(t);
+  const saved = { PATH: process.env.PATH, dir: process.env.FAKE_DOCKER_DIR, late: process.env.FAKE_LATE_OUT };
+  Object.assign(process.env, { PATH: fake.env.PATH, FAKE_DOCKER_DIR: fake.dir, FAKE_LATE_OUT: '1' });
+  t.after(() => {
+    for (const [k, v] of Object.entries({ PATH: saved.PATH, FAKE_DOCKER_DIR: saved.dir, FAKE_LATE_OUT: saved.late })) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const r = await dockerRun(tempProject(t), ['ps']);
+  assert.equal(r.stdout, 'part1\npart2\n');
+});
+
+// rpk answers while a topic is still being made with a row that has no numbers yet; the strict parser stays, and the receive step looks again.
+const rpk = (t, describes) => {
+  const calls = [];
+  t.after(useDocker((args) => {
+    calls.push(args.join(' '));
+    if (!args.includes('exec')) return ok('');
+    if (args.includes('describe')) {
+      const next = describes.length > 1 ? describes.shift() : describes[0];
+      return next === null ? { status: 1, stdout: '', stderr: 'UNKNOWN_TOPIC_OR_PARTITION' } : ok(`PARTITION LEADER EPOCH REPLICAS LOG-START-OFFSET HIGH-WATERMARK\n${next}\n`);
+    }
+    return ok('0 0 {"orderId":"x"}\n');
+  }));
+  return calls;
+};
+const receiving = (within) => scenario([{ kind: 'receive', says: 'Wait.', service: 'redpanda', topic: 'order.placed', within, match: { orderId: 'x' } }]);
+
+test('a receive step looks again at a partition row that is not ready yet, and fails at its limit with the row it saw', async (t) => {
+  const ctx = { root: tempProject(t), manifest: { mocks: {} }, file: 'f.json', door: {}, secrets: [], dir: tempProject(t) };
+  rpk(t, [null, '0 - - [] 0 -', '0 0 0 [0] 0 1']);
+  const ok1 = await runScenario(ctx, 'a', receiving(10));
+  assert.equal(ok1.ok, true, JSON.stringify(ok1.steps));
+  rpk(t, [null, '0 - - [] 0 -']);
+  const late = await runScenario(ctx, 'b', receiving(1));
+  assert.equal(late.ok, false);
+  const text = readFileSync(join(ctx.dir, 'b', 'step-1.json'), 'utf8');
+  assert.match(text, /a partition row was not in the expected form \(0 - - \[\] 0 -\)/);
+});
+
+test('a row that is wrong before the scenario starts still fails at once', async (t) => {
+  const ctx = { root: tempProject(t), manifest: { mocks: {} }, file: 'f.json', door: {}, secrets: [], dir: tempProject(t) };
+  rpk(t, ['0 - - [] 0 -']);
+  const r = await runScenario(ctx, 'c', receiving(10));
+  assert.equal(r.ok, false);
+  assert.equal(r.steps[0].label, 'start');
+});

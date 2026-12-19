@@ -154,10 +154,15 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - Docker Desktop's `docker` is a launcher; its children share its group. Every kill (timeout, too-large, registry abort, the later SIGKILL) now signals the group (`process.kill(-pid)`, ESRCH ignored; Windows signals the one process as before), the sync call kills the group after a timeout, and an async call settles on `exit` plus 1.5 s if a leftover worker still holds the pipes. Tested with a fake `docker` launcher whose worker ignores TERM and INT and holds stdout: after an interrupt and after a timeout the worker is dead (both failed before the fix).
 - `network X not found` (Docker 24) counts as a missing network; a failed `finally` teardown no longer skips removing the base worktree; `sim status` names a compose model left on disk and every run removes a stale one. The README has the two known limits.
 
+## CI fixes after the push
+
+- The Windows failure was the docs test reading `CHANGELOG.md` with `\r\n`; both `read` helpers in `tests/sim-drift.test.mjs` now normalise line endings (no other test of this phase reads a text file by its line breaks).
+- The Ubuntu `order-placed` failure ("a partition row was not in the expected form", step 3, the first read after the topic was made) did not reproduce on Docker Desktop in two real runs and a 200-read race at the topic's creation. The two causes I could find in this phase's code are fixed regardless: the 1.5 s bound after `exit` applied to every call and now only to a call whose group was killed (the late-output test failed before), and a partition row that is not ready while the topic is being made no longer ends the step at once: `receive` looks again until its limit and the message now shows the row. The strict reading is unchanged, and still fails at once before the scenario starts. If CI still fails, the message now says which row rpk printed.
+
 ## Tests and budget
 
-- `npm test`: 851 tests, 848 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 59 tests, green five times in a row.
+- `npm test`: 854 tests, 851 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 62 tests, green five times in a row.
 - Budget as `measure()` counts it against `0b81cc0`: 2,140 lines in 34 files (limit 3,000 and 45).
 
 ## Notes for later phases
