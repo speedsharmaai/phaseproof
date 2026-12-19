@@ -10,9 +10,9 @@ import { clone, fakeDocker } from './sim-fake.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
 import { FaultError, createFaults } from '../scripts/lib/sim/faults.mjs';
 import { LIMITS, checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
-import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
-import { projectName } from '../scripts/lib/sim/compose.mjs';
-import { composeFile, faultFile } from '../scripts/lib/sim/run.mjs';
+import { dockerRun, dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
+import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
+import { composeFile, faultFile, judgeNow } from '../scripts/lib/sim/run.mjs';
 import { runOnce } from '../scripts/lib/sim/session.mjs';
 import { runScenario } from '../scripts/lib/sim/steps.mjs';
 import { on } from '../scripts/lib/sim/signals.mjs';
@@ -514,4 +514,67 @@ test('Ctrl-C landing during the end-of-run cleanup of a normal sim run is handle
   const calls = readFileSync(join(rig.root, 'docker.log'), 'utf8').split('\n');
   const at = calls.findIndex((c) => c.startsWith('rm -f -v id-'));
   assert.ok(calls.slice(at + 1).filter((c) => c.startsWith('ps -a -q')).length >= 2, 'the registry looked again, twice, after the one that was cut in on');
+});
+
+// Docker Desktop's docker is a launcher; the real work is done by children in its group. Killing only the launcher leaves them running.
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const gone = async (pid) => {
+  for (let i = 0; i < 60 && alive(pid); i++) await new Promise((r) => setTimeout(r, 100));
+  return !alive(pid);
+};
+
+test('an interrupt leaves no process of the docker group behind, even one that ignores TERM and holds the pipes', { skip: POSIX }, async (t) => {
+  const rig = await simRig(t);
+  const fake = withFakeDocker(t);
+  const run = spawnGroup(t, rig.root, [CLI, 'sim', 'up'], { ...fake.env, FAKE_GRANDCHILD: '1', FAKE_CREATE_MS: '30000' });
+  await waitFor(join(fake.dir, 'worker.pid'), /\d/);
+  const pid = Number(readFileSync(join(fake.dir, 'worker.pid'), 'utf8'));
+  t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
+  assert.ok(alive(pid));
+  run.proc.kill('SIGINT');
+  assert.deepEqual(await run.exited, { code: 130, sig: null });
+  assert.equal(await gone(pid), true, 'the worker is dead');
+});
+
+test('a docker call that times out takes its whole group with it, and returns without waiting for pipes a worker holds', { skip: POSIX }, async (t) => {
+  const fake = withFakeDocker(t);
+  const saved = { PATH: process.env.PATH, dir: process.env.FAKE_DOCKER_DIR, grand: process.env.FAKE_GRANDCHILD, ms: process.env.FAKE_CREATE_MS };
+  Object.assign(process.env, { PATH: fake.env.PATH, FAKE_DOCKER_DIR: fake.dir, FAKE_GRANDCHILD: '1', FAKE_CREATE_MS: '30000' });
+  t.after(() => {
+    for (const [k, v] of Object.entries({ PATH: saved.PATH, FAKE_DOCKER_DIR: saved.dir, FAKE_GRANDCHILD: saved.grand, FAKE_CREATE_MS: saved.ms })) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const started = Date.now();
+  const r = await dockerRun(tempProject(t), ['compose', 'create'], { timeout: 3000 });
+  assert.equal(r.cut, 'timeout');
+  assert.ok(Date.now() - started < 6000, `${Date.now() - started} ms`);
+  const pid = Number(readFileSync(join(fake.dir, 'worker.pid'), 'utf8'));
+  t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
+  assert.equal(await gone(pid), true, 'the worker is dead');
+});
+
+test('Docker 24 says "network X not found": a missing sealed network is "not sealed" again, and any other failure of the inspect is an error', (t) => {
+  const root = tempProject(t);
+  const answer = { status: 1, stdout: '', stderr: 'Error: network pp-sim-x_sealed not found' };
+  t.after(useDocker((args) => (args[0] === 'ps' ? { status: 0, stdout: '', stderr: '' } : args[0] === 'network' ? answer : { status: 0, stdout: '', stderr: '' })));
+  assert.match(judgeNow(root, 'pp-sim-x', doorSpec({ app: 3000 })).reasons[0].reason, /does not exist/);
+  Object.assign(answer, { stderr: 'Cannot connect to the Docker daemon' });
+  assert.throws(() => judgeNow(root, 'pp-sim-x', doorSpec({ app: 3000 })), /did not finish/);
+});
+
+test('sim status says a compose model from an earlier run is still on disk, and sim down removes it', async (t) => {
+  const rig = await simRig(t);
+  put(rig.root, '.phaseproof/cache/phase-01-sim.compose.json', '{}');
+  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /a compose model from an earlier run is still on disk.*phaseproof sim down removes it/);
+  await cliAsync(rig.root, 'sim', 'down');
+  assert.doesNotMatch((await cliAsync(rig.root, 'sim', 'status')).out, /compose model/);
 });

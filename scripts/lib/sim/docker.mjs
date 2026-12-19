@@ -30,10 +30,29 @@ export function dockerProgram(root) {
   return path;
 }
 
+// A docker program can be a launcher whose real work is done by children in its group (Docker Desktop's is): every kill goes to the whole group.
+// Windows has no groups here and keeps signalling the one process.
+function killTree(child, sig) {
+  try {
+    if (process.platform === 'win32' || child.pid === undefined) child.kill(sig);
+    else process.kill(-child.pid, sig);
+  } catch {
+    // already gone (ESRCH)
+  }
+}
+export const SETTLE_AFTER_EXIT_MS = 1500;
+
 export function dockerSync(root, args, { timeout = 60000 } = {}) {
   if (fake) return fake(args);
   // Its own process group on POSIX: a Ctrl-C at the terminal reaches phaseproof, which decides what to stop, and not this call. Windows keeps the shared console.
   const r = spawnSync(dockerProgram(root), args, { cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, detached: process.platform !== 'win32' });
+  if (r.pid && process.platform !== 'win32' && (r.error || r.signal)) {
+    try {
+      process.kill(-r.pid, 'SIGKILL');
+    } catch {
+      // nothing of the group is left
+    }
+  }
   return { status: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? r.error.message : '') };
 }
 
@@ -52,20 +71,20 @@ async function runDocker(root, args, { timeout = 600000, signal = abortSignal(),
     let cut = null;
     const timer = setTimeout(() => {
       cut = 'timeout';
-      child.kill();
+      stop();
     }, timeout);
     child.stdout.on('data', (d) => {
       stdout += d;
       if (stdout.length > maxBytes) {
         cut = 'too-large';
-        child.kill();
+        stop();
       }
     });
     child.stderr.on('data', (d) => (stderr += d));
     // An abort asks the process to stop and then makes it; the call is over only when the process has exited, not when the abort was sent.
     const stop = () => {
-      child.kill('SIGTERM');
-      setTimeout(() => child.kill('SIGKILL'), KILL_AFTER_MS).unref();
+      killTree(child, 'SIGTERM');
+      setTimeout(() => killTree(child, 'SIGKILL'), KILL_AFTER_MS).unref();
     };
     if (signal?.aborted) stop();
     else signal?.addEventListener('abort', stop, { once: true });
@@ -75,10 +94,16 @@ async function runDocker(root, args, { timeout = 600000, signal = abortSignal(),
         resolve({ status: 1, stdout, stderr: stderr + e.message });
       }
     });
-    child.on('close', (code) => {
+    let over = false;
+    const finish = (code) => {
+      if (over) return;
+      over = true;
       clearTimeout(timer);
       resolve({ status: code ?? 1, stdout, stderr, ...(cut ? { cut } : {}) });
-    });
+    };
+    child.on('close', finish);
+    // A grandchild that still holds the pipes keeps 'close' from coming: once the program has exited, give the output a moment and go on.
+    child.on('exit', (code) => setTimeout(() => finish(code), SETTLE_AFTER_EXIT_MS).unref());
   });
 }
 

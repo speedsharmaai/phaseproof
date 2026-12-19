@@ -149,11 +149,16 @@ Headless `/phaseproof:simulate` (task 5's check), `claude -p` with `--plugin-dir
 - Every async docker call (exec, probe, pull included) is stopped by the registry's signal by default, so the SIGTERM then SIGKILL reaches them and they are waited for.
 - Tests, each failing before the fix and passing after: the real CLI in its own process group with a real `docker` on PATH that exits 130 with empty output on SIGINT (Ctrl-C to the group just after create returned; Ctrl-C repeated over the teardown's `ps` and the sweep's), and a self-sent SIGINT during the end-of-run `rm -f` of a normal `sim run`.
 
+## Fix round 7: kills take the whole group
+
+- Docker Desktop's `docker` is a launcher; its children share its group. Every kill (timeout, too-large, registry abort, the later SIGKILL) now signals the group (`process.kill(-pid)`, ESRCH ignored; Windows signals the one process as before), the sync call kills the group after a timeout, and an async call settles on `exit` plus 1.5 s if a leftover worker still holds the pipes. Tested with a fake `docker` launcher whose worker ignores TERM and INT and holds stdout: after an interrupt and after a timeout the worker is dead (both failed before the fix).
+- `network X not found` (Docker 24) counts as a missing network; a failed `finally` teardown no longer skips removing the base worktree; `sim status` names a compose model left on disk and every run removes a stale one. The README has the two known limits.
+
 ## Tests and budget
 
-- `npm test`: 847 tests, 844 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
-- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 55 tests, green five times in a row.
-- Budget as `measure()` counts it against `0b81cc0`: 2,030 lines in 34 files (limit 3,000 and 45).
+- `npm test`: 851 tests, 848 pass, 3 skipped (as before the phase: 792 and 789), green three times in a row.
+- The locked tests, `node --test tests/sim-faults.test.mjs tests/sim-drift.test.mjs`: 59 tests, green five times in a row.
+- Budget as `measure()` counts it against `0b81cc0`: 2,140 lines in 34 files (limit 3,000 and 45).
 
 ## Notes for later phases
 

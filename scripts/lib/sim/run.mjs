@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
@@ -58,7 +58,7 @@ export const inspect = (root, list) => (list.length ? JSON.parse(must(root, ['in
 function networkOf(root, project) {
   const r = dockerSync(root, ['network', 'inspect', sealedNetwork(project)]);
   if (r.status !== 0) {
-    if (/no such network/i.test(r.stderr)) return null;
+    if (/no such network|network .* not found/i.test(r.stderr)) return null;
     return JSON.parse(must(root, ['network', 'inspect', sealedNetwork(project)]).stdout)[0];
   }
   return JSON.parse(r.stdout)[0];
@@ -155,6 +155,7 @@ export async function simUp(root, out, opts = {}) {
     throw e;
   }
   if (containerIds(root, project).length) refuse(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
+  rmSync(composeFile(root), { force: true });
 
   const run = opts.run ?? `up-${randomBytes(4).toString('hex')}`;
   const record = { run, phase: currentPhase(root), project, at: new Date().toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
@@ -269,6 +270,7 @@ export async function simStatus(root, args, out) {
   const active = activeFaults(root);
   if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):\n${active.map((f) => `  ${faultText(f)}`).join('\n')}`);
   if (!live.length) {
+    if (existsSync(composeFile(root))) out('a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it');
     out(`no simulation is running (compose project ${project})`);
     out(saved?.interrupted ? `last run: interrupted at ${saved.interrupted}, before it finished; what it left was removed` : saved ? `last run: ${saved.sealed ? 'sealed' : 'not sealed'} at ${saved.at}${saved.reasons?.length ? `: ${saved.reasons.join('; ')}` : ''}` : 'no run is recorded');
     if (saved?.after) out(wholeText(saved.after));

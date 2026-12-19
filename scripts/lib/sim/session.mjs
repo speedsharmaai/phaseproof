@@ -222,8 +222,11 @@ export async function runOnce(root, o, out) {
     return { record, dir: ctx.dir };
   } finally {
     await checkpoint();
-    teardown(root, project);
-    own?.remove();
+    try {
+      teardown(root, project);
+    } finally {
+      own?.remove();
+    }
     await checkpoint();
     stopGuard();
     release();
