@@ -1,0 +1,39 @@
+// Test tooling: the real command (main) in its own process, with the fake docker of the sim tests in place of docker, so a test can send it real
+// signals. Every docker call is appended to <root>/docker.log; `compose create` takes <createMs> and still finishes after a signal, as a real one
+// does; a request to the door takes <doorMs>. node cli-child.mjs <root> <createMs> <doorMs> <command...>
+import { appendFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { main } from '../../scripts/phaseproof.mjs';
+import { useDocker } from '../../scripts/lib/sim/docker.mjs';
+import { projectName } from '../../scripts/lib/sim/compose.mjs';
+import { fakeDocker } from '../sim-fake.mjs';
+
+const [root, createMs, doorMs, ...argv] = process.argv.slice(2);
+const log = (line) => appendFileSync(join(root, 'docker.log'), `${line}\n`);
+const server = createServer((_req, res) => {
+  log('DOOR');
+  setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'), Number(doorMs));
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const base = fakeDocker({ project: projectName(root), afterStart: ({ containers }) => {
+  containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door').NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: String(server.address().port) }] };
+} });
+const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+const build = { context: root, dockerfile: 'Dockerfile' };
+let sent = false;
+useDocker((args) => {
+  const line = args.join(' ');
+  log(line);
+  // Ctrl-C landing while the end-of-run cleanup runs without yielding: the signal is queued until the main path next yields.
+  if (process.env.SELF_SIGINT_ON_RM && !sent && line.startsWith('rm -f -v id-')) {
+    sent = true;
+    process.kill(process.pid, 'SIGINT');
+  }
+  if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: { app: { build, ports: [{ target: 3000, published: '3000' }] }, payments: { build }, door: { ports: [{ target: 3000 }] } } }));
+  if (args[0] === 'compose' && args.includes('exec')) return args.includes('slow') ? new Promise((done) => setTimeout(() => done({ status: 1, stdout: '', stderr: 'killed' }), 2500)) : ok('');
+  if (args[0] === 'compose' && args.includes('create')) return new Promise((done) => setTimeout(() => (log('create settled'), done(base.fn(args))), Number(createMs)));
+  return base.fn(args);
+});
+process.exitCode = await main(argv, { root, out: (s) => console.log(s), err: (s) => console.error(s) });
+server.close();

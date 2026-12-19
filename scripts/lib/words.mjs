@@ -1,6 +1,6 @@
-import { OWNER_ONLY } from './owner.mjs';
+import { ONLINE_ONLY, OWNER_ONLY } from './owner.mjs';
 
-const OWNER_WORDS = OWNER_ONLY.map((e) => e.action);
+const OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const MAX_DEPTH = 3;
@@ -194,7 +194,7 @@ function readsStdin(list) {
 
 function oversized(command, actions) {
   if (!/phaseproof/i.test(command)) return null;
-  return actions.find((a) => new RegExp(`\\b${a}\\b`, 'i').test(command)) ?? null;
+  return actions.find((a) => new RegExp(`(?<!\\w)${a}(?!\\w)`, 'i').test(command)) ?? null;
 }
 
 // The owner-only action a command runs, or null. An action counts when a word that is

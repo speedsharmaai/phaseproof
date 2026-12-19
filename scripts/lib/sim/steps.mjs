@@ -3,11 +3,14 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { dockerRun } from './docker.mjs';
 import { renderedArgs } from './compose.mjs';
+import { FaultError, createFaults } from './faults.mjs';
+import { abortSignal, interrupted, settle, track } from './signals.mjs';
 import { redact } from './mocks.mjs';
 import { REF } from './scenario.mjs';
 import { sha256 } from '../project.mjs';
 
 const MAX_BODY = 256 * 1024;
+const ABORT_WAIT_MS = 300;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class StepFail extends Error {
@@ -80,19 +83,37 @@ async function request(ctx, step, caps) {
   if (body !== undefined) headers['content-type'] ??= 'application/json';
   let res;
   let raw = '';
+  // One controller of our own, held for the whole call: AbortSignal.timeout and AbortSignal.any are held weakly on Node 20 and can lose the abort.
+  const control = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    control.abort();
+  }, (step.timeout ?? 30) * 1000);
+  const stop = () => control.abort();
+  abortSignal().addEventListener('abort', stop, { once: true });
   try {
-    res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout((step.timeout ?? 30) * 1000) });
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body ?? []) {
-      size += chunk.length;
-      if (size > MAX_BODY) throw new StepFail('too-large', `the answer is larger than ${MAX_BODY / 1024} KB`);
-      chunks.push(chunk);
-    }
-    raw = Buffer.concat(chunks).toString('utf8');
+    // Tracked and stopped by the registry on a signal, so the cleanup waits for it. After an abort it is waited for only a moment.
+    const work = track((async () => {
+      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step.method, headers, body, redirect: 'manual', signal: control.signal });
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of res.body ?? []) {
+        size += chunk.length;
+        if (size > MAX_BODY) throw new StepFail('too-large', `the answer is larger than ${MAX_BODY / 1024} KB`);
+        chunks.push(chunk);
+      }
+      raw = Buffer.concat(chunks).toString('utf8');
+    })());
+    work.catch(() => {});
+    const giveUp = new Promise((_, reject) => control.signal.addEventListener('abort', () => setTimeout(() => reject(new Error('aborted')), ABORT_WAIT_MS), { once: true }));
+    await Promise.race([work, giveUp]);
   } catch (e) {
     if (e instanceof StepFail) throw e;
-    throw new StepFail(e?.name === 'TimeoutError' ? 'timeout' : 'unreachable', `the request did not complete (${e?.cause?.code ?? e?.name ?? 'error'})`);
+    throw new StepFail(timedOut ? 'timeout' : 'unreachable', `the request did not complete (${e?.cause?.code ?? e?.name ?? 'error'})`);
+  } finally {
+    clearTimeout(timer);
+    abortSignal().removeEventListener('abort', stop);
   }
   let json;
   try {
@@ -159,7 +180,7 @@ async function marks(ctx, step) {
   for (const line of r.output.split('\n')) {
     const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
     if (m) ends[m[1]] = Number(m[2]);
-    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form`);
+    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form (${line.trim().slice(0, 80)})`);
   }
   if (!Object.keys(ends).length && r.output.split('\n').filter((l) => l.trim()).length > 1) throw new StepFail('offsets', `could not read where ${step.topic} ends: its description was not in the expected form`);
   return ends;
@@ -178,7 +199,15 @@ async function receive(ctx, step, caps) {
   const from = ctx.ends?.[key(step)] ?? {};
   let seen = 0;
   for (;;) {
-    const now = await marks(ctx, step);
+    let now;
+    try {
+      now = await marks(ctx, step);
+    } catch (e) {
+      // A topic that is still being made can show a partition without its numbers yet: look again until the limit, and then say what it showed.
+      if (!(e instanceof StepFail) || e.why !== 'offsets' || Date.now() >= deadline) throw e;
+      await settle(sleep(1000));
+      continue;
+    }
     const values = [];
     for (const [p, end] of Object.entries(now)) {
       const start = from[p] ?? 0;
@@ -197,7 +226,7 @@ async function receive(ctx, step, caps) {
     });
     if (found.length) return { topic: step.topic, count: found.length, value: found[0] };
     if (Date.now() >= deadline) throw new StepFail('no-message', `no message on ${step.topic} matched within ${step.within} seconds (${seen} new messages seen)`);
-    await sleep(1000);
+    await settle(sleep(1000));
   }
 }
 
@@ -211,7 +240,7 @@ async function called(ctx, step, caps) {
     throw new StepFail('journal', `the ${step.api} mock did not return its request journal`);
   }
   const path = fill(step.path, caps);
-  const hits = list.filter((q) => q.request?.method === step.method && String(q.request?.url ?? '').split('?')[0] === path).filter((q) => {
+  const hits = list.filter((q) => q.request?.method === step.method && String(q.request?.url ?? '').split('?')[0] === path && (step.status === undefined || (q.response?.status === step.status && !q.response?.fault))).filter((q) => {
     try {
       subset(JSON.parse(q.request.body ?? 'null'), step.body, caps, 'body field');
       return true;
@@ -219,24 +248,37 @@ async function called(ctx, step, caps) {
       return false;
     }
   });
-  if (hits.length !== step.count) throw new StepFail('count', `expected ${step.count} ${step.method} ${path} to ${step.api}, saw ${hits.length}`);
+  if (hits.length !== step.count) throw new StepFail('count', `expected ${step.count} ${step.method} ${path}${step.status === undefined ? '' : ` answered ${step.status}`} to ${step.api}, saw ${hits.length}`);
   return { api: step.api, count: hits.length };
 }
 
-const KINDS = { request, run, send, receive, called };
+async function fault(ctx, step, caps) {
+  const filled = fill(step, caps);
+  try {
+    return ctx.faults.apply(filled);
+  } catch (e) {
+    if (e instanceof FaultError) throw new StepFail(e.why, e.message);
+    throw e;
+  }
+}
+
+const KINDS = { request, run, send, receive, called, fault };
 
 async function wait(ctx, step, caps) {
   const deadline = Date.now() + step.within * 1000;
   let last = null;
   for (;;) {
     try {
-      return await KINDS[step.poll.kind](ctx, step.poll, caps);
+      const seen = await KINDS[step.poll.kind](ctx, { ...step.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1000)) }, caps);
+      if (Date.now() > deadline) throw new StepFail('timeout', `the condition held, but after the ${step.within} seconds the scenario allows`);
+      return seen;
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       last = e;
     }
+    await settle();
     if (Date.now() >= deadline) throw new StepFail('timeout', `the condition did not hold within ${step.within} seconds (last: ${last.message})`);
-    await sleep((step.every ?? 1) * 1000);
+    await settle(sleep((step.every ?? 1) * 1000));
   }
 }
 
@@ -266,7 +308,11 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
     writeFileSync(join(ctx.dir, name, `${label}.json`), text);
     return sha256(text);
   };
+  const say = (line) => {
+    if (!interrupted()) out(line);
+  };
   const go = async (step, label, n) => {
+    await settle();
     const started = new Date();
     const t0 = Date.now();
     let seen = null;
@@ -277,12 +323,13 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
       if (!(e instanceof StepFail)) throw e;
       fail = e;
     }
+    await settle();
     const kept = seen && step.capture ? pick(seen, step.capture.pick) : null;
     if (kept) caps[step.capture.name] = kept;
     const clean = (v) => scrub(v, ctx.secrets);
     const hash = store(label, { kind: step.kind, says: step.says, ok: !fail, ...(fail ? { why: fail.why, detail: clean(fail.message) } : {}), seen: seen ? clean(seen) : null, capture: kept ? clean(kept) : null });
     const result = { n, label, kind: step.kind, says: step.says, ok: !fail, ms: Date.now() - t0, at: started.toISOString(), hash, ...(step.capture ? { capture: step.capture.name } : {}), ...(fail ? { why: fail.why } : {}) };
-    out(`  ${fail ? 'FAIL' : 'ok  '} ${label.replace('-', ' ')}. ${step.says}${fail ? `\n         ${clean(fail.message)}` : ''}`);
+    say(`  ${fail ? 'FAIL' : 'ok  '} ${label.replace('-', ' ')}. ${step.says}${fail ? `\n         ${clean(fail.message)}` : ''}`);
     results.push(result);
     return !fail;
   };
@@ -291,10 +338,28 @@ export async function runScenario(ctx, name, scenario, out = () => {}) {
   } catch (e) {
     if (!(e instanceof StepFail)) throw e;
     const hash = store('start', { kind: 'receive', says: 'Note where each topic ends.', ok: false, why: e.why, detail: e.message, seen: null, capture: null });
-    out(`  FAIL start. ${e.message}`);
+    say(`  FAIL start. ${e.message}`);
     return { name, ok: false, steps: [{ n: 0, label: 'start', kind: 'receive', says: 'Note where each topic ends.', ok: false, ms: 0, at: new Date().toISOString(), hash, why: e.why }] };
   }
-  for (const [i, step] of scenario.steps.entries()) if (!(await go(step, `step-${i + 1}`, i + 1))) break;
-  for (const [i, step] of (scenario.cleanup ?? []).entries()) await go(step, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
-  return { name, ok: results.every((r) => r.ok), steps: results };
+  // Faults end with the steps, before the cleanup steps look at the system, and again if anything threw.
+  const endFaults = () => {
+    if (!ctx.faults.active().length) return;
+    const n = ctx.faults.active().length;
+    const left = ctx.faults.undoAll('cleanup');
+    const label = `faults-${results.length + 1}`;
+    const hash = store(label, { kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ...(left.length ? { why: 'undo', detail: left.join('; ') } : {}) });
+    results.push({ n: results.length + 1, label, kind: 'fault', says: 'Undo every fault the scenario left active.', ok: !left.length, ms: 0, at: new Date().toISOString(), hash, ...(left.length ? { why: 'undo' } : {}) });
+    say(`  ${left.length ? `FAIL faults. ${left.join('; ')}` : `ok   faults. ${n} fault${n === 1 ? ' was' : 's were'} still active after the steps and ${n === 1 ? 'was' : 'were'} undone`}`);
+  };
+  ctx.faults ??= createFaults(ctx);
+  ctx.faults.scenario = name;
+  try {
+    for (const [i, step] of scenario.steps.entries()) if (!(await go(step, `step-${i + 1}`, i + 1))) break;
+    endFaults();
+    for (const [i, step] of (scenario.cleanup ?? []).entries()) await go(step, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
+  } finally {
+    ctx.faults.undoAll('error');
+  }
+  const faults = ctx.faults.log.filter((l) => l.scenario === name).map(({ id, scenario: _, ...rest }) => rest);
+  return { name, ok: results.every((r) => r.ok), steps: results, ...(faults.length ? { faults } : {}) };
 }

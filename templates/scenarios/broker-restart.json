@@ -1,0 +1,19 @@
+{
+  "title": "No order.placed message is lost when the broker restarts.",
+  "why": "A broker restart closes every connection and the app must keep each message until it is back. Uses stop (a restart); pause would make clients hang until their own timeouts fire, so a scenario that pauses needs a wait limit longer than that timeout. Set the limit you need for the message to arrive after the broker returns.",
+  "manual": ["Place an order and read it from the order.placed topic (rpk topic consume).", "Stop the redpanda container.", "Place a second order: it is still accepted (201).", "Start redpanda and wait until rpk cluster health says Healthy.", "Read the topic again: both orders have a message."],
+  "steps": [
+    {"kind": "request", "says": "Place an order while the broker is up.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "broker-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "before", "pick": {"id": "json.id"}}},
+    {"kind": "receive", "says": "Its message is on the topic.", "service": "redpanda", "topic": "order.placed", "within": 30, "match": {"orderId": "{{before.id}}"}},
+    {"kind": "fault", "says": "Stop the broker.", "action": "stop", "service": "redpanda"},
+    {"kind": "request", "says": "Place an order while the broker is down: it is still accepted.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "broker-2"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 201}, "capture": {"name": "during", "pick": {"id": "json.id"}}},
+    {"kind": "fault", "says": "Start the broker again.", "action": "start", "service": "redpanda"},
+    {"kind": "wait", "says": "Wait until the broker reports healthy.", "within": 90, "every": 2, "poll": {"kind": "run", "service": "redpanda", "argv": ["sh", "-c", "rpk cluster health | grep -q 'Healthy:.*true'"], "expect": {"exit": 0}}},
+    {"kind": "receive", "says": "The message of the order taken while the broker was down arrives.", "service": "redpanda", "topic": "order.placed", "within": 90, "match": {"orderId": "{{during.id}}"}},
+    {"kind": "receive", "says": "The message from before the restart is still there.", "service": "redpanda", "topic": "order.placed", "within": 30, "match": {"orderId": "{{before.id}}"}}
+  ],
+  "cleanup": [
+    {"kind": "wait", "says": "The broker has its topic.", "within": 60, "every": 2, "poll": {"kind": "run", "service": "redpanda", "argv": ["rpk", "topic", "describe", "order.placed"], "expect": {"exit": 0}}},
+    {"kind": "wait", "says": "Every message that was queued has been sent.", "within": 30, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('unsent=' + db.getSiblingDB('orders').outbox.countDocuments({sentAt: null}))"], "expect": {"exit": 0, "output": {"contains": "unsent=0"}}}}
+  ]
+}

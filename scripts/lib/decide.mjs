@@ -76,6 +76,10 @@ function judgeCommand(root, host, cmd) {
   if (PROTECTED_IN_BASH.test(cmd)) return deny('gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.');
   if (host !== 'claude' && CLOSED_REVIEWS_IN_BASH.test(cmd)) return deny('every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.');
   const owner = ownerAction(cmd) ?? ownerWord(cmd);
+  if (owner && /online/.test(owner)) {
+    const typed = owner.startsWith('sim ') ? owner : /\bup\b/.test(cmd) && !/\brun\b/.test(cmd) ? 'sim up --online' : 'sim run --online';
+    return deny(`${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`);
+  }
   if (owner) return deny(`${owner} belongs to the owner. Ask them to run ${host === 'claude' ? ownerSkill(owner) : `\`phaseproof ${owner}\` in their own terminal`}.`);
   return allow;
 }

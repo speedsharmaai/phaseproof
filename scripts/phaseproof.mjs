@@ -19,6 +19,9 @@ import { isMain } from './lib/main.mjs';
 import { InitRefusal, simInit } from './lib/sim/init.mjs';
 import { SimRefusal, simDown, simStatus, simUp } from './lib/sim/run.mjs';
 import { simRun } from './lib/sim/session.mjs';
+import { simDrift } from './lib/sim/drift.mjs';
+import { onlineSetup } from './lib/sim/online.mjs';
+import { onlineSim } from './lib/owner.mjs';
 import { simCompare } from './lib/sim/compare.mjs';
 import { ProofRefusal, signProof } from './lib/sim/proof.mjs';
 import { dockerDiagnostics } from './lib/sim/env.mjs';
@@ -113,6 +116,10 @@ const USAGE = `usage: phaseproof <command>
                               build the images, run the scenarios in the sealed simulation, write the record
   sim compare [--before-image <service>=<image>]... [scenario...]
                               run the scenarios against the before image (twice) and the after image
+  sim drift                   what the mocks answered in the last sealed run against what the real
+                              APIs answered in the last online run, call by call
+  sim run --online [scenario...] | sim up --online
+                              owner only, in a terminal: the same with the network on and real requests
   doctor                      check the setup and say what to fix
   report                      what the reviews and gates caught, phase by phase`;
 
@@ -606,11 +613,11 @@ const commands = {
     }
   },
 
-  async sim(root, args, out) {
+  async sim(root, args, out, io = {}) {
     requireActive(root);
     const [sub, ...rest] = args;
-    const known = { init: () => simInit(root, rest, out), up: () => simUp(root, out), down: () => simDown(root, out), status: () => simStatus(root, rest, out), run: () => simRun(root, rest, out), compare: () => simCompare(root, rest, out) };
-    if (!Object.hasOwn(known, sub) || (['up', 'down'].includes(sub) && rest.length)) refuse('usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...]');
+    const known = { init: () => simInit(root, rest, out), up: async () => simUp(root, out, rest.length ? { online: true, rewrite: (await onlineSetup(root, out, io)).rewrite } : {}), down: () => simDown(root, out), status: () => simStatus(root, rest, out), run: () => simRun(root, rest, out, io), compare: () => simCompare(root, rest, out), drift: () => simDrift(root, rest, out) };
+    if (!Object.hasOwn(known, sub) || (['down', 'drift'].includes(sub) && rest.length) || (sub === 'up' && rest.length && (rest.length > 1 || rest[0] !== '--online'))) refuse('usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift. The owner alone types: sim up --online, sim run --online [scenario...]');
     try {
       await known[sub]();
     } catch (e) {
@@ -643,7 +650,7 @@ const commands = {
 const OWNER_COMMANDS = new Set(['approve', 'allow', 'install', 'uninstall']);
 const hasTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
-export function main(argv, { root = process.cwd(), out = console.log, err = console.error, shortName = false, terminal = hasTerminal } = {}) {
+export function main(argv, { root = process.cwd(), out = console.log, err = console.error, shortName = false, terminal = hasTerminal, ...io } = {}) {
   const [name, ...args] = argv;
   if (shortName || hostsOther(root)) {
     const [o, e] = [out, err];
@@ -651,6 +658,11 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     err = (s) => e(phrase(s));
   }
   const cmd = commands[name];
+  const online = Boolean(cmd) && onlineSim(name, args);
+  if (online && !hasTerminal()) {
+    err(`phaseproof: sim ${args[0]} --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`);
+    return 1;
+  }
   if (!cmd) {
     (name ? err : out)(USAGE);
     return name ? 2 : 0;
@@ -665,7 +677,7 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
     return 1;
   };
   try {
-    const done = cmd(root, args, out);
+    const done = cmd(root, args, out, online ? { terminal: hasTerminal } : { ...io, terminal });
     return done && typeof done.then === 'function' ? done.then(() => 0, failed) : 0;
   } catch (e) {
     return failed(e);

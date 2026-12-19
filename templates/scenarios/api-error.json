@@ -1,0 +1,17 @@
+{
+  "title": "An order is held for retry while the payments API fails, and is charged once when it recovers.",
+  "why": "An outside API that errors must not lose the order or charge it twice. The mock answers the status you pick for every call under the path, lookups included, then is restored before the app gives up retrying. Set the status, and the wait for recovery above the app's retry delay but below its retry limit.",
+  "manual": ["Make every payments call answer 500.", "Place an order: 202 and \"held for retry\".", "Wait for the first retry (about 5 seconds): still held, retries 1.", "Restore the API.", "Wait for the next retry: the order is paid and the payments journal holds exactly one successful POST /v1/charges for it."],
+  "steps": [
+    {"kind": "fault", "says": "Make every payments call answer 500.", "action": "error", "api": "payments", "path": "/v1", "status": 500},
+    {"kind": "request", "says": "Place an order while payments is failing.", "method": "POST", "path": "/orders", "headers": {"idempotency-key": "pay500-1"}, "body": {"items": [{"sku": "pen", "qty": 1, "price": 5}], "customer": {"name": "Asha"}}, "expect": {"status": 202, "json": {"status": "held for retry"}}, "capture": {"name": "held", "pick": {"id": "json.id"}}},
+    {"kind": "wait", "says": "Wait for the first retry: still held.", "within": 20, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{held.id}}", "expect": {"status": 200, "json": {"status": "held for retry", "retries": 1}}}},
+    {"kind": "fault", "says": "Restore the payments API.", "action": "restore", "api": "payments"},
+    {"kind": "wait", "says": "The order is paid after the API recovers.", "within": 30, "poll": {"kind": "request", "method": "GET", "path": "/orders/{{held.id}}", "expect": {"status": 200, "json": {"status": "paid"}}}},
+    {"kind": "called", "says": "Payments saw exactly one successful charge for it.", "api": "payments", "method": "POST", "path": "/v1/charges", "status": 201, "count": 1, "body": {"order_id": "{{held.id}}"}}
+  ],
+  "cleanup": [
+    {"kind": "run", "says": "The payments mock answers fast again.", "service": "mock-payments", "argv": ["curl", "-s", "--max-time", "1", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", "-H", "Content-Type: application/json", "-d", "{}", "http://localhost:8080/v1/charges"], "expect": {"exit": 0, "output": {"contains": "201"}}},
+    {"kind": "wait", "says": "Every message that was queued has been sent.", "within": 30, "poll": {"kind": "run", "service": "mongo1", "argv": ["mongosh", "--quiet", "mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0", "--eval", "print('unsent=' + db.getSiblingDB('orders').outbox.countDocuments({sentAt: null}))"], "expect": {"exit": 0, "output": {"contains": "unsent=0"}}}}
+  ]
+}

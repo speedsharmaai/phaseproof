@@ -82,7 +82,7 @@ export function prepare(name, { patch, proof = false, changes, bust = false } = 
 
 export function clean(dir) {
   if (!basename(dir).startsWith(PREFIX) || !inTmp(dir)) throw new Error(`refusing to remove ${dir}: not a prepared copy under the system temp directory`);
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 export function parseArgs(argv) {
