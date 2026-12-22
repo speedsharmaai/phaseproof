@@ -5,3 +5,12 @@ tests/fixtures/stacks/**/.env*
 examples/**/node_modules
 /.phaseproof/
 examples/**/.phaseproof/
+website/node_modules/
+website/.vitepress/dist/
+website/.vitepress/cache/
+# written by website/scripts/sync-docs.mjs
+website/guide/
+website/reference/
+website/changelog.md
+website/public/pictures/
+website/public/sample-proof/
