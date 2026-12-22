@@ -251,13 +251,13 @@ const TABLE = [
   ['export T=${T:-S}', 'S', 'hidden'],
   ['export T=${T:=S}', 'S', 'hidden'],
   ['export T="${T:-S}"', 'S', 'hidden'],
-  ['export T=abc"123"S', 'abc123S', 'named'],
-  ['export T=abc\'\'S', 'abcS', 'named'],
+  ['export T=abc"123"S', 'abc123S', 'named', { env: 'hidden' }],
+  ['export T=abc\'\'S', 'abcS', 'named', { env: 'hidden' }],
   ["export T=$'S'", 'S', 'named'],
   ['export T="$(echo S)"', 'S', 'named'],
   ['export T=`echo S`', 'S', 'named'],
   ['T+=S', 'S', 'named'],
-  ['export T=S>/dev/null', 'S', 'named'],
+  ['export T=S>/dev/null', 'S', 'named', { env: 'hidden' }],
   ['T=S&', 'S', 'hidden', { bash: false }],
   ['T=S\tU=1', 'S', 'hidden'],
   ['\texport\tT=S\tU=1', 'S', 'hidden'],
@@ -271,8 +271,8 @@ const TABLE = [
   ['export  T="S\n"\nU=1', 'S', 'hidden', { bash: false }],
   ['export T="abc\\\nS"', 'abcS', 'named'],
   ['export A_B-c=1 T=S', 'S', 'hidden', { bash: false }],
-  ['T=abc\\S', 'abcS', 'named'],
-  ['export U=http://h/?a=1\\&T=S V=1', 'S', 'named', { name: 'U', bash: false }],
+  ['T=abc\\S', 'abcS', 'named', { env: 'hidden' }],
+  ['export U=http://h/?a=1\\&T=S V=1', 'S', 'named', { name: 'U', bash: false, env: 'hidden' }],
   // Defaults: the default itself, and the value with it put in.
   ['T=${X-S}', 'S', 'hidden'],
   ['T="${X=S}"', 'S', 'hidden'],
@@ -296,12 +296,14 @@ const SECRETS = { S: (n) => `zq${n}abc123def456`, B: (n) => `wJalr${n}XUtn/K7MDE
 // f: the file the case is written to, so that .env and .envrc never share a secret.
 const filledFor = (f) => TABLE.map(([input, value, outcome, more = {}], i) => {
   const fill = (text) => text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) => SECRETS[c](`${String(i).padStart(2, '0')}${f}`));
-  return { input: fill(input), value: fill(value), outcome, name: more.name ?? 'T', bash: more.bash !== false, note: Boolean(more.note) };
+  // Where a .env reader takes the text as written, that text is the value.
+  const literal = f === 0 && more.env && !more.name ? input.slice(input.indexOf('=') + 1) : value;
+  return { input: fill(input), value: fill(literal), outcome, name: more.name ?? 'T', bash: more.bash !== false, note: Boolean(more.note), outcome: f === 0 && more.env ? more.env : outcome };
 });
 
 test('the table says what a shell reads', { skip: process.platform === 'win32' ? 'needs bash' : false }, (t) => {
   const dir = tempProject(t);
-  for (const c of filledFor(0).filter((x) => x.bash && x.outcome !== 'comment')) {
+  for (const c of filledFor(1).filter((x) => x.bash && x.outcome !== 'comment')) {
     put(dir, 'case.sh', `${c.input}\n`);
     const read = spawnSync('bash', ['-c', 'unset T U V X Y PW HOST; . ./case.sh >/dev/null 2>&1; printf %s "$T"'], { cwd: dir, encoding: 'utf8' }).stdout.replace(/\n$/, '');
     const said = c.input.includes('${X:+') || c.input.includes('${X+') ? '' : c.value;
@@ -347,18 +349,186 @@ CORS_ORIGIN=http://localhost:3000,https://shop.example.com
    # and mode=majority
 PORT=3000 # set status=pending to test
 NAME="shop" # then mode=majority, never KEY=$(x)
+AWS_REGION=us-east-1
+API_BASE=https://api.example.com/orders
+LOG_STYLE=\${LOG_STYLE:-production}
+BIND_HOST="\${BIND_HOST:-localhost}"
 SMTP_FROM="Orders <orders@example.com>"
 `;
-  const said = 'login require, public, orders, majority, pending, default, Orders, disabled';
+  const said = 'login require, public, orders, majority, pending, default, production on localhost, Orders, disabled';
   for (const file of ['.env', '.envrc']) {
-    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said } }) });
+    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said, region: 'in us-east-1 at /orders now' } }) });
     // A shell takes TITLE=Orders there; a .env reader takes the rest of the line.
     put(rig.root, file, file === '.env' ? `${env}A=1 TITLE=Orders service\n` : env);
     const r = await proof(rig);
     assert.equal(r.code, 0, r.err);
     assert.ok(page(rig.root).includes(said), file);
+    assert.ok(!page(rig.root).includes('us-east-1') && page(rig.root).includes('/orders'), file);
     assert.doesNotMatch(r.out, /note:|warning:/);
   }
+});
+
+// Round 4: what an app would print for each file. Nothing of the secret may be left, however well the line is read.
+const PRINTED = [
+  ['DB_HOST=db1\nDB_PORT=5432\nT=postgres://app:abc123def456@${DB_HOST}:${DB_PORT}/orders', 'postgres://app:abc123def456@db1:5432/orders'],
+  ['DB_HOST=db1\nDB_PORT=5432\nT="postgresql://app:abc123def456@$DB_HOST:$DB_PORT/orders"', 'postgresql://app:abc123def456@db1:5432/orders'],
+  ['DB_HOST=db1\nT=postgres://app:abc123def456@${DB_HOST}:5432/orders', 'postgres://app:abc123def456@db1:5432/orders'],
+  ['H=api.example.com\nT=https://bot:abc123def456@${H}/hook', 'https://bot:abc123def456@api.example.com/hook'],
+  ['DB_PORT=5432\nT=postgres://app:abc123def456@${DB_HOST:-db1}:${DB_PORT}/orders', 'abc123def456'],
+  ['DB_PORT=5432\nT=mysql://app:abc123def456@db1:${DB_PORT:-3306}/orders', 'abc123def456'],
+  ['P=live\nT=sk_${P}_abc123def456', 'sk_live_abc123def456'],
+  ['T=abc123def456$xyz', 'abc123def456'],
+  ['T="abc123def456$SUFFIX"', 'abc123def456'],
+  [': "${T:=abc123def456}"', 'abc123def456'],
+  [': ${T:=abc123def456}\nexport T', 'abc123def456'],
+  ['export "T=abc123def456"', 'abc123def456'],
+  ["export 'T=abc123def456'", 'abc123def456'],
+  ['export T=${T:-"abc123def456"}', 'abc123def456'],
+  ['export T="${T:-"abc123def456"}"', 'abc123def456'],
+  ['export T="$(echo abc123def456)"', 'abc123def456'],
+  ['T=(a abc123def456)', 'abc123def456'],
+  ['if [ -z "$T" ]; then\n  export T=abc123def456\nfi', 'abc123def456'],
+  ['T="abc123def456";export T', 'abc123def456'],
+  ['export T="abc123def456" || true', 'abc123def456'],
+  ["T='Server=db;User Id=sa;Password=abc123def456;'", 'Server=db;User Id=sa;Password=abc123def456;'],
+  ['T="-----BEGIN KEY-----\nMIIabc123def456xyzQ\nqq12abcd==\n-----END KEY-----"', 'MIIabc123def456xyzQ'],
+  ['T="-----BEGIN KEY-----\\nMIIabc123def456xyzQ\\n-----END KEY-----\\n"', '-----BEGIN KEY-----\nMIIabc123def456xyzQ\n-----END KEY-----\n'],
+  ['T=\'{"type":"sa","key":"abc123def456"}\'', '{"type":"sa","key":"abc123def456"}'],
+  ['T: abc123def456', 'abc123def456'],
+  ['T = "abc123def456"', 'abc123def456'],
+  ["export T='abc123def456' # it's", 'abc123def456'],
+  ['T=abc123def456 # rotate; X=1', 'abc123def456'],
+  ['export T="abc123def456" && echo "loaded"', 'abc123def456'],
+  ['T="ab c123def456"', 'ab c123def456'],
+  ['T=ab c123def456', 'ab c123def456'],
+  ['T=pa$$w0rd99x', 'pa$$w0rd99x'],
+  ["T='pa\\$w0rd99x'", 'pa\\$w0rd99x'],
+  ['T="pa\\$w0rd99x"', 'pa$w0rd99x'],
+  ['T=p@ss#w0rd99', 'p@ss#w0rd99'],
+  ['T="p@ss #w0rd99"', 'p@ss #w0rd99'],
+  ['T=C:\\keys\\abc123', 'C:\\keys\\abc123'],
+  ['export T="abc123def456"; export U="$(pwd)"', 'abc123def456'],
+  ['set -a\nT=abc123def456\nset +a', 'abc123def456'],
+  ['export T="abc123def456"\r', 'abc123def456'],
+  ['T="line1secret\n# not a comment 99\nline3secret"', 'line1secret\n# not a comment 99\nline3secret'],
+];
+const SECRET_PARTS = /abc123def456|c123def456|abc123|w0rd99|line1secret|line3secret/g;
+
+test('every input of the fourth review leaves nothing of its secret, in .env and .envrc', async (t) => {
+  const all = ['.env', '.envrc'].flatMap((file, f) => PRINTED.map(([text, printed], i) => {
+    const own = (x) => x.replace(SECRET_PARTS, (m) => `zq${String(i).padStart(2, '0')}${f}${m}`);
+    return { file, at: `${file.slice(1)}${i}`, text: own(text), printed: own(printed), secrets: own(printed).match(/zq\d{3}(?:abc123def456|c123def456|abc123|w0rd99|line1secret|line3secret)/g) };
+  }));
+  const said = all.map((c) => `${c.at}[${c.printed}]`);
+  const PER = 10;
+  const steps = Array.from({ length: Math.ceil(said.length / PER) }, (_, k) => ({ kind: 'request', says: `Part ${k}.`, method: 'GET', path: `/part${k}`, expect: { status: 200 } }));
+  const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: scenario(steps) }, door: (q) => ({ body: { said: said.slice(Number(q.url.slice(5)) * PER).slice(0, PER) } }) });
+  for (const c of all) put(rig.root, `${c.at}/${c.file}`, `${c.text}\n`);
+  const r = await proof(rig);
+  assert.equal(r.code, 0, r.err);
+  const html = page(rig.root);
+  for (const c of all) assert.ok(html.includes(`${c.at}[`), `${c.at} is on the page`);
+  assert.deepEqual(all.flatMap((c) => c.secrets.filter((x) => html.includes(x)).map(() => `${c.file} ${JSON.stringify(c.text)}`)), []);
+});
+
+test('a database URL with host and port references hides its password in the page, the check output and the zip', async (t) => {
+  for (const [file, password] of [['.env', 'onlyletters'], ['.envrc', 'abc123def456']]) {
+    const url = `postgres://app:${password}@db1:5432/orders`;
+    const rig = await proofRig(t, { approve: false, files: { '.gitignore': '.env\n.envrc\n', 'p.mjs': `console.log('connecting to ${url} now');\n` }, door: () => ({ body: { url } }) });
+    put(rig.root, file, `DB_HOST=db1\nDB_PORT=5432\nDATABASE_URL=postgres://app:${password}@\${DB_HOST}:\${DB_PORT}/orders\n`);
+    approveWith(rig, { checks: ['node p.mjs'] });
+    assert.equal(cli(rig.root, 'check').code, 0);
+    const r = await proof(rig, '--zip');
+    assert.equal(r.code, 0, r.err);
+    assert.doesNotMatch(r.out, /note:|warning:/);
+    assert.ok(!readAll(folder(rig.root)).includes(password), file);
+    const zipped = spawnSync('unzip', ['-p', join(rig.root, '.phaseproof/proof/proof-phase-01.zip')], { encoding: 'utf8', maxBuffer: 1e8 });
+    if (zipped.status === 0) assert.ok(zipped.stdout.includes('connecting to') && !zipped.stdout.includes(password), 'zip');
+    else t.diagnostic('unzip is not installed here, so the zip was not opened');
+  }
+});
+
+test('the note about a value that is not read carries no part of it', async (t) => {
+  const last = (n) => `Zm9vYmFyU2VjcmV0S2V5TWF0ZXJpYWw5O${n}`;
+  const first = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/abc';
+  const files = {
+    wrapped: `KEY="${first}\n${last(0)}=="\n`,
+    before: `KEY="${first}\n${last(1)}=="\nZDIR=$(pwd)\n`,
+    pad: `KEY="${first}\n${last(2)}="\nZDIR=$(pwd)\n`,
+    single: `KEY='${first}\n${last(3)}=='\nZDIR=$(pwd)\n`,
+    array: `KEY=(${last(4)}=x)\nZDIR=$(pwd)\n`,
+  };
+  const rig = await proofRig(t, { files: { '.gitignore': '.env\n' } });
+  for (const [name, text] of Object.entries(files)) put(rig.root, `${name}/.env`, text);
+  const r = await proof(rig);
+  assert.equal(r.code, 0, r.err);
+  for (const text of [r.out, page(rig.root)]) {
+    assert.match(text, /before\/\.env: the value of ZDIR is written/);
+    for (let n = 0; n < 5; n++) assert.ok(!text.includes(last(n)), last(n));
+  }
+});
+
+test('a .env value read whole is not named; shell code and words stuck to an unknown reference are', (t) => {
+  const named = (line, file = '.env') => {
+    const root = tempProject(t);
+    put(root, file, `${line}\n`);
+    return redact.collectSecrets(root).unclear.flatMap((u) => u.names);
+  };
+  for (const line of ["NAME=O'Brien", 'LIST=["a","b"]', 'LOG_DIR=C:\\logs\\app', 'MSG=Hello <b>world</b>', 'PATH_X="$PWD/bin:$PATH"', 'U=postgres://app:onlyletters@${H}:${P}/orders', "Q='sk_live_$MODE'", 'V="${HOST}/x-${X:-d}"']) assert.deepEqual(named(line), [], line);
+  assert.deepEqual(named("NAME=O'Brien", '.envrc'), ['NAME']);
+  // A line inside an open quoted value assigns nothing, so nothing of it is named.
+  // A variable's own name is not a key-like piece: the note has to say which one to fix.
+  const root = tempProject(t);
+  put(root, '.env', 'OAUTH2_CLIENT_SECRET=$(cat x)\n');
+  assert.ok(!redact.collectSecrets(root).secrets.includes('OAUTH2_CLIENT_SECRET'));
+  for (const file of ['.env', '.envrc']) assert.deepEqual(named('MULTI="a\nZm9vYmFy=$(x)\nC=\'x\'y\n"', file), ['MULTI'], file);
+  for (const line of ['T="onlyletters$SUFFIX"', 'T=myservice-${ENVIRONMENT}', 'T=$(id)', 'T=`id`']) assert.deepEqual(named(line), ['T'], line);
+});
+
+test('URL passwords, references and the net over every line', () => {
+  assert.deepEqual(redact.urlPasswords('a postgres://app:p%40ss@word1@${H}:${P}/x and redis://:pw@h'), ['p%40ss@word1', 'p@ss@word1', 'pw', 'pw']);
+  assert.deepEqual(redact.urlPasswords('http://h:80/a@b'), []);
+  const known = new Map([['A', 'one'], ['B', '${A}-two'], ['LOOP', '$LOOP$LOOP'], ['BIG', 'x'.repeat(9000)]]);
+  assert.equal(redact.fillReferences('$B ${C:-three} $NOPE', known), 'one-two three $NOPE');
+  assert.ok(redact.fillReferences('$LOOP', known).length < 1e5);
+  assert.equal(redact.fillReferences('$BIG$BIG', known), `${'x'.repeat(9000)}$BIG`);
+  const read = redact.readEnv('X="a\n# inside99word\n"\n# outside99word\nY=1 # trailing99word\nZ=us-east-1', { services: ['svc-name-1'] });
+  assert.ok(read.includes('inside99word') && read.includes('us-east-1'), JSON.stringify(read));
+  assert.ok(!read.includes('outside99word') && !read.includes('trailing99word'));
+  assert.ok(redact.readEnv('T="first #zq99abc123def456\nlast"').includes('#zq99abc123def456'), 'a " #" inside a quoted value that runs on is no comment');
+  const t0 = Date.now();
+  for (const long of [`A=${'://a:'.repeat(1 << 17)}`, `A=${'x1'.repeat(1 << 19)}`, `A=${'$A'.repeat(1 << 17)}`, `A=${'${'.repeat(1 << 17)}`]) redact.readEnv(long, { shell: true });
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+});
+
+// A secret of letters and digits, put into a shell form at random. Seeded: a failure names the seed and repeats.
+test('500 generated env files never leave their secret in the page model', () => {
+  const FORMS = [
+    (s) => `T=${s}`, (s) => `export T=${s}`, (s) => `T="${s}"`, (s) => `export T='${s}'`, (s) => `T: ${s}`, (s) => `T=${s} # note`,
+    (s) => `export "T=${s}"`, (s) => `: "\${T:=${s}}"`, (s) => `T=\${T:-${s}}`, (s) => `T="${s}$SUFFIX"`, (s) => `T=${s}$xyz`,
+    (s) => `T=$(echo ${s})`, (s) => `T=\`echo ${s}\``, (s) => `T=(a ${s})`, (s) => `if true; then T=${s}; fi`, (s) => `A=1 && export T=${s}`,
+    (s) => `T=a,${s}`, (s) => `T=${s}>/dev/null`, (s) => `T='{"k":"${s}"}'`, (s) => `T="host=db;pw=${s};"`, (s) => `T="first\n${s}\nlast"`,
+    (s) => `T=postgres://app:${s}@\${H}:5432/db`, (s) => `env T=${s} node x`, (s) => `cmd --token=${s}`, (s) => `T=$'${s}'`, (s) => `echo ${s} | login`,
+  ];
+  const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const started = Date.now();
+  for (let seed = 1; seed <= 500; seed++) {
+    let state = seed * 2654435761;
+    const next = (n) => {
+      state = (state * 48271) % 2147483647;
+      return state % n;
+    };
+    const chars = Array.from({ length: 12 + next(20) }, () => `${LETTERS}0123456789`[next(62)]);
+    const at = next(chars.length - 1);
+    chars.splice(at, 2, LETTERS[next(52)], String(next(10)));
+    const secret = chars.join('');
+    const text = `NODE_ENV=production\n${FORMS[next(FORMS.length)](secret)}\nPORT=3000\n`;
+    const shell = next(2) === 1;
+    const model = { cases: [{ happened: `it said ${secret}.`, saw: { [secret]: secret } }] };
+    const shown = JSON.stringify(redact.makeRedactor(redact.readEnv(text, { shell })).deep(model));
+    assert.ok(!shown.includes(secret), `seed ${seed}, ${shell ? '.envrc' : '.env'}: ${JSON.stringify(text)}`);
+  }
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
 });
 
 test('a cookie sent back as a list is collected', (t) => {

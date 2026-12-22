@@ -42,7 +42,7 @@ Three readers, in this order. The manual tester, who needs to know what to click
 
 **Gate runs:** node --test tests/proof-report.test.mjs tests/proof-gate.test.mjs
 
-**Budget:** 3,000 lines, 45 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 1,100 and 14, because phase 10 used about 1,900 lines in 33 files and this phase has more parts)
+**Budget:** 3,400 lines, 45 files (code and tests together, as phaseproof counts them; re-set from 3,000 because of four review rounds on redaction)
 
 ## Decisions
 
