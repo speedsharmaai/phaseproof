@@ -2,7 +2,7 @@
 
 **Goal:** Every phase can end with one file a manual tester opens in a browser: what was tested, the steps in plain words, what was expected, what happened, with the screenshots and videos next to each case, and a way for the tester to tick off what they re-checked by hand.
 
-**Done when:** In prepared copies of `examples/orders` and `examples/chat`, `phaseproof proof` writes a report folder whose `index.html` opens with the network off and shows every scenario (all 14 across the two examples) with its steps, expected and actual results and status; every screenshot and video plays from the folder; the planted secret value appears 0 times anywhere in the folder; and in a phase whose scope says `**Proof:** required`, the gate refuses when there is no proof run, when the run was not sealed, and when the code changed after the run, and passes after a fresh run.
+**Done when:** In prepared copies of `examples/orders` and `examples/chat`, `phaseproof proof` writes a report folder whose `index.html` opens with the network off and shows every scenario (all of them in both examples, 15 today) with its steps, expected and actual results and status; every screenshot and video plays from the folder; the planted secret value appears 0 times anywhere in the folder; and in a phase whose scope says `**Proof:** required`, the gate refuses when there is no proof run, when the run was not sealed, and when the code changed after the run, and passes after a fresh run.
 
 ## Who this is for
 
@@ -42,7 +42,7 @@ Three readers, in this order. The manual tester, who needs to know what to click
 
 **Gate runs:** node --test tests/proof-report.test.mjs tests/proof-gate.test.mjs
 
-**Budget:** 1,100 lines, 14 files
+**Budget:** 3,000 lines, 45 files (code and tests together, as phaseproof counts them; re-set when the phase started, from 1,100 and 14, because phase 10 used about 1,900 lines in 33 files and this phase has more parts)
 
 ## Decisions
 
@@ -54,3 +54,14 @@ Three readers, in this order. The manual tester, who needs to know what to click
 - The report is written for someone who has never seen the code. Step text comes from the `says` line each scenario step must have, not from the request or command behind it. The raw details are one click away, folded.
 - Redaction happens when the report is built and is tested with a planted secret. Evidence is the most likely place for a token to leak, because it is the first thing anyone will forward.
 - The zip is written with Node's own compression, so there is still nothing to install.
+- Settled when the phase started (2026-12-22), against the code phases 08 to 10 shipped:
+  - `phaseproof proof` always runs every scenario in `sim/`. It takes no scenario names, because a partial run is not proof.
+  - A compare that does not hold still gets a report and a proof record, both saying FAILED. `sim compare` keeps its behaviour on the command line.
+  - The gate reads the fingerprint of the "after" run, computed with `fingerprintOf` in `scripts/lib/drift.mjs`, the function the code review record uses. The hash of `sim/` comes from one helper that sorts its keys, used by the run, the approval and the gate.
+  - The proof record is tied to the approval it was made under. Approving again after the run asks for a fresh proof run, because the list under `**Changes behaviour:**` may be different.
+  - `--no-run` only builds the page. It never writes or changes a proof record.
+  - Hash first, then redact: evidence is checked against the hash of the original bytes, and only the text that goes on the page is redacted. Redaction also catches a secret written with JSON, URL or base64 encoding.
+  - Playwright traces are not copied into the report. A trace is a zip that holds headers and bodies, so a secret in one would not be seen. The report names the trace's place in `cache/` instead.
+  - Redaction cannot see inside a screenshot or a video. The report says so at the bottom, and so do PRIVACY.md and the limits text.
+  - `--out` writes into a new or empty folder, or over an earlier phaseproof report. It never clears a folder it did not write.
+  - The page carries a content security policy that allows its own style, its own script and its own evidence, and nothing else.
