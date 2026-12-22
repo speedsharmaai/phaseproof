@@ -10,7 +10,7 @@ export const MAX_SECRETS = 2000;
 const MAX_DIRS = 5000;
 const MAX_DEPTH = 100;
 const MAX_QUOTED_LINES = 200;
-const MAX_PER_LINE = 50;
+export const MAX_PER_LINE = 50;
 const ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
 
@@ -32,9 +32,23 @@ export function ordinary(name, value, services = []) {
 }
 
 const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](.*)$/;
-const NEXT_ON_LINE = /;\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*=/g;
+// An assignment can begin after any character that cannot be part of a name. The lookbehind also keeps the search linear.
+const NEXT_ON_LINE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*=/g;
+const NAME_CHAR = /[A-Za-z0-9_.-]/;
+const SEPARATOR = /[\s;&|]/;
+const ESCAPED = { n: '\n', t: '\t', r: '\r' };
 
-const unescaped = (value) => value.replace(/\\(.)/gs, (_, c) => (c === 'n' ? '\n' : c));
+const unescaped = (value) => value.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
+
+// The text of one assignment without what joins it to the next: spaces, ; & | and the word export.
+export function beforeNext(text) {
+  let end = text.length;
+  for (;;) {
+    if (end && SEPARATOR.test(text[end - 1])) end--;
+    else if (text.startsWith('export', end - 6) && end >= 6 && !NAME_CHAR.test(text[end - 7] ?? '')) end -= 6;
+    else return text.slice(0, end).trim();
+  }
+}
 
 function closing(text, quote) {
   for (let i = 0; i < text.length; i++) {
@@ -73,19 +87,39 @@ function readings(rest, following) {
   return out;
 }
 
+// Where assignments may begin on a line, after its own start.
+function nextStarts(line) {
+  const found = [];
+  for (const m of line.matchAll(NEXT_ON_LINE)) {
+    found.push(m.index);
+    if (found.length > MAX_PER_LINE) break;
+  }
+  return found;
+}
+
 // KEY=value lines, with "export", quotes, comments, several assignments on a line and quoted values over several lines.
-// A line can be given more than once: every reading of it that could be the secret.
-export function parseEnv(text) {
+// A line can be given more than once: every reading of it that could be the secret. shell: the file is run by a shell (.envrc).
+// crowded is called for a line with more assignments than are read.
+export function parseEnv(text, { shell = false, crowded = () => {} } = {}) {
   const out = [];
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const starts = [0, ...[...lines[i].matchAll(NEXT_ON_LINE)].slice(0, MAX_PER_LINE).map((m) => m.index + 1)];
+    const line = lines[i];
+    const next = nextStarts(line);
+    if (next.length > MAX_PER_LINE) crowded();
     const following = lines.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
     const seen = new Set();
-    for (const start of starts) {
-      const m = ASSIGNMENT.exec(lines[i].slice(start));
+    let after = 0;
+    for (const start of [0, ...next.slice(0, MAX_PER_LINE)]) {
+      const m = ASSIGNMENT.exec(line.slice(start));
       if (!m) continue;
-      for (const value of readings(m[2], following)) {
+      const from = start + m[0].length - m[2].length;
+      while (after < next.length && next[after] <= from) after++;
+      const values = readings(m[2], following);
+      if (after < next.length) values.push(beforeNext(line.slice(from, next[after])));
+      const plain = m[2].trim();
+      if (shell && !/^["'`]/.test(plain)) values.push(plain.split(/[\s;&|)]/, 1)[0]);
+      for (const value of values) {
         const id = `${m[1]}=${value}`;
         if (!seen.has(id)) out.push([m[1], value]);
         seen.add(id);
@@ -160,6 +194,7 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
   for (const v of listed) add(v);
   const env = envFiles(root);
   const unread = [...env.unreadable];
+  const crowded = new Set();
   for (const rel of env.files) {
     let text;
     try {
@@ -174,7 +209,8 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
       }
       continue;
     }
-    for (const [name, value] of parseEnv(text)) if (!ordinary(name, value, services)) add(value);
+    const read = parseEnv(text, { shell: rel.split('/').pop() === '.envrc', crowded: () => crowded.add(rel) });
+    for (const [name, value] of read) if (!ordinary(name, value, services)) add(value);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
   const all = [...new Set(found)];
@@ -185,6 +221,7 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
     unsearched: env.unsearched,
     short: listed.filter((v) => v.length < MIN_LENGTH).length,
     unread,
+    crowded: [...crowded],
   };
 }
 
@@ -199,12 +236,16 @@ const attempt = (fn) => {
 // JSON may write any character as \uXXXX: Go does it for & < >, Python for everything outside ASCII.
 function unicodeForms(json) {
   const out = [];
-  for (const set of [/[&<>']/g, /[^\x00-\x7f]/g, /[&<>'\u007f-\uffff]/g]) {
-    for (const upper of [false, true]) {
-      out.push(json.replace(set, (c) => {
-        const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
-        return `\\u${upper ? hex.toUpperCase() : hex}`;
-      }));
+  // Some writers put a double quote as \u0022 where JSON.stringify puts \".
+  for (const text of new Set([json, json.replaceAll('\\"', '\\u0022')])) {
+    out.push(text);
+    for (const set of [/[&<>']/g, /[^\x00-\x7f]/g, /[&<>'\u007f-\uffff]/g]) {
+      for (const upper of [false, true]) {
+        out.push(text.replace(set, (c) => {
+          const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
+          return `\\u${upper ? hex.toUpperCase() : hex}`;
+        }));
+      }
     }
   }
   return out;

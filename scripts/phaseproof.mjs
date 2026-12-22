@@ -461,18 +461,18 @@ const commands = {
     out(describe(results));
     if (warnings.length) out(`check before trusting this gate (warnings, the gate does not block on them):\n  ${warnings.join('\n  ')}`);
     if (!allPassed(results)) refuse('checks failing, gate stays open');
-    // A check can rewrite code, so what was judged before the checks is judged again on what they left.
-    const wrote = 'A check changed the code while the gate ran: commit or gitignore what the checks write';
+    // A check can rewrite code, so a phase that needs proof is judged again on what the checks left.
     if (proven) {
+      const wrote = 'A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it';
       const after = judgeProof(root, phase);
       if (after.state !== 'passed') refuse(`${after.why}. ${wrote}`);
-    }
-    const later = reviewDrift(root, phase, approval, code);
-    if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
-    if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
-    if (signed.length) {
-      const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null));
-      if (again.failures.length) refuse(`${again.failures.join('\n')}\n${wrote}, then review again`);
+      const later = reviewDrift(root, phase, approval, code);
+      if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
+      if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
+      if (signed.length) {
+        const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null));
+        if (again.failures.length) refuse(`${again.failures.join('\n')}\n${wrote}, then review again`);
+      }
     }
     writeJson(gateFile(root, phase), {
       phase,

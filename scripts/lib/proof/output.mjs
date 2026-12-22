@@ -6,7 +6,7 @@ import { copyHashed } from '../sim/evidence.mjs';
 import { ManifestError, loadManifest } from '../sim/manifest.mjs';
 import { loadScenarios } from '../sim/scenario.mjs';
 import { buildModel, reportId, templateText, ReportRefusal } from './build.mjs';
-import { MAX_ENV_FILES, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from './redact.mjs';
+import { MAX_ENV_FILES, MAX_PER_LINE, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from './redact.mjs';
 import { render } from './render.mjs';
 import { zip } from './zip.mjs';
 import { fold, ppPath, writeTarget } from '../project.mjs';
@@ -68,6 +68,7 @@ function redactionNotes(found, hide) {
   const share = 'so values from there may show on this page. Read it through before you share it.';
   if (found.unread.length) notes.push(`${plural(found.unread.length, 'env file')} could not be read (${named(found.unread)}), ${share}`);
   if (found.skipped.length) notes.push(`${plural(found.skipped.length, 'env file')} skipped, over the limit of ${MAX_ENV_FILES} (${named(found.skipped)}), ${share}`);
+  if (found.crowded.length) notes.push(`${plural(found.crowded.length, 'env file')} ${found.crowded.length === 1 ? 'has' : 'have'} a line with more than ${MAX_PER_LINE} assignments (${named(found.crowded)}), ${share}`);
   if (found.unsearched) notes.push(`${plural(found.unsearched, 'folder')} not searched for env files, over the limit, ${share}`);
   if (found.dropped) notes.push(`${plural(found.dropped, 'secret value')} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
   if (found.short) notes.push(`${found.short} ${found.short === 1 ? 'entry' : 'entries'} under "redact" in sim.json ${found.short === 1 ? 'is' : 'are'} shorter than ${MIN_LENGTH} characters and ${found.short === 1 ? 'is' : 'are'} not used.`);

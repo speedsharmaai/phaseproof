@@ -15,7 +15,7 @@ import { runOnce } from '../scripts/lib/sim/session.mjs';
 import { onlineSetup } from '../scripts/lib/sim/online.mjs';
 import { useDocker } from '../scripts/lib/sim/docker.mjs';
 import { sha256 } from '../scripts/lib/project.mjs';
-import { PASS, cli, cliAsync, put, tempProject } from './helpers.mjs';
+import { PASS, cli, cliAsync, put, readAll, tempProject } from './helpers.mjs';
 import { ask, folder, page, proof, proofRig } from './proof-rig.mjs';
 import { scenario } from './sim-run-fake.mjs';
 
@@ -154,6 +154,69 @@ test('a secret written with \\u escapes, as Go and Python write JSON, is hidden'
   assert.equal(redact.makeRedactor(['pä&sswörd1']).text('"p\\u00e4\\u0026ssw\\u00f6rd1"'), '"<redacted>"');
 });
 
+// Shell and env files put several assignments on one line in many ways. Each secret has to be found through a real report build.
+const [ID, CODE] = ['zzz999yyy888', 'abc123def456'];
+const PAIR = [ID, CODE];
+const BOTH = [
+  [`export PARTNER_ID=${ID} PARTNER_CODE=${CODE}`, PAIR],
+  [`export PARTNER_ID=${ID} && export PARTNER_CODE=${CODE}`, PAIR],
+  [`export PARTNER_ID=${ID}; export PARTNER_CODE=${CODE}`, PAIR],
+  [`export PARTNER_ID=${ID} || export PARTNER_CODE=${CODE}`, PAIR],
+  [`if x; then export T=${CODE}; fi`, [CODE]],
+  [`A="${ID}" B=${CODE}`, PAIR],
+  [`A="${ID}"B="${CODE}"`, PAIR],
+  [`A='${ID}'&&B=${CODE}`, PAIR],
+  [`T=${CODE}== NEXT=${ID}`, [`${CODE}==`, ID]],
+  [`CALLBACK=https://h.example/cb?id=1&sig2=${CODE} NEXT=${ID}`, [`https://h.example/cb?id=1&sig2=${CODE}`, CODE, ID]],
+  [`Q=${CODE}&page=2 NEXT=${ID}`, [`${CODE}&page=2`, ID]],
+];
+const SHELL = [[`T=${CODE} some-command`, [CODE]], [`(T=${CODE})`, [CODE]], [`T=${CODE}|tee out`, [CODE]]];
+
+test('every secret of a line with several assignments, or shell around one, appears 0 times in the report folder', async (t) => {
+  const said = [ID, CODE, `${CODE}==`, `${CODE}&page=2`, `https://h.example/cb?id=1&sig2=${CODE}`, 'Orders are open'];
+  const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said } }) });
+  assert.equal((await proof(rig)).code, 0);
+  assert.ok(readAll(folder(rig.root)).includes(CODE), 'on the page while no env file names it');
+  for (const [file, cases] of [['.env', BOTH], ['.envrc', [...BOTH, ...SHELL]]]) {
+    for (const [line, secrets] of cases) {
+      writeFileSync(join(rig.root, file), `${line}\n`);
+      assert.equal((await proof(rig, '--no-run')).code, 0);
+      const all = readAll(folder(rig.root));
+      for (const secret of secrets) assert.ok(!all.includes(secret) && !all.includes(secret.replaceAll('&', '&amp;')), `${file}: ${line} -> ${secret}`);
+    }
+    rmSync(join(rig.root, file));
+  }
+  writeFileSync(join(rig.root, '.env'), 'TITLE=Orders are open\n');
+  assert.equal((await proof(rig, '--no-run')).code, 0);
+  assert.ok(!readAll(folder(rig.root)).includes('Orders are open'));
+  writeFileSync(join(rig.root, '.env'), 'TITLE=Orders service\n');
+  assert.equal((await proof(rig, '--no-run')).code, 0);
+  assert.ok(readAll(folder(rig.root)).includes('Orders are open'), 'a word of an unquoted .env value is not a secret of its own');
+});
+
+test('a line with more assignments than are read is named on the page and in the output, and a long one stays quick', async (t) => {
+  const line = Array.from({ length: redact.MAX_PER_LINE + 1 }, (_, i) => `K${i}=value-number-${i}`).join(' ');
+  const rig = await envProject(t, `${line}\n`);
+  const r = await proof(rig);
+  for (const text of [r.out, page(rig.root)]) assert.match(text, /1 env file has a line with more than 50 assignments \(\.env\)/);
+  const exact = await envProject(t, `${line.slice(0, line.lastIndexOf(' '))}\n`);
+  assert.doesNotMatch((await proof(exact)).out, /assignments/);
+  const t0 = Date.now();
+  for (const long of ['a'.repeat(1 << 20), 'a='.repeat(1 << 19), ' A=x'.repeat(1 << 18), `A=${' '.repeat(1 << 20)}B=1`, `A=${'; export'.repeat(1 << 17)} B=1`]) redact.parseEnv(long, { shell: true });
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+});
+
+test('a tab or return escaped in a quoted value, and a quote written as \\u0022 or \\u0027, are hidden', () => {
+  const values = redact.parseEnv('P="abc\\tdef123"\nQ="ghi\\rjkl456"').map(([, v]) => v);
+  assert.ok(values.includes('abc\tdef123') && values.includes('ghi\rjkl456'), JSON.stringify(values));
+  const r = redact.makeRedactor([`pa"ss'word1`]);
+  for (const form of ['pa\\u0022ss\\u0027word1', "pa\\u0022ss'word1"]) assert.equal(r.text(`"${form}"`), '"<redacted>"', form);
+});
+
+test('what joins an assignment to the next is taken off its text', () => {
+  for (const [text, want] of [['abc && export ', 'abc'], ['abc || ', 'abc'], ['abc;', 'abc'], ['export ', ''], ['abc.export', 'abc.export'], ['reexport', 'reexport'], ['', '']]) assert.equal(redact.beforeNext(text), want, JSON.stringify(text));
+});
+
 test('a cookie sent back as a list is collected', (t) => {
   const { secrets } = redact.collectSecrets(tempProject(t), { scenarios: [{ headers: { 'set-cookie': ['sid=abcdef123456; Path=/'] } }] });
   assert.ok(secrets.includes('abcdef123456'), JSON.stringify(secrets));
@@ -180,13 +243,23 @@ test('the gate judges the proof again after the checks, so a check that rewrites
   assert.ok(!existsSync(join(rig.root, '.phaseproof/gates/phase-01.json')));
 });
 
-test('the gate compares the code review again after the checks, without proof too', async (t) => {
-  const rig = await proofRig(t, { scope: '', approve: false, files: { 'gen.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('src/a.js', 'by a check\\n');\n" } });
-  approveWith(rig, { checks: ['node gen.mjs'] });
-  assert.ok(recordReview(rig.root, put(rig.root, '.phaseproof/reviews/phase-01-code.md', PASS)));
-  const r = cli(rig.root, 'gate', '01');
-  assert.match(r.err, /code changed after the code review was saved.*A check changed the code/s);
-});
+for (const [kind, file] of [['a tracked file', 'src/a.js'], ['an untracked file git does not ignore', 'src/made.js']]) {
+  for (const required of [false, true]) {
+    test(`a check that writes ${kind} differently on every run ${required ? 'is refused where proof is required' : 'passes the gate of a phase without proof'}`, async (t) => {
+      const gen = `import { writeFileSync } from 'node:fs';\nwriteFileSync('${file}', \`by a check \${performance.now()} \${process.pid}\\n\`);\n`;
+      const rig = await proofRig(t, { ...(required ? {} : { scope: '' }), approve: false, files: { 'gen.mjs': gen } });
+      approveWith(rig, { checks: ['node gen.mjs'] });
+      // The file is there when the review is saved, so the comparison has something to find changed.
+      assert.equal(cli(rig.root, 'check').code, 0);
+      if (required) assert.equal((await proof(rig)).code, 0);
+      assert.ok(recordReview(rig.root, put(rig.root, '.phaseproof/reviews/phase-01-code.md', PASS)));
+      const r = cli(rig.root, 'gate', '01');
+      assert.equal(r.code, required ? 1 : 0, r.err + r.out);
+      if (required) assert.match(r.err, /code changed after the proof run.*git has to ignore what it writes \(and stop tracking it if it is tracked\), or the check has to stop writing it/s);
+      assert.equal(existsSync(join(rig.root, '.phaseproof/gates/phase-01.json')), !required);
+    });
+  }
+}
 
 const SECRET = 'abc123def456ghi789';
 for (const [where, run] of [

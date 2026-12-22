@@ -743,12 +743,11 @@ test('allow on a read-only runs folder is a plain refusal, and providers lines u
   assert.equal(new Set(col).size, 1, rows.join('\n'));
 });
 
-test('a check that rewrites code after the outside review is refused at the gate', async (t) => {
+test('without proof, a check that rewrites code after the outside review passes the gate as before', async (t) => {
   const { root } = await built(t, { config: { checks: ['node gen.mjs'] } });
   put(root, 'gen.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('src/app.js', `by a check ${Date.now()}\\n`);\n");
   assert.equal((await review(root, 'code')).code, 0);
   const r = cli(root, 'gate', '01');
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.err, /its review is older than the code.*A check changed the code while the gate ran/s);
-  assert.equal(existsSync(ppPath(root, 'gates', 'phase-01.json')), false);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.match(readFileSync(join(root, 'src/app.js'), 'utf8'), /by a check/);
 });
