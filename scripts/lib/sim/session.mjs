@@ -232,7 +232,10 @@ export async function runOnce(root, o, out) {
     const results = [];
     for (const { name, file, scenario } of scenarios) {
       out(`scenario ${name}: ${scenario.title}`);
-      for (const [api, mock] of Object.entries(manifest.mocks ?? {})) dockerSync(root, [...compose, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
+      for (const [api, mock] of Object.entries(manifest.mocks ?? {})) {
+        const cleared = dockerSync(root, [...compose, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
+        if (cleared.status !== 0) out(`mock ${api}: its list of calls could not be cleared, so ${name} may count earlier ones`);
+      }
       const result = await settle(runScenario(ctx, name, scenario, out));
       const calls = keepCalls(ctx, name);
       // Kept beside what the steps saw, so a report shows the scenario as it ran and not as the file reads later.

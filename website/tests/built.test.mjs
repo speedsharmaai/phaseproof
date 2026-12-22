@@ -32,6 +32,8 @@ export const loaded = (list) =>
     ...(name === 'link' && LOADED_LINKS.test(attrs.rel ?? '') ? [attrs.href] : []),
   ]);
 
+const styleAddresses = (css) => [...css.matchAll(/(?:url\(\s*|@import\s+)["']?([^"')\s;]+)/g)].map((m) => m[1]);
+
 export const elsewhere = (address) => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(address);
 const external = (address) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(address);
 
@@ -88,11 +90,11 @@ test('every page built from Markdown has a canonical address, a description and 
 test('no built page or stylesheet loads anything from another host', () => {
   for (const page of pages) {
     assert.deepEqual(loaded(parsed.get(page)).filter(elsewhere), [], page);
+    assert.deepEqual(styleAddresses(parsed.get(page).map((t) => t.attrs.style ?? '').join('\n')).filter(elsewhere), [], `${page}, in a style`);
     assert.ok(!read(page).includes(RAW), `${page} names ${RAW}`);
   }
   for (const sheet of all.filter((f) => f.endsWith('.css'))) {
-    const found = [...read(sheet).matchAll(/(?:url\(\s*|@import\s+)["']?([^"')\s;]+)/g)].map((m) => m[1]).filter(elsewhere);
-    assert.deepEqual(found, [], sheet);
+    assert.deepEqual(styleAddresses(read(sheet)).filter(elsewhere), [], sheet);
   }
 });
 
@@ -136,6 +138,12 @@ test('the sample reports find every file they name beside them', () => {
     }
   }
   assert.ok(all.some((f) => f.startsWith('sample-proof/chat/assets/') && f.endsWith('.webm')), 'the video of the chat report');
+});
+
+test('the search has its index, with the guides in it', () => {
+  const index = all.filter((f) => /@localSearchIndex.*\.js$/.test(f)).map(read).join('');
+  assert.ok(index.includes(`${BASE}guide/start-a-project`), 'the guide is in the index');
+  assert.ok(!index.includes(`${BASE}changelog`), 'the changelog is left out');
 });
 
 test('the sitemap lists every guide and reference page, all on the site', () => {

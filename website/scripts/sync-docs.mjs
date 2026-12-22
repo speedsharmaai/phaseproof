@@ -14,7 +14,8 @@ const CHANGELOG = { title: 'Changelog', description: 'What changed in each phase
 const OUTPUTS = [...SECTIONS.map((s) => s.dir), 'changelog.md', 'public/pictures', 'public/sample-proof'];
 // Code is matched first and left as it is, so a link written as an example is never rewritten.
 // A run of backticks with no run of the same length after it, in the same paragraph, is ordinary text.
-const TOKENS = /(^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)(?:[^\n]|\n(?!\n))*?(?<!`)\3(?!`))|\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?\s*)\)|<(?:a|img|source|video)\b[^>]*\b(?:src|srcset|href)=/gm;
+// The last part finds what the site could not check: a raw HTML link and a [name]: address line.
+const TOKENS = /(^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)(?:[^\n]|\n(?!\n))*?(?<!`)\3(?!`))|\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?\s*)\)|<(?:a|img|source|video)\b[^>]*\b(?:src|srcset|href)=|^ {0,3}\[[^\]\n]+\]:[ \t]/gm;
 
 const pathOf = (root, rel) => join(root, ...rel.split('/'));
 
@@ -41,11 +42,20 @@ export function header(from, fields) {
   return { title, description, order: Number(order) };
 }
 
+// A percent sign that is not an escape stays as it is, and the link is then reported like any other that finds nothing.
+const decoded = (path) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
 // What one link in the page `from` becomes on the site: { url, attrs }.
 export function rewrite(link, from, { root, pages, pictures }) {
   if (link.startsWith('#') || link.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(link)) return { url: link, attrs: '' };
   const [, path, anchor] = /^([^#]*)(.*)$/.exec(link);
-  const joined = path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(from), decodeURIComponent(path));
+  const joined = path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(from), decoded(path));
   const target = posix.normalize(joined || '.').replace(/\/$/, '');
   if (target.startsWith('..') || !existsSync(pathOf(root, target))) throw new Error(`${from}: the link ${link} points at nothing in the repository`);
   if (pages.has(target)) return { url: `/${pages.get(target).replace(/\.md$/, '')}${anchor}`, attrs: '' };

@@ -34,7 +34,7 @@ cd your-project && phaseproof init --check "npm test" && phaseproof install code
 phaseproof allow claude
 ```
 
-Then open Codex in the project and trust it and its hooks with `/hooks`. Until you do, nothing is refused.
+Keep the clone: the hook points at it, and without it nothing is refused. Then open Codex in the project and trust it and its hooks with `/hooks`. Until you do, nothing is refused.
 
 ## Read next
 

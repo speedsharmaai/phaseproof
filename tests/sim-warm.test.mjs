@@ -12,7 +12,7 @@ const reply = (stdout, status = 0) => ({ status, stdout, stderr: '' });
 const isWarmUp = (args) => args.includes('%{time_total}');
 
 // Puts `answer` in front of the fake docker for the warm-up requests only, and lists what was called, in order.
-function watch(t, rig, answer) {
+function watch(t, rig, answer, clears = true) {
   const seen = [];
   t.after(
     useDocker((args, options) => {
@@ -20,7 +20,10 @@ function watch(t, rig, answer) {
         seen.push(`warm ${args.at(-1)}`);
         return answer(seen.length);
       }
-      if (args.includes('DELETE')) seen.push('journal cleared');
+      if (args.includes('DELETE')) {
+        seen.push('journal cleared');
+        if (!clears) return reply('', 1);
+      }
       return rig.fn(args, options);
     }),
   );
@@ -72,6 +75,33 @@ test('a mock is asked until curl reports an answer under 200 ms; a failure or no
   assert.equal(asked.length, 6);
   assert.deepEqual(asked[0], ['compose', '-p', 'x', 'exec', '-T', 'app', 'curl', '-s', '-o', '/dev/null', '-w', '%{time_total}', '--max-time', '5', 'http://localhost:8080/']);
   assert.deepEqual(lines, []);
+});
+
+test('a journal that could not be cleared is said, since the warm-up is in it', async (t) => {
+  const rig = await rigWith(t);
+  watch(t, rig, () => reply('0.012000'), false);
+  const { lines } = await run(rig);
+  assert.ok(lines.includes('mock payments: its list of calls could not be cleared, so a may count earlier ones'), lines.join('\n'));
+});
+
+test('Ctrl-C during the warm-up stops asking and cleans up', async (t) => {
+  const rig = await rigWith(t);
+  const exit = process.exit;
+  let code = null;
+  let asked = 0;
+  // Here the run goes on once exit has returned, so the requests are counted at that moment.
+  process.exit = (c) => {
+    code = c;
+    asked = seen.filter((s) => s.startsWith('warm')).length;
+  };
+  t.after(() => (process.exit = exit));
+  const seen = watch(t, rig, () => {
+    if (code === null && seen.length === 2) process.emit('SIGINT', 'SIGINT');
+    return reply('0.900000');
+  });
+  await run(rig);
+  assert.equal(code, 130);
+  assert.equal(asked, 2, 'no request after the signal');
 });
 
 test('a simulation with no mocks asks nothing', async (t) => {

@@ -57,7 +57,8 @@ export default defineConfig({
     sidebar: sidebar(site),
     outline: { level: [2, 3] },
     search: { provider: 'local' },
-    socialLinks: [{ icon: 'github', link: REPO }],
+    // Given as a drawing: for an icon known by name, the theme can fall back to fetching it from another host.
+    socialLinks: [{ icon: { svg: readFileSync(join(site, '.vitepress/github.svg'), 'utf8') }, link: REPO, ariaLabel: 'phaseproof on GitHub' }],
     editLink: {
       // Sent to the browser as text, so it cannot use anything from outside itself.
       pattern: ({ filePath }) => {

@@ -96,6 +96,12 @@ Requests now send `connection: close`, unless the scenario sets that header itse
 
 The changelog page is also left out of the site's search, where its entries came up between the guides.
 
+## Code review
+
+Round 1, commit `0c5f712`: FAIL with one major and 11 minors. The major: `llms.txt` said the gate works in four other agents, and it is three. Fixed, with these minors: a test for Ctrl-C during the warm-up, a printed line when a mock's list of calls cannot be cleared, the connection rule in the scenario docs, "keep the clone" in the Codex steps, the GitHub icon given as a drawing so the theme never asks another host for it, a test that the search index exists, inline styles read by the no-other-host test, a clear message for a `[name]:` link line and for a bad percent sign, a test for links that leave the repository, and a 10 minute limit on both workflows. A user's own stub that answers `GET /` and keeps state is asked by the warm-up too; the guide says so.
+
+A throwaway pull request (#50, closed) with `[x](./no-such-page.md)` in a guide failed `docs-check` with `docs/guide/start-a-project.md: the link ./no-such-page.md points at nothing in the repository`.
+
 ## Found, not fixed
 
 - The warm-up asks for `/`, which does not warm a stub's own path completely (table above).
@@ -104,6 +110,5 @@ The changelog page is also left out of the site's search, where its entries came
 ## Left for the planner
 
 - Push, pull request, merge, tag `v1.0.1`, release.
-- The throwaway pull request with a dead link.
 - The copy test on Linux and Windows runs in CI; only macOS was run here, so section 2 of `tasks.md` is not ticked.
 - Everything on the live site.

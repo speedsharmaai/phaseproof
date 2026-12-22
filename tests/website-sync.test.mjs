@@ -106,14 +106,17 @@ test('a link to another page becomes a site address, and one elsewhere in the re
 test('a link to nothing stops the copy and names the page and the link', (t) => {
   const { root, site } = fixture(t, { 'docs/guide/dead.md': page('Dead', 3, '[x](./no-such-page.md)') });
   assert.throws(() => syncDocs(root, site), /docs\/guide\/dead\.md: the link \.\/no-such-page\.md points at nothing/);
-  assert.throws(() => rewrite('../../../outside.md', 'docs/guide/zebra.md', context(root)), /points at nothing/);
+  assert.throws(() => rewrite('./%zz.md', 'docs/guide/zebra.md', context(root)), /zebra\.md: the link \.\/%zz\.md points at nothing/);
+  const inner = join(root, 'docs');
+  assert.throws(() => rewrite('../../README.md', 'guide/zebra.md', { ...context(root), root: inner }), /points at nothing/, 'a file that exists outside the repository');
 });
 
-test('a link written inside code is left alone, and a raw HTML link stops the copy', (t) => {
+test('a link written inside code is left alone, and a raw HTML link or a [name]: line stops the copy', (t) => {
   const { root } = fixture(t);
   const md = 'Write `[x](./nope.md)` or:\n\n```\n[y](./nope.md)\n<a href="./nope.md">\n```\n\n[`code` text](apple.md "A title")\n';
   assert.equal(rewriteLinks(md, 'docs/guide/zebra.md', context(root)), md.replace('(apple.md "A title")', '(/guide/apple "A title")'));
   assert.throws(() => rewriteLinks('<img src="x.png">', 'docs/guide/zebra.md', context(root)), /as a Markdown link or picture/);
+  assert.throws(() => rewriteLinks('[x][r]\n\n[r]: apple.md\n', 'docs/guide/zebra.md', context(root)), /write \[r\]: \.\.\. as a Markdown link/);
 });
 
 test('a run of backticks that never closes does not hide the links after it', (t) => {

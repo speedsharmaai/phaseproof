@@ -43,7 +43,7 @@ Every step has `kind` and `says`, one sentence a tester can read, and may have `
 
 | Kind | What it does |
 |---|---|
-| `request` | An HTTP request through the door, with what you expect back |
+| `request` | An HTTP request through the door, with what you expect back. Each one opens its own connection (`connection: close`) unless its `headers` say otherwise |
 | `run` | A command inside one named container, never on your machine |
 | `send` | Puts a message on a Kafka topic |
 | `receive` | Waits for a message on a topic |
