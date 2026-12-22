@@ -697,8 +697,8 @@ test('the skill stops before the first pull, and the docs name the image, its si
   assert.match(skill, /Before the first pull, stop\.[^\n]*sim pull-browser --check[^\n]*not present[^\n]*image name and the size[^\n]*nothing has been pulled[^\n]*Continue only when the owner's own message says to pull it/);
   assert.match(skill, /no fixed waits/);
   assert.match(read('agents/design-reviewer.md'), /look at the screenshots from the run too/);
-  for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /mcr\.microsoft\.com\/playwright:v1\.65\.2-noble[\s\S]*1 GB/, file);
+  for (const file of ['docs/guide/simulate-a-system.md', 'PRIVACY.md']) assert.match(read(file), /mcr\.microsoft\.com\/playwright:v1\.65\.2-noble[\s\S]*1 GB/, file);
   assert.match(read('PRIVACY.md'), /cache\/sim\/<run>\/evidence\//);
-  assert.match(read('README.md'), /on Windows[^\n]*without a shell[^\n]*node_modules\/@playwright\/test\/cli\.js[^\n]*only the direct child/);
+  assert.match(read('docs/guide/simulate-a-system.md'), /on Windows[^\n]*without a shell[^\n]*node_modules\/@playwright\/test\/cli\.js[^\n]*only the direct child/);
   assert.match(read('CHANGELOG.md'), /\n## 0\.18\.0 - 2026-12-19\n/);
 });

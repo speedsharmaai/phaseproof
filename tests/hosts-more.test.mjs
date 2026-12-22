@@ -183,10 +183,10 @@ test('hosts lists thirteen tools, each with a level, and the new ones with the d
 });
 
 
-test('copilot\'s admission and sandbox limits are in install, hosts and the README', (t) => {
+test('copilot\'s admission and sandbox limits are in install, hosts and the docs', (t) => {
   const root = gitProject(t);
   const out = cli(root, 'install', 'copilot').out;
-  for (const text of [out, cli(root, 'hosts').out, readFileSync(new URL('../README.md', import.meta.url), 'utf8')]) {
+  for (const text of [out, cli(root, 'hosts').out, readFileSync(new URL('../docs/guide/other-tools.md', import.meta.url), 'utf8')]) {
     assert.match(text, /workspace admission/);
     assert.match(text, /folder its config was loaded from|folder it was loaded from/);
     assert.match(text, /crash/);
