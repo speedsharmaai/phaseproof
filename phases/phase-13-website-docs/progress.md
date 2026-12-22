@@ -1,6 +1,6 @@
 # Phase 13 progress
 
-Built on 2026-12-22, on branch `feat/docs-website`. Pull request #49.
+Built on 2026-12-22, on branch `feat/docs-website`. Merged as #49 and released as 1.0.1 on 2026-12-22.
 
 ## Built
 
@@ -54,7 +54,13 @@ A local install (`claude plugin marketplace add <this folder>`, empty config fol
 
 Computed values matched the table: paper `#F4EFE6` and `#161513`, ink `#1D1B18` and `#EFE9DE`, Fraunces 600, Inter 400 and 600, JetBrains Mono 400. Every request went to the preview server and no other host. The one console error was the 404 itself.
 
-Still to do on the live site: the search screenshot again, and the merge-to-live time.
+## The live site
+
+Merged at 20:45 IST. `https://speedsharmaai.github.io/phaseproof/guide/start-a-project` answered 200 after 43 seconds; the deploy run took 45 seconds. The home page, a guide, a reference page, `sitemap.xml`, `llms.txt`, the changelog and both sample reports answer 200, and a wrong address 404.
+
+The same browser script, on the live site: "kickoff" lists "Start a project" second, now that the changelog is out of the search. The chat report opened from the guide and its video played. No request went to another host. The two live pictures replaced `search.jpg` and `report.jpg`.
+
+A fresh install from GitHub in an empty config folder reports 1.0.1, and `doctor` exits 0.
 
 ## Warm-up, measured
 
@@ -104,13 +110,18 @@ A throwaway pull request (#50, closed) with `[x](./no-such-page.md)` in a guide 
 
 Round 2, commit `af3f10d`: PASS, four minors. CodeQL had three high alerts on the way `website/tests/built.test.mjs` read HTML; those lines are rewritten. The journal is now cleared with `curl -f`, so an error answer from the mock is said too.
 
+## The last Docker runs
+
+With the final code, on the prepared orders example:
+
+| Laptop | Result |
+|---|---|
+| Busy, load above 20 | exit 1 in 685 s: `charge-called-once` got 202 for 201. The mock had answered the charge, but the step took about 4 s and the app gives up on payments after 2 s |
+| Quiet | exit 0 in 431 s: `order-total` changed, 12 unchanged |
+
+`npm test`, quiet: 1043 tests, 1039 pass, 0 fail, 4 skipped. The timing test `hostile 1 MB inputs finish the whole run in seconds` failed once under load (6.1 s against its 5 s).
+
 ## Found, not fixed
 
 - The warm-up asks for `/`, which does not warm a stub's own path completely (table above).
 - `documentationUrl` in `.claude-plugin/plugin.json` still points at the README.
-
-## Left for the planner
-
-- Push, pull request, merge, tag `v1.0.1`, release.
-- The copy test on Linux and Windows runs in CI; only macOS was run here, so section 2 of `tasks.md` is not ticked.
-- Everything on the live site.

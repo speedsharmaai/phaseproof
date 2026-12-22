@@ -17,7 +17,7 @@ The visitor with thirty seconds. They arrived from a post or a search. They will
 | How a phase flows | The swimlane picture redrawn for the page: you, the builder, the independent checks; where code is locked and where it opens |
 | Three things it does | Any model, any tool, proof you can watch. Each with one picture and three lines, each linking to its guide |
 | The proof report, shown | A real screenshot of the sample report with one test case open, and a link that opens the sample, which the site has served since phase 13 |
-| Which tools, honestly | The tools as a row of names grouped by level: tested live, built from the docs, advisory. The names and levels are read at build time from `scripts/lib/hosts.mjs`, the same table `phaseproof hosts` prints |
+| Which tools, honestly | The tools as a row of names grouped by level: tested live, built from the docs, advisory. Tools marked "not supported yet" are left off. The names and levels are read at build time from `scripts/lib/hosts.mjs`, the same table `phaseproof hosts` prints |
 | What it will not do | A short, plain section: it is a guardrail against drift, not a sandbox, with a link to the full list of limits. On the first page, not buried |
 | Start | The install commands again, for Claude Code and for other tools, and the four commands of a first phase |
 | Footer | Licence, GitHub, changelog, privacy |
@@ -45,7 +45,7 @@ The visitor with thirty seconds. They arrived from a post or a search. They will
 - pnpm --dir website build
 - node --test website/tests/built.test.mjs website/tests/landing.test.mjs
 
-**Budget:** 1,500 lines, 20 files
+**Budget:** 1,600 lines, 45 files
 
 ## Decisions
 
