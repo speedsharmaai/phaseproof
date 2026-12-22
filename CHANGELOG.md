@@ -2,7 +2,7 @@
 
 ## 1.0.2 - 2026-12-22
 
-- The website has a [home page](https://speedsharmaai.github.io/phaseproof/) that shows the refused write, how a phase flows, a sample proof report, which tools it runs in, what it will not do and how to start, with buttons that copy the install commands
+- The website has a [home page](https://speedsharmaai.github.io/phaseproof/) that shows the refused write, how a phase flows (animated, with a button to pause it), a sample proof report, which tools it runs in, what it will not do and how to start, with buttons that copy the install commands
 - The plugin's homepage and documentation links open that site
 - A new preview picture when the address is shared, and a new page for a wrong address
 
