@@ -139,3 +139,92 @@ The Claude Code install question is settled too. `docs/guide/start-a-project.md`
 - Files: the updated `screens.md` and `scripts/lib/providers.mjs`, plus the product files from the first round
 
 VERDICT: PASS
+
+## Round 3, the built page
+
+The page as built at `afb85b4`, against the exports. The picture names are files outside git.
+
+VERDICT: FAIL
+
+No blockers, four majors. At 1440 the page looks like the design in both themes: every section is there, in order, with the right colours and words. The majors are on the phone and at tablet width, and look like small CSS fixes.
+
+Sizes marked "about" are measured from the pictures. Other values are read from the code.
+
+### Findings
+
+#### Blockers
+
+None.
+
+#### Majors
+
+- [major] pairs/phone-light-1 to 4.png, pairs/phone-dark-1 to 4.png - phone text is set smaller than the design.
+
+  | Text | Built | Design, about |
+  |---|---|---|
+  | Section headings | 33 px | 34 px |
+  | Lead sentences | 17 px | 18 px |
+  | Row headings in "What it will not do" | 21 px | 23 px |
+
+  - This is why "Start your first phase." fits on one line where the design has two, and why "Which tools, and how sure we are." breaks at a different word.
+  - `progress.md` calls this wrapping. It is a size difference, so it is worse than the file admits.
+  - Fix: use the design's sizes in the phone rules of `landing.css` and `HomeLimits.vue`.
+
+- [major] menu-light.png, menu-dark.png, pairs/phone-light-1.png, pairs/phone-dark-1.png - the phone top bar and open menu are out of line with the design.
+  - **Top bar:** the logo starts 26 px from the edge and the headline under it at 20 px. In the design both start at 20. The menu icon also stops about 17 px further from the right edge than drawn. The logo is 32 px, drawn at 36.
+  - **Open menu:** the links start about 25 px to the right of the logo. The design lines them up with it. They are 16 px regular, drawn at about 18 px medium.
+  - **Theme row:** there is about 71 px above "Dark theme", against 56 between the other rows. Its icon does not line up with the close icon.
+  - **Close icon:** grey, drawn in the ink colour.
+  - Fix: use a flat 20 px side margin for the bar and the menu on phones (`nav.css` now uses 6.67% of the width), 56 px rows, 18 px links and an ink close icon. The regular weight can stay, for the reason in `progress.md`.
+
+- [major] pairs/phone-light-2.png, pairs/phone-dark-2.png, w320.png, w1024.png - the "Order total" row, the one thing the eye should reach in that card.
+  - At 390 the numbers spread out with a long thin arrow until they almost touch "Order total". The design has a short arrow and compact numbers at the right.
+  - At 320 and 1024 the row breaks into "10.01 →" over "10.02". By my calculation it also breaks at 360, a common Android width, and up to about 1260 on desktop.
+  - Fix: use the drawn arrow icon instead of the font's arrow, the design's tighter spacing and slightly smaller text on the phone, and keep the numbers on one line. At 320 let the label wrap, not the numbers.
+
+- [major] w1024.png - the desktop layout starts too early, so a tablet held sideways gets a shrunken page.
+  - The flow drawing is scaled to about 0.71. Its small labels show at about 10.7 px and its lane names at about 11.4 px, too small for the picture that explains the product.
+  - "GitHub Copilot CLI" breaks onto two lines inside its chip. The third chip has a fixed 88 px right margin that leaves it no room.
+  - Fix: keep the list of steps and the stacked cards up to about 1200 px. Task 3b says 1024, so change that line too.
+
+#### Minors
+
+- [minor] pairs/desktop-light-1.png, pairs/phone-light-1.png (both themes) - the sentence under the main headline sits closer to it than drawn, by about 9 px on desktop and 5 px on the phone. `HomeHero.vue` asks for 30 and 24 px, but a stronger rule in `landing.css` (`.pp-section p.pp-lead`) sets 16. Fix: make the first screen's rule win, then compare again.
+- [minor] pairs/phone-light-1.png, pairs/phone-dark-1.png - in the terminal, the refusal sits about 7 px closer to "Write(src/auth/otp.ts)" than drawn. The desktop margin of 4 px still applies on the phone. Fix: 12 px there.
+- [minor] pairs/desktop-light-1.png, still-plan.png - "Plan review" ends about 6 px from the right edge of its box, with 12 px on the left. The design leaves about 11. Fix: tighten that label slightly or widen the box.
+- [minor] pairs/desktop-light-1.png, pairs/phone-light-1.png (both themes) - the Pause icon is two thin lines. The design has two outlined bars, which are easier to recognise. Fix: draw the two bars.
+- [minor] pairs/desktop-light-1.png, pairs/desktop-light-2.png (both themes) - "Pause" and "Open the sample report" sit about 11 px higher against the sentence beside them than drawn. Fix: move them down and keep the 44 px height.
+- [minor] pairs/desktop-light-2.png, pairs/desktop-dark-2.png - the report picture starts about 14 px closer to its sentence, and the thin outline around it is missing. It shows most in dark. The flow drawing is also about 8 px closer to its sentence. Fix: add the space and a 1 px border.
+- [minor] pairs/desktop-light-1.png - the theme icon stops about 12 px short of the right margin that the terminal and "Pause" line up with. Fix: pull the button right by 12 px.
+- [minor] still-plan.png, phone-flow-plan-light.png, phone-flow-plan-dark.png - before approval, a closed padlock sits beside the words "Code open". The picture and the words disagree. Fix: fade that whole title until approval.
+- [minor] w768.png, w1024.png - the first screen is a centred 640 px column while the logo and every other section start at the left margin. The gap is about 13 px at 768 and 124 px at 1024. Fix: start it at the left margin.
+- [minor] w768.png - the two report pictures stack in a narrow column with the right half empty. Fix: put them side by side from about 740 px.
+- [minor] pairs/phone-light-2.png, pairs/phone-light-4.png (both themes) - small spacing drift. The insides of the cards are inset about 24 px, drawn at 18. The numbered steps are indented 44 px, drawn at about 34. The footer sentence is 17 px, drawn at about 16. Fix: use the drawn values.
+- [minor] pairs/phone-light-1.png, pairs/phone-dark-1.png - the dashed outlines of the two zones are finer than drawn. This is mostly how the browser draws dashes. Fix: note it in `progress.md`, or draw them as SVG like the desktop ones.
+- [minor] refused.png - when copying fails, the error is clear and says what to do, but the headline and commands jump up about 16 px. Fix: keep space for the message, or align the column to the top.
+
+### What holds
+
+- **Words:** the copy matches the design and `screens.md`. Tool names and levels match `hosts.mjs`. The shell-writes limit and the Codex notes are the corrected versions from the earlier rounds. I found no false claim.
+- **Rules at 1440 and 390:** body text is at least 17 px on desktop and 16 on the phone. Buttons are flat and solid, with no gradient or glow. Nothing is clipped or overlapping.
+- **Tap targets:** 44 px or more in the code I read for the copy buttons, footer links, theme switch, menu button and the shared style behind the arrow links.
+- **Contrast:** nothing looks unreadable in either theme, and the colour values are the design's. I estimated a few pairs and did not run a contrast tool.
+- **"Copied" state:** matches the drawing and keeps the button's width.
+- **Flow animation:** the marked step, the FAIL route and the change from locked to open are easy to follow in the four stills.
+- **Page not found and link preview:** both match their exports apart from a few pixels.
+- **Search button and regular-weight top bar links:** acceptable, as `progress.md` says.
+
+### Not verified
+
+- **Report pictures at 320, 768 and 1024.** They are blank in w320.png, w768.png and w1024.png. They load only when scrolled to and do appear at 390 and 1440, so I read this as a screenshot problem. Take those three again after scrolling down.
+- **The Play state.** The code has it, but no picture shows it. Add one with reduced motion on.
+- **The motion itself,** the keyboard focus order, and Safari and Firefox. I saw stills only and ran nothing.
+
+### Checked
+
+- **Pairs:** desktop-light-1 to 4, desktop-dark-1 to 4, phone-light-1 to 4, phone-dark-1 to 4. They were still being made when I started. I opened all 16 once they were ready.
+- **Exports:** landing-desktop-light, landing-desktop-dark, landing-phone-light, landing-phone-dark, states-light, states-dark, not-found-light, link-preview
+- **Built:** desktop-light, desktop-dark, phone-light, phone-dark, still-plan, still-approve, still-fail, still-go-live
+- **Browser pictures:** 404-desktop-light, 404-desktop-dark, 404-phone-light, 404-phone-dark, menu-light, menu-dark, copied-desktop, copied-phone, refused, w320, w768, w1024, phone-flow-plan-light, phone-flow-plan-dark, phone-flow-approve-light, phone-flow-approve-dark
+- **Site pictures:** og.png, report-light.png, report-phone-case-light.png
+- **Files:** scope.md, screens.md, tasks.md, design-review.md, progress.md, the theme's CSS, the home page components except `ArrowLink.vue`, `commands.ts`, `flow/story.ts`, `hosts.json`, `scripts/lib/hosts.mjs`
