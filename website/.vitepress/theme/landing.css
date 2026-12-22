@@ -1,0 +1,132 @@
+/* Shared by the home page's sections. */
+.pp-section {
+  padding: 88px max(20px, min(96px, 6.67vw));
+  background: var(--pp-paper);
+}
+
+.pp-section.alt {
+  background: var(--pp-card);
+}
+
+.pp-wrap {
+  max-width: 1248px;
+  margin: 0 auto;
+}
+
+/* :where keeps these weaker than any component's own rules. */
+.pp-section :where(h1, h2, h3, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+
+.pp-section :where(ul, ol) {
+  list-style: none;
+}
+
+.pp-section :where(h2) {
+  font-size: 48px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.pp-section :where(h3) {
+  font-size: 28px;
+  line-height: 1.3;
+}
+
+.pp-section :where(p) {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.pp-section p.pp-lead {
+  margin-top: 16px;
+  max-width: 45rem;
+  color: var(--pp-muted);
+  font-size: 20px;
+  line-height: 30px;
+}
+
+.pp-muted {
+  color: var(--pp-muted);
+}
+
+.pp-command {
+  margin: 0;
+  color: var(--pp-ink);
+  font-family: var(--vp-font-family-mono);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pp-command code {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.pp-command .line {
+  display: block;
+}
+
+.pp-command .line + .line {
+  margin-top: 6px;
+}
+
+.pp-command .narrow {
+  display: none;
+}
+
+.pp-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--pp-accent);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.pp-arrow:hover {
+  text-decoration: underline;
+}
+
+.landing a:focus-visible,
+.landing button:focus-visible {
+  outline: 2px solid var(--pp-accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .pp-section {
+    padding: 56px 20px;
+  }
+
+  .pp-section :where(h2) {
+    font-size: 33px;
+    text-wrap: wrap;
+  }
+
+  .pp-section p.pp-lead {
+    font-size: 17px;
+    line-height: 28px;
+  }
+
+  .pp-command {
+    font-size: 13.5px;
+  }
+
+  .pp-command .line + .line {
+    margin-top: 14px;
+  }
+
+  .pp-command .wide {
+    display: none;
+  }
+
+  .pp-command .narrow {
+    display: inline;
+  }
+}
