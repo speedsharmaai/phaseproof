@@ -34,6 +34,7 @@ export function ordinary(name, value, services = []) {
 const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 // The lookbehind keeps the search linear: a name is tried once, from where it starts.
 const NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
+const OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
 const NAME_CHAR = /[A-Za-z0-9_.-]/;
 const SEPARATOR = /[\s;&|]/;
 const ESCAPED = { n: '\n', t: '\t', r: '\r', '\n': '' };
@@ -119,8 +120,18 @@ function nextStarts(line, pairs) {
     if (before === '{') return line[at - 2] !== '$';
     return (before === '&' || before === '|') && line[at - 2] === before;
   };
+  // A " #" outside quotes starts a comment, and what is written there assigns nothing.
+  let comment = line.length;
+  let pair = 0;
+  for (const m of line.matchAll(/\s#/g)) {
+    while (pair < pairs.length && pairs[pair][1] < m.index) pair++;
+    if (pair < pairs.length && pairs[pair][0] < m.index) continue;
+    comment = m.index;
+    break;
+  }
   const found = [];
   for (const m of line.matchAll(NAMED_VALUE)) {
+    if (m.index > comment) break;
     if (!m.index || !begins(m.index)) continue;
     found.push(m.index);
     if (found.length === MAX_PER_LINE) break;
@@ -215,11 +226,11 @@ export function parseEnv(text, { shell = false, crowded = () => {}, unread = () 
       const values = readings(rest, following);
       if (after < next.length) values.push(beforeNext(line.slice(from, next[after])));
       const plain = rest.trim();
-      // Past the start of a line, after anything but "export", the line is a command, so a space ends the value there too.
-      const command = shell || !/^\s*(export\s+)?$/.test(line.slice(0, start || from));
+      // A line that does not open with an assignment, or has shell joining before this one, is a command: a space ends the value.
+      const command = shell || !OPENS_ASSIGNED.test(line) || /[;({]|&&|\|\|/.test(line.slice(0, start));
       if (!/^["'`]/.test(plain)) {
         values.push(beforeNext(plain));
-        if (command && !(start === 0 && !shell)) values.push(plain.split(/[\s;&|)]/, 1)[0]);
+        if (command) values.push(plain.split(/[\s;&|)]/, 1)[0]);
       }
       const joined = /^\s*["']/.test(rest) ? [plain, ...following].join('\n') : plain;
       const stop = after < next.length ? next[after] - from - (rest.length - rest.trimStart().length) : joined.length;

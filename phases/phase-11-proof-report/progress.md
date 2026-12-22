@@ -52,7 +52,7 @@ A second review found two more. The gate's second look after the checks ran for 
 
 A third review found that the first fix for that (an assignment may begin after any character that is not part of a name) read URL queries and base64 values as assignments. An assignment now begins at the start of a line or after a space, `;`, `&&`, `||`, `(`, `{` or a closing quote. Comment lines give nothing, `${NAME:-default}` gives the default and the filled value, and a value written as shell code is named on the page instead of being worked out. The review's inputs are one table in `tests/proof-hardening.test.mjs`.
 
-Two readings worth knowing. After anything but `export` at the start of a line, a space also ends an unquoted value, so in `env T=value command` the value is found. A quoted value or a URL is hidden whole, and a single part of it (one query parameter) is not hidden on its own.
+Two readings worth knowing. In a `.env` file a space ends an unquoted value only on a line that is a command (it does not open with an assignment, or `;`, `&&` and the like come before), so `env T=value node x` is found and `T=value some-command` is read as one value, which leaves `value` alone visible there. A quoted value or a URL is hidden whole, and a single part of it (one query parameter) is not hidden on its own.
 
 ## Live runs
 
@@ -85,6 +85,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 2,847 lines in 31 files (budget 3,000 and 45).
+- `measure()` against `e5c357a`: 2,868 lines in 31 files (budget 3,000 and 45).
 - `npm test` on the final code: 976 tests, 972 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.

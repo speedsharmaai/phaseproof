@@ -293,14 +293,15 @@ const TABLE = [
   ['T="p\\\\w>S"', 'p\\w>S', 'hidden'],
 ];
 const SECRETS = { S: (n) => `zq${n}abc123def456`, B: (n) => `wJalr${n}XUtn/K7MDENG+bPxRfiCYEXkey9==`, K: (n) => `sk.live_${n}f8a/b7c6d5e4=tail99` };
-const filled = TABLE.map(([input, value, outcome, more = {}], i) => {
-  const fill = (text) => text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) => SECRETS[c](String(i).padStart(2, '0')));
+// f: the file the case is written to, so that .env and .envrc never share a secret.
+const filledFor = (f) => TABLE.map(([input, value, outcome, more = {}], i) => {
+  const fill = (text) => text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) => SECRETS[c](`${String(i).padStart(2, '0')}${f}`));
   return { input: fill(input), value: fill(value), outcome, name: more.name ?? 'T', bash: more.bash !== false, note: Boolean(more.note) };
 });
 
 test('the table says what a shell reads', { skip: process.platform === 'win32' ? 'needs bash' : false }, (t) => {
   const dir = tempProject(t);
-  for (const c of filled.filter((x) => x.bash && x.outcome !== 'comment')) {
+  for (const c of filledFor(0).filter((x) => x.bash && x.outcome !== 'comment')) {
     put(dir, 'case.sh', `${c.input}\n`);
     const read = spawnSync('bash', ['-c', 'unset T U V X Y PW HOST; . ./case.sh >/dev/null 2>&1; printf %s "$T"'], { cwd: dir, encoding: 'utf8' }).stdout.replace(/\n$/, '');
     const said = c.input.includes('${X:+') || c.input.includes('${X+') ? '' : c.value;
@@ -309,26 +310,27 @@ test('the table says what a shell reads', { skip: process.platform === 'win32' ?
 });
 
 test('every input of the code review is hidden or named, in .env and .envrc', async (t) => {
-  const said = filled.map((c, i) => `q${i}[${c.value}]q`);
+  const files = ['.env', '.envrc'];
+  const all = files.flatMap((file, f) => filledFor(f).map((c, i) => ({ ...c, file, at: `${file.slice(1)}${i}` })));
+  const said = all.map((c) => `${c.at}[${c.value}]q`);
   // The page cuts a long answer, so the values come back a few to a step.
   const PER = 12;
   const steps = Array.from({ length: Math.ceil(said.length / PER) }, (_, k) => ({ kind: 'request', says: `Part ${k}.`, method: 'GET', path: `/part${k}`, expect: { status: 200 } }));
   const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: scenario(steps) }, door: (q) => ({ body: { said: said.slice(Number(q.url.slice(5)) * PER).slice(0, PER) } }) });
-  const files = ['.env', '.envrc'];
-  filled.forEach((c, i) => files.forEach((file) => put(rig.root, `e${i}${file.slice(1)}/${file}`, `${c.input}\n`)));
+  for (const c of all) put(rig.root, `${c.at}/${c.file}`, `${c.input}\n`);
   const r = await proof(rig);
   assert.equal(r.code, 0, r.err);
   const html = page(rig.root);
   const wrong = [];
-  filled.forEach((c, i) => files.forEach((file) => {
-    const at = html.indexOf(`q${i}[`);
-    const shown = { text: html.slice(at + `q${i}[`.length, html.indexOf(']q', at)) };
-    const hidden = shown.text === '&lt;redacted&gt;';
-    const note = html.split('<p class="note">').find((n) => n.startsWith(`e${i}${file.slice(1)}/${file}: `));
+  for (const c of all) {
+    const from = html.indexOf(`${c.at}[`);
+    const shown = html.slice(from + c.at.length + 1, html.indexOf(']q', from));
+    const hidden = shown === '&lt;redacted&gt;';
+    const note = html.split('<p class="note">').find((n) => n.startsWith(`${c.at}/${c.file}: `));
     const named = Boolean(note) && note.slice(note.indexOf('value of ') + 9, note.indexOf(' is written')).split(', ').includes(c.name);
     const right = c.outcome === 'hidden' ? hidden && !named && (c.note || !note) : c.outcome === 'named' ? named : !hidden && !note;
-    if (!right) wrong.push(`${file} ${JSON.stringify(c.input)}: expected ${c.outcome}, page shows ${shown.text}${named ? ', named' : note ? ', a note' : ''}`);
-  }));
+    if (!right) wrong.push(`${c.file} ${JSON.stringify(c.input)}: expected ${c.outcome}, page shows ${shown}${named ? ', named' : note ? ', a note' : ''}`);
+  }
   assert.deepEqual(wrong, []);
 });
 
@@ -343,12 +345,15 @@ FEATURES=search=enabled,checkout=disabled
 CORS_ORIGIN=http://localhost:3000,https://shop.example.com
 # set status=pending to test
    # and mode=majority
+PORT=3000 # set status=pending to test
+NAME="shop" # then mode=majority, never KEY=$(x)
 SMTP_FROM="Orders <orders@example.com>"
 `;
-  const said = 'login require, public, orders, majority, pending, default, disabled';
+  const said = 'login require, public, orders, majority, pending, default, Orders, disabled';
   for (const file of ['.env', '.envrc']) {
     const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said } }) });
-    put(rig.root, file, env);
+    // A shell takes TITLE=Orders there; a .env reader takes the rest of the line.
+    put(rig.root, file, file === '.env' ? `${env}A=1 TITLE=Orders service\n` : env);
     const r = await proof(rig);
     assert.equal(r.code, 0, r.err);
     assert.ok(page(rig.root).includes(said), file);
@@ -587,4 +592,9 @@ test('defaults, what is not understood and where the next assignment begins', ()
   assert.deepEqual(names('A=1 B=2;C=3&&D=4||E=5 (F=6 {G=7 H="x"I=8'), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']);
   assert.deepEqual(names('A=u?b=1&c=2/d=3+e=4.f=5:g=6 ${h=7}'), ['A']);
   assert.deepEqual(names('  # A=secret-value'), []);
+  assert.deepEqual(names('A=1 # B=2'), ['A']);
+  assert.deepEqual(names('A="x # y" B=2'), ['A', 'B']);
+  const values = (line, more) => redact.parseEnv(line, more).map(([, v]) => v);
+  assert.ok(!values('A=1 TITLE=Orders service').includes('Orders'));
+  for (const line of ['env T=abc123def456 node x', 'A=1 && env T=abc123def456 node x', 'case x in x) T=abc123def456 y;; esac']) assert.ok(values(line).includes('abc123def456'), line);
 });
