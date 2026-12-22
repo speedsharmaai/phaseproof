@@ -18,7 +18,7 @@ Live in the browser container, Chromium and Firefox, from `file://`, for the ord
 
 ## Check 3: the planted secret
 
-At `835a49d`:
+With the code of `ed07055`:
 
 A prepared copy of orders with `pp-planted-9fQ2xLmT7vKd` in a mock's response body, in the request header the health scenario sends, and in the output of a check command. The run's own cache files held it in three places. `grep -r` over `.phaseproof/proof/` and over the unzipped zip found 0 files with it, and the footer said `3 replacements`. The check output showed `partner key <redacted>`.
 
@@ -34,7 +34,7 @@ The redactor changed after that (`d9b21ae`). On the final code, a string the cha
 
 ## Check 6: the headless build
 
-`claude -p "/phaseproof:build" --plugin-dir <this tree> --model haiku --permission-mode acceptEdits`, with the plugin's own script allowed through `--allowedTools`, in a fresh prepared copy of orders with `--proof`, at `d9b21ae`. The session ran check, then `proof` (PASSED, 13 of 13, sealed, 0 changed), then the code reviewer, then `gate 01`, which printed `phase 01 gate: PASS`. `.phaseproof/proof/phase-01/index.html` was on disk and the saved `phase-01-code.md` names it and quotes its verdict. It ran the same way once before at `835a49d`; in that copy one added line then made `gate 01` refuse with "code changed after the proof run", and it passed again once the line was removed.
+`claude -p "/phaseproof:build" --plugin-dir <this tree> --model haiku --permission-mode acceptEdits`, with the plugin's own script allowed through `--allowedTools`, in a fresh prepared copy of orders with `--proof`, at `d9b21ae`. The session ran check, then `proof` (PASSED, 13 of 13, sealed, 0 changed), then the code reviewer, then `gate 01`, which printed `phase 01 gate: PASS`. `.phaseproof/proof/phase-01/index.html` was on disk and the saved `phase-01-code.md` names it and quotes its verdict. It ran the same way once before at `37a0e6c`; in that copy one added line then made `gate 01` refuse with "code changed after the proof run", and it passed again once the line was removed.
 
 The reviewer also found things in the orders example itself, which this phase did not touch: a payment that times out after the vendor took the charge leaves the order `failed` with nothing to retry it (`examples/orders/src/orders.mjs`), and some scenarios check less than their text says. Not fixed here.
 
@@ -46,7 +46,7 @@ The reviewer also found things in the orders example itself, which this phase di
 | chat, 2 scenarios | PASSED, 0 changed | 91 s |
 | chat with `planted/moved-button.patch`, not listed in Changes behaviour | FAILED, `send-message / composer` changed, exit 1 | 106 s |
 
-Full-page screenshots of the orders, chat and failed reports and of an unsealed page at 1440 and 390 wide, light and dark, were taken during the build. Fixed after looking: a video titled with Playwright's cut-off folder name, "no check run" said twice, Markdown asterisks in the problem list, a squeezed images table, before and after pictures too small to read. The laptop rebooted afterwards and cleared them; the orders, chat and failed screenshots were taken again from fresh runs on the final code.
+Full-page screenshots of the orders, chat and failed reports and of an unsealed page (drawn from a hand-made model, not from a real `--online` run) at 1440 and 390 wide, light and dark, were taken during the build. Fixed after looking: a video titled with Playwright's cut-off folder name, "no check run" said twice, Markdown asterisks in the problem list, a squeezed images table, before and after pictures too small to read. The laptop rebooted afterwards and cleared them; the orders, chat and failed screenshots were taken again from fresh runs on the final code.
 
 ## What I saw live that the fakes could not
 
