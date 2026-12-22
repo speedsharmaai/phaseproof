@@ -1,3 +1,9 @@
+---
+title: Simulate a system
+description: "Run your system in Docker with the internet cut off and compare old code with new."
+order: 5
+---
+
 # Simulate a system
 
 You want to try a change against real databases and queues, without touching staging, a real vendor or a real customer.
@@ -89,7 +95,7 @@ repeated-key-charges-once: unchanged
 
 A value that differs between the two "before" runs is noisy, not a change, until a `noise` rule covers it. The compare fails on a change that `**Changes behaviour:**` does not list, on a listed one that did not change, on a noisy or failed scenario, and on a run that cannot count as proof. A screenshot is compared with Playwright's own comparison and reported like `send-message / composer: changed`, with a difference image. The same rules apply, and two "before" runs that disagree make it noisy.
 
-A failure is not always your app's fault: the first request to a mock can take over 2 seconds on a busy machine while WireMock warms up, even though its health check already passed, so an app with a short timeout can fail the first scenario for no other reason.
+A mock's health check passes before its Java process has warmed up, and its first answers can take seconds. So before the first scenario `sim run` and `sim compare` ask each mock for `/`, where a 404 is a fine answer, until one comes back in under 200 ms, at most 20 times. These requests are not counted as calls your app made, and an online run sends none. If you wrote a stub of your own that answers `GET /` and counts or changes state, it will have been asked. If you see `mock payments: still slow after 20 warm-up requests`, the run goes on, but an app with a short timeout can fail the first scenario for no other reason. Run it again on a less busy machine.
 
 "Before" is the code of the commit the phase was approved on, checked out into a temporary `git worktree` and built, with today's compose files and `sim/`, so both sides are measured the same way. Your working tree and branches are not touched. `--before-image app=orders:before` uses an image you already have for that service, such as the production one. It must be present locally, and the record says it was supplied, not built here. A phase with no approval yet can only run `--ref head`.
 

@@ -1,0 +1,33 @@
+# phaseproof
+
+phaseproof keeps a coding agent from writing code until you approve the plan: a hook refuses the write. The work is checked by a reviewer on a different model, and a gate runs your tests itself before a phase closes. It can also run your system in Docker with the internet cut off and write a report a tester can open.
+
+## Install
+
+Claude Code, one command at a time:
+
+    /plugin marketplace add speedsharmaai/phaseproof
+    /plugin install phaseproof@phaseproof
+
+Codex CLI, from a clone:
+
+    git clone https://github.com/speedsharmaai/phaseproof ~/phaseproof
+    mkdir -p ~/.local/bin
+    ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof
+    cd your-project && phaseproof init --check "npm test" && phaseproof install codex
+    phaseproof allow claude
+
+Keep the clone: the hook points at it, and without it nothing is refused. Then open Codex in the project and trust it and its hooks with `/hooks`.
+
+## Pages
+
+- [Start a project](https://speedsharmaai.github.io/phaseproof/guide/start-a-project): from an empty folder to the first approved phase
+- [Adopt an existing project](https://speedsharmaai.github.io/phaseproof/guide/adopt-an-existing-project): put the gate on code that already exists
+- [Models and reviewers](https://speedsharmaai.github.io/phaseproof/guide/models-and-reviewers): choose the model for each job
+- [Use another tool](https://speedsharmaai.github.io/phaseproof/guide/other-tools): the Codex CLI, tested live, and three other agents that are not
+- [Simulate a system](https://speedsharmaai.github.io/phaseproof/guide/simulate-a-system): run old and new code in a sealed Docker network
+- [Read a proof report](https://speedsharmaai.github.io/phaseproof/guide/read-a-proof-report): for the person who tests the change
+- [What the gate cannot stop](https://speedsharmaai.github.io/phaseproof/guide/what-the-gate-cannot-stop): the limits
+- [Commands](https://speedsharmaai.github.io/phaseproof/reference/commands): every command and option
+- [What it runs and sends](https://speedsharmaai.github.io/phaseproof/reference/what-it-runs-and-sends): programs, files and network requests
+- [Changelog](https://speedsharmaai.github.io/phaseproof/changelog): what changed in each release

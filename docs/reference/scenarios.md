@@ -1,3 +1,9 @@
+---
+title: Scenario files and sim.json
+description: "Every key of sim.json and of a scenario file, every step kind and fault action."
+order: 4
+---
+
 # Scenario files and sim.json
 
 A simulation lives in `sim/`. `sim.json` describes the system, and each file in `sim/scenarios/` is one scenario. A scenario is data, not code, so the script runs it and a tester can read it.
@@ -37,7 +43,7 @@ Every step has `kind` and `says`, one sentence a tester can read, and may have `
 
 | Kind | What it does |
 |---|---|
-| `request` | An HTTP request through the door, with what you expect back |
+| `request` | An HTTP request through the door, with what you expect back. Each one opens its own connection (`connection: close`) unless its `headers` say otherwise |
 | `run` | A command inside one named container, never on your machine |
 | `send` | Puts a message on a Kafka topic |
 | `receive` | Waits for a message on a topic |

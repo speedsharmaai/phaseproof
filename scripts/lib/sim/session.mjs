@@ -110,6 +110,26 @@ function holdToSignature(root, phase, approval) {
   return release;
 }
 
+export const WARM_MS = 200;
+export const WARM_TRIES = 20;
+
+// A mock's Java process answers its health check before the rest of it is warm, so each is asked for another path until it is quick.
+// The time is curl's own: the docker command around it takes longer than the limit by itself.
+export async function warmMocks(root, manifest, compose, out) {
+  for (const [api, mock] of Object.entries(manifest.mocks ?? {})) {
+    const ask = [...compose, 'exec', '-T', mock.service, 'curl', '-s', '-o', '/dev/null', '-w', '%{time_total}', '--max-time', '5', `http://localhost:${mock.port}/`];
+    let quick = false;
+    for (let tries = 0; !quick && tries < WARM_TRIES; tries++) {
+      await checkpoint();
+      const r = dockerSync(root, ask, { timeout: 10000 });
+      const seconds = Number(r.stdout);
+      // A refused connection fails in no time, and no output reads as 0: neither is an answer.
+      quick = r.status === 0 && seconds > 0 && seconds * 1000 < WARM_MS;
+    }
+    if (!quick) out(`mock ${api}: still slow after ${WARM_TRIES} warm-up requests. The run goes on, and the first scenario may fail because of it`);
+  }
+}
+
 function imageIds(root, supplied) {
   const out = {};
   for (const [service, image] of Object.entries(supplied)) {
@@ -206,10 +226,16 @@ export async function runOnce(root, o, out) {
     ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId), evidence: [], refs: o.references ?? null, browser: wantsBrowser ? { spec, image: browserImage, runs: 0 } : null };
     ctx.hide = makeRedactor(collectSecrets(root, { manifest, scenarios: scenarios.map((s) => s.scenario) }).secrets).text;
     mkdirSync(ctx.dir, { recursive: true });
+    const compose = ['compose', '-p', project, '--project-directory', root, '-f', up.file];
+    // Ahead of the loop that empties each mock's journal, so a warm-up is never listed as a call the app made.
+    if (!online) await settle(warmMocks(root, manifest, compose, out));
     const results = [];
     for (const { name, file, scenario } of scenarios) {
       out(`scenario ${name}: ${scenario.title}`);
-      for (const [api, mock] of Object.entries(manifest.mocks ?? {})) dockerSync(root, ['compose', '-p', project, '--project-directory', root, '-f', up.file, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
+      for (const [api, mock] of Object.entries(manifest.mocks ?? {})) {
+        const cleared = dockerSync(root, [...compose, 'exec', '-T', mock.service, 'curl', '-s', '-f', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
+        if (cleared.status !== 0) out(`mock ${api}: its list of calls could not be cleared, so ${name} may count earlier ones`);
+      }
       const result = await settle(runScenario(ctx, name, scenario, out));
       const calls = keepCalls(ctx, name);
       // Kept beside what the steps saw, so a report shows the scenario as it ran and not as the file reads later.

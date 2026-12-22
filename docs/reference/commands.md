@@ -1,3 +1,9 @@
+---
+title: Commands
+description: "Every script command and every skill, with its options."
+order: 1
+---
+
 # Commands
 
 Two kinds of command exist. Script commands run in a terminal, as `phaseproof <command>`. Skills run inside Claude Code, as `/phaseproof:<name>`.

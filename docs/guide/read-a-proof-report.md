@@ -1,6 +1,14 @@
+---
+title: Read a proof report
+description: "What a tester looks at to trust a change without reading code, with two sample reports."
+order: 6
+---
+
 # Read a proof report
 
 You were handed a report and want to know whether to trust the change, without reading code.
+
+Two real reports to open: [a chat page](../sample-proof/chat/index.html), with screenshots and video, and [an orders service](../sample-proof/orders/index.html), with 13 cases. GitHub shows those two files as source. There, download [chat.zip](../sample-proof/chat.zip) or [orders.zip](../sample-proof/orders.zip), unzip it and open `index.html`.
 
 > The commands on this page use the short name `phaseproof`. With only the plugin installed, ask Claude to run them, or see [how to get the short name](../reference/commands.md).
 

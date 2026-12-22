@@ -4,11 +4,12 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 1 · The site package
 
-- [ ] `website/package.json`: private, the same pinned pnpm as the root, scripts for `dev`, `build`, `preview` and `sync`. VitePress and the three font packages are the only dependencies
-- [ ] `website/pnpm-lock.yaml` committed
-- [ ] `website/.vitepress/config.mts`: base `/phaseproof/`, clean addresses, title, description, local search, nav with Guide, Reference and Changelog, `README.md` left out of the pages
-- [ ] `website/README.md`: the commands, and the rule that pages are edited in `docs/`, never in `website/`
-- [ ] `.gitignore`: the site's `node_modules`, build output, cache, and everything the copy script writes
+- [x] The planner's first commit: this plan replaces the older one in `phases/phase-13-website-docs/`, and rule 2 in `phases/README.md` ends with the new wording about release pins
+- [x] `website/package.json`: private, the same pinned pnpm as the root, scripts for `dev`, `build`, `preview` and `sync`. VitePress and the three font packages are the only dependencies
+- [x] `website/pnpm-lock.yaml` committed
+- [x] `website/.vitepress/config.mts`: base `/phaseproof/`, clean addresses, title, description, local search, nav with Guide, Reference and Changelog, `README.md` left out of the pages. `markdown.anchor.slugify` follows GitHub's rules for heading addresses (`tests/markdown.mjs` has them), because the docs' links are written and tested for GitHub, and VitePress's own rule differs, for one, on a heading that starts with a number
+- [x] `website/README.md`: the commands, and the rule that pages are edited in `docs/`, never in `website/`
+- [x] `.gitignore`: the site's `node_modules`, build output, cache, and everything the copy script writes
 
 **Check:** In `website/`: `pnpm install --frozen-lockfile --ignore-scripts && pnpm build` exits 0 and writes `index.html` under `.vitepress/dist/`.
 
@@ -24,27 +25,42 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 - [ ] For each copied page, read the last commit date of its source file and write it into the copy's header; a page with no history yet gets today's date
 - [ ] `website/scripts/pages.mjs`: the function that turns the copied pages into the sidebar. Plain `.mjs`, imported by the site config and by the test
 - [ ] Each page under `docs/guide/` and `docs/reference/` gets its three header lines
+- [ ] `docs/guide/read-a-proof-report.md` links to `../sample-proof/chat/index.html` and `../sample-proof/orders/index.html`, to open on the site. GitHub shows those as source, so the links to the two zip files stay beside them
 
-**Check:** `node --test tests/website-sync.test.mjs` passes on a small fixture tree, on Linux, macOS and Windows: page counts match; a page with no `description` stops the copy and names the file; a link from one guide to another becomes a site address without `.md`; a link to `../../README.md` becomes a GitHub address; a link to `./no-such-page.md` stops the copy and names it; a light and dark picture pair comes out as two marked pictures; each copy carries a date; and the sidebar lists pages in `order`.
+**Check:** `node --test tests/website-sync.test.mjs` passes on a small fixture tree, on Linux, macOS and Windows: page counts match; a page with no `description` stops the copy and names the file; a link from one guide to another becomes a site address without `.md`; a link to `../../README.md` becomes a GitHub address; a link to `./no-such-page.md` stops the copy and names it; a light and dark picture pair comes out as two marked pictures; each copy carries the date of its source's last commit (the fixture is a small git repository with one commit at a fixed past date, and the test expects that date); and the sidebar lists pages in `order`.
 
 ## 3 · Colours, type, light and dark
 
-- [ ] `website/.vitepress/theme/index.ts` extending the default theme without its bundled font, and `custom.css` setting the theme's colour and font variables from phaseproof's values, for light and for dark
-- [ ] Fraunces for headings, Inter for text, JetBrains Mono for code, from packages that ship the font files. Two weights of each at most
-- [ ] The rule that shows a marked picture only in its own theme
-- [ ] `website/public/`: the icon and the logo mark, as SVG
+- [x] `website/.vitepress/theme/index.ts` extending the default theme without its bundled font, and `custom.css` setting the theme's colour and font variables from this table, for light and for dark. The values are the ones in the project's Pencil document, which phase 14's design uses too
+
+  | Name | Light | Dark |
+  |---|---|---|
+  | paper (page) | `#F4EFE6` | `#161513` |
+  | card | `#FBF8F2` | `#1F1D1A` |
+  | ink (text) | `#1D1B18` | `#EFE9DE` |
+  | muted (second text) | `#6A6358` | `#A39B8E` |
+  | line | `#DDD4C5` | `#34312C` |
+  | accent (green) | `#1F5A44` | `#86C9A8` |
+  | accent, soft | `#E3ECE6` | `#1D2C25` |
+  | warn (red-brown) | `#A4462A` | `#E89A7E` |
+  | warn, soft | `#F3E2DA` | `#2E211C` |
+  | text on accent | `#F4EFE6` | `#161513` |
+
+- [x] Fraunces for headings, Inter for text, JetBrains Mono for code, from packages that ship the font files. Two weights of each at most
+- [x] The rule that shows a marked picture only in its own theme
+- [x] `website/public/icon.svg`: the logo mark, the letter p in Fraunces on a rounded accent square. The letter is drawn as a path, so the file needs no font. The planner puts it there (`_launch/phase14-images/icon.svg`) before the build starts
 
 **Check:** The built home page and one guide page, opened in the browser setup of task 6 in light and in dark, show the phaseproof colours and fonts, and one picture per pair; the screenshots go into `progress.md`.
 
 ## 4 · Home page, previews, and the page for a wrong address
 
-- [ ] `website/index.md`: the name, the one-sentence description, the install commands for Claude Code and for the Codex CLI, and three links: start a project, adopt an existing one, what the gate cannot stop. No custom components
-- [ ] In the config: a canonical address, title and description on every page, the tags link previews read, a sitemap that uses the dates from the copy script, and edit links that point at the real files (`docs/...` for guides and reference, `website/index.md` for the home page, `CHANGELOG.md` for the changelog)
-- [ ] `website/public/og.png`: the README's header picture, fitted whole on a paper-coloured 1200 by 630 canvas
-- [ ] `website/public/llms.txt`: what phaseproof is in three sentences, the install commands, and the main pages with one line each
-- [ ] A 404 page with links home and to the guides
+- [x] `website/index.md`: the name, the one-sentence description, the install commands for Claude Code and for the Codex CLI, and three links: start a project, adopt an existing one, what the gate cannot stop. No custom components
+- [x] In the config: a canonical address, title and description on every page, the tags link previews read, a sitemap that uses the dates from the copy script, and edit links that point at the real files (`docs/...` for guides and reference, `website/index.md` for the home page, `CHANGELOG.md` for the changelog)
+- [x] `website/public/og.png`: the README's header picture, fitted whole on a paper-coloured 1200 by 630 canvas
+- [x] `website/public/llms.txt`: what phaseproof is in three sentences, the install commands, and the main pages with one line each
+- [x] A 404 page with links home and to the guides
 
-**Check:** `node --test website/tests/built.test.mjs` passes after a build: the home page has the two install blocks and the three links; every page built from Markdown (not the sample report or the 404 page) has a canonical address, a description and a preview image tag; no built page loads anything from another host, which means every `src`, `srcset`, stylesheet, icon, font and preload address is on the site (ordinary links may go anywhere), and `raw.githubusercontent.com` appears in none of them; the link to the sample report carries its target; the sitemap lists every guide and reference page; `llms.txt`, `og.png` and the 404 page exist; and both sample reports' `index.html` files and the chat one's video are in the build.
+**Check:** `node --test website/tests/built.test.mjs` passes after a build: the home page's text holds `plugin marketplace add speedsharmaai/phaseproof`, `plugin install phaseproof@phaseproof` and `phaseproof install codex`, with no rule about the block they are in or what stands before them, since phase 14 sets them differently; it has the three links; every page built from Markdown (not the sample report or the 404 page) has a canonical address, a description and a preview image tag; no built page loads anything from another host, which means every `src`, `srcset`, stylesheet, icon, font and preload address is on the site (ordinary links may go anywhere), and `raw.githubusercontent.com` appears in none of them; at least one page links to each sample report, with an address that starts with `/phaseproof/sample-proof/` and with its target; on every page except the two sample reports, every `href` and `src` that stays on the site, other than a same-page `#` link, starts with `/phaseproof/` and matches a file in the build; every link with a `#`, same-page ones included, points at an id on the page it opens; in the sample reports, every relative address matches a file beside them; canonical addresses, preview image addresses and sitemap entries all start with `https://speedsharmaai.github.io/phaseproof/`; the sitemap lists every guide and reference page; `llms.txt`, `og.png` and the 404 page exist; and both sample reports' `index.html` files and the chat one's video are in the build.
 
 ## 5 · Check and publish
 
@@ -53,10 +69,10 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 - [ ] Both: GitHub-owned actions only, since `pnpm/action-setup` is not on the repository's allowlist; every action pinned to a commit; `permissions: {}` at the top; `contents: read` to build; `pages: write` and `id-token: write` only on the deploy job; `persist-credentials: false` on checkout; the `github-pages` environment and one deploy at a time on the publish workflow
 - [ ] `ci.yml` is not changed, and the plugin's own test run does not build the site
 - [ ] `docs-check` is not made a required check: it only runs when those paths change, and a required check that never runs would hold up every other pull request. The planner looks at it before merging
-- [ ] Dependabot watches `website/`
+- [ ] Dependabot watches `website/`, with a `chore` prefix and the scope included, so its titles pass `pr-title.yml`. If the subject it writes still fails there, the planner retitles those pull requests by hand, as for the ones open today
 - [ ] The planner turns Pages on for the repository with the source set to GitHub Actions, before the first deploy
 
-**Check:** A pull request that adds `[x](./no-such-page.md)` to a guide gets a failing `docs-check`, and the failure names the page. After this phase merges, the deploy run is green, the time from merge to green is under 10 minutes and is written in `progress.md`, and `curl -s -o /dev/null -w "%{http_code}"` prints 200 for the home page, one guide page, one reference page, `/phaseproof/sitemap.xml`, `/phaseproof/llms.txt` and `/phaseproof/sample-proof/chat/index.html`.
+**Check:** A pull request that adds `[x](./no-such-page.md)` to a guide gets a failing `docs-check`, and the failure names the page. That pull request is a throwaway and is closed without merging. After this phase merges, the deploy run is green, the time from merge to green is under 10 minutes and is written in `progress.md`, and `curl -s -o /dev/null -w "%{http_code}"` prints 200 for the home page, one guide page, one reference page, `/phaseproof/sitemap.xml`, `/phaseproof/llms.txt` and `/phaseproof/sample-proof/chat/index.html`.
 
 ## 6 · Search, tried for real
 
@@ -67,14 +83,25 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 **Check:** `progress.md` has both screenshots.
 
-## 7 · The plugin is untouched, and the release
+## 7 · Warm the mocks before the first scenario
+
+- [x] In `scripts/lib/sim/session.mjs`, `runOnce`: after `simUp` has returned and before the scenario loop, each mock is asked for an ordinary path (`/`, where a 404 is a fine answer) until one answer comes back in under 200 ms, at most 20 times. It is asked from inside its own container with the `curl` the code already uses there. The time is the one curl reports (`-w '%{time_total}'`), not the time the docker command took. Each try has a limit of 5 seconds (`--max-time 5`). Not `/__admin/health`: the health check has asked that many times by then, and the mock is still slow for everything else
+- [x] It stays ahead of the line that clears each mock's journal, so a warm-up is never listed as a call the app made
+- [x] Skipped in an online run, where a mock passes requests on to the real vendor
+- [x] A mock that is still slow after the last try gets one printed line, and the run goes on
+- [x] `docs/guide/simulate-a-system.md`: the paragraph that tells readers about this failure now says that mocks are warmed first and what the printed line means
+
+**Check:** A new test on the suite's fake docker shows every mock asked before the first scenario, the journal cleared after that, an online run asking none, and a mock that stays slow giving the line and not a failure. The new test supplies its own answers for the warm-up calls, and the shared fake is not edited. Then for real: `sim compare` on a prepared copy of `examples/orders`, three times, each from `sim down`, with `broker-restart` (the first to run) passing in every before run and no mock reported as still slow. The time of the first ordinary request with and without the fix goes into `progress.md`, because three green runs on a quiet laptop prove little alone.
+
+## 8 · The plugin does not use the site, and the release
 
 - [ ] Nothing under `scripts/`, `hooks/`, `skills/` or `agents/` reads or names the folder
 - [ ] README: a link to the site on the first screen. The "what it runs and sends" page under `docs/`: one line saying the plugin does not use the website folder. PRIVACY.md: the two sentences from the scope
-- [ ] The changelog says the site exists
+- [ ] `docs/decisions/0009-the-website-lives-in-the-repo.md` marked Accepted
+- [ ] The changelog says the site exists and that mocks are warmed
 - [ ] Version 1.0.1 in `.claude-plugin/plugin.json` and `package.json`, CHANGELOG entry, pull request, merge, tag `v1.0.1`, GitHub release
 
-**Check:** `npm test` passes without the site's packages installed, and no existing test is edited except the ones that pin the release version or the newest changelog entry; `grep -rn "website/" scripts hooks skills agents` prints nothing; and a fresh `/plugin install phaseproof@phaseproof` in an empty Claude Code config folder reports 1.0.1 and `doctor` passes.
+**Check:** `npm test` passes without the site's packages installed, and no existing test is edited except for the release pins in rule 2 of `phases/README.md`; `grep -rn "website/" scripts hooks skills agents` prints nothing; and a fresh install of `phaseproof@phaseproof` in an empty Claude Code config folder reports 1.0.1 and `doctor` passes.
 
 ## Traps in this phase
 
@@ -88,3 +115,4 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 - A picture fetched from GitHub's raw file host would work and would break the privacy sentence this phase adds. The built-page test looks for that host by name.
 - Windows checks files out with CRLF line endings. The header reader normalises them first.
 - VitePress reads Markdown as Vue. A bare `<name>` or a double brace outside backticks can break the build, so the pages keep both inside code.
+- Inside a Vue component VitePress neither adds the base path to a plain `href` nor checks it for dead links. The test on built links is what catches those, here and in phase 14.

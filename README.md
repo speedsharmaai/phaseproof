@@ -3,7 +3,7 @@
 ![phaseproof: the AI builds in phases, code stays locked until you approve, and you get proof.](.github/assets/header-light.png#gh-light-mode-only)
 ![phaseproof: the AI builds in phases, code stays locked until you approve, and you get proof.](.github/assets/header-dark.png#gh-dark-mode-only)
 
-**Your coding agent can't write code until you approve the plan.** Not a prompt asking it nicely: a hook refuses the write.
+**Your coding agent can't write code until you approve the plan.** Not a prompt asking it nicely: a hook refuses the write. [Read the docs](https://speedsharmaai.github.io/phaseproof/).
 
 ```
 > Add OTP sign-in                                   (abridged session)

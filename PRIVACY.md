@@ -64,6 +64,10 @@ After you run `phaseproof allow <provider>` (only you can; Claude cannot, and a 
 
 Two agents can use Claude Code's built-in WebSearch and WebFetch tools when a skill asks them to: `researcher` for public docs and references, and `ship-verifier` for your own deployed URL. Those requests are made by Claude Code under your normal permission settings.
 
+## The documentation site
+
+The site at https://speedsharmaai.github.io/phaseproof/ sets no cookies and loads nothing from other hosts. GitHub, which serves it, logs visitors' addresses as any web host does.
+
 ## Contact
 
 Questions: open an issue at https://github.com/speedsharmaai/phaseproof/issues

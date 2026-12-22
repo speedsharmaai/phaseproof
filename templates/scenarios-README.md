@@ -22,7 +22,7 @@ What a step saw is saved under `.phaseproof/cache/sim/`, with secrets replaced, 
 
 ## The steps
 
-**request** goes through the door: `method`, `path`, optional `door` (a service listed under `door` in `sim.json`, default the first), `headers`, `body` (JSON), and `expect` with `status` (a code or a list), `json` (dotted paths to values) and `headers` (lower-case name to text it must contain). It sees `status`, `json` (or `text`) and the checked headers.
+**request** goes through the door: `method`, `path`, optional `door` (a service listed under `door` in `sim.json`, default the first), `headers`, `body` (JSON), and `expect` with `status` (a code or a list), `json` (dotted paths to values) and `headers` (lower-case name to text it must contain). Each request opens its own connection (`connection: close`) unless `headers` says otherwise. It sees `status`, `json` (or `text`) and the checked headers.
 
 **run** executes a command inside one named service's container with `docker compose exec`: `service` (a service listed in `sim.json`, never a host command and never a container outside the project), `argv` (a list, one argument each; there is no shell unless you start one), `expect` with `exit` (default 0) and `output.contains`. This is how a scenario talks to any broker or database, using the tool that already ships in that container. If the tool is not in the image the step says so. It sees `exit` and `output`.
 

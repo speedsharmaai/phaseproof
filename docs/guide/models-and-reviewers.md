@@ -1,3 +1,9 @@
+---
+title: Models and reviewers
+description: "Choose which model does each job, and add a reviewer from another AI company."
+order: 3
+---
+
 # Models and reviewers
 
 You want to choose which model does each job, or to have an AI from another company check the work as well.
