@@ -14,7 +14,7 @@
 
 ## Check 2: ticks, reload, script off
 
-Live in the browser container, Chromium and Firefox, from `file://`, for the orders and chat reports (again on the final code) and a failed chat report (during the build): 2 cases ticked and a note typed, reload, 2 still ticked and the note kept; "Export my checks" downloaded `proof-checks-phase-01.json` with 2 ticked of 13 (or of 2); no console errors, no request other than `file:`, `data:` or `blob:`. With JavaScript off every case was visible (13 of 13, 2 of 2) with its screenshots and video, the folded details opened, the export button was hidden and "Not saved: this page's script is off" was shown. The task text says 9 cases; orders has 13 today.
+Live in the browser container, Chromium and Firefox, from `file://`, for the orders and chat reports (again on the final code) and a failed chat report (the failed one in Chromium on the final code, in both during the build): 2 cases ticked and a note typed, reload, 2 still ticked and the note kept; "Export my checks" downloaded `proof-checks-phase-01.json` with 2 ticked of 13 (or of 2); no console errors, no request other than `file:`, `data:` or `blob:`. With JavaScript off every case was visible (13 of 13, 2 of 2) with its screenshots and video, the folded details opened, the export button was hidden and "Not saved: this page's script is off" was shown. The task text says 9 cases; orders has 13 today.
 
 ## Check 3: the planted secret
 
@@ -46,7 +46,7 @@ The reviewer also found things in the orders example itself, which this phase di
 | chat, 2 scenarios | PASSED, 0 changed | 91 s |
 | chat with `planted/moved-button.patch`, not listed in Changes behaviour | FAILED, `send-message / composer` changed, exit 1 | 106 s |
 
-Full-page screenshots of the orders, chat and failed reports and of an unsealed page at 1440 and 390 wide, light and dark, were taken during the build. Fixed after looking: a video titled with Playwright's cut-off folder name, "no check run" said twice, Markdown asterisks in the problem list, a squeezed images table, before and after pictures too small to read. The laptop rebooted afterwards and cleared them; the orders screenshots were taken again from the fresh final run.
+Full-page screenshots of the orders, chat and failed reports and of an unsealed page at 1440 and 390 wide, light and dark, were taken during the build. Fixed after looking: a video titled with Playwright's cut-off folder name, "no check run" said twice, Markdown asterisks in the problem list, a squeezed images table, before and after pictures too small to read. The laptop rebooted afterwards and cleared them; the orders, chat and failed screenshots were taken again from fresh runs on the final code.
 
 ## What I saw live that the fakes could not
 
