@@ -2,13 +2,13 @@
 
 A phase is done when its "Done when" line is true on the running system, not when its code compiles.
 
-phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. These fourteen phases make it three things bigger, and give it a website.
+phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. These fifteen phases make it three things bigger, and give it a website.
 
 1. **Any model.** One JSON file says which AI builds and which AIs review. Phases 01 and 02.
 2. **Any tool.** The same write gate works in the Codex CLI, and in four more agents at a lower level of support. Phases 03 and 04.
 3. **Proof you can watch.** For a system that already exists, phaseproof maps the stack, runs it sealed in Docker with mocks, runs the same scenarios against the old image and the new one and shows what changed, breaks it on purpose, and hands a tester one report with screenshots and video. Phases 05 to 11.
 
-Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and 14 put the docs on a website at `speedsharmaai.github.io/phaseproof`, with a landing page designed in Pencil, the way logixia's site was done.
+Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and 14 put the docs on a website at `speedsharmaai.github.io/phaseproof`, with a landing page designed in Pencil, the way logixia's site was done. Phase 15 rewrites phaseproof's own code in TypeScript, in small files, with nothing changed for users.
 
 ## Order
 
@@ -28,18 +28,19 @@ Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and
 | [12 docs, images, 1.0](phase-12-docs-and-release/scope.md) | 1.0.0 | Set phaseproof up from the README alone | After the features, so the docs describe what exists |
 | [13 the docs as a website](phase-13-website-docs/scope.md) | 1.0.1 | Read and search the guides at a web address, republished on every merge | Needs the guide and reference pages from 12 |
 | [14 the landing page](phase-14-website-landing/scope.md) | 1.0.2 | Send someone one link that explains phaseproof in a screen | Designed in Pencil, then built on the site from 13. The owner's launch posts wait for it |
+| [15 TypeScript](phase-15-typescript/scope.md) | 1.0.3, 1.0.4 | Open any file of phaseproof's code and understand it alone | Last, because it touches every file and the phases before it still add some |
 
 Budgets in each scope are measured the way phaseproof measures them: code and tests together, docs left out. Phase 01 showed the first guesses were low, because its acceptance test came out twice the size of its code. The budgets of later phases are re-set when each is about to start.
 
-Each phase is one pull request, and one release where the table names one, following the flow already used for 0.2 to 0.9: branch, build with tests in the same change, review rounds until a PASS, green CI on Linux, macOS and Windows, squash merge, tag.
+Each phase is one pull request, and one release where the table names one, following the flow already used for 0.2 to 0.9: branch, build with tests in the same change, review rounds until a PASS, green CI on Linux, macOS and Windows, squash merge, tag. Phase 15 is the exception. It is too large to review at once, so its scope splits it into ordered pull requests, and `main` can be installed after each.
 
 No phase reaches forward. Each one's "Done when" can be checked with only the phases before it.
 
 ## Rules that hold in every phase
 
-**1. No dependencies in phaseproof's own code.** Plain Node, version 20 and up. Anything heavier (Docker, a mock server, a browser) is the project's, and phaseproof drives it from the outside. The example apps and the website have their own packages and nothing in `scripts/` imports them.
+**1. No dependencies in what phaseproof ships.** Plain Node, version 20 and up. Anything heavier (Docker, a mock server, a browser) is the project's, and phaseproof drives it from the outside. The example apps, the website and, from phase 15, the build tools have their own packages, and nothing that ships imports them.
 
-**2. Nothing changes until the owner turns it on.** A project on 0.9 that adds no roles, allows no provider, installs no other host and writes no `**Proof:**` line behaves exactly as before, and its approvals stay valid. Every phase keeps the earlier tests passing with no test file edited.
+**2. Nothing changes until the owner turns it on.** A project on 0.9 that adds no roles, allows no provider, installs no other host and writes no `**Proof:**` line behaves exactly as before, and its approvals stay valid. Every phase keeps the earlier tests passing with no test file edited. Phase 15 may change how a test reaches the code, as its scope lists, and not what the test expects, apart from the exceptions its scope names.
 
 **3. The script proves, the agent does not report.** Reviews the script fetches, simulation runs and proof records are written by the script into files the agent cannot edit, and the gate checks them against hashes the script recorded.
 
@@ -62,6 +63,7 @@ No phase reaches forward. Each one's "Done when" can be checked with only the ph
 - [0007 Owner-only actions, on every host](../docs/decisions/0007-owner-only-actions-on-every-host.md)
 - [0008 What 1.0 promises](../docs/decisions/0008-what-1-0-promises.md)
 - [0009 The website lives in the repo and is published by GitHub Pages](../docs/decisions/0009-the-website-lives-in-the-repo.md)
+- [0010 TypeScript source, with the built files committed](../docs/decisions/0010-typescript-source-with-built-files-committed.md)
 
 They are marked Proposed until the owner has read this plan.
 
