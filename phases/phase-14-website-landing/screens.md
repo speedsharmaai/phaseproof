@@ -16,7 +16,8 @@ Drawn in `phaseproof.pen`, in its existing colours and typefaces. Each row is ex
 |---|---|---|---|
 | Top bar | Where they are and where the docs are | Logo and name; Guide, Reference, Changelog; GitHub; theme switch | Phone: links fold into a menu button |
 | First screen | What phaseproof is, in one sentence, and proof that it really refuses a write | Headline; one sentence; terminal showing the refused write, the approval, the allowed write; install command with a copy button; a quiet second link to the guide | Copy button: resting, copied |
-| How a phase flows | Who does what, and where code is locked | Three lanes (you, the builder, independent checks); locked zone and open zone; the loop back on a failed review | none |
+| How a phase flows | Who does what, and where code is locked | Three lanes (you, the builder, independent checks); locked zone and open zone; the loop back on a failed review | The running step; at rest as drawn |
+| Pause and Play, in the flow section | That the moving drawing can be stopped | A quiet text button with an icon, in the accent colour, placed and styled like "Open the sample report": right of the heading on desktop, under the sentence on a phone. At least 44 pixels high, the same width with either word | Pause while it plays; Play when stopped, or when the system asks for less motion |
 | Three things it does | Any model, any tool, proof you can watch | Three blocks, each with a small picture, a heading, three lines and a link to its guide | Phone: stacked |
 | The proof report | That the proof is something you can open and watch | A real screenshot of the sample report with one case open; on the phone, the part of the same report that shows what changed; "Open the sample report" | none |
 | Which tools | Which agents it runs in, without overclaiming | Names in three groups: tested live, built from the docs, advisory; one line on what each level means. Tools "not supported yet" are not shown | none |

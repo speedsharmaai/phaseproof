@@ -11,7 +11,7 @@
 | Section | Picture or HTML | File |
 |---|---|---|
 | First screen, terminal | HTML, real text | none |
-| Phase flow, desktop | picture | `flow-desktop-light.png`, `flow-desktop-dark.png` |
+| Phase flow, desktop | SVG in the page, so it can move and its words are text (task 3b) | none |
 | Phase flow, phone | HTML: a list of steps in two bordered groups | none |
 | Three things it does | HTML: three small cards | none |
 | Proof report, desktop | picture | `report-light.png`, `report-dark.png`, the README's own |
@@ -38,6 +38,17 @@
 - [ ] `website/index.md` uses the components. They are built to plain HTML, so the page still says how to start when scripts are off. The "Start" section keeps the links to start a project and to adopt one, the limits section keeps the link to what the gate cannot stop, and both install blocks keep their commands. Phase 13's locked test looks for all of these
 
 **Check:** After a build, `node --test website/tests/landing.test.mjs` passes: the built home page contains each section's heading from `screens.md`; every image has alternative text; the tools row lists the same names as `node scripts/phaseproof.mjs hosts` in each of the three levels shown; no element on the page loads from a host other than the site's; and phase 13's test on built links still passes, now that the links live in components. The tools are compared by the level `hostsTable()` gives each, not by searching the printed text: Aider's own line there holds the words "not supported yet" although its level is advisory. The docs-check workflow runs this file next to phase 13's.
+
+## 3b · Animate the phase flow
+
+Asked for by the owner on 2026-12-22, after seeing the design.
+
+- [x] The desktop drawing is inline SVG in the theme's colours, and at rest it looks like the export
+- [x] One round of 12 to 14 seconds (plan, review, approval, build, proof, review, one FAIL and back, PASS, gate, go live), then 3 seconds on the full drawing. Below 1024 pixels the list of steps plays it
+- [x] It runs only while on screen in a visible tab, does not start by itself with reduced motion, and shows the full drawing with scripts off
+- [x] A Pause and Play button, at least 44 pixels high, the same width with either word
+
+**Check:** `node --test website/tests/landing.test.mjs` passes: the flow's words are text in the built page, the button has a name and the styles have a reduced-motion rule. In the browser the marked step changes over time, Pause holds it, reduced motion does not start it, and the layout shift while it runs is 0.
 
 ## 4 · Match the design
 

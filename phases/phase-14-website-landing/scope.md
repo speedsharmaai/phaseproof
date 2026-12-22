@@ -28,7 +28,7 @@ The visitor with thirty seconds. They arrived from a post or a search. They will
 
 ## Out of scope
 
-- Animation beyond what the browser gives for free. No scroll effects, no video background.
+- Animation beyond what the browser gives for free, except the phase flow: it is animated, asked for by the owner on 2026-12-22 after seeing the design, with a button to pause it (task 3b). Nothing else moves. No scroll effects, no video background.
 - A blog or articles section.
 - Titles, descriptions, the sitemap and `llms.txt`. Phase 13 did those.
 - Structured data for search engines. Later, if search traffic shows it is worth it.
