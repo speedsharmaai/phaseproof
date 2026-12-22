@@ -49,6 +49,7 @@
   --vp-button-brand-text: var(--pp-on-accent);
   --vp-button-brand-bg: var(--pp-accent);
   --vp-code-block-bg: var(--pp-card);
+  --vp-code-block-color: var(--pp-ink);
   --vp-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --vp-font-family-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
