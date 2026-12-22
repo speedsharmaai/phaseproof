@@ -79,13 +79,15 @@ figcaption { font-size: .85rem; color: var(--soft); margin-bottom: .35rem; }
 img, video { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 video { width: 100%; max-height: 32rem; background: #000; }
 .shots { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
-.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; padding: 1rem; border: 2px dashed var(--amber); border-radius: 10px; margin: 0 0 1.25rem; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; padding: 1rem; border: 2px dashed var(--amber); border-radius: 10px; margin: 0 0 1.25rem; }
 .sides h5 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
 
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 th, td { text-align: left; vertical-align: top; padding: .55rem .9rem .55rem 0; border-bottom: 1px solid var(--line); }
-th { font: 600 .72rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+td { overflow-wrap: anywhere; }
+code.id { white-space: nowrap; }
+th { overflow-wrap: normal; white-space: nowrap; font: 600 .72rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
 td.mono { font: .85rem/1.6 var(--mono); }
 @media screen and (max-width: 40rem) {
   main { padding: 2rem 1rem 3rem; }

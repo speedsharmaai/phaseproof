@@ -45,7 +45,7 @@ function evidence(c, src) {
     else if (s.status === 'gone') single.push(img(s.before, `${label}, before`, `${label}: only the old code showed this`));
     else single.push(img(s.after, label, `${label}: ${s.status === 'same' ? 'same as before' : 'new'}`));
   }
-  const videos = c.videos.map((v) => (v.asset === null ? `<p>${t(v.note ?? 'A video is missing.')}</p>` : src(v.asset) === null ? '<p>A video no longer matches what the run recorded, so it is not shown.</p>' : `<figure><figcaption>Video: ${t(v.name.replaceAll('-', ' '), 120)}</figcaption><video controls preload="metadata" src="${esc(src(v.asset))}"></video></figure><p class="printed">(A video of this case is in the report on screen.)</p>`));
+  const videos = c.videos.map((v, n) => (v.asset === null ? `<p>${t(v.note ?? 'A video is missing.')}</p>` : src(v.asset) === null ? '<p>A video no longer matches what the run recorded, so it is not shown.</p>' : `<figure><figcaption>Video of this case${c.videos.length > 1 ? ` (${n + 1} of ${c.videos.length})` : ''}</figcaption><video controls preload="metadata" src="${esc(src(v.asset))}"></video></figure><p class="printed">(A video of this case is in the report on screen.)</p>`));
   const traces = c.traces.map((p) => `<p>A browser trace for developers is kept at <code>${t(p)}</code>. It is not part of this report.</p>`);
   if (!c.shots.length && !videos.length && !traces.length) return '';
   return `<h4>What it looked like</h4>${videos.join('')}${sides.join('')}${single.length ? `<div class="shots">${single.join('')}</div>` : ''}${traces.join('')}`;
@@ -73,7 +73,7 @@ ${rows.length ? `<h4>Before and after</h4>${table(['Value', 'Before', 'After', '
 function top(model) {
   const failed = model.verdict !== 'PASSED';
   const passed = model.cases.filter((c) => c.status === 'passed').length;
-  const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(p)}</li>`).join('')}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ''}</ul>` : '';
+  const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(String(p).replaceAll('**', ''))}</li>`).join('')}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ''}</ul>` : '';
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ''}
@@ -92,10 +92,10 @@ function rest(model) {
   const failures = table(['Case', 'What was broken on purpose', 'What should happen', 'What happened'], model.failures.map((f) => [t(f.title, 200), t(f.broken), t(f.expected), t(f.happened)]));
   const checks = table(['Command', 'Result', 'Time'], model.checks.results.map((r) => [`<code>${t(r.cmd, 300)}</code>${r.tail ? `<details><summary>Output</summary><pre>${esc(clip(r.tail, 4000))}</pre></details>` : ''}`, r.ok ? '<span class="badge">Pass</span>' : '<span class="badge bad">Fail</span>', esc(duration(r.ms))]));
   const env = model.environment;
-  const images = table(['Service', 'Image', 'Id', 'Where it came from'], env.images.map((i) => [t(i.service, 80), t(i.image, 160), `<code>${t(String(i.id).slice(0, 19), 20)}</code>`, `${t(i.how)}${i.before ? `. Before: ${t(i.before.how)}${i.before.ref ? ` (${t(i.before.ref, 160)})` : ''} <code>${t(String(i.before.id).slice(0, 19), 20)}</code>` : ''}`]));
+  const images = table(['Service', 'Image', 'Id', 'Where it came from'], env.images.map((i) => [t(i.service, 80), t(i.image, 160), `<code class="id">${t(String(i.id).slice(0, 19), 20)}</code>`, `${t(i.how)}${i.before ? `. Before: ${t(i.before.how)}${i.before.ref ? ` (${t(i.before.ref, 160)})` : ''} <code class="id">${t(String(i.before.id).slice(0, 19), 20)}</code>` : ''}`]));
   return `${failures ? `<h2>Failures tested</h2>${failures}` : ''}
 <h2>Automated checks</h2>
-${model.checks.note ? `<p class="note">${t(model.checks.note)}</p>` : ''}${checks || `<p>${t(model.checks.note ?? 'No check run is recorded.')}</p>`}
+${model.checks.note ? `<p class="note">${t(model.checks.note)}</p>` : ''}${checks || (model.checks.note ? '' : '<p>No check run is recorded.</p>')}
 <h2>Environment</h2>
 <h4>Faked for this run (no real outside service was called)</h4>
 ${env.mocks.length ? `<ul>${env.mocks.map((m) => `<li>${t(m.api, 80)}, played by ${t(m.service, 80)}</li>`).join('')}</ul>` : '<p>Nothing was mocked.</p>'}

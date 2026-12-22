@@ -68,7 +68,7 @@ export function expected(step) {
     case 'browser':
       return 'The browser can do this on the page.';
     case 'wait':
-      return `Within ${seconds(step.within)}: ${expected(step.poll ?? {}).replace(/^An? /, (m) => m.toLowerCase())}`;
+      return `Within ${seconds(step.within)}: ${expected(step.poll ?? {}).replace(/^(An?|The) /, (m) => m.toLowerCase())}`;
     default:
       return 'It works.';
   }

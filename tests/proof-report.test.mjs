@@ -308,6 +308,7 @@ test('expected and happened are plain sentences for every kind of step', () => {
   ];
   for (const [step, seen, want, got] of table) assert.deepEqual([expected(step), happened(step, seen)], [want, got], step.kind);
   assert.equal(happened({ kind: 'run' }, null), 'It held.');
+  assert.equal(expected({ kind: 'wait', within: 9, poll: { kind: 'run' } }), 'Within 9 seconds: the command ends with code 0.');
 });
 
 test('the failures table lists the cases that broke something on purpose', () => {
@@ -322,4 +323,17 @@ test('a header the run record already hid is not collected again, so the count i
   const { secrets } = collectSecrets(root, { scenarios });
   assert.deepEqual(secrets.filter((s) => s.includes('<redacted>')), []);
   assert.ok(secrets.includes('ordinary-value'), 'the other cookie of the same header is still hidden');
+});
+
+test('the page says a missing check run once, drops markdown from problems, names a video plainly and lets table cells wrap', () => {
+  const model = hostileModel('x');
+  model.verdict = 'FAILED';
+  model.problems = ['send changed, and **Changes behaviour:** in the scope does not list it'];
+  model.checks = { results: [], note: 'No check run is recorded for this phase.' };
+  model.cases[0].videos = [{ name: 'send-message-a-person-e29a4-age', asset: 0 }];
+  const html = render(model, { css: readFileSync(fileURLToPath(new URL('../templates/proof/report.css', import.meta.url)), 'utf8'), js: '', src: () => 'assets/a.webm', reportId: 'r', replaced: 0 });
+  assert.equal(count(html, 'No check run is recorded for this phase.'), 1);
+  assert.ok(html.includes('send changed, and Changes behaviour: in the scope does not list it'));
+  assert.ok(html.includes('<figcaption>Video of this case</figcaption>') && !html.includes('e29a4'));
+  assert.match(html, /\ntd \{ overflow-wrap: anywhere; \}/);
 });
