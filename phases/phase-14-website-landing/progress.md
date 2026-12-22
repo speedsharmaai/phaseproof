@@ -57,7 +57,9 @@ In a browser: each copy button works with Tab and Enter and keeps its width; a r
 
 ## Size
 
-Over budget. `git diff --numstat` against the plan commit `21a423d`, lockfile and this file not counted: 2,491 lines added in 53 files (four of them the small screenshots on this page), against a budget of 1,600 lines and 45 files. About 630 of the lines are CSS and 250 are tests. The animation (task 3b) was added after the budget was set; the rest of the overrun is the estimate.
+Over the line budget, within the file budget. Counted as `phases/README.md` says, code and tests with docs left out (`git diff --numstat 21a423d`, without the lockfile, `phases/` and Markdown): 2,443 lines added in 43 files, against 1,600 lines and 45 files. About 630 of the lines are CSS and 250 are tests.
+
+It was over before the animation: 1,902 lines at the release commit `9fd8e60`. The animation commit `6d01caf` added 670 lines and removed 129 outside the docs. With docs and the small screenshots counted too, it is 2,491 lines in 53 files.
 
 ## Found
 
