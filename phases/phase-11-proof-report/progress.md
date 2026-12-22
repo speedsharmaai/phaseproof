@@ -52,7 +52,7 @@ A second review found two more. The gate's second look after the checks ran for 
 
 A third review found that the first fix for that (an assignment may begin after any character that is not part of a name) read URL queries and base64 values as assignments. An assignment now begins at the start of a line or after a space, `;`, `&&`, `||`, `(`, `{` or a closing quote. Comment lines give nothing, `${NAME:-default}` gives the default and the filled value, and a value written as shell code is named on the page instead of being worked out. The review's inputs are one table in `tests/proof-hardening.test.mjs`.
 
-Limits that remain: a JSON field, or a query parameter or part whose name does not sound like a secret, unless it is such a mixed piece. In a `.env` file a secret followed by other words on the same line, or one word of a longer quoted value, may stay visible on its own unless it is 8 characters or more with both letters and digits.
+Limits that remain: a query parameter, part or JSON field whose name does not sound like a secret, unless it is such a mixed piece. In a `.env` file a secret followed by other words on the same line, or one word of a longer quoted value, may stay visible on its own unless it is 8 characters or more with both letters and digits.
 
 A fourth review showed that reading forms will always miss one, so the reader no longer depends on it: every line of an env file that is not a comment is also cut at spaces, quotes and punctuation, and each piece of 8 characters or more with both letters and digits is hidden. URL passwords are taken by pattern, references are filled from the same file, and a `.env` value that is read whole is no longer named. A seeded test puts 500 random secrets into shell forms.
 
@@ -89,6 +89,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 3,297 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
+- `measure()` against `e5c357a`: 3,328 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
 - `npm test` on the final code: 985 tests, 981 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.

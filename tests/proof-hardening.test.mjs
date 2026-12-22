@@ -341,7 +341,8 @@ test('every input of the code review is hidden or named, in .env and .envrc', as
 test('ordinary settings, queries and comments leave the page readable', async (t) => {
   const env = `NODE_ENV=production
 DATABASE_URL=postgres://app:s3cretpw-db@db.internal:5432/shop?sslmode=require&schema=public&connection_limit=5
-MONGO_URL=mongodb://localhost:27017/shop?authSource=admin&retryWrites=true&w=majority
+MONGO_URL=mongodb://localhost:27017/shop?authSource=orders&retryWrites=true&w=majority
+AUTHOR="Orders team"
 JDBC_URL=jdbc:postgresql://localhost/shop?user=orders&ssl=false
 JAVA_OPTS=-Xmx512m -Dspring.profiles.active=default
 FEATURES=search=enabled,checkout=disabled
@@ -507,6 +508,9 @@ test('URL passwords, references and the net over every line', () => {
     assert.ok(redact.readEnv(t).includes('production'), t);
   assert.ok(!redact.readEnv(': "${HOST:=localhost}"').includes('localhost'));
   assert.deepEqual(redact.secretParts('u?user=app&password=a%20b;Token="xyz 1,2" sslmode=require'), ['a%20b', 'a b', 'a%20b', 'a b', 'xyz 1,2', 'xyz 1,2', 'xyz', 'xyz']);
+  for (const name of ['author', 'AUTHORS', 'auth_source', 'auth-mechanism', 'authSource', 'pinned', 'passive', 'KEY_BOARD', 'monkey', 'signal', 'design'])
+    assert.deepEqual(redact.secretParts(`u?${name}=orders-team {"${name}":"orders-team"}`), [], name);
+  assert.ok(redact.secretParts('u?authToken=orders-team').includes('orders-team'));
   assert.deepEqual(redact.linesOf('-----BEGIN KEY-----\\nMIIabcdefgh\\nshort\\n-----END KEY-----'), ['MIIabcdefgh']);
   assert.deepEqual(redact.linesOf('C:\\new\\reports-folder'), []);
   const t0 = Date.now();
@@ -577,6 +581,10 @@ test('keys, provider values and passwords in a part of a value are hidden howeve
     sqlserver: login(`sqlserver://db:1433;database=x;user=sa;password=${WORD};encrypt=true`, WORD),
     jdbc: login(`jdbc:postgresql://db/x?user=app&password=${WORD}`, WORD),
     encoded: login(`jdbc:postgresql://db/x?user=app&password=${encodeURIComponent(`${WORD}/&x`)}`, `${WORD}/&x`),
+    json: login(`{"password":"${WORD}"}`, WORD),
+    jsonSpaced: login(`{"user": "app", "api_key" : "${WORD}"}`, WORD),
+    jsonNested: login(`{\\"db\\":{\\"password\\":\\"${WORD}\\"}}`, WORD),
+    jsonQuote: login(`{"password":"${WORD}\\"x"}`, `${WORD}"x`),
     spaced: login(`host=db password=${WORD} dbname=x`, WORD),
     quoted: login(`host=db password="${WORD}" dbname=x`, WORD),
   };

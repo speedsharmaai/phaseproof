@@ -307,21 +307,44 @@ const decoded = (text) => {
   }
 };
 
-// The values of the parts whose own name sounds like a secret, raw and URL-decoded.
+// "name":"value" of JSON, also with its quotes escaped as inside another string.
+const JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
+// Words that only happen to hold "auth", "key", "pin" and the like. A whole value under such a name is hidden like any other.
+const NOT_SECRET = new Set(['author', 'authors', 'authsource', 'authmechanism', 'pinned', 'passive', 'keyboard', 'monkey', 'signal', 'design']);
+
+// The string that starts at from and was opened by a quote with that many backslashes. A quote with more of them is part of it.
+function jsonString(line, from, depth) {
+  const end = Math.min(line.length, from + 2048);
+  let slashes = 0;
+  for (let i = from; i < end; i++) {
+    if (line[i] === '"' && slashes <= depth) return line.slice(from, i - slashes);
+    slashes = line[i] === '\\' ? slashes + 1 : 0;
+  }
+  return line.slice(from, end);
+}
+
+// The values of the parts whose own name sounds like a secret: name=value raw and URL-decoded, "name":"value" raw and unescaped.
 export function secretParts(line, crowded = () => {}) {
   const found = [];
   let parts = 0;
+  const wanted = (name) => {
+    if (!SECRET_NAME.test(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
+    if (++parts <= MAX_PER_LINE) return true;
+    crowded();
+    return false;
+  };
   for (const [, name, rest] of line.matchAll(PART)) {
-    if (!SECRET_NAME.test(name)) continue;
-    if (++parts > MAX_PER_LINE) {
-      crowded();
-      break;
-    }
+    if (!wanted(name)) continue;
     // It may end at the "&" or ";" only, or sooner: host=db password=x dbname=y.
     for (const value of [rest, rest.split(/[\s,}]/, 1)[0]]) {
       const raw = value.trim().replace(/\\+$/, '');
       found.push(raw, decoded(raw));
     }
+  }
+  for (const m of line.matchAll(JSON_PART)) {
+    if (!wanted(m[1])) continue;
+    const raw = jsonString(line, m.index + m[0].length, m[2].length);
+    found.push(raw, unescaped(raw), unescaped(unescaped(raw)));
   }
   return found;
 }
