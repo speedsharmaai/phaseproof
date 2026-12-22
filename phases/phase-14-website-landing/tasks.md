@@ -22,20 +22,20 @@
 
 ## 2 · Build the first screen
 
-- [ ] `website/.vitepress/theme/components/HomeHero.vue`: headline, sentence, the terminal with the refused write and the approval, the install command with a copy button that works without a mouse
-- [ ] The terminal's text is real text in the page, not an image, so it can be read aloud and selected
-- [ ] At 390 wide the terminal sits under the headline and nothing scrolls sideways
+- [x] `website/.vitepress/theme/components/HomeHero.vue`: headline, sentence, the terminal with the refused write and the approval, the install command with a copy button that works without a mouse
+- [x] The terminal's text is real text in the page, not an image, so it can be read aloud and selected
+- [x] At 390 wide the terminal sits under the headline and nothing scrolls sideways
 
 **Check:** In the browser setup of phase 13's task 6, with the preview opened on `localhost` inside the container (elsewhere the browser refuses clipboard access and a working button looks broken): tabbing to the copy button and pressing Enter puts the install commands on the clipboard, and the button reads "Copied" without changing its width. On the built page at 1440 by 900, the headline, the terminal and the install command are all inside the first screen; at 390 wide the page has no horizontal scroll.
 
 ## 3 · Build the rest of the page
 
-- [ ] One component per section in `screens.md`: the phase flow, the three things, the report, the tools by level, the limits, the start, the footer
-- [ ] The tools row reads its names and levels from `scripts/lib/hosts.mjs`, by calling its `hostsTable()`. A small script of its own under `website/scripts/`, run before the build, writes a JSON file the component reads, which `.gitignore` leaves out; the copy script stays free of imports from outside the folder. Rows marked "not supported yet" are left off the page. Phase 13's workflows already run when that file changes
-- [ ] Links between pages and picture addresses inside components go through VitePress's `withBase()`. The link to the sample report also has `target="_self"`
-- [ ] The pictures from task 1's table, each with words that say what it shows, each with a light and a dark version. Where a picture is also in the README, both use the same export
-- [ ] Buttons flat and solid. Focus outlines visible. Every link reachable by keyboard in reading order
-- [ ] `website/index.md` uses the components. They are built to plain HTML, so the page still says how to start when scripts are off. The "Start" section keeps the links to start a project and to adopt one, the limits section keeps the link to what the gate cannot stop, and both install blocks keep their commands. Phase 13's locked test looks for all of these
+- [x] One component per section in `screens.md`: the phase flow, the three things, the report, the tools by level, the limits, the start, the footer
+- [x] The tools row reads its names and levels from `scripts/lib/hosts.mjs`, by calling its `hostsTable()`. A small script of its own under `website/scripts/`, run before the build, writes a JSON file the component reads, which `.gitignore` leaves out; the copy script stays free of imports from outside the folder. Rows marked "not supported yet" are left off the page. Phase 13's workflows already run when that file changes
+- [x] Links between pages and picture addresses inside components go through VitePress's `withBase()`. The link to the sample report also has `target="_self"`
+- [x] The pictures from task 1's table, each with words that say what it shows, each with a light and a dark version. Where a picture is also in the README, both use the same export
+- [x] Buttons flat and solid. Focus outlines visible. Every link reachable by keyboard in reading order
+- [x] `website/index.md` uses the components. They are built to plain HTML, so the page still says how to start when scripts are off. The "Start" section keeps the links to start a project and to adopt one, the limits section keeps the link to what the gate cannot stop, and both install blocks keep their commands. Phase 13's locked test looks for all of these
 
 **Check:** After a build, `node --test website/tests/landing.test.mjs` passes: the built home page contains each section's heading from `screens.md`; every image has alternative text; the tools row lists the same names as `node scripts/phaseproof.mjs hosts` in each of the three levels shown; no element on the page loads from a host other than the site's; and phase 13's test on built links still passes, now that the links live in components. The tools are compared by the level `hostsTable()` gives each, not by searching the printed text: Aider's own line there holds the words "not supported yet" although its level is advisory. The docs-check workflow runs this file next to phase 13's.
 
@@ -67,7 +67,7 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 ## 6 · Speed and access
 
 - [ ] Lighthouse, at a version pinned in `progress.md`, installed in a scratch folder outside the repo and run with the Chromium in the Playwright image phase 13 used. Mobile settings, three runs, keep the middle one. First on `pnpm preview` before the pull request, then on the live page
-- [ ] Fix what holds a score under 90: image sizes, font loading, contrast, missing names on controls
+- [x] Fix what holds a score under 90: image sizes, font loading, contrast, missing names on controls
 - [ ] Record the scores of both in `progress.md`. The live ones may go in with one small follow-up pull request
 
 **Check:** Performance, accessibility and search are each 90 or above in the recorded run.
