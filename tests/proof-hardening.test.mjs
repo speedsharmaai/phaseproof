@@ -14,6 +14,7 @@ import { recordReview } from '../scripts/lib/drift.mjs';
 import { runOnce } from '../scripts/lib/sim/session.mjs';
 import { onlineSetup } from '../scripts/lib/sim/online.mjs';
 import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { sha256 } from '../scripts/lib/project.mjs';
 import { PASS, cli, cliAsync, put, tempProject } from './helpers.mjs';
 import { ask, folder, page, proof, proofRig } from './proof-rig.mjs';
 import { scenario } from './sim-run-fake.mjs';
@@ -302,4 +303,63 @@ test('a phase approved again while the proof runs gets no record', async (t) => 
   assert.ok(done);
   assert.match(r.err, /approved again while this ran/);
   assert.ok(!recorded(rig));
+});
+
+// Every string the project supplied has to reach the model through hide, whatever kind of step or failure it sits in.
+test('nothing the project wrote reaches the model unhidden, in any step kind, failure or label', (t) => {
+  const P = 'zzplant';
+  const root = tempProject(t);
+  put(root, 'phases/phase-01-auth/scope.md', `# Phase 01 - ${P}\n\n**Goal:** ${P}\n`);
+  put(root, '.phaseproof/state.json', '{"version":1,"phase":"01"}');
+  put(root, '.phaseproof/stack.json', JSON.stringify({ entries: [{ kind: 'database', name: P, folder: P }] }));
+  put(root, '.phaseproof/runs/phase-01-check.json', JSON.stringify({ results: [{ cmd: P, code: 1, ms: 1, tail: P }] }));
+  put(root, 'sim/sim.json', JSON.stringify({ version: 1, name: 'demo', services: { app: { health: 'healthcheck' } }, door: { app: 3000 }, mocks: { [P]: { service: 'app', port: 8080, env: { app: 'X_URL' } } } }));
+  const o = { [P]: P };
+  const says = P;
+  const request = { kind: 'request', says, method: 'GET', path: `/${P}`, headers: o, body: o, expect: { status: 200, json: o, headers: o } };
+  const steps = [
+    request,
+    { kind: 'run', says, service: P, argv: [P], expect: { exit: 0, output: { contains: P } } },
+    { kind: 'send', says, service: P, topic: P, message: o },
+    { kind: 'receive', says, service: P, topic: P, match: o, within: 1 },
+    { kind: 'called', says, api: P, method: 'GET', path: `/${P}`, count: 1, body: o },
+    { kind: 'fault', says, action: 'stop', service: P },
+    { kind: 'fault', says, action: 'error', api: P, path: `/${P}`, status: 500, json: o },
+    { kind: 'realtime', says, path: `/${P}`, send: P, match: o, within: 1, door: P },
+    { kind: 'browser', says, test: P, viewport: P },
+    { kind: 'wait', says, within: 1, poll: { kind: 'request', method: 'GET', path: `/${P}`, expect: { json: o } } },
+  ];
+  const seen = { status: 200, headers: o, json: o, text: P, output: P, exit: 0, value: o, topic: P, api: P, count: 1, screenshots: [P], videos: 1 };
+  const run = `run-${'a'.repeat(8)}`;
+  const cache = `.phaseproof/cache/sim/${run}`;
+  const scenarios = [true, false].map((ok, n) => {
+    const name = `${P}-${n}`;
+    const def = JSON.stringify({ title: P, why: P, manual: [P], steps: steps.map((s) => ({ ...s, capture: { name: P, pick: o } })) });
+    put(root, `${cache}/${name}/scenario.json`, def);
+    const results = steps.map((s, i) => {
+      const text = JSON.stringify({ kind: s.kind, seen, capture: o, ...(ok ? {} : { detail: P }) });
+      put(root, `${cache}/${name}/step-${i + 1}.json`, text);
+      return { label: `step-${i + 1}`, n: i + 1, kind: s.kind, says, ok, ms: 1, hash: sha256(text), capture: P, ...(ok ? {} : { why: 'status' }) };
+    });
+    return { name, ok, def: sha256(def), steps: results };
+  });
+  const evidence = scenarios.flatMap(({ name }) => [
+    { scenario: name, kind: 'screenshot', step: 'step-9', name: P, file: `${P}.png`, sha256: 'b'.repeat(64), verdict: 'changed', diff: `${P}-diff.png` },
+    { scenario: name, kind: 'video', step: 'step-9', name: P, file: `${P}.webm`, sha256: 'c'.repeat(64), large: true },
+    { scenario: name, kind: 'trace', step: 'step-9', name: P, file: `${P}.zip`, sha256: 'd'.repeat(64) },
+  ]);
+  const image = { how: 'built here', id: 'sha256:1', ref: P };
+  put(root, `.phaseproof/runs/sim/${run}.json`, JSON.stringify({
+    run, counts: true, seal: { start: { sealed: true }, end: { sealed: true } }, fingerprint: { before: 'f', after: 'f' }, sim: { after: 's' }, at: '', commit: '',
+    scenarios, evidence, images: { [P]: image }, used: { [P]: { image: P, id: 'sha256:1' } }, browser: { mode: 'container', image: P, imageId: 'sha256:2', playwright: '1.65.2' },
+  }));
+  const marked = (v) => `⟦${v}⟧`;
+  const deep = (v) => (typeof v === 'string' ? marked(v) : Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [marked(k), deep(x)])) : v);
+  const made = build.buildModel(root, '01', { runs: [run, run, run], problems: [`${P}-1 did not pass`], notRun: [`${P}-2`], listed: [`${P}-1`] }, { hide: { text: marked, deep }, fresh: true });
+  assert.equal(made.model.cases.length, 2);
+  assert.deepEqual(made.model.cases.map((c) => c.status === 'failed'), [false, true]);
+  let bare = JSON.stringify(made.model);
+  for (let last = null; last !== bare;) [last, bare] = [bare, bare.replace(/⟦[^⟦⟧]*⟧/g, '')];
+  const at = bare.indexOf(P);
+  assert.equal(at, -1, bare.slice(Math.max(0, at - 200), at + 60));
 });
