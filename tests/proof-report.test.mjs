@@ -303,7 +303,7 @@ test('expected and happened are plain sentences for every kind of step', () => {
     [{ kind: 'fault', action: 'stop', service: 'db' }, {}, 'db is stopped.', 'Done.'],
     [{ kind: 'fault', action: 'error', api: 'pay' }, {}, 'The pay API answers with an error.', 'Done.'],
     [{ kind: 'realtime', within: 2, match: { type: 'm' } }, { count: 3 }, 'A message back where type is "m", within 2 seconds.', 'It arrived (message 3 on the connection).'],
-    [{ kind: 'browser' }, { screenshots: [{}], videos: 1 }, 'The browser can do this on the page.', 'It did. 1 screenshots and 1 video were kept.'],
+    [{ kind: 'browser' }, { screenshots: [{}], videos: 1 }, 'The browser can do this on the page.', 'It did. 1 screenshot and 1 video were kept.'],
     [{ kind: 'wait', within: 30, poll: { kind: 'request', expect: { status: 200 } } }, { status: 200 }, 'Within 30 seconds: an answer with status 200.', 'The answer had status 200.'],
   ];
   for (const [step, seen, want, got] of table) assert.deepEqual([expected(step), happened(step, seen)], [want, got], step.kind);
@@ -333,7 +333,7 @@ test('the page says a missing check run once, drops markdown from problems, name
   model.cases[0].videos = [{ name: 'send-message-a-person-e29a4-age', asset: 0 }];
   const html = render(model, { css: readFileSync(fileURLToPath(new URL('../templates/proof/report.css', import.meta.url)), 'utf8'), js: '', src: () => 'assets/a.webm', reportId: 'r', replaced: 0 });
   assert.equal(count(html, 'No check run is recorded for this phase.'), 1);
-  assert.ok(html.includes('send changed, and Changes behaviour: in the scope does not list it'));
+  assert.ok(html.includes('<li>send changed, and the plan for this phase does not say it should</li>'));
   assert.ok(html.includes('<figcaption>Video of this case</figcaption>') && !html.includes('e29a4'));
   assert.match(html, /\ntd \{ overflow-wrap: anywhere; \}/);
 });

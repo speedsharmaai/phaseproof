@@ -97,7 +97,7 @@ export function happened(step, seen) {
     case 'realtime':
       return `It arrived (message ${seen.count} on the connection).`;
     case 'browser':
-      return `It did. ${seen.screenshots?.length ?? 0} screenshots and ${seen.videos ?? 0} video${seen.videos === 1 ? '' : 's'} were kept.`;
+      return `It did. ${seen.screenshots?.length ?? 0} screenshot${seen.screenshots?.length === 1 ? '' : 's'} and ${seen.videos ?? 0} video${seen.videos === 1 ? '' : 's'} were kept.`;
     default:
       return 'It held.';
   }

@@ -168,8 +168,9 @@ export function makeRedactor(secrets) {
       const head = v.slice(0, MIN_LENGTH);
       if (!buckets.has(head)) buckets.set(head, new Map());
       const sizes = buckets.get(head);
-      if (!sizes.has(v.length)) sizes.set(v.length, new Set());
-      sizes.get(v.length).add(v);
+      if (!sizes.has(v.length)) sizes.set(v.length, { set: new Set(), ends: new Set() });
+      sizes.get(v.length).set.add(v);
+      sizes.get(v.length).ends.add(v.charCodeAt(v.length - 1));
     }
   }
   for (const [head, sizes] of buckets) buckets.set(head, [...sizes].sort((a, b) => b[0] - a[0]));
@@ -180,7 +181,8 @@ export function makeRedactor(secrets) {
     for (let i = 0; i + MIN_LENGTH <= s.length; i++) {
       const sizes = buckets.get(s.slice(i, i + MIN_LENGTH));
       if (!sizes) continue;
-      const hit = sizes.find(([length, set]) => set.has(s.slice(i, i + length)));
+      // The last character is looked at first: it spares a copy of the text for nearly every length that cannot match.
+      const hit = sizes.find(([length, { set, ends }]) => ends.has(s.charCodeAt(i + length - 1)) && set.has(s.slice(i, i + length)));
       if (!hit) continue;
       const last = spans.at(-1);
       if (last && i < last[1]) last[1] = Math.max(last[1], i + hit[0]);

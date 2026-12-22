@@ -16,6 +16,8 @@ const when = (iso) => {
   return Number.isNaN(d.getTime()) ? clip(iso, 40) : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 };
 
+const plain = (problem) => String(problem).replace('**Changes behaviour:** in the scope does not list it', 'the plan for this phase does not say it should').replaceAll('**', '');
+
 const STATUS = { passed: ['Passed', ''], failed: ['Failed', ' bad'], noisy: ['Cannot judge', ' warn'], unexpected: ['Not as planned', ' bad'] };
 const badge = (status) => `<span class="badge${(STATUS[status] ?? STATUS.failed)[1]}">${(STATUS[status] ?? STATUS.failed)[0]}</span>`;
 const changedBadge = (status) => (status === 'same' ? '<span class="badge">Same</span>' : `<span class="badge warn">${esc(status === 'new' ? 'New' : status === 'gone' ? 'Gone' : status === 'noisy' ? 'Unstable' : 'Changed')}</span>`);
@@ -73,7 +75,7 @@ ${rows.length ? `<h4>Before and after</h4>${table(['Value', 'Before', 'After', '
 function top(model) {
   const failed = model.verdict !== 'PASSED';
   const passed = model.cases.filter((c) => c.status === 'passed').length;
-  const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(String(p).replaceAll('**', ''))}</li>`).join('')}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ''}</ul>` : '';
+  const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain(p))}</li>`).join('')}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ''}</ul>` : '';
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ''}
