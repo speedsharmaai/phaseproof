@@ -395,6 +395,7 @@ export function readEnv(text, { shell = false, services = [], crowded = () => {}
   for (const [name, value] of given) {
     const filled = fillReferences(value, known);
     if (filled !== value && !ordinary(name, filled, services)) values.push(filled);
+    if (filled !== value) values.push(...secretParts(filled, crowded));
     if (loose(name, filled, services)) unread(name);
   }
   // OAUTH2_CLIENT_SECRET mixes letters and digits too, and a note has to be able to say it.

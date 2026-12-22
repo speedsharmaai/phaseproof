@@ -605,6 +605,14 @@ test('keys, provider values and passwords in a part of a value are hidden howeve
   }
 });
 
+test('a part whose value is put together from a reference is hidden as it reads once filled in', (t) => {
+  for (const file of ['.env', '.envrc']) {
+    const root = tempProject(t);
+    put(root, file, `X=horse\nDB="jdbc:postgresql://db/x?user=app&password=correct\${X}"\n`);
+    assert.equal(redact.makeRedactor(redact.collectSecrets(root).secrets).text(`login ${WORD} failed`), 'login <redacted> failed', file);
+  }
+});
+
 test('a line that ends with the start of a secret is hidden from 8 characters on', () => {
   const hide = redact.makeRedactor(['orders-v2-images']).text;
   assert.equal(hide('GET /orders'), 'GET /orders');
