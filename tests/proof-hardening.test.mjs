@@ -357,16 +357,18 @@ LOG_STYLE=\${LOG_STYLE:-production}
 BIND_HOST="\${BIND_HOST:-localhost}"
 SMTP_FROM="Orders <orders@example.com>"
 S3_BUCKET=orders-v2-images
+CALLBACK_URL=http://localhost:3000/auth/callback
 `;
   const said = 'login require, public, orders, majority, pending, default, production on localhost, Orders, disabled';
   for (const file of ['.env', '.envrc']) {
-    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: ask('/orders', 'Placing an order.') }, door: () => ({ body: { said, region: 'in us-east-1 at /orders now' } }) });
+    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: { ...ask('/orders', 'Placing an order.'), manual: ['Open http://localhost:3000', 'Open http://localhost:3000/orders'] } }, door: () => ({ body: { said, region: 'in us-east-1 at /orders now' } }) });
     // A shell takes TITLE=Orders there; a .env reader takes the rest of the line.
     put(rig.root, file, file === '.env' ? `${env}A=1 TITLE=Orders service\n` : env);
     const r = await proof(rig);
     assert.equal(r.code, 0, r.err);
     assert.ok(page(rig.root).includes(said), file);
     assert.ok(!page(rig.root).includes('us-east-1') && page(rig.root).includes('/orders'), file);
+    assert.ok(page(rig.root).includes('Open http://localhost:3000<') && page(rig.root).includes('Open http://localhost:3000/orders<'), file);
     // A bucket called orders-v2-images does not make the request path the start of a cut-off secret.
     assert.ok(!page(rig.root).includes('/<redacted>') && !page(rig.root).includes('/&lt;redacted&gt;'), file);
     assert.doesNotMatch(r.out, /note:|warning:/);
@@ -626,6 +628,24 @@ test('a line that ends with the start of a secret is hidden from 8 characters on
   assert.equal(hide('GET /orders'), 'GET /orders');
   assert.equal(hide('bucket orders-'), 'bucket orders-');
   assert.equal(hide('bucket orders-v'), 'bucket <redacted>');
+  // Nothing cuts a scenario's own words, and an ordinary address at the end of a text is no cut-off secret.
+  const other = redact.makeRedactor(['orders-v2-images', 'http://localhost:3000/auth/callback', 'http://api:3000/auth/callback'], ['api']);
+  assert.equal(other.whole('bucket orders-v'), 'bucket orders-v');
+  for (const said of ['Open http://localhost:3000', 'Open http://api:3000']) assert.equal(other.text(said), said);
+});
+
+test('a flag names its part, and "pw" is a word for password', () => {
+  for (const [line, shell] of [
+    [`JAVA_OPTS=-Djavax.net.ssl.trustStorePassword=${WORD}`], [`JAVA_OPTS="-Xmx512m -Dspring.datasource.password=${WORD}"`],
+    [`export JAVA_OPTS="-Dspring.datasource.password=${WORD} -Xmx512m"`, true], [`REDIS_ARGS=--requirepass=${WORD}`], [`export REDIS_ARGS="--requirepass=${WORD}"`, true],
+    [`export MYSQL_ARGS="-u root --password ${WORD}"`, true], [`ARGS=-password '${WORD}' -v`], [`L="cn=admin;bindpw=${WORD}"`], [`D=host=db;pw=${WORD}`], [`D="x=1 db_pw=${WORD}"`],
+  ]) assert.equal(redact.makeRedactor(redact.readEnv(line, { shell })).text(`login ${WORD} failed`), 'login <redacted> failed', line);
+});
+
+test('pin, key, token and pw count at the start or end of a word of a name, not inside another word', () => {
+  const secret = ['apiKey', 'API_KEYS', 'accessToken', 'PINCODE', 'userPin', 'pin_code', 'APIKEY', 'GHTOKEN', 'ACCESSKEYID', 'keystore', 'token2', 'pw', 'bindpw', 'db_pw', 'PWFILE', 'spring.api-key'];
+  for (const name of secret) assert.ok(!redact.ordinary(name, 'production'), name);
+  for (const name of ['shipping', 'SHIPPING_MODE', 'mapping', 'typing', 'keyspace', 'tokenizer', 'ping', 'KEYCLOAK_MODE', 'isTyping']) assert.ok(redact.ordinary(name, 'production'), name);
 });
 
 test('a cookie sent back as a list is collected', (t) => {
@@ -839,7 +859,7 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
   }));
   const marked = (v) => `⟦${v}⟧`;
   const deep = (v) => (typeof v === 'string' ? marked(v) : Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [marked(k), deep(x)])) : v);
-  const made = build.buildModel(root, '01', { runs: [run, run, run], problems: [`${P}-1 did not pass`], notRun: [`${P}-2`], listed: [`${P}-1`] }, { hide: { text: marked, deep }, fresh: true });
+  const made = build.buildModel(root, '01', { runs: [run, run, run], problems: [`${P}-1 did not pass`], notRun: [`${P}-2`], listed: [`${P}-1`] }, { hide: { text: marked, whole: marked, deep }, fresh: true });
   assert.equal(made.model.cases.length, 2);
   assert.deepEqual(made.model.cases.map((c) => c.status === 'failed'), [false, true]);
   let bare = JSON.stringify(made.model);

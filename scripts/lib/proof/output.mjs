@@ -96,7 +96,7 @@ function redactedModel(root, phase, record, fresh) {
   // Built once as it is, to find the header values the runs saw; then again with every project value hidden.
   const plain = buildModel(root, phase, record, { fresh }).model;
   const found = collectSecrets(root, { manifest, scenarios: [scenarios, plain] });
-  const redactor = makeRedactor(found.secrets);
+  const redactor = makeRedactor(found.secrets, Object.keys(manifest.services ?? {}));
   const built = buildModel(root, phase, record, { fresh, hide: redactor });
   const notes = redactionNotes(found, redactor);
   built.model.notes.push(...notes);

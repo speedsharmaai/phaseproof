@@ -1,6 +1,7 @@
 // The page. Takes an already redacted model and returns HTML: every value is escaped here, and long ones are cut here.
 import { createHash } from 'node:crypto';
 
+export const LIMIT = 'Secrets are found by where they stand and what they look like. One made only of letters can be missed when nothing names it. Read the report before you send it.';
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const clip = (value, max) => {
@@ -137,6 +138,7 @@ ${model.cases.map((c, i) => caseBlock(c, i, src)).join('\n')}
 ${rest(model)}
 <footer>
 <p>${plural(replaced, 'replacement')} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
+<p>${LIMIT}</p>
 <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
 <p>Report ${esc(reportId)}. Made by phaseproof. Nothing here is loaded from the internet.</p>
 </footer>

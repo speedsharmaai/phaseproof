@@ -18,10 +18,14 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
 
 // The one exception to "every env value of 6 characters or more is a pattern": an ordinary setting under an ordinary name.
 // Both halves must hold, so anything that is named like a secret, or is not one of these exact values, is still hidden.
-const SECRET_NAME = /secret|token|pass|pwd|key|auth|cred|cookie|sig|salt|private|session|dsn|pin|otp/i;
+const SECRET_NAME = /secret|pass|pwd|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
+// These are inside other words too (shipping, keyspace, tokenizer), so they count only where a word of the name ends.
+const SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64)?\d*$/i;
+const NAME_PARTS = /[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
+const secretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
 const ORDINARY = new Set(['production', 'development', 'staging', 'testing', 'localhost', '127.0.0.1', '0.0.0.0', 'enabled', 'disabled', 'warning', 'verbose', 'silent', 'console']);
 export function ordinary(name, value, services = []) {
-  if (SECRET_NAME.test(name)) return false;
+  if (secretName(name)) return false;
   if (ORDINARY.has(value) || services.includes(value)) return true;
   let url;
   try {
@@ -297,7 +301,7 @@ const keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]
 // \n, \", \uXXXX and the like, escaped any number of times: JSON inside a JSON string writes \\n.
 const ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
 // name=value inside a value, as a query or a connection string writes it. The value is looked ahead at, so the next name is still found.
-const PART = /(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]*)=\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
+const PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)=\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
 
 const decoded = (text) => {
   try {
@@ -307,6 +311,8 @@ const decoded = (text) => {
   }
 };
 
+// --name value and -name value of a command line.
+const FLAG = /(?<![A-Za-z0-9_.-])--?([A-Za-z][A-Za-z0-9_.-]*)[ \t]+(?:\\*["']([^"'\r\n]{1,2048})|([^\s"'&;-][^\s"'&;]{0,2047}))/g;
 // "name":"value" of JSON, also with its quotes escaped as inside another string.
 const JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
 // Words that only happen to hold "auth", "key", "pin" and the like. A whole value under such a name is hidden like any other.
@@ -327,8 +333,10 @@ function jsonString(line, from, depth) {
 export function secretParts(line, crowded = () => {}) {
   const found = [];
   let parts = 0;
-  const wanted = (name) => {
-    if (!SECRET_NAME.test(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
+  const wanted = (dotted) => {
+    // In spring.datasource.password the last part says what the value is.
+    const name = dotted.slice(dotted.lastIndexOf('.') + 1);
+    if (!secretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
     return false;
@@ -341,6 +349,7 @@ export function secretParts(line, crowded = () => {}) {
       found.push(raw, decoded(raw));
     }
   }
+  for (const [, name, inQuotes, bare] of line.matchAll(FLAG)) if (wanted(name)) found.push(inQuotes ?? bare);
   for (const m of line.matchAll(JSON_PART)) {
     if (!wanted(m[1])) continue;
     const raw = jsonString(line, m.index + m[0].length, m[2].length);
@@ -584,7 +593,7 @@ export function variants(secret) {
 // A header written out in a log line, whose value is in no list.
 const HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|set-cookie|cookie)(["']?[ \t]{0,4}[:=][ \t]{0,4}["']?)((?:bearer|basic|token)[ \t]{1,4})?(?![ \t]|(?:bearer|basic|token)[ \t])([^\s"'<>,][^\r\n"'<>,]{5,})/gi;
 
-export function makeRedactor(secrets) {
+export function makeRedactor(secrets, services = []) {
   const usable = secrets.filter((s) => s.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
   const buckets = new Map();
   for (const secret of usable) {
@@ -600,7 +609,7 @@ export function makeRedactor(secrets) {
   for (const [head, sizes] of buckets) buckets.set(head, [...sizes].sort((a, b) => b[0] - a[0]));
   let count = 0;
 
-  const known = (s) => {
+  const known = (s, cut = true) => {
     const spans = [];
     for (let i = 0; i + MIN_LENGTH <= s.length; i++) {
       const sizes = buckets.get(s.slice(i, i + MIN_LENGTH));
@@ -613,12 +622,14 @@ export function makeRedactor(secrets) {
       else spans.push([i, i + hit[0]]);
     }
     // A value cut off in the middle by an earlier length limit leaves its beginning at the very end.
-    for (const secret of usable) {
+    for (const secret of cut ? usable : []) {
       const from = Math.max(0, s.length - secret.length + 1);
       const window = s.slice(from);
       for (let at = window.indexOf(secret.slice(0, MIN_LENGTH)); at !== -1; at = window.indexOf(secret.slice(0, MIN_LENGTH), at + 1)) {
         if (window.length - at < MIN_CUT) break;
-        if (!secret.startsWith(window.slice(at))) continue;
+        const begun = window.slice(at);
+        // http://localhost:3000 is an address of its own, though a secret one may start with it.
+        if (!secret.startsWith(begun) || (begun.includes('://') && ordinary('', begun, services))) continue;
         const start = from + at;
         while (spans.length && spans.at(-1)[0] >= start) spans.pop();
         if (spans.length && spans.at(-1)[1] > start) spans.at(-1)[1] = s.length;
@@ -638,10 +649,12 @@ export function makeRedactor(secrets) {
     return parts.join('');
   };
 
-  const text = (s) => known(s).replace(HEADER_LINE, (_, name, mid, scheme = '') => {
+  const text = (s, cut) => known(s, cut).replace(HEADER_LINE, (_, name, mid, scheme = '') => {
     count++;
     return `${name}${mid}${scheme}${HIDDEN}`;
   });
+  // For the scenarios' own words, which nothing cut short on the way here.
+  const whole = (s) => text(s, false);
 
   const deep = (value, depth = 0) => {
     if (typeof value === 'string') return text(value);
@@ -652,7 +665,7 @@ export function makeRedactor(secrets) {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [known(k), deep(v, depth + 1)]));
   };
 
-  return { text, deep, get count() {
+  return { text: (s) => text(s), whole, deep, get count() {
     return count;
   } };
 }

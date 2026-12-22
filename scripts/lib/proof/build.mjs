@@ -38,7 +38,7 @@ function kept(run, scenario, file, hash) {
 
 const ref = (s) => s.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, '(the $1 kept earlier)');
 // How a value that came from the project is shown. Words and enums phaseproof sets itself never go through it.
-const AS_IS = { text: (s) => s, deep: (v) => v };
+const AS_IS = { text: (s) => s, whole: (s) => s, deep: (v) => v };
 const val = (v, hide) => (typeof v === 'string' ? `"${ref(hide.text(v))}"` : ref(JSON.stringify(hide.deep(v)) ?? 'nothing'));
 const list = (entries, hide, joiner = ' is ') => entries.map(([k, v]) => `${hide.text(k)}${joiner}${val(v, hide)}`).join(', ');
 
@@ -118,7 +118,7 @@ function stepsOf(run, scenario, def, hide) {
   for (const s of scenario.steps) if (!labels.has(s.label)) planned.push([s.label, { kind: s.kind, says: s.says }]);
   return planned.map(([label, step]) => {
     const result = byLabel.get(label);
-    const base = { label, says: hide.text(step.says ?? result?.says ?? label), cleanup: label.startsWith('cleanup-'), expected: expected(step, hide), asked: def ? shown(step, hide) : null };
+    const base = { label, says: hide.whole(step.says ?? result?.says ?? label), cleanup: label.startsWith('cleanup-'), expected: expected(step, hide), asked: def ? shown(step, hide) : null };
     if (!result) return { ...base, state: 'not run', happened: 'Not run, because an earlier step failed.' };
     const detail = kept(run, scenario.name, `${label}.json`, result.hash);
     if (!detail) return { ...base, state: result.ok ? 'ok' : 'failed', happened: 'What this step saw is no longer on disk as the run recorded it, so it is not shown.' };
@@ -198,9 +198,9 @@ function caseOf(root, runs, result, context) {
   const { hide } = context;
   return {
     name: hide.text(name),
-    title: hide.text(def?.title ?? name),
-    why: hide.text(def?.why ?? ''),
-    manual: (def?.manual ?? []).map((m) => hide.text(m)),
+    title: hide.whole(def?.title ?? name),
+    why: hide.whole(def?.why ?? ''),
+    manual: (def?.manual ?? []).map((m) => hide.whole(m)),
     status,
     reason,
     beforeFailure,

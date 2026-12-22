@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { compare, lastCompareFile } from '../sim/compare.mjs';
 import { ReportRefusal } from './build.mjs';
 import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output.mjs';
+import { LIMIT } from './render.mjs';
 import { approvalId, dropProof, writeProof } from './record.mjs';
 import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../project.mjs';
 
@@ -61,6 +62,7 @@ export async function proofCommand(root, args, out) {
   for (const note of model.notes) out(`note: ${note}`);
   if (skipped) out('warning: some values could not be hidden or were not used. The notes above say which');
   out(`report: ${join(report.dir, 'index.html')}`);
+  out(LIMIT);
   if (o.zip) out(`zip: ${writeZip(root, phase, report)}`);
   if (o.single) out(`single file: ${writeSingle(root, phase, report)}`);
   if (o.out !== null) out(`copy: ${join(writeOut(root, o.out, report), 'index.html')}`);
