@@ -95,10 +95,10 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 8 · The plugin does not use the site, and the release
 
-- [x] Nothing under `scripts/`, `hooks/`, `skills/` or `agents/` reads or names the folder
-- [x] README: a link to the site on the first screen. The "what it runs and sends" page under `docs/`: one line saying the plugin does not use the website folder. PRIVACY.md: the two sentences from the scope
-- [x] `docs/decisions/0009-the-website-lives-in-the-repo.md` marked Accepted
-- [x] The changelog says the site exists and that mocks are warmed
+- [ ] Nothing under `scripts/`, `hooks/`, `skills/` or `agents/` reads or names the folder
+- [ ] README: a link to the site on the first screen. The "what it runs and sends" page under `docs/`: one line saying the plugin does not use the website folder. PRIVACY.md: the two sentences from the scope
+- [ ] `docs/decisions/0009-the-website-lives-in-the-repo.md` marked Accepted
+- [ ] The changelog says the site exists and that mocks are warmed
 - [ ] Version 1.0.1 in `.claude-plugin/plugin.json` and `package.json`, CHANGELOG entry, pull request, merge, tag `v1.0.1`, GitHub release
 
 **Check:** `npm test` passes without the site's packages installed, and no existing test is edited except for the release pins in rule 2 of `phases/README.md`; `grep -rn "website/" scripts hooks skills agents` prints nothing; and a fresh install of `phaseproof@phaseproof` in an empty Claude Code config folder reports 1.0.1 and `doctor` passes.
