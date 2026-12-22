@@ -14,6 +14,7 @@ import { keepCalls } from './drift.mjs';
 import { BrowserFail, browserSpec, buildImage, checkFiles, imageRef, usesBrowser } from './browser.mjs';
 import { keepNewest } from './evidence.mjs';
 import { onlineSetup } from './online.mjs';
+import { collectSecrets, makeRedactor } from '../proof/redact.mjs';
 import { SECRET_KEY } from './mocks.mjs';
 import { dockerIdentity } from './proof.mjs';
 import { fingerprintOf } from '../drift.mjs';
@@ -203,6 +204,7 @@ export async function runOnce(root, o, out) {
     }, online: Boolean(online) }));
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === 'string' && v.length >= 6).map(([, v]) => v)));
     ctx = { root, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join(CACHE(root), runId), evidence: [], refs: o.references ?? null, browser: wantsBrowser ? { spec, image: browserImage, runs: 0 } : null };
+    ctx.hide = makeRedactor(collectSecrets(root, { manifest, scenarios: scenarios.map((s) => s.scenario) }).secrets).text;
     mkdirSync(ctx.dir, { recursive: true });
     const results = [];
     for (const { name, file, scenario } of scenarios) {

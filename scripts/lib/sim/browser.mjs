@@ -234,12 +234,15 @@ export async function runBrowser(ctx, step) {
   ctx.evidence.push(...found);
   if (ran.cut === 'too-large') throw new BrowserFail('too-large', `the browser printed more than ${MAX_LOG / 1024 / 1024} MB of output and was stopped`);
   if (ran.cut) throw new BrowserFail('timeout', `the browser did not finish within ${seconds} seconds and was stopped`);
-  if (ran.status !== 0) throw new BrowserFail('test', `the browser test failed (exit ${ran.status}):\n${tail(ran.log, 15).slice(-1500)}`);
+  if (ran.status !== 0) throw new BrowserFail('test', `the browser test failed (exit ${ran.status}):\n${lastChars(ctx, tail(ran.log, 15), 1500)}`);
   return { screenshots: found.filter((e) => e.kind === 'screenshot').map((e) => ({ name: e.name, verdict: e.verdict })), videos: found.filter((e) => e.kind === 'video').length };
 }
 
 const REALTIME = /"kind"\s*:\s*"realtime"/;
 const MIN_FREE_GB = 8;
+
+// The end of a long log, with secrets hidden before it is cut.
+export const lastChars = (ctx, text, max) => (text.length > max ? (ctx.hide?.(text) ?? text).slice(-max) : text);
 
 // phaseproof sim pull-browser [--check]: says what the image is and how big, and downloads it only without --check. The skill asks the owner first.
 export async function simPullBrowser(root, args, out) {

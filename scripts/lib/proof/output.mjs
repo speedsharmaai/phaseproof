@@ -3,10 +3,10 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSy
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { copyHashed } from '../sim/evidence.mjs';
-import { loadManifest } from '../sim/manifest.mjs';
+import { ManifestError, loadManifest } from '../sim/manifest.mjs';
 import { loadScenarios } from '../sim/scenario.mjs';
 import { buildModel, reportId, templateText, ReportRefusal } from './build.mjs';
-import { collectSecrets, makeRedactor } from './redact.mjs';
+import { MAX_ENV_FILES, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from './redact.mjs';
 import { render } from './render.mjs';
 import { zip } from './zip.mjs';
 import { fold, ppPath, writeTarget } from '../project.mjs';
@@ -44,37 +44,75 @@ function copyAssets(assets, dir) {
   });
 }
 
-function redacted(root, built) {
-  let manifest = {};
-  let scenarios = [];
+const RETRY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Windows refuses a rename for a moment while a scanner or a viewer holds a file of the folder.
+export function renameRetry(from, to, rename = renameSync, attempts = 6) {
+  for (let i = 1; ; i++) {
+    try {
+      return rename(from, to);
+    } catch (e) {
+      if (!RETRY.has(e.code) || i >= attempts) throw e;
+      wait(50 * i);
+    }
+  }
+}
+
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+// What the redaction could not use, so the reader knows to look for it.
+function redactionNotes(found, hide) {
+  const notes = [];
+  const named = (files) => hide.text(`${files.slice(0, 10).join(', ')}${files.length > 10 ? ` and ${files.length - 10} more` : ''}`);
+  const share = 'so values from there may show on this page. Read it through before you share it.';
+  if (found.unread.length) notes.push(`${plural(found.unread.length, 'env file')} could not be read (${named(found.unread)}), ${share}`);
+  if (found.skipped.length) notes.push(`${plural(found.skipped.length, 'env file')} skipped, over the limit of ${MAX_ENV_FILES} (${named(found.skipped)}), ${share}`);
+  if (found.unsearched) notes.push(`${plural(found.unsearched, 'folder')} not searched for env files, over the limit, ${share}`);
+  if (found.dropped) notes.push(`${plural(found.dropped, 'secret value')} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
+  if (found.short) notes.push(`${found.short} ${found.short === 1 ? 'entry' : 'entries'} under "redact" in sim.json ${found.short === 1 ? 'is' : 'are'} shorter than ${MIN_LENGTH} characters and ${found.short === 1 ? 'is' : 'are'} not used.`);
+  return notes;
+}
+
+function redactedModel(root, phase, record, fresh) {
+  let manifest;
   try {
     manifest = loadManifest(root);
+  } catch (e) {
+    if (!(e instanceof ManifestError)) throw e;
+    throw new ReportRefusal(`${e.message}. No page is written, because the "redact" list cannot be trusted`);
+  }
+  let scenarios = [];
+  try {
     scenarios = loadScenarios(root, manifest);
   } catch {
-    // the model carries the scenarios as they ran
+    // the run records carry the scenarios as they ran
   }
-  const { secrets, unread } = collectSecrets(root, { manifest, scenarios: [scenarios, built.model] });
-  const redactor = makeRedactor(secrets);
-  const model = redactor.deep(built.model);
-  if (unread.length) model.notes.push(`${unread.length} env file${unread.length === 1 ? '' : 's'} could not be read (${redactor.text(unread.join(', '))}), so values from there may show on this page. Read it through before you share it.`);
-  return { model, unread, replaced: redactor.count };
+  // Built once as it is, to find the header values the runs saw; then again with every project value hidden.
+  const plain = buildModel(root, phase, record, { fresh }).model;
+  const found = collectSecrets(root, { manifest, scenarios: [scenarios, plain] });
+  const redactor = makeRedactor(found.secrets);
+  const built = buildModel(root, phase, record, { fresh, hide: redactor });
+  const notes = redactionNotes(found, redactor);
+  built.model.notes.push(...notes);
+  return { built, model: built.model, skipped: notes.length, replaced: redactor.count };
 }
 
 // Builds the folder of a phase's report from the record of its last compare. Returns the redacted model and where things are.
-export function writeReport(root, phase, record) {
-  const built = buildModel(root, phase, record);
+export function writeReport(root, phase, record, { fresh = false, rename } = {}) {
+  const { built, ...redacted } = redactedModel(root, phase, record, fresh);
   const parent = ownFolder(root);
   const staging = mkdtempSync(join(parent, '.building-'));
   try {
     const files = copyAssets(built.assets, staging);
-    const page = { css: templateText('report.css'), js: templateText('report.js'), reportId: reportId(record), ...redacted(root, built) };
+    const page = { css: templateText('report.css'), js: templateText('report.js'), reportId: reportId(record), ...redacted };
     writeFileSync(join(staging, 'index.html'), render(page.model, { ...page, src: (n) => files[n] }));
     const dir = reportDir(root, phase);
     remove(dir);
     // An older zip or single file of this phase would look like it is the new one.
     rmSync(zipFile(root, phase), { force: true });
     rmSync(singleFile(root, phase), { force: true });
-    renameSync(staging, dir);
+    renameRetry(staging, dir, rename);
     const kept = [...new Set(files.filter(Boolean))].sort();
     return { dir, files: ['index.html', ...kept], built, page, assetFiles: files };
   } finally {

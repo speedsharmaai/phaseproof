@@ -1,0 +1,305 @@
+// The cases the phase 11 code review broke the report, the redaction and the gate with.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as build from '../scripts/lib/proof/build.mjs';
+import * as output from '../scripts/lib/proof/output.mjs';
+import * as redact from '../scripts/lib/proof/redact.mjs';
+import * as record from '../scripts/lib/proof/record.mjs';
+import * as steps from '../scripts/lib/sim/steps.mjs';
+import * as browser from '../scripts/lib/sim/browser.mjs';
+import { decide } from '../scripts/lib/decide.mjs';
+import { recordReview } from '../scripts/lib/drift.mjs';
+import { runOnce } from '../scripts/lib/sim/session.mjs';
+import { onlineSetup } from '../scripts/lib/sim/online.mjs';
+import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { PASS, cli, cliAsync, put, tempProject } from './helpers.mjs';
+import { ask, folder, page, proof, proofRig } from './proof-rig.mjs';
+import { scenario } from './sim-run-fake.mjs';
+
+const hidden = (envLine, said) => {
+  const found = redact.parseEnv(envLine).map(([, v]) => v).filter((v) => v.length >= 6);
+  return redact.makeRedactor(found).text(`connecting with ${said} now`) === 'connecting with <redacted> now';
+};
+const approveWith = (rig, change) => {
+  const file = join(rig.root, '.phaseproof/config.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...change }));
+  const r = cli(rig.root, 'approve', '01');
+  assert.equal(r.code, 0, r.err);
+};
+const sim = (rig, change) => {
+  const file = join(rig.root, 'sim/sim.json');
+  writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')))));
+};
+const recorded = (rig) => existsSync(record.proofFile(rig.root, '01'));
+const envProject = async (t, env, extra) => {
+  const rig = await proofRig(t, { files: { '.gitignore': '.env\n' }, ...extra });
+  writeFileSync(join(rig.root, '.env'), env);
+  return rig;
+};
+
+test('a quoted env value ends at its first closing quote, and every other way to read a line is hidden too', () => {
+  for (const [line, said] of [
+    ["P='abc123def456' # don't share", 'abc123def456'],
+    ['P="abc123def456" # the "main" key', 'abc123def456'],
+    ['P="ab\\"cd12345"', 'ab"cd12345'],
+    ['P="ab\\"cd12345"', 'ab\\"cd12345'],
+    ['P=abc123def456\t# note', 'abc123def456'],
+    ['P=`abc123def456` # `old`', 'abc123def456'],
+    ['export A=abc123def456; export B=zzz123def456', 'abc123def456'],
+    ['export A=abc123def456; export B=zzz123def456', 'zzz123def456'],
+    ["A='abc123def456'; B='zzz123def456'", 'zzz123def456'],
+    ['P="never closed\nNEXT=abc123def456', 'abc123def456'],
+  ]) assert.ok(hidden(line, said), `${line} -> ${said}`);
+  const t0 = Date.now();
+  redact.parseEnv(`A="\n${'B=1\n'.repeat(5e4)}${';C='.repeat(5e4)}`);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+});
+
+// Every word the page and the record use for themselves, as the value of an env file.
+for (const word of ['images', 'checks', 'videos', 'service', 'status', 'passed', 'PASSED', 'failed', 'changed', 'sealed', 'request']) {
+  test(`an env value "${word}" breaks neither the page nor the verdict`, async (t) => {
+    const rig = await envProject(t, `S3_BUCKET=${word}\n`, { door: () => ({ body: { note: `the ${word} bucket` } }) });
+    const r = await proof(rig);
+    assert.equal(r.code, 0, r.err + r.out);
+    assert.match(r.out, /verdict: PASSED\. 1 of 1 cases passed/);
+    const html = page(rig.root);
+    assert.ok(html.includes('<strong>PASSED</strong>') && html.includes('<title>Passed'));
+    assert.ok(html.includes('class="badge">Passed</span>'), 'the status of the case');
+    assert.ok(html.includes('An answer with status 200.'), 'phaseproof\'s own sentence');
+    assert.ok(!html.includes(`the ${word} bucket`), 'still hidden in what the project said');
+    assert.equal(JSON.parse(readFileSync(record.proofFile(rig.root, '01'), 'utf8')).result, 'pass');
+  });
+}
+
+test('a secret planted in every field the project fills is nowhere on the page', async (t) => {
+  const s = 'zk9-planted-everywhere';
+  const rig = await proofRig(t, {
+    approve: false,
+    scope: `**Proof:** required\n\n**Goal2:** x`,
+    scenarios: { [`case-${s}`]: scenario([{ kind: 'request', says: `Ask ${s}`, method: 'GET', path: `/${s}`, expect: { status: 200, json: { [s]: s } }, capture: { name: s.replaceAll('-', ''), pick: { v: `json.${s}` } } }], { title: `T ${s}`, why: `W ${s}`, manual: [`M ${s}`] }) },
+    door: () => ({ body: { [s]: s } }),
+    manifest: { redact: [s, s.replaceAll('-', '')] },
+  });
+  put(rig.root, 'phases/phase-01-auth/scope.md', `# Phase 01 - ${s}\n\n**Goal:** ${s}\n\n**Done when:** x\n\n**Proof:** required\n`);
+  put(rig.root, '.phaseproof/stack.json', JSON.stringify({ entries: [{ kind: 'database', name: s, folder: s }] }));
+  put(rig.root, 'print.mjs', `console.log('${s}');\n`);
+  approveWith(rig, { checks: [`node print.mjs ${s}`] });
+  assert.equal(cli(rig.root, 'check').code, 0);
+  const r = await proof(rig);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.ok(!r.out.slice(r.out.indexOf('--- report')).includes(s), r.out);
+  const html = page(rig.root);
+  for (const form of [s, s.replaceAll('-', '')]) assert.ok(!html.includes(form), html.slice(html.indexOf(form) - 200, html.indexOf(form) + 50));
+});
+
+test('a proof whose page cannot be written leaves no record behind and says so in one line', async (t) => {
+  const rig = await proofRig(t);
+  assert.equal((await proof(rig)).code, 0);
+  rmSync(join(rig.root, '.phaseproof/proof'), { recursive: true });
+  put(rig.root, '.phaseproof/proof', 'in the way');
+  const r = await proof(rig);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the report could not be written: .*No proof record was written/);
+  assert.doesNotMatch(r.err, /\n\s+at /);
+  assert.ok(!recorded(rig));
+});
+
+test('an invalid sim.json is refused with its own error and no page is written', async (t) => {
+  const rig = await proofRig(t, { manifest: { redact: ['Project Nightjar'] }, door: () => ({ body: { note: 'Project Nightjar' } }) });
+  assert.equal((await proof(rig)).code, 0);
+  const good = page(rig.root);
+  assert.ok(!good.includes('Project Nightjar'));
+  for (const bad of [{ redact: 'Project Nightjar' }, { redact: ['Project Nightjar', 12345] }, '{ "redact": ["Project Nightjar"], ']) {
+    if (typeof bad === 'string') writeFileSync(join(rig.root, 'sim/sim.json'), bad);
+    else sim(rig, (m) => ({ ...m, redact: ['Project Nightjar'], ...bad }));
+    const r = await proof(rig, '--no-run');
+    assert.equal(r.code, 1, JSON.stringify(bad));
+    assert.match(r.err, /sim\/sim\.json.*No page is written/s);
+    assert.equal(page(rig.root), good);
+  }
+});
+
+test('the redact list is never cut by a limit, and skipped env files and values are said on the page and in the output', async (t) => {
+  const many = tempProject(t);
+  for (let i = 0; i < redact.MAX_ENV_FILES + 3; i++) put(many, `svc${String(i).padStart(3, '0')}/.env`, `K=secret-value-${i}\n`);
+  put(many, 'a/b/c/d/e/f/.env', 'K=deep-secret-1');
+  put(many, 'dist/.env', 'K=dist-secret-1');
+  const found = redact.collectSecrets(many, { manifest: { redact: ['Project Nightjar'] } });
+  assert.equal(found.secrets[0], 'Project Nightjar');
+  assert.ok(found.secrets.includes('dist-secret-1'));
+  assert.equal(found.skipped.length, 5);
+
+  const values = tempProject(t);
+  put(values, '.env', Array.from({ length: redact.MAX_SECRETS + 5 }, (_, i) => `K${i}=secret-value-${i}`).join('\n'));
+  const cut = redact.collectSecrets(values, { manifest: { redact: ['Project Nightjar'] } });
+  assert.deepEqual([cut.secrets.length, cut.dropped, cut.secrets[0]], [redact.MAX_SECRETS, 6, 'Project Nightjar']);
+
+  const rig = await envProject(t, Array.from({ length: redact.MAX_SECRETS + 5 }, (_, i) => `K${i}=secret-value-${i}`).join('\n'), { manifest: { redact: ['abc'] } });
+  const r = await proof(rig);
+  assert.equal(r.code, 0, r.err);
+  for (const text of [r.out, page(rig.root)]) {
+    assert.match(text, /5 secret values skipped, over the limit of 2000/);
+    assert.match(text, /1 entry under (&quot;|")redact(&quot;|") in sim\.json is shorter than 6 characters and is not used/);
+  }
+});
+
+test('a secret written with \\u escapes, as Go and Python write JSON, is hidden', () => {
+  const go = redact.makeRedactor(['pa&ss<w>ord1']);
+  for (const form of ['pa\\u0026ss\\u003cw\\u003eord1', 'pa\\u0026ss\\u003Cw\\u003Eord1']) assert.equal(go.text(`"${form}"`), '"<redacted>"', form);
+  const py = redact.makeRedactor(['pässwörd12']);
+  for (const form of ['p\\u00e4ssw\\u00f6rd12', 'p\\u00E4ssw\\u00F6rd12']) assert.equal(py.text(`"${form}"`), '"<redacted>"', form);
+  assert.equal(redact.makeRedactor(['pä&sswörd1']).text('"p\\u00e4\\u0026ssw\\u00f6rd1"'), '"<redacted>"');
+});
+
+test('a cookie sent back as a list is collected', (t) => {
+  const { secrets } = redact.collectSecrets(tempProject(t), { scenarios: [{ headers: { 'set-cookie': ['sid=abcdef123456; Path=/'] } }] });
+  assert.ok(secrets.includes('abcdef123456'), JSON.stringify(secrets));
+});
+
+test('a compare that ran only some scenarios is reported as not complete, with the ones that did not run', async (t) => {
+  const rig = await proofRig(t, { scope: '', scenarios: { health: ask('/health', 'A.'), other: ask('/other', 'B.') } });
+  assert.equal((await cliAsync(rig.root, 'sim', 'compare', 'health')).code, 0);
+  const r = await proof(rig, '--no-run');
+  assert.match(r.out, /verdict: INCOMPLETE\. 1 of 2 cases passed\.\ndid not run: other/);
+  const html = page(rig.root);
+  assert.ok(!html.includes('PASSED') && html.includes('<strong>NOT COMPLETE</strong>') && html.includes('<title>Not complete'));
+  assert.ok(html.includes('Did not run: other.') && html.includes('1 passed, 0 failed, 1 not run'));
+});
+
+test('the gate judges the proof again after the checks, so a check that rewrites code does not pass', async (t) => {
+  const rig = await proofRig(t, { approve: false, files: { 'gen.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('src/a.js', `by a check ${Date.now()}\\n`);\n" } });
+  approveWith(rig, { checks: ['node gen.mjs'] });
+  assert.equal((await proof(rig)).code, 0);
+  put(rig.root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  const r = cli(rig.root, 'gate', '01');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.err, /code changed after the proof run.*A check changed the code while the gate ran/s);
+  assert.ok(!existsSync(join(rig.root, '.phaseproof/gates/phase-01.json')));
+});
+
+test('the gate compares the code review again after the checks, without proof too', async (t) => {
+  const rig = await proofRig(t, { scope: '', approve: false, files: { 'gen.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('src/a.js', 'by a check\\n');\n" } });
+  approveWith(rig, { checks: ['node gen.mjs'] });
+  assert.ok(recordReview(rig.root, put(rig.root, '.phaseproof/reviews/phase-01-code.md', PASS)));
+  const r = cli(rig.root, 'gate', '01');
+  assert.match(r.err, /code changed after the code review was saved.*A check changed the code/s);
+});
+
+const SECRET = 'abc123def456ghi789';
+for (const [where, run] of [
+  ['an error line', (step) => step],
+  ['the last error of a wait', ({ says, ...poll }) => ({ kind: 'wait', says, within: 1, poll })],
+]) {
+  test(`a secret cut by the length limit of ${where} leaves no part behind`, async (t) => {
+    const step = { kind: 'run', says: 'Run it.', service: 'app', argv: ['node', 'x.mjs'], expect: { exit: 0 } };
+    const rig = await envProject(t, `PARTNER_CODE=${SECRET}\n`, { scenarios: { job: scenario([run(step)]) } });
+    t.after(useDocker((args) => (args.includes('x.mjs') ? { status: 3, stdout: '', stderr: `boom ${'x'.repeat(185)} ${SECRET} refused` } : rig.fn(args))));
+    const r = await proof(rig);
+    assert.ok(!r.out.includes(SECRET.slice(0, 7)), r.out);
+    assert.ok(!page(rig.root).includes(SECRET.slice(0, 7)));
+  });
+}
+
+test('the other cuts of a run hide before they cut', () => {
+  const ctx = { hide: redact.makeRedactor([SECRET]).text };
+  assert.equal(steps.cutTo(ctx, `aaaa ${SECRET} tail`, 12), 'aaaa <redact');
+  assert.equal(steps.cutTo(ctx, 'short', 12), 'short');
+  assert.equal(browser.lastChars(ctx, `head ${SECRET} end`, 12), 'edacted> end');
+  assert.equal(browser.lastChars({}, 'abcdef', 3), 'def');
+});
+
+test('.phaseproof/proof is closed to the shell, a file whose name only starts with proof is not', async (t) => {
+  const rig = await proofRig(t);
+  const allows = (command) => decide({ root: rig.root, toolName: 'Bash', toolInput: { command } }).allow;
+  for (const command of ['ls .phaseproof/proof', 'rm -r .phaseproof/proof/phase-01', 'cat .phaseproof\\proof\\phase-01\\index.html']) assert.equal(allows(command), false, command);
+  for (const command of ['echo .phaseproof/proofreading.md', 'cat .phaseproof/proofs.txt']) assert.equal(allows(command), true, command);
+});
+
+test('a rename Windows refuses for a moment is tried again, another error is not', (t) => {
+  const dir = tempProject(t);
+  let calls = 0;
+  const flaky = (code, times) => (from, to) => {
+    if (++calls <= times) throw Object.assign(new Error(code), { code });
+    renameSync(from, to);
+  };
+  for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+    calls = 0;
+    put(dir, `${code}.a`, 'x');
+    output.renameRetry(join(dir, `${code}.a`), join(dir, `${code}.b`), flaky(code, 2));
+    assert.equal(calls, 3);
+    assert.ok(existsSync(join(dir, `${code}.b`)));
+  }
+  calls = 0;
+  assert.throws(() => output.renameRetry('a', 'b', flaky('ENOENT', 9)), /ENOENT/);
+  assert.equal(calls, 1);
+  calls = 0;
+  assert.throws(() => output.renameRetry('a', 'b', flaky('EBUSY', 99)), /EBUSY/);
+  assert.equal(calls, 6);
+});
+
+test('the heading is the phase\'s own title, or the folder name when scope.md has none', async (t) => {
+  assert.equal(build.phaseTitle('# Phase 01 - Log in with a code\n\ntext', 'f'), 'Log in with a code');
+  assert.equal(build.phaseTitle('# Checkout\n', 'f'), 'Checkout');
+  assert.equal(build.phaseTitle('# Phase 01\n', 'phase-01-auth'), 'phase-01-auth');
+  assert.equal(build.phaseTitle('text\n# Later\n', 'phase-01-auth'), 'phase-01-auth');
+  const rig = await proofRig(t);
+  assert.equal((await proof(rig)).code, 0);
+  assert.ok(page(rig.root).includes('<h1>phase-01-auth</h1>'));
+  assert.ok(page(rig.root).includes('1 passed, 0 failed</dd>'));
+});
+
+// The gaps a mutation of the record code went through.
+const run = (change = {}) => ({ record: { run: 'r', counts: true, online: false, seal: { start: { sealed: true }, end: { sealed: true } }, fingerprint: { before: 'f', after: 'f' }, sim: { after: 's' }, images: {}, ...change } });
+const compared = (runs) => ({ phase: '01', runs, results: [], problems: [], listed: [] });
+
+test('a run not sealed at its end is not sealed; one that cannot count fails; code that moved during a run has no fingerprint', (t) => {
+  const open = run({ seal: { start: { sealed: true }, end: { sealed: false } } });
+  assert.equal(record.sealedFacts([run(), run(), open]).containers, false);
+  const root = tempProject(t);
+  const written = (last) => record.writeProof(root, {}, compared([run(), run(), last]));
+  assert.equal(written(run({ counts: false })).result, 'fail');
+  assert.equal(written(run({ fingerprint: { before: 'f', after: 'g' } })).fingerprint, null);
+  assert.deepEqual([written(run()).result, written(run()).fingerprint], ['pass', 'f']);
+});
+
+test('a proof run whose seal fails at the end is reported NOT SEALED and does not pass the gate', async (t) => {
+  let box = null;
+  const rig = await proofRig(t, { door: (_q, state) => {
+    if (state.created === 3) box = state.fake.containers[0].NetworkSettings.Networks;
+    if (box) box.outside = {};
+    return { body: {} };
+  } });
+  const r = await proof(rig);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /NOT SEALED/);
+  assert.equal(record.judgeProof(rig.root, '01').state, 'not sealed');
+});
+
+test('proof takes no --online, and the record of an online run is not sealed', async (t) => {
+  const rig = await proofRig(t, { scope: '', manifest: { mocks: { payments: { service: 'app', port: 8080, env: { app: 'PAYMENTS_URL' } } } } });
+  const refused = await proof(rig, '--online');
+  assert.match(refused.err, /usage: phaseproof proof/);
+  assert.ok(!recorded(rig));
+  const online = await onlineSetup(rig.root, () => {}, { terminal: () => true, env: { PAYMENTS_URL: 'http://host.docker.internal:4999' }, confirm: async () => true });
+  const made = await runOnce(rig.root, { ref: 'head', images: {}, names: [], online }, () => {});
+  const approval = JSON.parse(readFileSync(join(rig.root, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  record.writeProof(rig.root, approval, compared([made, made, made]));
+  assert.equal(record.judgeProof(rig.root, '01').state, 'not sealed');
+});
+
+test('a phase approved again while the proof runs gets no record', async (t) => {
+  let done = false;
+  const rig = await proofRig(t, { door: (_q, state) => {
+    if (state.created === 3 && !done) {
+      done = true;
+      cli(state.root, 'approve', '01');
+    }
+    return { body: {} };
+  } });
+  const r = await proof(rig);
+  assert.ok(done);
+  assert.match(r.err, /approved again while this ran/);
+  assert.ok(!recorded(rig));
+});

@@ -29,6 +29,8 @@ a { color: var(--green); }
 .verdict.fail { border: 8px double var(--red); background: var(--red-bg); }
 .verdict strong { display: block; font: 700 clamp(2.4rem, 9vw, 3.6rem)/1.05 var(--serif); color: var(--green); }
 .verdict.fail strong { color: var(--red); }
+.verdict.incomplete { border: 6px dotted var(--amber); background: var(--amber-bg); }
+.verdict.incomplete strong { color: var(--amber); }
 .verdict p { font-size: 1.1rem; }
 .verdict ul { margin: .75rem 0 0; padding-left: 1.25rem; }
 .unsealed { margin: 1rem 0 0; border: 6px dashed var(--amber); background: var(--amber-bg); border-radius: 12px; padding: 1.25rem 1.75rem; }

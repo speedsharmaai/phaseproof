@@ -74,18 +74,20 @@ ${rows.length ? `<h4>Before and after</h4>${table(['Value', 'Before', 'After', '
 
 function top(model) {
   const failed = model.verdict !== 'PASSED';
+  const incomplete = model.verdict === 'INCOMPLETE';
+  const notRun = model.notRun ?? [];
   const passed = model.cases.filter((c) => c.status === 'passed').length;
   const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain(p))}</li>`).join('')}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ''}</ul>` : '';
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ''}
-<div class="verdict${failed ? ' fail' : ''}" role="status"><strong>${failed ? 'FAILED' : 'PASSED'}</strong><p>${passed} of ${plural(model.cases.length, 'test case')} passed.</p>${problems}</div>
+<div class="verdict${incomplete ? ' incomplete' : failed ? ' fail' : ''}" role="status"><strong>${incomplete ? 'NOT COMPLETE' : failed ? 'FAILED' : 'PASSED'}</strong><p>${passed} of ${plural(model.cases.length + notRun.length, 'test case')} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(', '))}. This is not a full test of the phase.</p>` : ''}${problems}</div>
 ${model.sealed ? '' : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(' ')}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join('')}
 <dl class="facts">
 <div><dt>Date</dt><dd>${esc(when(model.date))}</dd></div>
 <div><dt>Commit</dt><dd><code>${t(String(model.commit).slice(0, 12), 20)}</code></dd></div>
-<div><dt>Test cases</dt><dd>${passed} passed, ${model.cases.length - passed} not</dd></div>
+<div><dt>Test cases</dt><dd>${passed} passed, ${model.cases.length - passed} failed${notRun.length ? `, ${notRun.length} not run` : ''}</dd></div>
 <div><dt>Sealed from the internet</dt><dd>${model.sealed ? 'Yes, from start to end' : '<strong>NO</strong>'}</dd></div>
 </dl>`;
 }
@@ -120,7 +122,7 @@ export function render(model, { css, js, src, reportId, replaced }) {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>${model.verdict === 'PASSED' ? 'Passed' : 'FAILED'}${model.sealed ? '' : ', NOT SEALED'}: phase ${esc(model.phase)} proof report</title>
+<title>${model.verdict === 'PASSED' ? 'Passed' : model.verdict === 'INCOMPLETE' ? 'Not complete' : 'FAILED'}${model.sealed ? '' : ', NOT SEALED'}: phase ${esc(model.phase)} proof report</title>
 <style>${style}</style>
 </head>
 <body data-report="${esc(reportId)}" data-phase="${esc(model.phase)}">

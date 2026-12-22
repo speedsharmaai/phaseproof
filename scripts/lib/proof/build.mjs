@@ -37,51 +37,59 @@ function kept(run, scenario, file, hash) {
 }
 
 const ref = (s) => s.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, '(the $1 kept earlier)');
-const val = (v) => (typeof v === 'string' ? `"${ref(v)}"` : ref(JSON.stringify(v) ?? 'nothing'));
-const list = (entries, joiner = ' is ') => entries.map(([k, v]) => `${k}${joiner}${val(v)}`).join(', ');
+// How a value that came from the project is shown. Words and enums phaseproof sets itself never go through it.
+const AS_IS = { text: (s) => s, deep: (v) => v };
+const val = (v, hide) => (typeof v === 'string' ? `"${ref(hide.text(v))}"` : ref(JSON.stringify(hide.deep(v)) ?? 'nothing'));
+const list = (entries, hide, joiner = ' is ') => entries.map(([k, v]) => `${hide.text(k)}${joiner}${val(v, hide)}`).join(', ');
+
+// A step as written, or what it saw: its own field names and its kind and action stay, everything under them is the project's.
+function shown(value, hide) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return hide.deep(value);
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, k === 'kind' || k === 'action' ? v : k === 'expect' || k === 'poll' ? shown(v, hide) : hide.deep(v)]));
+}
 const seconds = (n) => `${n} second${n === 1 ? '' : 's'}`;
 const at = (value, path) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined), value);
 const FAULTS = { stop: 'is stopped', start: 'is started again', pause: 'is paused', resume: 'carries on', disconnect: 'is cut off from the network', connect: 'is connected again', slow: 'answers slowly', error: 'answers with an error', drop: 'drops the connection', restore: 'answers normally again' };
 
-export function expected(step) {
+export function expected(step, hide = AS_IS) {
   const e = step.expect ?? {};
   switch (step.kind) {
     case 'request': {
       const parts = [];
       if (e.status !== undefined) parts.push(`status ${[].concat(e.status).join(' or ')}`);
-      if (e.json) parts.push(list(Object.entries(e.json)));
-      if (e.headers) parts.push(list(Object.entries(e.headers), ' header holds '));
+      if (e.json) parts.push(list(Object.entries(e.json), hide));
+      if (e.headers) parts.push(list(Object.entries(e.headers), hide, ' header holds '));
       return parts.length ? `An answer with ${parts.join(', ')}.` : 'An answer.';
     }
     case 'run':
-      return `The command ends with code ${e.exit ?? 0}${e.output ? ` and prints ${val(e.output.contains)}` : ''}.`;
+      return `The command ends with code ${e.exit ?? 0}${e.output ? ` and prints ${val(e.output.contains, hide)}` : ''}.`;
     case 'send':
-      return `The message is put on ${step.topic}.`;
+      return `The message is put on ${hide.text(step.topic)}.`;
     case 'receive':
-      return `A message on ${step.topic}${step.match ? ` where ${list(Object.entries(step.match))}` : ''}, within ${seconds(step.within)}.`;
+      return `A message on ${hide.text(step.topic)}${step.match ? ` where ${list(Object.entries(step.match), hide)}` : ''}, within ${seconds(step.within)}.`;
     case 'called':
-      return `${step.api} receives ${step.method} ${ref(step.path)} exactly ${step.count} time${step.count === 1 ? '' : 's'}${step.status === undefined ? '' : `, answered ${step.status}`}.`;
+      return `${hide.text(step.api)} receives ${step.method} ${ref(hide.text(step.path))} exactly ${step.count} time${step.count === 1 ? '' : 's'}${step.status === undefined ? '' : `, answered ${step.status}`}.`;
     case 'fault':
-      return `${step.service === undefined ? `The ${step.api} API` : ref(step.service)} ${FAULTS[step.action] ?? step.action}.`;
+      return `${step.service === undefined ? `The ${hide.text(step.api)} API` : ref(hide.text(step.service))} ${FAULTS[step.action] ?? step.action}.`;
     case 'realtime':
-      return `A message back where ${list(Object.entries(step.match ?? {}))}, within ${seconds(step.within)}.`;
+      return `A message back where ${list(Object.entries(step.match ?? {}), hide)}, within ${seconds(step.within)}.`;
     case 'browser':
       return 'The browser can do this on the page.';
     case 'wait':
-      return `Within ${seconds(step.within)}: ${expected(step.poll ?? {}).replace(/^(An?|The) /, (m) => m.toLowerCase())}`;
+      return `Within ${seconds(step.within)}: ${expected(step.poll ?? {}, hide).replace(/^(An?|The) /, (m) => m.toLowerCase())}`;
     default:
       return 'It works.';
   }
 }
 
-export function happened(step, seen) {
+export function happened(step, seen, hide = AS_IS) {
   const kind = step.kind === 'wait' ? step.poll?.kind : step.kind;
   const inner = step.kind === 'wait' ? step.poll : step;
   if (!seen) return 'It held.';
   switch (kind) {
     case 'request': {
       const parts = [`status ${seen.status}`];
-      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${path} is ${val(at(seen.json, path))}`);
+      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at(seen.json, path), hide)}`);
       return `The answer had ${parts.join(', ')}.`;
     }
     case 'run':
@@ -103,18 +111,18 @@ export function happened(step, seen) {
   }
 }
 
-function stepsOf(run, scenario, def) {
+function stepsOf(run, scenario, def, hide) {
   const byLabel = new Map(scenario.steps.map((s) => [s.label, s]));
   const planned = [...(def?.steps ?? []).map((s, i) => [`step-${i + 1}`, s]), ...(def?.cleanup ?? []).map((s, i) => [`cleanup-${i + 1}`, s])];
   const labels = new Set(planned.map(([label]) => label));
   for (const s of scenario.steps) if (!labels.has(s.label)) planned.push([s.label, { kind: s.kind, says: s.says }]);
   return planned.map(([label, step]) => {
     const result = byLabel.get(label);
-    const base = { label, says: step.says ?? result?.says ?? label, cleanup: label.startsWith('cleanup-'), expected: expected(step), asked: def ? step : null };
+    const base = { label, says: hide.text(step.says ?? result?.says ?? label), cleanup: label.startsWith('cleanup-'), expected: expected(step, hide), asked: def ? shown(step, hide) : null };
     if (!result) return { ...base, state: 'not run', happened: 'Not run, because an earlier step failed.' };
     const detail = kept(run, scenario.name, `${label}.json`, result.hash);
     if (!detail) return { ...base, state: result.ok ? 'ok' : 'failed', happened: 'What this step saw is no longer on disk as the run recorded it, so it is not shown.' };
-    return { ...base, state: result.ok ? 'ok' : 'failed', happened: result.ok ? happened(step, detail.seen) : `It failed: ${detail.detail ?? result.why}`, saw: detail.seen };
+    return { ...base, state: result.ok ? 'ok' : 'failed', happened: result.ok ? happened(step, detail.seen, hide) : `It failed: ${detail.detail ? hide.text(detail.detail) : result.why}`, saw: detail.seen === null ? null : shown(detail.seen, hide) };
   });
 }
 
@@ -127,25 +135,25 @@ function asset(assets, run, entry) {
   return assets.push({ from: join(run.dir, 'evidence', entry.file), sha256: entry.sha256, ext }) - 1;
 }
 
-function evidenceOf(assets, runs, name, screens) {
+function evidenceOf(assets, runs, name, screens, hide) {
   const [b1, , after] = runs;
   const mine = (run) => (run.record.evidence ?? []).filter((e) => e.scenario === name);
   const find = (run, kind, s) => mine(run).find((e) => e.kind === kind && e.step === s.step && e.name === s.name);
   const shots = (screens ?? []).map((s) => ({
-    name: s.name,
+    name: hide.text(s.name),
     status: s.status,
     before: s.status === 'same' || s.status === 'new' ? null : asset(assets, b1, find(b1, 'screenshot', s)),
     after: s.status === 'gone' ? null : asset(assets, after, find(after, 'screenshot', s)),
     diff: s.status === 'changed' ? asset(assets, after, find(after, 'diff', s)) : null,
   }));
   const videos = [];
-  for (const e of mine(after).filter((x) => x.kind === 'video')) videos.push({ name: e.name, asset: e.large ? null : asset(assets, after, e), note: e.large ? `The video is over 50 MB, so it is not in the report. It is at .phaseproof/cache/sim/${after.record.run}/evidence/${e.file}` : null });
-  const traces = mine(after).filter((e) => e.kind === 'trace').map((e) => `.phaseproof/cache/sim/${after.record.run}/evidence/${e.file}`);
+  for (const e of mine(after).filter((x) => x.kind === 'video')) videos.push({ name: hide.text(e.name), asset: e.large ? null : asset(assets, after, e), note: e.large ? `The video is over 50 MB, so it is not in the report. It is at .phaseproof/cache/sim/${after.record.run}/evidence/${hide.text(e.file)}` : null });
+  const traces = mine(after).filter((e) => e.kind === 'trace').map((e) => `.phaseproof/cache/sim/${after.record.run}/evidence/${hide.text(e.file)}`);
   return { shots, videos, traces };
 }
 
-function captureRows(cmp) {
-  const row = (status) => (c) => ({ name: `${c.capture}.${c.field}`, status, before: c.before ?? c.was, after: c.after ?? c.then });
+function captureRows(cmp, hide) {
+  const row = (status) => (c) => ({ name: hide.text(`${c.capture}.${c.field}`), status, before: hide.deep(c.before ?? c.was), after: hide.deep(c.after ?? c.then) });
   return [...(cmp.changed ?? []).map(row('changed')), ...(cmp.noisy ?? []).map(row('noisy')), ...(cmp.same ?? []).map(row('same'))];
 }
 
@@ -185,20 +193,21 @@ function caseOf(root, runs, result, context) {
   const cmp = compared(root, runs, name, context.noise, context.stored.get(name));
   const [status, reason] = caseStatus(result, cmp, context.listed.includes(name));
   if (cmp.note && cmp.status !== 'failed') notes.push(cmp.note);
-  const steps = stepsOf(after, result, def);
+  const steps = stepsOf(after, result, def, context.hide);
   const beforeFailure = cmp.status === 'failed' && result.ok ? cmp.note : null;
+  const { hide } = context;
   return {
-    name,
-    title: def?.title ?? name,
-    why: def?.why ?? '',
-    manual: def?.manual ?? [],
+    name: hide.text(name),
+    title: hide.text(def?.title ?? name),
+    why: hide.text(def?.why ?? ''),
+    manual: (def?.manual ?? []).map((m) => hide.text(m)),
     status,
     reason,
     beforeFailure,
     ms: result.steps.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0),
     steps,
-    compare: { status: cmp.status, rows: captureRows(cmp) },
-    ...evidenceOf(context.assets, runs, name, cmp.screens),
+    compare: { status: cmp.status, rows: captureRows(cmp, hide) },
+    ...evidenceOf(context.assets, runs, name, cmp.screens, hide),
     notes,
   };
 }
@@ -212,7 +221,7 @@ export const failureRows = (cases) => cases.filter((c) => faultsIn(c).length).ma
   happened: c.status === 'passed' ? 'Every step held.' : c.steps.find((s) => s.state === 'failed')?.happened ?? c.reason,
 }));
 
-function checksOf(root, phase) {
+function checksOf(root, phase, hide) {
   const run = readJson(runFile(root, phase), null);
   if (!Array.isArray(run?.results)) return { results: [], note: 'No check run is recorded for this phase.' };
   let note = null;
@@ -221,10 +230,10 @@ function checksOf(root, phase) {
     const drift = driftSince(run.fingerprint, now);
     if (drift.changed.length || drift.fresh.length) note = 'These checks ran before the latest code changes.';
   }
-  return { ranAt: run.ranAt, note, results: run.results.map((r) => ({ cmd: String(r.cmd), ok: r.code === 0, ms: r.ms, tail: String(r.tail ?? '') })) };
+  return { ranAt: run.ranAt, note, results: run.results.map((r) => ({ cmd: hide.text(String(r.cmd)), ok: r.code === 0, ms: r.ms, tail: hide.text(String(r.tail ?? '')) })) };
 }
 
-function stackOf(root) {
+function stackOf(root, hide) {
   let map = readJson(ppPath(root, 'stack.json'), null);
   if (!Array.isArray(map?.entries)) {
     try {
@@ -233,26 +242,39 @@ function stackOf(root) {
       return [];
     }
   }
-  return map.entries.slice(0, 60).map((e) => ({ kind: String(e.kind), name: String(e.name), folder: String(e.folder) }));
+  return map.entries.slice(0, 60).map((e) => ({ kind: String(e.kind), name: hide.text(String(e.name)), folder: hide.text(String(e.folder)) }));
 }
 
-function environmentOf(root, runs, manifest) {
+function environmentOf(root, runs, manifest, hide) {
   const [before, , after] = runs.map((r) => r.record);
   const used = after.used ?? {};
   const services = [...new Set([...Object.keys(used), ...Object.keys(after.images)])].sort();
   const images = services.map((service) => ({
-    service,
-    image: used[service]?.image ?? '',
+    service: hide.text(service),
+    image: hide.text(used[service]?.image ?? ''),
     id: after.images[service]?.id ?? used[service]?.id ?? '',
     how: after.images[service]?.how ?? 'a published image, the same in both runs',
-    before: before.images[service] ? { id: before.images[service].id, how: before.images[service].how, ref: before.images[service].ref } : null,
+    before: before.images[service] ? { id: before.images[service].id, how: before.images[service].how, ref: before.images[service].ref && hide.text(before.images[service].ref) } : null,
   }));
-  const browser = after.browser ? (after.browser.mode === 'container' ? { image: after.browser.image, id: after.browser.imageId, how: `Playwright ${after.browser.playwright}, inside the sealed network` } : { how: 'a browser on this machine, NOT sealed' }) : null;
-  return { stack: stackOf(root), images, browser, mocks: Object.entries(manifest.mocks ?? {}).map(([api, m]) => ({ api, service: m.service })) };
+  const browser = after.browser ? (after.browser.mode === 'container' ? { image: hide.text(after.browser.image), id: after.browser.imageId, how: `Playwright ${after.browser.playwright}, inside the sealed network` } : { how: 'a browser on this machine, NOT sealed' }) : null;
+  return { stack: stackOf(root, hide), images, browser, mocks: Object.entries(manifest.mocks ?? {}).map(([api, m]) => ({ api: hide.text(api), service: hide.text(m.service) })) };
 }
 
-// The model of one report, unredacted, and the evidence files it refers to by place in the list.
-export function buildModel(root, phase, record) {
+// The phase's own title: the first heading of scope.md without the number the page already shows, or the folder's name.
+export function phaseTitle(scope, folder) {
+  const first = /^#[ \t]+(.*)$/.exec(String(scope ?? '').split('\n')[0].trim())?.[1] ?? '';
+  return first.replace(/^phase[ \t]+\d+[ \t]*[-:.]?[ \t]*/i, '').trim() || folder;
+}
+
+// A scenario name can be a secret too: only the name is replaced in a problem, never phaseproof's words around it.
+function problemsShown(problems, names, hide) {
+  const swaps = [...new Set(names)].sort((a, b) => b.length - a.length).map((n) => [n, hide.text(n)]).filter(([n, to]) => n !== to);
+  return problems.map((p) => swaps.reduce((text, [n, to]) => text.replaceAll(n, to), p));
+}
+
+// The model of one report and the evidence files it refers to by place in the list. hide: how project values are shown.
+// fresh: the runs were made just now and their proof record is not written yet.
+export function buildModel(root, phase, record, { hide = AS_IS, fresh = false } = {}) {
   const runs = loadRuns(root, record);
   const after = runs[2].record;
   let manifest = {};
@@ -265,36 +287,39 @@ export function buildModel(root, phase, record) {
   }
   const assets = [];
   const listed = record.listed ?? [];
-  const context = { assets, listed, current, noise: manifest.noise ?? [], stored: new Map((record.results ?? []).map((r) => [r.name, r])) };
+  const context = { assets, listed, current, hide, noise: manifest.noise ?? [], stored: new Map((record.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root, runs, result, context));
   const problems = record.problems ?? [];
+  const notRun = record.notRun ?? [];
   const sealed = sealedFacts(runs);
   const notes = [];
   const approval = readJson(approvalFile(root, phase), null);
   const now = fingerprintOf(root, phase, 'code', approval?.base ?? approval?.head ?? gitHead(root));
   if (after.fingerprint.after !== null && now !== null && now !== after.fingerprint.after) notes.push('The code has changed since this run. It does not describe the code as it is now.');
   if (simHash(simDigests(root)) !== after.sim.after) notes.push('The files under sim/ have changed since this run.');
-  if (proofRequired(root, phase)) {
+  if (!fresh && proofRequired(root, phase)) {
     const proof = judgeProof(root, phase);
     if (!proof.record || proof.record.runs.join() !== record.runs.join()) notes.push('This page is not from the run the gate would accept as proof.');
   }
+  const failed = problems.length || !runs.every((r) => r.record.counts === true);
   return {
     assets,
     model: {
       phase,
-      name: phaseDir(root, phase)?.split(/[\\/]/).pop() ?? `phase-${phase}`,
-      goal: scopeField(scopeText(root, phase), 'Goal') ?? '',
-      verdict: problems.length || !runs.every((r) => r.record.counts === true) ? 'FAILED' : 'PASSED',
+      name: hide.text(phaseTitle(scopeText(root, phase), phaseDir(root, phase)?.split(/[\\/]/).pop() ?? `phase-${phase}`)),
+      goal: hide.text(scopeField(scopeText(root, phase), 'Goal') ?? ''),
+      verdict: failed ? 'FAILED' : notRun.length ? 'INCOMPLETE' : 'PASSED',
       sealed: sealed.containers && sealed.browser !== false,
       unsealed: [...(sealed.containers ? [] : ['The simulation could reach outside its own network.']), ...(sealed.browser === false ? ['A browser step ran on this machine, not inside the sealed network.'] : [])],
       commit: after.commit ?? '',
       date: after.at ?? '',
-      problems,
+      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed], hide),
+      notRun: notRun.map((n) => hide.text(n)),
       notes,
       cases,
       failures: failureRows(cases),
-      checks: checksOf(root, phase),
-      environment: environmentOf(root, runs, manifest),
+      checks: checksOf(root, phase, hide),
+      environment: environmentOf(root, runs, manifest, hide),
     },
   };
 }

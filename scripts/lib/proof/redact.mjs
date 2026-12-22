@@ -5,11 +5,14 @@ import { join } from 'node:path';
 export const HIDDEN = '<redacted>';
 export const MIN_LENGTH = 6;
 const MAX_ENV_BYTES = 256 * 1024;
-const MAX_ENV_FILES = 50;
-const MAX_SECRETS = 2000;
+export const MAX_ENV_FILES = 200;
+export const MAX_SECRETS = 2000;
+const MAX_DIRS = 5000;
 const MAX_DEPTH = 100;
+const MAX_QUOTED_LINES = 200;
+const MAX_PER_LINE = 50;
 const ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor', 'dist', 'build']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
 
 // The one exception to "every env value of 6 characters or more is a pattern": an ordinary setting under an ordinary name.
 // Both halves must hold, so anything that is named like a secret, or is not one of these exact values, is still hidden.
@@ -28,54 +31,94 @@ export function ordinary(name, value, services = []) {
   return plain && (services.includes(url.hostname) || url.hostname === 'localhost');
 }
 
-// KEY=value lines, with "export", quotes, comments after unquoted values and quoted values over several lines.
-export function parseEnv(text) {
-  const out = [];
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](.*)$/.exec(lines[i]);
-    if (!m) continue;
-    let value = m[2].trim();
-    const quote = value[0];
-    if (quote === '"' || quote === "'") {
-      let end = value.indexOf(quote, 1);
-      const parts = [value.slice(1)];
-      while (end === -1 && i + 1 < lines.length) {
-        parts.push(lines[++i]);
-        end = lines[i].indexOf(quote);
-      }
-      value = parts.join('\n');
-      const close = value.lastIndexOf(quote);
-      if (close !== -1) value = value.slice(0, close);
-      if (quote === '"') value = value.replaceAll('\\n', '\n');
-    } else {
-      const comment = value.indexOf(' #');
-      if (comment !== -1) value = value.slice(0, comment).trim();
-    }
-    out.push([m[1], value]);
+const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](.*)$/;
+const NEXT_ON_LINE = /;\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*=/g;
+
+const unescaped = (value) => value.replace(/\\(.)/gs, (_, c) => (c === 'n' ? '\n' : c));
+
+function closing(text, quote) {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === quote) return i;
+  }
+  return -1;
+}
+
+// Every way the text after "=" may be meant. A reader of env files disagrees with another on quotes and comments, so all of them are taken.
+function readings(rest, following) {
+  const value = rest.trim();
+  const quote = value[0];
+  if (quote !== '"' && quote !== "'" && quote !== '`') {
+    const comment = value.search(/\s#/);
+    const plain = comment === -1 ? value : value.slice(0, comment).trim();
+    const cut = plain.indexOf(';');
+    return [plain, value, ...(cut > 0 ? [plain.slice(0, cut).trim()] : [])];
+  }
+  let body = value.slice(1);
+  let end = closing(body, quote);
+  for (let n = 0; end === -1 && n < MAX_QUOTED_LINES && n < following.length; n++) {
+    body += `\n${following[n]}`;
+    end = closing(body, quote);
+  }
+  if (end === -1) return [value.slice(1), value];
+  const inner = body.slice(0, end);
+  const out = [inner, unescaped(inner)];
+  const first = body.indexOf(quote);
+  if (first !== end) out.push(body.slice(0, first));
+  const after = body.slice(end + 1).split('\n')[0];
+  if (after.trim() && !/^\s+#|^\s*;/.test(after)) {
+    const last = body.lastIndexOf(quote);
+    out.push(body.slice(0, last), value);
   }
   return out;
 }
 
+// KEY=value lines, with "export", quotes, comments, several assignments on a line and quoted values over several lines.
+// A line can be given more than once: every reading of it that could be the secret.
+export function parseEnv(text) {
+  const out = [];
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const starts = [0, ...[...lines[i].matchAll(NEXT_ON_LINE)].slice(0, MAX_PER_LINE).map((m) => m.index + 1)];
+    const following = lines.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
+    const seen = new Set();
+    for (const start of starts) {
+      const m = ASSIGNMENT.exec(lines[i].slice(start));
+      if (!m) continue;
+      for (const value of readings(m[2], following)) {
+        const id = `${m[1]}=${value}`;
+        if (!seen.has(id)) out.push([m[1], value]);
+        seen.add(id);
+      }
+    }
+  }
+  return out;
+}
+
+// Env files of the project, nearest first. What could not be looked at is named, never passed over.
 export function envFiles(root) {
-  const found = [];
-  const todo = [['', 0]];
-  while (todo.length && found.length < MAX_ENV_FILES) {
-    const [rel, depth] = todo.pop();
+  const files = [];
+  const skipped = [];
+  const unreadable = [];
+  const todo = [''];
+  let next = 0;
+  for (; next < todo.length && next < MAX_DIRS; next++) {
+    const rel = todo[next];
     let entries;
     try {
       entries = readdirSync(join(root, rel), { withFileTypes: true });
     } catch {
+      unreadable.push(`${rel || '.'}/`);
       continue;
     }
-    for (const e of entries) {
+    for (const e of entries.sort((x, y) => (x.name < y.name ? -1 : 1))) {
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        if (depth < 4 && !SKIP_DIRS.has(e.name)) todo.push([path, depth + 1]);
-      } else if (ENV_FILE.test(e.name) && found.length < MAX_ENV_FILES) found.push(path);
+        if (!SKIP_DIRS.has(e.name)) todo.push(path);
+      } else if (ENV_FILE.test(e.name)) (files.length < MAX_ENV_FILES ? files : skipped).push(path);
     }
   }
-  return found.sort();
+  return { files: files.sort(), skipped, unreadable, unsearched: Math.max(0, todo.length - next) };
 }
 
 const SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
@@ -85,9 +128,11 @@ function headerValues(value, found, depth = 0) {
   for (const [key, child] of Object.entries(value)) {
     if (key.toLowerCase() === 'headers' && child !== null && typeof child === 'object') {
       for (const [name, v] of Object.entries(child)) {
-        if (!SECRET_HEADER.test(name) || typeof v !== 'string') continue;
-        found.push(v, v.replace(/^\s*(bearer|basic|token)\s+/i, ''));
-        if (/cookie/i.test(name)) for (const pair of v.split(';')) found.push(pair.slice(pair.indexOf('=') + 1).trim());
+        if (!SECRET_HEADER.test(name)) continue;
+        for (const one of [v].flat().filter((x) => typeof x === 'string')) {
+          found.push(one, one.replace(/^\s*(bearer|basic|token)\s+/i, ''));
+          if (/cookie/i.test(name)) for (const pair of one.split(';')) found.push(pair.slice(pair.indexOf('=') + 1).trim());
+        }
       }
     }
     headerValues(child, found, depth + 1);
@@ -95,11 +140,10 @@ function headerValues(value, found, depth = 0) {
   return found;
 }
 
-// Every value that must not appear: env files, secret headers the scenarios send, and "redact" in sim.json.
+// Every value that must not appear: "redact" in sim.json first, so a limit never drops one, then env files and secret headers.
 export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
   const services = Object.keys(manifest?.services ?? {});
   const found = [];
-  const unread = [];
   const add = (v) => {
     if (typeof v !== 'string' || v.length < MIN_LENGTH || v.includes(HIDDEN)) return;
     found.push(v);
@@ -112,7 +156,11 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
       // not a URL after all: the whole value is already a pattern
     }
   };
-  for (const rel of envFiles(root)) {
+  const listed = manifest?.redact ?? [];
+  for (const v of listed) add(v);
+  const env = envFiles(root);
+  const unread = [...env.unreadable];
+  for (const rel of env.files) {
     let text;
     try {
       const file = join(root, rel);
@@ -129,8 +177,15 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
     for (const [name, value] of parseEnv(text)) if (!ordinary(name, value, services)) add(value);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
-  for (const v of manifest?.redact ?? []) add(v);
-  return { secrets: [...new Set(found)], unread };
+  const all = [...new Set(found)];
+  return {
+    secrets: all.slice(0, MAX_SECRETS),
+    dropped: Math.max(0, all.length - MAX_SECRETS),
+    skipped: env.skipped,
+    unsearched: env.unsearched,
+    short: listed.filter((v) => v.length < MIN_LENGTH).length,
+    unread,
+  };
 }
 
 const attempt = (fn) => {
@@ -141,12 +196,26 @@ const attempt = (fn) => {
   }
 };
 
+// JSON may write any character as \uXXXX: Go does it for & < >, Python for everything outside ASCII.
+function unicodeForms(json) {
+  const out = [];
+  for (const set of [/[&<>']/g, /[^\x00-\x7f]/g, /[&<>'\u007f-\uffff]/g]) {
+    for (const upper of [false, true]) {
+      out.push(json.replace(set, (c) => {
+        const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
+        return `\\u${upper ? hex.toUpperCase() : hex}`;
+      }));
+    }
+  }
+  return out;
+}
+
 // The ways one value is commonly written again: inside JSON, in a URL, in HTML, and in base64 at any byte offset
 // (in "user:secret" the secret does not start on a base64 boundary).
 export function variants(secret) {
   const json = JSON.stringify(secret).slice(1, -1);
   const url = attempt(() => encodeURIComponent(secret));
-  const out = [secret, json, JSON.stringify(json).slice(1, -1), json.replaceAll('/', '\\/'), url, attempt(() => encodeURI(secret)), url?.replaceAll('%20', '+'), url?.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()), secret.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')];
+  const out = [secret, json, JSON.stringify(json).slice(1, -1), json.replaceAll('/', '\\/'), ...unicodeForms(json), url, attempt(() => encodeURI(secret)), url?.replaceAll('%20', '+'), url?.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()), secret.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')];
   const bytes = Buffer.from(secret, 'utf8');
   for (let offset = 0; offset < 3; offset++) {
     const whole = Buffer.concat([Buffer.alloc(offset), bytes]).toString('base64');

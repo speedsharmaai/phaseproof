@@ -29,6 +29,7 @@ import { dockerDiagnostics } from './lib/sim/env.mjs';
 import { judgeProof } from './lib/proof/record.mjs';
 import { proofCommand } from './lib/proof/command.mjs';
 import { ReportRefusal } from './lib/proof/build.mjs';
+import { ManifestError } from './lib/sim/manifest.mjs';
 import { DockerError } from './lib/sim/docker.mjs';
 import {
   EFFORTS,
@@ -460,6 +461,15 @@ const commands = {
     out(describe(results));
     if (warnings.length) out(`check before trusting this gate (warnings, the gate does not block on them):\n  ${warnings.join('\n  ')}`);
     if (!allPassed(results)) refuse('checks failing, gate stays open');
+    // A check can rewrite code, so what was judged before the checks is judged again on what they left.
+    const wrote = 'A check changed the code while the gate ran: commit or gitignore what the checks write';
+    if (proven) {
+      const after = judgeProof(root, phase);
+      if (after.state !== 'passed') refuse(`${after.why}. ${wrote}`);
+    }
+    const later = reviewDrift(root, phase, approval, code);
+    if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
+    if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
     writeJson(gateFile(root, phase), {
       phase,
       passedAt: new Date().toISOString(),
@@ -649,7 +659,7 @@ const commands = {
     try {
       result = await proofCommand(root, args, out);
     } catch (e) {
-      if (e instanceof ReportRefusal || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
+      if (e instanceof ReportRefusal || e instanceof ManifestError || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
       throw e;
     }
     if (!result.passed) refuse('the proof did not pass. The report says why');

@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SimRefusal } from './run.mjs';
 import { RUNS, addWorktree, guarded, load, parseRunArgs, runOnce } from './session.mjs';
 import { normalise } from './drift.mjs';
+import { loadScenarios } from './scenario.mjs';
 import { getPath } from './steps.mjs';
 import { checkpoint } from './signals.mjs';
 import { approvalFile, currentPhase, ppPath, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
@@ -133,6 +134,7 @@ export async function compare(root, args, out) {
     await checkpoint();
   }
   const names = runs[2].record.scenarios.map((s) => s.name);
+  const notRun = loadScenarios(root, manifest).map((s) => s.name).filter((name) => !names.includes(name));
   const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out('--- compared');
   for (const r of results) for (const line of describe(r)) out(line);
@@ -140,7 +142,7 @@ export async function compare(root, args, out) {
   const count = (s) => results.filter((r) => r.status === s).length;
   out(`${count('changed')} changed, ${count('unchanged')} unchanged, ${count('noisy')} noisy, ${count('failed')} failed, in ${Math.round((Date.now() - started) / 1000)} s`);
   out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join('; ')}`);
-  const record = { phase, runs: runs.map((r) => r.record.run), listed, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...(r.screens ? { screens: r.screens } : {}) })), problems };
+  const record = { phase, runs: runs.map((r) => r.record.run), listed, ...(notRun.length ? { notRun } : {}), results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...(r.screens ? { screens: r.screens } : {}) })), problems };
   writeJson(join(RUNS(root), `compare-${randomBytes(4).toString('hex')}.json`), record);
   writeJson(lastCompareFile(root, phase), record);
   return { phase, runs, results, problems, listed };

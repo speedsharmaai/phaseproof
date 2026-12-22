@@ -22,6 +22,15 @@ export function parseProofArgs(args) {
   return o;
 }
 
+function build(root, phase, record, fresh) {
+  try {
+    return writeReport(root, phase, record, { fresh });
+  } catch (e) {
+    if (e instanceof ReportRefusal) throw e;
+    throw new ReportRefusal(`the report could not be written: ${e.message}${fresh ? '. No proof record was written' : ''}`);
+  }
+}
+
 export async function proofCommand(root, args, out) {
   const o = parseProofArgs(args);
   const phase = currentPhase(root);
@@ -30,23 +39,27 @@ export async function proofCommand(root, args, out) {
   // Before the long run, so a folder that will be refused is refused now.
   if (o.out !== null) checkOut(root, o.out, ['index.html']);
   ensureLine(ppPath(root, '.gitignore'), 'proof/');
+  let compared = null;
   if (o.run) {
     // An attempt that is cut off, or cannot start, leaves no earlier pass behind.
     dropProof(root, phase);
-    const compared = await compare(root, o.before, out);
+    compared = await compare(root, o.before, out);
     const now = readJson(approvalFile(root, phase), null);
     if (!now || approvalId(now) !== approvalId(approval)) throw new ReportRefusal('the phase was approved again while this ran, so no proof record was written. Run phaseproof proof again');
-    writeProof(root, approval, compared);
   }
   const record = readJson(lastCompareFile(root, phase), null);
   if (!record) throw new ReportRefusal(`no run is recorded for phase ${phase} yet, so there is nothing to build from. Run phaseproof proof without --no-run`);
-  const report = writeReport(root, phase, record);
-  const { model, unread } = report.page;
+  const report = build(root, phase, record, o.run);
+  // Only once the page exists: a proof with no report to read is not left behind.
+  if (compared) writeProof(root, approval, compared);
+  const { model, skipped } = report.page;
   const passed = model.verdict === 'PASSED' && model.sealed;
-  out(`--- report\nverdict: ${model.verdict}${model.sealed ? '' : ', NOT SEALED'}. ${model.cases.filter((c) => c.status === 'passed').length} of ${model.cases.length} cases passed.`);
+  const total = model.cases.length + model.notRun.length;
+  out(`--- report\nverdict: ${model.verdict}${model.sealed ? '' : ', NOT SEALED'}. ${model.cases.filter((c) => c.status === 'passed').length} of ${total} cases passed.`);
   for (const c of model.cases) if (c.status !== 'passed') out(`  ${c.name}: ${c.reason}`);
+  if (model.notRun.length) out(`did not run: ${model.notRun.join(', ')}`);
   for (const note of model.notes) out(`note: ${note}`);
-  if (unread.length) out(`warning: ${unread.length} env file(s) could not be read`);
+  if (skipped) out('warning: some values could not be hidden or were not used. The notes above say which');
   out(`report: ${join(report.dir, 'index.html')}`);
   if (o.zip) out(`zip: ${writeZip(root, phase, report)}`);
   if (o.single) out(`single file: ${writeSingle(root, phase, report)}`);
