@@ -32,6 +32,7 @@ Someone who heard about phaseproof and wants to read how it works before install
 | Turning Pages on | The repository's Pages setting is switched to "GitHub Actions" once, by the planner, at the start of the build |
 | What the plugin user gets from the site | Nothing new runs because of the website. The folder is source files only; the hook, the script and the skills do not touch it |
 | One product fix, for 1.0.1 | A mock's first answers are slow while its Java process warms up, although its health check already passes. An app with a short timeout can then fail the first scenario for no fault of its own. The simulation warms each mock before the first scenario |
+| A second product fix, found while checking the first | A scenario request could go out on a connection the app had already closed, after a slow docker step, and fail. Each request now opens its own |
 | Docs and privacy | The README links to the site. The "what it runs and sends" page under `docs/` says the plugin never uses the website folder. PRIVACY.md says the site's own pages set no cookies and load nothing from other hosts, and that GitHub, which serves them, logs visitors' addresses as any web host does |
 | Release | Version 1.0.1, changelog, tag and GitHub release |
 

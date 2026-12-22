@@ -4,6 +4,7 @@
 
 - The guides and the reference pages are a website with search, at [speedsharmaai.github.io/phaseproof](https://speedsharmaai.github.io/phaseproof/). It is built from the same files as `docs/`
 - Each simulated API is warmed before the first scenario. A mock that had just started could take seconds to answer, so an app with a short timeout could fail the first scenario for no fault of its own
+- Each scenario request uses its own connection. On a busy machine a step could fail with a connection error, because a kept connection that the app had closed in the meantime was used again
 
 Changes to earlier tests: the version pins moved to 1.0.1
 

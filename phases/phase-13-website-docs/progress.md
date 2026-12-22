@@ -80,11 +80,25 @@ The second request took 5 to 22 ms in every case. So asking for `/` removes most
 
 Images built for these runs and the Playwright image were removed afterwards.
 
+## Found and fixed: a request on a closed connection
+
+In compare run 1, step 2 of `payments-500` (the first request to the app after the fault step) ended with `UND_ERR_SOCKET`. The step before it passed, and so did the same scenario in the first before run.
+
+`fetch` keeps a connection open for the next request. The docker calls between two steps block the process, so when they take longer than the app's keep-alive time (5 s in Node), the process has not yet seen that the app closed the connection, and uses it again. Tried in a small script: a plain Node server, a POST, a blocked wait, another POST, six times each.
+
+| Wait | Kept connection | `connection: close` |
+|---|---|---|
+| 4.5 s | 6 of 6 | 6 of 6 |
+| 5.5 s | 6 of 6 | 6 of 6 |
+| 7 s | 3 of 6, the rest `ECONNRESET` | 6 of 6 |
+
+Requests now send `connection: close`, unless the scenario sets that header itself. This was the likely cause of the failed run. The failed run itself was not repeated.
+
+The changelog page is also left out of the site's search, where its entries came up between the guides.
+
 ## Found, not fixed
 
-- In compare run 1, step 2 of `payments-500` (the first request to the app after the fault step) ended with `UND_ERR_SOCKET`: the connection through the door closed without an answer. The step before it, `order-total`, passed, and so did the same scenario in the first before run. The load average read just after that run was about 30. It did not happen in the other two runs. The cause is not known. A reused keep-alive connection closed as the request went out would look like this, but that is unproven.
 - The warm-up asks for `/`, which does not warm a stub's own path completely (table above).
-- Search ranks changelog entries between the guides. It can be tuned later.
 - `documentationUrl` in `.claude-plugin/plugin.json` still points at the README.
 
 ## Left for the planner

@@ -87,6 +87,8 @@ async function request(ctx, step, caps) {
   const headers = Object.fromEntries(Object.entries(fill(step.headers ?? {}, caps)).map(([k, v]) => [k.toLowerCase(), v]));
   const body = step.body === undefined ? undefined : JSON.stringify(fill(step.body, caps));
   if (body !== undefined) headers['content-type'] ??= 'application/json';
+  // A docker call between two steps blocks this process, so a kept connection the app has closed since would be used again and fail the step.
+  headers.connection ??= 'close';
   let res;
   let raw = '';
   // One controller of our own, held for the whole call: AbortSignal.timeout and AbortSignal.any are held weakly on Node 20 and can lose the abort.

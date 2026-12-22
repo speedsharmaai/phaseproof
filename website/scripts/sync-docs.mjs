@@ -9,7 +9,8 @@ const REPO = 'https://github.com/speedsharmaai/phaseproof';
 const SAMPLE = 'docs/sample-proof';
 const PICTURE = /\.(png|jpe?g|gif|svg|webp)$/i;
 const MODES = { '#gh-light-mode-only': '{.only-light}', '#gh-dark-mode-only': '{.only-dark}' };
-const CHANGELOG = { title: 'Changelog', description: 'What changed in each phaseproof release.' };
+// Left out of the search, where its many short entries came up between the guides.
+const CHANGELOG = { title: 'Changelog', description: 'What changed in each phaseproof release.', search: false };
 const OUTPUTS = [...SECTIONS.map((s) => s.dir), 'changelog.md', 'public/pictures', 'public/sample-proof'];
 // Code is matched first and left as it is, so a link written as an example is never rewritten.
 // A run of backticks with no run of the same length after it, in the same paragraph, is ordinary text.

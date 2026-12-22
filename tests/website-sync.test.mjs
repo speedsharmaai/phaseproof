@@ -48,6 +48,7 @@ test('every guide and reference page gets a copy, and the changelog becomes one 
   const changelog = readHeader(read('changelog.md'));
   assert.equal(changelog.fields.title, 'Changelog');
   assert.ok(changelog.fields.description);
+  assert.equal(changelog.fields.search, 'false', 'the search is for the guides and the reference');
   assert.match(changelog.body, /\[the guide\]\(\/guide\/zebra\)/);
 });
 

@@ -171,6 +171,15 @@ test('request steps pass and fail on status and body fields; a failed step stops
   assert.equal(wrongField.steps[0].why, 'field');
 });
 
+test('each request opens its own connection, so one the app closed between two steps is never used again', async (t) => {
+  const ports = new Set();
+  const { ctx, hits } = await rig(t, (r) => void ports.add(r.socket.remotePort));
+  const result = await runScenario(ctx, 'x', quick([req('/a'), req('/b'), req('/c', { headers: { Connection: 'keep-alive' } })]), () => {});
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(hits.map((h) => h.headers.connection), ['close', 'close', 'keep-alive'], 'a scenario can still ask for its own');
+  assert.equal(ports.size, 3);
+});
+
 test('a capture feeds the next request, and what each step saw is kept with a hash and no body in the result', async (t) => {
   const { ctx, hits } = await rig(t, (r) => (r.method === 'POST' ? { status: 201, body: { id: 'abc', token: 'sk-live-0123456789abcdef', note: 'swordfish99 here' } } : { body: { id: 'abc' } }));
   ctx.secrets = ['swordfish99'];
