@@ -1,6 +1,6 @@
-# Files
+# Files in your project
 
-## What it writes in your project
+`/phaseproof:kickoff` and the skills write ordinary documents. The script keeps its records in `.phaseproof/`.
 
 ```
 your-project/
@@ -8,7 +8,7 @@ your-project/
 ├── WORKLIST.md                   now, next, waiting on the owner
 ├── docs/
 │   ├── stack.md                  what the project talks to, written by /phaseproof:stack
-│   ├── decisions/0001-stack.md   ADRs
+│   ├── decisions/0001-stack.md   decision records
 │   ├── learnings.md              what earlier phases taught, read before planning and review
 │   └── design/                   screens table, tokens, exports/
 ├── phases/
@@ -20,26 +20,74 @@ your-project/
 │       ├── progress.md           verification transcript
 │       └── gate.md               criteria table and the call
 └── .phaseproof/
-    ├── config.json               the check commands, and the roles if you set any
+    ├── config.json               check commands, and roles if you set any
     ├── state.json                current phase
-    ├── stack.json                the stack map: names, kinds and file:line positions only, safe to commit
-    ├── reviews/                  reviewer reports, verbatim, and outside reviews the script saved
-    ├── approvals/                owner sign-offs, providers.json (the providers the owner allowed) and hosts.json (the other tools installed)
-    ├── runs/                     last check results, what code the review saw, review history, outside reviews, facts checked at gates
+    ├── stack.json                the stack map: names, kinds and file:line only
+    ├── reviews/                  reviewer reports, word for word
+    ├── approvals/                your sign-offs, allowed providers, installed hosts
+    ├── runs/                     check results, review history, what the reviews saw
     ├── blocks/                   phases stopped after two failed reviews
     ├── gates/                    closed phases, with check results and review hashes
-    ├── proof/                    proof reports with their pictures and videos, gitignored
-    ├── cache/                    per-session state (facts shown, time of the last code edit) and what sim runs saw, gitignored
+    ├── proof/                    proof reports, kept out of git
+    ├── cache/                    per-session state and what sim runs saw, kept out of git
     ├── .gitignore                keeps cache/ and proof/ out of git
     └── .gitattributes            union merge for the review history
 ```
 
 Commit `.phaseproof/` with the code, except `cache/` and `proof/`. The approvals and gates are the audit trail.
 
-`phaseproof install codex` writes these files outside `.phaseproof/`, and `uninstall codex` takes them back:
+After one phase that used no roles and no simulation, this is all that is in it:
 
-- `.codex/hooks.json`: phaseproof's PreToolUse and PostToolUse entries, added to whatever is already there
-- `.agents/skills/phaseproof-<name>/SKILL.md`: the skills in Codex's format, one folder each (build, design, doctor, kickoff, phase, quick, report, ship, status)
+```
+$ find .phaseproof -type f | sort
+.phaseproof/.gitattributes
+.phaseproof/.gitignore
+.phaseproof/approvals/phase-01.json
+.phaseproof/config.json
+.phaseproof/gates/phase-01.json
+.phaseproof/reviews/phase-01-code.md
+.phaseproof/runs/facts.json
+.phaseproof/runs/phase-01-checks.json
+.phaseproof/state.json
+```
+
+## Committed records
+
+Stability: stable in 1.x.
+
+| Record | What it holds |
+|---|---|
+| `approvals/phase-NN.json` | What you signed: scope, locked tests, checks, roles |
+| `approvals/providers.json` | The outside reviewers you allowed, and their settings |
+| `approvals/hosts.json` | The other tools installed in this project |
+| `gates/phase-NN.json` | The closed phase, its check results and review hashes |
+| `reviews/phase-NN-*.md` | Reviewer reports as they were written |
+| `runs/reviews.jsonl` | One line per saved review |
+| `runs/outside-reviews.jsonl` | Each call to an outside reviewer, chained by hash |
+| `runs/roles-applied.jsonl` | Which model each agent was started on |
+| `runs/sim/*.json` | One small record per simulation run |
+| `runs/phase-NN-proof.json` | The proof record the gate reads |
+
+The agent's file tools cannot write `approvals/`, `gates/`, `runs/`, `blocks/` or `proof/`.
+
+## The proof report folder
+
+Stability: may still change in 1.x.
+
+```
+.phaseproof/proof/phase-01/
+├── index.html     the report, opens from disk
+└── assets/        screenshots and videos
+```
+
+`--zip` also writes `proof-phase-01.zip` beside it. See [read a proof report](../guide/read-a-proof-report.md).
+
+## Files written for other tools
+
+`phaseproof install codex` writes these, outside `.phaseproof/`, and `uninstall codex` takes them back:
+
+- `.codex/hooks.json`: two hook entries, added to whatever is there
+- `.agents/skills/phaseproof-<name>/SKILL.md`: the skills in Codex's format (build, design, doctor, kickoff, phase, quick, report, ship, status)
 - `AGENTS.md`: a short section between `<!-- phaseproof:begin -->` and `<!-- phaseproof:end -->`, created if the file is missing
 
-`phaseproof install copilot`, `gemini` or `antigravity` writes one file each and `uninstall` takes it back: `.github/hooks/phaseproof.json` (Copilot CLI), `.gemini/settings.json` (Gemini CLI, phaseproof's entry added to the settings already there) or `.agents/hooks.json` (Antigravity CLI).
+For `copilot`, `gemini` or `antigravity` it writes one file each: `.github/hooks/phaseproof.json`, `.gemini/settings.json` (its entry added to your settings) or `.agents/hooks.json`.

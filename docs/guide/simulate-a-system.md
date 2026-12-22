@@ -1,30 +1,149 @@
 # Simulate a system
 
-## The simulation
+You want to try a change against real databases and queues, without touching staging, a real vendor or a real customer.
 
-`phaseproof sim` runs the whole system in Docker with the internet cut off, so a change can be tried against real databases and brokers without touching staging, a real vendor or a real customer. phaseproof drives the `docker` command that is already on your machine and bundles nothing: real images for the infrastructure, a WireMock container for each outside API, and one proxy container, the door, that lets your machine reach the app.
+`phaseproof sim` runs the whole system in Docker with the internet cut off. It drives the `docker` command already on your machine and bundles nothing: real images for your infrastructure, a WireMock container for each outside API, and one proxy, the door, that lets your machine reach the app. It works for a system that already has a compose file.
 
-- `phaseproof sim init [--mock <api>=<openapi file>@<service>.<ENV_KEY>]...` writes a first `sim/` from `.phaseproof/stack.json` and your compose file: `sim.json`, `compose.sim.yml` and one folder of WireMock stubs per mocked API (made from the OpenAPI file, with header values and anything that looks like a credential replaced by `<redacted>`). `sim/` is code, so `init` checks for itself that the phase is approved and refuses with the same message the hook gives when it is not. It never overwrites an existing `sim/`.
-- `phaseproof sim up` creates the containers without starting them, inspects every one, and starts them only if each sits on the one internal network and nothing else: no host networking, no published port, no privileged mode, no Docker socket, the door being the one exception, checked to be the image and command phaseproof wrote. It waits for every service's health check, prints the one it is waiting on, and on a timeout shows that service's last 20 log lines and removes everything. Then a throwaway container on the sealed network tries an HTTPS request, a DNS lookup of an outside name, a request to the host machine's address and a request to the outside by way of the door; all four have to fail. Both results go to `.phaseproof/runs/phase-NN-sim.json`, and the printed line `network: sealed` is a finding about the containers Docker created, not a setting in a file. The door's host ports are free ones bound to 127.0.0.1, printed at the end.
-- `phaseproof sim status [--calls <api>]` lists the containers, inspects them again, and with `--calls` prints what the mock received (method, path, status).
-- `phaseproof sim down` removes the compose project's containers, networks and volumes, and is safe to run twice. An interrupted `sim up` does the same.
+The outputs below come from the orders example in this repository.
 
-### Scenarios, and the image from before against the image after
+## 1. Map what the project talks to
 
-- `phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]` plays the scenarios in `sim/scenarios/` against the sealed simulation. It builds the images first, always, from the code as it is (so no image can be older than the code), takes the code's fingerprint before the build and again after the run, checks the seal when the simulation comes up and again when the run ends, and writes one small record per run to `.phaseproof/runs/sim/` (committed): the two fingerprints, the image ids, both seal results, and for each step its start, duration, outcome and a hash of what it saw. No response bodies, no messages, no headers. What each step saw goes to `.phaseproof/cache/sim/<run>/`, which is kept out of git, after credential-looking keys and values and the secrets in the services' environment are replaced. If the code or the seal moved during the run, the record says so and cannot count as proof. The images are named `<compose project>-before-<service>` and `<compose project>-after-<service>`, and are left in place; `docker image rm` removes them.
-- `--ref base` runs the code of the commit the phase was approved on: it checks that commit out into a temporary `git worktree` in your system's temp folder, builds the images from it, and removes the worktree afterwards, also when the run fails or is interrupted. Your own working tree and branches are not touched. "Before" is the old code with the current compose files and the current `sim/`, so both images are measured with the same ruler. `--before-image app=orders:before` uses an image that already exists (the one in production, say) for that service instead; it must be present locally (phaseproof never pulls it), it is recorded by its id, and the record says "image supplied, not built here", because it was built by someone else from code phaseproof never saw.
-- `phaseproof sim compare` runs "before" twice and "after" once and lists each scenario as unchanged, changed or noisy, field by field (`order-total: changed  before 10.01  after 10.02`). A capture that differs between the two "before" runs is noisy, with the field that moved, and is not counted as a change until a noise rule in `sim/sim.json` covers it. The compare fails on a changed scenario that `**Changes behaviour:**` in the scope does not list, on a listed one that did not change, on a noisy or failed scenario, and on a run that cannot count as proof. A phase with no approval yet runs `--ref head` only, and says so.
-- A scenario can break something on purpose with a `fault` step: stop, pause or resume a service, take one off the sealed network and put it back, or make one mocked API slow, erroring or drop the connection (set through the mock's own admin API). Every fault is undone, in reverse order, when the steps end, fail, throw or are interrupted, before the `cleanup` steps run, and `sim run` writes when each one started and ended in its record. A fault that could not be undone (the run was killed) shows under `ACTIVE FAULTS` in `phaseproof sim status`, and `sim run` refuses to start until `sim down` clears it. After a run, `sim status` still says whether every service ended healthy with no fault active. `templates/scenarios/` has six recipes (replica down, primary down, broker restart, API slow, API erroring, connection dropped), each opening with the sentence of what should still be true. `stop` kills the process and `pause` freezes it, and they are different failures: a recipe says which it uses and why. A failure scenario that fails is the result, not a bug in phaseproof.
-- A scenario can also look at the screen. A `browser` step runs one Playwright test file from `sim/browser/` and keeps a video of the flow, the screenshots the test names and, for a failed step, the trace, under `.phaseproof/cache/sim/<run>/evidence/` (kept out of git), with the list (kind, name, scenario, step, size, sha256) in the run record. The browser runs in a container on the sealed network, in Playwright's official image `mcr.microsoft.com/playwright:v1.65.2-noble`, pinned by digest: about 1 GB, pulled once by `phaseproof sim pull-browser` (`--check` only says whether it is there), plus the packages in `sim/browser/package-lock.json`, built before the seal. The test files go in read-only and nothing is mounted for writing: references are copied in before the container starts and the output is copied out after it exits. `sim compare` compares each screenshot with the first before run's with Playwright's own comparison and reports `send-message / composer: changed` with a difference image, and the same rule as captures applies: a changed screen in a scenario `**Changes behaviour:**` does not list fails it. Two before runs that disagree make a screenshot noisy. `"mode": "host"` in `sim.json` runs your own browser instead; that run is recorded "browser not sealed" and is never proof. The command runs without a shell, so on Windows give a real program, not `npx` or a `.cmd` file (Node refuses to start those without a shell): `["node", "node_modules/@playwright/test/cli.js", "test"]`. Windows has no process groups here, so a stop (the step limit, Ctrl-C) kills only the direct child, and a browser it started can be left running. Any scenario with a browser step makes the run "browser not sealed" in host mode, whether or not the step ran. The last 3 runs of a phase keep their evidence. A `realtime` step (a WebSocket through the door) needs Node 22; on Node 20 `doctor` and the step say so.
-- `phaseproof sim run --online [scenario...]` and `sim up --online` are the owner's alone, typed in a terminal (the agent's shell refuses the plain spellings, and so does the command without a real terminal; a spelling hidden on purpose, such as an alias, a variable, a copy of the script or a faked terminal, is not stopped). They run the scenarios with the network on, against the real or sandbox addresses your environment holds in the variable the app reads each API from (`mocks.<api>.env` in `sim.json`), so they send real requests with the real keys your environment gives the app. Before it starts it prints those addresses and says that with the network on, the containers can reach anything this machine can; nothing limits them to those addresses, and it waits for you to type `yes`. The mock container stays as a recorder that passes every call on, so there is something to compare. The run is recorded as not sealed, with the addresses, and nothing in a later phase accepts it as proof. `phaseproof sim drift` compares, call by call, what the mocks answered in the last sealed run with what the real APIs answered in the last online run (status, and the shape and values of the body, under the same noise rules) and prints one line per call. It reports and never changes the mock: the owner decides, updates `sim/` and approves again.
-- A scenario is data (see `templates/scenarios-README.md`): request, run (a command inside one named service's container, never on the host), message in and out for Kafka, called (the mock's journal) and wait (a condition with a limit, never a fixed sleep). Files are checked strictly when read, with the file, the step and the key named and no text from the file repeated.
-- `**Proof:** required` in a phase's scope signs the simulation with the phase. `sim/` may be written while the phase is unapproved (so scenarios arrive with the plan, and only through the file tools, to a plain file with no link on the way); `approve` hashes every file under it, refuses an overlay that changes how a project service is built or mounts anything over a service built from the repo, prints how many files it signed and what the overlay does to each service, and records the full path of `docker`, the endpoint it resolves to and the daemon's own id. After that, the file tools cannot write under `sim/`, a change by any other route closes code and the gate and names the file, and `sim run` uses the recorded `docker` program and refuses another endpoint or daemon.
+```
+$ phaseproof stack
+database
+  mongodb  .  agreed  package.json:15  src/server.mjs:2  docker-compose.yml:4  docker-compose.yml:18
+cache
+  redis  .  agreed  package.json:16  src/server.mjs:3  docker-compose.yml:45
+queue
+  kafka  .  agreed  package.json:14  src/server.mjs:4  docker-compose.yml:53
+specs that match no dependency (they may describe this project's own API)
+  openapi/payments.yaml  payments
+```
 
-Known limits of the simulation commands:
+## 2. Write the simulation
+
+In Claude Code, `/phaseproof:simulate` does this and fixes what does not start. On other tools, run it yourself:
+
+```
+$ phaseproof sim init --mock payments=openapi/payments.yaml@app.PAYMENTS_URL
+wrote sim/sim.json, sim/compose.sim.yml and stubs under sim/mocks/payments
+next: read sim/, then run phaseproof sim up
+```
+
+The `--mock` says: replace the payments API with a mock made from that OpenAPI file, and point the app's `PAYMENTS_URL` at it. Header values and anything that looks like a credential are written as `<redacted>`.
+
+`sim/` is code. `init` needs an approved phase, refuses with the same message as the hook when there is none, and never overwrites an existing `sim/`. Commit it.
+
+## 3. Start it
+
+```
+phaseproof sim up
+```
+
+From a run of this example:
+
+```
+waiting on app (created)
+waiting on app (starting)
+sim up: 10 containers running, 9 services healthy in 46 s
+network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)
+door: app http://127.0.0.1:60801
+```
+
+`network: sealed` is a finding, not a setting. phaseproof creates the containers, inspects every one, and starts them only if each sits on the one internal network and nothing else: no host networking, no published port, no privileged mode, no Docker socket. The door is the one exception, checked to be the image and command phaseproof wrote. Then a throwaway container tries an HTTPS request, a DNS lookup, your host machine and a way out through the door. All four must fail.
+
+If a service does not become healthy, you see its last 20 log lines and everything is removed. `sim status` inspects again, and with `--calls payments` shows what the mock received. `sim down` removes everything and is safe to run twice. An interrupted `sim up` removes everything too.
+
+## 4. Write scenarios
+
+A scenario is a JSON file in `sim/scenarios/`: what to send, what must happen, and how a person would check it. The step kinds and keys are in [scenarios](../reference/scenarios.md).
+
+A `fault` step breaks something on purpose: stop, pause or disconnect a service, or make a mocked API slow, failing or dropping connections. `stop` kills the process and `pause` freezes it, which are different failures. Every fault is undone, in reverse order, when the steps end, fail or are interrupted. A fault that could not be undone (a killed run) shows under `ACTIVE FAULTS` in `sim status`, and `sim run` refuses until `sim down`. A failure scenario that fails is a result, not a bug in phaseproof. `templates/scenarios/` has six recipes.
+
+A `browser` step runs a Playwright file from `sim/browser/` and keeps a video, screenshots and, on failure, a trace, in `.phaseproof/cache/sim/<run>/evidence/`. The browser runs inside the seal, in `mcr.microsoft.com/playwright:v1.65.2-noble`, pinned by digest, about 1 GB. You pull it once with `phaseproof sim pull-browser`; `--check` only says whether it is there. The packages in `sim/browser/package-lock.json` are built in before the seal. The test files go in read-only and nothing is mounted for writing: references are copied in before the container starts, and the output is copied out after it exits. `"mode": "host"` in `sim.json` uses your own browser. A run with any browser step in host mode is recorded "browser not sealed" and is never proof, whether or not the step ran. If you are on Windows, where the command runs without a shell, give a real program, not `npx` or a `.cmd` file: `["node", "node_modules/@playwright/test/cli.js", "test"]`. Windows has no process groups here, so a stop kills only the direct child and a browser can be left running.
+
+A `realtime` step, a WebSocket, needs Node 22.
+
+## 5. Compare before and after
+
+```
+phaseproof sim compare
+```
+
+It runs the old code twice and the new code once. From a run with a planted change to how an order is rounded:
+
+```
+--- before   (51 s)   --- before again, to see what moves by itself   (49 s)   --- after   (48 s)
+--- compared
+charge-called-once: unchanged
+health: unchanged
+...
+order-total: changed  before 10.01  after 10.02
+repeated-key-charges-once: unchanged
+1 changed, 7 unchanged, 0 noisy, 0 failed, in 147 s
+```
+
+A value that differs between the two "before" runs is noisy, not a change, until a `noise` rule covers it. The compare fails on a change that `**Changes behaviour:**` does not list, on a listed one that did not change, on a noisy or failed scenario, and on a run that cannot count as proof. A screenshot is compared with Playwright's own comparison and reported like `send-message / composer: changed`, with a difference image. The same rules apply, and two "before" runs that disagree make it noisy.
+
+A failure is not always your app's fault: the first request to a mock can take over 2 seconds on a busy machine while WireMock warms up, even though its health check already passed, so an app with a short timeout can fail the first scenario for no other reason.
+
+"Before" is the code of the commit the phase was approved on, checked out into a temporary `git worktree` and built, with today's compose files and `sim/`, so both sides are measured the same way. Your working tree and branches are not touched. `--before-image app=orders:before` uses an image you already have for that service, such as the production one. It must be present locally, and the record says it was supplied, not built here. A phase with no approval yet can only run `--ref head`.
+
+One run at a time: `phaseproof sim run order-placed`. It builds the images first, so no image is older than the code, and writes a small record to `.phaseproof/runs/sim/` with fingerprints, image ids, both seal checks and a hash of what each step saw. No bodies, messages or headers are committed. What steps saw goes to `.phaseproof/cache/sim/`, with secrets replaced. If the code or the seal moved during the run, the record says it cannot count:
+
+```
+record: .phaseproof/runs/sim/phase-01-after-faf1d904.json, CANNOT COUNT AS PROOF: code changed during the run
+phaseproof: this run cannot count as proof
+```
+
+The last 3 runs of a phase keep their pictures and videos. Built images are left in place; `docker image rm` removes them; they are named `<compose project>-before-<service>` and `-after-<service>`. After a run, `sim status` still says whether every service ended healthy with no fault active.
+
+## Make it part of the gate
+
+Write `**Proof:** required` in the phase's scope. Approval then signs `sim/`:
+
+```
+$ phaseproof approve 01
+Proof required. Signed 13 files under sim/. They are closed to edits now; a change by any route closes code until you approve again.
+What the overlay does to each service:
+  app: built from ..., mounts none, overrides depends_on, networks, environment.PAYMENTS_URL
+  door: new in the overlay, image nginx:1.30.9-alpine3.24-slim@sha256:2192..., mounts none
+  mock-payments: new in the overlay, image wiremock/wiremock:3.13.2, mounts .../sim/mocks/payments:/home/wiremock
+```
+
+`sim/` may be written while the phase is unapproved, only through the file tools, so scenarios arrive with the plan. Approval refuses an overlay that changes how one of your services is built or mounts anything over a service built from the repo. It records the path of `docker`, where it points and the daemon's id, and a run refuses any other. Then see [read a proof report](read-a-proof-report.md).
+
+## Running against the real API
+
+```
+phaseproof sim run --online
+phaseproof sim drift
+```
+
+This is yours alone, typed in a terminal. It runs the scenarios with the network on, against the addresses your environment holds in the variables the app reads (`mocks.<api>.env`), so it sends real requests with the real keys your environment gives the app. It prints the addresses, says the containers can reach anything your machine can, and waits for you to type `yes`. The mock stays as a recorder. The run is recorded as not sealed, and nothing accepts it as proof.
+
+`sim drift` compares, call by call, what the mocks answered in the last sealed run with what the real APIs answered online. It reports and never changes the mock: you decide, update `sim/` and approve again.
+
+The agent's shell refuses the plain spellings, and the command refuses without a terminal. An alias, a variable, a copy of the script or a faked terminal is not stopped.
+
+## What the seal cannot see
+
+- Pulling and building images happen with the network on, before the seal exists, and a Dockerfile can fetch anything.
+- The check is an allowlist: every field it reads (networks, ports, mounts, namespaces, capabilities, security options, devices, and the door's whole configuration) must be something it expects. It is taken before the containers start and again once healthy, so a change made and undone later is not seen.
+- A replaced `docker` program on your `PATH`, or a path swapped for a link between inspection and start, is not caught. The recorded `docker` stops a stand-in that is only first on `PATH`, not a replaced program or daemon, a changed Docker context or config folder, or a stand-in compose plugin.
+- Mock redaction matches header values and key names, never secret values, because phaseproof does not read env values there. A secret under an innocent key in a spec example is not recognised.
+
+A bind mount is allowed only from inside `sim/` with no symbolic link on the way. The door is the pinned nginx image, found by digest, and refused if it has a build section or was built locally. Anything in your compose file that gives a service a second network, a socket mount or privileged mode arrives in the simulation and is refused, with the service named. phaseproof removes the published ports of every service but the door from the merged compose model, because Compose 2.18 cannot do that from an overlay.
+
+The oldest `docker compose` it has been run against is 2.18. `doctor` says when yours is older, when Docker is missing or not running, when less than 5 GB of disk is free, and when an image is built for another chip.
+
+## Other limits
 
 - If phaseproof is killed outright (kill -9 or a crash), its containers stay up and its compose model stays in `.phaseproof/cache`, which for an online run holds your keys. `sim status` shows both, and `sim down` removes them.
-- A Ctrl-C during the container inspection takes effect a few seconds later, so the containers may start briefly before they are removed.
-
-What this does not do: an online run has no seal at all, and what shows it was typed by the owner is a terminal and a hook on plain spellings, not a password. Drift sees only calls the scenarios make, and only scenarios run both ways. The seal is checked when the simulation comes up and again when the run ends, not in between, so a container changed and changed back during the run is not seen. The recorded `docker` stops a stand-in that is merely first on `PATH`; it does not stop an agent that replaces the real program or the daemon, and it does not see a changed Docker context, a changed Docker config folder or a stand-in compose plugin. A `receive` step counts only messages published after its scenario began (it notes where each topic ends first). The overlay's `command` and `entrypoint` for a project service are shown in the approval summary but not refused, and a `run` argument is checked for the word `sleep` only as a word, so a disguised sleep passes. A scenario checks what it checks: a scenario that cannot fail proves nothing, which is why the reviewers read them. `sim run` builds images with the network on, and a Dockerfile can fetch anything.
-
-What the seal cannot see: pulling an image and building one happen with the network on, before the seal exists, and a Dockerfile can fetch anything. The check is an allowlist: a container is sealed only when every field phaseproof reads (networks, ports, mounts, namespaces, capabilities, security options, devices, and for the door its whole configuration) is something it expects, and it is taken twice, before the containers start and again once they are healthy. Mock redaction matches header values and key names, never secret values, because phaseproof does not read env values: a secret placed under an innocent key in a spec example is not recognised. A bind mount is allowed only from inside `sim/` with no symbolic link on the way, and the door is the pinned nginx image, found by its digest and refused when it has a build section or was built locally. The seal says nothing about a container changed and changed back later. An agent that replaces the `docker` program on its `PATH`, or that swaps a path for a link and swaps it back between the first inspection and the start, is not caught: phaseproof stops drift, not intent. Compose files are merged, and phaseproof removes the published ports of every service but the door from the merged model before creating anything, because the compose that ships with older Docker Desktop (2.18) cannot do it from an overlay; anything else in your compose file that gives a service a second network, a socket mount or privileged mode arrives in the simulation and is refused by the seal check, with the service named. The oldest `docker compose` phaseproof has been run against is 2.18; `doctor` says when it is older, when Docker is missing or not running, when less than 5 GB of disk is free, and when an image is built for another chip. On Codex and the other tools without skills, run `phaseproof sim init` yourself; the `/phaseproof:simulate` skill, which fills in health checks and seed data and fixes what does not start, is Claude Code only.
+- A Ctrl-C during the container inspection takes a few seconds, so containers may start briefly before they are removed.
+- An online run has no seal at all, and what shows you typed it is a terminal and a hook on plain spellings, not a password.
+- Drift sees only calls the scenarios make, and only for scenarios run both ways.
+- A `receive` step counts only messages published after its scenario began.
+- The overlay's `command` and `entrypoint` for your service are shown at approval but not refused.
+- A `run` step is checked for the word `sleep` only as a word, so a disguised sleep passes.
+- A scenario that cannot fail proves nothing, which is why the reviewers read them.

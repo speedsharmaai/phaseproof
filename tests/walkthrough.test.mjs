@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeCommands, cloneCommand, codexCommands, events, gateRefused, loadedPlugins, parseArgs, pluginArgs, shellCommand, skipReason, slashCommand, toolResults } from './e2e/readme-walkthrough.mjs';
+import { claudeCommands, cloneCommand, codexCommands, events, gateRefused, loadedPlugins, linkSteps, parseArgs, pluginArgs, shellCommand, signInEnv, skipReason, slashCommand, toolResults } from './e2e/readme-walkthrough.mjs';
 
 const README = '```\n/plugin marketplace add o/r\n/plugin install p@p\n```\n\n```\n/phaseproof:kickoff a tracker    (note)\n/phaseproof:phase 01 sign-in     scope\n/phaseproof:approve 01           you\n```\n\n```\ngit clone https://github.com/speedsharmaai/phaseproof ~/phaseproof\nln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof    # once\ncd your-project && phaseproof init && phaseproof install codex\nphaseproof allow claude        # the owner\n```\n';
 
@@ -10,6 +10,22 @@ test('the commands are read out of the README code blocks, without their notes',
   assert.equal(codexCommands(README).link, 'ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof');
   assert.equal(slashCommand('/a b    c'), '/a b');
   assert.equal(shellCommand('x "#"  # note'), 'x "#"');
+});
+
+test('each /plugin command may sit in a code block of its own', () => {
+  const split = README.replace('/plugin marketplace add o/r\n/plugin install p@p', '/plugin marketplace add o/r\n```\n\n```\n/plugin install p@p');
+  assert.deepEqual(claudeCommands(split), claudeCommands(README));
+  assert.throws(() => claudeCommands(split.replace('/plugin install p@p', '/x')), /no code block with "\/plugin install"/);
+});
+
+test('the README\'s mkdir line runs between the clone and the link, and only under the run\'s own home', () => {
+  const made = README.replace('ln -s ', 'mkdir -p ~/.local/bin\nln -s ');
+  assert.equal(codexCommands(README).mkdir, null);
+  assert.equal(codexCommands(made).mkdir, 'mkdir -p ~/.local/bin');
+  assert.equal(codexCommands(README.replace('ln -s ', 'mkdir -p /usr/local/x\nln -s ')).mkdir, null);
+  const { clone, link } = codexCommands(made);
+  assert.deepEqual(linkSteps(codexCommands(made), null), [clone, 'mkdir -p ~/.local/bin', link]);
+  assert.deepEqual(linkSteps(codexCommands(README), null), [clone, link]);
 });
 
 test('a README without a command block fails with the missing command named', () => {
@@ -36,6 +52,10 @@ test('only phaseproof\'s own refusal counts, and the loaded plugin is read from 
   assert.equal(toolResults(events(stream(refusal))).length, 1);
   assert.deepEqual(loadedPlugins(events(stream(refusal))), ['/p']);
   assert.deepEqual(loadedPlugins([]), []);
+});
+
+test('keys and agent variables from the calling shell are left out of the run', () => {
+  assert.deepEqual(signInEnv({ PATH: 'p', ANTHROPIC_API_KEY: 'x', anthropic_base_url: 'y', CLAUDECODE: '1' }), { PATH: 'p' });
 });
 
 test('a tool that is missing or signed out is skipped with the reason', () => {

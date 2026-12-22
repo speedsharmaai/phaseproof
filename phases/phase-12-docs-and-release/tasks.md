@@ -8,7 +8,7 @@ Build order: the move in task 1, then tasks 2 and 4, then 3 (its report picture 
 - [ ] "Why", shortened to the failures it stops, with the new ones: no way to see what a change did to the running system, and a reviewer from the same model family
 - [ ] Sections that link out instead of explaining in place: models and reviewers, other tools, simulation, the proof report, limits
 - [ ] The commands table, updated, with one line each
-- [ ] First, in a commit of its own: move the long sections to `docs/`, word for word ("What the gate does and does not stop", "Facts bound to files", "What it writes in your project", "What it runs and sends", the simulation, the proof report, model routing, outside reviewers, other tools) to the pages the scope names for them: limits to `guide/what-the-gate-cannot-stop`, facts to `reference/bound-facts`, writes to `reference/files`, runs and sends to `reference/what-it-runs-and-sends`, the stack scanner's table under "Commands" to `reference/commands`, the rest to the guide of the same subject. Leave a one-line stub under each old heading that links to the new page. In the same commit point the tests that read those paragraphs at the new pages, pattern unchanged, and add the new pages to the checks that scan the docs. The full test suite passes on that commit
+- [x] First, in a commit of its own: move the long sections to `docs/`, word for word ("What the gate does and does not stop", "Facts bound to files", "What it writes in your project", "What it runs and sends", the simulation, the proof report, model routing, outside reviewers, other tools) to the pages the scope names for them: limits to `guide/what-the-gate-cannot-stop`, facts to `reference/bound-facts`, writes to `reference/files`, runs and sends to `reference/what-it-runs-and-sends`, the stack scanner's table under "Commands" to `reference/commands`, the rest to the guide of the same subject. Leave a one-line stub under each old heading that links to the new page. In the same commit point the tests that read those paragraphs at the new pages, pattern unchanged, and add the new pages to the checks that scan the docs. The full test suite passes on that commit
 - [ ] `tests/readme.test.mjs`: every `phaseproof <command>` and `/phaseproof:<skill>` the README names exists in the script's command list or in `skills/`; every relative link and image path resolves; and every full GitHub address of this repo (`blob`, `raw`, `tree`) is mapped to the local file and has to exist, with its heading when the link names one
 
 **Check:** `node --test tests/readme.test.mjs` passes, and `wc -c README.md` is under 12,000.
@@ -16,12 +16,12 @@ Build order: the move in task 1, then tasks 2 and 4, then 3 (its report picture 
 ## 2 · Guides and reference
 
 - [ ] Seven guide pages in `docs/guide/`, each tried from a clean folder while writing it, with the real output pasted and trimmed
-- [ ] Reference pages in `docs/reference/`: the eight pages the scope names
-- [ ] `tests/docs.test.mjs`: the command names, config keys, scope lines and scenario step kinds in the reference pages are compared with the lists the script itself uses, so a new key with no doc line fails the test; and every format decision 0008 names has the mark it gives, "stable in 1.x" (config keys, scope and task lines, committed records, commands, default models) or "may still change in 1.x" (scenario steps, `sim.json`, the proof report's layout, hosts not tested live)
-- [ ] Where a list exists only inside a module (scenario step kinds) or as separate words in the code (scope lines), export it from there and use it there; no behaviour changes
-- [ ] "What the gate cannot stop" keeps every limit the README had before this phase, and adds the new ones: outside reviewers see the diff, hosts that fail open, what the seal check does not cover, what a simulation cannot tell you about production
+- [x] Reference pages in `docs/reference/`: the eight pages the scope names
+- [x] `tests/docs.test.mjs`: the command names, config keys, scope lines and scenario step kinds in the reference pages are compared with the lists the script itself uses, so a new key with no doc line fails the test; and every format decision 0008 names has the mark it gives, "stable in 1.x" (config keys, scope and task lines, committed records, commands, default models) or "may still change in 1.x" (scenario steps, `sim.json`, the proof report's layout, hosts not tested live)
+- [x] Where a list exists only inside a module (scenario step kinds) or as separate words in the code (scope lines), export it from there and use it there; no behaviour changes
+- [x] "What the gate cannot stop" keeps every limit the README had before this phase, and adds the new ones: outside reviewers see the diff, hosts that fail open, what the seal check does not cover, what a simulation cannot tell you about production
 
-- [ ] After the rewording, go through the limits in the README as it was at the start of this phase, one by one, and write in `progress.md` where each is now. A limit that is gone needs a reason
+- [x] After the rewording, go through the limits in the README as it was at the start of this phase, one by one, and write in `progress.md` where each is now. A limit that is gone needs a reason
 
 **Check:** `node --test tests/docs.test.mjs` passes. A fresh headless Claude Code session, given nothing but `docs/guide/adopt-an-existing-project.md` and a copy of `examples/orders` with its `sim/` and `.phaseproof/` removed, ends with `docs/stack.md` and `.phaseproof/stack.json` written and its final message naming the next command from the guide.
 
@@ -67,7 +67,7 @@ Build order: the move in task 1, then tasks 2 and 4, then 3 (its report picture 
 ## 7 · Owner steps, prepared and waiting
 
 - [ ] npm: `npm pack --dry-run` output (the list of files that would ship) saved for the owner to read; the two steps to publish written out (set `private` to false, with the tests in `sim-release` and `stack` that expect `true` changed in the same commit, then publish); nothing published. Every link and image in the README resolves from a page outside GitHub as well: npm rewrites relative ones only when `repository` is set
-- [ ] `npm view phaseproof version` run at the start of the phase and noted in `progress.md`
+- [x] `npm view phaseproof version` run at the start of the phase and noted in `progress.md`
 - [ ] Launch drafts in `_launch/posts-1.0.md`, with the new images
 - [ ] Directory listing: the new description and the changed data answers, ready to paste
 - [ ] One message to the owner listing these three, each with its one command or link

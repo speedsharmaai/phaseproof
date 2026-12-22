@@ -1,7 +1,9 @@
 // What the README and docs tests read out of a Markdown page.
 export const fences = (md) => [...md.matchAll(/^ {0,3}```[^\n]*\n([\s\S]*?)^ {0,3}```[ \t]*$/gm)].map((m) => m[1]);
 export const withoutFences = (md) => md.replace(/^ {0,3}```[^\n]*\n[\s\S]*?^ {0,3}```[ \t]*$/gm, '');
-export const codeText = (md) => [...fences(md), ...[...withoutFences(md).matchAll(/`([^`\n]+)`/g)].map((m) => m[1])].join('\n');
+// A block with "$ " prompts is a transcript: only those lines were typed, the rest is output.
+const typed = (block) => (/^\$ /m.test(block) ? block.split('\n').filter((l) => l.startsWith('$ ')).join('\n') : block);
+export const codeText = (md) => [...fences(md).map(typed), ...[...withoutFences(md).matchAll(/`([^`\n]+)`/g)].map((m) => m[1])].join('\n');
 
 export const commandsNamed = (md) => [...new Set([...codeText(md).matchAll(/(?:phaseproof\.mjs["']?|(?<![/\w.-])phaseproof) +([a-z][a-z-]*)/g)].map((m) => m[1]))];
 export const skillsNamed = (md) => [...new Set([...md.matchAll(/\/phaseproof:([a-z][a-z-]*)/g)].map((m) => m[1]))];

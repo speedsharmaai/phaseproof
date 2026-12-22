@@ -1,32 +1,130 @@
 # What the gate cannot stop
 
-## What the gate does and does not stop
+You want to know what you can rely on before you trust it.
 
-When `.phaseproof/state.json` exists in a project, a `PreToolUse` hook:
+It is a guardrail against drift, not a security boundary. What it reliably stops is the common failure: an agent that skips the plan, skips the review, or calls a phase done with red tests. For real prevention, use an OS-level sandbox.
 
-- blocks `Write`, `Edit`, `MultiEdit` and `NotebookEdit` on code until the current phase is approved, and again after its gate passes
-- closes code again when `scope.md`, `tasks.md` or `screens.md` change after approval; re-approving a full phase then needs a fresh docs review. Ticking a box in tasks.md (`- [ ]` to `- [x]`) and line endings are not a change. Only the owner makes a phase quick, with `approve --quick`; nothing in scope.md can. Each phase number may have one folder
-- closes code when a phase is blocked after two failed code reviews, until the owner approves it again
-- keeps locked tests closed: before the phase's first approval, files listed under **Locked tests:** in scope.md may be written if they look like test files, are not committed yet, and have no symlink in their path; a committed test stays closed. Once approved, every locked test is closed to file tools, through any spelling or symlink, even inside `docs/` or `phases/` and even if it is later taken off the list. Paths are matched without regard to case on every system, so two tests that differ only in case are treated as one. Adding a locked test to an approved phase is the owner's job: they write it, list it, and approve again. Their contents are part of the approved scope, so a shell edit or deletion closes code and the gate until the owner approves again, and the message names the file. Line endings are ignored. Approval refuses a locked test that is missing, outside the project, absolute, behind a symlink, cased differently from the file on disk, or not a test
-- runs each command listed under **Gate runs:** in scope.md at every `check` and `gate`, next to the project's checks. They are part of the approved scope, so changing them closes code like any scope edit. Pointing one at the locked tests (`node --test tests/otp.test.js`) means a changed project test command cannot drop them. Runner config still can: jest or vitest with `passWithNoTests` and an ignore pattern, or a pytest conftest that skips, can make the same command run nothing and pass. Prefer runner flags that fail when no test runs, give commands that reach a server a timeout (`curl -m 10`), and the code reviewer is told to check runner config changes. phaseproof reads scope.md as plain text: only ``` fences and HTML comments hide a line from it, so a `**Gate runs:**` line inside a `~~~` block or an indented example counts. `approve` prints every gate command and every test the scope allows removing; read that line before you sign
-- warns at the gate when the code changed since approval outgrows the phase's **Budget:** (`300 lines, 8 files`, `1,200 lines`, `2k LOC`); docs, binary files and untracked files over 1 MB are not counted, and a move git detects as a rename counts as one file with its edited lines. A move that is neither staged nor committed counts as a delete and an add. `status` shows how much is used
-- closes code and refuses the gate when the checks or doc paths in `.phaseproof/config.json` change after approval; until the owner approves again, only the default doc paths count as docs, so widening them opens nothing. `approve` prints the commands it binds, and any non-default doc paths, so you see what you are signing. This binds the command text, not what it runs: an edited `npm test` script, or a runner config that excludes a file, changes what runs without changing the command. The code reviewer is told to run the locked tests itself and to flag such edits. Approvals from before 0.5 have no record of the config and are not checked
-- allows Markdown, `docs/`, `phases/` and `design/`, except for locked tests and while the config has changed (below)
-- blocks writes to `.phaseproof/gates`, `approvals`, `runs`, `blocks` and `proof`, by file tools or by Bash, and refuses any Bash command that names those folders or `.phaseproof/state.json`, reads included (`cat`, `git diff --`, `git checkout --`, `git log -p` on them); use the Read tool to look at them, and blocks running an owner-only action (`approve`, `allow`, `install`, `uninstall`) from Bash, by the script's path or by the short name or a package runner. Paths are matched under every spelling the file system folds to `.phaseproof` (letter case, trailing dots, the Windows short name). The Bash part is a text match on the command: it stops an agent that runs `approve` by habit, not one that hides the word on purpose (`$(printf approve)`)
-- catches shell writes: while code is closed, a `PreToolUse` hook records `git status` before every Bash call and `PostToolUse` / `PostToolUseFailure` hooks compare it after. If the command changed, committed or wiped code (including your own uncommitted changes), Claude is told which files and asked to stop and wait for you, and you get a notice too. phaseproof itself never modifies or deletes a file, and never tells Claude to run a destructive fix
+## What the gate does
 
-Saving the code review with the Write or Edit tool records the code as it is at that moment: the paths that differ from the approval's base, with a hash of each. Saving the review file again records again. The gate compares that record with the code as it is. Any recorded file that was changed, reverted or deleted afterwards, and any tracked file that newly differs, refuses the gate and names the file; an untracked file that only appears afterwards (coverage output, snapshots) warns. Staging or committing reviewed code is not a change, but a pre-commit hook or a check that rewrites tracked files is: commit or gitignore that output before the review. A review saved some other way, or a git call that failed while the review was saved, gets a warning that says why instead of a comparison. If the review was recorded but the code as it is now cannot be read, or git times out, the gate refuses and says why. Files marked assume-unchanged or skip-worktree are invisible to the comparison, and the gate warns when there are any. The record trusts that whoever saves the review file just ran the review: saving an old PASS again after changing code makes the gate accept that code. Commits inside a submodule are not compared.
+It only acts in a project that has `.phaseproof/state.json`. There, before the agent's file tools write (`Write`, `Edit`, `MultiEdit`, `NotebookEdit` on Claude Code), it:
 
-The gate script also compares test files with the first approval and prints warnings, without blocking, for tests that look deleted and for newly added skip or focus markers (`.skip`, `.only`, `xit`, `@pytest.mark.skip`, `#[ignore]` and similar). Renames that are committed, staged, or unchanged moves are recognised; a test moved and edited without staging shows up as a possible deletion until you `git add` it. Files the owner lists under **Removes tests:** in scope.md (comma-separated or as a bullet list, paths relative to the project folder; a path ending in `/` covers a folder) are left out. Tests inside git submodules, outside a sparse checkout, in gitignored files, or behind a git clean filter are not compared reliably, and each git call gives up after 20 seconds with a warning. These checks warn rather than block because git has too many ways to move a file for a pattern to be certain; the code reviewer and you make the call.
+- refuses code until the phase is approved, and again after its gate passes
+- closes code again when `scope.md`, `tasks.md` or `screens.md` change. Ticking a box and line endings are not a change. Approving a full phase again needs a fresh docs review
+- closes code when a phase is blocked after two failed code reviews
+- refuses writes to locked tests
+- allows Markdown, `docs/`, `phases/` and `design/`
+- refuses writes to the script's records
 
-When Claude is about to finish a turn while a phase is building, a `Stop` hook checks the last recorded `check` run. If it failed and no code has changed since, Claude is asked once to fix it or tell you plainly that the checks are red and why it is stopping. It never runs the checks itself, asks once per failed check run (not once per turn, so it cannot keep re-blocking the same result), and stays quiet while background tasks run, after a block, and after the gate. It records which run it asked about in `.phaseproof/runs/`.
+Only you can make a phase quick, with `approve --quick`; nothing in `scope.md` can. Each phase number may have one folder.
 
-At the start of every session, and after `/compact`, `/clear`, a resume or a fork, a `SessionStart` hook puts the current phase, its Goal and Done when, and whether code is open back into Claude's context, so a long session does not drift off the plan. While a phase is building it also adds where the work stands: up to three blockers from the last code review, the failing commands and last lines of the last check run, and the first unticked task in tasks.md. Each piece is clipped and labelled as data from the phase records, and the whole addition stays under 1,000 characters. Blockers and a failing run are marked when code was edited with the Write or Edit tool after them (the time of the last code edit is kept in `.phaseproof/cache/`, which `.phaseproof/.gitignore` keeps out of git; edits made from Bash are not counted), and nothing is added while the phase is blocked or its approval is stale. Compaction is where agents most often lose the plan; this puts back the parts that are already written down.
+If the hook gets input it cannot parse, it allows the call rather than locking your session.
 
-Every command and hook uses the nearest folder above it that has `.phaseproof/state.json`, so running phaseproof from a subfolder works, and `init` refuses inside a project that is already tracked. Each check gets 10 minutes before it is stopped, with every process it started, and counted as failed; a failing check prints its last 20 lines. Claude's Bash tool stops a call after 2 minutes unless it asks for more, so long suites should be run with a longer Bash timeout. Without git, or before the first commit, the shell guard, the test comparison, the budget and the "code changed after review" check are off, and `approve` says so.
+## Locked tests
 
-In any project without `.phaseproof/state.json` it does nothing. If the hook gets input it cannot parse, it allows the call rather than locking your session.
+Files listed under `**Locked tests:**` are approved with the plan. Before the first approval they may be written only if they look like test files, are not committed yet and have no symlink in their path. After approval every one is closed to file tools, through any spelling or symlink, even inside `docs/` or `phases/`, and even if it is later taken off the list. Paths are matched without regard to case, so two tests that differ only in case count as one. Their contents are part of what you approved, line endings aside: a shell edit or deletion closes code and the gate until you approve again, and the message names the file.
 
-Locked tests stop edits to the listed files. They do not stop code that special-cases those tests to pass, or a change to the test script or runner config that stops them running; the code reviewer is told to treat both as blockers, and that is a model's judgement, not a guarantee. Fixtures and mocks the tests use cannot be locked.
+Approval refuses a locked test that is missing, outside the project, absolute, behind a symlink, cased differently from the file on disk, or not a test. To add one to an approved phase, write it, list it and approve again.
 
-It is a guardrail against drift, not a security boundary. The shell guard detects writes after the fact; it does not prevent or undo them. It only sees what `git status` sees: gitignored or excluded paths, files marked assume-unchanged, changes inside nested repos, files outside the project, background and detached processes, commands interrupted before they finish, a command that deletes `.git` or the guard's own records, and network calls are out of its reach. Files over 1 MB, and runs with more than 2000 dirty files, are compared by size and modification time only, so a same-size rewrite that keeps the timestamp goes unnoticed. It cannot tell who made a change, so an edit you save in your editor during a command is reported too. For real prevention, use an OS-level sandbox. A review report is model output like any other. What it reliably stops is the common failure: an agent that skips the plan, skips the review, or calls a phase done with red tests.
+What locking cannot do:
+
+- Code that special-cases those tests to pass is not stopped. The reviewer is told to treat that as a blocker, which is a model's judgement, not a guarantee.
+- A change to the test script or runner config can stop the tests running. Jest or vitest with `passWithNoTests` and an ignore pattern, or a pytest conftest that skips, can make the same command run nothing and pass.
+- Fixtures and mocks the tests use cannot be locked.
+
+Name the locked tests in `**Gate runs:**`, which runs at every `check` and `gate`, so a changed test script cannot drop them. Prefer runner flags that fail when no test runs, and give commands that reach a server a timeout (`curl -m 10`). `scope.md` is read as plain text: only ``` fences and HTML comments hide a line.
+
+`approve` prints every gate command and every test the scope allows removing. Read that line before you sign.
+
+## Changed settings
+
+When the checks or doc paths in `.phaseproof/config.json` change after approval, code closes and the gate refuses. Until you approve again, only the default doc paths count, so widening them opens nothing.
+
+`approve` prints the commands it binds and any doc paths that differ from the default, so you see what you sign. It binds the command's text, not what it runs. An edited `npm test` script, or a runner config that excludes a file, changes what runs. Approvals from before 0.5 have no record of the config and are not checked.
+
+## The shell guard
+
+While code is closed, phaseproof records `git status` before every shell command and compares after it. If the command changed, committed or wiped code, your own uncommitted changes included, the agent is told which files and asked to stop, and you are told too. phaseproof never modifies or deletes a file, and never tells the agent to run a destructive fix.
+
+It detects after the fact. It does not prevent or undo, and it only sees what `git status` sees. These are out of its reach:
+
+- gitignored or excluded paths, and files marked assume-unchanged
+- changes inside nested repos, and files outside the project
+- background and detached processes, and commands interrupted before they finish
+- a command that deletes `.git` or the guard's own records
+- network calls
+
+Files over 1 MB, and runs with more than 2000 changed files, are compared by size and time only, so a same-size rewrite that keeps the timestamp goes unnoticed. It cannot tell who made a change, so a file you save in your editor during a command is reported too.
+
+## Owner-only commands
+
+`approve`, `allow`, `install` and `uninstall` are refused from the agent's shell, by the script's path, the short name or a package runner. It is a text match. It stops an agent that runs them by habit, not one that hides the words.
+
+For the script path, a command is refused wherever `phaseproof.mjs`, an optional quote, space and the action appear. It is also refused when one part of it (split at `;`, `&&`, `||` and new lines) has `xargs`, the script's file name and the action as a word.
+
+For the short name and package runners, the command is read as words with quotes respected. It is refused when an unquoted word is `phaseproof` (or a path or address ending in it) and a later word is one of the four, including inside `sh -c` and `eval`, and with `xargs` anywhere in the pipeline. It also reads `#ref` and `.git` endings, `phaseproof.cmd`, `.js`, `.mjs` and `.exe`, `bash -c --` and `$'...'` strings, a quoted string piped into `sh`, `bash` or `zsh`, and the words inside `$(...)` and backticks. `"phase""proof"` and `$(echo phaseproof) approve` are caught, and so are `node $(echo /p/scripts/phaseproof.mjs) approve`, a quoted action word and a backslash before a new line.
+
+Missed:
+
+- a name or action built from a variable (`p=phaseproof; $p approve`, `node $p.mjs approve`)
+- a program that fakes a terminal
+- anything that does not name the tool
+- a command piped into a shell from a heredoc, because heredoc bodies are not read as commands
+
+Refused by mistake:
+
+- anything quoting the script form (`grep "phaseproof.mjs approve" notes.md`)
+- `echo approve | xargs grep "phaseproof.mjs"`
+- an unquoted `echo phaseproof approve`, or another script given those two words as arguments
+- `grep -l phaseproof *.md | xargs grep approve`
+- `pnpm --filter phaseproof install`
+- `echo $(phaseproof status) approve`
+
+Past 64 KB a command is not read word by word: it is refused if it holds `phaseproof` and an owner-only word anywhere.
+
+## The script's records
+
+Writes to `.phaseproof/gates`, `approvals`, `runs`, `blocks` and `proof` are refused, by file tools or shell. The agent's shell also refuses any command that names those folders or `.phaseproof/state.json`, reads included (`cat`, `git diff`, `git log -p` on them). Ask it to use its Read tool to look. Paths are matched under every spelling the file system treats as `.phaseproof`, including letter case, trailing dots and the Windows short name.
+
+## The code review and the gate
+
+Saving the code review with the session's file tool records the code as it is: the paths that differ from the approval's base, with a hash of each. Afterwards, a recorded file that was changed, reverted or deleted, or a tracked file that newly differs, refuses the gate. A new untracked file only warns. Staging or committing is not a change, but a pre-commit hook or a check that rewrites tracked files is, so commit or ignore that output first.
+
+- A review saved another way, or a git call that failed at that moment, gets a warning instead of a comparison.
+- If the review was recorded but the code cannot be read now, or git times out, the gate refuses.
+- Files marked assume-unchanged or skip-worktree are invisible to it, and it warns when there are any.
+- It trusts that whoever saves the review just ran it. Saving an old PASS again after changing code makes the gate accept that code.
+- Commits inside a submodule are not compared.
+
+A review report is model output like any other.
+
+## Warnings about tests and size
+
+The gate compares test files with the first approval and warns, without blocking, about tests that look deleted and about new skip or focus markers (`.skip`, `.only`, `xit`, `@pytest.mark.skip`, `#[ignore]` and the like). A rename that is committed, staged or unchanged is recognised. A test moved and edited without staging shows as a possible deletion until you `git add` it. List tests you mean to delete under `**Removes tests:**`.
+
+Tests in submodules, outside a sparse checkout, in ignored files or behind a git clean filter are not compared reliably, and each git call gives up after 20 seconds with a warning. These warn and do not block because git has too many ways to move a file.
+
+The gate warns when the change outgrows the phase's `**Budget:**`. Docs, binary files and untracked files over 1 MB are not counted. A move git sees as a rename counts as one file; one neither staged nor committed counts as a delete and an add. `status` shows how much of the budget is used.
+
+## Without git
+
+Without git, or before the first commit, the shell guard, the test comparison, the budget and the "changed after review" check are off. `approve` says so.
+
+## Reminders, not enforcement
+
+When Claude is about to finish while a phase is building and the last check failed with no code change since, it is asked once to fix it or say plainly that the checks are red. It does not run the checks, asks once per failed run, and stays quiet while background tasks run, after a block and after the gate.
+
+At the start of a session, and after `/compact`, `/clear`, a resume or a fork, the current phase and its goal go back into context. While building it adds up to three blockers from the last review, the failing commands and the next open task, under 1,000 characters in all, clipped and labelled as data from the phase records. Blockers and a failed run are marked as old when code was edited with the file tools after them; shell edits are not counted. It adds nothing while the phase is blocked or its approval is stale.
+
+## Outside reviewers see your diff
+
+An outside reviewer you allow is sent the phase docs and the diff. A command reviewer can also read every file in the project. See [models and reviewers](models-and-reviewers.md#what-outside-review-cannot-do) for what it cannot be trusted with.
+
+## Hosts that fail open
+
+Claude Code, Codex, Copilot and Gemini let a call through in some failures: a hook that times out, errors or cannot start, depending on the tool. A file written by an MCP tool is not seen on Codex, Copilot, Gemini or Antigravity, and on those last three a shell write is not seen at all. Where hooks are disabled there is no gate. [Other tools](other-tools.md) lists each case.
+
+## The simulation and proof
+
+The seal check reads how Docker created the containers, at the start and end of a run. It does not cover image pulls and builds, a change made and undone in between, or a replaced `docker` program. See [what the seal cannot see](simulate-a-system.md#what-the-seal-cannot-see).
+
+A simulation also cannot tell you how production behaves. Mocks answer what you wrote into them, scenarios check what you listed, and data, load and a vendor's real behaviour are not there. A passing report means those cases passed. See [read a proof report](read-a-proof-report.md#what-a-proof-record-cannot-rule-out).

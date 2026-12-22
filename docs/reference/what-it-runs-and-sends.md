@@ -1,20 +1,66 @@
 # What it runs and sends
 
-## What it runs and sends
+The short version: there is no telemetry, phaseproof downloads no packages itself, and its own code makes no network request unless you allowed an outside reviewer. It bundles no Docker client and no browser.
 
-- `scripts/stop.mjs` runs when Claude finishes a turn. It reads `.phaseproof/` and, if the last check run failed, runs the same read-only git commands as the review record to see whether code changed since. When it asks Claude to continue, it writes which check run it asked about to `.phaseproof/runs/`.
-- `scripts/session.mjs` runs at session start and after compact, clear, resume or fork. It reads `.phaseproof/`, `phases/` and `docs/` and prints a short status for Claude. It runs no git. The only thing it writes is cleanup in `.phaseproof/cache/`: the facts already shown are forgotten after a compact or clear, and session records older than a week are removed.
-- In a project with the Codex host installed, Codex runs `scripts/hook.mjs --host codex` before file edits and shell commands and `scripts/post.mjs --host codex` after shell commands. They read the message from standard input, the project from its `cwd`, and write the same records the Claude Code hooks do (the shell snapshot in the git directory, review records). They make no network request.
-- The hook runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs` before file edits, Bash calls and when Claude starts an agent. On an agent start, only in a project whose config has a `roles` section and only for phaseproof's own agents, it returns that call with the model and effort from the roles and appends the time, phase, role, model and effort to `.phaseproof/runs/roles-applied.jsonl`; for any other agent, or with no `roles` section, it returns nothing. For file edits and Bash calls it reads files under `.phaseproof/`, the current phase's scope and locked tests, `docs/learnings.md` and `docs/decisions/` in your project, and prints an allow or deny decision, plus any facts bound to the file being edited. To tell whether a locked test is already committed it runs `git ls-tree` and `git rev-parse`. When it shows facts it records their ids for the session in `.phaseproof/cache/`, and adds `cache/` to `.phaseproof/.gitignore` if it is missing. It makes no network calls.
-- After a Write or Edit to a code file, `scripts/post.mjs` writes the time, the file's path and its modification time to `.phaseproof/cache/last-edit.json` (adding `cache/` to `.phaseproof/.gitignore` if needed), so the session status can say a review is older than the code.
-- After a Write or Edit to any review in `.phaseproof/reviews/`, `scripts/post.mjs` appends one line to `.phaseproof/runs/reviews.jsonl`: the phase, the kind of review, its verdict, the number of blockers, the time and a hash of the review. `report` reads it. If branches that both saved reviews get merged, the `merge=union` rule that `init` and `approve` write to `.phaseproof/.gitattributes` keeps both sides.
-- `doctor` only reads: it runs `git --version`, `rev-parse`, `cat-file -e`, `check-ignore --no-index` and `ls-files --others`, and reads `.phaseproof/`, `phases/` and the plugin's own `hooks/hooks.json`.
-- After a Write or Edit to `.phaseproof/reviews/phase-NN-code.md`, `scripts/post.mjs` runs `git diff --name-only`, `git ls-files --others` and `git hash-object --stdin-paths` (without writing objects) and records paths and hashes, no file contents, in `.phaseproof/runs/`. For any other file it runs no git.
-- While code is closed, `scripts/hook.mjs` and `scripts/post.mjs` run `git status`, `git rev-parse`, `git diff --name-only`, `git cat-file --batch` and `git hash-object -t tree --stdin` (without writing objects) around Bash calls to find shell writes to code. They write only short-lived records to `phaseproof/` inside the git directory (`.git/phaseproof/`, or the worktree's or submodule's own git dir), holding paths, sizes and hashes but no file contents, and never change your files.
-- At gate time the test guard runs read-only git commands (`ls-tree`, `ls-files`, `diff -M`, and `hash-object --stdin-paths` without writing) to compare test files with the approval. It writes nothing to your repository.
-- `scripts/phaseproof.mjs` reads and writes files under `.phaseproof/`, and runs `git rev-parse HEAD` to record the commit. `facts` runs `git ls-files` and, with `--since`, `git rev-parse --verify` and the same read-only git commands as the review record.
-- Only when you have allowed an outside reviewer, `scripts/phaseproof.mjs review` sends the brief (see Outside reviewers) to it: an HTTP POST to the address in that provider's `baseUrl`, or a run of the command you allowed. It reads the key from the environment variable the provider names, and writes the reply under `.phaseproof/reviews/` and a line under `.phaseproof/runs/`. `doctor` opens a connection to a local provider's port to see if it answers, only for a provider that is allowed. Nothing else in phaseproof makes a network request.
-- `check` and `gate` run the commands you list in `.phaseproof/config.json` (your tests, typecheck, lint) through your shell, in your project directory. Nothing else is executed.
-- `phaseproof sim init`, `up`, `down` and `status` run the `docker` command (and `docker compose`) in your project directory, with an argument list and never through a shell: `version`, `info`, `ps`, `inspect`, `network inspect`, `logs`, `exec`, `rm`, `network rm` and `volume rm` on the containers, networks and volumes of the simulation's own compose project, `compose config`, `create` and `start`, `run` for the throwaway probe, and `pull` for the probe's image. `create` pulls and builds, so the images the compose files name are fetched from their registries by Docker, and a Dockerfile can fetch anything; pulling and building happen with the network on, before the seal exists. It writes under `sim/` (`init` only, and only in an approved phase), `.phaseproof/runs/phase-NN-sim.json` (the seal record) and `.phaseproof/cache/phase-NN-sim.compose.json` (the compose model that ran, which Docker has filled in from your environment, so it stays out of git with the rest of `cache/`). Nothing runs unless you or the agent type `sim`; `doctor` runs `docker version`, `compose version`, `info` and `image inspect` only in a project that has `sim/sim.json`.
-- `phaseproof proof` does what `sim compare` does, then reads the run records, the project's env files (values, only to hide them in the report), `sim/` and the phase's scope, and writes under `.phaseproof/proof/`, `.phaseproof/runs/` and, with `--out`, the folder you name (after `git check-ignore` when it is inside the project). It makes no network request of its own.
-- No telemetry, no packages are downloaded by phaseproof itself, and nothing leaves your machine unless you allowed an outside reviewer. The researcher and ship-verifier agents use Claude's own WebSearch and WebFetch tools when a skill asks them to.
+Two things do reach the network when you ask for them. `phaseproof sim` has Docker pull and build images. The researcher and ship-verifier agents use Claude's own web tools when a skill asks them to.
+
+## The hooks
+
+| When | Script | What it does |
+|---|---|---|
+| Before a file edit or shell command | `scripts/hook.mjs` | Reads `.phaseproof/`, the phase's scope and locked tests, `docs/learnings.md` and `docs/decisions/`, and answers allow or deny |
+| Before an agent starts | `scripts/hook.mjs` | With a `roles` section, sets that agent's model and effort and logs it |
+| After a file edit | `scripts/post.mjs` | Notes the last code edit, and records saved reviews |
+| After a shell command | `scripts/post.mjs` | While code is closed, compares what changed |
+| When Claude finishes a turn | `scripts/stop.mjs` | If the last checks failed and no code changed since, asks Claude about it once |
+| At session start, and after compact, clear, resume or fork | `scripts/session.mjs` | Puts the phase, its goal and whether code is open back in context |
+
+The hooks never change or delete your files. When something looks wrong they stop and tell you.
+
+In a project with Codex installed, Codex runs `hook.mjs` and `post.mjs` with `--host codex`. They read the message from standard input, find the project from its `cwd`, and write the same records. They make no network request.
+
+What the hooks write is small:
+
+- `.phaseproof/cache/`: which facts you were shown (forgotten after a compact or clear, and after a week) and the last code edit (`last-edit.json`: time, path, modification time). `cache/` is added to `.phaseproof/.gitignore` if missing.
+- `.phaseproof/runs/`: started agents (`roles-applied.jsonl`, only with a `roles` section), one line per saved review, what code a code review saw, and which failed check run it asked about. A line in `reviews.jsonl` is the phase, kind, verdict, number of blockers, time and hash; the `merge=union` rule keeps both sides when branches merge.
+- `.git/phaseproof/`: short-lived records of paths, sizes and hashes around shell commands. No file contents.
+
+## The git commands
+
+| When | Commands |
+|---|---|
+| Shell guard, while code is closed | `status`, `rev-parse`, `diff --name-only`, `cat-file --batch`, `hash-object -t tree --stdin` |
+| A locked test | `ls-tree`, `rev-parse` |
+| A code review is saved | `diff --name-only`, `ls-files --others`, `hash-object --stdin-paths` |
+| The gate's test guard | `ls-tree`, `ls-files`, `diff -M`, `hash-object --stdin-paths` |
+| `doctor` | `--version`, `rev-parse`, `cat-file -e`, `check-ignore --no-index`, `ls-files --others` |
+| `facts` | `ls-files`, and with `--since` the ones a code review uses |
+| The script | `rev-parse HEAD`, to record the commit |
+
+None of them writes to your repository. The exception is `sim`, described below. `session.mjs` runs no git, and `post.mjs` runs none unless a code review was saved or code is closed. `doctor` only reads: `.phaseproof/`, `phases/` and the plugin's own `hooks/hooks.json`.
+
+## Your checks
+
+`check` and `gate` run the commands in `.phaseproof/config.json` and the scope's `**Gate runs:**`, through your shell, in your project folder.
+
+## Outside reviewers
+
+Only for a provider you allowed, `review` sends the brief to it: an HTTP POST to its `baseUrl`, or a run of the command you allowed. It reads the key from the environment variable the provider names and saves the reply under `.phaseproof/reviews/`. `doctor` opens a connection to a local provider's port to see whether it answers, only for an allowed one. See [models and reviewers](../guide/models-and-reviewers.md).
+
+## The simulation
+
+Nothing here runs unless you or the agent type `sim` or `proof`. `doctor` runs `docker version`, `compose version`, `info` and `image inspect`, only in a project that has `sim/sim.json`.
+
+`sim init`, `up`, `down` and `status` run `docker` and `docker compose` with an argument list, never through a shell:
+
+- `version`, `info`, `ps`, `inspect`, `network inspect`, `logs`, `exec`
+- `rm`, `network rm`, `volume rm`, only on this simulation's own compose project
+- `compose config`, `create` and `start`, `run` for a throwaway probe, `pull` for the probe's image
+
+`create` pulls and builds, so Docker fetches the images your compose files name, and a Dockerfile can fetch anything. That happens with the network on, before the seal exists.
+
+`sim run --ref base` checks the approved commit out into a temporary `git worktree` in your system's temp folder and removes it afterwards, also when the run fails.
+
+It writes under `sim/` (`init` only, and only in an approved phase), the seal record `.phaseproof/runs/phase-NN-sim.json`, and the compose model that ran, `.phaseproof/cache/phase-NN-sim.compose.json`. That model holds values from your environment, so it stays out of git.
+
+`proof` does what `sim compare` does, then reads the run records, your env files (values, only to hide them in the report), `sim/` and the scope. It writes under `.phaseproof/proof/` and `.phaseproof/runs/`, and into the folder you give with `--out`, after `git check-ignore` when it is inside the project.

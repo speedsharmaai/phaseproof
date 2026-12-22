@@ -1,6 +1,103 @@
 # Commands
 
-The script behind the skills has two more commands you can run yourself. `node ${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs roles` prints which model and effort each agent runs on, and `roles set` and `roles preset` change them (see Model routing). `providers` lists the outside reviewers and which are allowed, and `review docs` or `review code` asks each allowed one (see Outside reviewers). `stack` reads the project's files (compose, package manifests, the names of keys in env files, OpenAPI and AsyncAPI, Kubernetes and Helm) and prints what the project depends on, with the line that shows each, then writes `.phaseproof/stack.json`; it runs nothing, starts nothing and reads no network. A package name alone is only "one source only", and a client package with no import line is listed as "installed, not used"; values in env files are never read, only the names before `=`, and an env key name alone is never a dependency: it confirms something found elsewhere, or is listed as a candidate. It reads the plain, regular part of each file format and says "could not read <file>" on the rest, and names manifests of other languages as "manifest not recognised". What counts as a runtime dependency is a fixed list, not a guess:
+Two kinds of command exist. Script commands run in a terminal, as `phaseproof <command>`. Skills run inside Claude Code, as `/phaseproof:<name>`.
+
+The plugin does not put `phaseproof` on your PATH. Either link it once from a clone (see [other tools](../guide/other-tools.md)), or call the script by its path:
+
+```
+node ~/phaseproof/scripts/phaseproof.mjs status
+```
+
+## Commands
+
+Stability: stable in 1.x.
+
+| Command | What it does |
+|---|---|
+| `phaseproof init` | Starts tracking a project. `--check "<cmd>"` adds a check the gate runs, `--phase NN` starts an existing project part way |
+| `phaseproof status` | The current phase and what it is waiting on |
+| `phaseproof approve` | Your sign-off that opens code for a phase. `--quick` skips the docs review, `--new-base` records a new base commit. Owner only |
+| `phaseproof check` | Runs the checks and records the result |
+| `phaseproof gate` | Runs the checks again, reads the code review and closes the phase |
+| `phaseproof block` | Stops the phase after a failed code review until you decide |
+| `phaseproof next` | Moves to the next phase once the gate has passed |
+| `phaseproof roles` | Which model and effort each agent runs on. `set` and `preset` change them |
+| `phaseproof facts` | The notes bound to files. Takes paths, or `--since [ref]` for code changed since the approval |
+| `phaseproof providers` | The outside reviewers it knows, and which you allowed |
+| `phaseproof allow` | Lets a reviewer from another AI see the phase. `--remove` takes it back. Owner only |
+| `phaseproof review` | `review docs` or `review code` asks each allowed reviewer and saves the reply |
+| `phaseproof install` | Puts the write gate into `codex`, `copilot`, `gemini` or `antigravity`. Owner only |
+| `phaseproof uninstall` | Takes it out again. Owner only |
+| `phaseproof hosts` | Every tool it knows and how far each is supported |
+| `phaseproof stack` | Maps what an existing project talks to |
+| `phaseproof sim` | The sealed simulation: `init`, `up`, `status`, `down`, `run`, `compare`, `drift`, `pull-browser` |
+| `phaseproof proof` | Runs the scenarios before and after a change and writes the report |
+| `phaseproof doctor` | Checks the setup and says what to fix |
+| `phaseproof report` | What the reviews and gates caught, phase by phase |
+
+Owner only means a person types it in their own terminal. The agent's shell refuses it, and when it is started by the short name it also refuses to run without a terminal.
+
+Every command uses the nearest folder above you that has `.phaseproof/state.json`, so a subfolder works. `init` refuses inside a project that is already tracked.
+
+Each check gets 10 minutes. After that it is stopped, with every process it started, and counted as failed. A failing check prints its last 20 lines. Claude Code's shell stops a call after 2 minutes unless it asks for more, so a long test suite needs a longer timeout.
+
+Without git, or before the first commit, four things are off: the shell guard, the test comparison, the budget and the check for code changed after the review. `approve` tells you when that is so.
+
+## Skills
+
+Stability: stable in 1.x.
+
+| Command | What it does |
+|---|---|
+| `/phaseproof:kickoff` | Sets a project up: the one number, the rules, the phase list, the first decision record, and turns the gate on |
+| `/phaseproof:phase` | Writes a phase's scope and tasks and has a reviewer check them |
+| `/phaseproof:quick` | A small change with one short scope, your `--quick` approval, one code review and the gate |
+| `/phaseproof:design` | Designs a phase's screens and has them reviewed |
+| `/phaseproof:approve` | Your sign-off. Only you can run it |
+| `/phaseproof:allow` | Lets an outside reviewer see the phase. Only you can run it |
+| `/phaseproof:install` | Puts the write gate into another tool. Only you can run it |
+| `/phaseproof:uninstall` | Takes it out. Only you can run it |
+| `/phaseproof:build` | Builds the approved phase, runs checks and proof, gets a code review, runs the gate |
+| `/phaseproof:simulate` | Gets the sealed simulation running and writes scenarios |
+| `/phaseproof:proof` | Writes the report a manual tester opens |
+| `/phaseproof:ship` | Dry run, boot on a spare port, deploy when you say so, live check, rollback |
+| `/phaseproof:stack` | Maps what the project talks to and writes `docs/stack.md` |
+| `/phaseproof:status` | Where the phase stands and the next step |
+| `/phaseproof:doctor` | Checks the setup and says what to fix |
+| `/phaseproof:report` | What the reviews and gates caught |
+
+On Codex and the other tools without Claude's skills, run the script commands yourself. Codex gets some of the skills in its own format (see [other tools](../guide/other-tools.md)).
+
+## The stack scanner
+
+`phaseproof stack` reads the project's files and says what the project depends on, with the line that shows each. It reads compose files, package manifests, the names of keys in env files, OpenAPI and AsyncAPI files, and Kubernetes and Helm files. Then it writes `.phaseproof/stack.json`. It runs nothing, starts nothing and uses no network.
+
+This is what it prints for a copy of the orders example in this repo:
+
+```
+$ phaseproof stack
+database
+  mongodb  .  agreed  package.json:15  src/server.mjs:2  docker-compose.yml:4  docker-compose.yml:18
+cache
+  redis  .  agreed  package.json:16  src/server.mjs:3  docker-compose.yml:45
+queue
+  kafka  .  agreed  package.json:14  src/server.mjs:4  docker-compose.yml:53
+specs that match no dependency (they may describe this project's own API)
+  openapi/payments.yaml  payments
+```
+
+It is careful about what it claims:
+
+- A package name on its own is reported as "one source only".
+- A client package that nothing imports is listed as "installed, not used".
+- Values in env files are never read, only the names before `=`.
+- An env key name on its own is never a dependency. It confirms something found elsewhere, or is listed as a candidate.
+- It reads the plain, regular part of each file format. The rest is named as `could not read <file>`.
+- Manifests of other languages are named as "manifest not recognised".
+
+On Codex and the other tools without skills, run `phaseproof stack` yourself. The pass that reads your code and fills `docs/stack.md` is the Claude Code skill.
+
+What counts as a runtime dependency is a fixed list:
 
 | Manifest | What counts as runtime |
 |---|---|
@@ -13,8 +110,21 @@ The script behind the skills has two more commands you can run yourself. `node $
 | Composer | `require`, minus `php` and `ext-*` |
 | Bundler | A gem outside any group, or in a group that includes `default` |
 
-A dependency-looking line anywhere else gets no entry, and a line the reader cannot parse inside one of these sections gets a "could not read" note.
+A dependency-looking line anywhere else gets no entry. A line the reader cannot parse inside one of these sections gets a "could not read" note.
 
-Limits, in plain words: an import split over lines with a backslash (`import os, \`) is not seen, nor is an import that sits inside a condition on one line; the Gradle named-argument form (`implementation group: 'a', name: 'b'`) is not read; and the YAML reader, which has no library behind it, reads plain maps and lists, one-line `{ }` and `[ ]` collections (nested up to 8 deep), anchors (`&name`), aliases (`*name`) and merge keys (`<<: *name`, `<<: [*a, *b]`), and block text (`|`, `>`) only to skip it, never to use its words, and only as the value of a key the scanner never reads (`command`, `entrypoint`, `args`, `description`, `summary`, `script`, `test`, `healthcheck`, `x-` keys) or an item of a list that is; block text anywhere else, such as an `image:` or a `title:`, even deeper under an `x-` anchor that a service merges, is named as "could not read". A file whose aliases expand past 10,000 nodes (a "billion laughs" file) is named as "too many aliases", an alias to an anchor not defined above it is named, and tags (`!Ref`, `!!str`), a `{ }` or `[ ]` that does not close on its line, complex keys and text that continues over several lines are named as "could not read" and not mapped. Folders skipped by name (`node_modules`, `vendor`, build output and the like) are listed in the output.
+### What the scanner does not read
 
-On Codex and the other tools without skills, run `phaseproof stack` yourself; the explorer pass that fills `docs/stack.md` is the Claude Code skill. `facts [path]...` lists the facts bound to files, the facts for a path, or with `--since [ref]` the facts that cover the code changed since the approval, and names facts whose paths match no file.
+- An import split over lines with a backslash (`import os, \`), and an import inside a condition on one line.
+- The Gradle named-argument form (`implementation group: 'a', name: 'b'`).
+
+The YAML reader has no library behind it. It reads plain maps and lists, one-line `{ }` and `[ ]` collections (nested up to 8 deep), anchors (`&name`), aliases (`*name`) and merge keys (`<<: *name`, `<<: [*a, *b]`).
+
+It reads block text (`|`, `>`) only to skip it, and never uses its words. That works for the value of a key the scanner never reads (`command`, `entrypoint`, `args`, `description`, `summary`, `script`, `test`, `healthcheck`, `x-` keys), or an item of a list under one. Block text anywhere else, such as an `image:` or a `title:`, is named as "could not read", even deeper under an `x-` anchor that a service merges.
+
+These are also named and not mapped: tags (`!Ref`, `!!str`), a `{ }` or `[ ]` that does not close on its line, complex keys, and text that continues over several lines. An alias to an anchor that is not defined above it is named. A file whose aliases expand past 10,000 nodes (a "billion laughs" file) is named as "too many aliases".
+
+Folders skipped by name (`node_modules`, `vendor`, build output and the like) are listed in the output.
+
+## The facts command
+
+`phaseproof facts` lists every note bound to files, and the ones whose paths match no file. With a path it shows the notes for that file, and with `--since [ref]` the notes that cover code changed since the approval. See [facts bound to files](bound-facts.md).

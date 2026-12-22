@@ -15,6 +15,7 @@ test('the readers find commands, skills, links and anchors, so nothing below pas
   assert.deepEqual(links(page), ['docs/a.md#h', '.github/b.png#gh-dark-mode-only', 'c.png']);
   assert.deepEqual(anchors(page), ['a-b-c-d', 'two-words', 'two-words-1']);
   assert.ok(!codeText(page).includes('is prose'));
+  assert.deepEqual(commandsNamed('```\n$ phaseproof install codex\nphaseproof markers\n```\n'), ['install']);
 });
 
 test('a link is mapped to the file it names, from the page it is on', () => {
