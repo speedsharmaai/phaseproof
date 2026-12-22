@@ -67,6 +67,9 @@ function redactionNotes(found, hide) {
   const named = (files) => hide.text(`${files.slice(0, 10).join(', ')}${files.length > 10 ? ` and ${files.length - 10} more` : ''}`);
   const share = 'so values from there may show on this page. Read it through before you share it.';
   if (found.unread.length) notes.push(`${plural(found.unread.length, 'env file')} could not be read (${named(found.unread)}), ${share}`);
+  for (const { file, names } of found.unclear) {
+    notes.push(`${hide.text(file)}: the value of ${hide.text(`${names.slice(0, 30).join(', ')}${names.length > 30 ? ` and ${names.length - 30} more` : ''}`)} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`);
+  }
   if (found.skipped.length) notes.push(`${plural(found.skipped.length, 'env file')} skipped, over the limit of ${MAX_ENV_FILES} (${named(found.skipped)}), ${share}`);
   if (found.crowded.length) notes.push(`${plural(found.crowded.length, 'env file')} ${found.crowded.length === 1 ? 'has' : 'have'} a line with more than ${MAX_PER_LINE} assignments (${named(found.crowded)}), ${share}`);
   if (found.unsearched) notes.push(`${plural(found.unsearched, 'folder')} not searched for env files, over the limit, ${share}`);

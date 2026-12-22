@@ -48,9 +48,11 @@ Checks 2 to 4 and 6 and the orders runs above were made before these fixes. Afte
 
 `proof` has no `--online`, so an online run cannot be driven through it. The tests instead show that `proof --online` is refused with no record, that the record of a real online run is judged "not sealed", and that a seal failing at the end of a `proof` run is reported and refused.
 
-A second review found two more. The gate's second look after the checks ran for every phase, so a phase without proof whose check writes a different file on each run could no longer pass; it now runs only where proof is required. And a secret was missed when `&&`, a space or other shell syntax joined several assignments on one line; an assignment can now begin after any character that cannot be part of a name.
+A second review found two more. The gate's second look after the checks ran for every phase, so a phase without proof whose check writes a different file on each run could no longer pass; it now runs only where proof is required. And a secret was missed when `&&`, a space or other shell syntax joined several assignments on one line.
 
-That reading hides more than before: in a URL such as `...?sslmode=require`, the word `require` is now treated as a value of its own.
+A third review found that the first fix for that (an assignment may begin after any character that is not part of a name) read URL queries and base64 values as assignments. An assignment now begins at the start of a line or after a space, `;`, `&&`, `||`, `(`, `{` or a closing quote. Comment lines give nothing, `${NAME:-default}` gives the default and the filled value, and a value written as shell code is named on the page instead of being worked out. The review's inputs are one table in `tests/proof-hardening.test.mjs`.
+
+Two readings worth knowing. After anything but `export` at the start of a line, a space also ends an unquoted value, so in `env T=value command` the value is found. A quoted value or a URL is hidden whole, and a single part of it (one query parameter) is not hidden on its own.
 
 ## Live runs
 
@@ -83,6 +85,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 2,580 lines in 31 files (budget 3,000 and 45).
-- `npm test` on the final code: 972 tests, 968 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
+- `measure()` against `e5c357a`: 2,847 lines in 31 files (budget 3,000 and 45).
+- `npm test` on the final code: 976 tests, 972 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.

@@ -31,12 +31,12 @@ export function ordinary(name, value, services = []) {
   return plain && (services.includes(url.hostname) || url.hostname === 'localhost');
 }
 
-const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](.*)$/;
-// An assignment can begin after any character that cannot be part of a name. The lookbehind also keeps the search linear.
-const NEXT_ON_LINE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*=/g;
+const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
+// The lookbehind keeps the search linear: a name is tried once, from where it starts.
+const NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
 const NAME_CHAR = /[A-Za-z0-9_.-]/;
 const SEPARATOR = /[\s;&|]/;
-const ESCAPED = { n: '\n', t: '\t', r: '\r' };
+const ESCAPED = { n: '\n', t: '\t', r: '\r', '\n': '' };
 
 const unescaped = (value) => value.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
 
@@ -74,7 +74,10 @@ function readings(rest, following) {
     body += `\n${following[n]}`;
     end = closing(body, quote);
   }
-  if (end === -1) return [value.slice(1), value];
+  if (end === -1) {
+    const first = value.indexOf(quote, 1);
+    return [value.slice(1), value, ...(first === -1 ? [] : [value.slice(1, first)])];
+  }
   const inner = body.slice(0, end);
   const out = [inner, unescaped(inner)];
   const first = body.indexOf(quote);
@@ -87,41 +90,146 @@ function readings(rest, following) {
   return out;
 }
 
-// Where assignments may begin on a line, after its own start.
-function nextStarts(line) {
+// The quoted parts of a line that do close, as [opening, closing] places.
+function quoted(line) {
   const found = [];
-  for (const m of line.matchAll(NEXT_ON_LINE)) {
-    found.push(m.index);
-    if (found.length > MAX_PER_LINE) break;
+  let quote = null;
+  let from = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\' && quote !== "'") i++;
+    else if (quote === c) {
+      quote = null;
+      found.push([from, i]);
+    } else if (!quote && (c === '"' || c === "'" || c === '`')) {
+      quote = c;
+      from = i;
+    }
   }
   return found;
 }
 
+// Where assignments may begin on a line, after its own start: after a space, ";", "&&", "||", "(", "{" or a closing quote.
+// Never inside a word, so the query of a URL and a "=" of a base64 value start nothing.
+function nextStarts(line, pairs) {
+  const closed = new Set(pairs.map(([, to]) => to + 1));
+  const begins = (at) => {
+    const before = line[at - 1];
+    if (/[\s;(]/.test(before) || closed.has(at)) return true;
+    if (before === '{') return line[at - 2] !== '$';
+    return (before === '&' || before === '|') && line[at - 2] === before;
+  };
+  const found = [];
+  for (const m of line.matchAll(NAMED_VALUE)) {
+    if (!m.index || !begins(m.index)) continue;
+    found.push(m.index);
+    if (found.length === MAX_PER_LINE) break;
+  }
+  return found;
+}
+
+const EXPANSION = /\$\{(?:[A-Za-z_][A-Za-z0-9_]*(:?[-=+]))?/y;
+
+// ${NAME:-default} and its relatives, nested too: each default, and the value with the defaults put in.
+export function withDefaults(value, crowded = () => {}) {
+  if (!value.includes('${')) return [];
+  const found = [];
+  const open = [{ text: '' }];
+  for (let i = 0; i < value.length; i++) {
+    EXPANSION.lastIndex = i;
+    const m = value[i] === '$' ? EXPANSION.exec(value) : null;
+    if (m) {
+      open.push({ as: m[0], default: Boolean(m[1]), text: '' });
+      i += m[0].length - 1;
+    } else if (value[i] === '}' && open.length > 1) {
+      const done = open.pop();
+      if (done.default) {
+        if (found.length < MAX_PER_LINE) found.push(done.text);
+        else crowded();
+      }
+      open.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
+    } else open.at(-1).text += value[i];
+  }
+  const whole = open.map((o) => `${o.as ?? ''}${o.text}`).join('');
+  return found.length ? [...found, whole] : [];
+}
+
+// A value written in a way the readings above may get wrong, so the report names its variable instead of staying silent.
+// text runs from the value's first character; it is looked at up to the next assignment (end), a comment or the end of its line.
+export function unclear(text, end = text.length) {
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const before = text[i - 1];
+    if (quote === "'") {
+      if (c !== "'") continue;
+    } else if (quote) {
+      if (c === '\\') i++;
+      else if (c === '`' || (c === '$' && text[i + 1] === '(')) return true;
+      if (c !== quote) continue;
+    } else {
+      if (i >= end || c === '\n' || (c === '#' && /\s/.test(before ?? ''))) return false;
+      if (c === '\\' || c === '`' || (c === '$' && (text[i + 1] === '(' || text[i + 1] === "'"))) return true;
+      if ((c === '>' || c === '<') && i && !/\s/.test(before)) return true;
+      if (c === '"' || c === "'") {
+        if (i && !/\s/.test(before)) return true;
+        quote = c;
+      }
+      continue;
+    }
+    quote = null;
+    if (text[i + 1] !== undefined && !/[\s;&|)]/.test(text[i + 1])) return true;
+  }
+  return false;
+}
+
+const continued = (line) => {
+  let slashes = 0;
+  while (line[line.length - 1 - slashes] === '\\') slashes++;
+  return slashes % 2 === 1;
+};
+
 // KEY=value lines, with "export", quotes, comments, several assignments on a line and quoted values over several lines.
-// A line can be given more than once: every reading of it that could be the secret. shell: the file is run by a shell (.envrc).
-// crowded is called for a line with more assignments than are read.
-export function parseEnv(text, { shell = false, crowded = () => {} } = {}) {
+// A value can be given more than once: every reading of it that could be the secret. shell: the file is run by a shell (.envrc).
+// crowded is called for a line with more assignments than are read, unread with the name of a value that is not fully understood.
+export function parseEnv(text, { shell = false, crowded = () => {}, unread = () => {} } = {}) {
   const out = [];
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const next = nextStarts(line);
-    if (next.length > MAX_PER_LINE) crowded();
+    if (line.trimStart().startsWith('#')) continue;
+    const pairs = quoted(line);
+    const next = nextStarts(line, pairs);
+    // With the one at the start of the line, that is more assignments than are read.
+    if (next.length === MAX_PER_LINE) crowded();
     const following = lines.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
     const seen = new Set();
     let after = 0;
-    for (const start of [0, ...next.slice(0, MAX_PER_LINE)]) {
+    let pair = 0;
+    for (const start of [0, ...next.slice(0, MAX_PER_LINE - 1)]) {
       const m = ASSIGNMENT.exec(line.slice(start));
       if (!m) continue;
-      const from = start + m[0].length - m[2].length;
+      const [, name, sign, rest] = m;
+      const from = start + m[0].length - rest.length;
       while (after < next.length && next[after] <= from) after++;
-      const values = readings(m[2], following);
+      const values = readings(rest, following);
       if (after < next.length) values.push(beforeNext(line.slice(from, next[after])));
-      const plain = m[2].trim();
-      if (shell && !/^["'`]/.test(plain)) values.push(plain.split(/[\s;&|)]/, 1)[0]);
-      for (const value of values) {
-        const id = `${m[1]}=${value}`;
-        if (!seen.has(id)) out.push([m[1], value]);
+      const plain = rest.trim();
+      // Past the start of a line, after anything but "export", the line is a command, so a space ends the value there too.
+      const command = shell || !/^\s*(export\s+)?$/.test(line.slice(0, start || from));
+      if (!/^["'`]/.test(plain)) {
+        values.push(beforeNext(plain));
+        if (command && !(start === 0 && !shell)) values.push(plain.split(/[\s;&|)]/, 1)[0]);
+      }
+      const joined = /^\s*["']/.test(rest) ? [plain, ...following].join('\n') : plain;
+      const stop = after < next.length ? next[after] - from - (rest.length - rest.trimStart().length) : joined.length;
+      while (pair < pairs.length && pairs[pair][1] < start) pair++;
+      // What looks like an assignment inside quotes is only text: the value around it is the one to name.
+      const inQuotes = pair < pairs.length && pairs[pair][0] < start;
+      if (!inQuotes && (sign === '+=' || plain.startsWith('(') || continued(line) || unclear(joined, stop))) unread(name);
+      for (const value of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
+        const id = `${name}=${value}`;
+        if (!seen.has(id)) out.push([name, value]);
         seen.add(id);
       }
     }
@@ -195,6 +303,7 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
   const env = envFiles(root);
   const unread = [...env.unreadable];
   const crowded = new Set();
+  const unclearIn = [];
   for (const rel of env.files) {
     let text;
     try {
@@ -209,7 +318,9 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
       }
       continue;
     }
-    const read = parseEnv(text, { shell: rel.split('/').pop() === '.envrc', crowded: () => crowded.add(rel) });
+    const names = new Set();
+    const read = parseEnv(text, { shell: rel.split('/').pop() === '.envrc', crowded: () => crowded.add(rel), unread: (name) => names.add(name) });
+    if (names.size) unclearIn.push({ file: rel, names: [...names] });
     for (const [name, value] of read) if (!ordinary(name, value, services)) add(value);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
@@ -222,6 +333,7 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
     short: listed.filter((v) => v.length < MIN_LENGTH).length,
     unread,
     crowded: [...crowded],
+    unclear: unclearIn,
   };
 }
 

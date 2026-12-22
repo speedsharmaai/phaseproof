@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import * as build from '../scripts/lib/proof/build.mjs';
 import * as output from '../scripts/lib/proof/output.mjs';
 import * as redact from '../scripts/lib/proof/redact.mjs';
@@ -167,7 +168,7 @@ const BOTH = [
   [`A="${ID}"B="${CODE}"`, PAIR],
   [`A='${ID}'&&B=${CODE}`, PAIR],
   [`T=${CODE}== NEXT=${ID}`, [`${CODE}==`, ID]],
-  [`CALLBACK=https://h.example/cb?id=1&sig2=${CODE} NEXT=${ID}`, [`https://h.example/cb?id=1&sig2=${CODE}`, CODE, ID]],
+  [`CALLBACK=https://h.example/cb?id=1&sig2=${CODE} NEXT=${ID}`, [`https://h.example/cb?id=1&sig2=${CODE}`, ID]],
   [`Q=${CODE}&page=2 NEXT=${ID}`, [`${CODE}&page=2`, ID]],
 ];
 const SHELL = [[`T=${CODE} some-command`, [CODE]], [`(T=${CODE})`, [CODE]], [`T=${CODE}|tee out`, [CODE]]];
@@ -202,7 +203,7 @@ test('a line with more assignments than are read is named on the page and in the
   const exact = await envProject(t, `${line.slice(0, line.lastIndexOf(' '))}\n`);
   assert.doesNotMatch((await proof(exact)).out, /assignments/);
   const t0 = Date.now();
-  for (const long of ['a'.repeat(1 << 20), 'a='.repeat(1 << 19), ' A=x'.repeat(1 << 18), `A=${' '.repeat(1 << 20)}B=1`, `A=${'; export'.repeat(1 << 17)} B=1`]) redact.parseEnv(long, { shell: true });
+  for (const long of ['a'.repeat(1 << 20), 'a='.repeat(1 << 19), ' A=x'.repeat(1 << 18), `A=${' '.repeat(1 << 20)}B=1`, `A=${'; export'.repeat(1 << 17)} B=1`, `A=${'${a:-'.repeat(1 << 17)}${'}'.repeat(1 << 17)}`, 'A="'.repeat(1 << 18), `A=${"'\\\\".repeat(1 << 18)}`]) redact.parseEnv(long, { shell: true });
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
 });
 
@@ -215,6 +216,144 @@ test('a tab or return escaped in a quoted value, and a quote written as \\u0022 
 
 test('what joins an assignment to the next is taken off its text', () => {
   for (const [text, want] of [['abc && export ', 'abc'], ['abc || ', 'abc'], ['abc;', 'abc'], ['export ', ''], ['abc.export', 'abc.export'], ['reexport', 'reexport'], ['', '']]) assert.equal(redact.beforeNext(text), want, JSON.stringify(text));
+});
+
+// The code review's inputs. S, B and K stand for a plain, a base64 and a dotted secret, a fresh one in every case so none hides for another.
+// The value is what a shell puts in the variable (checked against bash below). 'hidden': gone from the page, no note. 'named': the report names the file and variable.
+const TABLE = [
+  ['export T=S U=zz1', 'S', 'hidden'],
+  ['export T=B U=zz1', 'B', 'hidden'],
+  ['export U=zz1 T=B', 'B', 'hidden'],
+  ['export T=B && export U=zz1', 'B', 'hidden'],
+  ['T=B; U=zz1', 'B', 'hidden'],
+  ['T=B', 'B', 'hidden'],
+  ['T=B U=zz1', 'B', 'hidden'],
+  ['T=B && U=zz1', 'B', 'hidden'],
+  ['T=K U=zz1', 'K', 'hidden'],
+  ['T=K && U=zz1', 'K', 'hidden'],
+  ['export T=K && export U=zz1', 'K', 'hidden'],
+  ['T=K', 'K', 'hidden'],
+  ['export T="B" U=\'zz1\'', 'B', 'hidden'],
+  ['export T=\'K\' U="zz1" # don\'t', 'K', 'hidden'],
+  ['export U="a b" T=S', 'S', 'hidden'],
+  ['export U="it\'s" T=\'S\'', 'S', 'hidden'],
+  ['export U=\'say "hi"\' T="S"', 'S', 'hidden'],
+  ['export U="a=b c=d" T="S"', 'S', 'hidden'],
+  ['declare -x T=S', 'S', 'hidden'],
+  ['readonly T=S U=1', 'S', 'hidden'],
+  ['env T=S node x', 'S', 'hidden', { bash: false }],
+  ['[ -f x ] || T=S', 'S', 'hidden'],
+  ['[ -f x ] && T=S', 'S', 'hidden', { bash: false }],
+  ['{ export T=S; }', 'S', 'hidden'],
+  ['export T=S\\', 'S', 'named', { bash: false }],
+  ['export U=1 \\\n  T=S \\\n  V=2', 'S', 'named'],
+  ['export T=\\\nS', 'S', 'named'],
+  ['export T=${T:-S}', 'S', 'hidden'],
+  ['export T=${T:=S}', 'S', 'hidden'],
+  ['export T="${T:-S}"', 'S', 'hidden'],
+  ['export T=abc"123"S', 'abc123S', 'named'],
+  ['export T=abc\'\'S', 'abcS', 'named'],
+  ["export T=$'S'", 'S', 'named'],
+  ['export T="$(echo S)"', 'S', 'named'],
+  ['export T=`echo S`', 'S', 'named'],
+  ['T+=S', 'S', 'named'],
+  ['export T=S>/dev/null', 'S', 'named'],
+  ['T=S&', 'S', 'hidden', { bash: false }],
+  ['T=S\tU=1', 'S', 'hidden'],
+  ['\texport\tT=S\tU=1', 'S', 'hidden'],
+  ['# old: T=S', 'S', 'comment'],
+  ['#T=S', 'S', 'comment'],
+  ['case x in x) T=S;; esac', 'S', 'hidden'],
+  ['T=(S other)', 'S', 'named'],
+  ['export T=S#x U=1', 'S#x', 'hidden'],
+  ['T="S" cmd --flag=1', 'S', 'hidden', { bash: false }],
+  ['export T="S",U=1', 'S,U=1', 'named'],
+  ['export  T="S\n"\nU=1', 'S', 'hidden', { bash: false }],
+  ['export T="abc\\\nS"', 'abcS', 'named'],
+  ['export A_B-c=1 T=S', 'S', 'hidden', { bash: false }],
+  ['T=abc\\S', 'abcS', 'named'],
+  ['export U=http://h/?a=1\\&T=S V=1', 'S', 'named', { name: 'U', bash: false }],
+  // Defaults: the default itself, and the value with it put in.
+  ['T=${X-S}', 'S', 'hidden'],
+  ['T="${X=S}"', 'S', 'hidden'],
+  ['T=${X:+S}', 'S', 'hidden', { bash: false }],
+  ['T="${X+S}"', 'S', 'hidden', { bash: false }],
+  ['T=${X:-${Y:-S}}', 'S', 'hidden'],
+  ['T="${X:-pre-${Y-S}}"', 'S', 'hidden'],
+  ['T=postgres://u:${PW:-S}@h/db', 'S', 'hidden'],
+  ['T="postgres://u:${PW:-S}@h/db"', 'postgres://u:S@h/db', 'hidden'],
+  ['T=pre-${X:-S}-post', 'pre-S-post', 'hidden'],
+  // Not understood.
+  ['T="S".tail', 'S.tail', 'named'],
+  ['T="a `id` S"', 'S', 'named', { bash: false }],
+  // Another variable of the line is named, the one with the secret is not.
+  ['export T="S" U=$(id)', 'S', 'hidden', { note: true }],
+  // Only quoted, so no note.
+  ["T='S$(x`\\'", 'S$(x`\\', 'hidden'],
+  ['T="p\\\\w>S"', 'p\\w>S', 'hidden'],
+];
+const SECRETS = { S: (n) => `zq${n}abc123def456`, B: (n) => `wJalr${n}XUtn/K7MDENG+bPxRfiCYEXkey9==`, K: (n) => `sk.live_${n}f8a/b7c6d5e4=tail99` };
+const filled = TABLE.map(([input, value, outcome, more = {}], i) => {
+  const fill = (text) => text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) => SECRETS[c](String(i).padStart(2, '0')));
+  return { input: fill(input), value: fill(value), outcome, name: more.name ?? 'T', bash: more.bash !== false, note: Boolean(more.note) };
+});
+
+test('the table says what a shell reads', { skip: process.platform === 'win32' ? 'needs bash' : false }, (t) => {
+  const dir = tempProject(t);
+  for (const c of filled.filter((x) => x.bash && x.outcome !== 'comment')) {
+    put(dir, 'case.sh', `${c.input}\n`);
+    const read = spawnSync('bash', ['-c', 'unset T U V X Y PW HOST; . ./case.sh >/dev/null 2>&1; printf %s "$T"'], { cwd: dir, encoding: 'utf8' }).stdout.replace(/\n$/, '');
+    const said = c.input.includes('${X:+') || c.input.includes('${X+') ? '' : c.value;
+    assert.ok(read === said || (said && read.includes(said)), `${JSON.stringify(c.input)}: bash has ${JSON.stringify(read)}`);
+  }
+});
+
+test('every input of the code review is hidden or named, in .env and .envrc', async (t) => {
+  const said = filled.map((c, i) => `q${i}[${c.value}]q`);
+  // The page cuts a long answer, so the values come back a few to a step.
+  const PER = 12;
+  const steps = Array.from({ length: Math.ceil(said.length / PER) }, (_, k) => ({ kind: 'request', says: `Part ${k}.`, method: 'GET', path: `/part${k}`, expect: { status: 200 } }));
+  const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: scenario(steps) }, door: (q) => ({ body: { said: said.slice(Number(q.url.slice(5)) * PER).slice(0, PER) } }) });
+  const files = ['.env', '.envrc'];
+  filled.forEach((c, i) => files.forEach((file) => put(rig.root, `e${i}${file.slice(1)}/${file}`, `${c.input}\n`)));
+  const r = await proof(rig);
+  assert.equal(r.code, 0, r.err);
+  const html = page(rig.root);
+  const wrong = [];
+  filled.forEach((c, i) => files.forEach((file) => {
+    const at = html.indexOf(`q${i}[`);
+    const shown = { text: html.slice(at + `q${i}[`.length, html.indexOf(']q', at)) };
+    const hidden = shown.text === '&lt;redacted&gt;';
+    const note = html.split('<p class="note">').find((n) => n.startsWith(`e${i}${file.slice(1)}/${file}: `));
+    const named = Boolean(note) && note.slice(note.indexOf('value of ') + 9, note.indexOf(' is written')).split(', ').includes(c.name);
+    const right = c.outcome === 'hidden' ? hidden && !named && (c.note || !note) : c.outcome === 'named' ? named : !hidden && !note;
+    if (!right) wrong.push(`${file} ${JSON.stringify(c.input)}: expected ${c.outcome}, page shows ${shown.text}${named ? ', named' : note ? ', a note' : ''}`);
+  }));
+  assert.deepEqual(wrong, []);
+});
+
+// What an env reader must not take for a secret: query words, list words and the words of a comment, which the tester has to read.
+test('ordinary settings, queries and comments leave the page readable', async (t) => {
+  const env = `NODE_ENV=production
+DATABASE_URL=postgres://app:s3cretpw-db@db.internal:5432/shop?sslmode=require&schema=public&connection_limit=5
+MONGO_URL=mongodb://localhost:27017/shop?authSource=admin&retryWrites=true&w=majority
+JDBC_URL=jdbc:postgresql://localhost/shop?user=orders&ssl=false
+JAVA_OPTS=-Xmx512m -Dspring.profiles.active=default
+FEATURES=search=enabled,checkout=disabled
+CORS_ORIGIN=http://localhost:3000,https://shop.example.com
+# set status=pending to test
+   # and mode=majority
+SMTP_FROM="Orders <orders@example.com>"
+`;
+  const said = 'login require, public, orders, majority, pending, default, disabled';
+  for (const file of ['.env', '.envrc']) {
+    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said } }) });
+    put(rig.root, file, env);
+    const r = await proof(rig);
+    assert.equal(r.code, 0, r.err);
+    assert.ok(page(rig.root).includes(said), file);
+    assert.doesNotMatch(r.out, /note:|warning:/);
+  }
 });
 
 test('a cookie sent back as a list is collected', (t) => {
@@ -435,4 +574,17 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
   for (let last = null; last !== bare;) [last, bare] = [bare, bare.replace(/⟦[^⟦⟧]*⟧/g, '')];
   const at = bare.indexOf(P);
   assert.equal(at, -1, bare.slice(Math.max(0, at - 200), at + 60));
+});
+
+test('defaults, what is not understood and where the next assignment begins', () => {
+  assert.deepEqual(redact.withDefaults('plain ${NAME} $X'), []);
+  assert.deepEqual(redact.withDefaults('a${X:-${Y-in}-out}b ${Z}'), ['in', 'in-out', 'ain-outb ${Z}']);
+  assert.deepEqual(redact.withDefaults('${X:-never closed'), []);
+  for (const text of ['$(id)', '`id`', "$'x'", 'a\\b', 'a"b"', "a''b", '"a"b', '"$(id)"', 'x>y', 'x<y', '"open $(']) assert.equal(redact.unclear(text), true, text);
+  for (const text of ['', '$NAME', '${NAME}', "'$(`\\'", '"a\\b>c\'d"', '"x" # $(y)', 'x # `y`', 'x > y', 'x;', '"x"; y']) assert.equal(redact.unclear(text), false, text);
+  assert.equal(redact.unclear('a $(x)', 2), false, 'what follows the next assignment is that one\'s');
+  const names = (line) => [...new Set(redact.parseEnv(line).map(([k]) => k))];
+  assert.deepEqual(names('A=1 B=2;C=3&&D=4||E=5 (F=6 {G=7 H="x"I=8'), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']);
+  assert.deepEqual(names('A=u?b=1&c=2/d=3+e=4.f=5:g=6 ${h=7}'), ['A']);
+  assert.deepEqual(names('  # A=secret-value'), []);
 });
