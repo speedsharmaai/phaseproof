@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { claudeCommands, cloneCommand, codexCommands, events, gateRefused, loadedPlugins, parseArgs, pluginArgs, shellCommand, skipReason, slashCommand, toolResults } from './e2e/readme-walkthrough.mjs';
+
+const README = '```\n/plugin marketplace add o/r\n/plugin install p@p\n```\n\n```\n/phaseproof:kickoff a tracker    (note)\n/phaseproof:phase 01 sign-in     scope\n/phaseproof:approve 01           you\n```\n\n```\ngit clone https://github.com/speedsharmaai/phaseproof ~/phaseproof\nln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof    # once\ncd your-project && phaseproof init && phaseproof install codex\nphaseproof allow claude        # the owner\n```\n';
+
+test('the commands are read out of the README code blocks, without their notes', () => {
+  assert.deepEqual(claudeCommands(README), { add: '/plugin marketplace add o/r', install: '/plugin install p@p', kickoff: '/phaseproof:kickoff a tracker', phase: '/phaseproof:phase 01 sign-in', approve: '/phaseproof:approve 01' });
+  assert.equal(codexCommands(README).allow, 'phaseproof allow claude');
+  assert.equal(codexCommands(README).link, 'ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof');
+  assert.equal(slashCommand('/a b    c'), '/a b');
+  assert.equal(shellCommand('x "#"  # note'), 'x "#"');
+});
+
+test('a README without a command block fails with the missing command named', () => {
+  assert.throws(() => claudeCommands('# nothing'), /no code block with "\/plugin marketplace add"/);
+  assert.throws(() => codexCommands(README.replace('install codex', 'install x')), /"git clone" and "install codex"/);
+  assert.throws(() => claudeCommands(README.replace('/phaseproof:approve', '/x')), /no line starting "\/phaseproof:approve "/);
+});
+
+test('--source replaces the marketplace and the clone address, and nothing else', () => {
+  assert.deepEqual(pluginArgs('/plugin marketplace add o/r', '/tmp/x'), ['plugin', 'marketplace', 'add', '/tmp/x']);
+  assert.deepEqual(pluginArgs('/plugin marketplace add o/r', null), ['plugin', 'marketplace', 'add', 'o/r']);
+  assert.deepEqual(pluginArgs('/plugin install p@p', '/tmp/x'), ['plugin', 'install', 'p@p']);
+  assert.equal(cloneCommand('git clone https://github.com/speedsharmaai/phaseproof ~/p', '/a $& b'), 'git clone "/a $& b" ~/p');
+  assert.equal(cloneCommand('git clone u', null), 'git clone u');
+});
+
+const stream = (result) => [{ type: 'system', subtype: 'init', plugins: [{ name: 'phaseproof', path: '/p' }, { name: 'other', path: '/o' }] }, { type: 'user', message: { content: [result] } }].map((e) => JSON.stringify(e)).join('\nnot json\n');
+
+test('only phaseproof\'s own refusal counts, and the loaded plugin is read from the session', () => {
+  const refusal = { type: 'tool_result', is_error: true, content: [{ type: 'text', text: 'phaseproof: phase 01 is not approved, so code stays closed.' }] };
+  assert.equal(gateRefused(events(stream(refusal))), true);
+  assert.equal(gateRefused(events(stream({ type: 'tool_result', is_error: true, content: 'Claude requested permissions to write' }))), false);
+  assert.equal(gateRefused(events(stream({ ...refusal, is_error: false }))), false);
+  assert.equal(toolResults(events(stream(refusal))).length, 1);
+  assert.deepEqual(loadedPlugins(events(stream(refusal))), ['/p']);
+  assert.deepEqual(loadedPlugins([]), []);
+});
+
+test('a tool that is missing or signed out is skipped with the reason', () => {
+  const exec = (answers) => (_cmd, args) => answers[args[0]] ?? { status: 1, stdout: '' };
+  assert.equal(skipReason('claude', exec({})), 'claude is not installed');
+  assert.equal(skipReason('claude', exec({ '--version': { status: 0 }, auth: { status: 0, stdout: '{"loggedIn":true}' } })), null);
+  assert.equal(skipReason('claude', exec({ '--version': { status: 0 }, auth: { status: 0, stdout: '{"loggedIn":false}' } })), 'claude is not signed in');
+  assert.match(skipReason('claude', exec({ '--version': { status: 0 } })), /no answer/);
+  assert.equal(skipReason('codex', exec({ '--version': { status: 0 } })), 'codex is not signed in');
+  assert.equal(skipReason('codex', exec({ '--version': { status: 0 }, login: { status: 0 } })), null);
+});
+
+test('the arguments are checked', () => {
+  assert.equal(parseArgs(['--source', 'o/r', '--only', 'codex']).source, 'o/r');
+  assert.throws(() => parseArgs(['--only', 'x']), /claude or codex/);
+  assert.throws(() => parseArgs(['--source']), /incomplete/);
+});

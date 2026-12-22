@@ -62,7 +62,7 @@ function listHooks(dir, project, env) {
   });
 }
 
-async function codexRun(dir, prompt, model, env) {
+export async function codexRun(dir, prompt, model, env) {
   const probe = trustArgs(dir, []);
   const hooks = (await listHooks(dir, probe.project, env)).filter((h) => h.source === 'project');
   if (!hooks.length) throw new Error('the Codex app server lists no project hooks for the temp project, so the gate would be off');

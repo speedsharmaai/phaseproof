@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { padPhase, sha256 } from './project.mjs';
+import { CONFIG_KEYS, padPhase, sha256 } from './project.mjs';
 import { loadProviders, settingsHash } from './providers.mjs';
 
 export const ROLES = ['researcher', 'explorer', 'builder', 'doc-reviewer', 'design-reviewer', 'code-reviewer', 'ship-verifier'];
@@ -42,6 +42,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const tier = (model) => MODELS.indexOf(model);
 const list = (values) => values.join(', ');
 
+export const ENTRY_KEYS = Object.freeze({ role: ['model', 'effort'], first: ['provider', 'model'], outside: ['provider', 'model', 'required'] });
 const LISTS = ['doc-reviewer', 'code-reviewer'];
 const OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
 
@@ -49,7 +50,7 @@ function outsideEntry(name, i, entry, known, problems) {
   const key = `roles.${name}.${i}`;
   if (!isObject(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
   for (const field of Object.keys(entry)) {
-    if (!['provider', 'model', 'required'].includes(field)) problems.push({ key: `${key}.${field}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
+    if (!ENTRY_KEYS.outside.includes(field)) problems.push({ key: `${key}.${field}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
   }
   if (typeof entry.provider !== 'string' || !entry.provider) problems.push({ key: `${key}.provider`, message: 'must name a provider' });
   else if (known && !known.includes(entry.provider)) problems.push({ key: `${key}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
@@ -102,7 +103,7 @@ export function resolveRoles(raw, known) {
         return row;
       }
       for (const field of Object.keys(entry)) {
-        if (!['provider', 'model'].includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
+        if (!ENTRY_KEYS.first.includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
       }
       if (typeof entry.provider !== 'string' || !entry.provider) problems.push({ key: `${prefix}.provider`, message: 'must name a provider' });
       else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
@@ -111,7 +112,7 @@ export function resolveRoles(raw, known) {
       return row;
     }
     for (const field of Object.keys(entry)) {
-      if (field !== 'model' && field !== 'effort') problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
+      if (!ENTRY_KEYS.role.includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
     }
     if (entry.model !== undefined) {
       if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: 'config' });
@@ -129,7 +130,7 @@ export function resolveRoles(raw, known) {
 export function readRolesSection(root) {
   try {
     const raw = JSON.parse(readFileSync(join(root, '.phaseproof', 'config.json'), 'utf8'));
-    return isObject(raw) && Object.hasOwn(raw, 'roles') ? { present: true, raw: raw.roles } : { present: false };
+    return isObject(raw) && Object.hasOwn(raw, CONFIG_KEYS.roles) ? { present: true, raw: raw[CONFIG_KEYS.roles] } : { present: false };
   } catch {
     return { present: false };
   }

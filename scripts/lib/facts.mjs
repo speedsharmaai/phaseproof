@@ -10,7 +10,8 @@ const TEXT_MAX = 250;
 const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const APPLIES = '(applies to:';
 const SEEN_DAYS = 7;
-const ADR_APPLIES = /^\*\*Applies to:\*\*\s*(.*)$/i;
+export const ADR_LINE = 'Applies to';
+const ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, 'i');
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 
 const factsRecord = (root) => ppPath(root, 'runs', 'facts.json');

@@ -8,7 +8,7 @@ import { normalise } from './drift.mjs';
 import { loadScenarios } from './scenario.mjs';
 import { getPath } from './steps.mjs';
 import { checkpoint } from './signals.mjs';
-import { approvalFile, currentPhase, ppPath, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
+import { approvalFile, currentPhase, ppPath, readJson, SCOPE_LINES, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
 
 const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
@@ -115,7 +115,7 @@ export async function compare(root, args, out) {
   const phase = currentPhase(root);
   const approval = phase ? readJson(approvalFile(root, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
-  const listed = scopeList(scopeText(root, phase), 'Changes behaviour');
+  const listed = scopeList(scopeText(root, phase), SCOPE_LINES.changesBehaviour);
   const started = Date.now();
   const runs = [];
   let tree = null;

@@ -6,9 +6,21 @@ import { loadRoles, signedRoles } from './roles.mjs';
 
 export const DIR = '.phaseproof';
 
+export const CONFIG_KEYS = Object.freeze({ checks: 'checks', docPaths: 'docPaths', roles: 'roles', providers: 'providers' });
+export const SCOPE_LINES = Object.freeze({
+  goal: 'Goal',
+  doneWhen: 'Done when',
+  lockedTests: 'Locked tests',
+  removesTests: 'Removes tests',
+  gateRuns: 'Gate runs',
+  budget: 'Budget',
+  proof: 'Proof',
+  changesBehaviour: 'Changes behaviour',
+});
+
 export const DEFAULT_CONFIG = {
-  checks: [],
-  docPaths: ['docs/', 'phases/', 'design/'],
+  [CONFIG_KEYS.checks]: [],
+  [CONFIG_KEYS.docPaths]: ['docs/', 'phases/', 'design/'],
 };
 
 export function padPhase(id) {
@@ -238,10 +250,10 @@ export function scopeText(root, phase) {
   return (dir && readText(join(dir, 'scope.md'))) ?? '';
 }
 
-export const gateRuns = (root, phase) => scopeCommands(scopeText(root, phase), 'Gate runs');
+export const gateRuns = (root, phase) => scopeCommands(scopeText(root, phase), SCOPE_LINES.gateRuns);
 
 export function scopeBudget(root, phase) {
-  const value = scopeField(scopeText(root, phase), 'Budget') ?? '';
+  const value = scopeField(scopeText(root, phase), SCOPE_LINES.budget) ?? '';
   const amount = (unit) => {
     const m = new RegExp(`(\\d[\\d,_]*(?:\\.\\d+)?)\\s*(k)?\\s*(?:${unit})\\b`, 'i').exec(value);
     if (!m) return null;
@@ -253,7 +265,7 @@ export function scopeBudget(root, phase) {
   return lines !== null || files !== null ? { lines, files } : null;
 }
 
-export const lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), 'Locked tests'))].sort();
+export const lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
 
 export function lockedDigest(root, path) {
   const rel = toProjectPath(root, path);
@@ -279,7 +291,7 @@ const lf = (text) => text.replace(/\r\n/g, '\n');
 export const SIM_DIR = 'sim';
 const SIM_MAX_FILES = 1000;
 const SIM_MAX_BYTES = 16 * 1024 * 1024;
-export const proofRequired = (root, phase) => (scopeField(scopeText(root, phase), 'Proof') ?? '').toLowerCase() === 'required';
+export const proofRequired = (root, phase) => (scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? '').toLowerCase() === 'required';
 
 // Every entry under sim/ by the name the file system gives it, so a rename in case only, a link or a hard link changes the map.
 export function simDigests(root) {

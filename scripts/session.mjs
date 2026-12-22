@@ -4,7 +4,7 @@ import { closedReason } from './lib/decide.mjs';
 import { lastEdit } from './lib/edits.mjs';
 import { forgetSeen, pruneSeen } from './lib/facts.mjs';
 import { isMain } from './lib/main.mjs';
-import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, scopeField, scopeText, visibleText } from './lib/project.mjs';
+import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from './lib/project.mjs';
 import { parseVerdict } from './lib/verdict.mjs';
 
 const MAX = 1500;
@@ -79,8 +79,8 @@ export function context(root) {
         ? 'approved, building'
         : 'not approved yet, planning';
   const lines = [`phaseproof is active. Current phase: ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ''}${({ quick: ', approved as quick', full: ', approved as full' })[readJson(approvalFile(root, phase), {}).size] ?? ''}. State: ${state}.`];
-  const goal = field(scope, 'Goal');
-  const done = field(scope, 'Done when');
+  const goal = field(scope, SCOPE_LINES.goal);
+  const done = field(scope, SCOPE_LINES.doneWhen);
   if (goal) lines.push(`Goal: ${goal}`);
   if (done) lines.push(`Done when: ${done}`);
   const locked = lockedTests(root, phase);

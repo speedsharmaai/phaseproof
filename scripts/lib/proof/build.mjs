@@ -8,7 +8,7 @@ import { loadScenarios } from '../sim/scenario.mjs';
 import { CACHE, RUNS } from '../sim/session.mjs';
 import { scanStack } from '../stack.mjs';
 import { judgeProof, sealedFacts } from './record.mjs';
-import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
+import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
 
 export class ReportRefusal extends Error {}
 
@@ -307,7 +307,7 @@ export function buildModel(root, phase, record, { hide = AS_IS, fresh = false } 
     model: {
       phase,
       name: hide.text(phaseTitle(scopeText(root, phase), phaseDir(root, phase)?.split(/[\\/]/).pop() ?? `phase-${phase}`)),
-      goal: hide.text(scopeField(scopeText(root, phase), 'Goal') ?? ''),
+      goal: hide.text(scopeField(scopeText(root, phase), SCOPE_LINES.goal) ?? ''),
       verdict: failed ? 'FAILED' : notRun.length ? 'INCOMPLETE' : 'PASSED',
       sealed: sealed.containers && sealed.browser !== false,
       unsealed: [...(sealed.containers ? [] : ['The simulation could reach outside its own network.']), ...(sealed.browser === false ? ['A browser step ran on this machine, not inside the sealed network.'] : [])],
