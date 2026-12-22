@@ -40,7 +40,7 @@ The reviewer also found things in the orders example itself, which this phase di
 
 ## Code review fixes
 
-The review of `e5c357a..f2b128c` failed with three blockers and nine smaller findings. All are fixed, with the cases in `tests/proof-hardening.test.mjs` (31 tests then, 22 of them failing on the earlier `scripts/` and `templates/`; 49 now). The others are the honest twins and the four gaps mutation testing found: each of those was checked by putting the mutation in and seeing the test fail. A second look added a test that every project string reaches the model through the redactor.
+The review of `e5c357a..f2b128c` failed with three blockers and nine smaller findings. All are fixed, with the cases in `tests/proof-hardening.test.mjs` (31 tests then, 22 of them failing on the earlier `scripts/` and `templates/`; 51 now). The others are the honest twins and the four gaps mutation testing found: each of those was checked by putting the mutation in and seeing the test fail. A second look added a test that every project string reaches the model through the redactor.
 
 Redaction covers the report. A run still prints a step's error to the terminal and keeps it in `.phaseproof/cache/` as the app wrote it, as `sim run` did before this phase.
 
@@ -55,6 +55,8 @@ A third review found that the first fix for that (an assignment may begin after 
 Two limits remain. In a `.env` file a secret followed by other words on the same line, or one word of a longer quoted value, may stay visible on its own unless it is 8 characters or more with both letters and digits.
 
 A fourth review showed that reading forms will always miss one, so the reader no longer depends on it: every line of an env file that is not a comment is also cut at spaces, quotes and punctuation, and each piece of 8 characters or more with both letters and digits is hidden. URL passwords are taken by pattern, references are filled from the same file, and a `.env` value that is read whole is no longer named. A seeded test puts 500 random secrets into shell forms.
+
+A fifth review found two more with one cause, backslash escapes: the net now also cuts a line at `\n`, `\"`, `\uXXXX` and the like, and the lines of a key are hidden however it is written. A `name=value` part whose name sounds like a secret is hidden, and the start of a secret at the end of a line counts from 8 characters.
 
 ## Live runs
 
@@ -87,6 +89,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 3,169 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
-- `npm test` on the final code: 982 tests, 978 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
+- `measure()` against `e5c357a`: 3,288 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
+- `npm test` on the final code: 984 tests, 980 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.

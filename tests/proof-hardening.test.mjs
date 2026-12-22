@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as build from '../scripts/lib/proof/build.mjs';
 import * as output from '../scripts/lib/proof/output.mjs';
 import * as redact from '../scripts/lib/proof/redact.mjs';
@@ -354,16 +355,19 @@ API_BASE=https://api.example.com/orders
 LOG_STYLE=\${LOG_STYLE:-production}
 BIND_HOST="\${BIND_HOST:-localhost}"
 SMTP_FROM="Orders <orders@example.com>"
+S3_BUCKET=orders-v2-images
 `;
   const said = 'login require, public, orders, majority, pending, default, production on localhost, Orders, disabled';
   for (const file of ['.env', '.envrc']) {
-    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, door: () => ({ body: { said, region: 'in us-east-1 at /orders now' } }) });
+    const rig = await proofRig(t, { files: { '.gitignore': '.env\n.envrc\n' }, scenarios: { health: ask('/orders', 'Placing an order.') }, door: () => ({ body: { said, region: 'in us-east-1 at /orders now' } }) });
     // A shell takes TITLE=Orders there; a .env reader takes the rest of the line.
     put(rig.root, file, file === '.env' ? `${env}A=1 TITLE=Orders service\n` : env);
     const r = await proof(rig);
     assert.equal(r.code, 0, r.err);
     assert.ok(page(rig.root).includes(said), file);
     assert.ok(!page(rig.root).includes('us-east-1') && page(rig.root).includes('/orders'), file);
+    // A bucket called orders-v2-images does not make the request path the start of a cut-off secret.
+    assert.ok(!page(rig.root).includes('/<redacted>') && !page(rig.root).includes('/&lt;redacted&gt;'), file);
     assert.doesNotMatch(r.out, /note:|warning:/);
   }
 });
@@ -502,8 +506,11 @@ test('URL passwords, references and the net over every line', () => {
   for (const t of [': "${DB_PASSWORD:=production}"', 'DATABASE_URL=db://app:${DB_PASSWORD:-production}@db', 'LOG_STYLE=x DB_PASSWORD=${DB_PASSWORD:-production}'])
     assert.ok(redact.readEnv(t).includes('production'), t);
   assert.ok(!redact.readEnv(': "${HOST:=localhost}"').includes('localhost'));
+  assert.deepEqual(redact.secretParts('u?user=app&password=a%20b;Token="xyz 1,2" sslmode=require'), ['a%20b', 'a b', 'a%20b', 'a b', 'xyz 1,2', 'xyz 1,2', 'xyz', 'xyz']);
+  assert.deepEqual(redact.linesOf('-----BEGIN KEY-----\\nMIIabcdefgh\\nshort\\n-----END KEY-----'), ['MIIabcdefgh']);
+  assert.deepEqual(redact.linesOf('C:\\new\\reports-folder'), []);
   const t0 = Date.now();
-  for (const long of [`A=${'://a:'.repeat(1 << 17)}`, `A=${'x1'.repeat(1 << 19)}`, `A=${'$A'.repeat(1 << 17)}`, `A=${'${'.repeat(1 << 17)}`]) redact.readEnv(long, { shell: true });
+  for (const long of [`A=${'://a:'.repeat(1 << 17)}`, `A=${'x1'.repeat(1 << 19)}`, `A=${'$A'.repeat(1 << 17)}`, `A=${'${'.repeat(1 << 17)}`, `A=${'?key='.repeat(1 << 17)}`, `A=${'\\'.repeat(1 << 19)}`]) redact.readEnv(long, { shell: true });
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
 });
 
@@ -515,6 +522,11 @@ test('500 generated env files never leave their secret in the page model', () =>
     (s) => `T=$(echo ${s})`, (s) => `T=\`echo ${s}\``, (s) => `T=(a ${s})`, (s) => `if true; then T=${s}; fi`, (s) => `A=1 && export T=${s}`,
     (s) => `T=a,${s}`, (s) => `T=${s}>/dev/null`, (s) => `T='{"k":"${s}"}'`, (s) => `T="host=db;pw=${s};"`, (s) => `T="first\n${s}\nlast"`,
     (s) => `T=postgres://app:${s}@\${H}:5432/db`, (s) => `env T=${s} node x`, (s) => `cmd --token=${s}`, (s) => `T=$'${s}'`, (s) => `echo ${s} | login`,
+    // Escaped once and twice, as JSON and JSON inside JSON write it.
+    (s) => `T={"k":"x\\n${s}\\n"}`, (s) => `T="{\\"id\\":\\"${s}\\"}"`, (s) => `T={"a":"{\\\\\\"k\\\\\\":\\\\\\"${s}\\\\\\"}"}`, (s) => `T='a\\t${s}\\u0026b'`, (s) => `T=x\\\\n${s}\\\\n`,
+    // A key over several lines, written with "\n" and with real ones. The app prints one line of it.
+    (s) => [`K=-----BEGIN PRIVATE KEY-----\\nMIIE+${s}/abcd\\n-----END PRIVATE KEY-----\\n`, `MIIE+${s}/abcd`],
+    (s) => [`K="-----BEGIN PRIVATE KEY-----\nMIIE/${s}+abcd\n-----END PRIVATE KEY-----"`, `MIIE/${s}+abcd`],
   ];
   const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const started = Date.now();
@@ -528,13 +540,76 @@ test('500 generated env files never leave their secret in the page model', () =>
     const at = next(chars.length - 1);
     chars.splice(at, 2, LETTERS[next(52)], String(next(10)));
     const secret = chars.join('');
-    const text = `NODE_ENV=production\n${FORMS[next(FORMS.length)](secret)}\nPORT=3000\n`;
+    const [line, said = secret] = [FORMS[next(FORMS.length)](secret)].flat();
+    const text = `NODE_ENV=production\n${line}\nPORT=3000\n`;
     const shell = next(2) === 1;
-    const model = { cases: [{ happened: `it said ${secret}.`, saw: { [secret]: secret } }] };
+    const model = { cases: [{ happened: `it said ${said}.`, saw: { [said]: said } }] };
     const shown = JSON.stringify(redact.makeRedactor(redact.readEnv(text, { shell })).deep(model));
-    assert.ok(!shown.includes(secret), `seed ${seed}, ${shell ? '.envrc' : '.env'}: ${JSON.stringify(text)}`);
+    assert.ok(!shown.includes(said), `seed ${seed}, ${shell ? '.envrc' : '.env'}: ${JSON.stringify(text)}`);
   }
   assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
+// Round 5: fake provider values, built from parts so that no scanner takes them for real ones.
+const fake = (seed, n, as = 'base64') => createHash('sha512').update(seed).digest(as).slice(0, n);
+const BODY = Array.from({ length: 6 }, (_, i) => fake(`line${i}`, 64));
+const PEM = ['-----BEGIN PRIVATE KEY-----', ...BODY, fake('last', 20), '-----END PRIVATE KEY-----', ''].join('\n');
+const ESCAPED_PEM = PEM.replaceAll('\n', '\\n');
+const KEY_ID = fake('id', 40, 'hex');
+const ACCOUNT = JSON.stringify({ type: 'service_account', private_key_id: KEY_ID, private_key: PEM, client_email: 'bot@shop-1.iam.example.com' });
+const WORD = 'correcthorse';
+const SYMBOLS = 'Tr!ck-Horse*Zz';
+
+test('keys, provider values and passwords in a part of a value are hidden however they are printed', (t) => {
+  const whole = (v) => [v, [[v, [v]]]];
+  const login = (value, password) => [value, [[`login ${password} failed`, [password]]]];
+  const cases = {
+    stripe: whole(`sk_${'live'}_${fake('stripe', 24, 'hex')}`),
+    github: whole(`gh${'p'}_${fake('github', 36, 'hex')}`),
+    slack: whole(`xo${'xb'}-123456789012-${fake('slack', 24, 'hex')}`),
+    sendgrid: whole(`S${'G'}.${fake('sg1', 22, 'hex')}.${fake('sg2', 43, 'hex')}`),
+    aws: whole(`wJalrXUtnFEMI/K7MDENG/${'bPxRfiCY'}EXAMPLEKEY`),
+    jwt: whole(['{"alg":"HS256"}', '{"sub":"1234"}', fake('jwt', 32, 'hex')].map((x) => Buffer.from(x).toString('base64url')).join('.')),
+    pem: [ESCAPED_PEM, [[PEM, BODY], [ESCAPED_PEM, BODY]]],
+    account: [ACCOUNT, [[ACCOUNT, BODY], [PEM, BODY], [`key ${KEY_ID} loaded`, [KEY_ID]]]],
+    escapedId: [`{\\"private_key_id\\":\\"${KEY_ID}\\",\\"type\\":\\"x\\"}`, [[`key ${KEY_ID} loaded`, [KEY_ID]]]],
+    mssql: login(`Server=tcp:db,1433;User ID=sa;Password=${SYMBOLS};Encrypt=True;`, SYMBOLS),
+    sqlserver: login(`sqlserver://db:1433;database=x;user=sa;password=${WORD};encrypt=true`, WORD),
+    jdbc: login(`jdbc:postgresql://db/x?user=app&password=${WORD}`, WORD),
+    encoded: login(`jdbc:postgresql://db/x?user=app&password=${encodeURIComponent(`${WORD}/&x`)}`, `${WORD}/&x`),
+    spaced: login(`host=db password=${WORD} dbname=x`, WORD),
+    quoted: login(`host=db password="${WORD}" dbname=x`, WORD),
+  };
+  const forms = {
+    bare: (v) => `T=${v}`,
+    double: (v) => `T="${/(?<!\\)"/.test(v) ? v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') : v}"`,
+    single: (v) => `export T='${v}'`,
+    fallback: (v) => `T=\${T:-${v}}`,
+    colon: (v) => `T: ${v}`,
+  };
+  for (const file of ['.env', '.envrc']) {
+    for (const [name, [value, printed]] of Object.entries(cases)) {
+      for (const [form, written] of Object.entries(forms)) {
+        // A shell does not take these: an unquoted space, ";" or "&", and a "}" inside a default.
+        if (file === '.envrc' && ['bare', 'colon'].includes(form) && /[;&{ "]/.test(value)) continue;
+        if (form === 'fallback' && /[{}]/.test(value)) continue;
+        const root = tempProject(t);
+        put(root, file, `NODE_ENV=production\n${written(value)}\nPORT=3000\n`);
+        const hide = redact.makeRedactor(redact.collectSecrets(root).secrets);
+        for (const [i, [said, parts]] of printed.entries()) {
+          const shown = hide.text(said);
+          assert.equal(parts.filter((part) => shown.includes(part)).length, 0, `${file} ${name} ${form}, printed form ${i}`);
+        }
+      }
+    }
+  }
+});
+
+test('a line that ends with the start of a secret is hidden from 8 characters on', () => {
+  const hide = redact.makeRedactor(['orders-v2-images']).text;
+  assert.equal(hide('GET /orders'), 'GET /orders');
+  assert.equal(hide('bucket orders-'), 'bucket orders-');
+  assert.equal(hide('bucket orders-v'), 'bucket <redacted>');
 });
 
 test('a cookie sent back as a list is collected', (t) => {

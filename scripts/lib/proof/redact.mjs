@@ -10,6 +10,8 @@ export const MAX_SECRETS = 2000;
 const MAX_DIRS = 5000;
 const MAX_DEPTH = 100;
 const MAX_QUOTED_LINES = 200;
+// A shorter start of a secret at the end of a text is more likely a word of its own: /orders, with a bucket called orders-v2.
+const MIN_CUT = 8;
 export const MAX_PER_LINE = 50;
 const ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
@@ -69,7 +71,7 @@ function readings(rest, following) {
     const comment = value.search(/\s#/);
     const plain = comment === -1 ? value : value.slice(0, comment).trim();
     const cut = plain.indexOf(';');
-    return [plain, value, ...(cut > 0 ? [plain.slice(0, cut).trim()] : [])];
+    return [plain, value, ...(cut > 0 ? [plain.slice(0, cut).trim()] : []), ...(plain.includes('\\') ? [unescaped(plain)] : [])];
   }
   let body = value.slice(1);
   let end = closing(body, quote);
@@ -292,19 +294,43 @@ export function parseEnv(text, { shell = false, crowded = () => {}, unread = () 
 // What a line is cut into to find key-like pieces, whatever its form.
 const BETWEEN = /[\s"'`${}()[\];&|<>,@:/?=]+/;
 const keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
+// \n, \", \uXXXX and the like, escaped any number of times: JSON inside a JSON string writes \\n.
+const ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
+// name=value inside a value, as a query or a connection string writes it. The value is looked ahead at, so the next name is still found.
+const PART = /(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]*)=\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
+
+const decoded = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text; // a "%" that encodes nothing
+  }
+};
+
+// The values of the parts whose own name sounds like a secret, raw and URL-decoded.
+export function secretParts(line, crowded = () => {}) {
+  const found = [];
+  let parts = 0;
+  for (const [, name, rest] of line.matchAll(PART)) {
+    if (!SECRET_NAME.test(name)) continue;
+    if (++parts > MAX_PER_LINE) {
+      crowded();
+      break;
+    }
+    // It may end at the "&" or ";" only, or sooner: host=db password=x dbname=y.
+    for (const value of [rest, rest.split(/[\s,}]/, 1)[0]]) {
+      const raw = value.trim().replace(/\\+$/, '');
+      found.push(raw, decoded(raw));
+    }
+  }
+  return found;
+}
 // The password of scheme://user:password@host, up to the last "@" before the path. new URL() gives up on ${PORT}.
 const URL_PASSWORD = /:\/\/[^\s/?#:@]*:([^\s/?#]*)@/g;
 
 export function urlPasswords(text) {
   const found = [];
-  for (const [, password] of text.matchAll(URL_PASSWORD)) {
-    found.push(password);
-    try {
-      found.push(decodeURIComponent(password));
-    } catch {
-      // a "%" that encodes nothing
-    }
-  }
+  for (const [, password] of text.matchAll(URL_PASSWORD)) found.push(password, decoded(password));
   return found;
 }
 
@@ -349,7 +375,11 @@ export function readEnv(text, { shell = false, services = [], crowded = () => {}
   const known = new Map();
   const given = [];
   const written = (line, name) => {
-    for (const piece of line.split(BETWEEN)) if (keyLike(piece) && !ordinary(name, piece, services)) pieces.push(piece);
+    const flat = line.replace(ESCAPE, ' ');
+    for (const form of flat === line ? [line] : [line, flat]) {
+      for (const piece of form.split(BETWEEN)) if (keyLike(piece) && !ordinary(name, piece, services)) pieces.push(piece);
+      pieces.push(...secretParts(form, crowded));
+    }
     pieces.push(...urlPasswords(line));
     withDefaults(line, crowded, (owner, d) => {
       pieces.push(...[d, d.replace(/^["']|["']$/g, '')].filter((v) => !ordinary(owner, v, services) || !ordinary(name, v, services)));
@@ -416,14 +446,27 @@ function headerValues(value, found, depth = 0) {
   return found;
 }
 
+const PEM_MARK = /^-----(BEGIN|END) [^-]*-----$/;
+
+// The lines of a value an app may print one by one: a key, written with real newlines or with "\n" once or twice over.
+export function linesOf(value) {
+  const found = new Set();
+  // In C:\new\temp the "\n" is no newline.
+  const rounds = /^[A-Za-z]:\\/.test(value) ? 1 : 3;
+  for (let text = value, n = 0; n < rounds; n++, text = unescaped(text)) {
+    if (!/[\r\n]/.test(text)) continue;
+    for (const line of text.split(/[\r\n]+/)) if (line.length >= 8 && !PEM_MARK.test(line)) found.add(line);
+  }
+  return [...found];
+}
+
 // Every value that must not appear: "redact" in sim.json first, so a limit never drops one, then env files and secret headers.
 export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
   const services = Object.keys(manifest?.services ?? {});
   const found = [];
   const add = (v) => {
     if (typeof v !== 'string' || v.length < MIN_LENGTH || v.includes(HIDDEN)) return;
-    found.push(v);
-    if (v.includes('\n')) for (const line of v.split('\n')) if (line.length >= 12) found.push(line);
+    found.push(v, ...linesOf(v));
     if (!v.includes('://')) return;
     for (const password of urlPasswords(v)) if (password.length >= MIN_LENGTH) found.push(password);
     try {
@@ -550,6 +593,7 @@ export function makeRedactor(secrets) {
       const from = Math.max(0, s.length - secret.length + 1);
       const window = s.slice(from);
       for (let at = window.indexOf(secret.slice(0, MIN_LENGTH)); at !== -1; at = window.indexOf(secret.slice(0, MIN_LENGTH), at + 1)) {
+        if (window.length - at < MIN_CUT) break;
         if (!secret.startsWith(window.slice(at))) continue;
         const start = from + at;
         while (spans.length && spans.at(-1)[0] >= start) spans.pop();
