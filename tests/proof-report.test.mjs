@@ -66,7 +66,7 @@ test('a planted secret in a response body, a log line and a request header is in
   assert.ok(html.includes('&quot;note&quot;: &quot;&lt;redacted&gt;&quot;'), 'the response body');
   assert.ok(html.includes('&quot;authorization&quot;: &quot;&lt;redacted&gt;&quot;'), 'the header');
   assert.ok(html.includes('3 replacements made'), /\d+ replacements? made/.exec(html)?.[0]);
-  const limit = 'One made only of letters can be missed when nothing names it. Read the report before you send it.';
+  const limit = 'One that nothing names can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.';
   assert.ok(html.includes(limit) && r.out.includes(limit), 'the limit is said on the page and in the output');
   for (const form of variants(SECRET)) assert.equal(count(readAll(join(rig.root, '.phaseproof/proof')), form), 0, form);
   const zipped = unzipped(t, join(rig.root, '.phaseproof/proof/proof-phase-01.zip'));

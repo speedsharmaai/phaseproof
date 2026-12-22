@@ -1,7 +1,7 @@
 // The page. Takes an already redacted model and returns HTML: every value is escaped here, and long ones are cut here.
 import { createHash } from 'node:crypto';
 
-export const LIMIT = 'Secrets are found by where they stand and what they look like. One made only of letters can be missed when nothing names it. Read the report before you send it.';
+export const LIMIT = 'Secrets are found by where they stand and what they look like. One that nothing names can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.';
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 const clip = (value, max) => {

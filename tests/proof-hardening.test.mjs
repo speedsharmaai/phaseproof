@@ -639,11 +639,13 @@ test('a flag names its part, and "pw" is a word for password', () => {
     [`JAVA_OPTS=-Djavax.net.ssl.trustStorePassword=${WORD}`], [`JAVA_OPTS="-Xmx512m -Dspring.datasource.password=${WORD}"`],
     [`export JAVA_OPTS="-Dspring.datasource.password=${WORD} -Xmx512m"`, true], [`REDIS_ARGS=--requirepass=${WORD}`], [`export REDIS_ARGS="--requirepass=${WORD}"`, true],
     [`export MYSQL_ARGS="-u root --password ${WORD}"`, true], [`ARGS=-password '${WORD}' -v`], [`L="cn=admin;bindpw=${WORD}"`], [`D=host=db;pw=${WORD}`], [`D="x=1 db_pw=${WORD}"`],
+    [`JAVA_OPTS="-Djwt.secret.value=${WORD} -Xmx1g"`], [`J={"app.jwt.secret.current":"${WORD}"}`], [`Q=http://h/?api.key.prod.v2=${WORD}`], [`Q=http://h/?apikeyv2=${WORD}`],
+    [`D="Server=db;Password = ${WORD};"`], [`J={"keys":["first","${WORD}"]}`],
   ]) assert.equal(redact.makeRedactor(redact.readEnv(line, { shell })).text(`login ${WORD} failed`), 'login <redacted> failed', line);
 });
 
 test('pin, key, token and pw count at the start or end of a word of a name, not inside another word', () => {
-  const secret = ['apiKey', 'API_KEYS', 'accessToken', 'PINCODE', 'userPin', 'pin_code', 'APIKEY', 'GHTOKEN', 'ACCESSKEYID', 'keystore', 'token2', 'pw', 'bindpw', 'db_pw', 'PWFILE', 'spring.api-key'];
+  const secret = ['apiKey', 'API_KEYS', 'accessToken', 'PINCODE', 'userPin', 'pin_code', 'APIKEY', 'GHTOKEN', 'ACCESSKEYID', 'keystore', 'token2', 'pw', 'bindpw', 'db_pw', 'PWFILE', 'spring.api-key', 'apikeyprod', 'keyring', 'keyPhrase'];
   for (const name of secret) assert.ok(!redact.ordinary(name, 'production'), name);
   for (const name of ['shipping', 'SHIPPING_MODE', 'mapping', 'typing', 'keyspace', 'tokenizer', 'ping', 'KEYCLOAK_MODE', 'isTyping']) assert.ok(redact.ordinary(name, 'production'), name);
 });

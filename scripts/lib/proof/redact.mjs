@@ -18,9 +18,9 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
 
 // The one exception to "every env value of 6 characters or more is a pattern": an ordinary setting under an ordinary name.
 // Both halves must hold, so anything that is named like a secret, or is not one of these exact values, is still hidden.
-const SECRET_NAME = /secret|pass|pwd|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
+const SECRET_NAME = /secret|pass|pwd|pswd|bearer|hmac|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
 // These are inside other words too (shipping, keyspace, tokenizer), so they count only where a word of the name ends.
-const SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64)?\d*$/i;
+const SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64|ring|phrase|material|hex|pairs|prod|dev|test|live)?(?:v?\d+)?$/i;
 const NAME_PARTS = /[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
 const secretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
 const ORDINARY = new Set(['production', 'development', 'staging', 'testing', 'localhost', '127.0.0.1', '0.0.0.0', 'enabled', 'disabled', 'warning', 'verbose', 'silent', 'console']);
@@ -301,7 +301,7 @@ const keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]
 // \n, \", \uXXXX and the like, escaped any number of times: JSON inside a JSON string writes \\n.
 const ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
 // name=value inside a value, as a query or a connection string writes it. The value is looked ahead at, so the next name is still found.
-const PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)=\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
+const PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)[ \t]?=[ \t]?\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
 
 const decoded = (text) => {
   try {
@@ -315,6 +315,10 @@ const decoded = (text) => {
 const FLAG = /(?<![A-Za-z0-9_.-])--?([A-Za-z][A-Za-z0-9_.-]*)[ \t]+(?:\\*["']([^"'\r\n]{1,2048})|([^\s"'&;-][^\s"'&;]{0,2047}))/g;
 // "name":"value" of JSON, also with its quotes escaped as inside another string.
 const JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
+// The same for a list: "keys":["a","b"].
+const JSON_LIST = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*\[([^\]]{0,2048})/g;
+// jwt.secret.value, api.key.prod: these say which one it is, not what it is.
+const WHICH_ONE = /(?:\.(?:value|current|default|primary|secondary|active|latest|old|new|prod|production|staging|dev|test|live|v?\d+))+$/i;
 // Words that only happen to hold "auth", "key", "pin" and the like. A whole value under such a name is hidden like any other.
 const NOT_SECRET = new Set(['author', 'authors', 'authsource', 'authmechanism', 'pinned', 'passive', 'keyboard', 'monkey', 'signal', 'design']);
 
@@ -335,7 +339,8 @@ export function secretParts(line, crowded = () => {}) {
   let parts = 0;
   const wanted = (dotted) => {
     // In spring.datasource.password the last part says what the value is.
-    const name = dotted.slice(dotted.lastIndexOf('.') + 1);
+    const what = dotted.replace(WHICH_ONE, '');
+    const name = what.slice(what.lastIndexOf('.') + 1);
     if (!secretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
@@ -355,6 +360,7 @@ export function secretParts(line, crowded = () => {}) {
     const raw = jsonString(line, m.index + m[0].length, m[2].length);
     found.push(raw, unescaped(raw), unescaped(unescaped(raw)));
   }
+  for (const [, name, items] of line.matchAll(JSON_LIST)) if (wanted(name)) found.push(...items.split(/[\s",\\]+/).filter(Boolean));
   return found;
 }
 // The password of scheme://user:password@host, up to the last "@" before the path. new URL() gives up on ${PORT}.
