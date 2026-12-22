@@ -115,6 +115,12 @@ test('a link written inside code is left alone, and a raw HTML link stops the co
   assert.throws(() => rewriteLinks('<img src="x.png">', 'docs/guide/zebra.md', context(root)), /as a Markdown link or picture/);
 });
 
+test('a run of backticks that never closes does not hide the links after it', (t) => {
+  const { root } = fixture(t);
+  const md = 'only ``` fences and `a` tick.\nNext `b` [apple](apple.md)\n\nA lone ` here.\n\n[apple](apple.md) and ` there\n';
+  assert.equal(rewriteLinks(md, 'docs/guide/zebra.md', context(root)), md.replaceAll('(apple.md)', '(/guide/apple)'));
+});
+
 test('a light and a dark picture come out as two marked pictures, served by the site', (t) => {
   const pair = '![flow](../../.github/assets/flow-light.png#gh-light-mode-only)\n![flow](../../.github/assets/flow-dark.png#gh-dark-mode-only)';
   const { root, site, read } = fixture(t, { 'docs/guide/pics.md': page('Pics', 3, pair) });
