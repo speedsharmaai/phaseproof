@@ -494,10 +494,11 @@ export function linesOf(value) {
   // In C:\new\temp the "\n" is no newline.
   const rounds = /^[A-Za-z]:\\/.test(value) ? 1 : 3;
   for (let text = value, n = 0; n < rounds; n++, text = unescaped(text)) {
-    const body = text.replace(PEM_MARK, '\n');
-    if (!/[\r\n]/.test(body)) continue;
+    const body = text.replace(PEM_MARK, ' ');
+    const isKey = body !== text;
+    if (!/[\r\n]/.test(text) && (!isKey || /\\[nr]/.test(text))) continue;
     // A key may also be indented, or have spaces where its line ends were.
-    for (const line of body.split(body === text ? /[\r\n]+/ : /\s+/)) if (line.trim().length >= 8) found.add(line.trim());
+    for (const line of body.split(isKey ? /\s+/ : /[\r\n]+/)) if (line.trim().length >= 8) found.add(line.trim());
   }
   return [...found];
 }
