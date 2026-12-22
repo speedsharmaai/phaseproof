@@ -89,7 +89,7 @@ ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join('')}
 <div><dt>Date</dt><dd>${esc(when(model.date))}</dd></div>
 <div><dt>Commit</dt><dd><code>${t(String(model.commit).slice(0, 12), 20)}</code></dd></div>
 <div><dt>Test cases</dt><dd>${passed} passed, ${model.cases.length - passed} failed${notRun.length ? `, ${notRun.length} not run` : ''}</dd></div>
-<div><dt>Sealed from the internet</dt><dd>${model.sealed ? 'Yes, from start to end' : '<strong>NO</strong>'}</dd></div>
+<div><dt>Sealed from the internet</dt><dd>${model.sealed ? 'Yes, checked at the start and the end' : '<strong>NO</strong>'}</dd></div>
 </dl>`;
 }
 

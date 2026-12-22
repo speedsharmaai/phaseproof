@@ -1,0 +1,2674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'sha256-3m4JC4yU5PAu0CAFCf+oV0fypbtIQTXPRR4WbHUebwA='; script-src 'sha256-QjI0mcNHM2vsMhHwNlRwv7g4/gbA3kyoYrDeYHeRQlM='; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Passed: phase 01 proof report</title>
+<style>
+:root {
+  --paper: #f4f0e8; --card: #fbf9f4; --ink: #1c1b18; --soft: #625e55; --line: #dcd5c7;
+  --green: #1e5b43; --green-bg: #e3eee5; --red: #93281b; --red-bg: #f6e3de; --amber: #6f4a00; --amber-bg: #f5ead0;
+  --serif: Charter, "Bitstream Charter", Georgia, Cambria, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light dark;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171613; --card: #201e1a; --ink: #efe9dc; --soft: #aaa395; --line: #38352d;
+    --green: #8fceae; --green-bg: #1c2e25; --red: #f2a08f; --red-bg: #3a201b; --amber: #e8c273; --amber-bg: #352a12;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 var(--sans); overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
+main { max-width: 58rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+h1, h2, h3 { font-family: var(--serif); line-height: 1.2; margin: 0; font-weight: 700; }
+h1 { font-size: clamp(1.7rem, 4.5vw, 2.5rem); margin-bottom: .5rem; }
+h2 { font-size: clamp(1.3rem, 3.5vw, 1.6rem); margin: 3.5rem 0 1rem; }
+h3 { font-size: 1.3rem; }
+h4 { margin: 2rem 0 .75rem; font: 600 .75rem/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+p { margin: .4rem 0; }
+a { color: var(--green); }
+.eyebrow { font: 600 .75rem/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--green); margin: 0 0 .75rem; }
+.lead { color: var(--soft); font-size: 1.1rem; max-width: 40rem; }
+
+.verdict { margin: 2rem 0 0; border: 3px solid var(--green); background: var(--green-bg); border-radius: 12px; padding: 1.5rem 1.75rem; }
+.verdict.fail { border: 8px double var(--red); background: var(--red-bg); }
+.verdict strong { display: block; font: 700 clamp(2.4rem, 9vw, 3.6rem)/1.05 var(--serif); color: var(--green); }
+.verdict.fail strong { color: var(--red); }
+.verdict.incomplete { border: 6px dotted var(--amber); background: var(--amber-bg); }
+.verdict.incomplete strong { color: var(--amber); }
+.verdict p { font-size: 1.1rem; }
+.verdict ul { margin: .75rem 0 0; padding-left: 1.25rem; }
+.unsealed { margin: 1rem 0 0; border: 6px dashed var(--amber); background: var(--amber-bg); border-radius: 12px; padding: 1.25rem 1.75rem; }
+.unsealed strong { display: block; font: 800 clamp(1.8rem, 7vw, 2.6rem)/1.1 var(--sans); letter-spacing: .04em; color: var(--amber); }
+.note { margin: 1rem 0 0; border-left: 5px solid var(--amber); background: var(--amber-bg); padding: .75rem 1rem; border-radius: 0 8px 8px 0; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem 2rem; margin: 2rem 0 0; padding: 1.25rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.facts dt { font: 600 .72rem/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+.facts dd { margin: .2rem 0 0; }
+
+.badge { display: inline-block; flex: none; font: 700 .72rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: .4rem .55rem; border: 2px solid var(--green); color: var(--green); background: var(--green-bg); border-radius: 6px; white-space: nowrap; }
+.badge.bad { border-color: var(--red); color: var(--red); background: var(--red-bg); border-style: double; border-width: 4px; }
+.badge.warn { border-color: var(--amber); color: var(--amber); background: var(--amber-bg); border-style: dashed; }
+
+.contents { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.contents li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .65rem 0; border-bottom: 1px solid var(--line); }
+.contents a { color: var(--ink); text-decoration: none; }
+.contents a:hover, .contents a:focus { text-decoration: underline; }
+
+.checkbar { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 1.5rem 0 0; }
+.checkbar p { margin: 0; color: var(--soft); }
+button { font: 600 .95rem var(--sans); color: var(--paper); background: var(--green); border: 0; border-radius: 8px; padding: .65rem 1.1rem; cursor: pointer; }
+.needs-script { display: none; }
+.js .needs-script { display: inline-block; }
+.js .no-script { display: none; }
+[data-state="unsaved"] { color: var(--red); font-weight: 700; }
+
+.case { margin: 2rem 0 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.75rem; }
+.case > header { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-start; justify-content: space-between; }
+.case > header div { flex: 1 1 18rem; min-width: 0; }
+.num { font: 600 .75rem/1.4 var(--mono); color: var(--soft); letter-spacing: .1em; text-transform: uppercase; }
+.why { color: var(--soft); }
+.reason { font-weight: 600; }
+
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+.steps li { counter-increment: step; position: relative; padding: .9rem 0 .9rem 2.75rem; border-top: 1px solid var(--line); }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: .95rem; width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 1px solid var(--line); text-align: center; font: 600 .8rem/1.7rem var(--mono); color: var(--soft); }
+.steps li > p:first-child { font-weight: 600; }
+.pair { display: grid; grid-template-columns: 6.5rem 1fr; gap: .15rem .75rem; margin: .35rem 0 0; font-size: .95rem; }
+.pair dt { color: var(--soft); }
+.pair dd { margin: 0; min-width: 0; }
+.steps li.failed { background: var(--red-bg); border-left: 5px solid var(--red); padding-right: .75rem; }
+.steps li.failed::before { left: .25rem; border-color: var(--red); color: var(--red); }
+.steps li.notrun { color: var(--soft); }
+
+figure { margin: 0; min-width: 0; }
+figcaption { font-size: .85rem; color: var(--soft); margin-bottom: .35rem; }
+img, video { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+video { width: 100%; max-height: 32rem; background: #000; }
+.shots { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; padding: 1rem; border: 2px dashed var(--amber); border-radius: 10px; margin: 0 0 1.25rem; }
+.sides h5 { grid-column: 1 / -1; margin: 0; font-size: 1rem; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .9rem .55rem 0; border-bottom: 1px solid var(--line); }
+td { overflow-wrap: anywhere; }
+code.id { white-space: nowrap; }
+th { overflow-wrap: normal; white-space: nowrap; font: 600 .72rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+td.mono { font: .85rem/1.6 var(--mono); }
+@media screen and (max-width: 40rem) {
+  main { padding: 2rem 1rem 3rem; }
+  .case { padding: 1.25rem 1rem; }
+  .verdict, .unsealed { padding: 1.1rem 1rem; }
+  .pair { grid-template-columns: 1fr; gap: 0; }
+  .pair dd { margin-bottom: .4rem; }
+  .stack thead { display: none; }
+  .stack, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
+  .stack tr { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+  .stack td { border: 0; padding: .15rem 0; }
+  .stack td::before { content: attr(data-label) ": "; color: var(--soft); font-family: var(--sans); }
+}
+
+details { margin-top: 1rem; }
+summary { cursor: pointer; color: var(--green); font-weight: 600; }
+pre { margin: .5rem 0 0; padding: .9rem 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font: .8rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; }
+
+.yourself { margin-top: 2rem; border: 2px solid var(--green); border-radius: 10px; padding: 1.25rem; }
+.yourself h4 { margin-top: 0; color: var(--green); }
+.yourself ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+.yourself label { display: flex; gap: .7rem; align-items: flex-start; font-weight: 600; }
+.yourself input { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; flex: none; accent-color: var(--green); }
+.yourself textarea { display: block; width: 100%; margin-top: .75rem; min-height: 4.5rem; resize: vertical; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .75rem; }
+
+footer { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9rem; }
+
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  main { max-width: none; padding: 0; }
+  .case { break-before: page; border: 0; padding: 0; background: none; }
+  figure, .steps li, .yourself, tr { break-inside: avoid; }
+  details, button, video, .checkbar { display: none; }
+  .printed { display: block; }
+  img { max-height: 40vh; }
+}
+@media screen { .printed { display: none; } }
+</style>
+</head>
+<body data-report="151ef87ca6327cec" data-phase="01">
+<main>
+<p class="eyebrow">phaseproof report &middot; phase 01</p>
+<h1>Orders: round each line of an order</h1>
+<p class="lead">An order total is the sum of its rounded lines, so it matches what the customer sees on the invoice.</p>
+<div class="verdict" role="status"><strong>PASSED</strong><p>13 of 13 test cases passed.</p></div>
+
+
+<dl class="facts">
+<div><dt>Date</dt><dd>2026-12-22 12:24 UTC</dd></div>
+<div><dt>Commit</dt><dd><code>722aebb7094b</code></dd></div>
+<div><dt>Test cases</dt><dd>13 passed, 0 failed</dd></div>
+<div><dt>Sealed from the internet</dt><dd>Yes, checked at the start and the end</dd></div>
+</dl>
+<h2>Test cases</h2>
+<ol class="contents">
+<li><a href="#case-1">1. No order.placed message is lost when the broker restarts.</a><span class="badge">Passed</span></li>
+<li><a href="#case-2">2. Placing an order charges the payments API once</a><span class="badge">Passed</span></li>
+<li><a href="#case-3">3. The service reports healthy</a><span class="badge">Passed</span></li>
+<li><a href="#case-4">4. An order is held for retry when payments is down</a><span class="badge">Passed</span></li>
+<li><a href="#case-5">5. A paid order is announced on the order.placed topic</a><span class="badge">Passed</span></li>
+<li><a href="#case-6">6. Orders are accepted again within 30 seconds after the MongoDB primary goes down.</a><span class="badge">Passed</span></li>
+<li><a href="#case-7">7. Orders are still accepted while one MongoDB secondary is down.</a><span class="badge">Passed</span></li>
+<li><a href="#case-8">8. An order is placed and paid</a><span class="badge">Passed</span></li>
+<li><a href="#case-9">9. A placed order can be read back</a><span class="badge">Passed</span></li>
+<li><a href="#case-10">10. An order of three items is totalled and rounded once</a><span class="badge">Passed</span></li>
+<li><a href="#case-11">11. An order is held for retry while the payments API fails, and is charged once when it recovers.</a><span class="badge">Passed</span></li>
+<li><a href="#case-12">12. An order is held for retry while the payments API is slow, and paid once it answers fast again.</a><span class="badge">Passed</span></li>
+<li><a href="#case-13">13. Sending the same order twice charges once</a><span class="badge">Passed</span></li>
+</ol>
+<div class="checkbar"><p id="checked">Tick each case you check by hand.</p><p id="saved" class="no-script" data-state="unsaved">Not saved: this page's script is off, so ticks and notes are lost when you close it.</p><button type="button" id="export" class="needs-script">Export my checks</button></div>
+<section class="case" id="case-1" data-case="case-1" data-title="No order.placed message is lost when the broker restarts.">
+<header><div><p class="num">Case 1 &middot; 5.7 s</p><h3>No order.placed message is lost when the broker restarts.</h3></div><span class="badge">Passed</span></header>
+<p class="why">A broker restart closes every connection and the app must keep the message until it is back. Uses stop, not pause: a paused broker makes the app wait for its own timeouts, a different test. Limit: the message of an order taken while the broker was down arrives within 90 seconds.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order while the broker is up.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order while the broker is up.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;broker-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;before&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;bee45505-03c2-42e6-9f16-17305efeed25&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942208350
+  }
+}</pre></details></li>
+<li><p>Its message is on the topic.</p>
+<dl class="pair"><dt>Expected</dt><dd>A message on order.placed where orderId is &quot;(the before.id kept earlier)&quot;, within 30 seconds.</dd><dt>Happened</dt><dd>1 matching message arrived.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;receive&quot;,
+  &quot;says&quot;: &quot;Its message is on the topic.&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;,
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;within&quot;: 30,
+  &quot;match&quot;: {
+    &quot;orderId&quot;: &quot;{{before.id}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;count&quot;: 1,
+  &quot;value&quot;: {
+    &quot;orderId&quot;: &quot;bee45505-03c2-42e6-9f16-17305efeed25&quot;,
+    &quot;totalCents&quot;: 500,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  }
+}</pre></details></li>
+<li><p>Stop the broker.</p>
+<dl class="pair"><dt>Expected</dt><dd>redpanda is stopped.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Stop the broker.&quot;,
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;
+}</pre></details></li>
+<li><p>Place an order while the broker is down: it is still accepted.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order while the broker is down: it is still accepted.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;broker-2&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;during&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;d3e07052-7224-4ead-8701-35c19da3b619&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942210326
+  }
+}</pre></details></li>
+<li><p>Start the broker again.</p>
+<dl class="pair"><dt>Expected</dt><dd>redpanda is started again.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Start the broker again.&quot;,
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;
+}</pre></details></li>
+<li><p>Wait until the broker reports healthy.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 90 seconds: the command ends with code 0.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Wait until the broker reports healthy.&quot;,
+  &quot;within&quot;: 90,
+  &quot;every&quot;: 2,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;redpanda&quot;,
+    &quot;argv&quot;: [
+      &quot;sh&quot;,
+      &quot;-c&quot;,
+      &quot;rpk cluster health | grep -q &#39;Healthy:.*true&#39;&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;&quot;
+}</pre></details></li>
+<li><p>The message of the order taken while the broker was down arrives.</p>
+<dl class="pair"><dt>Expected</dt><dd>A message on order.placed where orderId is &quot;(the during.id kept earlier)&quot;, within 90 seconds.</dd><dt>Happened</dt><dd>1 matching message arrived.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;receive&quot;,
+  &quot;says&quot;: &quot;The message of the order taken while the broker was down arrives.&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;,
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;within&quot;: 90,
+  &quot;match&quot;: {
+    &quot;orderId&quot;: &quot;{{during.id}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;count&quot;: 1,
+  &quot;value&quot;: {
+    &quot;orderId&quot;: &quot;d3e07052-7224-4ead-8701-35c19da3b619&quot;,
+    &quot;totalCents&quot;: 500,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  }
+}</pre></details></li>
+<li><p>The message from before the restart is still there.</p>
+<dl class="pair"><dt>Expected</dt><dd>A message on order.placed where orderId is &quot;(the before.id kept earlier)&quot;, within 30 seconds.</dd><dt>Happened</dt><dd>1 matching message arrived.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;receive&quot;,
+  &quot;says&quot;: &quot;The message from before the restart is still there.&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;,
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;within&quot;: 30,
+  &quot;match&quot;: {
+    &quot;orderId&quot;: &quot;{{before.id}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;count&quot;: 1,
+  &quot;value&quot;: {
+    &quot;orderId&quot;: &quot;bee45505-03c2-42e6-9f16-17305efeed25&quot;,
+    &quot;totalCents&quot;: 500,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  }
+}</pre></details></li>
+<li><p>The broker has its topic. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 60 seconds: the command ends with code 0.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The broker has its topic.&quot;,
+  &quot;within&quot;: 60,
+  &quot;every&quot;: 2,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;redpanda&quot;,
+    &quot;argv&quot;: [
+      &quot;rpk&quot;,
+      &quot;topic&quot;,
+      &quot;describe&quot;,
+      &quot;order.placed&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;SUMMARY\n=======\nNAME        order.placed\nPARTITIONS  1\nREPLICAS    1\n\nCONFIGS\n=======\nKEY                                   VALUE       SOURCE\ncleanup.policy                        delete      DEFAULT_CONFIG\ncompression.type                      producer    DEFAULT_CONFIG\ndelete.retention.ms                   -1          DEFAULT_CONFIG\nflush.bytes                           262144      DEFAULT_CONFIG\nflush.ms                              100         DEFAULT_CONFIG\ninitial.retention.local.target.bytes  -1          DEFAULT_CONFIG\ninitial.retention.local.target.ms     -1          DEFAULT_CONFIG\nmax.message.bytes                     1048576     DEFAULT_CONFIG\nmessage.timestamp.type                CreateTime  DEFAULT_CONFIG\nredpanda.iceberg.delete               true        DEFAULT_CONFIG\nredpanda.iceberg.mode                 disabled    DEFAULT_CONFIG\nredpanda.leaders.preference           none        DEFAULT_CONFIG\nredpanda.remote.delete                true        DEFAULT_CONFIG\nredpanda.remote.read                  false       DEFAULT_CONFIG\nredpanda.remote.write                 false       DEFAULT_CONFIG\nretention.bytes                       -1          DEFAULT_CONFIG\nretention.local.target.bytes          -1          DEFAULT_CONFIG\nretention.local.target.ms             86400000    DEFAULT_CONFIG\nretention.ms                          604800000   DEFAULT_CONFIG\nsegment.bytes                         134217728   DEFAULT_CONFIG\nsegment.ms                            1209600000  DEFAULT_CONFIG\nwrite.caching                         true        DEFAULT_CONFIG\n&quot;
+}</pre></details></li>
+<li><p>Every message that was queued has been sent. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: the command ends with code 0 and prints &quot;unsent=0&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Every message that was queued has been sent.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;unsent=&#39; + db.getSiblingDB(&#39;orders&#39;).outbox.countDocuments({sentAt: null}))&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;unsent=0&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;unsent=0\n&quot;
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">before.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">during.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order and read it from the order.placed topic (rpk topic consume).</li><li>Stop the redpanda container.</li><li>Place a second order: it is still accepted (201).</li><li>Start redpanda and wait until rpk cluster health says Healthy.</li><li>Read the topic again: both orders have a message.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-2" data-case="case-2" data-title="Placing an order charges the payments API once">
+<header><div><p class="num">Case 2 &middot; 170 ms</p><h3>Placing an order charges the payments API once</h3></div><span class="badge">Passed</span></header>
+<p class="why">Charging twice costs the customer money; charging never loses the sale.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;charge-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;placed&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;bcc1b0b3-4745-4631-ae96-5b7d8128f52d&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942214377
+  }
+}</pre></details></li>
+<li><p>The payments mock saw one charge for this order.</p>
+<dl class="pair"><dt>Expected</dt><dd>payments receives POST /v1/charges exactly 1 time.</dd><dt>Happened</dt><dd>Seen 1 time.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;called&quot;,
+  &quot;says&quot;: &quot;The payments mock saw one charge for this order.&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/v1/charges&quot;,
+  &quot;count&quot;: 1,
+  &quot;body&quot;: {
+    &quot;order_id&quot;: &quot;{{placed.id}}&quot;
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;charge&quot;,
+    &quot;pick&quot;: {
+      &quot;count&quot;: &quot;count&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;count&quot;: 1
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">placed.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">charge.count</td><td data-label="Before">1</td><td data-label="After">1</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order.</li><li>Look at the payments mock: one POST /v1/charges for that order.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-3" data-case="case-3" data-title="The service reports healthy">
+<header><div><p class="num">Case 3 &middot; 4 ms</p><h3>The service reports healthy</h3></div><span class="badge">Passed</span></header>
+<p class="why">The first thing a deploy or a load balancer asks.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Ask the service how it is.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200, ok is true.</dd><dt>Happened</dt><dd>The answer had status 200, ok is true.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Ask the service how it is.&quot;,
+  &quot;method&quot;: &quot;GET&quot;,
+  &quot;path&quot;: &quot;/health&quot;,
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200,
+    &quot;json&quot;: {
+      &quot;ok&quot;: true
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;health&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;ok&quot;: &quot;json.ok&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;ok&quot;: true
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">health.httpStatus</td><td data-label="Before">200</td><td data-label="After">200</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">health.ok</td><td data-label="Before">true</td><td data-label="After">true</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Send GET /health.</li><li>Check the answer is 200 and says ok.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-4" data-case="case-4" data-title="An order is held for retry when payments is down">
+<header><div><p class="num">Case 4 &middot; 20 ms</p><h3>An order is held for retry when payments is down</h3></div><span class="badge">Passed</span></header>
+<p class="why">The customer keeps their order and is told it is waiting, instead of an error or a lost order.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order the payments mock refuses.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 202, status is &quot;held for retry&quot;.</dd><dt>Happened</dt><dd>The answer had status 202, status is &quot;held for retry&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order the payments mock refuses.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;held-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 77.77
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 202,
+    &quot;json&quot;: {
+      &quot;status&quot;: &quot;held for retry&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;held&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;state&quot;: &quot;json.status&quot;,
+      &quot;retries&quot;: &quot;json.retries&quot;,
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 202,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;d2a9904f-6171-40c1-be22-3754d012f6a7&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 77.77
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 7777,
+    &quot;status&quot;: &quot;held for retry&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942215191,
+    &quot;nextAttemptAt&quot;: 1797942220198,
+    &quot;reason&quot;: &quot;payments answered 503&quot;
+  }
+}</pre></details></li>
+<li><p>Read it back: still waiting.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200, status is &quot;held for retry&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;held for retry&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Read it back: still waiting.&quot;,
+  &quot;method&quot;: &quot;GET&quot;,
+  &quot;path&quot;: &quot;/orders/{{held.id}}&quot;,
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200,
+    &quot;json&quot;: {
+      &quot;status&quot;: &quot;held for retry&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;later&quot;,
+    &quot;pick&quot;: {
+      &quot;state&quot;: &quot;json.status&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;d2a9904f-6171-40c1-be22-3754d012f6a7&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 77.77
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 7777,
+    &quot;status&quot;: &quot;held for retry&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942215191,
+    &quot;nextAttemptAt&quot;: 1797942220198,
+    &quot;reason&quot;: &quot;payments answered 503&quot;
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">held.httpStatus</td><td data-label="Before">202</td><td data-label="After">202</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">held.state</td><td data-label="Before">held for retry</td><td data-label="After">held for retry</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">held.retries</td><td data-label="Before">0</td><td data-label="After">0</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">held.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">later.state</td><td data-label="Before">held for retry</td><td data-label="After">held for retry</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order for 77.77 (the payments mock answers 503 for exactly that amount).</li><li>Check the answer is 202 and the order is &quot;held for retry&quot;.</li><li>Read it back: still held, not failed and not paid.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-5" data-case="case-5" data-title="A paid order is announced on the order.placed topic">
+<header><div><p class="num">Case 5 &middot; 416 ms</p><h3>A paid order is announced on the order.placed topic</h3></div><span class="badge">Passed</span></header>
+<p class="why">The rest of the company learns about orders from this message: it must exist, once, with the right items.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;message-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 2,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;placed&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;bec5232d-958e-40d6-b906-3b94374473ac&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 2,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 1000,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942215743
+  }
+}</pre></details></li>
+<li><p>Wait for the message that carries this order id.</p>
+<dl class="pair"><dt>Expected</dt><dd>A message on order.placed where orderId is &quot;(the placed.id kept earlier)&quot;, within 30 seconds.</dd><dt>Happened</dt><dd>1 matching message arrived.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;receive&quot;,
+  &quot;says&quot;: &quot;Wait for the message that carries this order id.&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;,
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;within&quot;: 30,
+  &quot;match&quot;: {
+    &quot;orderId&quot;: &quot;{{placed.id}}&quot;
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;message&quot;,
+    &quot;pick&quot;: {
+      &quot;count&quot;: &quot;count&quot;,
+      &quot;orderId&quot;: &quot;value.orderId&quot;,
+      &quot;customer&quot;: &quot;value.customer&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;count&quot;: 1,
+  &quot;value&quot;: {
+    &quot;orderId&quot;: &quot;bec5232d-958e-40d6-b906-3b94374473ac&quot;,
+    &quot;totalCents&quot;: 1000,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 2,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">placed.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">message.count</td><td data-label="Before">1</td><td data-label="After">1</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">message.orderId</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">message.customer</td><td data-label="Before">{&quot;name&quot;:&quot;Asha&quot;}</td><td data-label="After">{&quot;name&quot;:&quot;Asha&quot;}</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order for two pens.</li><li>Read the order.placed topic from the beginning.</li><li>Check one message carries this order id and the customer.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-6" data-case="case-6" data-title="Orders are accepted again within 30 seconds after the MongoDB primary goes down.">
+<header><div><p class="num">Case 6 &middot; 16.0 s</p><h3>Orders are accepted again within 30 seconds after the MongoDB primary goes down.</h3></div><span class="badge">Passed</span></header>
+<p class="why">Losing the primary stops writes until the other two elect one. Uses stop, not pause: a paused primary keeps its connections open and the election waits for a heartbeat timeout, a slower and different failure. The 30 second limit is this example&#39;s; the driver decides how fast it notices.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Find the primary member.</p>
+<dl class="pair"><dt>Expected</dt><dd>The command ends with code 0.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;run&quot;,
+  &quot;says&quot;: &quot;Find the primary member.&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;,
+  &quot;argv&quot;: [
+    &quot;mongosh&quot;,
+    &quot;--quiet&quot;,
+    &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+    &quot;--eval&quot;,
+    &quot;print(db.hello().primary.split(&#39;:&#39;)[0])&quot;
+  ],
+  &quot;expect&quot;: {
+    &quot;exit&quot;: 0
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;primary&quot;,
+    &quot;pick&quot;: {
+      &quot;host&quot;: &quot;output&quot;,
+      &quot;exit&quot;: &quot;exit&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;mongo1\n&quot;
+}</pre></details></li>
+<li><p>Stop the primary: a crashed machine.</p>
+<dl class="pair"><dt>Expected</dt><dd>(the primary.host kept earlier) is stopped.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Stop the primary: a crashed machine.&quot;,
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;{{primary.host}}&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;
+}</pre></details></li>
+<li><p>Orders are accepted again within 30 seconds.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200 or 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Orders are accepted again within 30 seconds.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;path&quot;: &quot;/orders&quot;,
+    &quot;headers&quot;: {
+      &quot;idempotency-key&quot;: &quot;primdown-1&quot;
+    },
+    &quot;body&quot;: {
+      &quot;items&quot;: [
+        {
+          &quot;sku&quot;: &quot;pen&quot;,
+          &quot;qty&quot;: 1,
+          &quot;price&quot;: 5
+        }
+      ],
+      &quot;customer&quot;: {
+        &quot;name&quot;: &quot;Asha&quot;
+      }
+    },
+    &quot;expect&quot;: {
+      &quot;status&quot;: [
+        200,
+        201
+      ]
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;7236422e-38a9-4932-83d1-e81437f410a7&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942227909
+  }
+}</pre></details></li>
+<li><p>The same order, asked again, answers with the one order.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200 or 201.</dd><dt>Happened</dt><dd>The answer had status 200.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;The same order, asked again, answers with the one order.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;primdown-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: [
+      200,
+      201
+    ]
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;placed&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;7236422e-38a9-4932-83d1-e81437f410a7&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942227909
+  }
+}</pre></details></li>
+<li><p>Start the old primary again.</p>
+<dl class="pair"><dt>Expected</dt><dd>(the primary.host kept earlier) is started again.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Start the old primary again.&quot;,
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;{{primary.host}}&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;
+}</pre></details></li>
+<li><p>The replica set has three healthy members again. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 90 seconds: the command ends with code 0 and prints &quot;healthy=3&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The replica set has three healthy members again.&quot;,
+  &quot;within&quot;: 90,
+  &quot;every&quot;: 2,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;healthy=&#39; + rs.status().members.filter(m =&gt; m.health === 1 &amp;&amp; [&#39;PRIMARY&#39;,&#39;SECONDARY&#39;].includes(m.stateStr)).length)&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;healthy=3&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;healthy=3\n&quot;
+}</pre></details></li>
+<li><p>Every message that was queued has been sent. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: the command ends with code 0 and prints &quot;unsent=0&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Every message that was queued has been sent.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;unsent=&#39; + db.getSiblingDB(&#39;orders&#39;).outbox.countDocuments({sentAt: null}))&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;unsent=0&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;unsent=0\n&quot;
+}</pre></details></li>
+<li><p>The order reads back as paid. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The order reads back as paid.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{placed.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;paid&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;7236422e-38a9-4932-83d1-e81437f410a7&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942227909
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">primary.exit</td><td data-label="Before">0</td><td data-label="After">0</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">placed.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Find the primary (mongosh, db.hello().primary).</li><li>Stop that container (docker stop).</li><li>Keep placing the same order (same Idempotency-Key) until it answers 201 or 200, at most 30 seconds.</li><li>Start the container and wait until rs.status() shows three healthy members.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-7" data-case="case-7" data-title="Orders are still accepted while one MongoDB secondary is down.">
+<header><div><p class="num">Case 7 &middot; 2.7 s</p><h3>Orders are still accepted while one MongoDB secondary is down.</h3></div><span class="badge">Passed</span></header>
+<p class="why">One replica dying is routine, and two of three members still hold a majority. Uses stop, not pause: a crashed server refuses connections at once, which is what a dead machine looks like. Set the number to what you need: here all five orders must answer 201.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Find a secondary member.</p>
+<dl class="pair"><dt>Expected</dt><dd>The command ends with code 0.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;run&quot;,
+  &quot;says&quot;: &quot;Find a secondary member.&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;,
+  &quot;argv&quot;: [
+    &quot;mongosh&quot;,
+    &quot;--quiet&quot;,
+    &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+    &quot;--eval&quot;,
+    &quot;print(rs.status().members.filter(m =&gt; m.stateStr === &#39;SECONDARY&#39;)[0].name.split(&#39;:&#39;)[0])&quot;
+  ],
+  &quot;expect&quot;: {
+    &quot;exit&quot;: 0
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;secondary&quot;,
+    &quot;pick&quot;: {
+      &quot;host&quot;: &quot;output&quot;,
+      &quot;exit&quot;: &quot;exit&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;mongo1\n&quot;
+}</pre></details></li>
+<li><p>Stop that secondary: a crashed replica.</p>
+<dl class="pair"><dt>Expected</dt><dd>(the secondary.host kept earlier) is stopped.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Stop that secondary: a crashed replica.&quot;,
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;{{secondary.host}}&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;stop&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;
+}</pre></details></li>
+<li><p>Place order 1 of 5 while the replica is down.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place order 1 of 5 while the replica is down.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;secdown-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;78c943dd-350a-4888-9c51-1ef60241acb5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233648
+  }
+}</pre></details></li>
+<li><p>Place order 2 of 5 while the replica is down.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place order 2 of 5 while the replica is down.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;secdown-2&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;45756194-98ab-43e4-8e47-50d9aeb32ab6&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233677
+  }
+}</pre></details></li>
+<li><p>Place order 3 of 5 while the replica is down.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place order 3 of 5 while the replica is down.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;secdown-3&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;b559a4ed-fd98-457e-a31f-aa47d05e8821&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233705
+  }
+}</pre></details></li>
+<li><p>Place order 4 of 5 while the replica is down.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place order 4 of 5 while the replica is down.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;secdown-4&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;ac63e768-cb1c-4c5c-a095-e64b76dac7f8&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233719
+  }
+}</pre></details></li>
+<li><p>Place order 5 of 5 while the replica is down.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place order 5 of 5 while the replica is down.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;secdown-5&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;last&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;a338bb49-7f45-4b16-b9d2-54f765a30127&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233733
+  }
+}</pre></details></li>
+<li><p>Start the secondary again.</p>
+<dl class="pair"><dt>Expected</dt><dd>(the secondary.host kept earlier) is started again.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Start the secondary again.&quot;,
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;{{secondary.host}}&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;start&quot;,
+  &quot;service&quot;: &quot;mongo1&quot;
+}</pre></details></li>
+<li><p>The replica set has three healthy members again. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 90 seconds: the command ends with code 0 and prints &quot;healthy=3&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The replica set has three healthy members again.&quot;,
+  &quot;within&quot;: 90,
+  &quot;every&quot;: 2,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;healthy=&#39; + rs.status().members.filter(m =&gt; m.health === 1 &amp;&amp; [&#39;PRIMARY&#39;,&#39;SECONDARY&#39;].includes(m.stateStr)).length)&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;healthy=3&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;healthy=3\n&quot;
+}</pre></details></li>
+<li><p>Every message that was queued has been sent. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: the command ends with code 0 and prints &quot;unsent=0&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Every message that was queued has been sent.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;unsent=&#39; + db.getSiblingDB(&#39;orders&#39;).outbox.countDocuments({sentAt: null}))&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;unsent=0&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;unsent=0\n&quot;
+}</pre></details></li>
+<li><p>The last order reads back as paid. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The last order reads back as paid.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{last.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;paid&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;a338bb49-7f45-4b16-b9d2-54f765a30127&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942233733
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">secondary.exit</td><td data-label="Before">0</td><td data-label="After">0</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">last.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Find which member is a secondary (mongosh, rs.status()).</li><li>Stop that container (docker stop).</li><li>Place five orders, each with its own Idempotency-Key: all five answer 201.</li><li>Start the container again and wait until rs.status() shows three healthy members and the last order reads back as paid.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-8" data-case="case-8" data-title="An order is placed and paid">
+<header><div><p class="num">Case 8 &middot; 1.7 s</p><h3>An order is placed and paid</h3></div><span class="badge">Passed</span></header>
+<p class="why">This is the main thing the service does: take an order, charge it once and tell the rest of the company.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order for one item.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 201, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order for one item.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;order-placed-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201,
+    &quot;json&quot;: {
+      &quot;status&quot;: &quot;paid&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;placed&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;state&quot;: &quot;json.status&quot;,
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;5c609180-1988-4b41-9564-ce619c049f7d&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942236111
+  }
+}</pre></details></li>
+<li><p>Wait until the order reads back as paid.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Wait until the order reads back as paid.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{placed.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;paid&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;5c609180-1988-4b41-9564-ce619c049f7d&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942236111
+  }
+}</pre></details></li>
+<li><p>Wait for one order.placed message with this order id.</p>
+<dl class="pair"><dt>Expected</dt><dd>A message on order.placed where orderId is &quot;(the placed.id kept earlier)&quot;, within 30 seconds.</dd><dt>Happened</dt><dd>1 matching message arrived.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;receive&quot;,
+  &quot;says&quot;: &quot;Wait for one order.placed message with this order id.&quot;,
+  &quot;service&quot;: &quot;redpanda&quot;,
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;within&quot;: 30,
+  &quot;match&quot;: {
+    &quot;orderId&quot;: &quot;{{placed.id}}&quot;
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;message&quot;,
+    &quot;pick&quot;: {
+      &quot;count&quot;: &quot;count&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;topic&quot;: &quot;order.placed&quot;,
+  &quot;count&quot;: 1,
+  &quot;value&quot;: {
+    &quot;orderId&quot;: &quot;5c609180-1988-4b41-9564-ce619c049f7d&quot;,
+    &quot;totalCents&quot;: 500,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  }
+}</pre></details></li>
+<li><p>The payments mock saw exactly one charge for this order.</p>
+<dl class="pair"><dt>Expected</dt><dd>payments receives POST /v1/charges exactly 1 time.</dd><dt>Happened</dt><dd>Seen 1 time.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;called&quot;,
+  &quot;says&quot;: &quot;The payments mock saw exactly one charge for this order.&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/v1/charges&quot;,
+  &quot;count&quot;: 1,
+  &quot;body&quot;: {
+    &quot;order_id&quot;: &quot;{{placed.id}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;count&quot;: 1
+}</pre></details></li>
+<li><p>Read the order back.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200, id is &quot;(the placed.id kept earlier)&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, id is &quot;5c609180-1988-4b41-9564-ce619c049f7d&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Read the order back.&quot;,
+  &quot;method&quot;: &quot;GET&quot;,
+  &quot;path&quot;: &quot;/orders/{{placed.id}}&quot;,
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200,
+    &quot;json&quot;: {
+      &quot;id&quot;: &quot;{{placed.id}}&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;read&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;state&quot;: &quot;json.status&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;5c609180-1988-4b41-9564-ce619c049f7d&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942236111
+  }
+}</pre></details></li>
+<li><p>The service still reports healthy.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200.</dd><dt>Happened</dt><dd>The answer had status 200.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;The service still reports healthy.&quot;,
+  &quot;method&quot;: &quot;GET&quot;,
+  &quot;path&quot;: &quot;/health&quot;,
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;ok&quot;: true
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">placed.httpStatus</td><td data-label="Before">201</td><td data-label="After">201</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">placed.state</td><td data-label="Before">paid</td><td data-label="After">paid</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">placed.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">message.count</td><td data-label="Before">1</td><td data-label="After">1</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">read.httpStatus</td><td data-label="Before">200</td><td data-label="After">200</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">read.state</td><td data-label="Before">paid</td><td data-label="After">paid</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Send POST /orders with one item and an Idempotency-Key header.</li><li>Check the answer is 201 and the order is paid.</li><li>Look at the order.placed topic for one message with that order id.</li><li>Look at the payments mock: one charge for that order.</li><li>Read the order back with GET /orders/&lt;id&gt;.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-9" data-case="case-9" data-title="A placed order can be read back">
+<header><div><p class="num">Case 9 &middot; 21 ms</p><h3>A placed order can be read back</h3></div><span class="badge">Passed</span></header>
+<p class="why">A customer who placed an order must be able to look it up later.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place an order.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;read-back-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;placed&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;25135468-641a-46e4-9c35-2df8f5e7dfe5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942238144
+  }
+}</pre></details></li>
+<li><p>Read it back by its id.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200, id is &quot;(the placed.id kept earlier)&quot;, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, id is &quot;25135468-641a-46e4-9c35-2df8f5e7dfe5&quot;, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Read it back by its id.&quot;,
+  &quot;method&quot;: &quot;GET&quot;,
+  &quot;path&quot;: &quot;/orders/{{placed.id}}&quot;,
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200,
+    &quot;json&quot;: {
+      &quot;id&quot;: &quot;{{placed.id}}&quot;,
+      &quot;status&quot;: &quot;paid&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;order&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;,
+      &quot;state&quot;: &quot;json.status&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;25135468-641a-46e4-9c35-2df8f5e7dfe5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942238144
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">placed.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">order.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">order.state</td><td data-label="Before">paid</td><td data-label="After">paid</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order.</li><li>Send GET /orders/&lt;id&gt; with the id from the answer.</li><li>Check it is the same order and that it is paid.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-10" data-case="case-10" data-title="An order of three items is totalled and rounded once">
+<header><div><p class="num">Case 10 &middot; 24 ms</p><h3>An order of three items is totalled and rounded once</h3></div><span class="badge">Passed</span></header>
+<p class="why">Money is the one place a rounding change hurts a customer: the total must be exactly what the price list says.</p><p class="reason">It changed, as the plan for this phase says it should.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place three items at 3.335 each.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place three items at 3.335 each.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;total-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;a&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      },
+      {
+        &quot;sku&quot;: &quot;b&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      },
+      {
+        &quot;sku&quot;: &quot;c&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;total&quot;,
+    &quot;pick&quot;: {
+      &quot;amount&quot;: {
+        &quot;path&quot;: &quot;json.totalCents&quot;,
+        &quot;format&quot;: &quot;cents&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;83ed113f-809d-4faa-bc1d-b906d27f06e8&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;a&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      },
+      {
+        &quot;sku&quot;: &quot;b&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      },
+      {
+        &quot;sku&quot;: &quot;c&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 3.335
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 1002,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942238481
+  }
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">total.amount</td><td data-label="Before">10.01</td><td data-label="After">10.02</td><td data-label="Result"><span class="badge warn">Changed</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Place an order for three items at 3.335 each, on three lines.</li><li>Read the total from the answer.</li><li>Check it is the price list sum, 10.01 (rounded once, on the whole order).</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-11" data-case="case-11" data-title="An order is held for retry while the payments API fails, and is charged once when it recovers.">
+<header><div><p class="num">Case 11 &middot; 13.6 s</p><h3>An order is held for retry while the payments API fails, and is charged once when it recovers.</h3></div><span class="badge">Passed</span></header>
+<p class="why">A payments outage must not lose the order or charge it twice. Every payments call answers 500, lookups too, so the order can only be paid by a real charge after recovery. Uses an erroring mock, not a dead one. The app gives up after three failed retries (15 s), so the API is restored after the first.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Make every payments call answer 500.</p>
+<dl class="pair"><dt>Expected</dt><dd>The payments API answers with an error.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Make every payments call answer 500.&quot;,
+  &quot;action&quot;: &quot;error&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;path&quot;: &quot;/v1&quot;,
+  &quot;status&quot;: 500
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;error&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;path&quot;: &quot;/v1&quot;
+}</pre></details></li>
+<li><p>Place an order while payments is failing.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 202, status is &quot;held for retry&quot;.</dd><dt>Happened</dt><dd>The answer had status 202, status is &quot;held for retry&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order while payments is failing.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;pay500-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 202,
+    &quot;json&quot;: {
+      &quot;status&quot;: &quot;held for retry&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;held&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 202,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;001bda3f-1ce3-444e-ae41-cf21a54d69f5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;held for retry&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942239003,
+    &quot;nextAttemptAt&quot;: 1797942244009,
+    &quot;reason&quot;: &quot;payments answered 500&quot;
+  }
+}</pre></details></li>
+<li><p>Wait for the first retry: still held.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 20 seconds: an answer with status 200, status is &quot;held for retry&quot;, retries is 1.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;held for retry&quot;, retries is 1.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Wait for the first retry: still held.&quot;,
+  &quot;within&quot;: 20,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{held.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;held for retry&quot;,
+        &quot;retries&quot;: 1
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;001bda3f-1ce3-444e-ae41-cf21a54d69f5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;held for retry&quot;,
+    &quot;retries&quot;: 1,
+    &quot;createdAt&quot;: 1797942239003,
+    &quot;nextAttemptAt&quot;: 1797942249786,
+    &quot;reason&quot;: &quot;payments answered 500&quot;
+  }
+}</pre></details></li>
+<li><p>Restore the payments API.</p>
+<dl class="pair"><dt>Expected</dt><dd>The payments API answers normally again.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Restore the payments API.&quot;,
+  &quot;action&quot;: &quot;restore&quot;,
+  &quot;api&quot;: &quot;payments&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;restore&quot;,
+  &quot;api&quot;: &quot;payments&quot;
+}</pre></details></li>
+<li><p>The order is paid after the API recovers.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The order is paid after the API recovers.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{held.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;paid&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;001bda3f-1ce3-444e-ae41-cf21a54d69f5&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 1,
+    &quot;createdAt&quot;: 1797942239003
+  }
+}</pre></details></li>
+<li><p>Payments saw exactly one successful charge for it.</p>
+<dl class="pair"><dt>Expected</dt><dd>payments receives POST /v1/charges exactly 1 time, answered 201.</dd><dt>Happened</dt><dd>Seen 1 time.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;called&quot;,
+  &quot;says&quot;: &quot;Payments saw exactly one successful charge for it.&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/v1/charges&quot;,
+  &quot;status&quot;: 201,
+  &quot;count&quot;: 1,
+  &quot;body&quot;: {
+    &quot;order_id&quot;: &quot;{{held.id}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;count&quot;: 1
+}</pre></details></li>
+<li><p>The payments mock answers fast again. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>The command ends with code 0 and prints &quot;201&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;run&quot;,
+  &quot;says&quot;: &quot;The payments mock answers fast again.&quot;,
+  &quot;service&quot;: &quot;mock-payments&quot;,
+  &quot;argv&quot;: [
+    &quot;curl&quot;,
+    &quot;-s&quot;,
+    &quot;--max-time&quot;,
+    &quot;1&quot;,
+    &quot;-o&quot;,
+    &quot;/dev/null&quot;,
+    &quot;-w&quot;,
+    &quot;%{http_code}&quot;,
+    &quot;-X&quot;,
+    &quot;POST&quot;,
+    &quot;-H&quot;,
+    &quot;Content-Type: application/json&quot;,
+    &quot;-d&quot;,
+    &quot;{}&quot;,
+    &quot;http://localhost:8080/v1/charges&quot;
+  ],
+  &quot;expect&quot;: {
+    &quot;exit&quot;: 0,
+    &quot;output&quot;: {
+      &quot;contains&quot;: &quot;201&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;201&quot;
+}</pre></details></li>
+<li><p>Every message that was queued has been sent. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: the command ends with code 0 and prints &quot;unsent=0&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Every message that was queued has been sent.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;unsent=&#39; + db.getSiblingDB(&#39;orders&#39;).outbox.countDocuments({sentAt: null}))&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;unsent=0&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;unsent=0\n&quot;
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">held.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Make every payments call answer 500.</li><li>Place an order: 202 and &quot;held for retry&quot;.</li><li>Wait for the first retry (about 5 seconds): still held, retries 1.</li><li>Restore the API.</li><li>Wait for the next retry: the order is paid and the payments journal holds exactly one successful POST /v1/charges for it.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-12" data-case="case-12" data-title="An order is held for retry while the payments API is slow, and paid once it answers fast again.">
+<header><div><p class="num">Case 12 &middot; 10.6 s</p><h3>An order is held for retry while the payments API is slow, and paid once it answers fast again.</h3></div><span class="badge">Passed</span></header>
+<p class="why">The app waits 2 seconds for payments. A 5 second answer must not freeze the order: it is held and retried. The mock is slowed, not stopped (stop would refuse the call at once): the call is accepted and answered late, as a struggling vendor does.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Make every payments call take 5 seconds.</p>
+<dl class="pair"><dt>Expected</dt><dd>The payments API answers slowly.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Make every payments call take 5 seconds.&quot;,
+  &quot;action&quot;: &quot;slow&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;path&quot;: &quot;/v1&quot;,
+  &quot;ms&quot;: 5000
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;slow&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;path&quot;: &quot;/v1&quot;
+}</pre></details></li>
+<li><p>Place an order: the app gives up waiting and holds it.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 202, status is &quot;held for retry&quot;.</dd><dt>Happened</dt><dd>The answer had status 202, status is &quot;held for retry&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place an order: the app gives up waiting and holds it.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;payslow-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 202,
+    &quot;json&quot;: {
+      &quot;status&quot;: &quot;held for retry&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;held&quot;,
+    &quot;pick&quot;: {
+      &quot;id&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 202,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;383618e3-5b56-42f3-98ef-b8896c38b179&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;held for retry&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942252874,
+    &quot;nextAttemptAt&quot;: 1797942259881,
+    &quot;reason&quot;: &quot;payments timed out after 2000 ms&quot;
+  }
+}</pre></details></li>
+<li><p>Make payments fast again.</p>
+<dl class="pair"><dt>Expected</dt><dd>The payments API answers normally again.</dd><dt>Happened</dt><dd>Done.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;fault&quot;,
+  &quot;says&quot;: &quot;Make payments fast again.&quot;,
+  &quot;action&quot;: &quot;restore&quot;,
+  &quot;api&quot;: &quot;payments&quot;
+}</pre><p>What came back</p><pre>{
+  &quot;action&quot;: &quot;restore&quot;,
+  &quot;api&quot;: &quot;payments&quot;
+}</pre></details></li>
+<li><p>The mock answers in under 200 ms again.</p>
+<dl class="pair"><dt>Expected</dt><dd>The command ends with code 0 and prints &quot;201&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;run&quot;,
+  &quot;says&quot;: &quot;The mock answers in under 200 ms again.&quot;,
+  &quot;service&quot;: &quot;mock-payments&quot;,
+  &quot;argv&quot;: [
+    &quot;curl&quot;,
+    &quot;-s&quot;,
+    &quot;--max-time&quot;,
+    &quot;0.2&quot;,
+    &quot;-o&quot;,
+    &quot;/dev/null&quot;,
+    &quot;-w&quot;,
+    &quot;%{http_code}&quot;,
+    &quot;-X&quot;,
+    &quot;POST&quot;,
+    &quot;-H&quot;,
+    &quot;Content-Type: application/json&quot;,
+    &quot;-d&quot;,
+    &quot;{}&quot;,
+    &quot;http://localhost:8080/v1/charges&quot;
+  ],
+  &quot;expect&quot;: {
+    &quot;exit&quot;: 0,
+    &quot;output&quot;: {
+      &quot;contains&quot;: &quot;201&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;201&quot;
+}</pre></details></li>
+<li><p>The order is paid on a retry.</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: an answer with status 200, status is &quot;paid&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, status is &quot;paid&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;The order is paid on a retry.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;request&quot;,
+    &quot;method&quot;: &quot;GET&quot;,
+    &quot;path&quot;: &quot;/orders/{{held.id}}&quot;,
+    &quot;expect&quot;: {
+      &quot;status&quot;: 200,
+      &quot;json&quot;: {
+        &quot;status&quot;: &quot;paid&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;383618e3-5b56-42f3-98ef-b8896c38b179&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942252874
+  }
+}</pre></details></li>
+<li><p>Every message that was queued has been sent. (tidying up)</p>
+<dl class="pair"><dt>Expected</dt><dd>Within 30 seconds: the command ends with code 0 and prints &quot;unsent=0&quot;.</dd><dt>Happened</dt><dd>It ended with code 0.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;wait&quot;,
+  &quot;says&quot;: &quot;Every message that was queued has been sent.&quot;,
+  &quot;within&quot;: 30,
+  &quot;poll&quot;: {
+    &quot;kind&quot;: &quot;run&quot;,
+    &quot;service&quot;: &quot;mongo1&quot;,
+    &quot;argv&quot;: [
+      &quot;mongosh&quot;,
+      &quot;--quiet&quot;,
+      &quot;mongodb://mongo1,mongo2,mongo3/orders?replicaSet=rs0&quot;,
+      &quot;--eval&quot;,
+      &quot;print(&#39;unsent=&#39; + db.getSiblingDB(&#39;orders&#39;).outbox.countDocuments({sentAt: null}))&quot;
+    ],
+    &quot;expect&quot;: {
+      &quot;exit&quot;: 0,
+      &quot;output&quot;: {
+        &quot;contains&quot;: &quot;unsent=0&quot;
+      }
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;unsent=0\n&quot;
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">held.id</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Make payments answer after 5 seconds.</li><li>Place an order: the app gives up after 2 seconds and answers 202, held for retry.</li><li>Make payments fast again and check a call answers in under 200 ms.</li><li>Wait for the retry: the order is paid.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<section class="case" id="case-13" data-case="case-13" data-title="Sending the same order twice charges once">
+<header><div><p class="num">Case 13 &middot; 188 ms</p><h3>Sending the same order twice charges once</h3></div><span class="badge">Passed</span></header>
+<p class="why">A customer who taps twice, or a client that retries, must not be charged twice.</p>
+
+<h4>Steps</h4>
+<ol class="steps">
+<li><p>Place the order.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 201.</dd><dt>Happened</dt><dd>The answer had status 201.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Place the order.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;repeat-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 201
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;first&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;orderId&quot;: &quot;json.id&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 201,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;23044847-6ad2-46cc-9c5b-06222db6459f&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942263682
+  }
+}</pre></details></li>
+<li><p>Send exactly the same order again.</p>
+<dl class="pair"><dt>Expected</dt><dd>An answer with status 200, id is &quot;(the first.orderId kept earlier)&quot;.</dd><dt>Happened</dt><dd>The answer had status 200, id is &quot;23044847-6ad2-46cc-9c5b-06222db6459f&quot;.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;request&quot;,
+  &quot;says&quot;: &quot;Send exactly the same order again.&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/orders&quot;,
+  &quot;headers&quot;: {
+    &quot;idempotency-key&quot;: &quot;repeat-1&quot;
+  },
+  &quot;body&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    }
+  },
+  &quot;expect&quot;: {
+    &quot;status&quot;: 200,
+    &quot;json&quot;: {
+      &quot;id&quot;: &quot;{{first.orderId}}&quot;
+    }
+  },
+  &quot;capture&quot;: {
+    &quot;name&quot;: &quot;second&quot;,
+    &quot;pick&quot;: {
+      &quot;httpStatus&quot;: &quot;status&quot;,
+      &quot;state&quot;: &quot;json.status&quot;
+    }
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;status&quot;: 200,
+  &quot;headers&quot;: {
+    &quot;content-type&quot;: &quot;application/json; charset=utf-8&quot;
+  },
+  &quot;json&quot;: {
+    &quot;id&quot;: &quot;23044847-6ad2-46cc-9c5b-06222db6459f&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;sku&quot;: &quot;pen&quot;,
+        &quot;qty&quot;: 1,
+        &quot;price&quot;: 5
+      }
+    ],
+    &quot;customer&quot;: {
+      &quot;name&quot;: &quot;Asha&quot;
+    },
+    &quot;totalCents&quot;: 500,
+    &quot;status&quot;: &quot;paid&quot;,
+    &quot;retries&quot;: 0,
+    &quot;createdAt&quot;: 1797942263682
+  }
+}</pre></details></li>
+<li><p>The payments mock saw one charge for the order, not two.</p>
+<dl class="pair"><dt>Expected</dt><dd>payments receives POST /v1/charges exactly 1 time.</dd><dt>Happened</dt><dd>Seen 1 time.</dd></dl><details><summary>Details</summary><p>What was asked</p><pre>{
+  &quot;kind&quot;: &quot;called&quot;,
+  &quot;says&quot;: &quot;The payments mock saw one charge for the order, not two.&quot;,
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;path&quot;: &quot;/v1/charges&quot;,
+  &quot;count&quot;: 1,
+  &quot;body&quot;: {
+    &quot;order_id&quot;: &quot;{{first.orderId}}&quot;
+  }
+}</pre><p>What came back</p><pre>{
+  &quot;api&quot;: &quot;payments&quot;,
+  &quot;count&quot;: 1
+}</pre></details></li>
+</ol>
+
+<h4>Before and after</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Value</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Result</th></tr></thead><tbody>
+<tr><td data-label="Value">first.httpStatus</td><td data-label="Before">201</td><td data-label="After">201</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">first.orderId</td><td data-label="Before">&lt;id&gt;</td><td data-label="After">&lt;id&gt;</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">second.httpStatus</td><td data-label="Before">200</td><td data-label="After">200</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+<tr><td data-label="Value">second.state</td><td data-label="Before">paid</td><td data-label="After">paid</td><td data-label="Result"><span class="badge">Same</span></td></tr>
+</tbody></table></div>
+<div class="yourself"><h4>Check it yourself</h4>
+<ol><li>Send POST /orders with an Idempotency-Key and one item.</li><li>Send exactly the same request again.</li><li>Check both answers carry the same order id.</li><li>Look at the payments mock: one charge only.</li></ol>
+<label><input type="checkbox">I checked this and it behaved as described</label>
+<textarea aria-label="Your notes for this case" placeholder="Notes: what you saw"></textarea></div>
+</section>
+<h2>Failures tested</h2><div class="scroll"><table class="stack"><thead><tr><th scope="col">Case</th><th scope="col">What was broken on purpose</th><th scope="col">What should happen</th><th scope="col">What happened</th></tr></thead><tbody>
+<tr><td data-label="Case">No order.placed message is lost when the broker restarts.</td><td data-label="What was broken on purpose">Stop the broker.</td><td data-label="What should happen">A broker restart closes every connection and the app must keep the message until it is back. Uses stop, not pause: a paused broker makes the app wait for its own timeouts, a different test. Limit: the message of an order taken while the broker was down arrives within 90 seconds.</td><td data-label="What happened">Every step held.</td></tr>
+<tr><td data-label="Case">Orders are accepted again within 30 seconds after the MongoDB primary goes down.</td><td data-label="What was broken on purpose">Stop the primary: a crashed machine.</td><td data-label="What should happen">Losing the primary stops writes until the other two elect one. Uses stop, not pause: a paused primary keeps its connections open and the election waits for a heartbeat timeout, a slower and different failure. The 30 second limit is this example&#39;s; the driver decides how fast it notices.</td><td data-label="What happened">Every step held.</td></tr>
+<tr><td data-label="Case">Orders are still accepted while one MongoDB secondary is down.</td><td data-label="What was broken on purpose">Stop that secondary: a crashed replica.</td><td data-label="What should happen">One replica dying is routine, and two of three members still hold a majority. Uses stop, not pause: a crashed server refuses connections at once, which is what a dead machine looks like. Set the number to what you need: here all five orders must answer 201.</td><td data-label="What happened">Every step held.</td></tr>
+<tr><td data-label="Case">An order is held for retry while the payments API fails, and is charged once when it recovers.</td><td data-label="What was broken on purpose">Make every payments call answer 500.</td><td data-label="What should happen">A payments outage must not lose the order or charge it twice. Every payments call answers 500, lookups too, so the order can only be paid by a real charge after recovery. Uses an erroring mock, not a dead one. The app gives up after three failed retries (15 s), so the API is restored after the first.</td><td data-label="What happened">Every step held.</td></tr>
+<tr><td data-label="Case">An order is held for retry while the payments API is slow, and paid once it answers fast again.</td><td data-label="What was broken on purpose">Make every payments call take 5 seconds.</td><td data-label="What should happen">The app waits 2 seconds for payments. A 5 second answer must not freeze the order: it is held and retried. The mock is slowed, not stopped (stop would refuse the call at once): the call is accepted and answered late, as a struggling vendor does.</td><td data-label="What happened">Every step held.</td></tr>
+</tbody></table></div>
+<h2>Automated checks</h2>
+<div class="scroll"><table class="stack"><thead><tr><th scope="col">Command</th><th scope="col">Result</th><th scope="col">Time</th></tr></thead><tbody>
+<tr><td data-label="Command"><code>node --test test/orders.test.mjs</code><details><summary>Output</summary><pre>ok 27 - a failed charge never turns an order the loop already paid back into held, so it is queued once
+  ---
+  duration_ms: 0.252166
+  type: &#39;test&#39;
+  ...
+# Subtest: the same body with its keys in another order is the same order, not a 409
+ok 28 - the same body with its keys in another order is the same order, not a 409
+  ---
+  duration_ms: 0.233084
+  type: &#39;test&#39;
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 398.601667</pre></details></td><td data-label="Result"><span class="badge">Pass</span></td><td data-label="Time">483 ms</td></tr>
+<tr><td data-label="Command"><code>node --test test/orders.test.mjs</code><details><summary>Output</summary><pre>ok 27 - a failed charge never turns an order the loop already paid back into held, so it is queued once
+  ---
+  duration_ms: 0.255875
+  type: &#39;test&#39;
+  ...
+# Subtest: the same body with its keys in another order is the same order, not a 409
+ok 28 - the same body with its keys in another order is the same order, not a 409
+  ---
+  duration_ms: 0.241125
+  type: &#39;test&#39;
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 445.788417</pre></details></td><td data-label="Result"><span class="badge">Pass</span></td><td data-label="Time">529 ms</td></tr>
+</tbody></table></div>
+<h2>Environment</h2>
+<h4>Faked for this run (no real outside service was called)</h4>
+<ul><li>payments, played by mock-payments</li></ul>
+
+<h4>Images</h4><div class="scroll"><table class="stack"><thead><tr><th scope="col">Service</th><th scope="col">Image</th><th scope="col">Id</th><th scope="col">Where it came from</th></tr></thead><tbody>
+<tr><td data-label="Service">app</td><td data-label="Image">pp-sim-031cfea3-after-app</td><td data-label="Id"><code class="id">sha256:0ba2d53b8a2d</code></td><td data-label="Where it came from">built here from the code as it is. Before: built here from the base commit 77dad27da48a <code class="id">sha256:4b8dd13117f6</code></td></tr>
+<tr><td data-label="Service">door</td><td data-label="Image">nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682</td><td data-label="Id"><code class="id">sha256:2192246648c6</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">mock-payments</td><td data-label="Image">wiremock/wiremock:3.13.2</td><td data-label="Id"><code class="id">sha256:0d4ecb3e4dc8</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">mongo-init</td><td data-label="Image">mongo:7.0.25</td><td data-label="Id"><code class="id">sha256:82db6c6c8103</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">mongo1</td><td data-label="Image">mongo:7.0.25</td><td data-label="Id"><code class="id">sha256:82db6c6c8103</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">mongo2</td><td data-label="Image">mongo:7.0.25</td><td data-label="Id"><code class="id">sha256:82db6c6c8103</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">mongo3</td><td data-label="Image">mongo:7.0.25</td><td data-label="Id"><code class="id">sha256:82db6c6c8103</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">payments</td><td data-label="Image">pp-sim-031cfea3-after-payments</td><td data-label="Id"><code class="id">sha256:b81ad9bc1684</code></td><td data-label="Where it came from">built here from the code as it is. Before: built here from the base commit 77dad27da48a <code class="id">sha256:184b99933521</code></td></tr>
+<tr><td data-label="Service">redis</td><td data-label="Image">redis:7.4.12-alpine</td><td data-label="Id"><code class="id">sha256:7f7d30b7fdd0</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+<tr><td data-label="Service">redpanda</td><td data-label="Image">redpandadata/redpanda:v24.3.18</td><td data-label="Id"><code class="id">sha256:5c6bdbaf30c9</code></td><td data-label="Where it came from">a published image, the same in both runs</td></tr>
+</tbody></table></div>
+<h4>What the project talks to</h4><div class="scroll"><table><thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Folder</th></tr></thead><tbody>
+<tr><td data-label="Kind">database</td><td data-label="Name">mongodb</td><td data-label="Folder">.</td></tr>
+<tr><td data-label="Kind">cache</td><td data-label="Name">redis</td><td data-label="Folder">.</td></tr>
+<tr><td data-label="Kind">queue</td><td data-label="Name">kafka</td><td data-label="Folder">.</td></tr>
+</tbody></table></div>
+<footer>
+<p>0 replacements made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
+<p>Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.</p>
+<p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
+<p>Report 151ef87ca6327cec. Made by phaseproof. Nothing here is loaded from the internet.</p>
+</footer>
+</main>
+<script>
+(function () {
+  var report = document.body.dataset.report;
+  var key = 'phaseproof:' + report;
+  var saved = document.getElementById('saved');
+  var cases = Array.prototype.slice.call(document.querySelectorAll('[data-case]'));
+  var state = {};
+  var store = null;
+  document.documentElement.className = 'js';
+
+  function tell(ok) {
+    saved.textContent = ok ? 'Your ticks and notes are saved in this browser.' : 'Not saved: this browser does not let this page store anything. Export before you close it.';
+    saved.setAttribute('data-state', ok ? 'saved' : 'unsaved');
+  }
+  try {
+    store = window.localStorage;
+    store.setItem(key + ':probe', '1');
+    store.removeItem(key + ':probe');
+    var found = JSON.parse(store.getItem(key) || '{}');
+    if (found && typeof found === 'object') state = found;
+  } catch (e) {
+    if (e.name !== 'SyntaxError') store = null;
+  }
+  tell(Boolean(store));
+
+  function count() {
+    var done = cases.filter(function (c) { return c.querySelector('input').checked; }).length;
+    document.getElementById('checked').textContent = done + ' of ' + cases.length + ' checked by you.';
+  }
+  function save() {
+    cases.forEach(function (c) {
+      state[c.dataset.case] = { checked: c.querySelector('input').checked, note: c.querySelector('textarea').value };
+    });
+    try {
+      if (store) store.setItem(key, JSON.stringify(state));
+      tell(Boolean(store));
+    } catch (e) {
+      tell(false);
+    }
+    count();
+  }
+  cases.forEach(function (c) {
+    var was = state[c.dataset.case];
+    var box = c.querySelector('input');
+    var note = c.querySelector('textarea');
+    if (was) {
+      box.checked = was.checked === true;
+      note.value = typeof was.note === 'string' ? was.note : '';
+    }
+    box.addEventListener('change', save);
+    note.addEventListener('input', save);
+  });
+  count();
+
+  document.getElementById('export').addEventListener('click', function () {
+    var out = {
+      report: report,
+      phase: document.body.dataset.phase,
+      exportedAt: new Date().toISOString(),
+      cases: cases.map(function (c) {
+        return { case: c.dataset.case, title: c.dataset.title, checked: c.querySelector('input').checked, note: c.querySelector('textarea').value };
+      })
+    };
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2) + '\n'], { type: 'application/json' }));
+    link.download = 'proof-checks-phase-' + out.phase + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  });
+})();
+</script>
+</body>
+</html>
