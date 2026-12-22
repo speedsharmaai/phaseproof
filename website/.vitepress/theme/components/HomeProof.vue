@@ -43,11 +43,17 @@ import ThemePicture from './ThemePicture.vue';
   gap: 12px 24px;
 }
 
-.wide {
-  margin-top: 30px;
+.head .pp-arrow {
+  margin-bottom: -11px;
 }
 
-.wide :deep(img) {
+.wide {
+  margin-top: 44px;
+}
+
+.wide :deep(img),
+.narrow :deep(img) {
+  border: 1px solid var(--pp-line);
   border-radius: 16px;
 }
 
@@ -55,21 +61,34 @@ import ThemePicture from './ThemePicture.vue';
   display: none;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   .wide {
     display: none;
   }
 
-  .narrow :deep(img) {
-    border: 1px solid var(--pp-line);
-    border-radius: 16px;
-  }
-
   .narrow {
     display: grid;
-    gap: 24px;
+    gap: 26px;
+    align-items: start;
     max-width: 354px;
     margin-top: 24px;
+  }
+}
+
+@media (min-width: 740px) and (max-width: 1199px) {
+  .narrow {
+    grid-template-columns: 1fr 1fr;
+    max-width: 736px;
+  }
+}
+
+@media (max-width: 639px) {
+  .head {
+    row-gap: 10px;
+  }
+
+  .head .pp-arrow {
+    margin-bottom: -10px;
   }
 }
 </style>

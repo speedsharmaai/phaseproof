@@ -25,7 +25,7 @@
 
 .pp-section :where(h2) {
   font-size: 48px;
-  line-height: 1.2;
+  line-height: 1.12;
   text-wrap: balance;
 }
 
@@ -39,12 +39,12 @@
   line-height: 26px;
 }
 
-.pp-section p.pp-lead {
-  margin-top: 16px;
+:where(.pp-section) .pp-lead {
+  margin-top: 14px;
   max-width: 45rem;
   color: var(--pp-muted);
   font-size: 20px;
-  line-height: 30px;
+  line-height: 1.55;
 }
 
 .pp-muted {
@@ -105,17 +105,21 @@
   }
 
   .pp-section :where(h2) {
-    font-size: 33px;
+    font-size: 34px;
     text-wrap: wrap;
   }
 
-  .pp-section p.pp-lead {
-    font-size: 17px;
-    line-height: 28px;
+  .pp-section :where(p) {
+    line-height: 1.55;
+  }
+
+  :where(.pp-section) .pp-lead {
+    font-size: 18px;
   }
 
   .pp-command {
     font-size: 13.5px;
+    line-height: 1.45;
   }
 
   .pp-command .line + .line {

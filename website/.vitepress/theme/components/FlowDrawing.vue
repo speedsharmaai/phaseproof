@@ -24,7 +24,7 @@ const LANES = [
       </g>
       <text x="27" y="15">Code locked</text>
     </g>
-    <g class="title open" transform="translate(544 18)">
+    <g :class="['title', 'open', { waiting: !zone.unlocked }]" transform="translate(544 18)">
       <g class="icon" transform="scale(.75)">
         <rect x="3" y="11" width="18" height="11" rx="2" />
         <path class="shackle" :class="{ hidden: zone.unlocked }" d="M7 11V7a5 5 0 0 1 10 0v4" />

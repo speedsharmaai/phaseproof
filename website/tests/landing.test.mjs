@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { hostGroups, writeHosts } from '../scripts/hosts-data.mjs';
 import { hostsTable } from '../../scripts/lib/hosts.mjs';
 import { CLAUDE_COMMANDS, CODEX_COMMANDS, breakPieces, displayParts, shellText } from '../.vitepress/theme/commands.ts';
-import { createCopier } from '../.vitepress/theme/copier.ts';
+import { copyWords, createCopier } from '../.vitepress/theme/copier.ts';
+import { createControls } from '../.vitepress/theme/flow/controls.ts';
 import { createPlayer } from '../.vitepress/theme/flow/player.ts';
 import { BOXES, LINES, REST_MS, TRAVEL_MS, frames, zones } from '../.vitepress/theme/flow/story.ts';
 
@@ -180,7 +181,7 @@ test('the phone leaves out the written line break of the clone command only, and
 });
 
 test('the copied commands are the ones drawn', () => {
-  assert.equal(shellText(CLAUDE_COMMANDS), 'claude plugin marketplace add speedsharmaai/phaseproof\nclaude plugin install phaseproof@phaseproof');
+  assert.equal(shellText(CLAUDE_COMMANDS), 'claude plugin marketplace add speedsharmaai/phaseproof &&\nclaude plugin install phaseproof@phaseproof');
   assert.equal(shellText(['a', 'b']), 'a\nb');
 });
 
@@ -245,4 +246,69 @@ test('a refused clipboard is said and stays said, and stop drops the wait', asyn
   stop();
   t.mock.timers.tick(500);
   assert.deepEqual(shown, ['failed', 'copied']);
+});
+
+// The page, the motion setting and the observer the flow watches, with a player that only remembers.
+function flow({ reduced = false } = {}) {
+  const calls = [];
+  const world = { still: Object.assign(new EventTarget(), { matches: reduced }), page: Object.assign(new EventTarget(), { hidden: false }) };
+  const seen = {};
+  world.Observer = class {
+    constructor(report) {
+      seen.report = (...intersecting) => report(intersecting.map((isIntersecting) => ({ isIntersecting })));
+    }
+    observe() {}
+    disconnect() {
+      seen.disconnected = true;
+    }
+  };
+  const player = { running: false, start: () => (player.running = true), halt: () => (player.running = false) };
+  const controls = createControls(player, (now) => calls.push(now));
+  const stop = controls.watch(world, {});
+  const hide = (hidden) => {
+    world.page.hidden = hidden;
+    world.page.dispatchEvent(new Event('visibilitychange'));
+  };
+  return { world, seen, player, controls, stop, hide, last: () => calls.at(-1), calls };
+}
+
+test('the flow plays only on screen, by the newest report of a batch', () => {
+  const { player, seen } = flow();
+  assert.equal(player.running, false);
+  seen.report(false, true);
+  assert.equal(player.running, true);
+  seen.report(true, false);
+  assert.equal(player.running, false);
+});
+
+test('with reduced motion the flow does not start by itself, and Play starts it', () => {
+  const { player, seen, controls, last } = flow({ reduced: true });
+  seen.report(true);
+  assert.equal(player.running, false);
+  assert.deepEqual(last(), { wanted: false, running: false });
+  controls.toggle();
+  assert.equal(player.running, true);
+});
+
+test('a hidden tab stops the flow, and leaving the page takes everything down', () => {
+  const { world, player, seen, stop, hide, calls } = flow();
+  seen.report(true);
+  hide(true);
+  assert.equal(player.running, false);
+  hide(false);
+  assert.equal(player.running, true);
+  stop();
+  assert.equal(player.running, false);
+  assert.equal(seen.disconnected, true);
+  const before = calls.length;
+  world.still.dispatchEvent(new Event('change'));
+  hide(true);
+  assert.equal(calls.length, before);
+});
+
+test('the copy button says what happened, and what to do when it could not', () => {
+  assert.deepEqual(copyWords('idle', 'it'), { button: 'Copy', name: 'Copy it', status: '' });
+  assert.deepEqual(copyWords('copied', 'it'), { button: 'Copied', name: 'Copied: it', status: 'Copied to the clipboard.' });
+  assert.equal(copyWords('failed', 'it').status, 'Copying did not work. Select the text and copy it by hand.');
+  assert.equal(copyWords('failed', 'it').button, 'Copy');
 });

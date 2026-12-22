@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { withBase } from 'vitepress';
 import { CLAUDE_COMMANDS, CODEX_COMMANDS, shellText } from '../commands';
 import ArrowLink from './ArrowLink.vue';
 import CommandBlock from './CommandBlock.vue';
@@ -21,7 +22,7 @@ const STEPS = [
   <section class="pp-section" aria-labelledby="start-title">
     <div class="pp-wrap">
       <h2 id="start-title">Start your first phase.</h2>
-      <p class="pp-lead">You need Node.js 20 or later.</p>
+      <p class="pp-lead">You need Node.js 20 or later, and git.</p>
       <div class="columns">
         <div>
           <div v-for="{ tool, commands } in INSTALLS" :key="tool" class="install">
@@ -31,7 +32,7 @@ const STEPS = [
               <CopyButton :text="shellText(commands)" :label="`the ${tool} install commands`" />
             </div>
           </div>
-          <p class="pp-muted note">~/.local/bin has to be on your PATH. No Claude? Use allow codex instead.</p>
+          <p class="pp-muted note">~/.local/bin has to be on your PATH, and npm test stands for your own test command. No Claude? <a :href="withBase('/guide/other-tools')">The Codex guide</a> shows how to name another reviewer.</p>
           <p class="pp-muted note">Keep the clone: the hook runs from it. Then open Codex, trust the project, and trust its hooks with /hooks. Until you do, nothing is refused.</p>
         </div>
         <div>
@@ -56,7 +57,7 @@ const STEPS = [
 <style scoped>
 .columns {
   display: grid;
-  grid-template-columns: 572fr 612fr;
+  grid-template-columns: 596fr 588fr;
   gap: 64px;
   margin-top: 36px;
 }
@@ -93,14 +94,18 @@ h3 {
 }
 
 .box {
-  padding: 15px 18px;
-  border: 2px solid var(--pp-line);
+  padding: 16px 19px;
+  border: 1px solid var(--pp-line);
   border-radius: 12px;
   background: var(--pp-card);
 }
 
 .note {
   margin-top: 12px !important;
+}
+
+.note a {
+  text-decoration: underline;
 }
 
 .note + .note {
@@ -155,48 +160,76 @@ li p {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 42px;
-  margin-top: 36px !important;
+  margin: 36px 0 -10px !important;
 }
 
 @media (max-width: 899px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: 28px;
     max-width: 640px;
   }
 
   .links {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+    gap: 18px;
   }
 }
 
 @media (max-width: 639px) {
+  .columns {
+    margin-top: 26px;
+  }
+
   .note,
   li p {
     font-size: 16px;
-    line-height: 24px;
+    line-height: 1.5;
+  }
+
+  .note + .note {
+    margin-top: 24px !important;
+  }
+
+  li {
+    padding-left: 34px;
+  }
+
+  li + li {
+    margin-top: 27px;
+  }
+
+  li p {
+    margin-top: 1px;
+  }
+
+  .links {
+    margin: 28px 0 0 !important;
   }
 
   li code {
     font-size: 16px;
   }
 
+  .install + .install {
+    margin-top: 28px;
+  }
+
   .install h3 {
     line-height: 24px !important;
-    margin-bottom: 14px !important;
+    margin-bottom: 12px !important;
   }
 
   .box {
-    padding: 15px;
+    padding: 16px 15px;
   }
 
   .install :deep(.pp-copy) {
     --pp-copy-width: 100%;
     --pp-copy-height: 48px;
     position: static;
-    margin-top: 20px;
+    margin-top: 14px;
   }
 }
 </style>

@@ -41,10 +41,25 @@ a {
   min-width: 44px;
   min-height: 44px;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 a:hover {
   color: var(--pp-accent);
+}
+
+@media (max-width: 639px) {
+  footer.pp-section {
+    padding: 28px 20px;
+  }
+
+  .pp-wrap {
+    gap: 12px;
+  }
+
+  .pp-wrap p {
+    font-size: 16px;
+    line-height: 1.5;
+  }
 }
 </style>

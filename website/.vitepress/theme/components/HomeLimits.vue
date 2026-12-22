@@ -49,7 +49,7 @@ li p {
 
 @media (max-width: 799px) {
   ul {
-    margin-bottom: 20px !important;
+    margin: 28px 0 13px !important;
   }
 
   li {
@@ -59,12 +59,17 @@ li p {
   }
 
   h3 {
-    font-size: 21px !important;
+    font-size: 23px !important;
+    line-height: 28px;
   }
 
   li p {
     font-size: 17px;
-    line-height: 26px;
+    line-height: 1.55;
+  }
+
+  .pp-arrow {
+    margin-bottom: -10px;
   }
 }
 </style>

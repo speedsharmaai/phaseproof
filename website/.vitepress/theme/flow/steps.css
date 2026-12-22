@@ -7,13 +7,39 @@
 
 .locked,
 .open {
-  padding: 13px;
-  border: 1.5px dashed var(--pp-warn);
-  border-radius: 14px;
+  position: relative;
+  padding: 14px;
 }
 
-.open {
-  border-color: var(--pp-accent);
+/* The zone's outline is drawn, with the dashes of the desktop drawing. */
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--pp-warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+  pointer-events: none;
+}
+
+.ring rect {
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  transition: stroke-width 0.35s ease-in-out, stroke-opacity 0.35s ease-in-out;
+}
+
+.open .ring {
+  stroke: var(--pp-accent);
+}
+
+.quiet .ring {
+  stroke-opacity: 0.35;
+}
+
+.strong .ring {
+  stroke-width: 3;
 }
 
 .zone {
@@ -39,7 +65,7 @@ ol ol {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 13.5px 14px;
   border: 1px solid var(--pp-line);
   border-radius: 12px;
   background: var(--pp-paper);
@@ -103,31 +129,9 @@ ol ol {
   outline-width: 4px;
 }
 
-.locked,
-.open {
-  transition: border-color 0.35s ease-in-out;
-}
-
-.locked.quiet {
-  border-color: color-mix(in srgb, var(--pp-warn) 35%, transparent);
-}
-
-/* Drawn over the border, so the zone looks heavier and nothing changes size. */
-.locked.strong,
-.open.strong {
-  border-color: transparent;
-  outline: 3px dashed var(--pp-warn);
-  outline-offset: -2px;
-}
-
-.open.strong {
-  outline-color: var(--pp-accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .step,
-  .locked,
-  .open {
+  .ring rect {
     transition: none;
   }
 }

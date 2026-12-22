@@ -26,19 +26,19 @@ import HomeTerminal from './HomeTerminal.vue';
 <style scoped>
 .hero {
   padding-top: 64px;
-  padding-bottom: 120px;
+  padding-bottom: 122px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 572fr) minmax(0, 628fr);
+  grid-template-columns: minmax(0, 596fr) minmax(0, 604fr);
   grid-template-areas:
     '. terminal'
     'intro terminal'
     'install terminal'
     'guide terminal'
     '. terminal';
-  grid-template-rows: 1fr auto auto auto 1fr;
+  grid-template-rows: 23px auto auto auto 1fr;
   column-gap: 48px;
 }
 
@@ -52,12 +52,13 @@ import HomeTerminal from './HomeTerminal.vue';
 }
 
 h1 {
-  font-size: clamp(44px, 4.9vw, 70px);
-  line-height: 1.09;
+  font-size: clamp(44px, 5vw, 72px);
+  line-height: 1.06;
 }
 
 .pp-lead {
-  margin-top: 30px;
+  margin-top: 26px;
+  line-height: 1.5;
 }
 
 .install {
@@ -66,9 +67,9 @@ h1 {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 28px;
-  padding: 8px 9px 8px 18px;
-  border: 2px solid var(--pp-line);
+  margin-top: 26px;
+  padding: 9px 10px 9px 19px;
+  border: 1px solid var(--pp-line);
   border-radius: 12px;
   background: var(--pp-card);
 }
@@ -87,16 +88,16 @@ h1 {
 
 .guide {
   grid-area: guide;
-  margin: 14px 0 0;
+  margin: 16px 0 -10px;
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 1199px) {
   .hero {
     padding-top: 40px;
     padding-bottom: 64px;
   }
 
-  .grid {
+  .hero .grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'intro'
@@ -105,6 +106,7 @@ h1 {
       'guide';
     grid-template-rows: none;
     max-width: 640px;
+    margin: 0;
   }
 
   .terminal {
@@ -114,25 +116,40 @@ h1 {
 
 @media (max-width: 639px) {
   .hero {
-    padding-top: 24px;
+    padding-top: 28px;
+    padding-bottom: 56px;
+  }
+
+  h1 {
+    font-size: clamp(36px, 11.3vw, 44px);
   }
 
   .pp-lead {
-    margin-top: 24px;
+    margin-top: 22px;
+    line-height: 1.55;
   }
 
   .install {
     --pp-copy-width: 100%;
     --pp-copy-height: 48px;
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
-    gap: 20px;
-    padding: 15px;
+    gap: 14px;
+    margin-top: 22px;
+    padding: 16px 15px;
   }
 
   .pp-command {
     flex: none;
-    line-height: 20px;
+    line-height: 1.45;
+  }
+
+  .terminal {
+    margin-top: 22px;
+  }
+
+  .guide {
+    margin-top: 12px;
   }
 }
 </style>

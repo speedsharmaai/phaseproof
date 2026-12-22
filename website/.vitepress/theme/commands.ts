@@ -1,6 +1,6 @@
 export const REPO = 'https://github.com/speedsharmaai/phaseproof';
 
-export const CLAUDE_COMMANDS = ['claude plugin marketplace add speedsharmaai/phaseproof', 'claude plugin install phaseproof@phaseproof'];
+export const CLAUDE_COMMANDS = ['claude plugin marketplace add speedsharmaai/phaseproof &&', 'claude plugin install phaseproof@phaseproof'];
 
 // Runnable as pasted: the places where a command goes on to the next line are written out for the shell.
 export const CODEX_COMMANDS = [

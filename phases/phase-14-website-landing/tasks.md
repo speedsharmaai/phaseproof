@@ -44,7 +44,7 @@
 Asked for by the owner on 2026-12-22, after seeing the design.
 
 - [x] The desktop drawing is inline SVG in the theme's colours, and at rest it looks like the export
-- [x] One round of 12 to 14 seconds (plan, review, approval, build, proof, review, one FAIL and back, PASS, gate, go live), then 3 seconds on the full drawing. Below 1024 pixels the list of steps plays it
+- [x] One round of 12 to 14 seconds (plan, review, approval, build, proof, review, one FAIL and back, PASS, gate, go live), then 3 seconds on the full drawing. Below 1200 pixels the list of steps plays it
 - [x] It runs only while on screen in a visible tab, does not start by itself with reduced motion, and shows the full drawing with scripts off
 - [x] A Pause and Play button, at least 44 pixels high, the same width with either word
 
@@ -85,7 +85,7 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 ## Traps in this phase
 
 - A landing page drifts from its design one small "just this once" at a time. Task 4 exists so the comparison is made with pictures side by side, not from memory.
-- Custom fonts are the usual reason a page is slow on a phone. Load two weights of each face at most, and let text show in a fallback font first.
+- Custom fonts are the usual reason a page is slow on a phone. Load only the weights the design draws, and let text show in a fallback font first.
 - A copy button with no keyboard path and no spoken label fails the access score and real users. It is a button element with a name.
 - Dark mode is not the light design with colours inverted. Each image has its own dark version from Pencil; the terminal looks the same in both.
 - Link previews are cached by the apps that show them. Check with a fresh address (add a query string) before deciding the tags are wrong.

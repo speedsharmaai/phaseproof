@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import hosts from '../hosts.json';
 import ArrowLink from './ArrowLink.vue';
+import PpIcon from './PpIcon.vue';
 
 const ROLES = [
   ['Reads', 'Claude Haiku'],
@@ -43,7 +44,7 @@ const CHIPS = [...hosts['tested live'].map((name) => ({ name, live: true })), ..
             </div>
             <div class="changed">
               <dt>Order total</dt>
-              <dd>10.01 <span role="img" aria-label="became">&rarr;</span> 10.02</dd>
+              <dd>10.01<span role="img" aria-label="became"><PpIcon name="arrow" :size="16" /></span>10.02</dd>
             </div>
             <div>
               <dt>Sent twice</dt>
@@ -124,6 +125,7 @@ dd {
 
 .chips {
   padding-top: 32px !important;
+  padding-right: max(18px, 100% - 297px) !important;
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
@@ -137,11 +139,6 @@ dd {
   background: var(--pp-paper);
   font-size: 16px;
   line-height: 43px;
-}
-
-/* The third name starts the last row, as the design lays them out. */
-.chips li:nth-child(3) {
-  margin-right: 88px;
 }
 
 .chips li.live {
@@ -166,7 +163,13 @@ dd {
 }
 
 .cases dd span {
-  margin: 0 6px;
+  margin: 0 8px;
+}
+
+.cases dd {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .cases dd {
@@ -183,26 +186,82 @@ dd {
 
 .cases .changed dt {
   color: var(--pp-ink);
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
 }
 
 .cases .changed dd {
   color: var(--pp-warn);
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
 }
 
-@media (max-width: 1023px) {
+@media (min-width: 1380px) {
+  .cases dd span {
+    margin: 0 20px;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1299px) {
+  .cases .changed :is(dt, dd) {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 1199px) {
   .cards {
     grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
+    gap: 48px;
     max-width: 640px;
     margin-top: 28px !important;
   }
 
   .card {
     min-height: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: auto;
+    min-height: 220px;
+    padding: 0 18px !important;
+  }
+
+  .chips {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-content: center;
+    padding-right: max(12px, 100% - 297px) !important;
+  }
+
+  .cards > li > a {
+    margin-bottom: -10px;
+  }
+
+  h3 {
+    margin-bottom: 18px !important;
+  }
+
+  .cases div {
+    height: 48px;
+    padding: 0 14px;
+  }
+
+  .cases dd {
+    font-size: 15px;
+  }
+
+  .cases .changed {
+    height: auto;
+    min-height: 68px;
+  }
+
+  .cases .changed :is(dt, dd) {
+    font-size: 17px;
   }
 }
 </style>

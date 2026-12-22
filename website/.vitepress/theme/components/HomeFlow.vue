@@ -38,15 +38,27 @@ const LABEL =
 </template>
 
 <style scoped>
+/* The title has the whole row; the button shares the sentence's. */
 .head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 12px 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 24px;
 }
 
+.head > div {
+  display: contents;
+}
+
+h2 {
+  grid-column: 1 / -1;
+}
+
+/* Its 21 pixels of words end where the sentence ends; the touch area stays 44. */
+
 .play {
+  gap: 8px;
+  margin-bottom: -11px;
   padding: 0;
   border: 0;
   background: none;
@@ -72,14 +84,25 @@ const LABEL =
 }
 
 .picture {
-  margin-top: 36px;
+  margin-top: 44px;
 }
 
 .list {
   display: none;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 639px) {
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .play {
+    justify-self: start;
+    margin: 28px 0 0;
+  }
+}
+
+@media (max-width: 1199px) {
   .picture {
     display: none;
   }

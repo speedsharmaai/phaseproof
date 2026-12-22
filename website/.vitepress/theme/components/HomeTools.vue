@@ -30,7 +30,7 @@ const LEVELS = [
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 44px;
-  margin-top: 44px;
+  margin-top: 40px;
 }
 
 .level {
@@ -62,7 +62,7 @@ const LEVELS = [
 }
 
 ul {
-  margin-top: 24px !important;
+  margin-top: 20px !important;
 }
 
 li {
@@ -75,8 +75,24 @@ li {
 @media (max-width: 799px) {
   .levels {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-    margin-top: 32px;
+    gap: 36px;
+    margin-top: 28px;
+  }
+}
+
+@media (max-width: 639px) {
+  .level h3 {
+    margin-bottom: 14px;
+  }
+
+  ul {
+    display: grid;
+    gap: 8px;
+    margin-top: 18px !important;
+  }
+
+  li {
+    line-height: 32px;
   }
 }
 </style>

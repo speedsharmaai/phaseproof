@@ -55,6 +55,19 @@
   stroke: var(--pp-accent);
 }
 
+/* Muted, not faded, so the words keep their contrast. */
+.title.waiting {
+  fill: var(--pp-muted);
+}
+
+.title.waiting .icon {
+  stroke: var(--pp-muted);
+}
+
+.box[data-box='plan-review'] .name {
+  font-size: 18px;
+}
+
 .shackle {
   transition: opacity 0.35s ease-in-out;
 }

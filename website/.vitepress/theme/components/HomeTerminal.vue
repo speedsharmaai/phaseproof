@@ -105,16 +105,16 @@ p {
 @media (max-width: 639px) {
   .term {
     border-radius: 14px;
-    padding: 16px 18px 18px;
-    font-size: 13.5px;
-    line-height: 21px;
+    padding: 18px;
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   figcaption {
     padding: 0;
     background: none;
-    font-size: 13.5px;
-    line-height: 21px;
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   .dark figcaption {
@@ -127,8 +127,9 @@ p {
 
   p,
   .gap,
+  .refused,
   .refused + .gap {
-    margin-top: 12px;
+    margin: 12px 0 0;
     padding-left: 0;
   }
 

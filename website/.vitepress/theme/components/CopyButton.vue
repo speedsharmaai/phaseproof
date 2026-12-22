@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue';
-import { createCopier, type CopyState } from '../copier';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { copyWords, createCopier, type CopyState } from '../copier';
 
 const props = defineProps<{ text: string; label: string }>();
 const state = ref<CopyState>('idle');
@@ -8,16 +8,18 @@ const { copy, stop } = createCopier(
   async (text) => navigator.clipboard.writeText(text),
   (next) => (state.value = next),
 );
+const words = computed(() => copyWords(state.value, props.label));
+const mounted = ref(false);
+onMounted(() => (mounted.value = true));
 onUnmounted(stop);
 </script>
 
 <template>
-  <button type="button" class="pp-copy" :class="{ copied: state === 'copied' }" :aria-label="state === 'copied' ? `Copied: ${props.label}` : `Copy ${props.label}`" @click="copy(props.text)">
-    {{ state === 'copied' ? 'Copied' : 'Copy' }}
+  <!-- Kept unseen until scripts run: without them it would do nothing. -->
+  <button type="button" class="pp-copy" :class="{ copied: state === 'copied', waiting: !mounted }" :aria-label="words.name" @click="copy(props.text)">
+    {{ words.button }}
   </button>
-  <span role="status" class="pp-copy-status" :class="{ failed: state === 'failed' }">
-    {{ state === 'failed' ? 'Copying did not work. Select the text and copy it by hand.' : state === 'copied' ? 'Copied to the clipboard.' : '' }}
-  </span>
+  <span role="status" class="pp-copy-status" :class="{ failed: state === 'failed' }">{{ words.status }}</span>
 </template>
 
 <style scoped>
@@ -33,6 +35,10 @@ onUnmounted(stop);
   font-size: 17px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.pp-copy.waiting {
+  visibility: hidden;
 }
 
 .pp-copy.copied {
