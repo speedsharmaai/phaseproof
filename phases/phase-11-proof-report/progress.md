@@ -1,6 +1,6 @@
 # Phase 11 progress
 
-**Status:** built on `feat/proof-report`, not pushed · verified 2026-12-22 on Docker Desktop (arm64), Playwright image `v1.65.2-noble`
+**Status:** built on `feat/proof-report`, pushed, not merged · verified 2026-12-22 on Docker Desktop (arm64), Playwright image `v1.65.2-noble`
 
 ## Definition of done
 
@@ -40,7 +40,7 @@ The reviewer also found things in the orders example itself, which this phase di
 
 ## Code review fixes
 
-The review of `e5c357a..f2b128c` failed with three blockers and nine smaller findings. All are fixed, with the cases in `tests/proof-hardening.test.mjs` (31 tests; 22 of them fail on the earlier `scripts/` and `templates/`). The others are the honest twins and the four gaps mutation testing found: each of those was checked by putting the mutation in and seeing the test fail. A second look added a test that every project string reaches the model through the redactor.
+The review of `e5c357a..f2b128c` failed with three blockers and nine smaller findings. All are fixed, with the cases in `tests/proof-hardening.test.mjs` (31 tests then, 22 of them failing on the earlier `scripts/` and `templates/`; 49 now). The others are the honest twins and the four gaps mutation testing found: each of those was checked by putting the mutation in and seeing the test fail. A second look added a test that every project string reaches the model through the redactor.
 
 Redaction covers the report. A run still prints a step's error to the terminal and keeps it in `.phaseproof/cache/` as the app wrote it, as `sim run` did before this phase.
 
@@ -87,6 +87,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 3,148 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
+- `measure()` against `e5c357a`: 3,169 lines in 31 files (budget 3,400 and 45; re-set from 3,000 after four review rounds on redaction).
 - `npm test` on the final code: 982 tests, 978 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.

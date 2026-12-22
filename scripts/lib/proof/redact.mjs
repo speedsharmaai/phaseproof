@@ -123,6 +123,18 @@ function commentAt(line, pairs, from = 0) {
   return line.length;
 }
 
+// A quote that starts a word between from and to, and does not close on its line. The one in "it's" starts none.
+function opensUnclosed(line, pairs, from, to) {
+  let pair = 0;
+  for (const m of line.matchAll(/(?<=^|[=\s])["'`]/g)) {
+    if (m.index < from) continue;
+    if (m.index >= to) break;
+    while (pair < pairs.length && pairs[pair][1] < m.index) pair++;
+    if (pair >= pairs.length || pairs[pair][0] > m.index) return true;
+  }
+  return false;
+}
+
 // Where assignments may begin on a line, after its own start: after a space, ";", "&&", "||", "(", "{" or a closing quote.
 // Never inside a word, so the query of a URL and a "=" of a base64 value start nothing.
 function nextStarts(line, pairs) {
@@ -145,10 +157,10 @@ function nextStarts(line, pairs) {
   return found;
 }
 
-const EXPANSION = /\$\{(?:[A-Za-z_][A-Za-z0-9_]*(:?[-=+]))?/y;
+const EXPANSION = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?/y;
 
 // ${NAME:-default} and its relatives, nested too: each default, and the value with the defaults put in.
-export function withDefaults(value, crowded = () => {}) {
+export function withDefaults(value, crowded = () => {}, seen = () => {}) {
   if (!value.includes('${')) return [];
   const found = [];
   const open = [{ text: '' }];
@@ -156,13 +168,15 @@ export function withDefaults(value, crowded = () => {}) {
     EXPANSION.lastIndex = i;
     const m = value[i] === '$' ? EXPANSION.exec(value) : null;
     if (m) {
-      open.push({ as: m[0], default: Boolean(m[1]), text: '' });
+      open.push({ as: m[0], name: m[1], default: Boolean(m[2]), text: '' });
       i += m[0].length - 1;
     } else if (value[i] === '}' && open.length > 1) {
       const done = open.pop();
       if (done.default) {
-        if (found.length < MAX_PER_LINE) found.push(done.text);
-        else crowded();
+        if (found.length < MAX_PER_LINE) {
+          found.push(done.text);
+          seen(done.name, done.text);
+        } else crowded();
       }
       open.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
     } else open.at(-1).text += value[i];
@@ -222,11 +236,10 @@ export function parseEnv(text, { shell = false, crowded = () => {}, unread = () 
     const closes = inside && i === open.until ? open.at : -1;
     if (!inside && line.trimStart().startsWith('#')) continue;
     const pairs = quoted(line);
-    const [, first = '', , value = ''] = ASSIGNMENT.exec(line) ?? [];
-    const begun = value.trimStart();
-    // A line of an open quoted value, the first one too, holds no comment.
-    const runsOn = (inside && closes === -1) || (QUOTES.has(begun[0]) && closing(begun.slice(1), begun[0]) === -1);
-    written(runsOn ? line : line.slice(0, commentAt(line, pairs, closes + 1)), first);
+    const cut = commentAt(line, pairs, closes + 1);
+    // A " #" after a quote that is still open may be part of the value.
+    const runsOn = (inside && closes === -1) || opensUnclosed(line, pairs, closes + 1, cut);
+    written(runsOn ? line : line.slice(0, cut), ASSIGNMENT.exec(line)?.[1] ?? '');
     if (line.trimStart().startsWith('#')) continue;
     const next = nextStarts(line, pairs);
     // With the one at the start of the line, that is more assignments than are read.
@@ -338,7 +351,9 @@ export function readEnv(text, { shell = false, services = [], crowded = () => {}
   const written = (line, name) => {
     for (const piece of line.split(BETWEEN)) if (keyLike(piece) && !ordinary(name, piece, services)) pieces.push(piece);
     pieces.push(...urlPasswords(line));
-    for (const d of withDefaults(line, crowded).slice(0, -1)) pieces.push(...[d, d.replace(/^["']|["']$/g, '')].filter((v) => !ordinary(name, v, services)));
+    withDefaults(line, crowded, (owner, d) => {
+      pieces.push(...[d, d.replace(/^["']|["']$/g, '')].filter((v) => !ordinary(owner, v, services) || !ordinary(name, v, services)));
+    });
   };
   const names = new Set();
   const assigned = (name, value, quote) => {

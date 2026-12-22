@@ -496,6 +496,12 @@ test('URL passwords, references and the net over every line', () => {
   assert.ok(read.includes('inside99word') && read.includes('us-east-1'), JSON.stringify(read));
   assert.ok(!read.includes('outside99word') && !read.includes('trailing99word'));
   assert.ok(redact.readEnv('T="first #zq99abc123def456\nlast"').includes('#zq99abc123def456'), 'a " #" inside a quoted value that runs on is no comment');
+  for (const t of ['export A=1 B="first #zq99abc123def456\nlast"', 'export "T=first #zq99abc123def456\nlast"']) assert.ok(redact.readEnv(t).includes('#zq99abc123def456'), t);
+  for (const t of ["T=it's # zq97abc123def456", 'A="x\n" # zq97abc123def456', 'T=x # say "zq97abc123def456']) assert.ok(!redact.readEnv(t).includes('zq97abc123def456'), t);
+  // A default is judged by the variable it belongs to, not by the first name on its line.
+  for (const t of [': "${DB_PASSWORD:=production}"', 'DATABASE_URL=db://app:${DB_PASSWORD:-production}@db', 'LOG_STYLE=x DB_PASSWORD=${DB_PASSWORD:-production}'])
+    assert.ok(redact.readEnv(t).includes('production'), t);
+  assert.ok(!redact.readEnv(': "${HOST:=localhost}"').includes('localhost'));
   const t0 = Date.now();
   for (const long of [`A=${'://a:'.repeat(1 << 17)}`, `A=${'x1'.repeat(1 << 19)}`, `A=${'$A'.repeat(1 << 17)}`, `A=${'${'.repeat(1 << 17)}`]) redact.readEnv(long, { shell: true });
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
