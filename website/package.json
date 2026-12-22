@@ -1,0 +1,20 @@
+{
+  "name": "phaseproof-website",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The phaseproof documentation website (VitePress)",
+  "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "node scripts/sync-docs.mjs && vitepress dev",
+    "build": "node scripts/sync-docs.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "5.3.2",
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "vitepress": "1.6.4"
+  }
+}

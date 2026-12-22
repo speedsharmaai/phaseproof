@@ -12,7 +12,8 @@ const MODES = { '#gh-light-mode-only': '{.only-light}', '#gh-dark-mode-only': '{
 const CHANGELOG = { title: 'Changelog', description: 'What changed in each phaseproof release.' };
 const OUTPUTS = [...SECTIONS.map((s) => s.dir), 'changelog.md', 'public/pictures', 'public/sample-proof'];
 // Code is matched first and left as it is, so a link written as an example is never rewritten.
-const TOKENS = /(^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))|(`+)(?:(?!\3)[\s\S])+?\3)|\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?\s*)\)|<(?:a|img|source|video)\b[^>]*\b(?:src|srcset|href)=/gm;
+// A run of backticks with no run of the same length after it, in the same paragraph, is ordinary text.
+const TOKENS = /(^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)(?:[^\n]|\n(?!\n))*?(?<!`)\3(?!`))|\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?\s*)\)|<(?:a|img|source|video)\b[^>]*\b(?:src|srcset|href)=/gm;
 
 const pathOf = (root, rel) => join(root, ...rel.split('/'));
 
