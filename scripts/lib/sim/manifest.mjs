@@ -55,6 +55,7 @@ export function checkManifest(m) {
     }
   }
   if (m.noise !== undefined) checkNoise(m.noise, bad);
+  if (m.redact !== undefined && !(Array.isArray(m.redact) && m.redact.length <= 200 && m.redact.every((v) => typeof v === 'string' && v.length <= 4000))) bad('redact', 'must be a list of at most 200 texts to keep out of the proof report');
   if (m.browser !== undefined) checkBrowser(m.browser, services, bad);
   return problems;
 }

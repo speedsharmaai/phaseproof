@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -17,7 +17,7 @@ import { onlineSetup } from './online.mjs';
 import { SECRET_KEY } from './mocks.mjs';
 import { dockerIdentity } from './proof.mjs';
 import { fingerprintOf } from '../drift.mjs';
-import { approvalFile, changedSim, currentPhase, gitHead, ppPath, proofRequired, readJson, simDigests, sha256, writeJson } from '../project.mjs';
+import { approvalFile, changedSim, currentPhase, gitHead, ppPath, proofRequired, readJson, simDigests, simHash, sha256, writeJson } from '../project.mjs';
 
 export const RUNS = (root) => ppPath(root, 'runs', 'sim');
 export const CACHE = (root) => ppPath(root, 'cache', 'sim');
@@ -160,8 +160,8 @@ export async function runOnce(root, o, out) {
       tree = (o.worktree ?? own).tree;
     }
     const fp = () => fingerprintOf(tree ?? root, phase ?? '00', 'code', tree ? base : (base ?? gitHead(root)));
-    const simHash = () => sha256(JSON.stringify(Object.entries(simDigests(root))));
-    const before = { code: fp(), sim: simHash() };
+    const simNow = () => simHash(simDigests(root));
+    const before = { code: fp(), sim: simNow() };
     const built = {};
     const rewrite = (model) => {
       for (const [name, svc] of Object.entries(model.services ?? {})) {
@@ -210,12 +210,17 @@ export async function runOnce(root, o, out) {
       for (const [api, mock] of Object.entries(manifest.mocks ?? {})) dockerSync(root, ['compose', '-p', project, '--project-directory', root, '-f', up.file, 'exec', '-T', mock.service, 'curl', '-s', '-X', 'DELETE', `http://localhost:${mock.port}/__admin/requests`]);
       const result = await settle(runScenario(ctx, name, scenario, out));
       const calls = keepCalls(ctx, name);
-      results.push({ file, ...result, ...(Object.keys(calls).length ? { calls } : {}) });
+      // Kept beside what the steps saw, so a report shows the scenario as it ran and not as the file reads later.
+      const text = `${JSON.stringify(scenario)}\n`;
+      mkdirSync(join(ctx.dir, name), { recursive: true });
+      writeFileSync(join(ctx.dir, name, 'scenario.json'), text);
+      results.push({ file, def: sha256(text), ...result, ...(Object.keys(calls).length ? { calls } : {}) });
     }
     noteAfter(root, project);
     const end = judgeNow(root, project, doorSpec(manifest.door));
     const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf(c) === service)?.Image ?? null }]));
-    const after = { code: fp(), sim: simHash() };
+    const after = { code: fp(), sim: simNow() };
+    const used = Object.fromEntries(end.raw.map((c) => [serviceOf(c), { image: c.Config?.Image ?? null, id: c.Image ?? null }]));
     const signed = Boolean(required && approval?.proof) && !online;
     const why = [];
     if (before.code === null || after.code === null) why.push('git could not list the code, so this run is not tied to it');
@@ -231,7 +236,7 @@ export async function runOnce(root, o, out) {
       note: o.ref === 'base' ? 'ran the old code with the current compose files and the current sim/' : undefined,
       fingerprint: { before: before.code, after: after.code },
       seal: online ? { start: { sealed: false, probe: null }, end: { sealed: false, reasons: ['the network was on for this run'] } } : { start: { sealed: true, probe: up.probe }, end: { sealed: end.sealed, reasons: end.reasons.map((r) => r.reason) } },
-      sim: { before: before.sim, after: after.sim, signed }, images, scenarios: results,
+      sim: { before: before.sim, after: after.sim, signed }, images, used, scenarios: results,
       ...(ctx.browser ? { browser: spec.mode === 'host' ? { mode: 'host', sealed: false, note: 'browser not sealed' } : { mode: 'container', sealed: true, playwright: spec.version, image: browserImage.ref, imageId: browserImage.id } } : {}),
       ...(ctx.evidence.length ? { evidence: ctx.evidence } : {}),
       counts: why.length === 0, why,

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { decide } from '../scripts/lib/decide.mjs';
-import { changedSim, simDigests } from '../scripts/lib/project.mjs';
+import { changedSim, simDigests, simHash } from '../scripts/lib/project.mjs';
+import { fingerprintOf } from '../scripts/lib/drift.mjs';
+import { writeProof } from '../scripts/lib/proof/record.mjs';
 import { useDocker } from '../scripts/lib/sim/docker.mjs';
 import { cli, cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers.mjs';
 import { HEALTH } from './sim-run-fake.mjs';
@@ -135,10 +137,21 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
   assert.match(approve(root).out, /Signed 4 files/);
   assert.equal(approved(root), 'yes');
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  assert.match(cli(root, 'gate').err, /there is no proof run for phase 01/);
+  passingProof(root);
   const gate = cli(root, 'gate');
   assert.equal(gate.code, 0, gate.err);
   assert.match(gate.out, /phase 01 gate: PASS/);
 });
+
+// This fake docker runs no scenario, so the record a passing run would leave is written from what such a run would report.
+function passingProof(root) {
+  const approval = JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  const code = fingerprintOf(root, '01', 'code', approval.base ?? approval.head);
+  const seal = { start: { sealed: true }, end: { sealed: true } };
+  const run = { record: { run: 'r', seal, counts: true, fingerprint: { before: code, after: code }, sim: { after: simHash(approval.proof.files) }, images: {} } };
+  writeProof(root, approval, { phase: '01', runs: [run, run, run], results: [], problems: [], listed: [] });
+}
 
 const MUTATIONS = {
   'a file added': (r) => put(r, 'sim/extra.json', '{}'),

@@ -33,7 +33,7 @@ import { isTestFile } from './tests-guard.mjs';
 export { toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|state\.json)\b/iu;
+const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|proof|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|proof|state\.json)\b/iu;
 const CLOSED_REVIEWS_IN_BASH = /\.phaseproof[. ]*[\\/]+reviews\b/iu;
 const isReview = (rel) => /^\.phaseproof\/reviews\//.test(rel);
 const OUTSIDE_REVIEW = /^phase-\d+-[a-z]+\.[^.]*\./i;

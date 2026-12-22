@@ -319,6 +319,9 @@ export function simDigests(root) {
   return out;
 }
 
+// The hash of sim/ that the run records, the approval and the gate compare.
+export const simHash = (files) => sha256(JSON.stringify(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))));
+
 export function changedSim(root, phase) {
   const signed = readJson(approvalFile(root, phase), null)?.proof?.files;
   if (!signed || typeof signed !== 'object') return [];

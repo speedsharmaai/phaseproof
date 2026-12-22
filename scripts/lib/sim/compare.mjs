@@ -7,7 +7,7 @@ import { RUNS, addWorktree, guarded, load, parseRunArgs, runOnce } from './sessi
 import { normalise } from './drift.mjs';
 import { getPath } from './steps.mjs';
 import { checkpoint } from './signals.mjs';
-import { approvalFile, currentPhase, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
+import { approvalFile, currentPhase, ppPath, readJson, scopeList, scopeText, sha256, writeJson } from '../project.mjs';
 
 const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
@@ -57,6 +57,7 @@ export function compareScenario(name, [b1, b2, a], rules) {
   const [c1, c2, c3] = [b1, b2, a].map((r) => captures(r, name));
   const changed = [];
   const noisy = [];
+  const same = [];
   for (const cap of Object.keys(c3)) {
     for (const field of new Set([c1, c2, c3].flatMap((c) => Object.keys(c[cap] ?? {})))) {
       const rule = rules.find((r) => r.scenario === name && r.capture === cap && r.field === field);
@@ -64,11 +65,12 @@ export function compareScenario(name, [b1, b2, a], rules) {
       const [x, y, z] = [c1, c2, c3].map((c) => normalise(c[cap]?.[field], rule));
       if (!isDeepStrictEqual(x, y)) noisy.push({ capture: cap, field, was: x, then: y });
       else if (!isDeepStrictEqual(x, z)) changed.push({ capture: cap, field, before: x, after: z });
+      else same.push({ capture: cap, field, before: x, after: z });
     }
   }
   const shots = compareScreens(name, [b1, b2, a]);
   const moved = shots.some((s) => ['changed', 'new', 'gone'].includes(s.status));
-  return { name, status: noisy.length || shots.some((s) => s.status === 'noisy') ? 'noisy' : changed.length || moved ? 'changed' : 'unchanged', changed, noisy, ...(shots.length ? { screens: shots } : {}) };
+  return { name, status: noisy.length || shots.some((s) => s.status === 'noisy') ? 'noisy' : changed.length || moved ? 'changed' : 'unchanged', changed, noisy, same, ...(shots.length ? { screens: shots } : {}) };
 }
 
 const screenLine = (name, s) => `${name} / ${s.name}: ${s.status}${s.diff ? `  difference image: ${s.diff}` : ''}${s.status === 'noisy' ? '  it differs between two runs of the same before image' : ''}`;
@@ -102,7 +104,11 @@ export function judge(results, listed, runs) {
   return problems;
 }
 
-export async function simCompare(root, args, out) {
+// The last finished compare of a phase, whether it held or not: what a report is built from without running anything.
+export const lastCompareFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-compare.json`);
+
+// Runs the three runs and judges them. Throws only when a run could not happen at all.
+export async function compare(root, args, out) {
   const o = parseRunArgs(['--ref', 'base', ...args]);
   const { manifest } = load(root, o.names);
   const phase = currentPhase(root);
@@ -134,6 +140,13 @@ export async function simCompare(root, args, out) {
   const count = (s) => results.filter((r) => r.status === s).length;
   out(`${count('changed')} changed, ${count('unchanged')} unchanged, ${count('noisy')} noisy, ${count('failed')} failed, in ${Math.round((Date.now() - started) / 1000)} s`);
   out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join('; ')}`);
-  writeJson(join(RUNS(root), `compare-${randomBytes(4).toString('hex')}.json`), { phase, runs: runs.map((r) => r.record.run), listed, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...(r.screens ? { screens: r.screens } : {}) })), problems });
+  const record = { phase, runs: runs.map((r) => r.record.run), listed, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...(r.screens ? { screens: r.screens } : {}) })), problems };
+  writeJson(join(RUNS(root), `compare-${randomBytes(4).toString('hex')}.json`), record);
+  writeJson(lastCompareFile(root, phase), record);
+  return { phase, runs, results, problems, listed };
+}
+
+export async function simCompare(root, args, out) {
+  const { problems } = await compare(root, args, out);
   if (problems.length) throw new SimRefusal(`the comparison does not hold:\n${problems.map((p) => `  ${p}`).join('\n')}`);
 }
