@@ -1,0 +1,74 @@
+# Phase 11 progress
+
+**Status:** built on `feat/proof-report`, not pushed · verified 2026-12-22 on Docker Desktop (arm64), Playwright image `v1.65.2-noble`
+
+## Definition of done
+
+- [x] In prepared copies of `examples/orders` (13 scenarios) and `examples/chat` (2), `phaseproof proof` writes a report that opens with the network off (`docker run --network none`), shows all 15 cases with steps, expected, actual and status, and every screenshot and video loads from the folder
+- [x] A planted secret appears 0 times in the report folder, the zip and the unzipped zip
+- [x] In a phase with `**Proof:** required` the gate refuses with no proof run, with an unsealed one and after a code change, and passes after a fresh run (`tests/proof-gate.test.mjs`; the live part is under Check 6)
+
+## Check 1: the page
+
+`node --test tests/proof-report.test.mjs`: 20 pass. It covers 9 cases with 9 case blocks and their titles, a `<script>` step shown as text, and no `src` or `href` starting with `http`.
+
+## Check 2: ticks, reload, script off
+
+Live in the browser container, Chromium and Firefox, from `file://`, for the orders and chat reports (again on the final code) and a failed chat report (during the build): 2 cases ticked and a note typed, reload, 2 still ticked and the note kept; "Export my checks" downloaded `proof-checks-phase-01.json` with 2 ticked of 13 (or of 2); no console errors, no request other than `file:`, `data:` or `blob:`. With JavaScript off every case was visible (13 of 13, 2 of 2) with its screenshots and video, the folded details opened, the export button was hidden and "Not saved: this page's script is off" was shown. The task text says 9 cases; orders has 13 today.
+
+## Check 3: the planted secret
+
+At `835a49d`:
+
+A prepared copy of orders with `pp-planted-9fQ2xLmT7vKd` in a mock's response body, in the request header the health scenario sends, and in the output of a check command. The run's own cache files held it in three places. `grep -r` over `.phaseproof/proof/` and over the unzipped zip found 0 files with it, and the footer said `3 replacements`. The check output showed `partner key <redacted>`.
+
+The redactor changed after that (`d9b21ae`). On the final code, a string the chat records hold 15 times was added under `redact` and the report rebuilt with `--no-run --zip`: 0 files with it in the folder or the unzipped zip, `7 replacements` in the footer. The planted-secret test in `tests/proof-report.test.mjs` passes on the final code.
+
+## Check 4: the zip
+
+`phaseproof proof --zip` in a prepared copy of chat: `unzip -tq` reported "No errors detected". The unzipped `index.html`, opened in the container, had 1 video element with `readyState` 4 (1280 px wide, 1.7 s) and 4 of 4 images loaded.
+
+## Check 5: the gate
+
+`node --test tests/proof-gate.test.mjs`: 11 pass, including a real SIGINT to a `proof` child process. On the real chat copy, `status` showed `proof passed`, then `stale` after one added line, then `passed` again when the line was removed. The failed copy showed `failed`.
+
+## Check 6: the headless build
+
+`claude -p "/phaseproof:build" --plugin-dir <this tree> --model haiku --permission-mode acceptEdits`, with the plugin's own script allowed through `--allowedTools`, in a fresh prepared copy of orders with `--proof`, at `d9b21ae`. The session ran check, then `proof` (PASSED, 13 of 13, sealed, 0 changed), then the code reviewer, then `gate 01`, which printed `phase 01 gate: PASS`. `.phaseproof/proof/phase-01/index.html` was on disk and the saved `phase-01-code.md` names it and quotes its verdict. It ran the same way once before at `835a49d`; in that copy one added line then made `gate 01` refuse with "code changed after the proof run", and it passed again once the line was removed.
+
+The reviewer also found things in the orders example itself, which this phase did not touch: a payment that times out after the vendor took the charge leaves the order `failed` with nothing to retry it (`examples/orders/src/orders.mjs`), and some scenarios check less than their text says. Not fixed here.
+
+## Live runs
+
+| Copy | Result | Time |
+|---|---|---|
+| orders, 13 scenarios, three runs | PASSED, 0 changed, 0 noisy | 321 s |
+| chat, 2 scenarios | PASSED, 0 changed | 91 s |
+| chat with `planted/moved-button.patch`, not listed in Changes behaviour | FAILED, `send-message / composer` changed, exit 1 | 106 s |
+
+Full-page screenshots of the orders, chat and failed reports and of an unsealed page at 1440 and 390 wide, light and dark, were taken during the build. Fixed after looking: a video titled with Playwright's cut-off folder name, "no check run" said twice, Markdown asterisks in the problem list, a squeezed images table, before and after pictures too small to read. The laptop rebooted afterwards and cleared them; the orders screenshots were taken again from the fresh final run.
+
+## What I saw live that the fakes could not
+
+- **Content security policy from `file://`.** Probed in Chromium and Firefox with three source lists. `'self' data:` loads the pictures and video beside the page and inside it, applies the hashed style and script, keeps `localStorage` over a reload and allows the export download, and blocks remote images and any other inline script.
+- **The approval is tied to the Docker endpoint.** With a throwaway `DOCKER_CONFIG` for the proof run and another at approval, the run was refused ("approved against another Docker"). Correct, and worth knowing: approve and prove with the same Docker settings.
+
+## Differences from the task text
+
+- **`proof` is also in the Bash list of script-only folders** (`scripts/lib/decide.mjs`), as the task says. It means an agent's shell command naming `.phaseproof/proof` is refused too; the Read tool still works, which is what the reviewer brief asks for.
+- **`fingerprintOf` hashes tracked and untracked files as one list**, so adding or committing a new file that a run or review already saw does not make it stale. For committed code the hash is what earlier releases computed (there is a test).
+- **Codex does not get the proof skill**, the same as `simulate`.
+- **Changed earlier tests:** `tests/sim-signed.test.mjs` (the round trip now expects the gate to ask for a proof run), `tests/sim-browser.test.mjs` (no longer expects 0.18.0 at the top of the changelog), and the version pins in `tests/sim-release.test.mjs` and `tests/sim-drift.test.mjs`.
+
+## Left out on purpose
+
+- PDF output, hosting, a dashboard and a tester sign-off flow (out of scope).
+- A CI job that runs the report against real Docker or a real browser. The browser checks above were run by hand with a throwaway script.
+- Looking inside screenshots and videos for secrets. The page, PRIVACY.md and the README say so.
+- A smarter secret search. The worst case the test builds (500 look-alike secrets against 500 KB of one letter) takes about 1.2 s of its 5 s limit on a loaded laptop.
+
+## Numbers
+
+- `measure()` against `e5c357a`: 1,901 lines in 27 files (budget 3,000 and 45).
+- `npm test` on the final code: 932 tests, 928 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
+- Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.
