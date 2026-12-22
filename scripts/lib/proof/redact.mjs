@@ -318,7 +318,7 @@ const JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
 // The same for a list: "keys":["a","b"].
 const JSON_LIST = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*\[([^\]]{0,2048})/g;
 // jwt.secret.value, api.key.prod: these say which one it is, not what it is.
-const WHICH_ONE = /(?:\.(?:value|current|default|primary|secondary|active|latest|old|new|prod|production|staging|dev|test|live|v?\d+))+$/i;
+const WHICH_ONE = /^(?:value|current|default|primary|secondary|active|latest|old|new|prod|production|staging|dev|test|live|v?\d+)$/i;
 // Words that only happen to hold "auth", "key", "pin" and the like. A whole value under such a name is hidden like any other.
 const NOT_SECRET = new Set(['author', 'authors', 'authsource', 'authmechanism', 'pinned', 'passive', 'keyboard', 'monkey', 'signal', 'design']);
 
@@ -339,8 +339,9 @@ export function secretParts(line, crowded = () => {}) {
   let parts = 0;
   const wanted = (dotted) => {
     // In spring.datasource.password the last part says what the value is.
-    const what = dotted.replace(WHICH_ONE, '');
-    const name = what.slice(what.lastIndexOf('.') + 1);
+    const names = dotted.split('.');
+    while (names.length > 1 && WHICH_ONE.test(names.at(-1))) names.pop();
+    const name = names.at(-1);
     if (!secretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
@@ -485,7 +486,7 @@ function headerValues(value, found, depth = 0) {
   return found;
 }
 
-const PEM_MARK = /^-----(BEGIN|END) [^-]*-----$/;
+const PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
 
 // The lines of a value an app may print one by one: a key, written with real newlines or with "\n" once or twice over.
 export function linesOf(value) {
@@ -493,8 +494,10 @@ export function linesOf(value) {
   // In C:\new\temp the "\n" is no newline.
   const rounds = /^[A-Za-z]:\\/.test(value) ? 1 : 3;
   for (let text = value, n = 0; n < rounds; n++, text = unescaped(text)) {
-    if (!/[\r\n]/.test(text)) continue;
-    for (const line of text.split(/[\r\n]+/)) if (line.length >= 8 && !PEM_MARK.test(line)) found.add(line);
+    const body = text.replace(PEM_MARK, '\n');
+    if (!/[\r\n]/.test(body)) continue;
+    // A key may also be indented, or have spaces where its line ends were.
+    for (const line of body.split(body === text ? /[\r\n]+/ : /\s+/)) if (line.trim().length >= 8) found.add(line.trim());
   }
   return [...found];
 }

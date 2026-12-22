@@ -644,6 +644,14 @@ test('a flag names its part, and "pw" is a word for password', () => {
   ]) assert.equal(redact.makeRedactor(redact.readEnv(line, { shell })).text(`login ${WORD} failed`), 'login <redacted> failed', line);
 });
 
+test('a very long dotted name is read quickly, and a key with spaces for line ends is hidden to its last line', () => {
+  const started = Date.now();
+  for (const part of ['.1', '.value']) redact.readEnv(`A=a${part.repeat(Math.floor((250 * 1024) / part.length))}.x=1`);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  const key = `-----BEGIN PRIVATE KEY-----  ${'Ab1'.repeat(20)}  QuiteOnlyLetters  -----END PRIVATE KEY-----`;
+  assert.equal(redact.makeRedactor(redact.readEnv(`K="${key}"`).flatMap(redact.linesOf)).text('x QuiteOnlyLetters y'), 'x <redacted> y');
+});
+
 test('pin, key, token and pw count at the start or end of a word of a name, not inside another word', () => {
   const secret = ['apiKey', 'API_KEYS', 'accessToken', 'PINCODE', 'userPin', 'pin_code', 'APIKEY', 'GHTOKEN', 'ACCESSKEYID', 'keystore', 'token2', 'pw', 'bindpw', 'db_pw', 'PWFILE', 'spring.api-key', 'apikeyprod', 'keyring', 'keyPhrase'];
   for (const name of secret) assert.ok(!redact.ordinary(name, 'production'), name);
