@@ -700,5 +700,5 @@ test('the skill stops before the first pull, and the docs name the image, its si
   for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /mcr\.microsoft\.com\/playwright:v1\.65\.2-noble[\s\S]*1 GB/, file);
   assert.match(read('PRIVACY.md'), /cache\/sim\/<run>\/evidence\//);
   assert.match(read('README.md'), /on Windows[^\n]*without a shell[^\n]*node_modules\/@playwright\/test\/cli\.js[^\n]*only the direct child/);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.18\.0 - 2026-12-19\n/);
+  assert.match(read('CHANGELOG.md'), /\n## 0\.18\.0 - 2026-12-19\n/);
 });

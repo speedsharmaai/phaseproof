@@ -742,3 +742,12 @@ test('allow on a read-only runs folder is a plain refusal, and providers lines u
   const col = rows.map((l) => l.search(/https?:\/\/|codex exec|claude -p/));
   assert.equal(new Set(col).size, 1, rows.join('\n'));
 });
+
+test('without proof, a check that rewrites code after the outside review passes the gate as before', async (t) => {
+  const { root } = await built(t, { config: { checks: ['node gen.mjs'] } });
+  put(root, 'gen.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('src/app.js', `by a check ${Date.now()}\\n`);\n");
+  assert.equal((await review(root, 'code')).code, 0);
+  const r = cli(root, 'gate', '01');
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.match(readFileSync(join(root, 'src/app.js'), 'utf8'), /by a check/);
+});

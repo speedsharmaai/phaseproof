@@ -127,7 +127,7 @@ async function request(ctx, step, caps) {
   } catch {
     json = undefined;
   }
-  const seen = { status: res.status, headers: Object.fromEntries(['content-type', ...Object.keys(step.expect?.headers ?? {})].map((h) => [h, res.headers.get(h)])), ...(json !== undefined ? { json } : { text: raw.slice(0, 2000) }) };
+  const seen = { status: res.status, headers: Object.fromEntries(['content-type', ...Object.keys(step.expect?.headers ?? {})].map((h) => [h, res.headers.get(h)])), ...(json !== undefined ? { json } : { text: cutTo(ctx, raw, 2000) }) };
   const want = step.expect ?? {};
   const statuses = [].concat(want.status ?? []);
   if (statuses.length && !statuses.includes(res.status)) throw new StepFail('status', `expected status ${statuses.join(' or ')}, got ${res.status}`);
@@ -135,6 +135,13 @@ async function request(ctx, step, caps) {
   for (const [name, part] of Object.entries(want.headers ?? {})) if (!String(seen.headers[name] ?? '').includes(fill(part, caps))) throw new StepFail('header', `header ${name} does not hold the expected text`);
   return seen;
 }
+
+// Secrets are hidden before a text is cut: half a secret is not recognised later.
+export const cutTo = (ctx, text, max) => (text.length > max ? (ctx.hide?.(text) ?? text).slice(0, max) : text);
+const lastLine = (ctx, error, max = 200) => {
+  const line = error.trim().split('\n').pop();
+  return line.length > max ? cutTo(ctx, (ctx.hide?.(error) ?? error).trim().split('\n').pop(), max) : line;
+};
 
 async function exec(ctx, service, argv, { seconds = 60, max = MAX_BODY } = {}) {
   const r = await dockerRun(ctx.root, renderedArgs(ctx.root, ctx.file, 'exec', '-T', service, ...argv), { timeout: seconds * 1000, maxBytes: max });
@@ -148,7 +155,7 @@ async function run(ctx, step, caps) {
   const r = await exec(ctx, step.service, argv, { seconds: step.timeout });
   const want = step.expect ?? {};
   const seen = { exit: r.exit, output: r.output.slice(0, MAX_BODY) };
-  if (r.exit !== (want.exit ?? 0)) throw new StepFail('exit', `expected exit code ${want.exit ?? 0}, got ${r.exit}${r.error ? `: ${r.error.trim().split('\n').pop().slice(0, 200)}` : ''}`);
+  if (r.exit !== (want.exit ?? 0)) throw new StepFail('exit', `expected exit code ${want.exit ?? 0}, got ${r.exit}${r.error ? `: ${lastLine(ctx, r.error)}` : ''}`);
   if (want.output && !r.output.includes(fill(want.output.contains, caps))) throw new StepFail('output', 'the output does not hold the expected text');
   return seen;
 }
@@ -165,7 +172,7 @@ async function send(ctx, step, caps) {
   const message = fill(step.message, caps);
   const text = typeof message === 'string' ? message : JSON.stringify(message);
   const r = await exec(ctx, step.service, ['sh', '-c', 'printf "%s\\n" "$1" | rpk topic produce --allow-auto-topic-creation "$2"', 'sh', text, step.topic], { seconds: step.timeout });
-  if (r.exit !== 0) throw new StepFail('exit', `could not put the message on ${step.topic}: ${r.error.trim().split('\n').pop().slice(0, 200)}`);
+  if (r.exit !== 0) throw new StepFail('exit', `could not put the message on ${step.topic}: ${lastLine(ctx, r.error)}`);
   return { topic: step.topic, sent: true };
 }
 
@@ -180,13 +187,13 @@ async function marks(ctx, step) {
   const r = await exec(ctx, step.service, ['rpk', 'topic', 'describe', step.topic, '-p'], { seconds: 30 });
   if (r.exit !== 0) {
     if (r.error.includes('UNKNOWN_TOPIC_OR_PARTITION') || r.output.includes('UNKNOWN_TOPIC_OR_PARTITION')) return {};
-    throw new StepFail('offsets', `could not read where ${step.topic} ends: ${r.error.trim().split('\n').pop().slice(0, 200)}`);
+    throw new StepFail('offsets', `could not read where ${step.topic} ends: ${lastLine(ctx, r.error)}`);
   }
   const ends = {};
   for (const line of r.output.split('\n')) {
     const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
     if (m) ends[m[1]] = Number(m[2]);
-    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form (${line.trim().slice(0, 80)})`);
+    else if (/^\d/.test(line.trim())) throw new StepFail('offsets', `could not read where ${step.topic} ends: a partition row was not in the expected form (${cutTo(ctx, line.trim(), 80)})`);
   }
   if (!Object.keys(ends).length && r.output.split('\n').filter((l) => l.trim()).length > 1) throw new StepFail('offsets', `could not read where ${step.topic} ends: its description was not in the expected form`);
   return ends;

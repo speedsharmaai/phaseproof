@@ -128,8 +128,9 @@ export function reviewDrift(root, phase, approval, reviewText) {
 export function fingerprintOf(root, phase, kind, base) {
   if (kind === 'docs') return scopeHash(root, phase);
   const fp = codeFingerprint(root, base);
-  const sorted = (m) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1));
-  return fp ? sha256(JSON.stringify([sorted(fp.tracked), sorted(fp.untracked)])) : null;
+  if (!fp) return null;
+  // One list: adding or committing a new file unchanged must not change the fingerprint. The empty second list keeps earlier hashes of committed code.
+  return sha256(JSON.stringify([Object.entries({ ...fp.tracked, ...fp.untracked }).sort(([a], [b]) => (a < b ? -1 : 1)), []]));
 }
 
 export const docsRecordFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-docs-review.json`);

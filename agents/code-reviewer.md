@@ -28,6 +28,7 @@ Check:
 - a diff larger than the **Budget:** in scope.md is a major unless the extra code is needed for "Done when"; say what could move to the next phase
 - locked tests (`**Locked tests:**` in scope.md): run them yourself and confirm they actually ran. Code that passes them by special-casing their inputs, detecting the test environment, or hardcoding expected values is a blocker, and so is a change to a test script, runner config or ignore pattern that stops a locked test from running
 - simulation proof (`**Proof:** required` in scope.md): read `sim/scenarios/`, the `noise` rules in `sim/sim.json` and the overlay, as the owner would before signing them. Name every scenario that would pass whatever the code did (no `expect`, an expectation that holds for any answer, a capture that keeps nothing about the change), every noise rule broader than the noise it explains, and every overlay setting that changes what runs. A scenario that cannot fail is a blocker, because the signed proof then proves nothing
+- the proof report (`**Proof:** required` in scope.md): read `.phaseproof/proof/phase-NN/index.html` with the Read tool. Read every case that failed, is not as planned or changed, and name the report path in your Checked section. Say whether each change is one the scope asks for. A required proof that is missing, failed, not sealed or older than the code is a blocker
 
 Reply in exactly this shape:
 

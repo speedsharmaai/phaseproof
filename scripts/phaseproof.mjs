@@ -26,6 +26,10 @@ import { simCompare } from './lib/sim/compare.mjs';
 import { browserDiagnostics, simPullBrowser } from './lib/sim/browser.mjs';
 import { ProofRefusal, signProof } from './lib/sim/proof.mjs';
 import { dockerDiagnostics } from './lib/sim/env.mjs';
+import { judgeProof } from './lib/proof/record.mjs';
+import { proofCommand } from './lib/proof/command.mjs';
+import { ReportRefusal } from './lib/proof/build.mjs';
+import { ManifestError } from './lib/sim/manifest.mjs';
 import { DockerError } from './lib/sim/docker.mjs';
 import {
   EFFORTS,
@@ -64,6 +68,7 @@ import {
   padPhase,
   phaseDir,
   phaseDirs,
+  proofRequired,
   ppPath,
   readJson,
   readText,
@@ -119,6 +124,9 @@ const USAGE = `usage: phaseproof <command>
                               run the scenarios against the before image (twice) and the after image
   sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
                               (without --check) the download, which is large; the owner says yes first
+  proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+                              run the compare and write the report a tester opens, with its screenshots
+                              and videos, in .phaseproof/proof/, and the record the gate reads
   sim drift                   what the mocks answered in the last sealed run against what the real
                               APIs answered in the last online run, call by call
   sim run --online [scenario...] | sim up --online
@@ -210,6 +218,7 @@ function addUnionMerge(root) {
   ensureLine(ppPath(root, '.gitattributes'), NO_EOL_CHANGE[0]);
   if (outsideInUse(root)) for (const line of NO_EOL_CHANGE.slice(1)) ensureLine(ppPath(root, '.gitattributes'), line);
   ensureLine(ppPath(root, '.gitignore'), 'cache/');
+  ensureLine(ppPath(root, '.gitignore'), 'proof/');
 }
 
 function requireReview(root, phase, kind) {
@@ -281,6 +290,7 @@ const commands = {
       `  approved     ${approved ? (scopeChanged(root, phase) ? (changedSim(root, phase).length ? `stale, ${listed(changedSim(root, phase), 3)} changed since approval` : 'stale, scope changed since approval') : configChanged(root, phase) ? `stale, ${configWhat(root)} changed since approval` : 'yes') : 'no'}`,
       `  checks       ${run ? (allPassed(run.results) ? 'pass' : 'failing') : 'not run'}`,
       `  code review  ${code.pass ? 'pass' : code.reason}`,
+      ...(proofRequired(root, phase) ? [`  proof        ${judgeProof(root, phase).state}`] : []),
       `  gate         ${existsSync(gateFile(root, phase)) ? 'passed' : 'open'}`,
     ];
     const locked = lockedTests(root, phase);
@@ -409,6 +419,9 @@ const commands = {
     if (approval.size !== 'quick') requireFirst(root, phase, 'docs', docs, approval);
     const code = requireReview(root, phase, 'code');
     const first = requireFirst(root, phase, 'code', code, approval);
+    // Before the code review comparison, so an edit after the proof run is named as that.
+    const proven = proofRequired(root, phase) ? judgeProof(root, phase) : null;
+    if (proven && proven.state !== 'passed') refuse(proven.why);
     const drift = reviewDrift(root, phase, approval, code);
     if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
     if (first?.stale && !drift.changed.length && !drift.fresh.length) refuse(`${first.stale}`);
@@ -432,7 +445,9 @@ const commands = {
     }
     const tests = testWarnings(root, phase, approval);
     const over = overBudget(scopeBudget(root, phase), measure(root, approval.base ?? approval.head ?? null));
+    const changed = proven?.record.changed ?? [];
     const warnings = [
+      ...(changed.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed(changed)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : []),
       ...(drift.warning ? [drift.warning] : []),
       ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
@@ -446,6 +461,19 @@ const commands = {
     out(describe(results));
     if (warnings.length) out(`check before trusting this gate (warnings, the gate does not block on them):\n  ${warnings.join('\n  ')}`);
     if (!allPassed(results)) refuse('checks failing, gate stays open');
+    // A check can rewrite code, so a phase that needs proof is judged again on what the checks left.
+    if (proven) {
+      const wrote = 'A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it';
+      const after = judgeProof(root, phase);
+      if (after.state !== 'passed') refuse(`${after.why}. ${wrote}`);
+      const later = reviewDrift(root, phase, approval, code);
+      if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
+      if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
+      if (signed.length) {
+        const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null));
+        if (again.failures.length) refuse(`${again.failures.join('\n')}\n${wrote}, then review again`);
+      }
+    }
     writeJson(gateFile(root, phase), {
       phase,
       passedAt: new Date().toISOString(),
@@ -627,6 +655,18 @@ const commands = {
       if (e instanceof InitRefusal || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
       throw e;
     }
+  },
+
+  async proof(root, args, out) {
+    requireActive(root);
+    let result;
+    try {
+      result = await proofCommand(root, args, out);
+    } catch (e) {
+      if (e instanceof ReportRefusal || e instanceof ManifestError || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
+      throw e;
+    }
+    if (!result.passed) refuse('the proof did not pass. The report says why');
   },
 
   doctor(root, _args, out) {
