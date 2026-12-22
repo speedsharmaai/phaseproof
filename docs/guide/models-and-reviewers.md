@@ -2,8 +2,8 @@
 
 You want to choose which model does each job, or to have an AI from another company check the work as well.
 
-![haiku reads, sonnet builds, opus judges.](../../.github/assets/routing-light.png#gh-light-mode-only)
-![haiku reads, sonnet builds, opus judges.](../../.github/assets/routing-dark.png#gh-dark-mode-only)
+![Haiku reads, Sonnet builds, Opus reviews, and a second reviewer can come from another company.](../../.github/assets/roles-light.png#gh-light-mode-only)
+![Haiku reads, Sonnet builds, Opus reviews, and a second reviewer can come from another company.](../../.github/assets/roles-dark.png#gh-dark-mode-only)
 
 Cheap models read, the default model builds, the strong model judges. A reviewer is a stronger model than the builder because a model is bad at catching its own mistakes. Each reviewer also reads from someone's seat: the code reviewer as the on-call engineer and the next maintainer, the design reviewer as a new user in the first five seconds, the doc reviewer asking who the phase is for and what they can do afterwards.
 

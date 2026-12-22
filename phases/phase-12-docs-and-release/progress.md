@@ -27,7 +27,7 @@ On macOS, Claude Code 2.1.354 and Codex CLI 0.160.0, before the merge, with `--s
 | Claude Code | the draft, `_launch/phase12-readme.md` (`--readme`) | PASS in 231 s: installed 0.19.0 from the two separate install blocks, gate on at 52 s, docs reviewed PASS, write refused, approved by the script path, write allowed |
 | Codex CLI | the draft | PASS in 74 s: clone, `mkdir -p`, link, init, install, allow, `review docs` PASS, write refused, approved, write allowed. Nothing appeared in the real `~/phaseproof` or `~/.local/bin` |
 
-The committed `README.md` has no code block with the Codex commands, so the Codex run fails on it until the draft replaces it.
+The draft is now `README.md`.
 
 The script leaves `ANTHROPIC_*` variables out of the run, so the owner's own sign-in is used. It plays the owner for `install`, `allow` and `approve` by the script path. The README's short-name wording for those steps, typed by a person in a terminal, has not been tried yet.
 
@@ -39,17 +39,25 @@ A headless session given the text of `docs/guide/adopt-an-existing-project.md` a
 
 ## Found, not fixed
 
-- The README's `/phaseproof:phase 01 sign-in` does not follow from `/phaseproof:kickoff a habit tracker for runners`: kickoff names its own phase 01, so the phase skill stops and asks. The walkthrough answers as the owner. It did the same on the draft, which has the same two commands.
+- The README said `/phaseproof:phase 01 sign-in` after a kickoff that names its own phase 01, so the phase skill stopped and asked. Fixed: the README now says `/phaseproof:phase 01`.
 - The `ln -s` in the old README fails on an account with no `~/.local/bin`. Fixed: the other tools guide and the draft say `mkdir -p` first, and the walkthrough runs that line.
 - The first request to a mock (WireMock) is slow while its JVM warms up. On a busy laptop it took over 2 s, the orders app timed out at 2 s, and `broker-restart`, which runs first, failed in the before run although nothing was wrong. The mock's health check passes before it is warm. To be fixed after 1.0.0.
 - The claude reviewer fails with exit code 1 when the calling shell carries an API key that takes over from the sign-in; the error is the tool's own warning line, which does not say what to do.
-- With the draft as `README.md`, one test fails: `sim-release` expects "runs `docker`" or "nothing but `docker`" and the draft words it differently.
 - The timing test `hostile 1 MB inputs finish the whole run in seconds` (`tests/stack.test.mjs`) failed once at 5183 ms with a load average above 19, and passed on the next run.
 - `npm test` on a clone of `0c5a125` had one failure out of 988 the first time and none the second. The failing test's name was not kept.
 
-## Guide output not run again here
+## The guide's Docker output, run again
 
-The simulation guide's output for `sim up`, `sim compare`, a run that cannot count and `approve` with proof is copied from the runs recorded in phase 07 and 08's `progress.md`. No Docker run was made while writing. The proof report excerpts are from the sample runs.
+On 2026-12-22, on a prepared copy of the orders example with the planted rounding change: `stack`, `approve` with proof (18 files signed), `sim up` (44 s), `sim status`, `sim down`, `sim compare` (13 scenarios, only `order-total` changed, 325 s), and a `sim run` whose code was edited while it ran, which could not count. The simulation guide shows that output, trimmed. The proof report excerpts are from the sample runs. The gate's PASS output in the first guide is from a demo whose review file was written by hand, and the page says so.
+
+## The 1.0 release
+
+- The README is `11,830` bytes. The two `/plugin` commands stand in separate blocks, because pasted together they reach Claude Code as one message. The phase command is `/phaseproof:phase 01`, without a name, since kickoff has already named the phase.
+- The sample reports: orders passed 13 of 13, chat 2 of 2, 380 KB with the zips. Neither holds a home folder path, a user name or a host name.
+- The pictures passed the design review in the second round. The four old ones are gone.
+- `npm test` with everything in place and the version at 1.0.0: 1013 tests, 1009 pass, 0 fail, 4 skipped.
+- `npm pack --dry-run`: 134 files, 258.5 kB. Nothing is published.
+- Still to do by the owner, once: type the short-name steps (`phaseproof install`, `allow`, `approve`) in a terminal of their own.
 
 ## Limits in the README at the start, and where each is now
 

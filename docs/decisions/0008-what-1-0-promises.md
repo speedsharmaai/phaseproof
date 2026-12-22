@@ -1,6 +1,6 @@
 # 0008 - What 1.0 promises
 
-**Status:** Proposed · 2026-12-12
+**Status:** Accepted · 2026-12-22
 
 **Applies to:** .claude-plugin/plugin.json, package.json, CHANGELOG.md, templates/
 

@@ -45,9 +45,9 @@ From a run of this example:
 ```
 waiting on app (created)
 waiting on app (starting)
-sim up: 10 containers running, 9 services healthy in 46 s
+sim up: 10 containers running, 9 services healthy in 44 s
 network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)
-door: app http://127.0.0.1:60801
+door: app http://127.0.0.1:58514
 ```
 
 `network: sealed` is a finding, not a setting. phaseproof creates the containers, inspects every one, and starts them only if each sits on the one internal network and nothing else: no host networking, no published port, no privileged mode, no Docker socket. The door is the one exception, checked to be the image and command phaseproof wrote. Then a throwaway container tries an HTTPS request, a DNS lookup, your host machine and a way out through the door. All four must fail.
@@ -73,14 +73,16 @@ phaseproof sim compare
 It runs the old code twice and the new code once. From a run with a planted change to how an order is rounded:
 
 ```
---- before   (51 s)   --- before again, to see what moves by itself   (49 s)   --- after   (48 s)
+--- before   (119 s)   --- before again, to see what moves by itself   (106 s)   --- after   (100 s)
 --- compared
+broker-restart: unchanged
 charge-called-once: unchanged
 health: unchanged
 ...
 order-total: changed  before 10.01  after 10.02
+...
 repeated-key-charges-once: unchanged
-1 changed, 7 unchanged, 0 noisy, 0 failed, in 147 s
+1 changed, 12 unchanged, 0 noisy, 0 failed, in 325 s
 ```
 
 A value that differs between the two "before" runs is noisy, not a change, until a `noise` rule covers it. The compare fails on a change that `**Changes behaviour:**` does not list, on a listed one that did not change, on a noisy or failed scenario, and on a run that cannot count as proof. A screenshot is compared with Playwright's own comparison and reported like `send-message / composer: changed`, with a difference image. The same rules apply, and two "before" runs that disagree make it noisy.
@@ -92,7 +94,7 @@ A failure is not always your app's fault: the first request to a mock can take o
 One run at a time: `phaseproof sim run order-placed`. It builds the images first, so no image is older than the code, and writes a small record to `.phaseproof/runs/sim/` with fingerprints, image ids, both seal checks and a hash of what each step saw. No bodies, messages or headers are committed. What steps saw goes to `.phaseproof/cache/sim/`, with secrets replaced. If the code or the seal moved during the run, the record says it cannot count:
 
 ```
-record: .phaseproof/runs/sim/phase-01-after-faf1d904.json, CANNOT COUNT AS PROOF: code changed during the run
+record: .phaseproof/runs/sim/phase-01-after-ba0b4b0d.json, CANNOT COUNT AS PROOF: code changed during the run
 phaseproof: this run cannot count as proof
 ```
 
@@ -104,7 +106,7 @@ Write `**Proof:** required` in the phase's scope. Approval then signs `sim/`:
 
 ```
 $ phaseproof approve 01
-Proof required. Signed 13 files under sim/. They are closed to edits now; a change by any route closes code until you approve again.
+Proof required. Signed 18 files under sim/. They are closed to edits now; a change by any route closes code until you approve again.
 What the overlay does to each service:
   app: built from ..., mounts none, overrides depends_on, networks, environment.PAYMENTS_URL
   door: new in the overlay, image nginx:1.30.9-alpine3.24-slim@sha256:2192..., mounts none
