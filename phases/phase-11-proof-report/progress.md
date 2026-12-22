@@ -38,6 +38,14 @@ The redactor changed after that (`d9b21ae`). On the final code, a string the cha
 
 The reviewer also found things in the orders example itself, which this phase did not touch: a payment that times out after the vendor took the charge leaves the order `failed` with nothing to retry it (`examples/orders/src/orders.mjs`), and some scenarios check less than their text says. Not fixed here.
 
+## Code review fixes
+
+The review of `e5c357a..f2b128c` failed with three blockers and nine smaller findings. All are fixed in `491a02a`, with the cases in `tests/proof-hardening.test.mjs` (31 tests; 22 of them fail on the earlier `scripts/` and `templates/`). The others are the honest twins and the four gaps mutation testing found: each of those was checked by putting the mutation in and seeing the test fail.
+
+Checks 2 to 4 and 6 and the orders runs above were made before these fixes. After them: `npm test`, and one live chat run in Docker (PASSED, 2 of 2, 92 s). Its report opened with the network off in Chromium and Firefox with 4 of 4 images and the video, ticks and a note kept over a reload, the export, script off, no console error and no remote request. A partial compare on the same copy showed NOT COMPLETE with the scenario that did not run.
+
+`proof` has no `--online`, so an online run cannot be driven through it. The tests instead show that `proof --online` is refused with no record, that the record of a real online run is judged "not sealed", and that a seal failing at the end of a `proof` run is reported and refused.
+
 ## Live runs
 
 | Copy | Result | Time |
@@ -69,6 +77,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 1,901 lines in 27 files (budget 3,000 and 45).
-- `npm test` on the final code: 932 tests, 928 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
+- `measure()` against `e5c357a`: 2,392 lines in 30 files (budget 3,000 and 45).
+- `npm test` on the final code: 963 tests, 959 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.
