@@ -83,6 +83,6 @@ Full-page screenshots of the orders, chat and failed reports and of an unsealed 
 
 ## Numbers
 
-- `measure()` against `e5c357a`: 2,466 lines in 31 files (budget 3,000 and 45).
+- `measure()` against `e5c357a`: 2,580 lines in 31 files (budget 3,000 and 45).
 - `npm test` on the final code: 972 tests, 968 pass, 0 fail, 4 skipped (the opt-in Docker checks of earlier phases).
 - Twice on a loaded laptop one timing test failed: the new 1 MB redaction test (10.9 s against 5 s, before the secret search was made about twice as fast) and, once, the 1 MB test in `tests/stack.test.mjs`, which this phase did not change and which passes alone.
