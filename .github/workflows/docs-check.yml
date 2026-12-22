@@ -1,0 +1,36 @@
+name: docs-check
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'website/**'
+      - '.github/assets/**'
+      - 'CHANGELOG.md'
+      - 'scripts/lib/hosts.mjs'
+      - '.github/workflows/docs-check.yml'
+
+permissions: {}
+
+concurrency:
+  group: docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: website
+      - run: pnpm build
+        working-directory: website
+      - run: node --test website/tests/built.test.mjs
