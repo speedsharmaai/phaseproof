@@ -1,3 +1,9 @@
+---
+title: config.json
+description: "The settings of one project: check commands, roles, reviewers, providers and default models."
+order: 2
+---
+
 # config.json
 
 Settings for one project live in `.phaseproof/config.json`. `init` writes it, and you edit it by hand or with `phaseproof roles`.

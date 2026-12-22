@@ -1,3 +1,9 @@
+---
+title: What it runs and sends
+description: "Every program phaseproof runs, every file it writes and when anything leaves your machine."
+order: 8
+---
+
 # What it runs and sends
 
 The short version: there is no telemetry, phaseproof downloads no packages itself, and its own code makes no network request unless you allowed an outside reviewer. It bundles no Docker client and no browser.

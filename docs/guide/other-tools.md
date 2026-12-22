@@ -1,3 +1,9 @@
+---
+title: Use another tool
+description: "Run the same gate in the Codex CLI, Copilot, Gemini or Antigravity, and what differs there."
+order: 4
+---
+
 # Use another tool
 
 You work in the Codex CLI, Copilot, Gemini or Antigravity and want the same gate there.

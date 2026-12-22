@@ -1,3 +1,9 @@
+---
+title: What the gate cannot stop
+description: "The limits of the gate, the reviews and the simulation, in plain words."
+order: 7
+---
+
 # What the gate cannot stop
 
 You want to know what you can rely on before you trust it.

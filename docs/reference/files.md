@@ -1,3 +1,9 @@
+---
+title: Files in your project
+description: "What phaseproof writes in your project, which files to commit and which stay local."
+order: 5
+---
+
 # Files in your project
 
 `/phaseproof:kickoff` and the skills write ordinary documents. The script keeps its records in `.phaseproof/`.

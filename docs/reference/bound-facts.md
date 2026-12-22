@@ -1,3 +1,9 @@
+---
+title: Facts bound to files
+description: "Bind a lesson to files, so the agent sees it when it edits them."
+order: 7
+---
+
 # Facts bound to files
 
 A lesson is only useful if it shows up when someone edits the file it is about. Bind it to the files, and phaseproof puts it in front of the agent at that moment.

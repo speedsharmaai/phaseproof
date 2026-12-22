@@ -1,3 +1,9 @@
+---
+title: Read a proof report
+description: "What a tester looks at to trust a change without reading code, with two sample reports."
+order: 6
+---
+
 # Read a proof report
 
 You were handed a report and want to know whether to trust the change, without reading code.

@@ -1,3 +1,9 @@
+---
+title: Scenario files and sim.json
+description: "Every key of sim.json and of a scenario file, every step kind and fault action."
+order: 4
+---
+
 # Scenario files and sim.json
 
 A simulation lives in `sim/`. `sim.json` describes the system, and each file in `sim/scenarios/` is one scenario. A scenario is data, not code, so the script runs it and a tester can read it.

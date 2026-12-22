@@ -1,3 +1,9 @@
+---
+title: Adopt an existing project
+description: "Put the write gate on a project that already has code, without rewriting anything."
+order: 2
+---
+
 # Adopt an existing project
 
 You have a project with code in it, and you want the next change to be planned and approved before anyone writes it. Nothing gets rewritten.

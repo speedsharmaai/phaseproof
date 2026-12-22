@@ -1,3 +1,9 @@
+---
+title: Lines phaseproof reads
+description: "The lines the script reads in scope.md, tasks.md and the fact files."
+order: 3
+---
+
 # Lines phaseproof reads
 
 A phase is two Markdown files in `phases/phase-NN-name/`: `scope.md` and `tasks.md`, plus `screens.md` when there is UI. Most of them is for people. The script reads only the lines below.

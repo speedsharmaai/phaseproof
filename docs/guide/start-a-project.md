@@ -1,3 +1,9 @@
+---
+title: Start a project
+description: "Take a new folder to its first approved phase: install the plugin, run kickoff, plan, approve and build."
+order: 1
+---
+
 # Start a project
 
 You want an AI to build something, but not before you have agreed what. This takes a new folder from nothing to the first approved phase.

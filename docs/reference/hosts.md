@@ -1,3 +1,9 @@
+---
+title: Hosts
+description: "The coding tools phaseproof works in, and which of them have been tested live."
+order: 6
+---
+
 # Hosts
 
 A host is the coding tool the agent runs in. `phaseproof hosts` prints this list with what to watch for on each.
