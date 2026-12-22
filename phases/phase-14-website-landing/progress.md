@@ -57,7 +57,7 @@ In a browser: each copy button works with Tab and Enter and keeps its width; a r
 
 ## Size
 
-Over budget. `git diff --numstat` against the plan commit `21a423d`, lockfile and this file not counted: 2,481 lines added in 49 files, against a budget of 1,600 lines and 45 files. About 630 of the lines are CSS and 250 are tests. The animation (task 3b) was added after the budget was set; the rest of the overrun is the estimate.
+Over budget. `git diff --numstat` against the plan commit `21a423d`, lockfile and this file not counted: 2,491 lines added in 53 files (four of them the small screenshots on this page), against a budget of 1,600 lines and 45 files. About 630 of the lines are CSS and 250 are tests. The animation (task 3b) was added after the budget was set; the rest of the overrun is the estimate.
 
 ## Found
 
