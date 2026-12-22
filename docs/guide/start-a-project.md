@@ -138,3 +138,5 @@ The build skill has already moved the project on to phase 02. Plan it the same w
 - A small change: `/phaseproof:quick` keeps one review and the gate, with a shorter scope.
 - Something odd: `/phaseproof:doctor`.
 - Where you are: `/phaseproof:status`.
+
+[x](./no-such-page.md)
