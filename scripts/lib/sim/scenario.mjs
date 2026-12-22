@@ -10,7 +10,7 @@ const OUT = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
 export const REF = /^[a-z][a-z0-9-]{0,40}(\.[A-Za-z0-9_-]+)*$/;
 const PATH = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,7}$/;
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
-const KINDS = {
+export const STEP_KINDS = {
   request: { need: ['method', 'path'], may: ['door', 'headers', 'body', 'expect'] },
   run: { need: ['service', 'argv'], may: ['expect'] },
   send: { need: ['service', 'topic', 'message'], may: [] },
@@ -21,6 +21,7 @@ const KINDS = {
   browser: { need: ['test'], may: ['viewport'] },
   wait: { need: ['within', 'poll'], may: ['every'] },
 };
+export const SCENARIO_KEYS = ['title', 'why', 'manual', 'steps', 'cleanup'];
 const TEST_FILE = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
 export const BROWSER_TIMEOUT = 600;
 const POLLABLE = ['request', 'run', 'called'];
@@ -95,8 +96,8 @@ function checkStep(bad, at, step, ctx, { poll = false } = {}) {
   if (!plain(step)) return bad(at, 'step', 'must be an object');
   const kind = step.kind;
   if (SLEEPS.includes(kind)) return bad(at, 'kind', 'a fixed sleep is not allowed: use a wait step with a condition and a limit');
-  const spec = KINDS[kind];
-  if (!spec || (poll && !POLLABLE.includes(kind))) return bad(at, 'kind', `must be one of ${poll ? POLLABLE.join(', ') : Object.keys(KINDS).join(', ')}`);
+  const spec = STEP_KINDS[kind];
+  if (!spec || (poll && !POLLABLE.includes(kind))) return bad(at, 'kind', `must be one of ${poll ? POLLABLE.join(', ') : Object.keys(STEP_KINDS).join(', ')}`);
   if (kind === 'wait' && FIXED.some((k) => k in step)) return bad(at, 'kind', 'a fixed sleep is not allowed: use a wait step with a condition and a limit');
   const allowed = ['kind', ...spec.need, ...spec.may, ...(poll ? [] : ['says', 'capture', 'timeout'])];
   if (Object.keys(step).some((k) => !allowed.includes(k))) bad(at, 'keys', 'a key that is not part of this kind of step');
@@ -148,7 +149,7 @@ export function checkScenario(sc, ctx) {
   const problems = [];
   const bad = (at, key, message) => problems.push({ at, key, message });
   if (!plain(sc)) return [{ at: 'file', key: 'scenario', message: 'must hold one JSON object' }];
-  if (Object.keys(sc).some((k) => !['title', 'why', 'manual', 'steps', 'cleanup'].includes(k))) bad('file', 'keys', 'a key that is not part of a scenario');
+  if (Object.keys(sc).some((k) => !SCENARIO_KEYS.includes(k))) bad('file', 'keys', 'a key that is not part of a scenario');
   if (!text(sc.title, 120)) bad('file', 'title', 'is missing');
   if (!text(sc.why, 400)) bad('file', 'why', 'is missing: one line on why this scenario matters');
   if (!Array.isArray(sc.manual) || !sc.manual.length || sc.manual.length > LIMITS.manual || !sc.manual.every((m) => text(m, 300))) bad('file', 'manual', 'is missing: the steps a person follows to check this by hand, in plain words');

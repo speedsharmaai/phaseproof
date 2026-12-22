@@ -19,6 +19,7 @@ import {
   ppPath,
   readJson,
   scopeChanged,
+  SCOPE_LINES,
   scopeField,
   scopeList,
   scopeText,
@@ -100,7 +101,7 @@ export function doctor(root, { node = process.versions.node, pluginRoot = proces
     const scope = scopeText(root, phase);
     if (!scope) warn(`phase ${phase} has no scope.md yet`);
     else {
-      for (const field of ['Goal', 'Done when']) {
+      for (const field of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
         const value = scopeField(scope, field);
         if (value === null) warn(`scope.md of phase ${phase} has no **${field}:** line`);
         else if (!value && !scopeList(scope, field).length) warn(`**${field}:** in scope.md of phase ${phase} is empty`);

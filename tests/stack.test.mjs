@@ -412,12 +412,12 @@ test('the skill, the page template, kickoff and the docs say what the stack map 
   assert.deepEqual(heads.slice(-3), ['Outside APIs and their contracts', 'Installed, not used', 'Not sure about']);
   assert.match(template, /\| Name \| What the code uses it for \| Where \|/);
   assert.match(read('skills/kickoff/SKILL.md'), /\/phaseproof:stack/);
-  assert.match(read('README.md'), /stack\.json/);
-  assert.match(read('README.md'), /docs\/stack\.md/);
+  assert.match(read('docs/reference/commands.md'), /stack\.json/);
+  assert.match(read('docs/reference/commands.md'), /docs\/stack\.md/);
   assert.match(read('PRIVACY.md'), /stack\.json/);
   assert.match(read('PRIVACY.md'), /docs\/stack\.md/);
   assert.ok(!codexSkills().some((s) => s.name === 'phaseproof-stack'));
-  assert.match(read('README.md'), /Codex.*phaseproof stack/s);
+  assert.match(read('docs/reference/commands.md'), /Codex.*phaseproof stack/s);
 });
 
 test('0.14.0 stays in the changelog, and the manifests are private', () => {

@@ -115,3 +115,5 @@ export function fakeTool(t, reply = PASS) {
 }
 
 export const readAll = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n');
+
+export const docPages = () => ['docs/guide', 'docs/reference'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`));

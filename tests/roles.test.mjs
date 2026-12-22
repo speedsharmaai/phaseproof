@@ -528,7 +528,7 @@ test('the release notes name every new command and the version agrees everywhere
   assert.equal(JSON.parse(read('package.json')).version, latest);
   assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, latest);
   assert.match(read('PRIVACY.md'), /roles-applied\.jsonl/);
-  assert.match(read('README.md'), /roles-applied\.jsonl/);
+  assert.match(read('docs/guide/models-and-reviewers.md'), /roles-applied\.jsonl/);
 });
 
 const bash = (root, command) => respond(JSON.stringify({ cwd: root, tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command } }), root);

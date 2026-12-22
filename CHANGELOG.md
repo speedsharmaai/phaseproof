@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0 - 2026-12-22
+
+Upgrading from 0.9:
+
+- An approval made on 0.9 stays valid, and a phase runs the same way. Choosing models, reviewers from other AIs, other tools, the simulation and the proof report are all off until you turn them on.
+- The agent is refused a few more shell commands, in every project phaseproof tracks. Any command that names `.phaseproof/state.json` or `.phaseproof/proof/`, reads included. The same goes for the record files newer features write: `roles-applied.jsonl`, `outside-reviews.jsonl` and an outside reviewer's file, such as `reviews/phase-01-docs.codex.md`. And `approve`, `allow`, `install` or `uninstall` after the short name `phaseproof`, also through `npx` and the like. That last rule reads words, so in a monorepo it also refuses `pnpm --filter phaseproof install`. And `phaseproof sim run --online` and `sim up --online`. You can still type all of these in your own terminal.
+- Coming from 0.18 or earlier, a review by another AI of code that had new, untracked files can read as out of date once. Ask for that review again.
+
+What 1.0 means:
+
+- The config keys, the lines read from `scope.md` and `tasks.md`, the committed records, the commands and the default models keep working through every 1.x release, or a release that changes one brings a migration. Scenarios, `sim.json`, the look of the proof report, and the tools nobody has tested live may still change. The reference pages mark which is which
+
+New in this release:
+
+- The README is short, and the rest moved to `docs/`: seven guides, each about one job, and eight reference pages. Every heading the old README had is still there, except "What you see", whose session now opens the page
+- Two real proof reports to download and open: a chat page with screenshots and video, and an orders service with 13 cases
+- New pictures, in light and dark
+- The proof report says the seal was "checked at the start and the end". It used to say "from start to end", which claimed more than is checked
+- The browser test of the chat example types at a speed a person can follow, and its video ends on the whole page
+- `package.json` names its repository
+
+Changes to earlier tests: checks that a fact is in the README now read the page the fact moved to, with the pattern unchanged, and the version pins moved to 1.0.0
+
 ## 0.19.0 - 2026-12-22
 
 - The proof report. `phaseproof proof` (and `/phaseproof:proof`) runs every scenario before and after, then writes `.phaseproof/proof/phase-NN/index.html`, a page for a manual tester: the verdict at the top, NOT SEALED in words when the run was not, each case with its steps in plain words, what was expected and what happened, screenshots and videos beside it, before and after side by side where they differ, a table of the failures tried, the check results, the images used and what was faked. Each case has a "Check it yourself" box whose ticks and notes stay in the browser and can be exported. It opens from disk with the network off, under a content security policy that allows its own style, script and files only

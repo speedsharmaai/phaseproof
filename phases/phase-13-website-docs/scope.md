@@ -2,7 +2,7 @@
 
 **Goal:** phaseproof's guides and reference are a real website at `speedsharmaai.github.io/phaseproof`, with search and a sidebar, built from the same Markdown files that live in the repo, and published by itself whenever `main` changes.
 
-**Done when:** `https://speedsharmaai.github.io/phaseproof/` answers 200; every page under `docs/guide/` and `docs/reference/` has a page on the site (the two counts are equal, checked by a test); typing "kickoff" into the site's search box lists the "start a project" guide; the sample proof report opens from the site and plays its video; a pull request that adds a link to a page that does not exist fails its docs check; a push to `main` that touches the docs is live within 10 minutes with no manual step; pasting the site's address into a link preview shows a title, a description and an image; and a fresh install of the plugin from GitHub reports version 1.0.1 and passes `doctor`.
+**Done when:** `https://speedsharmaai.github.io/phaseproof/` answers 200; every page under `docs/guide/` and `docs/reference/` has a page on the site (the two counts are equal, checked by a test); typing "kickoff" into the site's search box lists the "start a project" guide; both sample proof reports open from the site and the chat one plays its video; a pull request that adds a link to a page that does not exist fails its docs check; a push to `main` that touches the docs is live within 10 minutes with no manual step; pasting the site's address into a link preview shows a title, a description and an image; and a fresh install of the plugin from GitHub reports version 1.0.1 and passes `doctor`.
 
 ## Who this is for
 
@@ -16,9 +16,9 @@ Someone who heard about phaseproof and wants to read how it works before install
 | One source for the words | The site's pages are the Markdown files under `docs/guide/` and `docs/reference/`, plus the changelog. A script copies them into the site before each build. Nobody writes a page twice |
 | The copy script | Plain Node with no packages, so the plugin's own tests can run it on Linux, macOS and Windows. It copies the pages, carries each page's last change date across from git, and rewrites links by four rules (below) |
 | Links, rule 1 | A link to another guide or reference page becomes a site address |
-| Links, rule 2 | A link to a file that exists elsewhere in the repo (the README, a script, a decision record) becomes a link to that file on GitHub |
+| Links, rule 2 | A link to a file that exists elsewhere in the repo (the README, a script, a decision record) becomes a link to that file on GitHub. The same goes for a folder. External addresses and same-page anchors are left alone |
 | Links, rule 3 | A link to anything that does not exist stops the copy and names the page and the link. A dead link is never turned into a GitHub link |
-| Images and the sample report | Pictures the docs use, and the folder `docs/sample-proof/`, are copied into the site's own files, so they are served by the site and not fetched from GitHub. Where the docs have a light and a dark version of a picture, the site shows the one that matches its theme |
+| Links, rule 4: images and the sample report | Pictures the docs use, and the folder `docs/sample-proof/`, are copied into the site's own files, so they are served by the site and not fetched from GitHub. Where the docs have a light and a dark version of a picture, the site shows the one that matches its theme |
 | Sidebar from the files | Made from the pages that exist, ordered by an `order` line at the top of each page. There is no list to keep in step by hand |
 | Search | VitePress's built-in local search. Nothing is sent to a search service |
 | Links back | Each page has "Edit this page on GitHub", pointing at the real file under `docs/`, and its last-changed date |

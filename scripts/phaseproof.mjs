@@ -70,6 +70,7 @@ import {
   phaseDirs,
   proofRequired,
   ppPath,
+  SCOPE_LINES,
   readJson,
   readText,
   reviewFile,
@@ -153,12 +154,12 @@ const asRefusal = (fn) => {
   }
 };
 
-const removalAllowance = (root, phase) => scopeList(scopeText(root, phase), 'Removes tests').join(', ');
+const removalAllowance = (root, phase) => scopeList(scopeText(root, phase), SCOPE_LINES.removesTests).join(', ');
 
 const MAX_WARNINGS = 50;
 
 function proofFor(root, phase) {
-  const word = (scopeField(scopeText(root, phase), 'Proof') ?? 'none').toLowerCase();
+  const word = (scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? 'none').toLowerCase();
   if (word === 'none') return null;
   if (word !== 'required') refuse('**Proof:** in scope.md must say "required" or "none"');
   try {
@@ -690,6 +691,7 @@ const commands = {
   },
 };
 
+export const COMMAND_NAMES = Object.freeze(Object.keys(commands));
 const OWNER_COMMANDS = new Set(['approve', 'allow', 'install', 'uninstall']);
 const hasTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 

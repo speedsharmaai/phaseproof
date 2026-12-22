@@ -1,7 +1,7 @@
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
+import { CONFIG_KEYS, currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
 
@@ -17,7 +17,7 @@ export const BUILTIN = {
   claude: { kind: 'command', command: ['claude', '-p', '--model', '{model}', '--permission-mode', 'plan', '--no-session-persistence'], input: 'stdin', maxChars: 600000, timeoutMs: 900000 },
 };
 
-const FIELDS = {
+export const PROVIDER_FIELDS = {
   http: ['kind', 'baseUrl', 'keyEnv', 'headers', 'maxChars', 'timeoutMs'],
   command: ['kind', 'command', 'input', 'maxChars', 'timeoutMs'],
 };
@@ -29,8 +29,8 @@ const positive = (v) => Number.isInteger(v) && v > 0;
 function validate(name, p, problems) {
   const at = (field, message) => problems.push({ key: `providers.${name}.${field}`, message });
   if (!NAME.test(name)) problems.push({ key: `providers.${name}`, message: 'is not a usable name (lowercase letters, digits and -)' });
-  if (!FIELDS[p.kind]) return at('kind', `${JSON.stringify(p.kind)} is not a kind. Use "http" or "command"`);
-  for (const field of Object.keys(p)) if (!FIELDS[p.kind].includes(field)) at(field, `is not a setting of a ${p.kind} provider. Use ${FIELDS[p.kind].join(', ')}`);
+  if (!PROVIDER_FIELDS[p.kind]) return at('kind', `${JSON.stringify(p.kind)} is not a kind. Use "http" or "command"`);
+  for (const field of Object.keys(p)) if (!PROVIDER_FIELDS[p.kind].includes(field)) at(field, `is not a setting of a ${p.kind} provider. Use ${PROVIDER_FIELDS[p.kind].join(', ')}`);
   if (p.maxChars !== undefined && !positive(p.maxChars)) at('maxChars', 'must be a whole number above 0 (characters)');
   if (p.timeoutMs !== undefined && !positive(p.timeoutMs)) at('timeoutMs', 'must be a whole number above 0 (milliseconds)');
   if (p.kind === 'http') {
@@ -75,7 +75,7 @@ export function resolveProviders(raw) {
 
 export function loadProviders(root) {
   const raw = readJson(ppPath(root, 'config.json'), {});
-  return resolveProviders(isObject(raw) ? raw.providers : undefined);
+  return resolveProviders(isObject(raw) ? raw[CONFIG_KEYS.providers] : undefined);
 }
 
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));

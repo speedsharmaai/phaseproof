@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cliAsync, gitProject, put, readAll, tempProject } from './helpers.mjs';
+import { cliAsync, docPages, gitProject, put, readAll, tempProject } from './helpers.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
 import { decide } from '../scripts/lib/decide.mjs';
 import { ONLINE_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
@@ -221,9 +221,9 @@ test('--online refuses when the address is not in the environment, and goes with
 
 test('README, PRIVACY.md, the changelog and the skill tell users an online run is the owner\'s, sends real requests, and is never proof', () => {
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-  for (const file of ['README.md', 'PRIVACY.md']) assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
+  for (const file of ['docs/guide/simulate-a-system.md', 'PRIVACY.md']) assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
   assert.match(read('PRIVACY.md'), /unless the owner types/i);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 0\.19\.0 /);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.0 /);
   assert.match(read('skills/simulate/SKILL.md'), /never runs? (it )?online|never run `?--online/i);
 });
 
@@ -315,7 +315,7 @@ test('the refusal names the --online command that was typed, and no doc claims m
   assert.match(bash(root, 'phaseproof sim up --online').reason, /sim up --online belongs to the owner.*phaseproof sim up --online/);
   assert.match(bash(root, 'node /p/scripts/phaseproof.mjs sim run --online').reason, /phaseproof sim run --online/);
   const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-  for (const file of ['README.md', 'PRIVACY.md', 'CHANGELOG.md', 'docs/decisions/0007-owner-only-actions-on-every-host.md', 'phases/phase-09-failures-and-network/progress.md']) assert.doesNotMatch(read(file), /refuses? (without a terminal )?under every name|under every name the agent/i, file);
+  for (const file of ['README.md', ...docPages(), 'PRIVACY.md', 'CHANGELOG.md', 'docs/decisions/0007-owner-only-actions-on-every-host.md', 'phases/phase-09-failures-and-network/progress.md']) assert.doesNotMatch(read(file), /refuses? (without a terminal )?under every name|under every name the agent/i, file);
   assert.match(read('docs/decisions/0007-owner-only-actions-on-every-host.md'), /not refused[\s\S]{0,300}(alias|faked terminal)/i);
 });
 
