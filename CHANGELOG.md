@@ -5,7 +5,7 @@
 Upgrading from 0.9:
 
 - An approval made on 0.9 stays valid, and a phase runs the same way. Choosing models, reviewers from other AIs, other tools, the simulation and the proof report are all off until you turn them on.
-- The agent is refused a few more shell commands, in every project phaseproof tracks. Any command that names `.phaseproof/state.json` or `.phaseproof/proof/`, reads included. And `approve`, `allow`, `install` or `uninstall` after the short name `phaseproof`, also through `npx` and the like. That last rule reads words, so in a monorepo it also refuses `pnpm --filter phaseproof install`. You can still type all of these in your own terminal.
+- The agent is refused a few more shell commands, in every project phaseproof tracks. Any command that names `.phaseproof/state.json` or `.phaseproof/proof/`, reads included. The same goes for the record files newer features write: `roles-applied.jsonl`, `outside-reviews.jsonl` and an outside reviewer's file, such as `reviews/phase-01-docs.codex.md`. And `approve`, `allow`, `install` or `uninstall` after the short name `phaseproof`, also through `npx` and the like. That last rule reads words, so in a monorepo it also refuses `pnpm --filter phaseproof install`. And `phaseproof sim run --online` and `sim up --online`. You can still type all of these in your own terminal.
 - Coming from 0.18 or earlier, a review by another AI of code that had new, untracked files can read as out of date once. Ask for that review again.
 
 What 1.0 means:
@@ -14,7 +14,7 @@ What 1.0 means:
 
 New in this release:
 
-- The README is short, and the rest moved to `docs/`: seven guides, each about one job, and eight reference pages. Every heading the old README had is still there and links to its new page
+- The README is short, and the rest moved to `docs/`: seven guides, each about one job, and eight reference pages. Every heading the old README had is still there, except "What you see", whose session now opens the page
 - Two real proof reports to download and open: a chat page with screenshots and video, and an orders service with 13 cases
 - New pictures, in light and dark
 - The proof report says the seal was "checked at the start and the end". It used to say "from start to end", which claimed more than is checked

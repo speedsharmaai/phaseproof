@@ -4,6 +4,8 @@ You want to try a change against real databases and queues, without touching sta
 
 `phaseproof sim` runs the whole system in Docker with the internet cut off. It drives the `docker` command already on your machine and bundles nothing: real images for your infrastructure, a WireMock container for each outside API, and one proxy, the door, that lets your machine reach the app. It works for a system that already has a compose file.
 
+> The commands on this page use the short name `phaseproof`. With only the plugin installed, ask Claude to run them, or see [how to get the short name](../reference/commands.md).
+
 The outputs below come from the orders example in this repository.
 
 ## 1. Map what the project talks to
@@ -58,7 +60,7 @@ If a service does not become healthy, you see its last 20 log lines and everythi
 
 A scenario is a JSON file in `sim/scenarios/`: what to send, what must happen, and how a person would check it. The step kinds and keys are in [scenarios](../reference/scenarios.md).
 
-A `fault` step breaks something on purpose: stop, pause or disconnect a service, or make a mocked API slow, failing or dropping connections. `stop` kills the process and `pause` freezes it, which are different failures. Every fault is undone, in reverse order, when the steps end, fail or are interrupted. A fault that could not be undone (a killed run) shows under `ACTIVE FAULTS` in `sim status`, and `sim run` refuses until `sim down`. A failure scenario that fails is a result, not a bug in phaseproof. `templates/scenarios/` has six recipes.
+A `fault` step breaks something on purpose: stop, pause or disconnect a service, or make a mocked API slow, failing or dropping connections. `stop` kills the process and `pause` freezes it, which are different failures. Every fault is undone, in reverse order, when the steps end, fail or are interrupted. A fault that could not be undone (a killed run) shows under `ACTIVE FAULTS` in `sim status`, and `sim run` refuses until `sim down`. A failure scenario that fails is a result, not a bug in phaseproof. `templates/scenarios/` has recipes for six failures and one queue round trip.
 
 A `browser` step runs a Playwright file from `sim/browser/` and keeps a video, screenshots and, on failure, a trace, in `.phaseproof/cache/sim/<run>/evidence/`. The browser runs inside the seal, in `mcr.microsoft.com/playwright:v1.65.2-noble`, pinned by digest, about 1 GB. You pull it once with `phaseproof sim pull-browser`; `--check` only says whether it is there. The packages in `sim/browser/package-lock.json` are built in before the seal. The test files go in read-only and nothing is mounted for writing: references are copied in before the container starts, and the output is copied out after it exits. `"mode": "host"` in `sim.json` uses your own browser. A run with any browser step in host mode is recorded "browser not sealed" and is never proof, whether or not the step ran. If you are on Windows, where the command runs without a shell, give a real program, not `npx` or a `.cmd` file: `["node", "node_modules/@playwright/test/cli.js", "test"]`. Windows has no process groups here, so a stop kills only the direct child and a browser can be left running.
 

@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeCommands, cloneCommand, codexCommands, events, gateRefused, loadedPlugins, linkSteps, parseArgs, pluginArgs, shellCommand, signInEnv, skipReason, slashCommand, toolResults } from './e2e/readme-walkthrough.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { claudeCommands, cloneCommand, codexCommands, events, gateRefused, hasScreens, initStep, loadedPlugins, linkSteps, parseArgs, pluginArgs, shellCommand, signInEnv, skipReason, slashCommand, toolResults } from './e2e/readme-walkthrough.mjs';
 
-const README = '```\n/plugin marketplace add o/r\n/plugin install p@p\n```\n\n```\n/phaseproof:kickoff a tracker    (note)\n/phaseproof:phase 01 sign-in     scope\n/phaseproof:approve 01           you\n```\n\n```\ngit clone https://github.com/speedsharmaai/phaseproof ~/phaseproof\nln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof    # once\ncd your-project && phaseproof init && phaseproof install codex\nphaseproof allow claude        # the owner\n```\n';
+const README = '```\n/plugin marketplace add o/r\n/plugin install p@p\n```\n\n```\n/phaseproof:kickoff a tracker    (note)\n/phaseproof:phase 01 sign-in     scope\n/phaseproof:design 01            screens\n/phaseproof:approve 01           you\n```\n\n```\ngit clone https://github.com/speedsharmaai/phaseproof ~/phaseproof\nln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof    # once\ncd your-project && phaseproof init && phaseproof install codex\nphaseproof allow claude        # the owner\n```\n';
 
 test('the commands are read out of the README code blocks, without their notes', () => {
-  assert.deepEqual(claudeCommands(README), { add: '/plugin marketplace add o/r', install: '/plugin install p@p', kickoff: '/phaseproof:kickoff a tracker', phase: '/phaseproof:phase 01 sign-in', approve: '/phaseproof:approve 01' });
+  assert.deepEqual(claudeCommands(README), { add: '/plugin marketplace add o/r', install: '/plugin install p@p', kickoff: '/phaseproof:kickoff a tracker', phase: '/phaseproof:phase 01 sign-in', design: '/phaseproof:design 01', approve: '/phaseproof:approve 01' });
   assert.equal(codexCommands(README).allow, 'phaseproof allow claude');
   assert.equal(codexCommands(README).link, 'ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof');
   assert.equal(slashCommand('/a b    c'), '/a b');
@@ -66,6 +69,20 @@ test('a tool that is missing or signed out is skipped with the reason', () => {
   assert.match(skipReason('claude', exec({ '--version': { status: 0 } })), /no answer/);
   assert.equal(skipReason('codex', exec({ '--version': { status: 0 } })), 'codex is not signed in');
   assert.equal(skipReason('codex', exec({ '--version': { status: 0 }, login: { status: 0 } })), null);
+});
+
+test('the init step is the README\'s own, checks and all', () => {
+  assert.equal(initStep('cd your-project && phaseproof init --check "npm test" && phaseproof install codex'), 'phaseproof init --check "npm test"');
+  assert.throws(() => initStep('cd your-project && phaseproof install codex'), /has no "phaseproof init"/);
+});
+
+test('a phase with screens is told from one without, by its own folder', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pp-screens-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['phase-01-a', 'phase-02-b']) mkdirSync(join(dir, 'phases', name), { recursive: true });
+  writeFileSync(join(dir, 'phases/phase-02-b/screens.md'), '# Screens\n');
+  assert.equal(hasScreens(dir, '01'), false);
+  assert.equal(hasScreens(dir, '02'), true);
 });
 
 test('the arguments are checked', () => {

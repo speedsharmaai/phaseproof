@@ -22,12 +22,12 @@
   ⎿  Wrote 48 lines
 ```
 
-**When the work is done, you get a report you can open.** phaseproof can run your whole system in Docker with the internet cut off, play the same steps on the old code and the new, and write one page: what was tried, what happened, what changed, with screenshots and video.
+**When the work is done, you get a report you can open.** phaseproof can run your whole system in Docker with the internet cut off, play the same steps on the old code and the new, and write one page: what was tried and what changed, with screenshots and video.
 
-![A proof report: PASSED, 2 of 2 test cases, and one case open with its steps, its video and the button that moved, before and after.](.github/assets/report-light.png#gh-light-mode-only)
-![A proof report: PASSED, 2 of 2 test cases, and one case open with its steps, its video and the button that moved, before and after.](.github/assets/report-dark.png#gh-dark-mode-only)
+![A proof report: PASSED, 2 of 2 test cases, one case open with its steps, its video and what changed.](.github/assets/report-light.png#gh-light-mode-only)
+![A proof report: PASSED, 2 of 2 test cases, one case open with its steps, its video and what changed.](.github/assets/report-dark.png#gh-dark-mode-only)
 
-Two real ones to try: [a chat page](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/chat.zip) with screenshots and video, and [an orders service](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/orders.zip) with 13 cases, some of them with a database or a payment provider down. Download, unzip, open `index.html`.
+Two real ones: [a chat page](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/chat.zip) with screenshots and video, and [an orders service](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/orders.zip) with 13 cases, some with a database or a payment provider down. Unzip and open `index.html`.
 
 It is a guardrail against drift, not a security boundary. An agent set on getting around it can. [What the gate cannot stop](https://github.com/speedsharmaai/phaseproof/blob/main/docs/guide/what-the-gate-cannot-stop.md) is the full list.
 
@@ -39,7 +39,9 @@ It is a guardrail against drift, not a security boundary. An agent set on gettin
 
 ## Install
 
-You need Node.js 20 or later.
+### Requirements
+
+Node.js 20 or later.
 
 **Claude Code**
 
@@ -54,25 +56,26 @@ You need Node.js 20 or later.
 Then, in your project:
 
 ```
-/phaseproof:kickoff a habit tracker for runners    (or run it in an existing repo to adopt it)
+/phaseproof:kickoff a habit tracker for runners    (or run it in an existing repo)
 /phaseproof:phase 01                               its scope and tasks, checked by a reviewer
+/phaseproof:design 01                              only if the phase has screens
 /phaseproof:approve 01                             you sign off; Claude cannot
 /phaseproof:build                                  build, code review, gate
 ```
 
-A small change doesn't need all that: `/phaseproof:quick` keeps one review and the gate. If something looks wrong, run `/phaseproof:doctor`. On a plan without Opus, run `phaseproof roles preset lean` once.
+A small change doesn't need all that: `/phaseproof:quick` keeps one review and the gate. If it looks wrong, run `/phaseproof:doctor`. On a plan without Opus, ask Claude after kickoff to run phaseproof's `roles preset lean`.
 
-**Codex CLI**, from a clone:
+**Codex CLI**, from a clone. `~/.local/bin` has to be on your PATH. Use your own test command for `npm test`:
 
 ```
 git clone https://github.com/speedsharmaai/phaseproof ~/phaseproof
 mkdir -p ~/.local/bin
 ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof
-cd your-project && phaseproof init && phaseproof install codex
+cd your-project && phaseproof init --check "npm test" && phaseproof install codex
 phaseproof allow claude
 ```
 
-`~/.local/bin` has to be on your PATH. Keep the clone: the hook points at it. Then open Codex in the project and trust it and its hooks with `/hooks`. Until you do, nothing is refused.
+Keep the clone: the hook points at it. Then open Codex in the project and trust it and its hooks with `/hooks`. Until you do, nothing is refused.
 
 New here? Read [Start a project](https://github.com/speedsharmaai/phaseproof/blob/main/docs/guide/start-a-project.md) or [Adopt an existing one](https://github.com/speedsharmaai/phaseproof/blob/main/docs/guide/adopt-an-existing-project.md).
 
@@ -91,8 +94,8 @@ phaseproof is the process I ran by hand across a dozen shipped projects:
 
 ## How a phase flows
 
-![Nine steps per phase: plan, doc review, design when there are screens, your approval, build, proof if the phase asks, code review, gate, ship.](.github/assets/flow-light.png#gh-light-mode-only)
-![Nine steps per phase: plan, doc review, design when there are screens, your approval, build, proof if the phase asks, code review, gate, ship.](.github/assets/flow-dark.png#gh-dark-mode-only)
+![Nine steps: plan, doc review, design if there are screens, your approval, build, proof if asked for, code review, gate, ship.](.github/assets/flow-light.png#gh-light-mode-only)
+![Nine steps: plan, doc review, design if there are screens, your approval, build, proof if asked for, code review, gate, ship.](.github/assets/flow-dark.png#gh-dark-mode-only)
 
 ## Commands
 
@@ -114,7 +117,7 @@ phaseproof is the process I ran by hand across a dozen shipped projects:
 | `/phaseproof:allow` | You let a reviewer from another AI see the phase |
 | `/phaseproof:install` and `/phaseproof:uninstall` | You put the gate into another tool, or take it out |
 
-The same script works in a terminal. [Every command and option](https://github.com/speedsharmaai/phaseproof/blob/main/docs/reference/commands.md).
+[Every command and option](https://github.com/speedsharmaai/phaseproof/blob/main/docs/reference/commands.md).
 
 ## The simulation
 
@@ -168,12 +171,24 @@ A `.phaseproof/` folder, your phase docs, and `sim/` if you simulate. [Every fil
 
 ## What it runs and sends
 
-Plain Node, no dependencies, no telemetry. It runs git and the checks you list, and runs `docker` when you simulate. It makes no network request of its own unless you allow an outside reviewer; Docker pulls the images your files name. [The details](https://github.com/speedsharmaai/phaseproof/blob/main/docs/reference/what-it-runs-and-sends.md) and [privacy](PRIVACY.md).
+Plain Node, no dependencies, no telemetry. It runs git and the checks you list, and runs `docker` when you simulate. It makes no network request of its own unless you allow an outside reviewer; Docker pulls the images your files name. [The details](https://github.com/speedsharmaai/phaseproof/blob/main/docs/reference/what-it-runs-and-sends.md).
+
+## Privacy
+
+No server, no account, no telemetry: [PRIVACY.md](PRIVACY.md).
+
+## Examples
+
+[A chat page and an orders service](https://github.com/speedsharmaai/phaseproof/tree/main/examples), each with its simulation.
 
 ## Status
 
-What 1.x keeps stable, and what may still change, is [written down](https://github.com/speedsharmaai/phaseproof/blob/main/docs/decisions/0008-what-1-0-promises.md). Upgrading from 0.9? Start with the [changelog](CHANGELOG.md). Issues and pull requests are welcome.
+What 1.x keeps stable, and what may still change, is [written down](https://github.com/speedsharmaai/phaseproof/blob/main/docs/decisions/0008-what-1-0-promises.md). Upgrading from 0.9? Start with the [changelog](CHANGELOG.md).
 
-Related: [superpowers](https://github.com/obra/superpowers), a broad skills library; [spec-kit](https://github.com/github/spec-kit), spec-driven development; [dev-workflow-kit](https://github.com/dsnger/dev-workflow-kit), cross-model review gates.
+## Related projects
 
-MIT license.
+[superpowers](https://github.com/obra/superpowers), a broad skills library; [spec-kit](https://github.com/github/spec-kit), spec-driven development; [dev-workflow-kit](https://github.com/dsnger/dev-workflow-kit), cross-model review gates.
+
+## License
+
+MIT

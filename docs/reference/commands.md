@@ -2,11 +2,11 @@
 
 Two kinds of command exist. Script commands run in a terminal, as `phaseproof <command>`. Skills run inside Claude Code, as `/phaseproof:<name>`.
 
-The plugin does not put `phaseproof` on your PATH. Either link it once from a clone (see [other tools](../guide/other-tools.md)), or call the script by its path:
+The plugin does not put `phaseproof` on your PATH. If the plugin is all you have, there are three ways to run a script command:
 
-```
-node ~/phaseproof/scripts/phaseproof.mjs status
-```
+- Ask Claude to run it. It knows where the script is. The owner-only ones have a slash form instead.
+- For one command in your own terminal: `npx github:speedsharmaai/phaseproof status`. Do not use this for `install`.
+- To have the short name for good, link it once from a clone. See [other tools](../guide/other-tools.md).
 
 ## Commands
 
@@ -30,7 +30,7 @@ Stability: stable in 1.x.
 | `phaseproof uninstall` | Takes it out again. Owner only |
 | `phaseproof hosts` | Every tool it knows and how far each is supported |
 | `phaseproof stack` | Maps what an existing project talks to |
-| `phaseproof sim` | The sealed simulation: `init`, `up`, `status`, `down`, `run`, `compare`, `drift`, `pull-browser` |
+| `phaseproof sim` | The sealed simulation: `init`, `up`, `status`, `down`, `run`, `compare`, `drift`, `pull-browser`. `run --online` and `up --online` are owner only |
 | `phaseproof proof` | Runs the scenarios before and after a change and writes the report |
 | `phaseproof doctor` | Checks the setup and says what to fix |
 | `phaseproof report` | What the reviews and gates caught, phase by phase |
@@ -42,6 +42,58 @@ Every command uses the nearest folder above you that has `.phaseproof/state.json
 Each check gets 10 minutes. After that it is stopped, with every process it started, and counted as failed. A failing check prints its last 20 lines. Claude Code's shell stops a call after 2 minutes unless it asks for more, so a long test suite needs a longer timeout.
 
 Without git, or before the first commit, four things are off: the shell guard, the test comparison, the budget and the check for code changed after the review. `approve` tells you when that is so.
+
+### Every option
+
+This is the script's own help. It prints when you run `phaseproof` with no command:
+
+```
+usage: phaseproof <command>
+
+  init [--check "<cmd>"]... [--phase NN]
+                              start tracking this project (checks run before every gate)
+  status                      current phase and what it is waiting on
+  approve <phase> [--quick] [--new-base]
+                              owner sign-off that opens code for a phase (also clears a block)
+  check [phase]               run the configured checks and record the result
+  gate <phase>                re-run checks, read the code review, close the phase
+  block [phase]               stop the phase after a failed code review until the owner decides
+  next                        move to the next phase once the gate has passed
+  roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+                              which model and effort each agent runs on, or change them
+  facts [path]... | --since [base]
+                              facts in docs/learnings.md and ADRs bound to these files,
+                              or to the code changed since the approval's base
+  allow <provider> | allow --remove <provider>
+                              owner only: let a reviewer from another AI see the phase
+  providers                   the outside reviewers phaseproof knows, and which are allowed
+  review docs|code [--only <provider>] [--outside-only]
+                              ask each allowed reviewer and save its reply; the first review too
+                              where the script fetches it (--outside-only skips that one)
+  install <host> | uninstall <host>
+                              owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
+  hosts                       every tool phaseproof knows, and how far each is supported
+  stack                       map what this project talks to (databases, queues, outside APIs)
+                              from its files, and write .phaseproof/stack.json
+  sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
+                              write a first sim/ from the stack map, run the whole system in Docker
+                              with the network cut off and outside APIs mocked, stop it, inspect it
+  sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
+                              build the images, run the scenarios in the sealed simulation, write the record
+  sim compare [--before-image <service>=<image>]... [scenario...]
+                              run the scenarios against the before image (twice) and the after image
+  sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
+                              (without --check) the download, which is large; the owner says yes first
+  proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+                              run the compare and write the report a tester opens, with its screenshots
+                              and videos, in .phaseproof/proof/, and the record the gate reads
+  sim drift                   what the mocks answered in the last sealed run against what the real
+                              APIs answered in the last online run, call by call
+  sim run --online [scenario...] | sim up --online
+                              owner only, in a terminal: the same with the network on and real requests
+  doctor                      check the setup and say what to fix
+  report                      what the reviews and gates caught, phase by phase
+```
 
 ## Skills
 

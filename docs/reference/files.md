@@ -65,10 +65,22 @@ Stability: stable in 1.x.
 | `runs/reviews.jsonl` | One line per saved review |
 | `runs/outside-reviews.jsonl` | Each call to an outside reviewer, chained by hash |
 | `runs/roles-applied.jsonl` | Which model each agent was started on |
+
+The agent's file tools cannot write `approvals/`, `gates/`, `runs/`, `blocks/` or `proof/`.
+
+## Simulation and proof records
+
+Stability: may still change in 1.x.
+
+These are committed too:
+
+| Record | What it holds |
+|---|---|
+| `runs/phase-NN-sim.json` | What the seal check found when the simulation started |
 | `runs/sim/*.json` | One small record per simulation run |
 | `runs/phase-NN-proof.json` | The proof record the gate reads |
 
-The agent's file tools cannot write `approvals/`, `gates/`, `runs/`, `blocks/` or `proof/`.
+The one file outside this folder that stays is `.git/phaseproof/outside-rounds.json`, once you have allowed an outside reviewer. It counts review rounds and is not committed.
 
 ## The proof report folder
 

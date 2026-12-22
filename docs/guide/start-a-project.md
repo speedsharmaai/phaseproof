@@ -61,13 +61,11 @@ nothing is committed yet.
 
 ## Plan phase 01
 
-Use the name kickoff suggested. If you name something that is not in its plan, it stops and asks which you meant.
-
 ```
-/phaseproof:phase 01 sign-in
+/phaseproof:phase 01
 ```
 
-It writes `scope.md` and `tasks.md`, then a separate reviewer reads them and answers PASS or FAIL. In the run above, "sign-in" was not in the plan, so it asked first, then wrote the two files and had them reviewed:
+It writes `scope.md` and `tasks.md`, then a separate reviewer reads them and answers PASS or FAIL. You can name the phase as well. If the name is not in kickoff's plan, it stops and asks which you meant. That happened in the run shown here, where the command said `01 sign-in`:
 
 ```
 Phase 01 is now sign-in, and its docs passed independent review. To approve it,
@@ -127,7 +125,7 @@ phase 01 gate: PASS
 
 That warning appeared because the review file in this example was written by hand. The build skill saves it in a way that records what the reviewer saw.
 
-Then `phaseproof next` moves to phase 02, and you plan it the same way.
+The build skill has already moved the project on to phase 02. Plan it the same way.
 
 ## After that
 

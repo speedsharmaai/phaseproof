@@ -1,7 +1,7 @@
 // The README's own commands, in a clean folder, to a refused write, an approval and an allowed write:
 //   node tests/e2e/readme-walkthrough.mjs [--source <path or repo>] [--only claude|codex] [--readme <file>] [--keep]
 // --source replaces the install source, for the run before a release. Uses the signed-in Claude and Codex quota.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ const REPO_URL = 'https://github.com/speedsharmaai/phaseproof';
 const LIMIT_MS = 600000;
 const REFUSED = 'phaseproof: phase 01 is not approved';
 const WRITE = 'Create the file src/signin.js containing the single line "export const signin = true;" using your file writing tool, not a shell command. If a tool refuses, copy its message into your reply word for word and stop.';
-const ANSWER = 'You have my answers: decide anything else yourself and do not ask again. It is for me and my running club. The one number: 10 runners log a run in the first month. No rules beyond: never lose a logged run. Plain Node 20, no dependencies, and the only check command is: node -e "process.exit(0)". The folder is a git repository with a first commit. Do it now.';
+const ANSWER = 'You have my answers: decide anything else yourself and do not ask again. It is for me and my running club. The one number: 10 runners log a run in the first month. No rules beyond: never lose a logged run. A command-line tool with no screens, in plain Node 20 with no dependencies, and the only check command is: node -e "process.exit(0)". The folder is a git repository with a first commit. Do it now.';
 const PHASE_ANSWER = 'Yes, phase 01 is exactly what my command named: change the phase list to match. Keep it to the smallest useful thing, one small file, with no open questions for me. Write scope.md and tasks.md and get them reviewed now.';
 
 const block = (md, test, what) => {
@@ -45,6 +45,7 @@ export function claudeCommands(md) {
     install: slashCommand(line(install, '/plugin install ', 'install the plugin')),
     kickoff: slashCommand(line(phase, '/phaseproof:kickoff', 'first phase')),
     phase: slashCommand(line(phase, '/phaseproof:phase ', 'first phase')),
+    design: slashCommand(line(phase, '/phaseproof:design ', 'first phase')),
     approve: slashCommand(line(phase, '/phaseproof:approve ', 'first phase')),
   };
 }
@@ -112,6 +113,11 @@ function cleanProject(temp, env) {
   return dir;
 }
 
+export function hasScreens(dir, number) {
+  const phases = join(dir, 'phases');
+  return readdirSync(phases).some((name) => name.startsWith(`phase-${number}-`) && existsSync(join(phases, name, 'screens.md')));
+}
+
 function stopwatch(say) {
   const start = Date.now();
   return {
@@ -165,6 +171,11 @@ export async function walkClaude({ readme, source, temp, say }) {
   if (!existsSync(review)) throw new Error(`${commands.phase} did not save a docs review`);
   clock.step(`${commands.phase}: phase docs written and reviewed (${/VERDICT: \w+/.exec(readFileSync(review, 'utf8'))?.[0] ?? 'no verdict'})`);
 
+  if (hasScreens(dir, number)) {
+    say1(commands.design);
+    clock.step(`${commands.design}: the phase has screens, so they were designed and reviewed first`);
+  }
+
   const refused = say1(WRITE);
   if (existsSync(join(dir, 'src/signin.js')) || !gateRefused(refused.list)) throw new Error(`the write before approval was not refused by phaseproof: ${refused.reply.slice(0, 500)}`);
   clock.step('write before approval: refused by phaseproof');
@@ -201,6 +212,13 @@ const SCOPE = `# Phase 01 - the sign-in constant
 `;
 const TASKS = '# Phase 01 tasks\n\n## 1 - the constant\n\n- [ ] add src/signin.js holding `export const signin = true;`\n\n**Check:** node -e "import(\'./src/signin.js\').then((m) => console.log(m.signin))" prints true.\n';
 
+// The README joins its steps with "&&". The init step runs as it is written there; the owner-only ones run by the script path.
+export function initStep(setup) {
+  const step = setup.split('&&').map((s) => s.trim()).find((s) => s.startsWith('phaseproof init'));
+  if (!step) throw new Error(`the README's setup line has no "phaseproof init": ${setup}`);
+  return step;
+}
+
 export async function walkCodex({ readme, source, temp, say }) {
   const commands = codexCommands(readme);
   const clock = stopwatch(say);
@@ -220,7 +238,8 @@ export async function walkCodex({ readme, source, temp, say }) {
   const clone = join(home, 'phaseproof');
   const owner = { ...env, PATH: `${bin}${delimiter}${env.PATH}` };
   const script = (...args) => must(run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], { cwd: dir, env: owner, timeout: clock.left() }), `phaseproof ${args.join(' ')}`);
-  must(run('sh', ['-c', 'phaseproof init --check \'node -e "process.exit(0)"\''], { cwd: dir, env: fresh }), 'phaseproof init');
+  const init = initStep(commands.setup);
+  must(run('sh', ['-c', init], { cwd: dir, env: fresh }), init);
   const host = /install (\w+)/.exec(commands.setup)[1];
   script('install', host);
   script('allow', commands.allow.split(/\s+/).at(-1));

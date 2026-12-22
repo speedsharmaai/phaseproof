@@ -28,6 +28,13 @@ test('a link is mapped to the file it names, from the page it is on', () => {
   assert.equal(localTarget('https://code.claude.com/docs/en/model-config', 'README.md'), null);
 });
 
+// Links to these exist outside this repository, in issues and in the plugin directory, so a heading can move its text but not go.
+const OLD_HEADINGS = ['why', 'how-a-phase-flows', 'commands', 'the-simulation', 'scenarios-and-the-image-from-before-against-the-image-after', 'the-proof-report', 'model-routing', 'changing-a-model-the-roles-section', 'outside-reviewers', 'other-tools', 'what-the-gate-does-and-does-not-stop', 'facts-bound-to-files', 'what-it-writes-in-your-project', 'what-it-runs-and-sends', 'examples', 'requirements', 'privacy', 'status', 'related-projects', 'license'];
+
+test('the headings the README had before 1.0 are still there', () => {
+  assert.deepEqual(OLD_HEADINGS.filter((h) => !anchors(readme).includes(h)), []);
+});
+
 test('every phaseproof command the README names exists in the script', () => {
   const named = commandsNamed(readme);
   assert.ok(named.length, 'the README names at least one command');

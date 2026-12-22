@@ -2,6 +2,8 @@
 
 You want to choose which model does each job, or to have an AI from another company check the work as well.
 
+> The commands on this page use the short name `phaseproof`. With only the plugin installed, ask Claude to run them, or see [how to get the short name](../reference/commands.md).
+
 ![Haiku reads, Sonnet builds, Opus reviews, and a second reviewer can come from another company.](../../.github/assets/roles-light.png#gh-light-mode-only)
 ![Haiku reads, Sonnet builds, Opus reviews, and a second reviewer can come from another company.](../../.github/assets/roles-dark.png#gh-dark-mode-only)
 
@@ -42,6 +44,8 @@ It writes a `roles` section in `.phaseproof/config.json`, which you can also edi
 Roles are signed with the phase. `approve` prints the ones that differ from the defaults, and warns when a reviewer is on a lower tier than the builder. Changing a role afterwards closes code until you approve again.
 
 Once a phase is approved, the hook sets each agent from the table in your approval, not from the config, so editing the config changes nothing. The doc and design reviewers work before you sign, so they take the config as it is. Which model made those two reviews is recorded and shown when you approve, with a warning if it differs. It is not enforced: in Claude Code the session saves the review text, so nothing ties the text to the reviewer.
+
+An approval made without a `roles` section, or by a version before 0.10, holds no table. The hook then leaves the agents it starts alone.
 
 The model that checks the code after approval is enforced. `gate` refuses when a reviewer started with a model other than the one you signed, and when a role, model or effort is unknown.
 

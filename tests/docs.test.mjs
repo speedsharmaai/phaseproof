@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { COMMAND_NAMES } from '../scripts/phaseproof.mjs';
 import { ADR_LINE } from '../scripts/lib/facts.mjs';
@@ -88,6 +89,24 @@ test('every scenario key, step kind and fault action is documented', () => {
   documented('scenarios', 'Fault actions', [...SERVICE_ACTIONS, ...MOCK_ACTIONS]);
 });
 
+const helpText = () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(at('scripts/phaseproof.mjs'))], { encoding: 'utf8' });
+  return `${r.stdout}${r.stderr}`.replace(/\r\n?/g, '\n').trim();
+};
+
+test('the commands page holds the script\'s own help, so no option is missing from it', () => {
+  const usage = helpText();
+  assert.match(usage, /^usage: phaseproof/);
+  assert.ok(section(read('docs/reference/commands.md'), 'Every option')?.includes(usage), 'paste the help it prints with no command under "Every option" in docs/reference/commands.md');
+});
+
+test('every sim.json key the code reads is documented', () => {
+  const code = readdirSync(at('scripts/lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => read(`scripts/lib/${f.replaceAll('\\', '/')}`)).join('\n');
+  const keys = [...new Set([...code.matchAll(/\bmanifest\??\.([a-zA-Z]+)/g)].map((m) => m[1]))].filter((k) => k !== 'mjs');
+  assert.ok(keys.includes('mocks') && keys.includes('redact'), 'the reader finds the keys');
+  documented('scenarios', 'sim.json', [...keys, 'version', 'name']);
+});
+
 test('every host the script knows is documented, in the group its level puts it', () => {
   documented('hosts', 'Hosts tested live', hostsTable().filter((h) => h.level === 'tested live').map((h) => h.name));
   documented('hosts', 'Hosts not tested live', hostsTable().filter((h) => h.level !== 'tested live').map((h) => h.name));
@@ -99,7 +118,7 @@ test('every format decision 0008 names carries the mark it gives', () => {
     ['scope-lines', 'Lines in scope.md', STABLE], ['scope-lines', 'Lines in tasks.md', STABLE],
     ['files', 'Committed records', STABLE], ['commands', 'Commands', STABLE], ['commands', 'Skills', STABLE],
     ['scenarios', 'Scenario keys', NEW], ['scenarios', 'Steps', NEW], ['scenarios', 'Fault actions', NEW], ['scenarios', 'sim.json', NEW],
-    ['files', 'The proof report folder', NEW], ['hosts', 'Hosts not tested live', NEW],
+    ['files', 'Simulation and proof records', NEW], ['files', 'The proof report folder', NEW], ['hosts', 'Hosts not tested live', NEW],
   ];
   for (const [page, heading, mark] of marks) {
     const text = section(read(`docs/reference/${page}.md`), heading);
@@ -109,6 +128,7 @@ test('every format decision 0008 names carries the mark it gives', () => {
 });
 
 test('every link in docs/guide and docs/reference is relative and resolves, and every command and skill named exists', () => {
+  const usage = helpText();
   for (const page of docPages()) {
     const md = read(page);
     for (const link of links(md)) {
@@ -118,7 +138,8 @@ test('every link in docs/guide and docs/reference is relative and resolves, and 
       assert.ok(existsSync(at(target.path)), `${page}: ${link}`);
       if (target.anchor) assert.ok(statSync(at(target.path)).isFile() && anchors(read(target.path)).includes(target.anchor), `${page}: ${link} names no heading`);
     }
-    for (const name of commandsNamed(md)) assert.ok(COMMAND_NAMES.includes(name), `${page}: phaseproof ${name}`);
+    // The help is prose too ("every tool phaseproof knows"), so its copy is not read for command names.
+    for (const name of commandsNamed(md.replace(usage, ''))) assert.ok(COMMAND_NAMES.includes(name), `${page}: phaseproof ${name}`);
     for (const name of skillsNamed(md)) assert.ok(SKILLS.includes(name), `${page}: /phaseproof:${name}`);
   }
 });

@@ -1,6 +1,6 @@
 # Privacy
 
-phaseproof has no server, no account and no telemetry. It collects nothing. It makes a network request only when you have allowed an outside reviewer with `phaseproof allow`, and then only to that reviewer.
+phaseproof has no server, no account and no telemetry. It collects nothing. Its own code makes a network request only when you have allowed an outside reviewer with `phaseproof allow`, and then only to that reviewer. If you use the simulation, Docker downloads the images your files name, and an online run, which only you can start, sends real requests from your app. Both are described below.
 
 ## What it stores
 

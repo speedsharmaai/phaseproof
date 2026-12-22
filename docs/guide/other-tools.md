@@ -13,12 +13,12 @@ git clone https://github.com/speedsharmaai/phaseproof ~/phaseproof
 mkdir -p ~/.local/bin
 ln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof
 cd your-project
-phaseproof init
+phaseproof init --check "npm test"
 phaseproof install codex
 phaseproof allow claude
 ```
 
-The link can go in any folder on your PATH. Without one, a package runner pointed at the repository works for one-off commands: `npx github:speedsharmaai/phaseproof hosts`. Do not install a gate that way, because the hook keeps the path it ran from and a package runner's folder can be cleared at any time.
+Put your own test command in place of `npm test`: the gate runs it, and without one no phase can close. `~/.local/bin` has to be on your PATH, and on a new Mac it is not. The link can go in any other folder that is. Without one, a package runner pointed at the repository works for one-off commands: `npx github:speedsharmaai/phaseproof hosts`. Do not install a gate that way, because the hook keeps the path it ran from and a package runner's folder can be cleared at any time.
 
 `install` shows the files first and writes only inside the project, never in your home folder:
 

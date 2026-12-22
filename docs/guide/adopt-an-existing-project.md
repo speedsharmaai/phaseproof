@@ -2,6 +2,8 @@
 
 You have a project with code in it, and you want the next change to be planned and approved before anyone writes it. Nothing gets rewritten.
 
+> The commands on this page use the short name `phaseproof`. With only the plugin installed, ask Claude to run them, or see [how to get the short name](../reference/commands.md).
+
 You need Claude Code, Node 20 or later, and a git repository with at least one commit.
 
 ## 1. Install the plugin

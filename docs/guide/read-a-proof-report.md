@@ -2,6 +2,8 @@
 
 You were handed a report and want to know whether to trust the change, without reading code.
 
+> The commands on this page use the short name `phaseproof`. With only the plugin installed, ask Claude to run them, or see [how to get the short name](../reference/commands.md).
+
 ## Make one
 
 ```
@@ -25,8 +27,8 @@ Chat: Send button under the text box
 The Send button sits under the text box, so both fit a narrow screen.
 PASSED 2 of 2 test cases passed.
 
-Date         2026-12-22 12:09 UTC
-Commit       154f614c9048
+Date         2026-12-22 12:29 UTC
+Commit       ec7c23f6e50f
 Test cases   2 passed, 0 failed
 Sealed from the internet   Yes, checked at the start and the end
 ```
@@ -47,7 +49,7 @@ Check three things before anything else: the verdict, that it says sealed, and t
 Each case has the steps in plain words, what was expected, what happened, values before and after, screens and video where there are any, and a way to check it by hand:
 
 ```
-Case 1 · 28 ms
+Case 1 · 6 ms
 A message sent over the WebSocket comes back to the room          Passed
 The chat is a relay: a message that is sent must reach everyone who is connected,
 the sender included.

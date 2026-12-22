@@ -79,7 +79,7 @@ Refused by mistake:
 - `pnpm --filter phaseproof install`
 - `echo $(phaseproof status) approve`
 
-Past 64 KB a command is not read word by word: it is refused if it holds `phaseproof` and an owner-only word anywhere.
+Past 64 KB a command is not read word by word: it is refused if it holds `phaseproof` and an owner-only word anywhere, and allowed if it does not.
 
 ## The script's records
 

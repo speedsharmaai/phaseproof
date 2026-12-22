@@ -2,7 +2,11 @@
 
 The short version: there is no telemetry, phaseproof downloads no packages itself, and its own code makes no network request unless you allowed an outside reviewer. It bundles no Docker client and no browser.
 
-Two things do reach the network when you ask for them. `phaseproof sim` has Docker pull and build images. The researcher and ship-verifier agents use Claude's own web tools when a skill asks them to.
+Three things do reach the network when you ask for them:
+
+- `phaseproof sim` and `phaseproof proof` have Docker pull and build images.
+- `phaseproof sim run --online` and `sim up --online` let your app send real requests with your real keys. Only you can start them. See [online runs](#online-runs).
+- The researcher and ship-verifier agents use Claude's own web tools when a skill asks them to.
 
 ## The hooks
 
@@ -23,7 +27,7 @@ What the hooks write is small:
 
 - `.phaseproof/cache/`: which facts you were shown (forgotten after a compact or clear, and after a week) and the last code edit (`last-edit.json`: time, path, modification time). `cache/` is added to `.phaseproof/.gitignore` if missing.
 - `.phaseproof/runs/`: started agents (`roles-applied.jsonl`, only with a `roles` section), one line per saved review, what code a code review saw, and which failed check run it asked about. A line in `reviews.jsonl` is the phase, kind, verdict, number of blockers, time and hash; the `merge=union` rule keeps both sides when branches merge.
-- `.git/phaseproof/`: short-lived records of paths, sizes and hashes around shell commands. No file contents.
+- `.git/phaseproof/`: short-lived records of paths, sizes and hashes around shell commands. No file contents. One file there stays, `outside-rounds.json`, once you have allowed an outside reviewer: it counts the rounds each review has had.
 
 ## The git commands
 
@@ -49,7 +53,7 @@ Only for a provider you allowed, `review` sends the brief to it: an HTTP POST to
 
 ## The simulation
 
-Nothing here runs unless you or the agent type `sim` or `proof`. `doctor` runs `docker version`, `compose version`, `info` and `image inspect`, only in a project that has `sim/sim.json`.
+Docker is used when you or the agent type `sim` or `proof`, and in two other places. `approve`, in a phase that asks for proof, runs `docker context inspect`, `docker info` and `docker compose config`, to sign what the simulation will run on. `doctor` runs `docker version`, `compose version`, `info` and `image inspect`, only in a project that has `sim/sim.json`.
 
 `sim init`, `up`, `down` and `status` run `docker` and `docker compose` with an argument list, never through a shell:
 
@@ -59,8 +63,16 @@ Nothing here runs unless you or the agent type `sim` or `proof`. `doctor` runs `
 
 `create` pulls and builds, so Docker fetches the images your compose files name, and a Dockerfile can fetch anything. That happens with the network on, before the seal exists.
 
+If your scenarios have browser steps, `sim run`, `sim compare` and `proof` also build a small image from the Playwright one, and that build runs `npm ci` on `sim/browser/package-lock.json`. `sim pull-browser` downloads the Playwright image itself. With `"mode": "host"` in `sim.json`, the browser command written there runs on your machine instead, with your own permissions.
+
 `sim run --ref base` checks the approved commit out into a temporary `git worktree` in your system's temp folder and removes it afterwards, also when the run fails.
 
 It writes under `sim/` (`init` only, and only in an approved phase), the seal record `.phaseproof/runs/phase-NN-sim.json`, and the compose model that ran, `.phaseproof/cache/phase-NN-sim.compose.json`. That model holds values from your environment, so it stays out of git.
 
 `proof` does what `sim compare` does, then reads the run records, your env files (values, only to hide them in the report), `sim/` and the scope. It writes under `.phaseproof/proof/` and `.phaseproof/runs/`, and into the folder you give with `--out`, after `git check-ignore` when it is inside the project.
+
+### Online runs
+
+`sim run --online` and `sim up --online` turn the seal off. The app and the mock containers send real requests, with the real keys your environment gives the app, to the real addresses of the APIs your simulation mocks. With the network on, the containers can reach anything your machine can.
+
+The command prints the addresses, needs a terminal, and waits for you to type `yes`. The agent's shell refuses it. The run is recorded as not sealed and is never proof. [Running against the real API](../guide/simulate-a-system.md#running-against-the-real-api) has the rest.
