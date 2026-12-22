@@ -138,6 +138,7 @@ dd {
   border-radius: 8px;
   background: var(--pp-paper);
   font-size: 16px;
+  font-weight: 500;
   line-height: 43px;
 }
 
@@ -240,6 +241,10 @@ dd {
 
   .cards > li > a {
     margin-bottom: -10px;
+  }
+
+  .cards p {
+    margin-bottom: 6px;
   }
 
   h3 {

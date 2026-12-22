@@ -32,10 +32,6 @@
 
 /* Between the phone menu and a laptop there is room for the links only without the wide margins. */
 @media (min-width: 768px) and (max-width: 959px) {
-  .VPNavBar:not(.has-sidebar) .wrapper {
-    padding: 0 24px !important;
-  }
-
   .VPNavBar .DocSearch-Button-Placeholder,
   .VPNavBar .DocSearch-Button-Keys {
     display: none !important;

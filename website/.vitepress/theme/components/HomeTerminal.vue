@@ -75,7 +75,7 @@ p {
   display: flex;
   gap: 14px;
   margin: 4px 0;
-  padding: 14px 16px;
+  padding: 14px 32px 14px 16px;
   border-radius: 10px;
   background: #352b24;
   color: #e89a7e;

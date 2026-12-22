@@ -38,7 +38,7 @@ import HomeTerminal from './HomeTerminal.vue';
     'install terminal'
     'guide terminal'
     '. terminal';
-  grid-template-rows: 23px auto auto auto 1fr;
+  grid-template-rows: 31px auto auto auto 1fr;
   column-gap: 48px;
 }
 
@@ -48,7 +48,7 @@ import HomeTerminal from './HomeTerminal.vue';
 
 .terminal {
   grid-area: terminal;
-  align-self: center;
+  align-self: start;
 }
 
 h1 {

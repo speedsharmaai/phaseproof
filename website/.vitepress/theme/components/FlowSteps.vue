@@ -20,7 +20,7 @@ const note = (id: BoxId) => (id === 'review' ? 'FAIL goes back to Build' : BOXES
   <ol class="steps">
     <li v-for="group in GROUPS" :key="group.steps[0]" :class="[group.kind, group.kind && zone[group.kind]]">
       <svg v-if="group.kind" class="ring" aria-hidden="true"><rect x="0.75" y="0.75" rx="14" /></svg>
-      <p v-if="group.title" class="zone">
+      <p v-if="group.title" :class="['zone', { waiting: group.kind === 'open' && !zone.unlocked }]">
         <PpIcon :name="group.kind === 'open' && zone.unlocked ? 'unlock' : 'lock'" />
         {{ group.title }}
       </p>

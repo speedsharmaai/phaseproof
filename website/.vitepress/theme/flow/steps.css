@@ -55,6 +55,11 @@
   color: var(--pp-accent);
 }
 
+/* Muted until the approval, as in the drawing. */
+.open .zone.waiting {
+  color: var(--pp-muted);
+}
+
 ol ol {
   display: grid;
   gap: 10px;
@@ -84,7 +89,7 @@ ol ol {
 .name {
   display: block;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 600;
   line-height: 28px;
 }
