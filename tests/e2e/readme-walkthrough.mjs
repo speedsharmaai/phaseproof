@@ -103,11 +103,11 @@ const must = (r, what) => {
 
 const git = (dir, env, ...args) => must(run('git', ['-c', 'user.email=e2e@example.com', '-c', 'user.name=e2e', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env }), `git ${args[0]}`);
 
-function cleanProject(temp, env) {
+function cleanProject(temp, env, files = {}) {
   const dir = join(temp, 'project');
   mkdirSync(dir);
   git(dir, env, 'init', '-q');
-  writeFileSync(join(dir, '.gitignore'), 'node_modules/\n');
+  for (const [name, text] of Object.entries({ '.gitignore': 'node_modules/\n', ...files })) writeFileSync(join(dir, name), text);
   git(dir, env, 'add', '-A');
   git(dir, env, 'commit', '-q', '-m', 'start');
   return dir;
@@ -204,7 +204,7 @@ const SCOPE = `# Phase 01 - the sign-in constant
 
 ## Out of scope
 
-- any sign-in logic, users, passwords, sessions, a server or a package.json: later phases decide them
+- any sign-in logic, users, passwords, sessions or a server: later phases decide them
 
 **Gate runs:** node -e "import('./src/signin.js').then((m) => process.exit(m.signin === true ? 0 : 1)).catch(() => process.exit(1))"
 
@@ -234,7 +234,9 @@ export async function walkCodex({ readme, source, temp, say }) {
   for (const command of linkSteps(commands, source)) must(run('sh', ['-c', command], { cwd: home, env: fresh, timeout: clock.left() }), command);
   clock.step('cloned and linked in an empty home');
 
-  const dir = cleanProject(temp, env);
+  // The README's init names "npm test", so the project has one.
+  const manifest = { name: 'walkthrough', private: true, type: 'module', scripts: { test: 'node -e "process.exit(0)"' } };
+  const dir = cleanProject(temp, env, { 'package.json': `${JSON.stringify(manifest, null, 2)}\n` });
   const clone = join(home, 'phaseproof');
   const owner = { ...env, PATH: `${bin}${delimiter}${env.PATH}` };
   const script = (...args) => must(run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], { cwd: dir, env: owner, timeout: clock.left() }), `phaseproof ${args.join(' ')}`);

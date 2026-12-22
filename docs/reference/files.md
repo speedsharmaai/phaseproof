@@ -78,9 +78,10 @@ These are committed too:
 |---|---|
 | `runs/phase-NN-sim.json` | What the seal check found when the simulation started |
 | `runs/sim/*.json` | One small record per simulation run |
+| `runs/phase-NN-compare.json` | The last finished compare, whether it held or not |
 | `runs/phase-NN-proof.json` | The proof record the gate reads |
 
-The one file outside this folder that stays is `.git/phaseproof/outside-rounds.json`, once you have allowed an outside reviewer. It counts review rounds and is not committed.
+The one file it keeps in your git directory is `.git/phaseproof/outside-rounds.json`, once you have allowed an outside reviewer. It counts review rounds and is not committed.
 
 ## The proof report folder
 

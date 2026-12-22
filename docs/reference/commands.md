@@ -4,7 +4,7 @@ Two kinds of command exist. Script commands run in a terminal, as `phaseproof <c
 
 The plugin does not put `phaseproof` on your PATH. If the plugin is all you have, there are three ways to run a script command:
 
-- Ask Claude to run it. It knows where the script is. The owner-only ones have a slash form instead.
+- Ask Claude to run it. It knows where the script is. The owner-only ones have a slash form instead, except online runs, which you type in a terminal.
 - For one command in your own terminal: `npx github:speedsharmaai/phaseproof status`. Do not use this for `install`.
 - To have the short name for good, link it once from a clone. See [other tools](../guide/other-tools.md).
 

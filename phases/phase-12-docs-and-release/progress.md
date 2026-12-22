@@ -27,11 +27,17 @@ On macOS, Claude Code 2.1.354 and Codex CLI 0.160.0, before the merge, with `--s
 | Claude Code | the draft, `_launch/phase12-readme.md` (`--readme`) | PASS in 231 s: installed 0.19.0 from the two separate install blocks, gate on at 52 s, docs reviewed PASS, write refused, approved by the script path, write allowed |
 | Codex CLI | the draft | PASS in 74 s: clone, `mkdir -p`, link, init, install, allow, `review docs` PASS, write refused, approved, write allowed. Nothing appeared in the real `~/phaseproof` or `~/.local/bin` |
 
-The draft is now `README.md`.
+| Claude Code | `README.md` at `bf469f6` | FAIL at approve: kickoff planned a first phase with screens, and the README did not name the design step |
+| Codex CLI | `README.md` at `bf469f6` | PASS in 58 s, with checks the script had chosen itself |
+| Claude Code | `README.md` at `1e98108` | PASS in 420 s, installed 1.0.0 |
+| Codex CLI | `README.md` at `1e98108` | FAIL at approve: the README's own `init --check "npm test"` ran in a project with no `package.json`, and the docs reviewer said the phase could not close |
+| Codex CLI | the same README, the script's project now has a `package.json` | PASS in 50 s |
+
+The README now names `/phaseproof:design 01`, for a phase with screens. The script runs that step when the phase has a `screens.md`, and its kickoff answer asks for a command-line tool, so the step itself has not been walked.
 
 The script leaves `ANTHROPIC_*` variables out of the run, so the owner's own sign-in is used. It plays the owner for `install`, `allow` and `approve` by the script path. The README's short-name wording for those steps, typed by a person in a terminal, has not been tried yet.
 
-For Codex the README has no first-phase commands, so the script writes a small `scope.md` and `tasks.md` itself.
+For Codex the README has no first-phase commands, so the script writes a small `package.json`, `scope.md` and `tasks.md` itself.
 
 ## Adopt guide check
 
@@ -52,10 +58,11 @@ On 2026-12-22, on a prepared copy of the orders example with the planted roundin
 
 ## The 1.0 release
 
-- The README is `11,830` bytes. The two `/plugin` commands stand in separate blocks, because pasted together they reach Claude Code as one message. The phase command is `/phaseproof:phase 01`, without a name, since kickoff has already named the phase.
+- The README is `11,988` bytes. The two `/plugin` commands stand in separate blocks, because pasted together they reach Claude Code as one message. The phase command is `/phaseproof:phase 01`, without a name, since kickoff has already named the phase.
 - The sample reports: orders passed 13 of 13, chat 2 of 2, 380 KB with the zips. Neither holds a home folder path, a user name or a host name.
 - The pictures passed the design review in the second round. The four old ones are gone.
-- `npm test` with everything in place and the version at 1.0.0: 1013 tests, 1009 pass, 0 fail, 4 skipped.
+- The code review failed `bf469f6` with 1 blocker, 6 majors and 9 minors, all in the docs, the tests and the walkthrough. It passed `1e98108` with 5 new minors, which are fixed too.
+- `npm test` at `1e98108`: 1018 tests, 1014 pass, 0 fail, 4 skipped.
 - `npm pack --dry-run`: 134 files, 258.5 kB. Nothing is published.
 - Still to do by the owner, once: type the short-name steps (`phaseproof install`, `allow`, `approve`) in a terminal of their own.
 

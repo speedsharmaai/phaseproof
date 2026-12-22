@@ -5,7 +5,7 @@ The short version: there is no telemetry, phaseproof downloads no packages itsel
 Three things do reach the network when you ask for them:
 
 - `phaseproof sim` and `phaseproof proof` have Docker pull and build images.
-- `phaseproof sim run --online` and `sim up --online` let your app send real requests with your real keys. Only you can start them. See [online runs](#online-runs).
+- `phaseproof sim run --online` and `sim up --online` let your app send real requests with your real keys. They are meant for you alone to start. See [online runs](#online-runs).
 - The researcher and ship-verifier agents use Claude's own web tools when a skill asks them to.
 
 ## The hooks
@@ -75,4 +75,4 @@ It writes under `sim/` (`init` only, and only in an approved phase), the seal re
 
 `sim run --online` and `sim up --online` turn the seal off. The app and the mock containers send real requests, with the real keys your environment gives the app, to the real addresses of the APIs your simulation mocks. With the network on, the containers can reach anything your machine can.
 
-The command prints the addresses, needs a terminal, and waits for you to type `yes`. The agent's shell refuses it. The run is recorded as not sealed and is never proof. [Running against the real API](../guide/simulate-a-system.md#running-against-the-real-api) has the rest.
+The command prints the addresses, needs a terminal, and waits for you to type `yes`. The agent's shell refuses the plain spellings of the command, but not a disguised one run in a faked terminal. The run is recorded as not sealed and is never proof. [Running against the real API](../guide/simulate-a-system.md#running-against-the-real-api) has the rest.
