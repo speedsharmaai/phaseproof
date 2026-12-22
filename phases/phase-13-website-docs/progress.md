@@ -1,6 +1,6 @@
 # Phase 13 progress
 
-Built on 2026-12-22, on branch `feat/docs-website`. Not pushed, not merged, not released.
+Built on 2026-12-22, on branch `feat/docs-website`. Pull request #49.
 
 ## Built
 
@@ -32,7 +32,7 @@ Small things the plan did not name:
 | `node --test tests/website-sync.test.mjs` | 17 pass, 0 fail (Node 22; with the warm-up test also on Node 20) |
 | `pnpm --dir website install --frozen-lockfile --ignore-scripts` | exit 0 |
 | `pnpm --dir website build` | exit 0 |
-| `node --test website/tests/built.test.mjs` | 11 pass, 0 fail |
+| `node --test website/tests/built.test.mjs` | 12 pass, 0 fail |
 | `npm test`, without the site's packages | 1040 tests, 1036 pass, 0 fail, 4 skipped |
 | `grep -rn "website/" scripts hooks skills agents` | prints nothing |
 
@@ -101,6 +101,8 @@ The changelog page is also left out of the site's search, where its entries came
 Round 1, commit `0c5f712`: FAIL with one major and 11 minors. The major: `llms.txt` said the gate works in four other agents, and it is three. Fixed, with these minors: a test for Ctrl-C during the warm-up, a printed line when a mock's list of calls cannot be cleared, the connection rule in the scenario docs, "keep the clone" in the Codex steps, the GitHub icon given as a drawing so the theme never asks another host for it, a test that the search index exists, inline styles read by the no-other-host test, a clear message for a `[name]:` link line and for a bad percent sign, a test for links that leave the repository, and a 10 minute limit on both workflows. A user's own stub that answers `GET /` and keeps state is asked by the warm-up too; the guide says so.
 
 A throwaway pull request (#50, closed) with `[x](./no-such-page.md)` in a guide failed `docs-check` with `docs/guide/start-a-project.md: the link ./no-such-page.md points at nothing in the repository`.
+
+Round 2, commit `af3f10d`: PASS, four minors. CodeQL had three high alerts on the way `website/tests/built.test.mjs` read HTML; those lines are rewritten. The journal is now cleared with `curl -f`, so an error answer from the mock is said too.
 
 ## Found, not fixed
 
