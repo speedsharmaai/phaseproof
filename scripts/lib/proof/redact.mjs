@@ -101,7 +101,7 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
   const found = [];
   const unread = [];
   const add = (v) => {
-    if (typeof v !== 'string' || v.length < MIN_LENGTH) return;
+    if (typeof v !== 'string' || v.length < MIN_LENGTH || v.includes(HIDDEN)) return;
     found.push(v);
     if (v.includes('\n')) for (const line of v.split('\n')) if (line.length >= 12) found.push(line);
     if (!v.includes('://')) return;

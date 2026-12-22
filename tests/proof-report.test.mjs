@@ -315,3 +315,11 @@ test('the failures table lists the cases that broke something on purpose', () =>
   const cases = [{ title: 'Held', why: 'No order is lost.', status: 'passed', steps: [fault, { asked: { kind: 'fault', action: 'restore' }, says: 'Restore.' }] }, { title: 'Plain', steps: [{ asked: { kind: 'request' } }] }, { title: 'Broke', why: 'w', status: 'failed', steps: [fault, { state: 'failed', happened: 'It failed: no.' }] }];
   assert.deepEqual(failureRows(cases), [{ title: 'Held', broken: 'Payments answers 500.', expected: 'No order is lost.', happened: 'Every step held.' }, { title: 'Broke', broken: 'Payments answers 500.', expected: 'w', happened: 'It failed: no.' }]);
 });
+
+test('a header the run record already hid is not collected again, so the count is only what the page builder replaced', (t) => {
+  const root = tempProject(t);
+  const scenarios = [{ saw: { headers: { authorization: 'Bearer <redacted>', 'set-cookie': 'sid=<redacted>; theme=ordinary-value' } } }];
+  const { secrets } = collectSecrets(root, { scenarios });
+  assert.deepEqual(secrets.filter((s) => s.includes('<redacted>')), []);
+  assert.ok(secrets.includes('ordinary-value'), 'the other cookie of the same header is still hidden');
+});
