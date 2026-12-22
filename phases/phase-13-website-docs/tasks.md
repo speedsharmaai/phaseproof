@@ -76,9 +76,9 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 6 · Search, tried for real
 
-- [x] The browser setup: the Playwright image phase 10 pins, started with plain `docker run` with its network on, and the pinned Playwright package installed in a scratch folder outside the repo. Not through `phaseproof sim`, whose browser has no way out to the internet
+- [ ] The browser setup: the Playwright image phase 10 pins, started with plain `docker run` with its network on, and the pinned Playwright package installed in a scratch folder outside the repo. Not through `phaseproof sim`, whose browser has no way out to the internet
 - [ ] On `pnpm preview` before the pull request, and again on the live site after the merge: open the search box, type "kickoff", and confirm the "start a project" guide is in the results. Screenshot into `progress.md`
-- [x] Click through to the sample report from a page of the site, not by typing its address, and confirm its video plays
+- [ ] Click through to the sample report from a page of the site, not by typing its address, and confirm its video plays
 - [ ] The live screenshots and the merge-to-live time exist only after the merge, so one small follow-up pull request that touches only `progress.md` is allowed
 
 **Check:** `progress.md` has both screenshots.

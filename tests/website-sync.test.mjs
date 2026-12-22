@@ -59,7 +59,7 @@ test('this repository syncs, with as many pages on the site as under docs/', (t)
   for (const name of ['chat', 'orders']) assert.ok(existsSync(join(site, `public/sample-proof/${name}/index.html`)));
 });
 
-test('a copy loses nothing of the last run\'s pages that are gone', (t) => {
+test('pages removed from docs/ are removed from the site, and committed files stay', (t) => {
   const { root, site } = fixture(t);
   put(site, 'guide/old-name.md', 'left over');
   put(site, 'public/icon.svg', '<svg/>');
