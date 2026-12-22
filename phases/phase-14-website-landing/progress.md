@@ -27,9 +27,9 @@ At 1440 and 390, light and dark. The design is on the left. The full 2x screensh
 
 ## Where the page differs from the exports
 
-- The flow section has a Pause button and moves. The owner asked for both after the design was drawn. At rest the drawing is the export.
+- The flow section moves, which a picture cannot show. The owner asked for that after the design was drawn, and the Pause button was then added to the design and exported again.
 - The top bar keeps VitePress's search button. Its links are in the regular weight, because the site loads two weights of the body face. The new bar applies to the docs pages too.
-- Some lines wrap a word earlier or later than in Pencil, mostly on the phone. The page is 5723 pixels high against 5704 on desktop and 8302 against 8178 on the phone (the Pause button is part of the phone's extra height).
+- Some lines wrap a word earlier or later than in Pencil, mostly on the phone. The page is 5723 pixels high against 5704 on desktop and 8302 against 8248 on the phone.
 - The phone's "Return to top" bar is hidden on the home page.
 
 ## Numbers
