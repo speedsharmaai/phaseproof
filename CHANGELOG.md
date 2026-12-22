@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 - 2026-12-22
+
+- The guides and the reference pages are a website with search, at [speedsharmaai.github.io/phaseproof](https://speedsharmaai.github.io/phaseproof/). It is built from the same files as `docs/`
+- Each simulated API is warmed before the first scenario. A mock that had just started could take seconds to answer, so an app with a short timeout could fail the first scenario for no fault of its own
+
+Changes to earlier tests: the version pins moved to 1.0.1
+
 ## 1.0.0 - 2026-12-22
 
 Upgrading from 0.9:

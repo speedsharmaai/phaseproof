@@ -1,6 +1,6 @@
 # 0009 - The website lives in the repo and is published by GitHub Pages
 
-**Status:** Proposed · 2026-12-12
+**Status:** Accepted · 2026-12-22
 
 **Applies to:** website/, .github/workflows/docs.yml, .github/workflows/docs-check.yml
 

@@ -8,6 +8,8 @@ order: 8
 
 The short version: there is no telemetry, phaseproof downloads no packages itself, and its own code makes no network request unless you allowed an outside reviewer. It bundles no Docker client and no browser.
 
+The plugin does not use the `website/` folder of its repository. It holds the source of [the documentation site](https://speedsharmaai.github.io/phaseproof/), and nothing in the plugin reads or runs it.
+
 Three things do reach the network when you ask for them:
 
 - `phaseproof sim` and `phaseproof proof` have Docker pull and build images.
