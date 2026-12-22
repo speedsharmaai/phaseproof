@@ -1,0 +1,133 @@
+.steps {
+  display: grid;
+  gap: 22px;
+  max-width: 640px;
+  margin-top: 28px !important;
+}
+
+.locked,
+.open {
+  padding: 13px;
+  border: 1.5px dashed var(--pp-warn);
+  border-radius: 14px;
+}
+
+.open {
+  border-color: var(--pp-accent);
+}
+
+.zone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--pp-warn);
+  font-weight: 600;
+}
+
+.open .zone {
+  color: var(--pp-accent);
+}
+
+ol ol {
+  display: grid;
+  gap: 10px;
+}
+
+.step {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-paper);
+}
+
+.step.checks {
+  border-color: var(--pp-accent);
+  background: var(--pp-accent-soft);
+}
+
+.step.you {
+  border: 2px solid var(--pp-warn);
+  background: var(--pp-warn-soft);
+}
+
+.name {
+  display: block;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.note {
+  display: block;
+  color: var(--pp-muted);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.who {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.checks .who {
+  color: var(--pp-accent);
+}
+
+.you .who {
+  color: var(--pp-warn);
+}
+
+/* Outlines, so nothing changes size when the highlight moves. */
+.step {
+  outline: 0 solid var(--pp-ink);
+  outline-offset: -1px;
+  transition: outline-width 0.3s ease-in-out;
+}
+
+.step.checks {
+  outline-color: var(--pp-accent);
+}
+
+.step.you {
+  outline-color: var(--pp-warn);
+}
+
+.step.on {
+  outline-width: 4px;
+}
+
+.locked,
+.open {
+  transition: border-color 0.35s ease-in-out;
+}
+
+.locked.quiet {
+  border-color: color-mix(in srgb, var(--pp-warn) 35%, transparent);
+}
+
+/* Drawn over the border, so the zone looks heavier and nothing changes size. */
+.locked.strong,
+.open.strong {
+  border-color: transparent;
+  outline: 3px dashed var(--pp-warn);
+  outline-offset: -2px;
+}
+
+.open.strong {
+  outline-color: var(--pp-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .locked,
+  .open {
+    transition: none;
+  }
+}

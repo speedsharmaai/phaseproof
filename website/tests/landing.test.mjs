@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,8 @@ import { hostGroups, writeHosts } from '../scripts/hosts-data.mjs';
 import { hostsTable } from '../../scripts/lib/hosts.mjs';
 import { CLAUDE_COMMANDS, CODEX_COMMANDS, breakPieces, displayParts, shellText } from '../.vitepress/theme/commands.ts';
 import { createCopier } from '../.vitepress/theme/copier.ts';
+import { createPlayer } from '../.vitepress/theme/flow/player.ts';
+import { BOXES, LINES, REST_MS, TRAVEL_MS, frames, zones } from '../.vitepress/theme/flow/story.ts';
 
 const BASE = '/phaseproof/';
 const LEVELS = ['tested live', 'built from the docs', 'advisory'];
@@ -48,7 +50,7 @@ test('the terminal is text in the page, with the refusal and the approval', () =
 
 test('every picture has words for it, a size, loads late, and comes in both themes', () => {
   const pictures = starts(home(), 'img').filter((attrs) => attribute(attrs, 'src')?.startsWith(`${BASE}landing/`));
-  assert.equal(pictures.length, 8);
+  assert.equal(pictures.length, 6);
   for (const attrs of pictures) {
     assert.ok(attribute(attrs, 'alt')?.length > 40, attrs);
     assert.ok(Number(attribute(attrs, 'width')) && Number(attribute(attrs, 'height')), attrs);
@@ -58,6 +60,63 @@ test('every picture has words for it, a size, loads late, and comes in both them
   for (const name of names.filter((n) => n.endsWith('-light.png'))) assert.ok(names.includes(name.replace('-light', '-dark')), name);
   // A decorative picture has an empty one, which is written as a bare `alt`.
   for (const attrs of starts(home(), 'img')) assert.match(attrs, /\salt(?=[\s=]|$)/, attrs);
+});
+
+test('the flow is drawn in the page with its words as text, one description, and a named pause button', () => {
+  const drawing = inside(home(), 'svg').find((svg) => attribute(svg.attrs, 'role') === 'img');
+  assert.match(attribute(drawing.attrs, 'aria-label'), /^A phase in three lanes/);
+  const said = inside(drawing.html, 'text').map((t) => t.text);
+  for (const word of ['You', 'Builder', 'Checks', 'Code locked', 'Code open, for this phase only', 'PASS', 'FAIL: fix it']) assert.ok(said.includes(word), word);
+  for (const { name, note } of Object.values(BOXES)) assert.ok(said.includes(name) && said.includes(note), name);
+  const [play] = inside(home(), 'button').filter((b) => attribute(b.attrs, 'aria-label')?.endsWith('the animation'));
+  assert.ok(play, 'the button');
+});
+
+test('the built styles stop the easing for someone who asks for less motion', () => {
+  const folder = file('.vitepress/dist/assets/');
+  const css = readdirSync(folder).filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(folder, f), 'utf8')).join('');
+  assert.match(css, /@media ?\(prefers-reduced-motion: ?reduce\)\{[^@]*\.box[^{}]*rect[^{}]*\{transition:none\}/);
+});
+
+test('one round visits the boxes in order, takes 12 to 14 seconds and rests on the full drawing', () => {
+  const list = frames();
+  const stays = list.filter((f) => f.box && !f.line).map((f) => f.box);
+  assert.deepEqual(stays, ['plan', 'plan-review', 'approve', 'build', 'proof', 'review', 'build', 'proof', 'review', 'gate', 'live']);
+  assert.deepEqual(list.filter((f) => f.line).map((f) => f.line), ['to-plan-review', 'to-approve', 'to-build', 'to-proof', 'to-review', 'fail', 'to-proof', 'to-review', 'pass', 'to-live']);
+  for (const f of list.filter((f) => f.line)) assert.ok(LINES[f.line] && f.ms === TRAVEL_MS, f.line);
+  assert.deepEqual(list.at(-1), { box: null, line: null, ms: REST_MS, opened: false });
+  const round = list.slice(0, -1).reduce((sum, f) => sum + f.ms, 0);
+  assert.ok(round >= 12000 && round <= 14000, `${round} ms`);
+  const stay = (box) => list.find((f) => f.box === box && !f.line).ms;
+  assert.ok(stay('approve') > stay('build') && stay('live') > stay('build'));
+});
+
+test('the zones change places at the approval and are untouched at rest', () => {
+  const list = frames();
+  const approval = list.findIndex((f) => f.box === 'approve' && !f.line);
+  assert.deepEqual(zones(list[approval - 1]), { locked: 'strong', open: '', unlocked: false });
+  for (const f of list.slice(approval, -1)) assert.deepEqual(zones(f), { locked: 'quiet', open: 'strong', unlocked: true });
+  for (const rest of [null, list.at(-1)]) assert.deepEqual(zones(rest), { locked: '', open: '', unlocked: true });
+});
+
+test('the player goes round, keeps the time left when halted, and runs one clock however often it is started', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const shown = [];
+  const player = createPlayer([100, 50], (index) => shown.push(index));
+  player.start();
+  player.start();
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(30);
+  player.halt();
+  player.halt();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(shown, [0, 1]);
+  player.start();
+  t.mock.timers.tick(19);
+  assert.deepEqual(shown, [0, 1, 1]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(shown, [0, 1, 1, 0]);
+  player.halt();
 });
 
 test('nothing on the home page is loaded from outside the site', () => {

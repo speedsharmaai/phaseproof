@@ -141,6 +141,7 @@
   max-width: 1248px !important;
 }
 
+.landing .VPLocalNav,
 .landing .VPNavBar .divider,
 .Layout:has(.pp-404) .VPNavBar .divider,
 .Layout:has(.pp-404) .VPFooter {
