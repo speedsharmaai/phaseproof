@@ -5,5 +5,6 @@ import { SOURCE_ROOT } from './internals/paths.mjs';
 
 test('the hosts table imports nothing, so the website build can load it with plain Node', () => {
   const source = readFileSync(new URL(`../${SOURCE_ROOT}/lib/hosts.mjs`, import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /^\s*(import|export [^;]* from)\b/m);
+  // The table's own words say "from", so only a statement that names a file counts.
+  assert.doesNotMatch(source, /^\s*(import\b|export\s+(\*|\{[^}]*\})\s*from\b)/m);
 });
