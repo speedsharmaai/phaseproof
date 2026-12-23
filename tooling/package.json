@@ -6,6 +6,12 @@
     "node": ">=22.18"
   },
   "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "types": "tsc -p tsconfig.json",
+    "lint": "cd .. && eslint --flag unstable_native_nodejs_ts_config -c tooling/eslint.config.ts src tooling",
+    "format": "cd .. && prettier --config tooling/prettier.json --write \"src/**/*.ts\" \"tooling/*.ts\"",
+    "format:check": "cd .. && prettier --config tooling/prettier.json --check \"src/**/*.ts\" \"tooling/*.ts\""
+  },
   "devDependencies": {
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
