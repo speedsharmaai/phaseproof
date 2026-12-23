@@ -1,0 +1,26 @@
+{
+  "checks": [
+    "node tools/check.cjs"
+  ],
+  "docPaths": [
+    "docs/",
+    "phases/",
+    "design/"
+  ],
+  "roles": {
+    "builder": {
+      "model": "sonnet",
+      "effort": "high"
+    },
+    "code-reviewer": [
+      {
+        "model": "opus",
+        "effort": "high"
+      },
+      {
+        "provider": "openai",
+        "model": "gpt-test"
+      }
+    ]
+  }
+}

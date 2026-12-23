@@ -1,0 +1,1673 @@
+=== sim init writes a first simulation
+$ node scripts/phaseproof.mjs stack
+exit 0
+stdout
+| database
+|   postgres  .  agreed  docker-compose.yml:10  package.json:6
+| cache
+|   redis  .  agreed  docker-compose.yml:12  package.json:7
+| installed, not used (no import line found)
+|   stripe  outside API: stripe  .  package.json:8
+|
+files
++ project/.phaseproof/stack.json
+| {
+|   "version": 1,
+|   "note": "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.",
+|   "entries": [
+|     {
+|       "kind": "database",
+|       "name": "postgres",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 10,
+|           "note": "postgres:17"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 6,
+|           "note": "pg (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "db",
+|         "image": "postgres:17"
+|       }
+|     },
+|     {
+|       "kind": "cache",
+|       "name": "redis",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 12,
+|           "note": "redis:7"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 7,
+|           "note": "redis (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "cache",
+|         "image": "redis:7"
+|       }
+|     }
+|   ],
+|   "candidates": [],
+|   "unused": [
+|     {
+|       "package": "stripe",
+|       "kind": "outside API",
+|       "name": "stripe",
+|       "folder": ".",
+|       "file": "package.json",
+|       "line": 8
+|     }
+|   ],
+|   "notChecked": [],
+|   "built": [
+|     {
+|       "service": "app",
+|       "file": "docker-compose.yml",
+|       "line": 2,
+|       "context": ".",
+|       "app": true
+|     }
+|   ],
+|   "specs": [],
+|   "unread": [],
+|   "links": [],
+|   "skipped": [],
+|   "unrecognised": [],
+|   "inputs": [
+|     "docker-compose.yml",
+|     "package.json"
+|   ]
+| }
+|
+
+$ node scripts/phaseproof.mjs sim init
+exit 0
+stdout
+| wrote sim/sim.json, sim/compose.sim.yml
+| next: read sim/, then run phaseproof sim up
+|
+files
++ project/sim/
++ project/sim/compose.sim.yml
+| # Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.
+| # phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.
+| services:
+|   app:
+|     networks: ["sealed"]
+|   db:
+|     networks: ["sealed"]
+|   door:
+|     image: "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682"
+|     entrypoint: ["/bin/sh","-c","printf '%s\\n' \"$$DOOR_CONF\" > /tmp/door.conf && exec nginx -c /tmp/door.conf -g 'daemon off;'"]
+|     environment:
+|       DOOR_CONF: "events {} stream { resolver 127.0.0.11 valid=5s; server { listen 3000; set $$up app:3000; proxy_pass $$up; } }"
+|     ports: ["127.0.0.1::3000"]
+|     healthcheck:
+|       test: ["CMD","nc","-z","127.0.0.1","3000"]
+|       interval: "3s"
+|       timeout: "3s"
+|       retries: 20
+|     networks: ["sealed","front"]
+| networks:
+|   sealed:
+|     internal: true
+|   front:
+|
++ project/sim/sim.json
+| {
+|   "version": 1,
+|   "name": "project",
+|   "compose": ["docker-compose.yml"],
+|   "overlay": "sim/compose.sim.yml",
+|   "services": {
+|     "app": {"health":"healthcheck"},
+|     "db": {"health":"healthcheck"}
+|   },
+|   "door": {
+|     "app": 3000
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs sim init
+exit 1
+stderr
+| phaseproof: sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start
+|
+
+=== sim init with a mock
+> write openapi.json
+
+$ node scripts/phaseproof.mjs stack
+exit 0
+stdout
+| database
+|   postgres  .  agreed  docker-compose.yml:10  package.json:6
+| cache
+|   redis  .  agreed  docker-compose.yml:12  package.json:7
+| installed, not used (no import line found)
+|   stripe  outside API: stripe  .  package.json:8
+| could not read openapi.json: JSON specs are not read, only YAML ones
+|
+files
++ project/.phaseproof/stack.json
+| {
+|   "version": 1,
+|   "note": "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.",
+|   "entries": [
+|     {
+|       "kind": "database",
+|       "name": "postgres",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 10,
+|           "note": "postgres:17"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 6,
+|           "note": "pg (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "db",
+|         "image": "postgres:17"
+|       }
+|     },
+|     {
+|       "kind": "cache",
+|       "name": "redis",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 12,
+|           "note": "redis:7"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 7,
+|           "note": "redis (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "cache",
+|         "image": "redis:7"
+|       }
+|     }
+|   ],
+|   "candidates": [],
+|   "unused": [
+|     {
+|       "package": "stripe",
+|       "kind": "outside API",
+|       "name": "stripe",
+|       "folder": ".",
+|       "file": "package.json",
+|       "line": 8
+|     }
+|   ],
+|   "notChecked": [],
+|   "built": [
+|     {
+|       "service": "app",
+|       "file": "docker-compose.yml",
+|       "line": 2,
+|       "context": ".",
+|       "app": true
+|     }
+|   ],
+|   "specs": [],
+|   "unread": [
+|     {
+|       "file": "openapi.json",
+|       "reason": "JSON specs are not read, only YAML ones"
+|     }
+|   ],
+|   "links": [],
+|   "skipped": [],
+|   "unrecognised": [],
+|   "inputs": [
+|     "docker-compose.yml",
+|     "package.json"
+|   ]
+| }
+|
+
+$ node scripts/phaseproof.mjs sim init --mock payments=openapi.json@app.STRIPE_API_BASE
+exit 0
+stdout
+| wrote sim/sim.json, sim/compose.sim.yml and stubs under sim/mocks/payments
+| next: read sim/, then run phaseproof sim up
+|
+files
++ project/sim/
++ project/sim/compose.sim.yml
+| # Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.
+| # phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.
+| services:
+|   app:
+|     networks: ["sealed"]
+|     environment:
+|       STRIPE_API_BASE: "http://mock-payments:8080"
+|     depends_on:
+|       mock-payments:
+|         condition: "service_healthy"
+|   db:
+|     networks: ["sealed"]
+|   mock-payments:
+|     image: "wiremock/wiremock:3.13.2"
+|     volumes: ["./sim/mocks/payments:/home/wiremock:ro"]
+|     healthcheck:
+|       test: ["CMD","curl","-sf","http://localhost:8080/__admin/health"]
+|       interval: "3s"
+|       timeout: "3s"
+|       retries: 20
+|     networks: ["sealed"]
+|   door:
+|     image: "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682"
+|     entrypoint: ["/bin/sh","-c","printf '%s\\n' \"$$DOOR_CONF\" > /tmp/door.conf && exec nginx -c /tmp/door.conf -g 'daemon off;'"]
+|     environment:
+|       DOOR_CONF: "events {} stream { resolver 127.0.0.11 valid=5s; server { listen 3000; set $$up app:3000; proxy_pass $$up; } }"
+|     ports: ["127.0.0.1::3000"]
+|     healthcheck:
+|       test: ["CMD","nc","-z","127.0.0.1","3000"]
+|       interval: "3s"
+|       timeout: "3s"
+|       retries: 20
+|     networks: ["sealed","front"]
+| networks:
+|   sealed:
+|     internal: true
+|   front:
+|
++ project/sim/mocks/
++ project/sim/mocks/payments/
++ project/sim/mocks/payments/mappings/
++ project/sim/mocks/payments/mappings/post-charges.json
+| {"name":"POST /charges","request":{"method":"POST","urlPath":"/charges"},"response":{"status":200,"headers":{"Content-Type":"application/json"},"jsonBody":{"id":"ch_1"}}}
+|
++ project/sim/sim.json
+| {
+|   "version": 1,
+|   "name": "project",
+|   "compose": ["docker-compose.yml"],
+|   "overlay": "sim/compose.sim.yml",
+|   "services": {
+|     "app": {"health":"healthcheck"},
+|     "db": {"health":"healthcheck"},
+|     "mock-payments": {"health":"healthcheck"}
+|   },
+|   "door": {
+|     "app": 3000
+|   },
+|   "mocks": {
+|     "payments": {"service":"mock-payments","port":8080,"spec":"openapi.json","env":{"app":"STRIPE_API_BASE"}}
+|   }
+| }
+|
+
+=== sim init refused
+$ node scripts/phaseproof.mjs sim init
+exit 1
+stderr
+| phaseproof: .phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to
+|
+
+$ node scripts/phaseproof.mjs stack
+exit 0
+stdout
+| database
+|   postgres  .  agreed  docker-compose.yml:10  package.json:6
+| cache
+|   redis  .  agreed  docker-compose.yml:12  package.json:7
+| installed, not used (no import line found)
+|   stripe  outside API: stripe  .  package.json:8
+|
+files
++ project/.phaseproof/stack.json
+| {
+|   "version": 1,
+|   "note": "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.",
+|   "entries": [
+|     {
+|       "kind": "database",
+|       "name": "postgres",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 10,
+|           "note": "postgres:17"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 6,
+|           "note": "pg (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "db",
+|         "image": "postgres:17"
+|       }
+|     },
+|     {
+|       "kind": "cache",
+|       "name": "redis",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 12,
+|           "note": "redis:7"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 7,
+|           "note": "redis (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "cache",
+|         "image": "redis:7"
+|       }
+|     }
+|   ],
+|   "candidates": [],
+|   "unused": [
+|     {
+|       "package": "stripe",
+|       "kind": "outside API",
+|       "name": "stripe",
+|       "folder": ".",
+|       "file": "package.json",
+|       "line": 8
+|     }
+|   ],
+|   "notChecked": [],
+|   "built": [
+|     {
+|       "service": "app",
+|       "file": "docker-compose.yml",
+|       "line": 2,
+|       "context": ".",
+|       "app": true
+|     }
+|   ],
+|   "specs": [],
+|   "unread": [],
+|   "links": [],
+|   "skipped": [],
+|   "unrecognised": [],
+|   "inputs": [
+|     "docker-compose.yml",
+|     "package.json"
+|   ]
+| }
+|
+
+$ node scripts/phaseproof.mjs sim init --mock payments
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim init [--mock <api>=<openapi file>@<service>.<ENV_KEY>]...
+|
+
+$ node scripts/phaseproof.mjs sim init --mock payments=missing.json@app.URL
+exit 1
+stderr
+| phaseproof: the spec missing.json for payments is not a file inside the project
+|
+
+=== sim up, status and down
+$ node scripts/phaseproof.mjs sim up
+exit 0
+stdout
+| creating the containers: images are pulled and built now, with the network on, and nothing runs yet
+| inspected 2 containers before starting: every field checked against what phaseproof allows
+| sim up: 2 containers running, 1 services healthy in <duration> s
+| network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)
+| door: app http://127.0.0.1:<door-port-1>
+|
+files
++ project/.phaseproof/cache/
++ project/.phaseproof/cache/phase-01-sim.compose.json
+| {"services":{"app":{"build":{"context":"<project>","dockerfile":"Dockerfile"}},"door":{"ports":[{"target":3000}]}}}
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "up-<run-id-1>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs sim status
+exit 0
+stdout
+| compose project pp-sim-<sim-project-1>
+|   app              running (healthy)
+|   door             running (healthy)
+| network: sealed (checked <time>, probe passed)
+| faults: none active
+|
+
+$ node scripts/phaseproof.mjs sim up
+exit 1
+stderr
+| phaseproof: a simulation of this project already exists (compose project pp-sim-<sim-project-1>). Run phaseproof sim down first
+|
+
+$ node scripts/phaseproof.mjs sim down
+exit 0
+stdout
+| sim down: removed 2 containers, 1 network and 0 volumes of pp-sim-<sim-project-1>
+|
+files
+- project/.phaseproof/cache/phase-01-sim.compose.json
+
+$ node scripts/phaseproof.mjs sim down
+exit 0
+stdout
+| sim down: removed 0 containers, 0 networks and 0 volumes of pp-sim-<sim-project-1>
+|
+
+$ node scripts/phaseproof.mjs sim status
+exit 0
+stdout
+| no simulation is running (compose project pp-sim-<sim-project-1>)
+| last run: sealed at <time>
+|
+
+=== sim up refused without an answering daemon
+$ node scripts/phaseproof.mjs sim up
+exit 1
+stderr
+| phaseproof: Docker is installed but the daemon is not answering. Start Docker Desktop or the docker service, then run this again
+|
+
+$ node scripts/phaseproof.mjs sim down now
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]
+|
+
+=== sim up refused without a simulation
+$ node scripts/phaseproof.mjs sim up
+exit 1
+stderr
+| phaseproof: sim/sim.json was not found. Run phaseproof sim init to write a first one
+|
+
+$ node scripts/phaseproof.mjs sim status --calls payments
+exit 1
+stderr
+| phaseproof: sim/sim.json was not found. Run phaseproof sim init to write a first one
+|
+
+=== sim run
+$ node scripts/phaseproof.mjs sim run
+exit 0
+stdout
+| building and starting the after simulation (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+| sim run (after): 1 scenario, 1 steps, all ok
+| seal: sealed at the start, sealed at the end
+| image app: built here from the code as it is sha256:appimg
+| record: .phaseproof/runs/sim/phase-01-after-<run-id-1>.json, code and seal unchanged during the run
+|
+files
++ project/.phaseproof/cache/
++ project/.phaseproof/cache/sim/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "phase-01-after-<run-id-1>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   },
+|   "after": {
+|     "at": "<time>",
+|     "services": [
+|       {
+|         "service": "app",
+|         "state": "running",
+|         "health": "healthy"
+|       },
+|       {
+|         "service": "door",
+|         "state": "running",
+|         "health": "healthy"
+|       }
+|     ],
+|     "faults": 0
+|   }
+| }
+|
++ project/.phaseproof/runs/sim/
++ project/.phaseproof/runs/sim/phase-01-after-<run-id-1>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-after-<run-id-1>",
+|   "ref": "head",
+|   "role": "after",
+|   "commit": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "base": null,
+|   "project": "pp-sim-<sim-project-1>",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "after": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the code as it is",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
+
+$ node scripts/phaseproof.mjs sim run --ref base health
+exit 0
+stdout
+| building and starting the before simulation from the base commit b2590a97a022 (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+| sim run (before): 1 scenario, 1 steps, all ok
+| seal: sealed at the start, sealed at the end
+| image app: built here from the base commit b2590a97a022 sha256:appimg
+| record: .phaseproof/runs/sim/phase-01-before-<run-id-2>.json, code and seal unchanged during the run
+|
+files
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
+~ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "phase-01-before-<run-id-2>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   },
+|   "after": {
+|     "at": "<time>",
+|     "services": [
+|       {
+|         "service": "app",
+|         "state": "running",
+|         "health": "healthy"
+|       },
+|       {
+|         "service": "door",
+|         "state": "running",
+|         "health": "healthy"
+|       }
+|     ],
+|     "faults": 0
+|   }
+| }
+|
++ project/.phaseproof/runs/sim/phase-01-before-<run-id-2>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-before-<run-id-2>",
+|   "ref": "base",
+|   "role": "before",
+|   "commit": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "base": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "project": "pp-sim-<sim-project-1>",
+|   "note": "ran the old code with the current compose files and the current sim/",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "after": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the base commit b2590a97a022",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
+
+$ node scripts/phaseproof.mjs sim status
+exit 0
+stdout
+| no simulation is running (compose project pp-sim-<sim-project-1>)
+| last run: sealed at <time>
+| at the end of the last run: 2 services, all healthy; no active faults
+|
+
+=== sim run refused
+$ node scripts/phaseproof.mjs sim run nothing
+exit 1
+stderr
+| phaseproof: no such scenario in sim/scenarios/: nothing. Scenarios: health
+|
+
+$ node scripts/phaseproof.mjs sim run --ref middle
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [--online] [scenario...]
+|
+
+$ node scripts/phaseproof.mjs sim run
+exit 1
+stdout
+| building and starting the after simulation (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   FAIL step 1. Ask if the service answers.
+|          expected status 500, got 200
+| sim run (after): 1 scenario, 1 steps, FAILED: health
+| seal: sealed at the start, sealed at the end
+| image app: built here from the code as it is sha256:appimg
+| record: .phaseproof/runs/sim/phase-01-after-<run-id-1>.json, code and seal unchanged during the run
+|
+stderr
+| phaseproof: a scenario failed
+|
+files
++ project/.phaseproof/cache/
++ project/.phaseproof/cache/sim/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":500},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":false,"why":"status","detail":"expected status 500, got 200","seen":null,"capture":null}
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "phase-01-after-<run-id-1>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   },
+|   "after": {
+|     "at": "<time>",
+|     "services": [
+|       {
+|         "service": "app",
+|         "state": "running",
+|         "health": "healthy"
+|       },
+|       {
+|         "service": "door",
+|         "state": "running",
+|         "health": "healthy"
+|       }
+|     ],
+|     "faults": 0
+|   }
+| }
+|
++ project/.phaseproof/runs/sim/
++ project/.phaseproof/runs/sim/phase-01-after-<run-id-1>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-after-<run-id-1>",
+|   "ref": "head",
+|   "role": "after",
+|   "commit": "e7604a99dcde4457aa0266ad3f7a718bd1509421",
+|   "base": null,
+|   "project": "pp-sim-<sim-project-1>",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "a241228d37acd73e4674119145d7c301725468ed9f8040dd04c51ab29bcf92f3",
+|     "after": "a241228d37acd73e4674119145d7c301725468ed9f8040dd04c51ab29bcf92f3",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the code as it is",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "6293f0fa0deebb4d5d38f3630fe97d6d58d38a9a375679e2777e9996e679f3e1",
+|       "name": "health",
+|       "ok": false,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": false,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "317f7889086507b0295231323f343d43cbdcceafd57568807e93a719a3f9d50b",
+|           "capture": "health",
+|           "why": "status"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
+
+=== sim compare
+> write src/a.js
+
+$ node scripts/phaseproof.mjs sim compare
+exit 0
+stdout
+| --- before
+| building and starting the before simulation from the base commit b2590a97a022 (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+|     <duration> s
+| --- before again, to see what moves by itself
+| building and starting the before simulation from the base commit b2590a97a022 (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+|     <duration> s
+| --- after
+| building and starting the after simulation (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+|     <duration> s
+| --- compared
+| health: unchanged
+| 0 changed, 1 unchanged, 0 noisy, 0 failed, in <duration> s
+| before: app built here from the base commit b2590a97a022
+|
+files
++ project/.phaseproof/cache/
++ project/.phaseproof/cache/sim/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-3>/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-3>/health/
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-3>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-2>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
++ project/.phaseproof/cache/sim/phase-01-before-<run-id-3>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-compare.json
+| {
+|   "phase": "01",
+|   "runs": [
+|     "phase-01-before-<run-id-2>",
+|     "phase-01-before-<run-id-3>",
+|     "phase-01-after-<run-id-1>"
+|   ],
+|   "listed": [],
+|   "results": [
+|     {
+|       "name": "health",
+|       "status": "unchanged",
+|       "fields": []
+|     }
+|   ],
+|   "problems": []
+| }
+|
++ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "phase-01-after-<run-id-1>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   },
+|   "after": {
+|     "at": "<time>",
+|     "services": [
+|       {
+|         "service": "app",
+|         "state": "running",
+|         "health": "healthy"
+|       },
+|       {
+|         "service": "door",
+|         "state": "running",
+|         "health": "healthy"
+|       }
+|     ],
+|     "faults": 0
+|   }
+| }
+|
++ project/.phaseproof/runs/sim/
++ project/.phaseproof/runs/sim/compare-<run-id-4>.json
+| {
+|   "phase": "01",
+|   "runs": [
+|     "phase-01-before-<run-id-2>",
+|     "phase-01-before-<run-id-3>",
+|     "phase-01-after-<run-id-1>"
+|   ],
+|   "listed": [],
+|   "results": [
+|     {
+|       "name": "health",
+|       "status": "unchanged",
+|       "fields": []
+|     }
+|   ],
+|   "problems": []
+| }
+|
++ project/.phaseproof/runs/sim/phase-01-after-<run-id-1>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-after-<run-id-1>",
+|   "ref": "head",
+|   "role": "after",
+|   "commit": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "base": null,
+|   "project": "pp-sim-<sim-project-1>",
+|   "fingerprint": {
+|     "before": "5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290",
+|     "after": "5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "after": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the code as it is",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
++ project/.phaseproof/runs/sim/phase-01-before-<run-id-2>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-before-<run-id-2>",
+|   "ref": "base",
+|   "role": "before",
+|   "commit": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "base": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "project": "pp-sim-<sim-project-1>",
+|   "note": "ran the old code with the current compose files and the current sim/",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "after": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the base commit b2590a97a022",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
++ project/.phaseproof/runs/sim/phase-01-before-<run-id-3>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-before-<run-id-3>",
+|   "ref": "base",
+|   "role": "before",
+|   "commit": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "base": "b2590a97a0222888d5a2dc2391a9955782748e4c",
+|   "project": "pp-sim-<sim-project-1>",
+|   "note": "ran the old code with the current compose files and the current sim/",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "after": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the base commit b2590a97a022",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ]
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
+
+=== sim compare refused before approval
+$ node scripts/phaseproof.mjs sim compare
+exit 1
+stderr
+| phaseproof: compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change
+|
+
+=== sim drift
+$ node scripts/phaseproof.mjs sim run
+exit 0
+stdout
+| building and starting the after simulation (images are built with the network on, then it is sealed)
+| scenario health: The service answers
+|   ok   step 1. Ask if the service answers.
+| sim run (after): 1 scenario, 1 steps, all ok
+| seal: sealed at the start, sealed at the end
+| image app: built here from the code as it is sha256:appimg
+| record: .phaseproof/runs/sim/phase-01-after-<run-id-1>.json, code and seal unchanged during the run
+|
+files
++ project/.phaseproof/cache/
++ project/.phaseproof/cache/sim/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/calls-payments.json
+| []
+|
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/scenario.json
+| {"title":"The service answers","why":"People need it.","manual":["Open /health."],"steps":[{"kind":"request","says":"Ask if the service answers.","method":"GET","path":"/health","expect":{"status":200},"capture":{"name":"health","pick":{"code":"status"}}}]}
+|
++ project/.phaseproof/cache/sim/phase-01-after-<run-id-1>/health/step-1.json
+| {"kind":"request","says":"Ask if the service answers.","ok":true,"seen":{"status":200,"headers":{"content-type":"application/json"},"json":{"ok":true}},"capture":{"code":200}}
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-sim.json
+| {
+|   "run": "phase-01-after-<run-id-1>",
+|   "phase": "01",
+|   "project": "pp-sim-<sim-project-1>",
+|   "at": "<time>",
+|   "sealed": true,
+|   "network": "pp-sim-<sim-project-1>_sealed",
+|   "containers": [
+|     {
+|       "name": "pp-sim-<sim-project-1>-app-1",
+|       "service": "app",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     },
+|     {
+|       "name": "pp-sim-<sim-project-1>-door-1",
+|       "service": "door",
+|       "networks": [
+|         "pp-sim-<sim-project-1>_front",
+|         "pp-sim-<sim-project-1>_sealed"
+|       ]
+|     }
+|   ],
+|   "reasons": [],
+|   "probe": {
+|     "https": "blocked",
+|     "dns": "blocked",
+|     "host": "blocked",
+|     "door": "blocked",
+|     "control": "open"
+|   },
+|   "created": 2,
+|   "inspections": {
+|     "beforeStart": 2,
+|     "afterHealthy": 2
+|   },
+|   "after": {
+|     "at": "<time>",
+|     "services": [
+|       {
+|         "service": "app",
+|         "state": "running",
+|         "health": "healthy"
+|       },
+|       {
+|         "service": "door",
+|         "state": "running",
+|         "health": "healthy"
+|       }
+|     ],
+|     "faults": 0
+|   }
+| }
+|
++ project/.phaseproof/runs/sim/
++ project/.phaseproof/runs/sim/phase-01-after-<run-id-1>.json
+| {
+|   "at": "<time>",
+|   "phase": "01",
+|   "run": "phase-01-after-<run-id-1>",
+|   "ref": "head",
+|   "role": "after",
+|   "commit": "54ff7eb4c3e9810b1b3b8c6890cf7f0b83e61d2c",
+|   "base": null,
+|   "project": "pp-sim-<sim-project-1>",
+|   "fingerprint": {
+|     "before": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726",
+|     "after": "643d5437104296e21d906ecb15b2c96ad278f20cfc4af53b12bb6069bd853726"
+|   },
+|   "seal": {
+|     "start": {
+|       "sealed": true,
+|       "probe": {
+|         "https": "blocked",
+|         "dns": "blocked",
+|         "host": "blocked",
+|         "door": "blocked",
+|         "control": "open"
+|       }
+|     },
+|     "end": {
+|       "sealed": true,
+|       "reasons": []
+|     }
+|   },
+|   "sim": {
+|     "before": "1f7e474f33eed02aba676cad59dc8f91ae56592edaad153af7a8c8848ea6e492",
+|     "after": "1f7e474f33eed02aba676cad59dc8f91ae56592edaad153af7a8c8848ea6e492",
+|     "signed": false
+|   },
+|   "images": {
+|     "app": {
+|       "how": "built here from the code as it is",
+|       "id": "sha256:appimg"
+|     }
+|   },
+|   "used": {
+|     "app": {
+|       "image": "pp-sim-<sim-project-1>-app",
+|       "id": "sha256:appimg"
+|     },
+|     "door": {
+|       "image": "nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682",
+|       "id": "sha256:doorimg"
+|     }
+|   },
+|   "scenarios": [
+|     {
+|       "file": "sim/scenarios/health.json",
+|       "def": "1f282f5d7b9e431670b4a8b240b7735eb137a683a0fdddeb2e57d803be61beb6",
+|       "name": "health",
+|       "ok": true,
+|       "steps": [
+|         {
+|           "n": 1,
+|           "label": "step-1",
+|           "kind": "request",
+|           "says": "Ask if the service answers.",
+|           "ok": true,
+|           "ms": <duration>,
+|           "at": "<time>",
+|           "hash": "311c1274c639590a0fb122f7f10df779853b668515e459258aa077231f02fef0",
+|           "capture": "health"
+|         }
+|       ],
+|       "calls": {
+|         "payments": {
+|           "hash": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+|           "n": 0
+|         }
+|       }
+|     }
+|   ],
+|   "counts": true,
+|   "why": []
+| }
+|
+
+> keep the answer of the sealed run, and the record of an online run that got another one
+
+$ node scripts/phaseproof.mjs sim drift
+exit 0
+stdout
+| drift: sealed run phase-01-after-<run-id-1> against online run online-run
+|   health  payments  POST /charges: differs: id: mock "one", real "two"
+| 1 call compared, 1 differ. Nothing was changed: if the real API is right, update the mock in sim/ and the owner approves again.
+|
+
+=== sim drift refused without a run
+$ node scripts/phaseproof.mjs sim drift
+exit 1
+stderr
+| phaseproof: no sealed run with a mocked API is recorded. Run phaseproof sim run first
+|
+
+=== sim pull-browser
+$ node scripts/phaseproof.mjs sim pull-browser --check
+exit 0
+stdout
+| browser image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+| size: about 1 GB to download and about 3.6 GB on disk
+| state: present on this machine
+|
+
+$ node scripts/phaseproof.mjs sim pull-browser
+exit 0
+stdout
+| browser image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+| size: about 1 GB to download and about 3.6 GB on disk
+| state: present on this machine
+|
+
+=== sim pull-browser refused
+$ node scripts/phaseproof.mjs sim pull-browser --check
+exit 1
+stderr
+| phaseproof: sim/sim.json has no "browser" section in container mode, so there is no browser image to pull
+|
+
+=== doctor with a simulation
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   Docker daemon 24.0.2
+| ok   docker compose 2.29.0
+|

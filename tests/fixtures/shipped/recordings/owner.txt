@@ -1,0 +1,178 @@
+=== the short command refuses owner actions without a terminal
+$ node bin/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: approve belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+$ node bin/phaseproof.mjs allow ollama
+exit 1
+stderr
+| phaseproof: allow belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+$ node bin/phaseproof.mjs install codex
+exit 1
+stderr
+| phaseproof: install belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+$ node bin/phaseproof.mjs uninstall codex
+exit 1
+stderr
+| phaseproof: uninstall belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+=== the short command words its answers for any tool
+$ node bin/phaseproof.mjs status
+exit 1
+stderr
+| phaseproof: this project is not tracked yet. Run: phaseproof init
+|
+
+$ node bin/phaseproof.mjs sim
+exit 1
+stderr
+| phaseproof: this project is not tracked yet. Run: phaseproof init
+|
+
+=== an online run is refused without a terminal
+$ node scripts/phaseproof.mjs sim up --online
+exit 1
+stderr
+| phaseproof: sim up --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+$ node scripts/phaseproof.mjs sim run --online
+exit 1
+stderr
+| phaseproof: sim run --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+$ node bin/phaseproof.mjs sim run --online
+exit 1
+stderr
+| phaseproof: sim run --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.
+|
+
+=== sim refused
+$ node scripts/phaseproof.mjs sim
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]
+|
+
+$ node scripts/phaseproof.mjs sim fly
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]
+|
+
+$ node scripts/phaseproof.mjs sim down now
+exit 1
+stderr
+| phaseproof: usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]
+|
+
+=== proof refused
+$ node scripts/phaseproof.mjs proof --fast
+exit 1
+stderr
+| phaseproof: usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+|
+
+$ node scripts/phaseproof.mjs proof
+exit 1
+stderr
+| phaseproof: phase 01 is not approved. A proof compares with the approval's base commit, so the owner approves first
+|
+
+=== approve after installing a tool wants a review the script fetched
+$ node scripts/phaseproof.mjs install copilot
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .github/hooks/phaseproof.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| copilot installed.
+| What the Copilot CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine's folder, so do not commit .github/hooks/phaseproof.json. Copilot's cloud agent also reads that folder.
+|   - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.
+|   - The hook reference does not list the keys inside a file tool's arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths` for file tools, and patch text from `apply_patch`'s patch values only. The arguments are parsed once. On a file tool, an unknown key holding an object is refused and one holding plain text is ignored; on `apply_patch`, any unknown key is refused. A call whose path cannot be read is refused.
+|   - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.
+|   - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin's folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Copilot has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.github/
++ project/.github/hooks/
++ project/.github/hooks/phaseproof.json
+| {
+|   "version": 1,
+|   "hooks": {
+|     "preToolUse": [
+|       {
+|         "type": "command",
+|         "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell",
+|         "bash": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|         "powershell": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|         "timeoutSec": 30
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "copilot": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".github/hooks/phaseproof.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [
+|             "version"
+|           ],
+|           "groups": {
+|             "preToolUse": {
+|               "type": "command",
+|               "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell",
+|               "bash": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|               "powershell": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|               "timeoutSec": 30
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         }
+|       ],
+|       "dirs": [
+|         ".github",
+|         ".github/hooks"
+|       ]
+|     }
+|   }
+| }
+|
+
+> write .phaseproof/reviews/phase-01-docs.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: docs review for phase 01: it was not fetched by phaseproof: the script has no record of this file, and no session saved it with its own file tool. Run: phaseproof review docs (.phaseproof/reviews/phase-01-docs.md)
+|

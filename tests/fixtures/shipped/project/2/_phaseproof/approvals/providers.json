@@ -1,0 +1,19 @@
+{
+  "providers": {
+    "openai": {
+      "settings": {
+        "maxChars": 400000,
+        "timeoutMs": 300000,
+        "kind": "http",
+        "baseUrl": "https://api.openai.com/v1",
+        "keyEnv": "OPENAI_API_KEY"
+      },
+      "hash": "96aec13f993da5fed30e810a56e2fad2128654886330997a32ac0b8ca0cbf51f",
+      "allowedAt": "2026-01-15T10:00:00.000Z"
+    }
+  },
+  "ledger": {
+    "count": 1,
+    "head": "34d03c56b425ca579c521823f7d78b723526f8fa4c9bfa27dc1bd512e914d72c"
+  }
+}

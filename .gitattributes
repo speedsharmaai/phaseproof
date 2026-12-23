@@ -1,2 +1,4 @@
 *.patch -text
 examples/** text eol=lf
+# The golden test compares these byte for byte and hashes some of them.
+tests/fixtures/shipped/** -text

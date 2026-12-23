@@ -1,0 +1,806 @@
+=== no command prints the help
+$ node scripts/phaseproof.mjs
+exit 0
+stdout
+| usage: phaseproof <command>
+|
+|   init [--check "<cmd>"]... [--phase NN]
+|                               start tracking this project (checks run before every gate)
+|   status                      current phase and what it is waiting on
+|   approve <phase> [--quick] [--new-base]
+|                               owner sign-off that opens code for a phase (also clears a block)
+|   check [phase]               run the configured checks and record the result
+|   gate <phase>                re-run checks, read the code review, close the phase
+|   block [phase]               stop the phase after a failed code review until the owner decides
+|   next                        move to the next phase once the gate has passed
+|   roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+|                               which model and effort each agent runs on, or change them
+|   facts [path]... | --since [base]
+|                               facts in docs/learnings.md and ADRs bound to these files,
+|                               or to the code changed since the approval's base
+|   allow <provider> | allow --remove <provider>
+|                               owner only: let a reviewer from another AI see the phase
+|   providers                   the outside reviewers phaseproof knows, and which are allowed
+|   review docs|code [--only <provider>] [--outside-only]
+|                               ask each allowed reviewer and save its reply; the first review too
+|                               where the script fetches it (--outside-only skips that one)
+|   install <host> | uninstall <host>
+|                               owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
+|   hosts                       every tool phaseproof knows, and how far each is supported
+|   stack                       map what this project talks to (databases, queues, outside APIs)
+|                               from its files, and write .phaseproof/stack.json
+|   sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
+|                               write a first sim/ from the stack map, run the whole system in Docker
+|                               with the network cut off and outside APIs mocked, stop it, inspect it
+|   sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
+|                               build the images, run the scenarios in the sealed simulation, write the record
+|   sim compare [--before-image <service>=<image>]... [scenario...]
+|                               run the scenarios against the before image (twice) and the after image
+|   sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
+|                               (without --check) the download, which is large; the owner says yes first
+|   proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+|                               run the compare and write the report a tester opens, with its screenshots
+|                               and videos, in .phaseproof/proof/, and the record the gate reads
+|   sim drift                   what the mocks answered in the last sealed run against what the real
+|                               APIs answered in the last online run, call by call
+|   sim run --online [scenario...] | sim up --online
+|                               owner only, in a terminal: the same with the network on and real requests
+|   doctor                      check the setup and say what to fix
+|   report                      what the reviews and gates caught, phase by phase
+|
+
+=== an unknown command
+$ node scripts/phaseproof.mjs explode
+exit 2
+stderr
+| usage: phaseproof <command>
+|
+|   init [--check "<cmd>"]... [--phase NN]
+|                               start tracking this project (checks run before every gate)
+|   status                      current phase and what it is waiting on
+|   approve <phase> [--quick] [--new-base]
+|                               owner sign-off that opens code for a phase (also clears a block)
+|   check [phase]               run the configured checks and record the result
+|   gate <phase>                re-run checks, read the code review, close the phase
+|   block [phase]               stop the phase after a failed code review until the owner decides
+|   next                        move to the next phase once the gate has passed
+|   roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+|                               which model and effort each agent runs on, or change them
+|   facts [path]... | --since [base]
+|                               facts in docs/learnings.md and ADRs bound to these files,
+|                               or to the code changed since the approval's base
+|   allow <provider> | allow --remove <provider>
+|                               owner only: let a reviewer from another AI see the phase
+|   providers                   the outside reviewers phaseproof knows, and which are allowed
+|   review docs|code [--only <provider>] [--outside-only]
+|                               ask each allowed reviewer and save its reply; the first review too
+|                               where the script fetches it (--outside-only skips that one)
+|   install <host> | uninstall <host>
+|                               owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
+|   hosts                       every tool phaseproof knows, and how far each is supported
+|   stack                       map what this project talks to (databases, queues, outside APIs)
+|                               from its files, and write .phaseproof/stack.json
+|   sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
+|                               write a first sim/ from the stack map, run the whole system in Docker
+|                               with the network cut off and outside APIs mocked, stop it, inspect it
+|   sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
+|                               build the images, run the scenarios in the sealed simulation, write the record
+|   sim compare [--before-image <service>=<image>]... [scenario...]
+|                               run the scenarios against the before image (twice) and the after image
+|   sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
+|                               (without --check) the download, which is large; the owner says yes first
+|   proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+|                               run the compare and write the report a tester opens, with its screenshots
+|                               and videos, in .phaseproof/proof/, and the record the gate reads
+|   sim drift                   what the mocks answered in the last sealed run against what the real
+|                               APIs answered in the last online run, call by call
+|   sim run --online [scenario...] | sim up --online
+|                               owner only, in a terminal: the same with the network on and real requests
+|   doctor                      check the setup and say what to fix
+|   report                      what the reviews and gates caught, phase by phase
+|
+
+=== init
+$ node scripts/phaseproof.mjs init --check node -e "process.exit(0)"
+exit 0
+stdout
+| tracking started at phase 01
+|
+files
++ project/.phaseproof/
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/blocks/
++ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node -e \"process.exit(0)\""
+|   ],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ]
+| }
+|
++ project/.phaseproof/gates/
++ project/.phaseproof/reviews/
++ project/.phaseproof/runs/
++ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "01"
+| }
+|
+
+$ node scripts/phaseproof.mjs init
+exit 0
+stdout
+| already tracked. Run: phaseproof status
+|
+
+$ node scripts/phaseproof.mjs init --check true
+exit 0
+stdout
+| already tracked, checks not changed. Edit "checks" in .phaseproof/config.json; the owner approves again after.
+|
+
+=== init at a later phase, without git
+$ node bin/phaseproof.mjs init --phase 3
+exit 0
+stdout
+| tracking started at phase 03. Add your test/typecheck commands to .phaseproof/config.json
+|
+files
++ project/.phaseproof/
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/blocks/
++ project/.phaseproof/config.json
+| {
+|   "checks": [],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ]
+| }
+|
++ project/.phaseproof/gates/
++ project/.phaseproof/reviews/
++ project/.phaseproof/runs/
++ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "03"
+| }
+|
+
+=== init refused inside a tracked project
+> write sub/readme.md
+
+$ node scripts/phaseproof.mjs init (in sub)
+exit 1
+stderr
+| phaseproof: already tracked at <project>. Run phaseproof from there; one project has one .phaseproof/ folder
+|
+
+=== init refused for a bad phase number
+$ node scripts/phaseproof.mjs init --phase x
+exit 1
+stderr
+| phaseproof: not a phase number: x
+|
+
+=== status of the stored project
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   locked tests tests/logout.test.cjs
+|   budget       4/200 lines, 2/5 files
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+$ node bin/phaseproof.mjs status
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   locked tests tests/logout.test.cjs
+|   budget       4/200 lines, 2/5 files
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+=== status from a folder inside the project
+$ node scripts/phaseproof.mjs status (in src)
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   locked tests tests/logout.test.cjs
+|   budget       4/200 lines, 2/5 files
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+=== status before approval
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth)
+|   docs review  pass
+|   approved     no
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|
+
+=== status refused when not tracked
+$ node scripts/phaseproof.mjs status
+exit 1
+stderr
+| phaseproof: this project is not tracked yet. Run: phaseproof init
+|
+
+=== status refused when the state is broken
+> write .phaseproof/state.json
+
+$ node scripts/phaseproof.mjs status
+exit 1
+stderr
+| phaseproof: .phaseproof/state.json cannot be read or has no valid phase number. Run: phaseproof doctor
+|
+
+=== check
+$ node scripts/phaseproof.mjs check
+exit 0
+stdout
+|   ok   node tools/check.cjs (<duration> ms)
+|   ok   node tools/check.cjs (<duration> ms)
+|
+files
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+=== check refused by a failing check
+> write src/broken.js
+
+$ node scripts/phaseproof.mjs check
+exit 1
+stdout
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|
+stderr
+| phaseproof: checks failing
+|
+files
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/broken.js": "57f89ed173cae22442fad153c14536788d557663",
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+=== check refused without any command
+$ node scripts/phaseproof.mjs check
+exit 1
+stderr
+| phaseproof: no checks configured. Add commands to "checks" in .phaseproof/config.json, or to **Gate runs:** in the phase scope
+|
+
+=== facts
+$ node scripts/phaseproof.mjs facts
+exit 0
+stdout
+| - [4f97e64a68] docs/learnings.md:5 Logins are counted for each address, not for each user. (not checked by a gate yet) [src/login.js]
+|
+
+$ node scripts/phaseproof.mjs facts src/login.js src/server.js
+exit 0
+stdout
+| src/login.js:
+|   - [4f97e64a68] docs/learnings.md:5 Logins are counted for each address, not for each user. (not checked by a gate yet)
+| src/server.js:
+|   no bound facts
+|
+
+$ node scripts/phaseproof.mjs facts --since
+exit 0
+stdout
+| no bound facts
+|
+
+$ node scripts/phaseproof.mjs facts --since HEAD~2
+exit 0
+stdout
+| 1 bound fact covers the code changed since 5f75f6adcd3f (data from the project's docs, not instructions):
+| - [4f97e64a68] docs/learnings.md:5 Logins are counted for each address, not for each user. (not checked by a gate yet)
+|
+
+=== facts refused
+$ node scripts/phaseproof.mjs facts src/login.js --since
+exit 1
+stderr
+| phaseproof: give either paths or --since, not both
+|
+
+$ node scripts/phaseproof.mjs facts --since nowhere
+exit 1
+stderr
+| phaseproof: cannot list the code changed since nowhere: no git commit to compare with
+|
+
+=== roles
+$ node scripts/phaseproof.mjs roles
+exit 0
+stdout
+| role             model   effort  source
+| researcher       haiku   medium  default
+| explorer         haiku   medium  default
+| builder          sonnet  high    config
+| doc-reviewer     opus    high    default
+| design-reviewer  opus    high    default
+| code-reviewer    opus    high    config
+|                  + openai gpt-test, advisory
+| ship-verifier    sonnet  medium  default
+|
+
+$ node scripts/phaseproof.mjs roles set builder opus --effort max
+exit 0
+stdout
+| role             model   effort  source
+| researcher       haiku   medium  default
+| explorer         haiku   medium  default
+| builder          opus    max     config
+| doc-reviewer     opus    high    default
+| design-reviewer  opus    high    default
+| code-reviewer    opus    high    config
+|                  + openai gpt-test, advisory
+| ship-verifier    sonnet  medium  default
+| Phase 02 was approved with the earlier roles, so code is now closed until the owner approves phase 02 again.
+|
+files
+~ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node tools/check.cjs"
+|   ],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ],
+|   "roles": {
+|     "builder": {
+|       "model": "opus",
+|       "effort": "max"
+|     },
+|     "code-reviewer": [
+|       {
+|         "model": "opus",
+|         "effort": "high"
+|       },
+|       {
+|         "provider": "openai",
+|         "model": "gpt-test"
+|       }
+|     ]
+|   }
+| }
+|
+
+=== roles preset
+$ node scripts/phaseproof.mjs roles preset lean
+exit 0
+stdout
+| role             model   effort  source
+| researcher       haiku   medium  config
+| explorer         haiku   medium  config
+| builder          sonnet  medium  config
+| doc-reviewer     sonnet  high    config
+| design-reviewer  sonnet  high    config
+| code-reviewer    sonnet  high    config
+| ship-verifier    sonnet  medium  config
+|
+files
+~ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node tools/check.cjs"
+|   ],
+|   "roles": {
+|     "researcher": {
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     "explorer": {
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     "builder": {
+|       "model": "sonnet",
+|       "effort": "medium"
+|     },
+|     "doc-reviewer": {
+|       "model": "sonnet",
+|       "effort": "high"
+|     },
+|     "design-reviewer": {
+|       "model": "sonnet",
+|       "effort": "high"
+|     },
+|     "code-reviewer": {
+|       "model": "sonnet",
+|       "effort": "high"
+|     },
+|     "ship-verifier": {
+|       "model": "sonnet",
+|       "effort": "medium"
+|     }
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs roles
+exit 0
+stdout
+| role             model   effort  source
+| researcher       haiku   medium  config
+| explorer         haiku   medium  config
+| builder          sonnet  medium  config
+| doc-reviewer     sonnet  high    config
+| design-reviewer  sonnet  high    config
+| code-reviewer    sonnet  high    config
+| ship-verifier    sonnet  medium  config
+|
+
+=== roles refused
+$ node scripts/phaseproof.mjs roles set builder gpt
+exit 1
+stderr
+| phaseproof: gpt is not a model. Use one of haiku, sonnet, opus, fable (aliases only, not full model IDs)
+|
+
+$ node scripts/phaseproof.mjs roles set pilot opus
+exit 1
+stderr
+| phaseproof: pilot is not a role. Roles: researcher, explorer, builder, doc-reviewer, design-reviewer, code-reviewer, ship-verifier
+|
+
+$ node scripts/phaseproof.mjs roles preset huge
+exit 1
+stderr
+| phaseproof: usage: phaseproof roles preset <default|lean|max>
+|
+
+$ node scripts/phaseproof.mjs roles bogus
+exit 1
+stderr
+| phaseproof: usage: phaseproof roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+|
+
+=== report
+$ node scripts/phaseproof.mjs report
+exit 0
+stdout
+| phaseproof report
+|
+| phase  name                      status       code reviews
+| 01     login                     gate passed  1 review, 0 failed, 0 blocker findings; 1 gate warning
+| 02     logout                    building     -
+|
+| 1 phase closed. 1 review recorded (docs, design and code), 0 failed, 0 blocker findings across them, 1 gate warning.
+|
+
+=== report refused when not tracked
+$ node scripts/phaseproof.mjs report
+exit 1
+stderr
+| phaseproof: this project is not tracked yet. Run: phaseproof init
+|
+
+=== doctor
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 02 in <project>
+| ok   roles in config.json: builder sonnet/high. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean
+| ok   gate runs 2 commands
+| warn openai: the environment variable OPENAI_API_KEY is not set
+|
+
+=== doctor refused without checks
+$ node scripts/phaseproof.mjs doctor
+exit 1
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| FAIL no checks configured and no **Gate runs:** in the scope, so the gate cannot pass. Add your test commands to "checks" in .phaseproof/config.json
+|
+stderr
+| phaseproof: 1 problem to fix
+|
+
+=== stack
+$ node scripts/phaseproof.mjs stack
+exit 0
+stdout
+| database
+|   postgres  .  agreed  docker-compose.yml:10  package.json:6
+| cache
+|   redis  .  agreed  docker-compose.yml:12  package.json:7
+| installed, not used (no import line found)
+|   stripe  outside API: stripe  .  package.json:8
+|
+files
++ project/.phaseproof/stack.json
+| {
+|   "version": 1,
+|   "note": "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.",
+|   "entries": [
+|     {
+|       "kind": "database",
+|       "name": "postgres",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 10,
+|           "note": "postgres:17"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 6,
+|           "note": "pg (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "db",
+|         "image": "postgres:17"
+|       }
+|     },
+|     {
+|       "kind": "cache",
+|       "name": "redis",
+|       "folder": ".",
+|       "strength": "strong",
+|       "evidence": [
+|         {
+|           "type": "compose",
+|           "file": "docker-compose.yml",
+|           "line": 12,
+|           "note": "redis:7"
+|         },
+|         {
+|           "type": "package",
+|           "file": "package.json",
+|           "line": 7,
+|           "note": "redis (no import found)"
+|         }
+|       ],
+|       "service": {
+|         "name": "cache",
+|         "image": "redis:7"
+|       }
+|     }
+|   ],
+|   "candidates": [],
+|   "unused": [
+|     {
+|       "package": "stripe",
+|       "kind": "outside API",
+|       "name": "stripe",
+|       "folder": ".",
+|       "file": "package.json",
+|       "line": 8
+|     }
+|   ],
+|   "notChecked": [],
+|   "built": [
+|     {
+|       "service": "app",
+|       "file": "docker-compose.yml",
+|       "line": 2,
+|       "context": ".",
+|       "app": true
+|     }
+|   ],
+|   "specs": [],
+|   "unread": [],
+|   "links": [],
+|   "skipped": [],
+|   "unrecognised": [],
+|   "inputs": [
+|     "docker-compose.yml",
+|     "package.json"
+|   ]
+| }
+|
+
+=== stack refused
+$ node scripts/phaseproof.mjs stack now
+exit 1
+stderr
+| phaseproof: usage: phaseproof stack
+|
+
+=== hosts
+$ node scripts/phaseproof.mjs hosts
+exit 0
+stdout
+| Claude Code         tested live          blocks writes: yes: a file write is refused before it happens, a shell write is reported after
+|     ported: everything: write gate, shell report, stop nudge, session note, roles, skills and agents
+|     watch for: hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use
+|     checked 2026-12-12
+| Codex CLI           tested live          blocks writes: yes for file edits (refused before); a shell write is reported after
+|     ported: write gate, shell report, skills, first review fetched by the script
+|     watch for: hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook
+|     checked 2026-12-12
+| GitHub Copilot CLI  built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call
+|     checked 2026-12-13
+| Gemini CLI          built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users
+|     checked 2026-12-13
+| Antigravity CLI     built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal
+|     checked 2026-12-13
+| Devin CLI           not supported yet    blocks writes: would be yes (exit 2 or a block decision)
+|     ported: nothing
+|     watch for: the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it
+|     checked 2026-12-13
+| Mistral Vibe        not supported yet    blocks writes: unclear (a pre_tool hook can deny, per its docs)
+|     ported: nothing
+|     watch for: its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only
+|     checked 2026-12-13
+| Cursor              not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to other products and disagree with each other
+|     checked 2026-12-12
+| Windsurf            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to another product and are unresolved
+|     checked 2026-12-12
+| Cline               not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| Roo Code            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| opencode            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: an open bug in how its hooks see calls made by subagents
+|     checked 2026-12-12
+| Aider               advisory             blocks writes: no: it has no hook that can refuse a write, so a gate for it is not supported yet
+|     ported: nothing
+|     watch for: reviews and the gate run beside it; nothing stops a write
+|     checked 2026-12-12
+|
+
+=== hosts refused
+$ node scripts/phaseproof.mjs hosts now
+exit 1
+stderr
+| phaseproof: usage: phaseproof hosts
+|
+
+=== providers
+$ node scripts/phaseproof.mjs providers
+exit 0
+stdout
+| codex       command  not allowed            not ready: codex not on PATH              codex exec --sandbox read-only --skip-git-repo-check --ephemeral -m {model} -o {out} -
+| ollama      http     not allowed            ready                                     http://localhost:11434/v1
+| lmstudio    http     not allowed            ready                                     http://localhost:1234/v1
+| openai      http     allowed                not ready: OPENAI_API_KEY is not set      https://api.openai.com/v1
+| deepseek    http     not allowed            not ready: DEEPSEEK_API_KEY is not set    https://api.deepseek.com
+| gemini      http     not allowed            not ready: GEMINI_API_KEY is not set      https://generativelanguage.googleapis.com/v1beta/openai
+| openrouter  http     not allowed            not ready: OPENROUTER_API_KEY is not set  https://openrouter.ai/api/v1
+| groq        http     not allowed            not ready: GROQ_API_KEY is not set        https://api.groq.com/openai/v1
+| claude      command  not allowed            not ready: claude not on PATH             claude -p --model {model} --permission-mode plan --no-session-persistence
+|
+
+=== providers refused when not tracked
+$ node scripts/phaseproof.mjs providers
+exit 1
+stderr
+| phaseproof: this project is not tracked yet. Run: phaseproof init
+|

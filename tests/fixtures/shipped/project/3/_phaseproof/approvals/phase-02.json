@@ -1,0 +1,61 @@
+{
+  "phase": "02",
+  "approvedAt": "2026-01-15T10:00:00.000Z",
+  "head": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+  "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+  "size": "full",
+  "scopeHash": "510d705f66346b60491487c7717c8f705fa540a4f84cb65e538ee1d46cad9d73",
+  "docsReview": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+  "configHash": "64cad22756338a40a88502b0d2c851b98c67b6c66b671a0dffd44cd301017888",
+  "roles": [
+    {
+      "role": "researcher",
+      "model": "haiku",
+      "effort": "medium"
+    },
+    {
+      "role": "explorer",
+      "model": "haiku",
+      "effort": "medium"
+    },
+    {
+      "role": "builder",
+      "model": "sonnet",
+      "effort": "high"
+    },
+    {
+      "role": "doc-reviewer",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "role": "design-reviewer",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "role": "code-reviewer",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "role": "ship-verifier",
+      "model": "sonnet",
+      "effort": "medium"
+    }
+  ],
+  "appliedCount": 0,
+  "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "outside": [
+    {
+      "role": "code-reviewer",
+      "provider": "openai",
+      "model": "gpt-test",
+      "required": false,
+      "settings": "96aec13f993da5fed30e810a56e2fad2128654886330997a32ac0b8ca0cbf51f"
+    }
+  ],
+  "locked": {
+    "tests/logout.test.cjs": "dd752abc74312d63033df0c63dd1fb23821662201fcf6b0c813cbc225a7a7b6e"
+  }
+}

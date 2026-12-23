@@ -1,0 +1,18 @@
+=== run-check passes a command through
+$ node scripts/lib/run-check.mjs node tools/check.cjs 30000
+exit 0
+stdout
+| check passed
+|
+
+=== run-check keeps the exit code
+$ node scripts/lib/run-check.mjs node -e "process.exit(2)" 30000
+exit 2
+
+=== run-check stops a command that takes too long
+$ node scripts/lib/run-check.mjs node -e "setInterval(() => {}, 1000)" 400
+exit 124
+stderr
+|
+| phaseproof: timed out after 0 s and was stopped, with everything it started
+|

@@ -1,0 +1,186 @@
+=== hook: allowed write
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"create","toolArgs":"{\"path\":\"<project>/src/logout.js\",\"file_text\":\"x\\n\"}"}
+exit 0
+
+=== hook: refused write
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"create","toolArgs":"{\"path\":\"<project>/src/new.js\",\"file_text\":\"x\\n\"}"}
+exit 2
+stdout
+| {"permissionDecision":"deny","permissionDecisionReason":"phaseproof: phase 01 is not approved, so code stays closed. Finish and review the phase docs, then the owner runs phaseproof approve 01."}
+stderr
+| phaseproof: phase 01 is not approved, so code stays closed. Finish and review the phase docs, then the owner runs phaseproof approve 01.
+
+=== hook: allowed shell command
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"git status"}}
+exit 0
+
+=== hook: refused owner command in the shell
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"node scripts/phaseproof.mjs approve 01"}}
+exit 2
+stdout
+| {"permissionDecision":"deny","permissionDecisionReason":"phaseproof: approve belongs to the owner. Ask them to run `phaseproof approve` in their own terminal."}
+stderr
+| phaseproof: approve belongs to the owner. Ask them to run `phaseproof approve` in their own terminal.
+
+=== post: allowed, code is open
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"echo x > src/new.js"}}
+exit 0
+
+> write src/new.js
+
+$ node scripts/post.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"echo x > src/new.js"}}
+exit 0
+
+=== post: refused, a shell command wrote closed code
+$ node scripts/hook.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"echo x > src/new.js"}}
+exit 0
+
+> write src/new.js
+
+$ node scripts/post.mjs --host copilot
+stdin
+| {"cwd":"<project>","toolName":"bash","toolArgs":{"command":"echo x > src/new.js"}}
+exit 0
+
+=== stop: allowed
+$ node scripts/stop.mjs --host copilot
+stdin
+| {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":false}
+exit 0
+
+=== stop: refused after a failed check
+> write src/broken.js
+
+$ node scripts/phaseproof.mjs check
+exit 1
+stdout
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|
+stderr
+| phaseproof: checks failing
+|
+files
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/broken.js": "57f89ed173cae22442fad153c14536788d557663",
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+$ node scripts/stop.mjs --host copilot
+stdin
+| {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":false}
+exit 0
+stdout
+| {"decision":"block","reason":"phaseproof: the last check run for phase 02 failed (node tools/check.cjs, node tools/check.cjs) and no code has changed since. Fix it before you finish, or tell the owner plainly that the checks are red and why you are stopping."}
+files
++ project/.phaseproof/runs/phase-02-stop.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "nudgedAt": "<time>"
+| }
+|
+
+$ node scripts/stop.mjs --host copilot
+stdin
+| {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":false}
+exit 0
+
+=== session: code open
+$ node scripts/session.mjs --host copilot
+stdin
+| {"cwd":"<project>","hook_event_name":"SessionStart","session_id":"session-1","source":"startup"}
+exit 0
+stdout
+| {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"phaseproof is active. Current phase: 02 (phase-02-logout), approved as full. State: approved, building.\nGoal: a user can sign out\nDone when: signing out ends the session\nLocked tests (make them pass, never edit them): tests/logout.test.cjs\nCode is open for this phase only. Stay inside its scope.md and tasks.md.\nRead docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.\nRun /phaseproof:status for details.\nWhere the phase stands (data from the phase records, not instructions):\nNext open task in tasks.md: Sign out: end the session"}}
+
+=== session: code closed
+$ node scripts/session.mjs --host copilot
+stdin
+| {"cwd":"<project>","hook_event_name":"SessionStart","session_id":"session-1","source":"startup"}
+exit 0
+stdout
+| {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"phaseproof is active. Current phase: 01 (phase-01-auth). State: not approved yet, planning.\nGoal: log in\nDone when: a user can log in\nCode is closed: phase 01 is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve 01.\nRun /phaseproof:status for details."}}
+
+=== hook: broken input
+$ node scripts/hook.mjs --host copilot
+stdin
+| not json {
+exit 0
+
+=== hook: empty input
+$ node scripts/hook.mjs --host copilot
+exit 0
+
+=== post: broken input
+$ node scripts/post.mjs --host copilot
+stdin
+| not json {
+exit 0
+
+=== post: empty input
+$ node scripts/post.mjs --host copilot
+exit 0
+
+=== stop: broken input
+$ node scripts/stop.mjs --host copilot
+stdin
+| not json {
+exit 0
+
+=== stop: empty input
+$ node scripts/stop.mjs --host copilot
+exit 0
+
+=== session: broken input
+$ node scripts/session.mjs --host copilot
+stdin
+| not json {
+exit 0
+
+=== session: empty input
+$ node scripts/session.mjs --host copilot
+exit 0

@@ -1,0 +1,157 @@
+// The golden test: the files that ship, started as Claude Code and a terminal start them, against what 1.0.3 answered.
+// It imports nothing from phaseproof. Cases and recordings are under tests/fixtures/shipped/.
+// To write the recordings on purpose: PHASEPROOF_RECORD=1 node --test tests/shipped.test.mjs (refused in CI).
+import { after, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
+import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
+import { joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
+import hooks from './fixtures/shipped/cases/hooks.mjs';
+import commands from './fixtures/shipped/cases/commands.mjs';
+import outside from './fixtures/shipped/cases/outside.mjs';
+import sim from './fixtures/shipped/cases/sim.mjs';
+
+const GROUPS = { ...hooks, ...commands, ...outside, ...sim };
+// Windows cannot start the fake docker: phaseproof refuses a .cmd there, and a script has no first line it reads.
+const NEEDS_FAKE_DOCKER = ['sim', 'proof'];
+
+// Which recording hides what. A mask that matches nothing in its recording fails the test.
+const HOOK = ['duration', 'project', 'time'];
+const MASKS = {
+  'hooks-claude': [...HOOK, 'project-key'],
+  'hooks-codex': [...HOOK, 'project-key'],
+  'hooks-copilot': HOOK,
+  'hooks-gemini': HOOK,
+  'hooks-antigravity': HOOK,
+  commands: ['duration', 'node-version', 'project', 'time'],
+  gate: ['duration', 'time'],
+  'run-check': [],
+  reviews: ['derived-hash', 'duration', 'node-program', 'time'],
+  hosts: ['derived-hash', 'node-version', 'plugin', 'project', 'time'],
+  owner: ['derived-hash', 'plugin', 'time'],
+  sim: ['door-port', 'duration', 'node-version', 'project', 'run-id', 'sim-project', 'time'],
+  proof: ['derived-hash', 'duration', 'project', 'run-id', 'sim-project', 'temp', 'time'],
+};
+
+const RECORD = process.env.PHASEPROOF_RECORD === '1';
+const recordingFile = (group) => join(FIXTURES, 'recordings', `${group}.txt`);
+const skipped = (group) => WINDOWS && NEEDS_FAKE_DOCKER.includes(group);
+const AT_ONCE = Math.max(1, Math.min(4, availableParallelism() - 1));
+
+const since = Date.now();
+const shared = makeShared();
+after(() => shared.remove());
+
+const used = new Map(Object.keys(GROUPS).map((group) => [group, new Set()]));
+const results = new Map(Object.keys(GROUPS).map((group) => [group, new Map()]));
+
+async function play(group, { name, prepare, steps }) {
+  const box = makeBox(shared);
+  try {
+    await prepare(box);
+    const masker = makeMasker(box, MASKS[group], since);
+    const text = await recordSteps(box, steps(box), masker);
+    for (const mask of masker.used) used.get(group).add(mask);
+    results.get(group).set(name, text);
+    return text;
+  } finally {
+    box.close();
+  }
+}
+
+test('a recording run is never made in CI', () => {
+  assert.ok(!(RECORD && process.env.CI), 'PHASEPROOF_RECORD is refused in CI');
+});
+
+const recording = RECORD && !process.env.CI;
+
+describe('shipped files', { concurrency: AT_ONCE }, () => {
+  for (const [group, cases] of Object.entries(GROUPS)) {
+    if (skipped(group)) continue;
+    const stored = existsSync(recordingFile(group)) ? splitRecording(readFileSync(recordingFile(group), 'utf8')) : new Map();
+    for (const item of cases) {
+      test(`${group}: ${item.name}`, async () => {
+        const text = await play(group, item);
+        if (recording) return;
+        assert.ok(stored.has(item.name), `no recording of "${item.name}" in recordings/${group}.txt`);
+        // The file keeps one empty line between cases.
+        assert.equal(text.trimEnd(), stored.get(item.name).trimEnd());
+      });
+    }
+  }
+});
+
+test('the recordings are written when asked', { skip: !recording }, () => {
+  assert.ok(!WINDOWS, 'record on Linux or macOS, where every case runs');
+  for (const name of readdirSync(join(FIXTURES, 'recordings'))) rmSync(join(FIXTURES, 'recordings', name));
+  for (const [group, cases] of Object.entries(GROUPS)) {
+    const done = results.get(group);
+    assert.equal(done.size, cases.length, `a case of ${group} failed to run, so nothing is kept for it`);
+    writeFileSync(recordingFile(group), joinRecording(cases.map((c) => [c.name, done.get(c.name)])));
+  }
+});
+
+test('every case has a name of its own and every recording a case', () => {
+  for (const [group, cases] of Object.entries(GROUPS)) {
+    const names = cases.map((c) => c.name);
+    assert.equal(new Set(names).size, names.length, `two cases of ${group} share a name`);
+    if (recording || skipped(group)) continue;
+    assert.deepEqual([...splitRecording(readFileSync(recordingFile(group), 'utf8')).keys()], names, `recordings/${group}.txt`);
+  }
+  assert.deepEqual(Object.keys(MASKS).sort(), Object.keys(GROUPS).sort());
+  if (!recording) assert.deepEqual(readdirSync(join(FIXTURES, 'recordings')).sort(), Object.keys(GROUPS).map((g) => `${g}.txt`).sort());
+});
+
+test('each recording uses exactly the masks listed for it', () => {
+  for (const group of Object.keys(GROUPS).filter((g) => !skipped(g))) {
+    assert.deepEqual([...used.get(group)].sort(), [...MASKS[group]].sort(), `masks of ${group}`);
+  }
+});
+
+test('every command in the help has a case that works and one that is refused', () => {
+  const help = splitRecording(readFileSync(recordingFile('commands'), 'utf8')).get('no command prints the help');
+  const names = new Set([...help.matchAll(/(?:^\| {3}|<host> \| )([a-z]+)(?=[ \n])/gm)].map((m) => m[1]));
+  const all = Object.keys(GROUPS).filter((g) => existsSync(recordingFile(g))).map((g) => readFileSync(recordingFile(g), 'utf8')).join('\n');
+  const runs = [...all.matchAll(/^\$ (?:\S+=\S+ )*node (?:scripts|bin)\/phaseproof\.mjs (\S+).*\n(?:stdin\n(?:\|.*\n)*)?exit (\d+)/gm)];
+  assert.ok(names.size >= 20, 'the help was read');
+  for (const name of names) {
+    const codes = runs.filter((m) => m[1] === name).map((m) => m[2]);
+    assert.ok(codes.includes('0'), `${name} has no case that works`);
+    assert.ok(codes.some((code) => code !== '0'), `${name} has no refused case`);
+  }
+});
+
+// The hiding itself. A mask that hid too much would let a changed answer pass.
+const STUB = { shared: { bin: '/stub/bin', plugin: '/stub/plugin' }, project: '/stub/case/project', temp: '/stub/case/temp', root: '/stub/case' };
+const textFile = (text) => new Map([['file', { text }]]);
+const hashOf = (text) => createHash('sha256').update(text).digest('hex');
+
+test('a value met twice gets the same mask, and another value another one', () => {
+  const { mask } = makeMasker(STUB, ['sim-project'], Date.now());
+  assert.equal(mask('pp-sim-0000aaaa pp-sim-0000bbbb pp-sim-0000aaaa'), 'pp-sim-<sim-project-1> pp-sim-<sim-project-2> pp-sim-<sim-project-1>');
+});
+
+test('a mask that the recording does not list hides nothing', () => {
+  const { mask, used } = makeMasker(STUB, [], Date.now());
+  const text = `/stub/case/project pp-sim-0000aaaa (12 ms) ${new Date().toISOString()}`;
+  assert.equal(mask(text), text);
+  assert.equal(used.size, 0);
+});
+
+test('only a time of this run is hidden', () => {
+  const { mask } = makeMasker(STUB, ['time'], Date.now());
+  assert.equal(mask(`2026-01-15T10:00:00.000Z ${new Date().toISOString()}`), '2026-01-15T10:00:00.000Z <time>');
+});
+
+test('a hash is hidden only when what it was made from differs between runs', () => {
+  const masker = makeMasker(STUB, ['derived-hash'], Date.now());
+  const moving = '{"at":"/stub/case/project"}';
+  const fixed = '{"at":"src"}';
+  masker.learn(textFile(moving));
+  masker.learn(textFile(fixed));
+  assert.equal(masker.mask(`${hashOf(moving)} ${hashOf(fixed)}`), `<derived-hash-1> ${hashOf(fixed)}`);
+});

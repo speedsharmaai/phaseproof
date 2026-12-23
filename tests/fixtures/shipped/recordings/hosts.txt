@@ -1,0 +1,1152 @@
+=== install and uninstall codex
+$ node scripts/phaseproof.mjs install codex
+exit 0
+stdout
+| phaseproof will write 4 files in this project:
+|   .codex/hooks.json  phaseproof's PreToolUse and PostToolUse entries (existing hooks stay)
+|   .agents/skills/phaseproof-build/SKILL.md  a Codex skill
+|   .agents/skills/phaseproof-status/SKILL.md  a Codex skill
+|   AGENTS.md  a short section between phaseproof markers
+| It writes nothing in your home folder.
+| codex installed.
+| What the Codex host cannot do:
+|   - A file edit is refused before it happens. A shell command is reported after it ran; phaseproof does not undo it.
+|   - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.
+|   - The stop nudge and the session note stay Claude Code features.
+| Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof's hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review.
+|
+files
++ project/.agents/
++ project/.agents/skills/
++ project/.agents/skills/phaseproof-build/
++ project/.agents/skills/phaseproof-build/SKILL.md
+| ---
+| name: phaseproof-build
+| description: Stand-in skill for the golden test. Run $phaseproof-build, or ask phaseproof approve.
+| ---
+|
+| This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.
+|
+|
+| Run `phaseproof status`.
+| Read <plugin>/templates/scope.md.
+| Run `phaseproof review code`; the script fetches the reply and saves it, and you never write a file in `.phaseproof/reviews/`.
+| Hand the the builder role agent.
+|
++ project/.agents/skills/phaseproof-status/
++ project/.agents/skills/phaseproof-status/SKILL.md
+| ---
+| name: phaseproof-status
+| description: Stand-in skill for the golden test, see $phaseproof-status.
+| ---
+|
+| This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.
+|
+| Run `phaseproof status`.
+|
++ project/.codex/
++ project/.codex/hooks.json
+| {
+|   "hooks": {
+|     "PreToolUse": [
+|       {
+|         "matcher": "apply_patch|Bash",
+|         "hooks": [
+|           {
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host codex",
+|             "timeout": 30,
+|             "statusMessage": "phaseproof is checking this call"
+|           }
+|         ]
+|       }
+|     ],
+|     "PostToolUse": [
+|       {
+|         "matcher": "apply_patch|Bash",
+|         "hooks": [
+|           {
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/post.mjs\" --host codex",
+|             "timeout": 60
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "codex": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".codex/hooks.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [],
+|           "groups": {
+|             "PreToolUse": {
+|               "matcher": "apply_patch|Bash",
+|               "hooks": [
+|                 {
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host codex",
+|                   "timeout": 30,
+|                   "statusMessage": "phaseproof is checking this call"
+|                 }
+|               ]
+|             },
+|             "PostToolUse": {
+|               "matcher": "apply_patch|Bash",
+|               "hooks": [
+|                 {
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/post.mjs\" --host codex",
+|                   "timeout": 60
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         },
+|         {
+|           "path": ".agents/skills/phaseproof-build/SKILL.md",
+|           "kind": "skill",
+|           "existed": false,
+|           "after": "<derived-hash-3>"
+|         },
+|         {
+|           "path": ".agents/skills/phaseproof-status/SKILL.md",
+|           "kind": "skill",
+|           "existed": false,
+|           "after": "16e1b38bfdd418cfe0c38fd4b701ac593465d5ec02590e1972fc7963a2d244ed"
+|         },
+|         {
+|           "path": "AGENTS.md",
+|           "kind": "section",
+|           "existed": false,
+|           "prefix": "",
+|           "section": "<!-- phaseproof:begin -->\n## phaseproof\n\nThis project is held to a plan by phaseproof. Code files stay closed until the owner approves the phase; a hook refuses the write.\n\n- When a write is refused, `phaseproof status` shows what the phase is waiting on. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.\n- Reviews are fetched by the script: run `phaseproof review docs` or `phaseproof review code`. Never write a file in `.phaseproof/reviews/`.\n- Only the owner approves, by typing `phaseproof approve NN` in their own terminal. Do not run it, and do not edit `.codex/hooks.json`.\n<!-- phaseproof:end -->",
+|           "part": "8c40dcab6920e7ee208439c56e857bc334325870bafc4fef465d24f90fd1656e",
+|           "after": "b71bf4588dd4c43aad20db5bc3b545b8533bc9b3443313ccf6907ca84d0711ad"
+|         }
+|       ],
+|       "dirs": [
+|         ".codex",
+|         ".agents",
+|         ".agents/skills",
+|         ".agents/skills/phaseproof-build",
+|         ".agents/skills/phaseproof-status"
+|       ]
+|     }
+|   }
+| }
+|
++ project/AGENTS.md
+| <!-- phaseproof:begin -->
+| ## phaseproof
+|
+| This project is held to a plan by phaseproof. Code files stay closed until the owner approves the phase; a hook refuses the write.
+|
+| - When a write is refused, `phaseproof status` shows what the phase is waiting on. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.
+| - Reviews are fetched by the script: run `phaseproof review docs` or `phaseproof review code`. Never write a file in `.phaseproof/reviews/`.
+| - Only the owner approves, by typing `phaseproof approve NN` in their own terminal. Do not run it, and do not edit `.codex/hooks.json`.
+| <!-- phaseproof:end -->
+|
+
+$ node scripts/phaseproof.mjs install codex
+exit 0
+stdout
+| codex is already installed here. Nothing was written.
+| What the Codex host cannot do:
+|   - A file edit is refused before it happens. A shell command is reported after it ran; phaseproof does not undo it.
+|   - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.
+|   - The stop nudge and the session note stay Claude Code features.
+| Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof's hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review.
+|
+
+$ node scripts/phaseproof.mjs hosts
+exit 0
+stdout
+| Claude Code         tested live          blocks writes: yes: a file write is refused before it happens, a shell write is reported after
+|     ported: everything: write gate, shell report, stop nudge, session note, roles, skills and agents
+|     watch for: hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use
+|     checked 2026-12-12
+| Codex CLI           tested live          blocks writes: yes for file edits (refused before); a shell write is reported after (installed here)
+|     ported: write gate, shell report, skills, first review fetched by the script
+|     watch for: hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook
+|     checked 2026-12-12
+| GitHub Copilot CLI  built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call
+|     checked 2026-12-13
+| Gemini CLI          built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users
+|     checked 2026-12-13
+| Antigravity CLI     built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal
+|     checked 2026-12-13
+| Devin CLI           not supported yet    blocks writes: would be yes (exit 2 or a block decision)
+|     ported: nothing
+|     watch for: the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it
+|     checked 2026-12-13
+| Mistral Vibe        not supported yet    blocks writes: unclear (a pre_tool hook can deny, per its docs)
+|     ported: nothing
+|     watch for: its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only
+|     checked 2026-12-13
+| Cursor              not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to other products and disagree with each other
+|     checked 2026-12-12
+| Windsurf            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to another product and are unresolved
+|     checked 2026-12-12
+| Cline               not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| Roo Code            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| opencode            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: an open bug in how its hooks see calls made by subagents
+|     checked 2026-12-12
+| Aider               advisory             blocks writes: no: it has no hook that can refuse a write, so a gate for it is not supported yet
+|     ported: nothing
+|     watch for: reviews and the gate run beside it; nothing stops a write
+|     checked 2026-12-12
+|
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   hosts installed in this project: codex
+| warn Codex runs project hooks only for a trusted project and after you review them with /hooks. phaseproof cannot check that; if code is not closed in Codex, look there first
+| warn no provider is allowed for the first docs review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+| warn no provider is allowed for the first code review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+|
+
+$ node scripts/phaseproof.mjs uninstall codex
+exit 0
+stdout
+| codex uninstalled.
+|
+files
+- project/.agents/
+- project/.agents/skills/
+- project/.agents/skills/phaseproof-build/
+- project/.agents/skills/phaseproof-build/SKILL.md
+- project/.agents/skills/phaseproof-status/
+- project/.agents/skills/phaseproof-status/SKILL.md
+- project/.codex/
+- project/.codex/hooks.json
+- project/.phaseproof/approvals/hosts.json
+- project/AGENTS.md
+
+=== install and uninstall copilot
+$ node scripts/phaseproof.mjs install copilot
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .github/hooks/phaseproof.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| copilot installed.
+| What the Copilot CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine's folder, so do not commit .github/hooks/phaseproof.json. Copilot's cloud agent also reads that folder.
+|   - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.
+|   - The hook reference does not list the keys inside a file tool's arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths` for file tools, and patch text from `apply_patch`'s patch values only. The arguments are parsed once. On a file tool, an unknown key holding an object is refused and one holding plain text is ignored; on `apply_patch`, any unknown key is refused. A call whose path cannot be read is refused.
+|   - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.
+|   - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin's folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Copilot has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.github/
++ project/.github/hooks/
++ project/.github/hooks/phaseproof.json
+| {
+|   "version": 1,
+|   "hooks": {
+|     "preToolUse": [
+|       {
+|         "type": "command",
+|         "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell",
+|         "bash": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|         "powershell": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|         "timeoutSec": 30
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "copilot": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".github/hooks/phaseproof.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [
+|             "version"
+|           ],
+|           "groups": {
+|             "preToolUse": {
+|               "type": "command",
+|               "matcher": "create|edit|str_replace_editor|apply_patch|bash|powershell",
+|               "bash": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|               "powershell": "node \"<plugin>/scripts/hook.mjs\" --host copilot",
+|               "timeoutSec": 30
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         }
+|       ],
+|       "dirs": [
+|         ".github",
+|         ".github/hooks"
+|       ]
+|     }
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs install copilot
+exit 0
+stdout
+| copilot is already installed here. Nothing was written.
+| What the Copilot CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine's folder, so do not commit .github/hooks/phaseproof.json. Copilot's cloud agent also reads that folder.
+|   - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.
+|   - The hook reference does not list the keys inside a file tool's arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths` for file tools, and patch text from `apply_patch`'s patch values only. The arguments are parsed once. On a file tool, an unknown key holding an object is refused and one holding plain text is ignored; on `apply_patch`, any unknown key is refused. A call whose path cannot be read is refused.
+|   - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.
+|   - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin's folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Copilot has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+
+$ node scripts/phaseproof.mjs hosts
+exit 0
+stdout
+| Claude Code         tested live          blocks writes: yes: a file write is refused before it happens, a shell write is reported after
+|     ported: everything: write gate, shell report, stop nudge, session note, roles, skills and agents
+|     watch for: hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use
+|     checked 2026-12-12
+| Codex CLI           tested live          blocks writes: yes for file edits (refused before); a shell write is reported after
+|     ported: write gate, shell report, skills, first review fetched by the script
+|     watch for: hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook
+|     checked 2026-12-12
+| GitHub Copilot CLI  built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen (installed here)
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call
+|     checked 2026-12-13
+| Gemini CLI          built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users
+|     checked 2026-12-13
+| Antigravity CLI     built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal
+|     checked 2026-12-13
+| Devin CLI           not supported yet    blocks writes: would be yes (exit 2 or a block decision)
+|     ported: nothing
+|     watch for: the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it
+|     checked 2026-12-13
+| Mistral Vibe        not supported yet    blocks writes: unclear (a pre_tool hook can deny, per its docs)
+|     ported: nothing
+|     watch for: its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only
+|     checked 2026-12-13
+| Cursor              not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to other products and disagree with each other
+|     checked 2026-12-12
+| Windsurf            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to another product and are unresolved
+|     checked 2026-12-12
+| Cline               not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| Roo Code            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| opencode            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: an open bug in how its hooks see calls made by subagents
+|     checked 2026-12-12
+| Aider               advisory             blocks writes: no: it has no hook that can refuse a write, so a gate for it is not supported yet
+|     ported: nothing
+|     watch for: reviews and the gate run beside it; nothing stops a write
+|     checked 2026-12-12
+|
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   hosts installed in this project: copilot
+| warn no provider is allowed for the first docs review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+| warn no provider is allowed for the first code review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+|
+
+$ node scripts/phaseproof.mjs uninstall copilot
+exit 0
+stdout
+| copilot uninstalled.
+|
+files
+- project/.github/
+- project/.github/hooks/
+- project/.github/hooks/phaseproof.json
+- project/.phaseproof/approvals/hosts.json
+
+=== install and uninstall gemini
+$ node scripts/phaseproof.mjs install gemini
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .gemini/settings.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| gemini installed.
+| What the Gemini CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).
+|   - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.
+|   - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Gemini has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.gemini/
++ project/.gemini/settings.json
+| {
+|   "hooks": {
+|     "BeforeTool": [
+|       {
+|         "matcher": "^(write_file|replace|run_shell_command)$",
+|         "hooks": [
+|           {
+|             "name": "phaseproof",
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|             "timeout": 30000
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "gemini": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".gemini/settings.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [],
+|           "groups": {
+|             "BeforeTool": {
+|               "matcher": "^(write_file|replace|run_shell_command)$",
+|               "hooks": [
+|                 {
+|                   "name": "phaseproof",
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|                   "timeout": 30000
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         }
+|       ],
+|       "dirs": [
+|         ".gemini"
+|       ]
+|     }
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs install gemini
+exit 0
+stdout
+| gemini is already installed here. Nothing was written.
+| What the Gemini CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).
+|   - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.
+|   - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Gemini has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+
+$ node scripts/phaseproof.mjs hosts
+exit 0
+stdout
+| Claude Code         tested live          blocks writes: yes: a file write is refused before it happens, a shell write is reported after
+|     ported: everything: write gate, shell report, stop nudge, session note, roles, skills and agents
+|     watch for: hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use
+|     checked 2026-12-12
+| Codex CLI           tested live          blocks writes: yes for file edits (refused before); a shell write is reported after
+|     ported: write gate, shell report, skills, first review fetched by the script
+|     watch for: hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook
+|     checked 2026-12-12
+| GitHub Copilot CLI  built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call
+|     checked 2026-12-13
+| Gemini CLI          built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen (installed here)
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users
+|     checked 2026-12-13
+| Antigravity CLI     built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal
+|     checked 2026-12-13
+| Devin CLI           not supported yet    blocks writes: would be yes (exit 2 or a block decision)
+|     ported: nothing
+|     watch for: the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it
+|     checked 2026-12-13
+| Mistral Vibe        not supported yet    blocks writes: unclear (a pre_tool hook can deny, per its docs)
+|     ported: nothing
+|     watch for: its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only
+|     checked 2026-12-13
+| Cursor              not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to other products and disagree with each other
+|     checked 2026-12-12
+| Windsurf            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to another product and are unresolved
+|     checked 2026-12-12
+| Cline               not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| Roo Code            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| opencode            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: an open bug in how its hooks see calls made by subagents
+|     checked 2026-12-12
+| Aider               advisory             blocks writes: no: it has no hook that can refuse a write, so a gate for it is not supported yet
+|     ported: nothing
+|     watch for: reviews and the gate run beside it; nothing stops a write
+|     checked 2026-12-12
+|
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   hosts installed in this project: gemini
+| warn no provider is allowed for the first docs review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+| warn no provider is allowed for the first code review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+|
+
+$ node scripts/phaseproof.mjs uninstall gemini
+exit 0
+stdout
+| gemini uninstalled.
+|
+files
+- project/.gemini/
+- project/.gemini/settings.json
+- project/.phaseproof/approvals/hosts.json
+
+=== install and uninstall antigravity
+$ node scripts/phaseproof.mjs install antigravity
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .agents/hooks.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| antigravity installed.
+| What the Antigravity CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - The page documents a JSON refusal and no exit code, and says nothing about a crash or a timeout (the hook is set to 30 s). If either lets the call through, nothing stops it.
+|   - Headless runs: the page says an action that needs approval it cannot get is soft-denied, the run continues and exits 0. It does not say what a hook's refusal does there.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Antigravity has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.agents/
++ project/.agents/hooks.json
+| {
+|   "phaseproof": {
+|     "PreToolUse": [
+|       {
+|         "matcher": "^(write_file|edit_file|run_command)$",
+|         "hooks": [
+|           {
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host antigravity",
+|             "timeout": 30
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "antigravity": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".agents/hooks.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [],
+|           "groups": {
+|             "PreToolUse": {
+|               "matcher": "^(write_file|edit_file|run_command)$",
+|               "hooks": [
+|                 {
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host antigravity",
+|                   "timeout": 30
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "phaseproof"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         }
+|       ],
+|       "dirs": [
+|         ".agents"
+|       ]
+|     }
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs install antigravity
+exit 0
+stdout
+| antigravity is already installed here. Nothing was written.
+| What the Antigravity CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - The page documents a JSON refusal and no exit code, and says nothing about a crash or a timeout (the hook is set to 30 s). If either lets the call through, nothing stops it.
+|   - Headless runs: the page says an action that needs approval it cannot get is soft-denied, the run continues and exits 0. It does not say what a hook's refusal does there.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Antigravity has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+
+$ node scripts/phaseproof.mjs hosts
+exit 0
+stdout
+| Claude Code         tested live          blocks writes: yes: a file write is refused before it happens, a shell write is reported after
+|     ported: everything: write gate, shell report, stop nudge, session note, roles, skills and agents
+|     watch for: hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use
+|     checked 2026-12-12
+| Codex CLI           tested live          blocks writes: yes for file edits (refused before); a shell write is reported after
+|     ported: write gate, shell report, skills, first review fetched by the script
+|     watch for: hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook
+|     checked 2026-12-12
+| GitHub Copilot CLI  built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call
+|     checked 2026-12-13
+| Gemini CLI          built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users
+|     checked 2026-12-13
+| Antigravity CLI     built from the docs  blocks writes: yes: a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen (installed here)
+|     ported: write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note
+|     watch for: the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal
+|     checked 2026-12-13
+| Devin CLI           not supported yet    blocks writes: would be yes (exit 2 or a block decision)
+|     ported: nothing
+|     watch for: the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it
+|     checked 2026-12-13
+| Mistral Vibe        not supported yet    blocks writes: unclear (a pre_tool hook can deny, per its docs)
+|     ported: nothing
+|     watch for: its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only
+|     checked 2026-12-13
+| Cursor              not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to other products and disagree with each other
+|     checked 2026-12-12
+| Windsurf            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: the hook docs redirect to another product and are unresolved
+|     checked 2026-12-12
+| Cline               not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| Roo Code            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: two config formats disagree
+|     checked 2026-12-12
+| opencode            not supported yet    blocks writes: unknown
+|     ported: nothing
+|     watch for: an open bug in how its hooks see calls made by subagents
+|     checked 2026-12-12
+| Aider               advisory             blocks writes: no: it has no hook that can refuse a write, so a gate for it is not supported yet
+|     ported: nothing
+|     watch for: reviews and the gate run beside it; nothing stops a write
+|     checked 2026-12-12
+|
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   hosts installed in this project: antigravity
+| warn no provider is allowed for the first docs review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+| warn no provider is allowed for the first code review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+|
+
+$ node scripts/phaseproof.mjs uninstall antigravity
+exit 0
+stdout
+| antigravity uninstalled.
+|
+files
+- project/.agents/
+- project/.agents/hooks.json
+- project/.phaseproof/approvals/hosts.json
+
+=== install keeps what was there, and uninstall puts it back
+> write AGENTS.md
+
+> write .codex/hooks.json
+
+$ node scripts/phaseproof.mjs install codex
+exit 0
+stdout
+| phaseproof will write 4 files in this project:
+|   .codex/hooks.json  phaseproof's PreToolUse and PostToolUse entries (existing hooks stay)
+|   .agents/skills/phaseproof-build/SKILL.md  a Codex skill
+|   .agents/skills/phaseproof-status/SKILL.md  a Codex skill
+|   AGENTS.md  a short section between phaseproof markers
+| It writes nothing in your home folder.
+| codex installed.
+| What the Codex host cannot do:
+|   - A file edit is refused before it happens. A shell command is reported after it ran; phaseproof does not undo it.
+|   - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.
+|   - The stop nudge and the session note stay Claude Code features.
+| Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof's hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review.
+|
+files
++ project/.agents/
++ project/.agents/skills/
++ project/.agents/skills/phaseproof-build/
++ project/.agents/skills/phaseproof-build/SKILL.md
+| ---
+| name: phaseproof-build
+| description: Stand-in skill for the golden test. Run $phaseproof-build, or ask phaseproof approve.
+| ---
+|
+| This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.
+|
+|
+| Run `phaseproof status`.
+| Read <plugin>/templates/scope.md.
+| Run `phaseproof review code`; the script fetches the reply and saves it, and you never write a file in `.phaseproof/reviews/`.
+| Hand the the builder role agent.
+|
++ project/.agents/skills/phaseproof-status/
++ project/.agents/skills/phaseproof-status/SKILL.md
+| ---
+| name: phaseproof-status
+| description: Stand-in skill for the golden test, see $phaseproof-status.
+| ---
+|
+| This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.
+|
+| Run `phaseproof status`.
+|
+~ project/.codex/hooks.json
+| {
+|   "hooks": {
+|     "PreToolUse": [
+|       {
+|         "matcher": "x",
+|         "hooks": []
+|       },
+|       {
+|         "matcher": "apply_patch|Bash",
+|         "hooks": [
+|           {
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host codex",
+|             "timeout": 30,
+|             "statusMessage": "phaseproof is checking this call"
+|           }
+|         ]
+|       }
+|     ],
+|     "PostToolUse": [
+|       {
+|         "matcher": "apply_patch|Bash",
+|         "hooks": [
+|           {
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/post.mjs\" --host codex",
+|             "timeout": 60
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "codex": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".codex/hooks.json",
+|           "kind": "hooks",
+|           "existed": true,
+|           "before": "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"x\",\"hooks\":[]}]}}\n",
+|           "added": [],
+|           "groups": {
+|             "PreToolUse": {
+|               "matcher": "apply_patch|Bash",
+|               "hooks": [
+|                 {
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host codex",
+|                   "timeout": 30,
+|                   "statusMessage": "phaseproof is checking this call"
+|                 }
+|               ]
+|             },
+|             "PostToolUse": {
+|               "matcher": "apply_patch|Bash",
+|               "hooks": [
+|                 {
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/post.mjs\" --host codex",
+|                   "timeout": 60
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         },
+|         {
+|           "path": ".agents/skills/phaseproof-build/SKILL.md",
+|           "kind": "skill",
+|           "existed": false,
+|           "after": "<derived-hash-3>"
+|         },
+|         {
+|           "path": ".agents/skills/phaseproof-status/SKILL.md",
+|           "kind": "skill",
+|           "existed": false,
+|           "after": "16e1b38bfdd418cfe0c38fd4b701ac593465d5ec02590e1972fc7963a2d244ed"
+|         },
+|         {
+|           "path": "AGENTS.md",
+|           "kind": "section",
+|           "existed": true,
+|           "prefix": "\n",
+|           "section": "<!-- phaseproof:begin -->\n## phaseproof\n\nThis project is held to a plan by phaseproof. Code files stay closed until the owner approves the phase; a hook refuses the write.\n\n- When a write is refused, `phaseproof status` shows what the phase is waiting on. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.\n- Reviews are fetched by the script: run `phaseproof review docs` or `phaseproof review code`. Never write a file in `.phaseproof/reviews/`.\n- Only the owner approves, by typing `phaseproof approve NN` in their own terminal. Do not run it, and do not edit `.codex/hooks.json`.\n<!-- phaseproof:end -->",
+|           "part": "8c40dcab6920e7ee208439c56e857bc334325870bafc4fef465d24f90fd1656e",
+|           "after": "4e233dc847c563a6f801e5baa41da15be5f49d3cadcd291942eab5ca3e4e1257"
+|         }
+|       ],
+|       "dirs": [
+|         ".agents",
+|         ".agents/skills",
+|         ".agents/skills/phaseproof-build",
+|         ".agents/skills/phaseproof-status"
+|       ]
+|     }
+|   }
+| }
+|
+~ project/AGENTS.md
+| # Agents
+|
+| <!-- phaseproof:begin -->
+| ## phaseproof
+|
+| This project is held to a plan by phaseproof. Code files stay closed until the owner approves the phase; a hook refuses the write.
+|
+| - When a write is refused, `phaseproof status` shows what the phase is waiting on. Skills: $phaseproof-phase, $phaseproof-build, $phaseproof-quick, $phaseproof-status, $phaseproof-doctor.
+| - Reviews are fetched by the script: run `phaseproof review docs` or `phaseproof review code`. Never write a file in `.phaseproof/reviews/`.
+| - Only the owner approves, by typing `phaseproof approve NN` in their own terminal. Do not run it, and do not edit `.codex/hooks.json`.
+| <!-- phaseproof:end -->
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth)
+|   docs review  pass
+|   approved     no
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   hosts        codex, hook in place
+|
+
+$ node scripts/phaseproof.mjs uninstall codex
+exit 0
+stdout
+| codex uninstalled.
+|
+files
+- project/.agents/
+- project/.agents/skills/
+- project/.agents/skills/phaseproof-build/
+- project/.agents/skills/phaseproof-build/SKILL.md
+- project/.agents/skills/phaseproof-status/
+- project/.agents/skills/phaseproof-status/SKILL.md
+~ project/.codex/hooks.json
+| {"hooks":{"PreToolUse":[{"matcher":"x","hooks":[]}]}}
+|
+- project/.phaseproof/approvals/hosts.json
+~ project/AGENTS.md
+| # Agents
+|
+
+=== a removed hook entry closes approve
+$ node scripts/phaseproof.mjs install gemini
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .gemini/settings.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| gemini installed.
+| What the Gemini CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).
+|   - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.
+|   - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Gemini has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.gemini/
++ project/.gemini/settings.json
+| {
+|   "hooks": {
+|     "BeforeTool": [
+|       {
+|         "matcher": "^(write_file|replace|run_shell_command)$",
+|         "hooks": [
+|           {
+|             "name": "phaseproof",
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|             "timeout": 30000
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "gemini": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".gemini/settings.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [],
+|           "groups": {
+|             "BeforeTool": {
+|               "matcher": "^(write_file|replace|run_shell_command)$",
+|               "hooks": [
+|                 {
+|                   "name": "phaseproof",
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|                   "timeout": 30000
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1>",
+|           "after": "<derived-hash-2>"
+|         }
+|       ],
+|       "dirs": [
+|         ".gemini"
+|       ]
+|     }
+|   }
+| }
+|
+
+> take the entry out by hand
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: .gemini/settings.json: phaseproof's BeforeTool entry was removed or changed, so the gemini hook is not in place. The owner runs phaseproof uninstall gemini, then install gemini
+|
+
+$ node scripts/phaseproof.mjs doctor
+exit 1
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 01 in <project>
+| ok   gate runs 1 command
+| ok   hosts installed in this project: gemini
+| FAIL .gemini/settings.json: phaseproof's BeforeTool entry was removed or changed, so the gemini hook is not in place. The owner runs phaseproof uninstall gemini, then install gemini
+| warn no provider is allowed for the first docs review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+| warn no provider is allowed for the first code review (claude). The owner runs phaseproof allow claude; until then nobody can fetch it
+|
+stderr
+| phaseproof: 1 problem to fix
+|
+
+=== install refused
+$ node scripts/phaseproof.mjs install vim
+exit 1
+stderr
+| phaseproof: usage: phaseproof install <codex|copilot|gemini|antigravity>
+|
+
+> write .gemini/settings.json
+
+$ node scripts/phaseproof.mjs install gemini
+exit 1
+stdout
+| phaseproof will write 1 file in this project:
+|   .gemini/settings.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+|
+stderr
+| phaseproof: .gemini/settings.json is not valid JSON, so nothing was written. Fix or move it, then run install again. Everything written so far was put back
+|
+
+=== uninstall refused
+$ node scripts/phaseproof.mjs uninstall codex
+exit 1
+stderr
+| phaseproof: codex is not installed in this project
+|
+
+$ node scripts/phaseproof.mjs uninstall
+exit 1
+stderr
+| phaseproof: usage: phaseproof uninstall <codex|copilot|gemini|antigravity>
+|

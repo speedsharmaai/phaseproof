@@ -1,0 +1,20 @@
+{
+  "phase": "01",
+  "ranAt": "2026-01-15T10:00:00.000Z",
+  "head": "5f75f6adcd3fd234237aba245c928bbedf4f8f8c",
+  "results": [
+    {
+      "cmd": "node tools/check.cjs",
+      "code": 0,
+      "ms": 40,
+      "tail": "check passed"
+    }
+  ],
+  "base": "5f75f6adcd3fd234237aba245c928bbedf4f8f8c",
+  "fingerprint": {
+    "tracked": {
+      "src/login.js": "abbda8f8fb4bb64719cdf80a76b9aa3ae6fadcd3"
+    },
+    "untracked": {}
+  }
+}
