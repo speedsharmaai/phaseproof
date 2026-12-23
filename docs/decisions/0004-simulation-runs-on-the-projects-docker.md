@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** scripts/lib/sim/, templates/sim.json, templates/scenario.json
+**Applies to:** src/lib/sim/, templates/sim.json, templates/scenario.json
 
 ## Context
 

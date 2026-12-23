@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** sim/, scripts/lib/sim/, scripts/lib/proof/, scripts/lib/decide.mjs
+**Applies to:** sim/, src/lib/sim/, src/lib/proof/, src/lib/decide.mjs
 
 ## Context
 

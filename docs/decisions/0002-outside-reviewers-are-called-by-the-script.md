@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** scripts/lib/providers.mjs, scripts/lib/brief.mjs, scripts/lib/decide.mjs, PRIVACY.md
+**Applies to:** src/lib/providers.mjs, src/lib/brief.mjs, src/lib/decide.mjs, PRIVACY.md
 
 ## Context
 
