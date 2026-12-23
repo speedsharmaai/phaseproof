@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approvedProject, cli, cliAsync, put, tempProject } from './helpers.mjs';
 import { MANIFEST, clone } from './sim-fake.mjs';
-import { ManifestError, checkManifest, formatProblems, loadManifest } from '../scripts/lib/sim/manifest.mjs';
+import { ManifestError, checkManifest, formatProblems, loadManifest } from './internals/lib/sim/manifest.mjs';
 
 const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
 const keys = (m) => checkManifest(m).map((p) => p.key);

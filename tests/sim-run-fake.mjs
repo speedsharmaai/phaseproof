@@ -5,8 +5,8 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, commitAll, git, gitProject, put, tempProject } from './helpers.mjs';
 import { MANIFEST, clone, fakeDocker } from './sim-fake.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { projectName } from '../scripts/lib/sim/compose.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
+import { projectName } from './internals/lib/sim/compose.mjs';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 export const request = (path, extra = {}) => ({ kind: 'request', says: 'Ask.', method: 'GET', path, ...extra });

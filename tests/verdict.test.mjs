@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVerdict } from '../scripts/lib/verdict.mjs';
+import { parseVerdict } from './internals/lib/verdict.mjs';
 
 test('pass with only minor findings', () => {
   assert.equal(parseVerdict('VERDICT: PASS\n- [minor] a.js:1 naming').pass, true);

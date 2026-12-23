@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { urlPasswords, variants } from '../scripts/lib/proof/redact.mjs';
+import { urlPasswords, variants } from './internals/lib/proof/redact.mjs';
 
 // Account names that are also ordinary words. A home path still gives them away; the word alone says nothing.
 const PLAIN_WORDS = new Set(['runner', 'root', 'user', 'admin', 'ubuntu', 'node', 'app', 'test', 'docker', 'localhost']);

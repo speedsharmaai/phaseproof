@@ -5,10 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { respond } from '../scripts/hook.mjs';
-import { doctor } from '../scripts/lib/doctor.mjs';
-import { readHistory, recordHistory } from '../scripts/lib/history.mjs';
-import { configChanged, configHash, loadConfig, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
+import { respond } from './internals/hook.mjs';
+import { doctor } from './internals/lib/doctor.mjs';
+import { readHistory, recordHistory } from './internals/lib/history.mjs';
+import { configChanged, configHash, loadConfig, ppPath, readJson, writeJson } from './internals/lib/project.mjs';
 import {
   DEFAULTS,
   EFFORTS,
@@ -23,7 +23,7 @@ import {
   roleCall,
   roleForAgent,
   weakReviewerNote,
-} from '../scripts/lib/roles.mjs';
+} from './internals/lib/roles.mjs';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers.mjs';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));

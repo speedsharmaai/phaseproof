@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { captures, compareScenario, describe, judge, normalise } from '../scripts/lib/sim/compare.mjs';
-import { parseRunArgs, runOnce, simRun } from '../scripts/lib/sim/session.mjs';
-import { sha256 } from '../scripts/lib/project.mjs';
+import { captures, compareScenario, describe, judge, normalise } from './internals/lib/sim/compare.mjs';
+import { parseRunArgs, runOnce, simRun } from './internals/lib/sim/session.mjs';
+import { sha256 } from './internals/lib/project.mjs';
 import { cliAsync, git, tempProject } from './helpers.mjs';
 import { HEALTH, edit, request, scenario, simRig } from './sim-run-fake.mjs';
 

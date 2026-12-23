@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { clean, exampleNames, inTmp, parseArgs, prepare } from './e2e/prepare-example.mjs';
+import { PREPARE_EXAMPLE } from './internals/paths.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
-const PREPARE = fileURLToPath(new URL('./e2e/prepare-example.mjs', import.meta.url));
+const PREPARE = PREPARE_EXAMPLE;
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('CLAUDE')));
 const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanEnv() });
 const gitOut = (cwd, ...args) => sh(cwd, 'git', ...args).stdout.trim();

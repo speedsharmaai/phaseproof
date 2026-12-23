@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { decide } from '../scripts/lib/decide.mjs';
-import { runChecks } from '../scripts/lib/checks.mjs';
-import { doctor } from '../scripts/lib/doctor.mjs';
-import { approvalFile, findRoot, readJson, scopeHash, sha256, writeJson } from '../scripts/lib/project.mjs';
-import { parseVerdict } from '../scripts/lib/verdict.mjs';
-import { respond as hook } from '../scripts/hook.mjs';
+import { decide } from './internals/lib/decide.mjs';
+import { runChecks } from './internals/lib/checks.mjs';
+import { doctor } from './internals/lib/doctor.mjs';
+import { approvalFile, findRoot, readJson, scopeHash, sha256, writeJson } from './internals/lib/project.mjs';
+import { parseVerdict } from './internals/lib/verdict.mjs';
+import { respond as hook } from './internals/hook.mjs';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers.mjs';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

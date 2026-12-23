@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvedProject, cliAsync, put } from './helpers.mjs';
 import { MANIFEST, fakeDocker, recorded } from './sim-fake.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { DOOR_DIGEST, doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
-import { judgeSeal, probeProblems, reasonText, runProbe } from '../scripts/lib/sim/seal.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
+import { DOOR_DIGEST, doorSpec, projectName } from './internals/lib/sim/compose.mjs';
+import { judgeSeal, probeProblems, reasonText, runProbe } from './internals/lib/sim/seal.mjs';
 
 const door = doorSpec({ app: 3000 });
 const PROJECT = 'pp-sim-0281ab21';

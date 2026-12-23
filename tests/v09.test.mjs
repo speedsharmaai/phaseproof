@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { boundNote, factsFor, globMatches, loadFacts, rulings } from '../scripts/lib/facts.mjs';
-import { respond as hook } from '../scripts/hook.mjs';
-import { respond as session } from '../scripts/session.mjs';
+import { boundNote, factsFor, globMatches, loadFacts, rulings } from './internals/lib/facts.mjs';
+import { respond as hook } from './internals/hook.mjs';
+import { respond as session } from './internals/session.mjs';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers.mjs';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

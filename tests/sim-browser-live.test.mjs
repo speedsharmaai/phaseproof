@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './e2e/prepare-example.mjs';
-import { imageRef } from '../scripts/lib/sim/browser.mjs';
+import { imageRef } from './internals/lib/sim/browser.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const docker = (...args) => spawnSync('docker', args, { encoding: 'utf8', timeout: 30000 });

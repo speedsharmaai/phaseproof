@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './prepare-example.mjs';
-import { projectName } from '../../scripts/lib/sim/compose.mjs';
+import { projectName } from '../internals/lib/sim/compose.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const BASE_IMAGES = ['mongo:7.0.25', 'redis:7.4.12-alpine', 'redpandadata/redpanda:v24.3.18', 'wiremock/wiremock:3.13.2', 'nginx:1.30.9-alpine3.24-slim', 'curlimages/curl:8.24.0', 'node:22.23.4-alpine'];

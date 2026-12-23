@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scenario, simRig } from './sim-run-fake.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { onlineSetup } from '../scripts/lib/sim/online.mjs';
-import { WARM_TRIES, runOnce, warmMocks } from '../scripts/lib/sim/session.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
+import { onlineSetup } from './internals/lib/sim/online.mjs';
+import { WARM_TRIES, runOnce, warmMocks } from './internals/lib/sim/session.mjs';
 
 const MOCKS = { payments: { service: 'app', port: 8080, env: { app: 'PAYMENTS_URL' } }, mail: { service: 'app', port: 8081, env: { app: 'MAIL_URL' } } };
 const HEAD = { ref: 'head', images: {}, names: [] };

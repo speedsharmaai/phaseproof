@@ -8,16 +8,17 @@ import { join } from 'node:path';
 import { cliAsync, put, tempProject } from './helpers.mjs';
 import { clone, fakeDocker } from './sim-fake.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
-import { FaultError, createFaults } from '../scripts/lib/sim/faults.mjs';
-import { LIMITS, checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
-import { dockerRun, dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
-import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
-import { composeFile, faultFile, judgeNow } from '../scripts/lib/sim/run.mjs';
-import { runOnce } from '../scripts/lib/sim/session.mjs';
-import { runScenario, scrub } from '../scripts/lib/sim/steps.mjs';
-import { redact } from '../scripts/lib/sim/mocks.mjs';
-import { keepCalls } from '../scripts/lib/sim/drift.mjs';
-import { on } from '../scripts/lib/sim/signals.mjs';
+import { FaultError, createFaults } from './internals/lib/sim/faults.mjs';
+import { LIMITS, checkScenario, loadScenarios } from './internals/lib/sim/scenario.mjs';
+import { dockerRun, dockerSync, useDocker } from './internals/lib/sim/docker.mjs';
+import { doorSpec, projectName } from './internals/lib/sim/compose.mjs';
+import { composeFile, faultFile, judgeNow } from './internals/lib/sim/run.mjs';
+import { runOnce } from './internals/lib/sim/session.mjs';
+import { runScenario, scrub } from './internals/lib/sim/steps.mjs';
+import { redact } from './internals/lib/sim/mocks.mjs';
+import { keepCalls } from './internals/lib/sim/drift.mjs';
+import { on } from './internals/lib/sim/signals.mjs';
+import { CLI_CHILD, SIM_DIR } from './internals/paths.mjs';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const svc = (c) => c.Config.Labels['com.docker.compose.service'];
@@ -338,7 +339,7 @@ const waitFor = async (file, pattern) => {
 async function cut(t, { argv, marker, signal }) {
   const rig = await simRig(t, { scenarios: { health: scenario([{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health', expect: { status: 200 } }]) } });
   const logFile = join(rig.root, 'docker.log');
-  const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '3000', '4000', ...argv], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [CLI_CHILD, rig.root, '3000', '4000', ...argv], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => proc.kill('SIGKILL'));
   const seen = { out: '', err: '' };
   proc.stdout.on('data', (d) => (seen.out += d));
@@ -379,7 +380,7 @@ for (const [name, argv, marker, when] of CASES) {
 }
 
 test('no file in scripts/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
-  const dir = fileURLToPath(new URL('../scripts/lib/sim/', import.meta.url));
+  const dir = fileURLToPath(new URL(`../${SIM_DIR}/`, import.meta.url));
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'signals.mjs')) assert.doesNotMatch(readFileSync(join(dir, file), 'utf8'), /process\.(on|once)\(|SIGINT|SIGHUP/, file);
 });
 
@@ -417,7 +418,7 @@ for (const signal of ['SIGINT', 'SIGHUP']) {
     const slow = scenario([{ kind: 'run', says: 'Slow one.', service: 'app', argv: ['slow'], expect: { exit: 0 } }, { kind: 'run', says: 'Next one.', service: 'app', argv: ['next'] }]);
     const rig = await simRig(t, { scenarios: { slow } });
     const logFile = join(rig.root, 'docker.log');
-    const proc = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '300', '0', 'sim', 'run'], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(process.execPath, [CLI_CHILD, rig.root, '300', '0', 'sim', 'run'], { cwd: rig.root, stdio: ['ignore', 'pipe', 'pipe'] });
     t.after(() => proc.kill('SIGKILL'));
     let out = '';
     proc.stdout.on('data', (d) => (out += d));
@@ -509,7 +510,7 @@ test('Ctrl-C landing on the teardown\'s ps and on the sweep\'s cannot make it re
 
 test('Ctrl-C landing during the end-of-run cleanup of a normal sim run is handled: exit 130, the user is told, the containers are removed, no summary', { skip: POSIX }, async (t) => {
   const rig = await simRig(t);
-  const run = spawnGroup(t, rig.root, [fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url)), rig.root, '100', '0', 'sim', 'run'], { ...process.env, SELF_SIGINT_ON_RM: '1' });
+  const run = spawnGroup(t, rig.root, [CLI_CHILD, rig.root, '100', '0', 'sim', 'run'], { ...process.env, SELF_SIGINT_ON_RM: '1' });
   assert.deepEqual(await run.exited, { code: 130, sig: null });
   assert.match(run.seen.err, /^interrupted: what was started has been removed\n$/);
   assert.doesNotMatch(run.seen.out, /sim run \(after\)/);

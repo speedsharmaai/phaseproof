@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decide } from '../scripts/lib/decide.mjs';
-import { codeFingerprint, driftSince, isFingerprint, recordReview, reviewDrift, reviewRecordFile } from '../scripts/lib/drift.mjs';
-import { approvalFile, configHash, gateFile, readJson, samePath, scopeHash, writeJson } from '../scripts/lib/project.mjs';
-import { respond as post } from '../scripts/post.mjs';
-import { context } from '../scripts/session.mjs';
+import { decide } from './internals/lib/decide.mjs';
+import { codeFingerprint, driftSince, isFingerprint, recordReview, reviewDrift, reviewRecordFile } from './internals/lib/drift.mjs';
+import { approvalFile, configHash, gateFile, readJson, samePath, scopeHash, writeJson } from './internals/lib/project.mjs';
+import { respond as post } from './internals/post.mjs';
+import { context } from './internals/session.mjs';
 import { cli, PASS, put, tempProject } from './helpers.mjs';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

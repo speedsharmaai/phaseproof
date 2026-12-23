@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codexSkills } from '../scripts/lib/install.mjs';
-import { canon, decode, formatStack, pythonImports, scanStack, staleStack } from '../scripts/lib/stack.mjs';
-import { Unreadable, parseDocs, parseYaml, entry, value, scalar, items } from '../scripts/lib/stack-yaml.mjs';
-import { readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readNpm, readPom, readPyproject, readRequirements, readSpec } from '../scripts/lib/stack-read.mjs';
+import { codexSkills } from './internals/lib/install.mjs';
+import { canon, decode, formatStack, pythonImports, scanStack, staleStack } from './internals/lib/stack.mjs';
+import { Unreadable, parseDocs, parseYaml, entry, value, scalar, items } from './internals/lib/stack-yaml.mjs';
+import { readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readNpm, readPom, readPyproject, readRequirements, readSpec } from './internals/lib/stack-read.mjs';
 import { cli, gitProject, put, readAll, tempProject } from './helpers.mjs';
+import { LIB_DIR } from './internals/paths.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/stacks/', import.meta.url));
 const NAMES = ['node-orders', 'py-billing', 'next-chat'];
@@ -849,7 +850,7 @@ test('rule B has one choke point: the reviewer\'s stripe project, and no other c
   assert.deepEqual(r.candidates.map((c) => [c.name, c.file, c.use.file]), [['stripe', '.env', 'web/pay.js']]);
   assert.deepEqual(r.specs.map((s) => s.file), ['openapi/stripe.yaml']);
   assert.equal(r.entries[0].contract.source, 'sdk');
-  const callers = readdirSync(join(ROOT, 'scripts/lib')).filter((f) => /^stack.*\.mjs$/.test(f)).flatMap((f) => read(`scripts/lib/${f}`).split('\n').filter((l) => /\brelated\(/.test(l)));
+  const callers = readdirSync(join(ROOT, LIB_DIR)).filter((f) => /^stack.*\.mjs$/.test(f)).flatMap((f) => read(`${LIB_DIR}/${f}`).split('\n').filter((l) => /\brelated\(/.test(l)));
   assert.deepEqual(callers.map((l) => l.trim().slice(0, 40)), ['const find = (name, folder) => (byCanon.']);
 });
 
