@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { closedReason } from '../lib/decide.mjs';
-import { lastEdit } from '../lib/edits.mjs';
+import { lastEdit } from '../gate/io/index.ts';
 import { forgetSeen, pruneSeen } from '../lib/facts.mjs';
 import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from '../lib/project.mjs';
 import { parseVerdict } from '../lib/verdict.mjs';

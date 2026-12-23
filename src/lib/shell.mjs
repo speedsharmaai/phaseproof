@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isDoc } from './decide.mjs';
+import { isDoc } from '../phase/index.ts';
 import { inStateDir, loadConfig, readJson, sha256, simZone } from './project.mjs';
 
 const MAX_HASHED_BYTES = 1024 * 1024;

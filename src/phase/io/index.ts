@@ -1,3 +1,5 @@
+export { hookConfigFiles, hostsFile, hostsOther, installedFiles } from './host-record';
+export { installedHosts, readHosts, type HostRecord, type InstalledFile } from './host-record';
 export { changedLocked, lockedDigest } from './locks';
 export { findPluginRoot, PLUGIN_ROOT, pluginFile } from './plugin-files';
 export { currentPhase, findRoot, isActive, loadApproval, loadConfig, loadState } from './records';
@@ -26,4 +28,5 @@ export { assertWritable, reasonOf } from './providers/writable';
 export { configChanged, configHash, configWhat } from './config-hash';
 export { appliedFile, appliedFor, appliedState, readApproval } from './roles/applied';
 export { roleCall, unsignedStart } from './roles/applied';
+export { firstClosed, firstEntry, reviewRole } from './roles/first';
 export { loadRoles, readRolesSection } from './roles/load';

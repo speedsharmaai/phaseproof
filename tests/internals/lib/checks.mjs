@@ -1,1 +1,1 @@
-export { runChecks } from '../../../src/lib/checks.mjs';
+export { runChecks } from '../../../src/gate/io/index.ts';

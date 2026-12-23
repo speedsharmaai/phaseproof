@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -25,6 +25,14 @@ import {
   scopeMatches,
   simDigests,
   simZone,
+  firstClosed,
+  firstEntry,
+  hookConfigFiles,
+  hostsOther,
+  installedFiles,
+  installedHosts,
+  readHosts,
+  reviewRole,
 } from './internals/phase/io/index.mjs';
 
 const project = (files) => {
@@ -150,4 +158,36 @@ test('an approval file that is not an approval leaves an agent call alone', () =
   assert.equal(roleCall(root, builder, { phase: '01' }), null);
   assert.equal(loadApproval(root, '01'), null);
   assert.equal(roleCall(root, builder, { phase: '02' }).model, 'opus');
+});
+
+test('the hosts record names the tools and the hook files, and says when it is damaged', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-hosts-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const record = join(root, '.phaseproof/approvals/hosts.json');
+  assert.deepEqual(readHosts(root), { hosts: {}, damaged: false });
+  assert.equal(hostsOther(root), false);
+  mkdirSync(dirname(record), { recursive: true });
+  writeFileSync(record, '{');
+  assert.deepEqual(readHosts(root), { hosts: {}, damaged: true });
+  assert.equal(hostsOther(root), true);
+  const files = [{ path: 'a.json', kind: 'hooks' }, { path: 'b.md', kind: 'skill' }, null, { kind: 'hooks' }];
+  writeFileSync(record, JSON.stringify({ hosts: { codex: { files }, other: null } }));
+  assert.deepEqual(installedHosts(root), ['codex', 'other']);
+  assert.deepEqual(hookConfigFiles(root), ['a.json']);
+  assert.deepEqual(installedFiles({ files }).map((file) => file.path), ['a.json', 'b.md']);
+  assert.deepEqual(installedFiles(null), []);
+});
+
+test('a review role with a first provider closes its review file', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-first-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, '.phaseproof'), { recursive: true });
+  writeFileSync(join(root, '.phaseproof/config.json'), JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }));
+  assert.equal(reviewRole(root, 'code').role, 'code-reviewer');
+  assert.equal(reviewRole(root, 'design'), undefined);
+  assert.equal(firstEntry(root, 'code').provider, 'codex');
+  assert.equal(firstEntry(root, 'docs'), null);
+  assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-code.md'), true);
+  assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-docs.md'), false);
+  assert.equal(firstClosed(root, 'src/a.js'), false);
 });

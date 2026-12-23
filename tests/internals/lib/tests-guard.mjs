@@ -1,6 +1,2 @@
-export {
-  TEST_GLOBS,
-  isSkipLine,
-  isTestFile,
-  testTampering,
-} from '../../../src/lib/tests-guard.mjs';
+export { isSkipLine, isTestFile, TEST_GLOBS } from '../../../src/gate/index.ts';
+export { testTampering } from '../../../src/gate/io/index.ts';

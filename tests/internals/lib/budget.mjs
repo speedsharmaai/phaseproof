@@ -1,1 +1,2 @@
-export { measure, overBudget } from '../../../src/lib/budget.mjs';
+export { overBudget } from '../../../src/gate/index.ts';
+export { measure } from '../../../src/gate/io/index.ts';
