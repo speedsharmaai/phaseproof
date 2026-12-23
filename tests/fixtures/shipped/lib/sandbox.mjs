@@ -1,5 +1,5 @@
 // One throwaway folder per case: the project, a home, a temp folder, and a PATH that holds only git, Node and the case's fakes.
-import { chmodSync, copyFileSync, cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -28,13 +28,10 @@ const findOnPath = (name) =>
       }
     });
 
+// A hard link would be cheaper on Windows, but it is the program running this test, and Windows does not delete that.
 function linkProgram(from, to) {
-  try {
-    if (WINDOWS) linkSync(from, to);
-    else symlinkSync(from, to);
-  } catch {
-    copyFileSync(from, to);
-  }
+  if (WINDOWS) copyFileSync(from, to);
+  else symlinkSync(from, to);
 }
 
 // Shared by every case and read only. The plugin is a copy of what ships, so no path of this checkout can reach a recording,
