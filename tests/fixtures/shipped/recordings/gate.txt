@@ -529,6 +529,142 @@ files
 | }
 |
 
+=== gate after a quick approval, with more code than the budget
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs init --check node -e "process.exit(0)"
+exit 0
+stdout
+| tracking started at phase 01
+|
+files
++ project/.phaseproof/
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/blocks/
++ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node -e \"process.exit(0)\""
+|   ],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ]
+| }
+|
++ project/.phaseproof/gates/
++ project/.phaseproof/reviews/
++ project/.phaseproof/runs/
++ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "01"
+| }
+|
+
+> commit the plan
+
+$ node scripts/phaseproof.mjs approve 01 --quick
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. Approved as quick: no docs review. The gate will run: node -e "process.exit(0)". Budget: 10 lines of code.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "base": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "size": "quick",
+|   "scopeHash": "d26910024bd04b7ec4e82be30e4a20a3cae1cfc0d05fda93520af0a177064d6b",
+|   "docsReview": null,
+|   "configHash": "e599ddb62ba4d501305d2fe50a618da91fdcf0566ef688533c4eff18fb6412e9",
+|   "locked": {}
+| }
+|
+
+> write src/a.js
+
+> write .phaseproof/reviews/phase-01-code.md
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth), approved as quick
+|   docs review  skipped, the owner approved it as quick (no review report)
+|   approved     yes
+|   checks       not run
+|   code review  pass
+|   gate         open
+|   budget       31/10 lines, 1 files, OVER
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node -e "process.exit(0)" (<duration> ms)
+| check before trusting this gate (warnings, the gate does not block on them):
+|   code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none
+|   this phase changed 31 lines (budget 10). Split the rest into the next phase, or the owner raises the budget and approves again
+| phase 01 gate: PASS
+|
+files
++ project/.phaseproof/gates/phase-01.json
+| {
+|   "phase": "01",
+|   "passedAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "checks": [
+|     {
+|       "cmd": "node -e \"process.exit(0)\"",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": null,
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [
+|     "code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none",
+|     "this phase changed 31 lines (budget 10). Split the rest into the next phase, or the owner raises the budget and approves again"
+|   ],
+|   "testWarnings": []
+| }
+|
++ project/.phaseproof/runs/phase-01-checks.json
+| {
+|   "phase": "01",
+|   "ranAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "results": [
+|     {
+|       "cmd": "node -e \"process.exit(0)\"",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": ""
+|     }
+|   ],
+|   "base": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "fingerprint": {
+|     "tracked": {
+|       "src/a.js": "11c48540b76ab9e85e59c8f2b127544a2174877b"
+|     },
+|     "untracked": {}
+|   }
+| }
+|
+
 === approve again after the scope changed
 > write phases/phase-02-logout/scope.md
 

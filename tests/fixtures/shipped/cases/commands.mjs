@@ -81,6 +81,16 @@ const gate = [
     cli('init', '--check', 'node -e "process.exit(0)"'),
     cli('approve', '01', '--quick'),
   ]),
+  one('gate after a quick approval, with more code than the budget', gitRepo, [
+    write('phases/phase-01-auth/scope.md', '# Phase 01\n\n**Budget:** 10 lines\n'),
+    cli('init', '--check', 'node -e "process.exit(0)"'),
+    change('commit the plan', (box) => box.commit('plan')),
+    cli('approve', '01', '--quick'),
+    write('src/a.js', Array.from({ length: 30 }, (_, i) => `export const v${i} = ${i};\n`).join('')),
+    write('.phaseproof/reviews/phase-01-code.md', PASS),
+    cli('status'),
+    cli('gate'),
+  ]),
   one('approve again after the scope changed', approved, [
     write('phases/phase-02-logout/scope.md', '# Phase 02 - logout\n\n**Goal:** more\n'),
     write('.phaseproof/reviews/phase-02-docs.md', `${PASS}- [minor] read again\n`),
