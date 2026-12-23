@@ -1,12 +1,11 @@
-import { closedReason } from './lib/decide.mjs';
-import { isMain } from './lib/main.mjs';
-import { recordDocsReview, recordReview } from './lib/drift.mjs';
-import { recordEdit } from './lib/edits.mjs';
-import { recordHistory } from './lib/history.mjs';
-import { hostsOther } from './lib/install.mjs';
-import { describeViolation, ownerNotice, verify } from './lib/shell.mjs';
-import { findRoot, isActive } from './lib/project.mjs';
-import { HOSTS, hostArg } from './hosts/index.mjs';
+import { closedReason } from '../lib/decide.mjs';
+import { recordDocsReview, recordReview } from '../lib/drift.mjs';
+import { recordEdit } from '../lib/edits.mjs';
+import { recordHistory } from '../lib/history.mjs';
+import { hostsOther } from '../lib/install.mjs';
+import { describeViolation, ownerNotice, verify } from '../lib/shell.mjs';
+import { findRoot, isActive } from '../lib/project.mjs';
+import { HOSTS, hostArg } from '../hosts/index.mjs';
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 
@@ -33,11 +32,4 @@ export function respond(raw, projectDir = undefined, host = 'claude') {
   } catch {
     return '';
   }
-}
-
-if (isMain(import.meta.url)) {
-  let raw = '';
-  process.stdin.setEncoding('utf8');
-  for await (const chunk of process.stdin) raw += chunk;
-  process.stdout.write(respond(raw, undefined, hostArg(process.argv.slice(2))));
 }

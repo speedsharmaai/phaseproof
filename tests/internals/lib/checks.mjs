@@ -1,1 +1,1 @@
-export { runChecks } from '../../../scripts/lib/checks.mjs';
+export { runChecks } from '../../../src/lib/checks.mjs';

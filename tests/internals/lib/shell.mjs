@@ -5,4 +5,4 @@ export {
   snapshot,
   storeDir,
   verify,
-} from '../../../scripts/lib/shell.mjs';
+} from '../../../src/lib/shell.mjs';

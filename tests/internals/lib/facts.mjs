@@ -5,4 +5,4 @@ export {
   globMatches,
   loadFacts,
   rulings,
-} from '../../../scripts/lib/facts.mjs';
+} from '../../../src/lib/facts.mjs';

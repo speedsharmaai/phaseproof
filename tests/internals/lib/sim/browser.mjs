@@ -6,4 +6,4 @@ export {
   imageRef,
   lastChars,
   referencesFor,
-} from '../../../../scripts/lib/sim/browser.mjs';
+} from '../../../../src/lib/sim/browser.mjs';

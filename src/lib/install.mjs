@@ -1,10 +1,10 @@
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { PLUGIN_ROOT } from '../phase/io/plugin-files.ts';
 import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
-export const PLUGIN_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+export { PLUGIN_ROOT };
 export const HOST_NAMES = ['codex', 'copilot', 'gemini', 'antigravity'];
 
 const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall', 'stack', 'simulate', 'proof']);

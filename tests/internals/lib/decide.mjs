@@ -1,1 +1,1 @@
-export { decide, judge, toProjectPath } from '../../../scripts/lib/decide.mjs';
+export { decide, judge, toProjectPath } from '../../../src/lib/decide.mjs';

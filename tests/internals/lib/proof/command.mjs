@@ -1,1 +1,1 @@
-export { parseProofArgs } from '../../../../scripts/lib/proof/command.mjs';
+export { parseProofArgs } from '../../../../src/lib/proof/command.mjs';

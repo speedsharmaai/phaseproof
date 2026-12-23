@@ -3,4 +3,4 @@ export {
   doorSpec,
   projectName,
   sealedNetwork,
-} from '../../../../scripts/lib/sim/compose.mjs';
+} from '../../../../src/lib/sim/compose.mjs';

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { hostGroups, writeHosts } from '../scripts/hosts-data.mjs';
-import { hostsTable } from '../../scripts/lib/hosts.mjs';
+import { hostsTable } from '../../src/lib/hosts.mjs';
 import { CLAUDE_COMMANDS, CODEX_COMMANDS, breakPieces, displayParts, shellText } from '../.vitepress/theme/commands.ts';
 import { copyWords, createCopier } from '../.vitepress/theme/copier.ts';
 import { createControls } from '../.vitepress/theme/flow/controls.ts';

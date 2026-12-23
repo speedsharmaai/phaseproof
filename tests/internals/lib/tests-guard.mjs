@@ -3,4 +3,4 @@ export {
   isSkipLine,
   isTestFile,
   testTampering,
-} from '../../../scripts/lib/tests-guard.mjs';
+} from '../../../src/lib/tests-guard.mjs';

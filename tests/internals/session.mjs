@@ -1,1 +1,1 @@
-export { context, records, respond } from '../../scripts/session.mjs';
+export { context, records, respond } from '../../src/cli/session.mjs';

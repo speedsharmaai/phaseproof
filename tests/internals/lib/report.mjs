@@ -1,1 +1,1 @@
-export { report } from '../../../scripts/lib/report.mjs';
+export { report } from '../../../src/lib/report.mjs';

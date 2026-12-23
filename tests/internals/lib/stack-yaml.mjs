@@ -6,4 +6,4 @@ export {
   parseYaml,
   scalar,
   value,
-} from '../../../scripts/lib/stack-yaml.mjs';
+} from '../../../src/lib/stack-yaml.mjs';

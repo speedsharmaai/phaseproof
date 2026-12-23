@@ -5,4 +5,4 @@ export {
   pick,
   runScenario,
   scrub,
-} from '../../../../scripts/lib/sim/steps.mjs';
+} from '../../../../src/lib/sim/steps.mjs';

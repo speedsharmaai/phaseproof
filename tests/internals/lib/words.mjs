@@ -1,1 +1,1 @@
-export { ownerWord, words } from '../../../scripts/lib/words.mjs';
+export { ownerWord, words } from '../../../src/lib/words.mjs';

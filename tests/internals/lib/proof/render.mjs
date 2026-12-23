@@ -1,1 +1,1 @@
-export { esc, render } from '../../../../scripts/lib/proof/render.mjs';
+export { esc, render } from '../../../../src/lib/proof/render.mjs';

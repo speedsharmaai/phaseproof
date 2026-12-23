@@ -3,4 +3,4 @@ export {
   probeProblems,
   reasonText,
   runProbe,
-} from '../../../../scripts/lib/sim/seal.mjs';
+} from '../../../../src/lib/sim/seal.mjs';

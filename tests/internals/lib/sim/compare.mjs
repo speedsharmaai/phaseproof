@@ -5,4 +5,4 @@ export {
   describe,
   judge,
   normalise,
-} from '../../../../scripts/lib/sim/compare.mjs';
+} from '../../../../src/lib/sim/compare.mjs';

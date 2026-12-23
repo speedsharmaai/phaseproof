@@ -3,4 +3,4 @@ export {
   driftLines,
   keepCalls,
   simDrift,
-} from '../../../../scripts/lib/sim/drift.mjs';
+} from '../../../../src/lib/sim/drift.mjs';

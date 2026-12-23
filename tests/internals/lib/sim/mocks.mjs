@@ -7,4 +7,4 @@ export {
   stubsFromCalls,
   stubsFromSpec,
   writeStubs,
-} from '../../../../scripts/lib/sim/mocks.mjs';
+} from '../../../../src/lib/sim/mocks.mjs';

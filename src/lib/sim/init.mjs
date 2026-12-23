@@ -6,8 +6,8 @@ import { dockerSync } from './docker.mjs';
 import { MOCK_IMAGE, doorSpec } from './compose.mjs';
 import { MANIFEST, OVERLAY, checkManifest, formatProblems } from './manifest.mjs';
 import { parseSpec, stubsFromSpec, writeStubs } from './mocks.mjs';
+import INFRA from './infra.json' with { type: 'json' };
 
-const INFRA = JSON.parse(readFileSync(new URL('./infra.json', import.meta.url), 'utf8'));
 const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'];
 const MOCK_PORT = 8080;
 

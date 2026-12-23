@@ -1,1 +1,1 @@
-export { addressesFrom, onlineModel, onlineSetup } from '../../../../scripts/lib/sim/online.mjs';
+export { addressesFrom, onlineModel, onlineSetup } from '../../../../src/lib/sim/online.mjs';

@@ -1,36 +1,35 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { measure, overBudget } from './lib/budget.mjs';
-import { allPassed, runChecks } from './lib/checks.mjs';
-import { codeFingerprint, reviewDrift } from './lib/drift.mjs';
-import { lockIssues } from './lib/locks.mjs';
-import { doctor } from './lib/doctor.mjs';
-import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from './lib/outside.mjs';
-import { phrase } from './hosts/codex.mjs';
-import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from './lib/install.mjs';
-import { firstReview, firstReviewer, strictFirst } from './lib/first.mjs';
-import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from './lib/hosts.mjs';
-import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from './lib/providers.mjs';
-import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from './lib/facts.mjs';
-import { report } from './lib/report.mjs';
-import { RootUnreadable, formatStack, scanStack } from './lib/stack.mjs';
-import { isMain } from './lib/main.mjs';
-import { InitRefusal, simInit } from './lib/sim/init.mjs';
-import { SimRefusal, simDown, simStatus, simUp } from './lib/sim/run.mjs';
-import { simRun } from './lib/sim/session.mjs';
-import { simDrift } from './lib/sim/drift.mjs';
-import { onlineSetup } from './lib/sim/online.mjs';
-import { onlineSim } from './lib/owner.mjs';
-import { simCompare } from './lib/sim/compare.mjs';
-import { browserDiagnostics, simPullBrowser } from './lib/sim/browser.mjs';
-import { ProofRefusal, signProof } from './lib/sim/proof.mjs';
-import { dockerDiagnostics } from './lib/sim/env.mjs';
-import { judgeProof } from './lib/proof/record.mjs';
-import { proofCommand } from './lib/proof/command.mjs';
-import { ReportRefusal } from './lib/proof/build.mjs';
-import { ManifestError } from './lib/sim/manifest.mjs';
-import { DockerError } from './lib/sim/docker.mjs';
+import { measure, overBudget } from '../lib/budget.mjs';
+import { allPassed, runChecks } from '../lib/checks.mjs';
+import { codeFingerprint, reviewDrift } from '../lib/drift.mjs';
+import { lockIssues } from '../lib/locks.mjs';
+import { doctor } from '../lib/doctor.mjs';
+import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
+import { phrase } from '../hosts/codex.mjs';
+import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
+import { firstReview, firstReviewer, strictFirst } from '../lib/first.mjs';
+import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from '../lib/hosts.mjs';
+import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from '../lib/providers.mjs';
+import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from '../lib/facts.mjs';
+import { report } from '../lib/report.mjs';
+import { RootUnreadable, formatStack, scanStack } from '../lib/stack.mjs';
+import { InitRefusal, simInit } from '../lib/sim/init.mjs';
+import { SimRefusal, simDown, simStatus, simUp } from '../lib/sim/run.mjs';
+import { simRun } from '../lib/sim/session.mjs';
+import { simDrift } from '../lib/sim/drift.mjs';
+import { onlineSetup } from '../lib/sim/online.mjs';
+import { onlineSim } from '../lib/owner.mjs';
+import { simCompare } from '../lib/sim/compare.mjs';
+import { browserDiagnostics, simPullBrowser } from '../lib/sim/browser.mjs';
+import { ProofRefusal, signProof } from '../lib/sim/proof.mjs';
+import { dockerDiagnostics } from '../lib/sim/env.mjs';
+import { judgeProof } from '../lib/proof/record.mjs';
+import { proofCommand } from '../lib/proof/command.mjs';
+import { ReportRefusal } from '../lib/proof/build.mjs';
+import { ManifestError } from '../lib/sim/manifest.mjs';
+import { DockerError } from '../lib/sim/docker.mjs';
 import {
   EFFORTS,
   MODELS,
@@ -44,7 +43,7 @@ import {
   appliedFor,
   unsignedStart,
   weakReviewerNote,
-} from './lib/roles.mjs';
+} from '../lib/roles.mjs';
 import {
   approvalFile,
   blockFile,
@@ -84,10 +83,10 @@ import {
   scopeText,
   sha256,
   writeJson,
-} from './lib/project.mjs';
-import { parseVerdict } from './lib/verdict.mjs';
-import { usableDocPath } from './lib/decide.mjs';
-import { testTampering } from './lib/tests-guard.mjs';
+} from '../lib/project.mjs';
+import { parseVerdict } from '../lib/verdict.mjs';
+import { usableDocPath } from '../lib/decide.mjs';
+import { testTampering } from '../lib/tests-guard.mjs';
 
 const USAGE = `usage: phaseproof <command>
 
@@ -727,9 +726,4 @@ export function main(argv, { root = process.cwd(), out = console.log, err = cons
   } catch (e) {
     return failed(e);
   }
-}
-
-if (isMain(import.meta.url)) {
-  const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  process.exitCode = await main(process.argv.slice(2), { root: process.argv[2] === 'init' ? start : findRoot(start) });
 }
