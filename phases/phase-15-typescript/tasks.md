@@ -47,8 +47,8 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 ## 4 · The bottom: `kernel/` and `phase/`
 
 - [ ] `kernel/`: results, text, tokens, paths, hashing, redaction of a text given a list of secrets; and under `kernel/io/` files, git, processes, the clock and the environment
-- [ ] `tooling/check-graph.ts`: reads the bundler's list of imports and runs in CI, and fails on a cycle, an import that goes up, an import that skips a folder's `index.ts`, or a forbidden folder name. The bundler does not list type-only imports, so those are read from the source
-- [ ] Strict lint for every converted folder from its first commit. Folders that are still JavaScript are listed in one array in the lint config, and the list only gets shorter
+- [x] `tooling/check-graph.ts`: reads the bundler's list of imports and runs in CI, and fails on a cycle, an import that goes up, an import that skips a folder's `index.ts`, or a forbidden folder name. The bundler does not list type-only imports, so those are read from the source
+- [x] Strict lint for every converted folder from its first commit. Folders that are still JavaScript are listed in one array in the lint config, and the list only gets shorter
 - [ ] `project.mjs` is split into scope, approval, config, state and locks. The old file stays as a list of re-exports while its 38 users move over, and goes away with the last one
 - [ ] Roles and providers move in. The first import cycle ends here: both take the values they need instead of importing the project
 - [ ] The list of supported tools and where each keeps its config moves here from `install.mjs`, because the gate, the drift check and the installer all need it
