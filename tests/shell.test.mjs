@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, linkSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, lutimesSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeViolation, dirtyCodeFiles, ownerNotice, snapshot, storeDir, verify } from './internals/lib/shell.mjs';
@@ -326,6 +326,18 @@ test('prune only removes its own old snapshot files, and corrupt snapshots are d
   assert.equal(verify(root, 'bad'), null);
   assert.equal(existsSync(join(dir, `${key}-bad.json`)), false);
   assert.equal(snapshot(root, 'b1', { background: true }), false);
+});
+
+test('prune leaves alone a link that only has the name of a snapshot', { skip: process.platform === 'win32' }, (t) => {
+  const root = closedRepo(t);
+  snapshot(root, 'seed');
+  const dir = storeDir(root);
+  const link = join(dir, `${readdirSync(dir)[0].slice(0, 12)}-link.json`);
+  symlinkSync(join(root, 'README.md'), link);
+  const old = new Date(Date.now() - 48 * 3600 * 1000);
+  lutimesSync(link, old, old);
+  snapshot(root, 'pr1');
+  assert.ok(lstatSync(link).isSymbolicLink());
 });
 
 test('a symlink or hardlink planted at the temp snapshot name is never written through', { skip: process.platform === 'win32' }, (t) => {
