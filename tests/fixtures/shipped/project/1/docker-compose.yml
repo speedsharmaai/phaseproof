@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://db/shop
+      STRIPE_API_BASE: https://api.stripe.com
+    depends_on: [db, cache]
+  db:
+    image: postgres:17
+  cache:
+    image: redis:7

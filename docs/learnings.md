@@ -39,3 +39,34 @@ Probed on 2026-12-12 with Codex CLI 0.160.0 (model gpt-5.6-luna), a throwaway lo
 - Codex reads project skills from `.agents/skills/<name>/SKILL.md` (frontmatter `name` and `description`) in every folder from the working directory up to the repository root, and `AGENTS.md` from the project. The hook `command` is one string, so a path with spaces is quoted inside it. (applies to: scripts/lib/install.mjs)
 - A hook run by Codex inherits the environment of the process that started Codex, `CLAUDE_*` variables included, but has no `CLAUDE_PROJECT_DIR`. The adapter takes the project from the message's `cwd` only. (applies to: scripts/hook.mjs, scripts/post.mjs)
 - Phase 02 tests pinned eight built-in providers, a config error for a first entry with a provider, and an allowed short name; this phase's contract changes all three, so those tests were changed on the planner's decision and `claude` is an ordinary ninth built-in. (applies to: scripts/lib/providers.mjs, scripts/lib/roles.mjs)
+
+## Phase 15 - TypeScript, in small files
+
+Measured on 2026-12-23 on the code of 1.0.3, before anything moved. Apple M1 Pro, macOS, Node 22.23.4.
+
+| What | At 1.0.3 |
+|---|---|
+| Files in `scripts/` and `bin/` | 71: 68 `.mjs` with 11,474 lines, and 3 data files with 31 lines |
+| Longest files | `stack.mjs` 748 lines, `phaseproof.mjs` 735, `proof/redact.mjs` 681, `stack-read.mjs` 529 |
+| Longest functions | `scanStack` 416 lines, `runOnce` 145, `createFaults` 131, `simUp` 115, `words` 114 |
+| Lines with `let` or `var` | 325, all of them `let` |
+| `catch` clauses | 193. 132 never read the error, and 40 have no statement in them |
+| Lines over 140 characters | 747 |
+| Tests | 1,045 in 51 files with 8 helper files, without the golden test. 47 of the 51 name `scripts/` |
+| Coverage, without the golden test and the Docker tests | 97.83% of lines, 91.75% of branches, 98.29% of functions |
+| Hook start-up, median of 25 runs | 50 to 53 ms for a write, 50 to 51 ms for a shell command. An empty `node -e 0` takes 30 to 31 ms |
+
+How to measure again:
+
+- Source: parse every `.mjs` under `scripts/` and `bin/`. Count lines, variable declarations that are not `const`, `catch` clauses whose body does not use the error, and the line span of each function.
+- Coverage: `node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-include='bin/**'` with every `tests/*.test.mjs` except `shipped.test.mjs`. One test with a time limit ("hostile 1 MB inputs") can fail under coverage on a busy machine; the numbers stand.
+- Hook start-up: on a quiet machine (load under 10), make the stored project of `tests/fixtures/shipped/project/` in a temporary folder, with code open. Start `node scripts/hook.mjs` once to warm up, then 25 times, each with a `Write` message for `src/a.js` on standard input and `CLAUDE_PROJECT_DIR` set, and take the median of the wall times. Time `node -e 0` the same way, so that the two can be compared on another machine.
+
+What the golden test taught:
+
+- A hash made from a file that holds a temporary path or a time differs on every run. The test hides a hash only when it can make the same hash from a file that holds such a value, so a hash of fixed content is still compared. (applies to: tests/fixtures/shipped/lib/mask.mjs)
+- `sim up` starts the containers and looks at them at the same moment, and either order shows on some runs only. A look before the start prints a line about waiting and makes two more calls. A look that reads the fake's state half written fails and is tried again, which adds one call. So the fake holds the look until the start has happened, and replaces its state file whole. (applies to: tests/fixtures/shipped/fakes/docker.cjs)
+- Calls that phaseproof makes side by side arrive in any order, so the recording sorts them. (applies to: tests/fixtures/shipped/lib/record.mjs)
+- A hidden hash is named after the form and the file it was made from. A plain number would let a hash of the wrong file pass. (applies to: tests/fixtures/shipped/lib/mask.mjs)
+- On Windows only the backslashes after a hidden folder are turned into `/`. Inside JSON a path has two or four of them, so a single one there is an escape such as a new line. (applies to: tests/fixtures/shipped/lib/mask.mjs)
+- A test that gives a process only git and Node on `PATH` must add `System32` on Windows, because a timed out check is stopped with `taskkill`, which Node finds only through `PATH`. (applies to: scripts/lib/run-check.mjs, tests/fixtures/shipped/lib/sandbox.mjs)

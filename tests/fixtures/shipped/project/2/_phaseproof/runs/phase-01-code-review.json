@@ -1,0 +1,12 @@
+{
+  "phase": "01",
+  "recordedAt": "2026-01-15T10:00:00.000Z",
+  "base": "5f75f6adcd3fd234237aba245c928bbedf4f8f8c",
+  "review": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+  "fingerprint": {
+    "tracked": {
+      "src/login.js": "abbda8f8fb4bb64719cdf80a76b9aa3ae6fadcd3"
+    },
+    "untracked": {}
+  }
+}

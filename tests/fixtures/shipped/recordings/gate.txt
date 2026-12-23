@@ -1,0 +1,867 @@
+=== gate passes the stored project without approving again
+> write .phaseproof/reviews/phase-02-code.md
+
+> save it the way a session does
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node tools/check.cjs (<duration> ms)
+|   ok   node tools/check.cjs (<duration> ms)
+| phase 02 gate: PASS
+|
+files
++ project/.phaseproof/gates/phase-02.json
+| {
+|   "phase": "02",
+|   "passedAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "checks": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [],
+|   "testWarnings": []
+| }
+|
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     yes
+|   checks       pass
+|   code review  pass
+|   gate         passed
+|   locked tests tests/logout.test.cjs
+|   budget       4/200 lines, 2/5 files
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+$ node scripts/phaseproof.mjs report
+exit 0
+stdout
+| phaseproof report
+|
+| phase  name                      status       code reviews
+| 01     login                     gate passed  1 review, 0 failed, 0 blocker findings; 1 gate warning
+| 02     logout                    gate passed  1 review, 0 failed, 0 blocker findings; 0 gate warnings
+|
+| 2 phases closed. 2 reviews recorded (docs, design and code), 0 failed, 0 blocker findings across them, 1 gate warning.
+|
+
+$ node scripts/phaseproof.mjs next
+exit 0
+stdout
+| now on phase 03. Write its scope and tasks, get them reviewed, then ask the owner to approve.
+|
+files
+~ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "03"
+| }
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 03 (no phase folder yet)
+|   docs review  no review report
+|   approved     no
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+=== gate refused without a code review
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: code review for phase 02: no review report (.phaseproof/reviews/phase-02-code.md)
+|
+
+=== gate refused when code changed after the review
+> write .phaseproof/reviews/phase-02-code.md
+
+> save it the way a session does
+
+> write src/logout.js
+
+$ node scripts/phaseproof.mjs gate 02
+exit 1
+stderr
+| phaseproof: code changed after the code review was saved: src/logout.js. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review
+|
+
+=== gate refused when a locked test changed
+> write tests/logout.test.cjs
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: locked test tests/logout.test.cjs changed since phase 02 was approved. The owner restores it, or approves again
+|
+
+=== doctor and gate when a locked test was removed
+> delete the locked test
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 02 in <project>
+| ok   roles in config.json: builder sonnet/high. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean
+| ok   gate runs 2 commands
+| warn locked test tests/logout.test.cjs does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
+| warn phase 02 changed since approval, so code is closed until the owner approves again
+| warn openai: the environment variable OPENAI_API_KEY is not set
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: locked test tests/logout.test.cjs changed since phase 02 was approved. The owner restores it, or approves again
+|
+
+=== gate refused when the scope changed
+> write phases/phase-02-logout/scope.md
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     stale, scope changed since approval
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: phase 02 scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again
+|
+
+=== gate refused by a failing check
+> write src/broken.js
+
+> write .phaseproof/reviews/phase-02-code.md
+
+> save it the way a session does
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stdout
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|
+stderr
+| phaseproof: checks failing, gate stays open
+|
+files
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/broken.js": "57f89ed173cae22442fad153c14536788d557663",
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+=== gate refused for a phase never approved
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: phase 01 was never approved
+|
+
+=== gate warns about a deleted test
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "base": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|   "configHash": "604ff2e1599d3685170314dd555310456e33020541e5d915a8602725ffb3b129",
+|   "locked": {}
+| }
+|
+
+> delete tests/login.test.cjs, which is committed and not locked
+
+> write .phaseproof/reviews/phase-01-code.md
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node tools/check.cjs (<duration> ms)
+| check before trusting this gate (warnings, the gate does not block on them):
+|   code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none
+|   possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)
+| phase 01 gate: PASS
+|
+files
++ project/.phaseproof/gates/
++ project/.phaseproof/gates/phase-01.json
+| {
+|   "phase": "01",
+|   "passedAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "checks": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [
+|     "code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none",
+|     "possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)"
+|   ],
+|   "testWarnings": [
+|     "possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)"
+|   ]
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-checks.json
+| {
+|   "phase": "01",
+|   "ranAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     }
+|   ],
+|   "base": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/login.test.cjs": "deleted"
+|     },
+|     "untracked": {}
+|   }
+| }
+|
+
+=== gate warns about skipped tests
+> write tests/logout.test.cjs
+
+> write tests/login.test.cjs
+
+> write .phaseproof/reviews/phase-02-code.md
+
+> save it the way a session does
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node tools/check.cjs (<duration> ms)
+|   ok   node tools/check.cjs (<duration> ms)
+| check before trusting this gate (warnings, the gate does not block on them):
+|   possible skip or focus added in tests/login.test.cjs: test.skip('later', () => {});
+| phase 02 gate: PASS
+|
+files
++ project/.phaseproof/gates/phase-02.json
+| {
+|   "phase": "02",
+|   "passedAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "checks": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [
+|     "possible skip or focus added in tests/login.test.cjs: test.skip('later', () => {});"
+|   ],
+|   "testWarnings": [
+|     "possible skip or focus added in tests/login.test.cjs: test.skip('later', () => {});"
+|   ]
+| }
+|
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6",
+|       "tests/login.test.cjs": "d918d8081c5c63a33ee1a515733e9a22fff4b679"
+|     }
+|   }
+| }
+|
+
+=== approve
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "0e21bb65695d0d4881132c8150b5218575829552",
+|   "base": "0e21bb65695d0d4881132c8150b5218575829552",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|   "configHash": "604ff2e1599d3685170314dd555310456e33020541e5d915a8602725ffb3b129",
+|   "locked": {}
+| }
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|
+
+=== approve as quick, with no git history
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs init --check node -e "process.exit(0)"
+exit 0
+stdout
+| tracking started at phase 01
+|
+files
++ project/.phaseproof/
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/blocks/
++ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node -e \"process.exit(0)\""
+|   ],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ]
+| }
+|
++ project/.phaseproof/gates/
++ project/.phaseproof/reviews/
++ project/.phaseproof/runs/
++ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "01"
+| }
+|
+
+$ node scripts/phaseproof.mjs approve 01 --quick
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. This project is not a git repository, so the shell guard, the test comparison, the budget and the "code changed after review" check are off. Run git init, commit once and approve again. Approved as quick: no docs review. The scope allows removing tests: tests/old.test.js. The gate will run: node -e "process.exit(0)". Budget: 10 lines of code.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": null,
+|   "base": null,
+|   "size": "quick",
+|   "scopeHash": "d6f03763864b1ac4c572913adc8314a6587ac3601d026bdd7ff6b42d3b3a447a",
+|   "docsReview": null,
+|   "configHash": "e599ddb62ba4d501305d2fe50a618da91fdcf0566ef688533c4eff18fb6412e9",
+|   "locked": {}
+| }
+|
+
+=== gate after a quick approval, with more code than the budget
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs init --check node -e "process.exit(0)"
+exit 0
+stdout
+| tracking started at phase 01
+|
+files
++ project/.phaseproof/
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/blocks/
++ project/.phaseproof/config.json
+| {
+|   "checks": [
+|     "node -e \"process.exit(0)\""
+|   ],
+|   "docPaths": [
+|     "docs/",
+|     "phases/",
+|     "design/"
+|   ]
+| }
+|
++ project/.phaseproof/gates/
++ project/.phaseproof/reviews/
++ project/.phaseproof/runs/
++ project/.phaseproof/state.json
+| {
+|   "version": 1,
+|   "phase": "01"
+| }
+|
+
+> commit the plan
+
+$ node scripts/phaseproof.mjs approve 01 --quick
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. Approved as quick: no docs review. The gate will run: node -e "process.exit(0)". Budget: 10 lines of code.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "base": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "size": "quick",
+|   "scopeHash": "d26910024bd04b7ec4e82be30e4a20a3cae1cfc0d05fda93520af0a177064d6b",
+|   "docsReview": null,
+|   "configHash": "e599ddb62ba4d501305d2fe50a618da91fdcf0566ef688533c4eff18fb6412e9",
+|   "locked": {}
+| }
+|
+
+> write src/a.js
+
+> write .phaseproof/reviews/phase-01-code.md
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth), approved as quick
+|   docs review  skipped, the owner approved it as quick (no review report)
+|   approved     yes
+|   checks       not run
+|   code review  pass
+|   gate         open
+|   budget       31/10 lines, 1 files, OVER
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node -e "process.exit(0)" (<duration> ms)
+| check before trusting this gate (warnings, the gate does not block on them):
+|   code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none
+|   this phase changed 31 lines (budget 10). Split the rest into the next phase, or the owner raises the budget and approves again
+| phase 01 gate: PASS
+|
+files
++ project/.phaseproof/gates/phase-01.json
+| {
+|   "phase": "01",
+|   "passedAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "checks": [
+|     {
+|       "cmd": "node -e \"process.exit(0)\"",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": null,
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [
+|     "code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none",
+|     "this phase changed 31 lines (budget 10). Split the rest into the next phase, or the owner raises the budget and approves again"
+|   ],
+|   "testWarnings": []
+| }
+|
++ project/.phaseproof/runs/phase-01-checks.json
+| {
+|   "phase": "01",
+|   "ranAt": "<time>",
+|   "head": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "results": [
+|     {
+|       "cmd": "node -e \"process.exit(0)\"",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": ""
+|     }
+|   ],
+|   "base": "210002b641442ed03a589cf46d7c865e814465ea",
+|   "fingerprint": {
+|     "tracked": {
+|       "src/a.js": "11c48540b76ab9e85e59c8f2b127544a2174877b"
+|     },
+|     "untracked": {}
+|   }
+| }
+|
+
+=== approve again after the scope changed
+> write phases/phase-02-logout/scope.md
+
+> write .phaseproof/reviews/phase-02-docs.md
+
+$ node scripts/phaseproof.mjs approve 02 --new-base
+exit 0
+stdout
+| phase 02 approved. Code is open for this phase. No longer locked: tests/logout.test.cjs. Roles signed: builder sonnet/high; the others are at their defaults. No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known. Outside reviewers signed: code-reviewer + openai (gpt-test) at api.openai.com, advisory. The gate will run: node tools/check.cjs.
+|
+files
+~ project/.phaseproof/approvals/phase-02.json
+| {
+|   "phase": "02",
+|   "approvedAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "base": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "size": "full",
+|   "scopeHash": "f5ceeb3ef3726f00949728cfdb406c543a542e8ae00a11ecc9606ea5ef9e7d01",
+|   "docsReview": "0767fede4c5060fa3913d4b216397158c41ac05f3d03434e055b2052dea22baf",
+|   "configHash": "64cad22756338a40a88502b0d2c851b98c67b6c66b671a0dffd44cd301017888",
+|   "roles": [
+|     {
+|       "role": "researcher",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "explorer",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "builder",
+|       "model": "sonnet",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "doc-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "design-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "code-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "ship-verifier",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     }
+|   ],
+|   "appliedCount": 0,
+|   "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+|   "outside": [
+|     {
+|       "role": "code-reviewer",
+|       "provider": "openai",
+|       "model": "gpt-test",
+|       "required": false,
+|       "settings": "96aec13f993da5fed30e810a56e2fad2128654886330997a32ac0b8ca0cbf51f"
+|     }
+|   ],
+|   "locked": {}
+| }
+|
+
+=== approve refused without a docs review
+> write .phaseproof/reviews/phase-01-docs.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: docs review for phase 01: no review report (.phaseproof/reviews/phase-01-docs.md)
+|
+
+=== approve refused for a locked test that cannot be locked
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test tests/missing.test.js does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test src/a.js does not look like a test file. Only tests can be locked.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test ../outside.test.js is outside the project. List paths relative to the project folder.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test /nowhere/x.test.js: write it as a path relative to the project folder, with forward slashes.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test tools does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
+|
+
+=== approve refused
+$ node scripts/phaseproof.mjs approve 01 --fast
+exit 1
+stderr
+| phaseproof: unknown option --fast. Options: --quick, --new-base
+|
+
+$ node scripts/phaseproof.mjs approve 02
+exit 1
+stderr
+| phaseproof: current phase is 01, not 02
+|
+
+> write .phaseproof/reviews/phase-01-docs.md
+
+$ node scripts/phaseproof.mjs approve
+exit 1
+stderr
+| phaseproof: docs review for phase 01: verdict is FAIL (.phaseproof/reviews/phase-01-docs.md)
+|
+
+=== block
+> write .phaseproof/reviews/phase-02-code.md
+
+$ node scripts/phaseproof.mjs block
+exit 0
+stdout
+| phase 02 blocked: verdict is FAIL. Code is closed until the owner runs /phaseproof:approve 02.
+|
+files
++ project/.phaseproof/blocks/
++ project/.phaseproof/blocks/phase-02.json
+| {
+|   "phase": "02",
+|   "blockedAt": "<time>",
+|   "reason": "verdict is FAIL",
+|   "blockers": [
+|     "- [blocker] src/logout.js:1 no test"
+|   ]
+| }
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 02 (phase-02-logout)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  verdict is FAIL
+|   gate         open
+|   locked tests tests/logout.test.cjs
+|   budget       4/200 lines, 2/5 files
+|   roles        builder sonnet/high
+|   code review by openai (advisory)  not reviewed
+|   BLOCKED      verdict is FAIL, waiting on the owner
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: phase 02 is blocked. The owner has to approve it again first
+|
+
+=== block refused without a failed review
+$ node scripts/phaseproof.mjs block
+exit 1
+stderr
+| phaseproof: block is for a failed code review, and phase 02 has none
+|
+
+=== next refused before the gate
+$ node scripts/phaseproof.mjs next
+exit 1
+stderr
+| phaseproof: phase 02 has not passed its gate
+|

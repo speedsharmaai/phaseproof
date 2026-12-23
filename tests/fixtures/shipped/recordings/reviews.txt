@@ -1,0 +1,1265 @@
+=== secret files are left out of the brief, and a secret in code is not
+> write server.pem, credentials.json, keys/id_rsa, .aws/config, deploy.key, .npmrc with "not-a-real-secret-1"
+
+> commit them
+
+$ node scripts/phaseproof.mjs allow local
+exit 0
+stdout
+| local allowed (command): <node-program> tools/reviewer.cjs {out}
+| Key: none; the tool uses its own sign-in.
+| It runs in your project folder and can read every file in it, including files that look like secrets.
+| Its round count for phase 01 starts again. Undo with: phaseproof allow --remove local
+|
+files
++ project/.git/phaseproof/
++ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {}
+| }
+|
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+| runs/outside-reviews.jsonl -text
+| reviews/phase-*-*.*.md -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 1,
+|     "head": "cbdfb551a8b61bce36a6a8b990abd2da93677113a186a387f968df2e2c4a9bf0"
+|   }
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+|
+
+$ node scripts/phaseproof.mjs review docs
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
+~ project/.phaseproof/reviews/phase-01-docs.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
++ project/.phaseproof/runs/reviews.jsonl
+| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-1>/reply.md
+| < (long text 1:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, docs review.
+|
+| ===== reviewer instructions =====
+| Stand-in for the docs review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. Roles signed: all seven at their defaults. No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known. Outside reviewers signed: code-reviewer + local (test-model) at the command node tools/reviewer.cjs {out}, required. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "a3a6ea05e349337d08b52ac11f30c5512e139dcb",
+|   "base": "a3a6ea05e349337d08b52ac11f30c5512e139dcb",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>",
+|   "configHash": "e8cf178198544c2d9355d17ded0e96b872774e6ef7acd676b71743080bb029ca",
+|   "roles": [
+|     {
+|       "role": "researcher",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "explorer",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "builder",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "doc-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "design-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "code-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "ship-verifier",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     }
+|   ],
+|   "appliedCount": 0,
+|   "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+|   "outside": [
+|     {
+|       "role": "code-reviewer",
+|       "provider": "local",
+|       "model": "test-model",
+|       "required": true,
+|       "settings": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14"
+|     }
+|   ],
+|   "locked": {}
+| }
+|
+
+> write server.pem, credentials.json, keys/id_rsa, .aws/config, deploy.key, .npmrc with "not-a-real-secret-2"
+
+> write new.pem
+
+> write src/a.js
+
+$ node scripts/phaseproof.mjs review code
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3, 7 files left out of the brief
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true,
+|     "01|code|local|07e51f2d3a6ee151e01c55010351b1af0963479bbf07b6f39a99082f6c269152|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1,
+|   "01|code|local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 3,
+|     "head": "<derived-hash-4: line 3 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
++ project/.phaseproof/reviews/phase-01-code.local.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+| {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5: file text of project/.phaseproof/reviews/phase-01-code.local.md>","fingerprint":"07e51f2d3a6ee151e01c55010351b1af0963479bbf07b6f39a99082f6c269152","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-2>/reply.md
+| < (long text 2:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, code review. Base commit: a3a6ea05e349337d08b52ac11f30c5512e139dcb.
+|
+| ===== reviewer instructions =====
+| Stand-in for the code review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| ===== diff: src/a.js =====
+| diff --git a/src/a.js b/src/a.js
+| index cc798ff..4823727 100644
+| --- a/src/a.js
+| +++ b/src/a.js
+| @@ -1 +1 @@
+| -export const a = 1;
+| +export const password = 'planted-Passw0rd-7431';
+|
+|
+| ===== left out of this brief (7) =====
+| .aws/config (looks like a secret)
+| .npmrc (looks like a secret)
+| credentials.json (looks like a secret)
+| deploy.key (looks like a secret)
+| keys/id_rsa (looks like a secret)
+| server.pem (looks like a secret)
+| new.pem (looks like a secret)
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+=== review with --only and --outside-only
+$ node scripts/phaseproof.mjs allow local
+exit 0
+stdout
+| local allowed (command): <node-program> tools/reviewer.cjs {out}
+| Key: none; the tool uses its own sign-in.
+| It runs in your project folder and can read every file in it, including files that look like secrets.
+| Its round count for phase 01 starts again. Undo with: phaseproof allow --remove local
+|
+files
++ project/.git/phaseproof/
++ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {}
+| }
+|
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+| runs/outside-reviews.jsonl -text
+| reviews/phase-*-*.*.md -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 1,
+|     "head": "cbdfb551a8b61bce36a6a8b990abd2da93677113a186a387f968df2e2c4a9bf0"
+|   }
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+|
+
+$ node scripts/phaseproof.mjs review docs --only local
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
+~ project/.phaseproof/reviews/phase-01-docs.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
++ project/.phaseproof/runs/reviews.jsonl
+| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-1>/reply.md
+| < (long text 1:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, docs review.
+|
+| ===== reviewer instructions =====
+| Stand-in for the docs review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. Roles signed: all seven at their defaults. No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known. Outside reviewers signed: code-reviewer + local (test-model) at the command node tools/reviewer.cjs {out}, required. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
+|   "base": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>",
+|   "configHash": "e8cf178198544c2d9355d17ded0e96b872774e6ef7acd676b71743080bb029ca",
+|   "roles": [
+|     {
+|       "role": "researcher",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "explorer",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "builder",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "doc-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "design-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "code-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "ship-verifier",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     }
+|   ],
+|   "appliedCount": 0,
+|   "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+|   "outside": [
+|     {
+|       "role": "code-reviewer",
+|       "provider": "local",
+|       "model": "test-model",
+|       "required": true,
+|       "settings": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14"
+|     }
+|   ],
+|   "locked": {}
+| }
+|
+
+> write src/a.js
+
+$ node scripts/phaseproof.mjs review code --outside-only
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true,
+|     "01|code|local|5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1,
+|   "01|code|local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 3,
+|     "head": "<derived-hash-4: line 3 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
++ project/.phaseproof/reviews/phase-01-code.local.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+| {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5: file text of project/.phaseproof/reviews/phase-01-code.local.md>","fingerprint":"5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-2>/reply.md
+| < (long text 2:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, code review. Base commit: 0d5277b2f8b55ffd9616bf2bee2074d493517f9a.
+|
+| ===== reviewer instructions =====
+| Stand-in for the code review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| ===== diff: src/a.js =====
+| diff --git a/src/a.js b/src/a.js
+| index cc798ff..66d48fc 100644
+| --- a/src/a.js
+| +++ b/src/a.js
+| @@ -1 +1 @@
+| -export const a = 1;
+| +export const a = 2;
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+=== allow and remove
+$ node scripts/phaseproof.mjs allow ollama
+exit 0
+stdout
+| ollama allowed (http): http://localhost:11434/v1
+| Key: none needed.
+| It will receive the phase docs and the diff, without files that look like secrets, at localhost:11434 (this computer).
+| Its round count for phase 02 starts again. Undo with: phaseproof allow --remove ollama
+|
+files
++ project/.git/phaseproof/
++ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {}
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "openai": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 300000,
+|         "kind": "http",
+|         "baseUrl": "https://api.openai.com/v1",
+|         "keyEnv": "OPENAI_API_KEY"
+|       },
+|       "hash": "96aec13f993da5fed30e810a56e2fad2128654886330997a32ac0b8ca0cbf51f",
+|       "allowedAt": "2026-01-15T10:00:00.000Z"
+|     },
+|     "ollama": {
+|       "settings": {
+|         "maxChars": 16000,
+|         "timeoutMs": 300000,
+|         "kind": "http",
+|         "baseUrl": "http://localhost:11434/v1",
+|         "keyEnv": null
+|       },
+|       "hash": "310e59cdc36bf2986301957812be12078f848be0e371c747d3754a18c4db6f45",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "cbee36246e655923a402ce0efb3fec5e61ff1a5808f02e2121c67e699cfdb0e2"
+|   }
+| }
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"openai","phase":"01","prev":""}
+| {"type":"reset","provider":"ollama","phase":"02","prev":"34d03c56b425ca579c521823f7d78b723526f8fa4c9bfa27dc1bd512e914d72c"}
+|
+
+$ node scripts/phaseproof.mjs providers
+exit 0
+stdout
+| codex       command  not allowed            not ready: codex not on PATH              codex exec --sandbox read-only --skip-git-repo-check --ephemeral -m {model} -o {out} -
+| ollama      http     allowed                ready                                     http://localhost:11434/v1
+| lmstudio    http     not allowed            ready                                     http://localhost:1234/v1
+| openai      http     allowed                not ready: OPENAI_API_KEY is not set      https://api.openai.com/v1
+| deepseek    http     not allowed            not ready: DEEPSEEK_API_KEY is not set    https://api.deepseek.com
+| gemini      http     not allowed            not ready: GEMINI_API_KEY is not set      https://generativelanguage.googleapis.com/v1beta/openai
+| openrouter  http     not allowed            not ready: OPENROUTER_API_KEY is not set  https://openrouter.ai/api/v1
+| groq        http     not allowed            not ready: GROQ_API_KEY is not set        https://api.groq.com/openai/v1
+| claude      command  not allowed            not ready: claude not on PATH             claude -p --model {model} --permission-mode plan --no-session-persistence
+|
+
+$ node scripts/phaseproof.mjs allow --remove ollama
+exit 0
+stdout
+| ollama is no longer allowed
+|
+files
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "openai": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 300000,
+|         "kind": "http",
+|         "baseUrl": "https://api.openai.com/v1",
+|         "keyEnv": "OPENAI_API_KEY"
+|       },
+|       "hash": "96aec13f993da5fed30e810a56e2fad2128654886330997a32ac0b8ca0cbf51f",
+|       "allowedAt": "2026-01-15T10:00:00.000Z"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "cbee36246e655923a402ce0efb3fec5e61ff1a5808f02e2121c67e699cfdb0e2"
+|   }
+| }
+|
+
+$ node scripts/phaseproof.mjs providers
+exit 0
+stdout
+| codex       command  not allowed            not ready: codex not on PATH              codex exec --sandbox read-only --skip-git-repo-check --ephemeral -m {model} -o {out} -
+| ollama      http     not allowed            ready                                     http://localhost:11434/v1
+| lmstudio    http     not allowed            ready                                     http://localhost:1234/v1
+| openai      http     allowed                not ready: OPENAI_API_KEY is not set      https://api.openai.com/v1
+| deepseek    http     not allowed            not ready: DEEPSEEK_API_KEY is not set    https://api.deepseek.com
+| gemini      http     not allowed            not ready: GEMINI_API_KEY is not set      https://generativelanguage.googleapis.com/v1beta/openai
+| openrouter  http     not allowed            not ready: OPENROUTER_API_KEY is not set  https://openrouter.ai/api/v1
+| groq        http     not allowed            not ready: GROQ_API_KEY is not set        https://api.groq.com/openai/v1
+| claude      command  not allowed            not ready: claude not on PATH             claude -p --model {model} --permission-mode plan --no-session-persistence
+|
+
+=== allow refused
+$ node scripts/phaseproof.mjs allow nobody
+exit 1
+stderr
+| phaseproof: nobody is not a provider. Known: codex, ollama, lmstudio, openai, deepseek, gemini, openrouter, groq, claude
+|
+
+$ node scripts/phaseproof.mjs allow
+exit 1
+stderr
+| phaseproof: usage: phaseproof allow <provider> | phaseproof allow --remove <provider>
+|
+
+$ node scripts/phaseproof.mjs allow --remove groq
+exit 1
+stderr
+| phaseproof: groq is not allowed
+|
+
+$ node scripts/phaseproof.mjs allow codex
+exit 1
+stderr
+| phaseproof: codex was not found on PATH, so codex cannot be allowed
+|
+
+=== review by a program, docs then code
+$ node scripts/phaseproof.mjs allow local
+exit 0
+stdout
+| local allowed (command): <node-program> tools/reviewer.cjs {out}
+| Key: none; the tool uses its own sign-in.
+| It runs in your project folder and can read every file in it, including files that look like secrets.
+| Its round count for phase 01 starts again. Undo with: phaseproof allow --remove local
+|
+files
++ project/.git/phaseproof/
++ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {}
+| }
+|
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+| runs/outside-reviews.jsonl -text
+| reviews/phase-*-*.*.md -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 1,
+|     "head": "cbdfb551a8b61bce36a6a8b990abd2da93677113a186a387f968df2e2c4a9bf0"
+|   }
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+|
+
+$ node scripts/phaseproof.mjs review docs
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
+~ project/.phaseproof/reviews/phase-01-docs.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
++ project/.phaseproof/runs/reviews.jsonl
+| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-1>/reply.md
+| < (long text 1:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, docs review.
+|
+| ===== reviewer instructions =====
+| Stand-in for the docs review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. Roles signed: all seven at their defaults. No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known. Outside reviewers signed: code-reviewer + local (test-model) at the command node tools/reviewer.cjs {out}, required. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
+|   "base": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>",
+|   "configHash": "e8cf178198544c2d9355d17ded0e96b872774e6ef7acd676b71743080bb029ca",
+|   "roles": [
+|     {
+|       "role": "researcher",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "explorer",
+|       "model": "haiku",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "builder",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     },
+|     {
+|       "role": "doc-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "design-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "code-reviewer",
+|       "model": "opus",
+|       "effort": "high"
+|     },
+|     {
+|       "role": "ship-verifier",
+|       "model": "sonnet",
+|       "effort": "medium"
+|     }
+|   ],
+|   "appliedCount": 0,
+|   "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+|   "outside": [
+|     {
+|       "role": "code-reviewer",
+|       "provider": "local",
+|       "model": "test-model",
+|       "required": true,
+|       "settings": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14"
+|     }
+|   ],
+|   "locked": {}
+| }
+|
+
+> write src/a.js
+
+$ node scripts/phaseproof.mjs review code
+exit 0
+stdout
+| local      PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:local|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true,
+|     "01|code|local|5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290|fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14": true
+|   },
+|   "01|docs|first:local": 1,
+|   "01|code|local": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "local": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 900000,
+|         "kind": "command",
+|         "command": [
+|           "node",
+|           "tools/reviewer.cjs",
+|           "{out}"
+|         ]
+|       },
+|       "hash": "fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14",
+|       "path": "<node-program>",
+|       "resolved": "<node-program>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 3,
+|     "head": "<derived-hash-4: line 3 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
++ project/.phaseproof/reviews/phase-01-code.local.md
+| <!-- outside review: provider=local model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] src/logout.js:1 name it better
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"local","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+| {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5: file text of project/.phaseproof/reviews/phase-01-code.local.md>","fingerprint":"5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-2>/reply.md
+| < (long text 2:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, code review. Base commit: 0d5277b2f8b55ffd9616bf2bee2074d493517f9a.
+|
+| ===== reviewer instructions =====
+| Stand-in for the code review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| ===== diff: src/a.js =====
+| diff --git a/src/a.js b/src/a.js
+| index cc798ff..66d48fc 100644
+| --- a/src/a.js
+| +++ b/src/a.js
+| @@ -1 +1 @@
+| -export const a = 1;
+| +export const a = 2;
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+$ node scripts/phaseproof.mjs report
+exit 0
+stdout
+| phaseproof report
+|
+| phase  name                      status       code reviews
+| 01     auth                      building     -
+|
+| 0 phases closed. 1 review recorded (docs, design and code), 0 failed, 0 blocker findings across them, 0 gate warnings.
+| outside: phase 01 docs first:local: 1 review, last PASS
+| outside: phase 01 code local: 1 review, last PASS
+|
+
+$ node scripts/phaseproof.mjs status
+exit 0
+stdout
+| phase 01 (phase-01-auth)
+|   docs review  pass
+|   approved     yes
+|   checks       not run
+|   code review  no review report
+|   gate         open
+|   code review by local (required)  PASS, round 1/3
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: code review for phase 01: no review report (.phaseproof/reviews/phase-01-code.md)
+|
+
+$ node scripts/phaseproof.mjs review code
+exit 1
+stderr
+| phaseproof: local: nothing changed since its last review (round 1, PASS). Change the code first, or the owner runs /phaseproof:allow local to ask again about the same code; the saved review is .phaseproof/reviews/phase-01-code.local.md
+|
+
+=== review by a reviewer over HTTP
+$ node scripts/phaseproof.mjs allow remote
+exit 0
+stdout
+| remote allowed (http): http://127.0.0.1:<door-port-1>/v1
+| Key: read from the environment variable REVIEW_KEY, never written to a file.
+| It will receive the phase docs and the diff, without files that look like secrets, at 127.0.0.1:<door-port-1> (this computer).
+| Its round count for phase 01 starts again. Undo with: phaseproof allow --remove remote
+|
+files
++ project/.git/phaseproof/
++ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {}
+| }
+|
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+| runs/outside-reviews.jsonl -text
+| reviews/phase-*-*.*.md -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "remote": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 300000,
+|         "kind": "http",
+|         "baseUrl": "http://127.0.0.1:<door-port-1>/v1",
+|         "keyEnv": "REVIEW_KEY",
+|         "headers": {
+|           "x-title": "phaseproof"
+|         }
+|       },
+|       "hash": "<derived-hash-1: provider settings of project/.phaseproof/approvals/providers.json>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 1,
+|     "head": "80eeeef800dbbbc93f75b6cf68f83c66dae977be1f8e987a84b054f2408cab23"
+|   }
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"remote","phase":"01","prev":""}
+|
+
+$ node scripts/phaseproof.mjs review docs
+exit 0
+stdout
+| remote     PASS  0 blockers, <duration>s, round 1/3
+|
+files
+~ project/.git/phaseproof/outside-rounds.json
+| {
+|   "asked": {
+|     "01|docs|first:remote|eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311|<derived-hash-1: provider settings of project/.phaseproof/approvals/providers.json>": true
+|   },
+|   "01|docs|first:remote": 1
+| }
+|
+~ project/.phaseproof/approvals/providers.json
+| {
+|   "providers": {
+|     "remote": {
+|       "settings": {
+|         "maxChars": 400000,
+|         "timeoutMs": 300000,
+|         "kind": "http",
+|         "baseUrl": "http://127.0.0.1:<door-port-1>/v1",
+|         "keyEnv": "REVIEW_KEY",
+|         "headers": {
+|           "x-title": "phaseproof"
+|         }
+|       },
+|       "hash": "<derived-hash-1: provider settings of project/.phaseproof/approvals/providers.json>",
+|       "allowedAt": "<time>"
+|     }
+|   },
+|   "ledger": {
+|     "count": 2,
+|     "head": "<derived-hash-2: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"
+|   }
+| }
+|
+~ project/.phaseproof/reviews/phase-01-docs.md
+| <!-- outside review: provider=remote model=test-model at=<time> -->
+| VERDICT: PASS
+|
+| ## Findings
+| - [minor] README.md:3 a typo
+|
+~ project/.phaseproof/runs/outside-reviews.jsonl
+| {"type":"reset","provider":"remote","phase":"01","prev":""}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:remote","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-3: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"<derived-hash-1: provider settings of project/.phaseproof/approvals/providers.json>","address":"http://127.0.0.1:<door-port-1>/v1","at":"<time>","prev":"<derived-hash-4: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+|
++ project/.phaseproof/runs/reviews.jsonl
+| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-3: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
+|
+calls
+| POST /v1/chat/completions "content-type: application/json" "authorization: Bearer (the key)" "x-title: phaseproof"
+| < (long text 1:
+| {"model":"test-model","messages":[{"role":"user","content":"(below)"}],"stream":false}
+| You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more.
+|
+| Phase 01, docs review.
+|
+| ===== reviewer instructions =====
+| Stand-in for the docs review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
+
+=== review with no outside reviewer set
+$ node scripts/phaseproof.mjs review docs
+exit 0
+stdout
+| no outside docs reviewers are set in the roles. Nothing to do
+|
+
+=== review refused
+$ node scripts/phaseproof.mjs review
+exit 1
+stderr
+| phaseproof: usage: phaseproof review docs|code [--only <provider>] [--outside-only]
+|
+
+$ node scripts/phaseproof.mjs review code
+exit 1
+stderr
+| phaseproof: openai: the environment variable OPENAI_API_KEY is not set, so nothing was sent
+|
+
+$ node scripts/phaseproof.mjs review code --only groq
+exit 1
+stderr
+| phaseproof: groq is not an outside code reviewer in the roles
+|
+
+=== review refused before it is allowed
+$ node scripts/phaseproof.mjs review docs
+exit 1
+stderr
+| phaseproof: local: local is not allowed. The owner runs: /phaseproof:allow local
+|
+files
++ project/.phaseproof/runs/

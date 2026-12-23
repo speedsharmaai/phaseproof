@@ -58,11 +58,11 @@ Measured on 2026-12-22, during phase 11. Phases 12 to 14 will move these numbers
 
 **Gate runs:** node --test tests/shipped.test.mjs
 
-**Budget:** 45,000 lines, 450 files (as phaseproof counts them, so it includes the old files going away, the new ones, and the built files; re-set after section 1)
+**Budget:** 80,000 lines, 500 files (as phaseproof counts them: added plus deleted lines outside the documents, so the old files going away, the new ones and the built files all count. Re-set after section 1: the golden test is about 9,700 lines, the old source 11,500 going and about the same again coming as source and twice as built files, and the rest is tests, the doorway and tooling)
 
 ## Decisions
 
-- **Several pull requests, in order.** A 45,000 line diff cannot be reviewed. Each pull request holds at most 1,000 new lines of source, not counting files that only moved or files the build wrote. Every one leaves `main` in a state that can be installed, because people install from `main`. `phases/README.md` says one pull request per phase; this phase is the named exception.
+- **Several pull requests, in order.** A diff of that size cannot be reviewed. Each pull request holds at most 1,000 new lines of source, not counting files that only moved or files the build wrote. Every one leaves `main` in a state that can be installed, because people install from `main`. `phases/README.md` says one pull request per phase; this phase is the named exception.
 - **Two releases.** 1.0.4 goes out once the shipped files come from a build and no logic has changed. 1.0.5 goes out at the end. If building the files breaks someone's install, we want to hear it while there is only one possible cause.
 - **Moving and changing are separate commits.** A pull request that moves code does not touch a test's expectations. A pull request that touches a test's expectations does not move code.
 - **Tests get one doorway first.** The 50 files under `tests/` that import from `scripts/` are pointed at `tests/internals/` before anything moves. After that, moving a function means editing the doorway, and the test files stay as they were.
