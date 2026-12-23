@@ -4,7 +4,7 @@
 // src/cli/main.mjs
 import { existsSync as existsSync17, mkdirSync as mkdirSync15, rmSync as rmSync11 } from "node:fs";
 import { join as join39 } from "node:path";
-import { spawnSync as spawnSync11 } from "node:child_process";
+import { spawnSync as spawnSync10 } from "node:child_process";
 
 // src/phase/documents.ts
 var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
@@ -19,14 +19,14 @@ var sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // src/kernel/json.ts
 var parseJson = (text2) => JSON.parse(text2);
-var isRecord = (value3) => Boolean(value3) && typeof value3 === "object" && !Array.isArray(value3);
-var canonicalJson = (value3) => {
-  if (Array.isArray(value3)) return `[${value3.map(canonicalJson).join(",")}]`;
-  if (!isRecord(value3)) return JSON.stringify(value3);
-  const pairs = Object.keys(value3).sort().map((key3) => `${JSON.stringify(key3)}:${canonicalJson(value3[key3])}`);
+var isRecord = (value2) => Boolean(value2) && typeof value2 === "object" && !Array.isArray(value2);
+var canonicalJson = (value2) => {
+  if (Array.isArray(value2)) return `[${value2.map(canonicalJson).join(",")}]`;
+  if (!isRecord(value2)) return JSON.stringify(value2);
+  const pairs = Object.keys(value2).sort().map((key3) => `${JSON.stringify(key3)}:${canonicalJson(value2[key3])}`);
   return `{${pairs.join(",")}}`;
 };
-var isOneOf = (values, value3) => values.some((known) => known === value3);
+var isOneOf = (values, value2) => values.some((known) => known === value2);
 
 // src/kernel/markdown.ts
 var stripComments = (text2) => text2.replace(/<!--[\s\S]*?(-->|$)/g, "");
@@ -109,15 +109,15 @@ var ORDINARY = /* @__PURE__ */ new Set([
 var isSecretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
 var PLAIN_PROTOCOLS = ["http:", "https:", "redis:", "amqp:", "mongodb:"];
 var namesOnlyTheServer = (url) => ![url.username, url.password, url.search, url.hash].some(Boolean) && ["", "/"].includes(url.pathname);
-var isLocalAddress = (value3, services) => {
-  const url = readOrDefault(() => new URL(value3), null);
+var isLocalAddress = (value2, services) => {
+  const url = readOrDefault(() => new URL(value2), null);
   if (!url || !PLAIN_PROTOCOLS.includes(url.protocol)) return false;
   const isHere = services.includes(url.hostname) || url.hostname === "localhost";
   return isHere && namesOnlyTheServer(url);
 };
-var ordinary = (name, value3, services = []) => {
+var ordinary = (name, value2, services = []) => {
   if (isSecretName(name)) return false;
-  return ORDINARY.has(value3) || services.includes(value3) || isLocalAddress(value3, services);
+  return ORDINARY.has(value2) || services.includes(value2) || isLocalAddress(value2, services);
 };
 
 // src/kernel/redaction/variants.ts
@@ -175,20 +175,20 @@ var variants = (secret) => {
 var MIN_CUT = 8;
 var sizesOf = (values) => {
   const sizes = /* @__PURE__ */ new Map();
-  for (const value3 of values) {
-    const sized = sizes.get(value3.length) ?? { set: /* @__PURE__ */ new Set(), ends: /* @__PURE__ */ new Set() };
-    sized.set.add(value3);
-    sized.ends.add(value3.charCodeAt(value3.length - 1));
-    sizes.set(value3.length, sized);
+  for (const value2 of values) {
+    const sized = sizes.get(value2.length) ?? { set: /* @__PURE__ */ new Set(), ends: /* @__PURE__ */ new Set() };
+    sized.set.add(value2);
+    sized.ends.add(value2.charCodeAt(value2.length - 1));
+    sizes.set(value2.length, sized);
   }
   return [...sizes].sort((first2, second) => second[0] - first2[0]);
 };
 var indexValues = (values) => {
   const byHead = /* @__PURE__ */ new Map();
-  for (const value3 of values) {
-    const head = value3.slice(0, MIN_LENGTH);
+  for (const value2 of values) {
+    const head = value2.slice(0, MIN_LENGTH);
     const group2 = byHead.get(head) ?? [];
-    group2.push(value3);
+    group2.push(value2);
     byHead.set(head, group2);
   }
   return {
@@ -291,11 +291,11 @@ var cleanValue = ({ known, clean }, item) => {
   const written = String(item);
   return written.length >= MIN_LENGTH && known(written) !== written ? HIDDEN : item;
 };
-var deepClean = (hide, value3, depth) => {
-  if (value3 === null || typeof value3 !== "object") return cleanValue(hide, value3);
+var deepClean = (hide, value2, depth) => {
+  if (value2 === null || typeof value2 !== "object") return cleanValue(hide, value2);
   if (depth > MAX_NESTING) return "<too deep>";
-  if (Array.isArray(value3)) return value3.map((entry2) => deepClean(hide, entry2, depth + 1));
-  const entries3 = Object.entries(value3);
+  if (Array.isArray(value2)) return value2.map((entry2) => deepClean(hide, entry2, depth + 1));
+  const entries3 = Object.entries(value2);
   return Object.fromEntries(
     entries3.map(([key3, entry2]) => [hide.known(key3), deepClean(hide, entry2, depth + 1)])
   );
@@ -308,7 +308,7 @@ var makeRedactor = (secrets, services = []) => {
   return {
     text: (text2) => hide.clean(text2, true),
     whole: (text2) => hide.clean(text2, false),
-    deep: (value3) => deepClean(hide, value3, 0),
+    deep: (value2) => deepClean(hide, value2, 0),
     get count() {
       return stretches.length;
     }
@@ -357,7 +357,7 @@ var inStateDir = (relativePath) => {
 var ppPath = (root2, ...parts) => join(root2, DIR, ...parts);
 var approvalFile = (root2, phase) => ppPath(root2, "approvals", `phase-${phase}.json`);
 var gateFile = (root2, phase) => ppPath(root2, "gates", `phase-${phase}.json`);
-var reviewFile = (root2, phase, kind2) => ppPath(root2, "reviews", `phase-${phase}-${kind2}.md`);
+var reviewFile = (root2, phase, kind) => ppPath(root2, "reviews", `phase-${phase}-${kind}.md`);
 var runFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-checks.json`);
 var blockFile = (root2, phase) => ppPath(root2, "blocks", `phase-${phase}.json`);
 
@@ -399,7 +399,7 @@ var DEFAULT_CONFIG = {
   checks: [],
   docPaths: ["docs/", "phases/", "design/"]
 };
-var isTexts = (value3) => Array.isArray(value3) && value3.every((item) => typeof item === "string");
+var isTexts = (value2) => Array.isArray(value2) && value2.every((item) => typeof item === "string");
 var parseConfig = (raw) => {
   const config = { ...DEFAULT_CONFIG, ...isRecord(raw) ? raw : {} };
   return {
@@ -413,7 +413,7 @@ var phaseOfState = (raw) => {
   return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
 };
 var parseApproval = (raw) => isRecord(raw) ? raw : null;
-var asKeyed = (value3) => value3 && typeof value3 === "object" ? Object.fromEntries(Object.entries(value3)) : null;
+var asKeyed = (value2) => value2 && typeof value2 === "object" ? Object.fromEntries(Object.entries(value2)) : null;
 var lockedOf = (approval) => asKeyed(approval?.locked);
 var signedSimOf = (approval) => {
   const proof = asKeyed(approval?.proof);
@@ -437,31 +437,31 @@ var entries = (text2, name) => {
     const match = head.exec(line);
     return match ? [{ at: at2, value: match[1] ?? "" }] : [];
   });
-  return found.map(({ at: at2, value: value3 }, index) => ({
-    value: value3,
+  return found.map(({ at: at2, value: value2 }, index) => ({
+    value: value2,
     bullets: () => bulletsIn(lines.slice(at2 + 1, found[index + 1]?.at))
   }));
 };
-var cleanPath = (value3) => value3.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
-var isSomething = (value3) => Boolean(value3) && value3.toLowerCase() !== "none";
-var scopeList = (text2, name) => entries(text2, name).flatMap(({ value: value3, bullets }) => [...value3.split(","), ...value3.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
-var scopeCommands = (text2, name) => entries(text2, name).flatMap(({ value: value3, bullets }) => value3.trim() ? [value3] : bullets()).map(
+var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var isSomething = (value2) => Boolean(value2) && value2.toLowerCase() !== "none";
+var scopeList = (text2, name) => entries(text2, name).flatMap(({ value: value2, bullets }) => [...value2.split(","), ...value2.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var scopeCommands = (text2, name) => entries(text2, name).flatMap(({ value: value2, bullets }) => value2.trim() ? [value2] : bullets()).map(
   (command2) => command2.trim().replace(/^`([^`]*)`$/, "$1").trim()
 ).filter(isSomething);
 var scopeField = (text2, name) => {
   const match = new RegExp(heading(name), "m").exec(visibleText(text2 ?? ""));
   return match ? (match[1] ?? "").trim() : null;
 };
-var amount = (value3, unit) => {
+var amount = (value2, unit) => {
   const pattern = `(\\d[\\d,_]*(?:\\.\\d+)?)\\s*(k)?\\s*(?:${unit})\\b`;
-  const match = new RegExp(pattern, "i").exec(value3);
+  const match = new RegExp(pattern, "i").exec(value2);
   if (!match) return null;
   const number = Number((match[1] ?? "").replace(/[,_]/g, "")) * (match[2] ? 1e3 : 1);
   return Number.isFinite(number) ? Math.round(number) : null;
 };
-var budgetOf = (value3) => {
-  const lines = amount(value3, "lines?|loc");
-  const files = amount(value3, "files?");
+var budgetOf = (value2) => {
+  const lines = amount(value2, "lines?|loc");
+  const files = amount(value2, "files?");
   return lines !== null || files !== null ? { lines, files } : null;
 };
 
@@ -507,22 +507,22 @@ var checkAnchor = (chain, count, anchor) => {
 var readChain = (lines, anchor) => {
   const heads = ["", ...lines.map((line) => sha256(line))];
   const links = lines.map((line, at2) => linkAt(line, at2, heads[at2] ?? ""));
-  const [failed] = links.flatMap(
+  const [failed2] = links.flatMap(
     (link, at2) => "why" in link ? [broken(link.why, heads[at2] ?? "")] : []
   );
-  if (failed) return failed;
+  if (failed2) return failed2;
   const entries3 = links.flatMap((link) => "entry" in link ? [link.entry] : []);
   return checkAnchor({ ok: true, entries: entries3, head: heads.at(-1) ?? "" }, lines.length, anchor);
 };
 var reviewsOf = (entries3, match) => entries3.filter(
-  (entry2) => entry2["type"] === "review" && Object.entries(match).every(([key3, value3]) => entry2[key3] === value3)
+  (entry2) => entry2["type"] === "review" && Object.entries(match).every(([key3, value2]) => entry2[key3] === value2)
 );
 var providerAsked = (provider) => provider.replace(/^first:/, "");
-var sinceReset = (entries3, { phase, kind: kind2, provider }) => {
+var sinceReset = (entries3, { phase, kind, provider }) => {
   const reset = entries3.findLastIndex(
     (entry2) => entry2["type"] === "reset" && entry2["provider"] === providerAsked(provider) && entry2["phase"] === phase
   );
-  return reviewsOf(entries3.slice(reset + 1), { phase, kind: kind2, provider });
+  return reviewsOf(entries3.slice(reset + 1), { phase, kind, provider });
 };
 var lastAsked = (entries3, key3, settings) => sinceReset(entries3, key3).filter((entry2) => entry2["settings"] === settings).at(-1);
 var roundsUsed = (entries3, key3) => sinceReset(entries3, key3).length;
@@ -593,7 +593,7 @@ var withLimits = (settings) => ({
 // src/phase/providers/validate.ts
 var NAME = /^[a-z][a-z0-9-]{0,30}$/;
 var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-var isWholeAboveZero = (value3) => typeof value3 === "number" && Number.isInteger(value3) && value3 > 0;
+var isWholeAboveZero = (value2) => typeof value2 === "number" && Number.isInteger(value2) && value2 > 0;
 var limitFindings = (entry2) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
@@ -616,7 +616,7 @@ var keyFinding = (keyEnv) => {
   return [["keyEnv", "must be the name of an environment variable (not the key itself), or null"]];
 };
 var headerFinding = (headers) => {
-  const isTextObject = isRecord(headers) && Object.values(headers).every((value3) => typeof value3 === "string");
+  const isTextObject = isRecord(headers) && Object.values(headers).every((value2) => typeof value2 === "string");
   return headers === void 0 || isTextObject ? [] : [["headers", "must be an object of text values"]];
 };
 var argumentsFinding = (command2) => {
@@ -643,8 +643,8 @@ var kindFindings = (entry2) => {
 var fieldFindings = (entry2) => {
   const fields2 = PROVIDER_FIELDS[String(entry2["kind"])];
   if (!fields2) {
-    const kind2 = JSON.stringify(entry2["kind"]);
-    return [["kind", `${kind2} is not a kind. Use "http" or "command"`]];
+    const kind = JSON.stringify(entry2["kind"]);
+    return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
   const unknown = Object.keys(entry2).filter((field) => !fields2.includes(field)).map((field) => {
     const known = fields2.join(", ");
@@ -653,7 +653,7 @@ var fieldFindings = (entry2) => {
   return [...unknown, ...limitFindings(entry2), ...kindFindings(entry2)];
 };
 var providerProblems = (name, entry2) => {
-  const unusable = NAME.test(name) ? [] : [
+  const unusable2 = NAME.test(name) ? [] : [
     {
       key: `providers.${name}`,
       message: "is not a usable name (lowercase letters, digits and -)"
@@ -663,7 +663,7 @@ var providerProblems = (name, entry2) => {
     key: `providers.${name}.${field}`,
     message
   }));
-  return [...unusable, ...fields2];
+  return [...unusable2, ...fields2];
 };
 var isSettings = (entry2, name) => providerProblems(name, entry2).length === 0;
 
@@ -982,6 +982,34 @@ var outputTail = (output, failure) => {
   return [...lines, ...failure === void 0 ? [] : [`phaseproof: ${failure}`]].join("\n").trim();
 };
 var allPassed = (results) => results.length > 0 && results.every((result) => result.code === 0);
+
+// src/gate/fingerprint.ts
+var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
+var isHashes = (value2) => isRecord(value2) && Object.values(value2).every((hash2) => typeof hash2 === "string");
+var isFingerprint = (value2) => isRecord(value2) && isHashes(value2["tracked"]) && isHashes(value2["untracked"]);
+var sideOf = (fingerprint, path) => {
+  if (Object.hasOwn(fingerprint.tracked, path)) return "tracked";
+  return Object.hasOwn(fingerprint.untracked, path) ? "untracked" : null;
+};
+var hashOf2 = (fingerprint, path) => Object.hasOwn(fingerprint.tracked, path) ? fingerprint.tracked[path] : fingerprint.untracked[path];
+var pathsOf = ({ tracked, untracked }) => [
+  ...Object.keys(tracked),
+  ...Object.keys(untracked)
+];
+var driftSince = (before, now) => {
+  const paths = [.../* @__PURE__ */ new Set([...pathsOf(before), ...pathsOf(now)])].sort();
+  const moved = paths.filter((path) => {
+    const isKept = sideOf(before, path) !== null && sideOf(now, path) !== null;
+    return !isKept || hashOf2(before, path) !== hashOf2(now, path);
+  });
+  const isKnown = (path) => sideOf(before, path) !== null || sideOf(now, path) === "tracked";
+  return { changed: moved.filter(isKnown), fresh: moved.filter((path) => !isKnown(path)) };
+};
+var foldedFingerprint = ({ tracked, untracked }) => {
+  const entries3 = Object.entries({ ...tracked, ...untracked });
+  return sha256(JSON.stringify([entries3.sort(([a], [b]) => a < b ? -1 : 1), []]));
+};
+var firstFew = (paths, shown3) => `${paths.slice(0, shown3).join(", ")}${paths.length > shown3 ? ` and ${paths.length - shown3} more` : ""}`;
 
 // src/gate/test-files.ts
 var TEST_FILE = [
@@ -1305,8 +1333,8 @@ var scopeBudget = (root2, phase) => budgetOf(scopeField(scopeText(root2, phase),
 var lockedTests = (root2, phase) => [...new Set(scopeList(scopeText(root2, phase), SCOPE_LINES.lockedTests))].sort();
 var lockedDigests = (root2, phase) => Object.fromEntries(lockedTests(root2, phase).map((path) => [path, lockedDigest(root2, path)]));
 var proofRequired = (root2, phase) => {
-  const value3 = scopeField(scopeText(root2, phase), SCOPE_LINES.proof) ?? "";
-  return value3.toLowerCase() === "required";
+  const value2 = scopeField(scopeText(root2, phase), SCOPE_LINES.proof) ?? "";
+  return value2.toLowerCase() === "required";
 };
 var signedParts = (root2, phase) => {
   const folder = phaseDir(root2, phase);
@@ -1359,7 +1387,7 @@ var countsFile = (root2) => {
   const folder = readGit(root2, ["rev-parse", "--git-common-dir"]);
   return folder ? join8(resolve4(root2, folder), "phaseproof", "outside-rounds.json") : null;
 };
-var countKey = ({ phase, kind: kind2, provider }) => `${phase}|${kind2}|${provider}`;
+var countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
 var askedKey = (key3, { fingerprint, settings }) => `${countKey(key3)}|${fingerprint}|${settings}`;
 var readCounts = (root2) => {
   const file = countsFile(root2);
@@ -1674,11 +1702,11 @@ var appliedFor = (root2, role2, phase) => {
 
 // src/phase/io/roles/first.ts
 var REVIEW_ROLES = { docs: "doc-reviewer", code: "code-reviewer" };
-var reviewRole = (root2, kind2) => {
-  const role2 = Object.entries(REVIEW_ROLES).find(([name]) => name === kind2)?.[1];
+var reviewRole = (root2, kind) => {
+  const role2 = Object.entries(REVIEW_ROLES).find(([name]) => name === kind)?.[1];
   return role2 ? loadRoles(root2).table.find((row2) => row2.role === role2) : void 0;
 };
-var firstEntry = (root2, kind2) => reviewRole(root2, kind2)?.first ?? null;
+var firstEntry = (root2, kind) => reviewRole(root2, kind)?.first ?? null;
 
 // src/gate/git-output.ts
 var nulList = (output) => output.split("\0").filter(Boolean);
@@ -1829,14 +1857,77 @@ var runCheck = (root2, cmd, timeoutMs) => {
 };
 var runChecks = (root2, commands2, timeoutMs = CHECK_TIMEOUT_MS) => commands2.map((cmd) => runCheck(root2, cmd, timeoutMs));
 
+// src/gate/io/fingerprint.ts
+import { lstatSync as lstatSync5, readlinkSync as readlinkSync3 } from "node:fs";
+import { join as join10 } from "node:path";
+var git = (root2, args, input) => spawnGit(root2, [...LITERAL, ...args], input === void 0 ? {} : { input });
+var hasTimedOut = (result) => Boolean(result.error || result.signal);
+var standIn = (file) => readOrDefault(() => {
+  const found = lstatSync5(file);
+  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync3(file))}`;
+  return found.isFile() ? null : "not-a-file";
+}, "deleted");
+var objectIds = (root2, paths) => {
+  if (!paths.length) return { hashes: {}, hasTimedOut: false };
+  if (paths.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
+  const input = `${paths.map((path) => join10(root2, path)).join("\n")}
+`;
+  const result = git(root2, ["hash-object", "--no-filters", "--stdin-paths"], input);
+  const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
+  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at2) => [path, oids[at2] ?? ""])) : null;
+  return { hashes, hasTimedOut: hasTimedOut(result) };
+};
+var contentHashes = (root2, paths) => {
+  const looked = paths.map((path) => [path, standIn(join10(root2, path))]);
+  const others = looked.flatMap(
+    ([path, found]) => found === null ? [] : [[path, found]]
+  );
+  const plain6 = looked.filter(([, found]) => found === null).map(([path]) => path);
+  const read2 = objectIds(root2, plain6);
+  const hashes = read2.hashes && { ...Object.fromEntries(others), ...read2.hashes };
+  return { hashes, hasTimedOut: read2.hasTimedOut };
+};
+var failed = (reason2) => ({ fingerprint: null, reason: reason2 });
+var LATE_LISTING = "git took longer than 20 seconds to list the changed files";
+var LATE_HASHING = "git took longer than 20 seconds to hash the changed files";
+var changedCode = (root2, base) => {
+  const { docPaths } = loadConfig(root2);
+  const flags = ["--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only"];
+  const diff = git(root2, ["diff", ...flags, "-z", base, "--", "."]);
+  const others = git(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
+  const isLate = hasTimedOut(diff) || hasTimedOut(others);
+  const codeOf2 = (result) => nulList(result.stdout).filter((path) => isCodeFile(path, docPaths));
+  const isListed = diff.status === 0 && others.status === 0;
+  const files = isListed ? { tracked: codeOf2(diff), untracked: codeOf2(others) } : null;
+  return { files, reason: isLate ? LATE_LISTING : void 0 };
+};
+var readFingerprint = (root2, base) => {
+  if (!isCommitId(base)) return failed();
+  const { files, reason: reason2 } = changedCode(root2, base);
+  if (!files) return failed(reason2);
+  const tracked = contentHashes(root2, files.tracked);
+  const untracked = contentHashes(root2, files.untracked);
+  if (tracked.hashes && untracked.hashes) {
+    return { fingerprint: { tracked: tracked.hashes, untracked: untracked.hashes } };
+  }
+  const isSlow = tracked.hasTimedOut || untracked.hasTimedOut;
+  return failed(isSlow ? LATE_HASHING : reason2);
+};
+var codeFingerprint = (root2, base) => readFingerprint(root2, base).fingerprint;
+var fingerprintOf = (root2, phase, { kind, base }) => {
+  if (kind === "docs") return scopeHash(root2, phase);
+  const fingerprint = codeFingerprint(root2, base);
+  return fingerprint && foldedFingerprint(fingerprint);
+};
+
 // src/gate/io/locks.ts
-import { lstatSync as lstatSync5 } from "node:fs";
-import { isAbsolute as isAbsolute3, join as join10 } from "node:path";
-var isRegularFile = (path) => readOrDefault(() => lstatSync5(path).isFile(), false);
+import { lstatSync as lstatSync6 } from "node:fs";
+import { isAbsolute as isAbsolute3, join as join11 } from "node:path";
+var isRegularFile = (path) => readOrDefault(() => lstatSync6(path).isFile(), false);
 var FILE_FAULTS = [
   [linkedPath, "is or sits under a symlink. Lock the real file."],
   [
-    (root2, path) => !isRegularFile(join10(root2, path)),
+    (root2, path) => !isRegularFile(join11(root2, path)),
     "does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**."
   ],
   [
@@ -1858,12 +1949,101 @@ var lockIssue = (root2, written) => {
 };
 var lockIssues = (root2, phase) => lockedTests(root2, phase).flatMap((path) => lockIssue(root2, path) ?? []);
 
+// src/gate/review-drift.ts
+var NOTHING = { changed: [], fresh: [] };
+var notCompared = (why) => ({
+  ...NOTHING,
+  skipped: true,
+  warning: `code changes made after the code review were not compared: ${why}`
+});
+var noBase = (isInGit2) => isInGit2 ? notCompared("the phase was approved before the repository had a commit") : NOTHING;
+var unusable = (why) => ({ isUsable: false, why });
+var readReviewRecord = ({ record: record2, reviewText, tool }) => {
+  if (!record2) {
+    return unusable(
+      `there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`
+    );
+  }
+  const written = isRecord(record2) ? record2 : {};
+  if (written["review"] !== sha256(reviewText)) {
+    return unusable(
+      `the review file is not the one that was recorded. It was changed some other way than ${tool}`
+    );
+  }
+  const { fingerprint, error, base } = written;
+  if (isFingerprint(fingerprint)) return { isUsable: true, base, fingerprint };
+  return unusable(typeof error === "string" ? error : "the record is damaged");
+};
+var cannotRead = (reason2) => ({
+  ...NOTHING,
+  unknown: reason2 ? `${reason2}; run the gate again` : "git could not list or read the code as it is now (an unreadable file, or a file name with a line break, can cause this). Fix that, or gitignore the file"
+});
+var SHOWN2 = 5;
+var withHidden = (drift, hidden) => hidden.length ? {
+  ...drift,
+  warning: `files marked assume-unchanged or skip-worktree are not compared with the review: ${firstFew(hidden, SHOWN2)}`
+} : drift;
+var hiddenEntries = (output) => output.split("\0").filter((entry2) => /^([a-z]|S) /.test(entry2)).map((entry2) => entry2.slice(2));
+
+// src/gate/io/review-records.ts
+import { rmSync } from "node:fs";
+var CODE_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-code\.md$/;
+var reviewRecordFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-code-review.json`);
+var docsRecordFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-docs-review.json`);
+var baseOf = (approval) => {
+  if (!isRecord(approval)) return null;
+  return approval["base"] ?? approval["head"] ?? null;
+};
+var savedReview = (root2, file, pattern) => {
+  const path = toProjectPath(root2, String(file ?? ""));
+  const phase = path ? pattern.exec(path)?.[1] : void 0;
+  return phase !== void 0 && isActive(root2) ? phase : null;
+};
+var shortened = (base) => {
+  if (typeof base === "string" || Array.isArray(base)) return `${base.slice(0, 12)}`;
+  throw new TypeError("the approval base is not text");
+};
+var recordReview = (root2, file, seen = null) => {
+  const phase = savedReview(root2, file, CODE_REVIEW);
+  if (phase === null) return false;
+  const text2 = readText(reviewFile(root2, phase, "code"));
+  const base = baseOf(loadApproval(root2, phase));
+  if (!text2 || !base) return false;
+  const review = sha256(text2);
+  rmSync(reviewRecordFile(root2, phase), { force: true });
+  const fingerprint = seen ?? codeFingerprint(root2, base);
+  const record2 = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base, review };
+  const written = fingerprint ? { ...record2, fingerprint } : {
+    ...record2,
+    error: `git could not list the code that differs from the approval's base ${shortened(base)}`
+  };
+  writeJson(reviewRecordFile(root2, phase), written);
+  return Boolean(fingerprint);
+};
+
+// src/gate/io/review-drift.ts
+var isInGit = (root2) => spawnGit(root2, [...LITERAL, "rev-parse", "--is-inside-work-tree"]).stdout?.trim() === "true";
+var hiddenFromDiff = (root2) => {
+  const result = spawnGit(root2, [...LITERAL, "ls-files", "-v", "-z", "--", "."]);
+  return result.status === 0 ? hiddenEntries(result.stdout) : [];
+};
+var reviewDrift = (root2, phase, { approval, reviewText }) => {
+  if (!baseOf(approval)) return noBase(isInGit(root2));
+  const tool = hostsOther(root2) ? "the file tool of the session" : "the Write or Edit tool";
+  const record2 = readJson(reviewRecordFile(root2, phase), null);
+  const recorded = readReviewRecord({ record: record2, reviewText, tool });
+  if (!recorded.isUsable) return notCompared(recorded.why);
+  const now = readFingerprint(root2, recorded.base);
+  if (now.fingerprint === null) return cannotRead(now.reason);
+  return withHidden(driftSince(recorded.fingerprint, now.fingerprint), hiddenFromDiff(root2));
+};
+
 // src/gate/io/tampering.ts
 import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync5 } from "node:fs";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
 var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
-var git = (root2, args, input) => spawnGit(root2, ["--literal-pathspecs", ...CONFIG, ...args], input === void 0 ? {} : { input });
+var git2 = (root2, args, input) => spawnGit(root2, ["--literal-pathspecs", ...CONFIG, ...args], input === void 0 ? {} : { input });
 var testDiff = (root2, flags) => {
   const order2 = `-O${pluginFile("scripts", "lib", "empty.order")}`;
   const plain6 = ["--no-ext-diff", "--no-textconv", "--text", "--no-color"];
@@ -1872,12 +2052,12 @@ var testDiff = (root2, flags) => {
   return spawnGit(root2, ["--glob-pathspecs", ...CONFIG, ...args]);
 };
 var listed = (root2, args) => {
-  const result = git(root2, args);
+  const result = git2(root2, args);
   return result.status === 0 ? nulList(result.stdout) : null;
 };
 var untrackedFiles = (root2) => listed(root2, ["ls-files", "--others", "--exclude-standard", "-z"]);
 var treeTests = (root2, commit) => {
-  const result = git(root2, ["ls-tree", "-r", "-z", commit, "--", "."]);
+  const result = git2(root2, ["ls-tree", "-r", "-z", commit, "--", "."]);
   if (result.status !== 0) return null;
   const tests = treeEntries(result.stdout).filter(
     ({ type, path }) => type === "blob" && isTestFile(path)
@@ -1890,10 +2070,10 @@ var statusSince = (root2, range) => {
 };
 var isReadable = (file) => attempt(() => accessSync3(file, constants3.R_OK)).ok;
 var hashFiles = (root2, all) => {
-  const paths = all.filter((path) => isReadable(join11(root2, path)));
+  const paths = all.filter((path) => isReadable(join12(root2, path)));
   if (!paths.length) return /* @__PURE__ */ new Map();
   const args = ["hash-object", "--no-filters", "--stdin-paths"];
-  const result = git(root2, args, `${paths.join("\n")}
+  const result = git2(root2, args, `${paths.join("\n")}
 `);
   if (result.status !== 0) return null;
   const oids = result.stdout.trim().split("\n");
@@ -1907,7 +2087,7 @@ var removedSince = (root2, base) => {
   const committed = statusSince(root2, [base, "HEAD"]);
   const staged = statusSince(root2, ["--cached", "HEAD"]);
   if (!committed || !staged) return null;
-  const isFile = (path) => isRegularFile(join11(root2, path));
+  const isFile = (path) => isRegularFile(join12(root2, path));
   const hashes = hashFiles(root2, untracked.filter(isTestFile).filter(isFile));
   if (!hashes) return null;
   const movedTo = new Set(hashes.values());
@@ -1923,7 +2103,7 @@ var skippedInUntracked = (root2, untracked) => {
   const committed = new Set((treeTests(root2, "HEAD") ?? /* @__PURE__ */ new Map()).values());
   const hashes = hashFiles(root2, fresh) ?? /* @__PURE__ */ new Map();
   return fresh.filter((path) => !committed.has(hashes.get(path))).flatMap((path) => {
-    const text2 = readOrDefault(() => readFileSync5(join11(root2, path), "utf8"), null);
+    const text2 = readOrDefault(() => readFileSync5(join12(root2, path), "utf8"), null);
     return text2 === null ? [] : skippedInNewFile(path, text2);
   });
 };
@@ -1936,8 +2116,8 @@ var skipsSince = (root2, base) => {
 var NO_BASE = "the approval has no valid base commit; /phaseproof:approve NN --new-base records one";
 var NO_GIT = "git is not available here, or this folder is no longer a git repository";
 var whyNot = (root2, base) => {
-  if (git(root2, ["rev-parse", "--git-dir"]).status !== 0) return { unchecked: NO_GIT };
-  const isThere = git(root2, ["cat-file", "-e", `${base}^{commit}`]).status === 0;
+  if (git2(root2, ["rev-parse", "--git-dir"]).status !== 0) return { unchecked: NO_GIT };
+  const isThere = git2(root2, ["cat-file", "-e", `${base}^{commit}`]).status === 0;
   return isThere ? null : { unverifiable: base };
 };
 var compared = (root2, base, allowList) => {
@@ -1955,127 +2135,10 @@ var testTampering = (root2, base, allowList = "") => {
   return whyNot(root2, base) ?? compared(root2, base, allowList);
 };
 
-// src/lib/drift.mjs
-import { lstatSync as lstatSync6, readlinkSync as readlinkSync3, rmSync } from "node:fs";
-import { join as join12 } from "node:path";
-import { spawnSync as spawnSync4 } from "node:child_process";
-var TIMEOUT_MS = 2e4;
-var git2 = (root2, args, input) => spawnSync4("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], {
-  cwd: root2,
-  input,
-  encoding: "utf8",
-  maxBuffer: 256 * 1024 * 1024,
-  timeout: TIMEOUT_MS
-});
-var zlist = (r) => r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
-var isCode = (rel, docPaths) => !inStateDir(rel) && !isDoc(rel, docPaths);
-var timedOut = (r) => Boolean(r.error || r.signal);
-function contentHashes(root2, paths, why) {
-  const out = /* @__PURE__ */ Object.create(null);
-  const regular = [];
-  for (const path of paths) {
-    try {
-      const st = lstatSync6(join12(root2, path));
-      if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync3(join12(root2, path)))}`;
-      else if (st.isFile()) regular.push(path);
-      else out[path] = "not-a-file";
-    } catch {
-      out[path] = "deleted";
-    }
-  }
-  if (!regular.length) return out;
-  if (regular.some((p) => p.includes("\n"))) return null;
-  const r = git2(root2, ["hash-object", "--no-filters", "--stdin-paths"], `${regular.map((p) => join12(root2, p)).join("\n")}
-`);
-  if (timedOut(r)) why.reason = "git took longer than 20 seconds to hash the changed files";
-  const oids = r.status === 0 ? r.stdout.trim().split("\n") : [];
-  if (oids.length !== regular.length) return null;
-  regular.forEach((p, i) => {
-    out[p] = oids[i];
-  });
-  return out;
-}
-function codeFingerprint(root2, base, why = {}) {
-  if (typeof base !== "string" || !/^[0-9a-f]{7,64}$/.test(base)) return null;
-  const { docPaths } = loadConfig(root2);
-  const diff = git2(root2, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only", "-z", base, "--", "."]);
-  const others = git2(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
-  if (timedOut(diff) || timedOut(others)) why.reason = "git took longer than 20 seconds to list the changed files";
-  const tracked = zlist(diff);
-  const untracked = zlist(others);
-  if (!tracked || !untracked) return null;
-  const t2 = contentHashes(root2, tracked.filter((p) => isCode(p, docPaths)), why);
-  const u = contentHashes(root2, untracked.filter((p) => isCode(p, docPaths)), why);
-  return t2 && u ? { tracked: t2, untracked: u } : null;
-}
-function hiddenFromDiff(root2) {
-  const r = git2(root2, ["ls-files", "-v", "-z", "--", "."]);
-  if (r.status !== 0) return [];
-  return r.stdout.split("\0").filter((entry2) => /^([a-z]|S) /.test(entry2)).map((entry2) => entry2.slice(2));
-}
-var isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string");
-var isFingerprint = (fp) => fp !== null && typeof fp === "object" && isMap(fp.tracked) && isMap(fp.untracked);
-var kind = (fp, p) => Object.hasOwn(fp.tracked, p) ? "tracked" : Object.hasOwn(fp.untracked, p) ? "untracked" : null;
-var value = (fp, p) => Object.hasOwn(fp.tracked, p) ? fp.tracked[p] : fp.untracked[p];
-function driftSince(before, now) {
-  const changed = [];
-  const fresh = [];
-  const paths = new Set([before, now].flatMap((fp) => [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)]));
-  for (const p of [...paths].sort()) {
-    const was = kind(before, p);
-    const is = kind(now, p);
-    if (was && is && value(before, p) === value(now, p)) continue;
-    (was || is === "tracked" ? changed : fresh).push(p);
-  }
-  return { changed, fresh };
-}
-var CODE_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-code\.md$/;
-var reviewRecordFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-code-review.json`);
-var baseOf = (approval) => approval?.base ?? approval?.head ?? null;
-function recordReview(root2, file, seen = null) {
-  const rel = toProjectPath(root2, String(file ?? ""));
-  const m = rel ? CODE_REVIEW.exec(rel) : null;
-  if (!m || !isActive(root2)) return false;
-  const phase = m[1];
-  const text2 = readText(reviewFile(root2, phase, "code"));
-  const base = baseOf(readJson(approvalFile(root2, phase), null));
-  if (!text2 || !base) return false;
-  const review = sha256(text2);
-  rmSync(reviewRecordFile(root2, phase), { force: true });
-  const fingerprint = seen ?? codeFingerprint(root2, base);
-  const record2 = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base, review };
-  writeJson(reviewRecordFile(root2, phase), fingerprint ? { ...record2, fingerprint } : { ...record2, error: `git could not list the code that differs from the approval's base ${base.slice(0, 12)}` });
-  return Boolean(fingerprint);
-}
-var inGit = (root2) => git2(root2, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() === "true";
-function reviewDrift(root2, phase, approval, reviewText) {
-  const unknown = (why2) => ({ changed: [], fresh: [], unknown: why2 });
-  const skip2 = (why2) => ({ changed: [], fresh: [], skipped: true, warning: `code changes made after the code review were not compared: ${why2}` });
-  if (!baseOf(approval)) return inGit(root2) ? skip2("the phase was approved before the repository had a commit") : { changed: [], fresh: [] };
-  const tool = hostsOther(root2) ? "the file tool of the session" : "the Write or Edit tool";
-  const record2 = readJson(reviewRecordFile(root2, phase), null);
-  if (!record2) return skip2(`there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`);
-  if (record2.review !== sha256(reviewText)) return skip2(`the review file is not the one that was recorded. It was changed some other way than ${tool}`);
-  if (!isFingerprint(record2.fingerprint)) return skip2(typeof record2.error === "string" ? record2.error : "the record is damaged");
-  const why = {};
-  const now = codeFingerprint(root2, record2.base, why);
-  if (!now) return unknown(why.reason ? `${why.reason}; run the gate again` : "git could not list or read the code as it is now (an unreadable file, or a file name with a line break, can cause this). Fix that, or gitignore the file");
-  const hidden = hiddenFromDiff(root2);
-  const drift = driftSince(record2.fingerprint, now);
-  return hidden.length ? { ...drift, warning: `files marked assume-unchanged or skip-worktree are not compared with the review: ${hidden.slice(0, 5).join(", ")}${hidden.length > 5 ? ` and ${hidden.length - 5} more` : ""}` } : drift;
-}
-function fingerprintOf(root2, phase, kind2, base) {
-  if (kind2 === "docs") return scopeHash(root2, phase);
-  const fp = codeFingerprint(root2, base);
-  if (!fp) return null;
-  return sha256(JSON.stringify([Object.entries({ ...fp.tracked, ...fp.untracked }).sort(([a], [b]) => a < b ? -1 : 1), []]));
-}
-var docsRecordFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-docs-review.json`);
-
 // src/lib/doctor.mjs
 import { existsSync as existsSync6, readFileSync as readFileSync7, readdirSync as readdirSync6, statSync as statSync6 } from "node:fs";
 import { join as join15 } from "node:path";
-import { spawnSync as spawnSync5 } from "node:child_process";
+import { spawnSync as spawnSync4 } from "node:child_process";
 
 // src/lib/install.mjs
 import { accessSync as accessSync4, constants as constants4, existsSync as existsSync5, lstatSync as lstatSync7, mkdirSync as mkdirSync3, readdirSync as readdirSync4, rmSync as rmSync2, rmdirSync, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
@@ -2099,7 +2162,7 @@ var HOST_CONFIG = {
 };
 var installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].event]: HOST_CONFIG[host].entry(hookCommand("hook.mjs", host, pluginRoot), SHELL_AND_FILES[host]) });
 var getIn = (obj, at2) => at2.reduce((o, k) => isObject(o) ? o[k] : void 0, obj);
-var setIn = (obj, at2, value3) => at2.length ? { ...obj, [at2[0]]: setIn(isObject(obj[at2[0]]) ? obj[at2[0]] : {}, at2.slice(1), value3) } : value3;
+var setIn = (obj, at2, value2) => at2.length ? { ...obj, [at2[0]]: setIn(isObject(obj[at2[0]]) ? obj[at2[0]] : {}, at2.slice(1), value2) } : value2;
 function codexGroups() {
   return {
     PreToolUse: { matcher: "apply_patch|Bash", hooks: [{ type: "command", command: hookCommand("hook.mjs"), timeout: 30, statusMessage: "phaseproof is checking this call" }] },
@@ -2145,7 +2208,7 @@ function codexSkill(source, templates) {
   const name = field("name");
   const description = field("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
   if (!name || !description) return null;
-  const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind2) => `Run \`phaseproof review ${kind2}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
+  const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
   const note2 = [
     "",
     "This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.",
@@ -2335,11 +2398,11 @@ function removeBy(config, at2, drop) {
   return rest2;
 }
 var removeGroups = (config, groups, at2 = ["hooks"]) => removeBy(config, at2, (event, g) => groups?.[event] !== void 0 && canonicalJson(g) === canonicalJson(groups[event]));
-function sameJson(text2, value3, at2) {
+function sameJson(text2, value2, at2) {
   try {
     const was = JSON.parse(text2);
     if (at2.length && isObject(getIn(was, at2)) && !Object.keys(getIn(was, at2)).length) delete was[at2[0]];
-    const now = { ...value3 };
+    const now = { ...value2 };
     if (at2.length && isObject(getIn(now, at2)) && !Object.keys(getIn(now, at2)).length) delete now[at2[0]];
     return canonicalJson(was) === canonicalJson(now);
   } catch {
@@ -2459,9 +2522,9 @@ function readQuoted(text2, at2, no) {
   return bad(no, "a quote that is never closed");
 }
 function unquote(text2, no) {
-  const { value: value3, end } = readQuoted(text2, 0, no);
+  const { value: value2, end } = readQuoted(text2, 0, no);
   if (text2.slice(end).trim()) bad(no, "text after a closing quote");
-  return value3;
+  return value2;
 }
 var isItem = (t2) => t2 === "-" || t2.startsWith("- ");
 var looksLikeKey = (t2) => /^(?:"[^"]*"|'[^']*'|[^\s'"[{][^:]*?):(?:\s|$)/.test(t2);
@@ -2498,9 +2561,9 @@ function flowNode(st, no, depth, ctx) {
   const c = s[st.i];
   if (c === "[" || c === "{") return c === "[" ? flowList(st, no, depth, ctx) : flowMap(st, no, depth, ctx);
   if (c === '"' || c === "'") {
-    const { value: value3, end: end2 } = readQuoted(s, st.i, no);
+    const { value: value2, end: end2 } = readQuoted(s, st.i, no);
     st.i = end2;
-    return { line: no, scalar: value3 };
+    return { line: no, scalar: value2 };
   }
   if (c === "*") {
     let end2 = st.i + 1;
@@ -2548,12 +2611,12 @@ function flowKey(st, no) {
   const { s } = st;
   const c = s[st.i];
   if (c === '"' || c === "'") {
-    const { value: value3, end: end2 } = readQuoted(s, st.i, no);
+    const { value: value2, end: end2 } = readQuoted(s, st.i, no);
     st.i = end2;
     skipSpace(st);
     if (s[st.i] !== ":") bad(no, 'a { } entry that is not "key: value"');
     st.i++;
-    return { key: value3, quoted: true };
+    return { key: value2, quoted: true };
   }
   let end = st.i;
   while (end < s.length && !",[]{}".includes(s[end]) && !(s[end] === ":" && (end + 1 === s.length || " 	,}".includes(s[end + 1])))) end++;
@@ -2579,10 +2642,10 @@ function flowMap(st, no, depth, ctx) {
     if (!quoted2 && key3 === "<<") bad(no, "a merge key inside a { } map");
     skipSpace(st);
     const next = st.s[st.i];
-    const value3 = next === "," || next === "}" ? { line: no, scalar: "" } : flowNode(st, no, depth + 1, ctx);
+    const value2 = next === "," || next === "}" ? { line: no, scalar: "" } : flowNode(st, no, depth + 1, ctx);
     if (seen.has(key3)) bad(no, "a key that appears twice");
     seen.add(key3);
-    entries3.push({ key: key3, line: no, value: value3 });
+    entries3.push({ key: key3, line: no, value: value2 });
     skipSpace(st);
     const c = st.s[st.i];
     if (c === ",") st.i++;
@@ -2667,15 +2730,15 @@ function map(rows3, pos) {
     if (isItem(row2.text)) bad(row2.no, "a list item where a key was expected");
     const { key: key3, quoted: quoted2, rest: rest2 } = splitKey(row2.text, row2.no);
     pos.i++;
-    const value3 = valueOf(rest2, row2, indent2, rows3, pos, false, isQuiet(key3, quoted2));
+    const value2 = valueOf(rest2, row2, indent2, rows3, pos, false, isQuiet(key3, quoted2));
     if (key3 === "<<" && !quoted2) {
       if (merges.length) bad(row2.no, "two merge keys in one map");
-      merges.push({ no: row2.no, parts: merged2(value3, row2.no) });
+      merges.push({ no: row2.no, parts: merged2(value2, row2.no) });
       continue;
     }
     if (seen.has(key3)) bad(row2.no, "a key that appears twice");
     seen.add(key3);
-    node.entries.push({ key: key3, line: row2.no, value: value3 });
+    node.entries.push({ key: key3, line: row2.no, value: value2 });
   }
   if (rows3[pos.i]?.indent > indent2) bad(rows3[pos.i].no, "unexpected indentation");
   for (const { parts } of merges) {
@@ -2737,7 +2800,7 @@ function parseDocs(text2) {
   return docs.filter((d) => d.node || d.error);
 }
 var entry = (node, key3) => node?.entries?.find((e) => e.key === key3);
-var value2 = (node, key3) => entry(node, key3)?.value;
+var value = (node, key3) => entry(node, key3)?.value;
 var scalar = (node) => typeof node?.scalar === "string" ? node.scalar : void 0;
 var items = (node) => node?.list ?? [];
 
@@ -2759,20 +2822,20 @@ function* nodes(text2, problems) {
 function readCompose(text2, problems) {
   const out = [];
   for (const root2 of nodes(text2, problems)) {
-    const services = value2(root2, "services");
+    const services = value(root2, "services");
     if (services && !services.entries) note(problems, entry(root2, "services").line, "services is not a map of names");
     for (const { key: key3, line, value: svc } of services?.entries ?? []) {
       const image = entry(svc, "image");
       const build2 = entry(svc, "build");
-      const dep = value2(svc, "depends_on");
+      const dep = value(svc, "depends_on");
       out.push({
         name: key3,
         line,
         image: scalar(image?.value),
         imageLine: image?.line,
-        build: build2 ? { context: scalar(build2.value) || scalar(value2(build2.value, "context")) || ".", line: build2.line } : null,
+        build: build2 ? { context: scalar(build2.value) || scalar(value(build2.value, "context")) || ".", line: build2.line } : null,
         depends: dep?.list ? dep.list.map(scalar) : (dep?.entries ?? []).map((e) => e.key),
-        ports: items(value2(svc, "ports")).map(scalar)
+        ports: items(value(svc, "ports")).map(scalar)
       });
     }
   }
@@ -2782,14 +2845,14 @@ var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
 function readKube(text2, problems) {
   const out = [];
   for (const node of nodes(text2, problems)) {
-    const kind2 = scalar(value2(node, "kind"));
-    if (!WORKLOADS.test(kind2 ?? "")) continue;
-    const name = entry(value2(node, "metadata"), "name");
-    const spec = value2(node, "spec");
-    const pod = value2(value2(value2(value2(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value2(value2(spec, "template"), "spec");
-    for (const c of items(value2(pod, "containers"))) {
+    const kind = scalar(value(node, "kind"));
+    if (!WORKLOADS.test(kind ?? "")) continue;
+    const name = entry(value(node, "metadata"), "name");
+    const spec = value(node, "spec");
+    const pod = value(value(value(value(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value(value(spec, "template"), "spec");
+    for (const c of items(value(pod, "containers"))) {
       const image = entry(c, "image");
-      if (name && image) out.push({ name: scalar(name.value), line: name.line, image: scalar(image.value), imageLine: image.line, kind: kind2 });
+      if (name && image) out.push({ name: scalar(name.value), line: name.line, image: scalar(image.value), imageLine: image.line, kind });
     }
   }
   return out;
@@ -2799,8 +2862,8 @@ function readHelm(text2, problems) {
   for (const root2 of nodes(text2, problems)) {
     for (const { key: key3, line, value: v } of root2.entries ?? []) {
       const image = entry(v, "image");
-      if (!image || scalar(value2(v, "enabled")) === "false") continue;
-      const repo = scalar(image.value) ?? scalar(value2(image.value, "repository"));
+      if (!image || scalar(value(v, "enabled")) === "false") continue;
+      const repo = scalar(image.value) ?? scalar(value(image.value, "repository"));
       if (repo) out.push({ name: key3, line, image: repo, imageLine: entry(image.value, "repository")?.line ?? image.line });
     }
   }
@@ -2815,17 +2878,17 @@ function readSpec(text2, problems) {
     const title = entry(info?.value, "title");
     const base = { title: scalar(title?.value) ?? "", titleLine: title?.line ?? info?.line ?? 1 };
     if (entry(root2, "asyncapi")) {
-      const server = value2(root2, "servers")?.entries?.[0];
-      const channels = (value2(root2, "channels")?.entries ?? []).map((c) => ({
+      const server = value(root2, "servers")?.entries?.[0];
+      const channels = (value(root2, "channels")?.entries ?? []).map((c) => ({
         name: c.key,
         line: c.line,
-        operations: (c.value.entries ?? []).filter((e) => e.key === "publish" || e.key === "subscribe").map((e) => ({ op: `${e.key} ${scalar(value2(e.value, "operationId")) ?? ""}`.trim(), line: e.line }))
+        operations: (c.value.entries ?? []).filter((e) => e.key === "publish" || e.key === "subscribe").map((e) => ({ op: `${e.key} ${scalar(value(e.value, "operationId")) ?? ""}`.trim(), line: e.line }))
       }));
-      out.push({ ...base, type: "asyncapi", protocol: (scalar(value2(server?.value, "protocol")) ?? "").toLowerCase(), channels });
+      out.push({ ...base, type: "asyncapi", protocol: (scalar(value(server?.value, "protocol")) ?? "").toLowerCase(), channels });
       continue;
     }
     const operations = [];
-    for (const p of value2(root2, "paths")?.entries ?? []) {
+    for (const p of value(root2, "paths")?.entries ?? []) {
       for (const m of p.value.entries ?? []) if (METHODS.has(m.key)) operations.push({ op: `${m.key.toUpperCase()} ${p.key}`, line: m.line });
     }
     out.push({ ...base, type: "openapi", operations });
@@ -3746,8 +3809,8 @@ function scanStack(root2, { stats = {} } = {}) {
     }
     return entries3.get(key3);
   };
-  const raise = (e, kind2, rank) => {
-    if (kind2 && rank > e.rank) Object.assign(e, { kind: kind2, rank });
+  const raise = (e, kind, rank) => {
+    if (kind && rank > e.rank) Object.assign(e, { kind, rank });
   };
   const add = (e, ev) => {
     if (!DEPLOY.has(ev.type) && !within(e.folder, ev.file) && !(ev.root && within(e.folder, ev.root))) return false;
@@ -3759,11 +3822,11 @@ function scanStack(root2, { stats = {} } = {}) {
     return true;
   };
   const kindOf = (name) => stack_packages_default.services[name]?.kind;
-  const attach = (name, folder, evidence2, { kind: kind2, rank, display, service, create = true } = {}) => {
+  const attach = (name, folder, evidence2, { kind, rank, display, service, create = true } = {}) => {
     const targets = find(name, folder);
     if (!targets.length && create) targets.push(make(name, folder));
     for (const e of targets) {
-      raise(e, kindOf(name) ?? kind2, kindOf(name) ? KNOWN : rank ?? GUESS);
+      raise(e, kindOf(name) ?? kind, kindOf(name) ? KNOWN : rank ?? GUESS);
       if (display) e.display = display;
       if (service) e.service = service;
       for (const ev of evidence2) add(e, ev);
@@ -3906,10 +3969,10 @@ function rows(out, list4, format) {
 }
 function formatStack(result) {
   const out = [];
-  for (const kind2 of KIND_ORDER) {
-    const list4 = result.entries.filter((e) => e.kind === kind2);
+  for (const kind of KIND_ORDER) {
+    const list4 = result.entries.filter((e) => e.kind === kind);
     if (!list4.length) continue;
-    out.push(kind2);
+    out.push(kind);
     let w = 0;
     for (let i = 0; i < Math.min(list4.length, MAX_ROWS); i++) w = Math.max(w, list4[i].name.length);
     rows(out, list4, (e) => `  ${e.name.padEnd(w)}  ${e.folder}  ${e.strength === "strong" ? "agreed" : "one source only"}  ${where2(e)}`);
@@ -3964,7 +4027,7 @@ function staleStack(root2) {
 }
 
 // src/lib/doctor.mjs
-var git3 = (root2, args) => spawnSync5("git", ["--no-optional-locks", ...args], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
+var git3 = (root2, args) => spawnSync4("git", ["--no-optional-locks", ...args], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
 var strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 var MANY_UNTRACKED = 500;
 function parses(file) {
@@ -3991,9 +4054,9 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   if (env2.CLAUDE_CODE_SUBAGENT_MODEL && !forceOn) warn(`CLAUDE_CODE_SUBAGENT_MODEL is set to ${env2.CLAUDE_CODE_SUBAGENT_MODEL}, which can override the model of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers on the model you chose`);
   if (env2.CLAUDE_CODE_SUBAGENT_EFFORT) warn(`CLAUDE_CODE_SUBAGENT_EFFORT is set to ${env2.CLAUDE_CODE_SUBAGENT_EFFORT}, which can override the effort of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers at the effort you chose`);
   const version = git3(root2, ["--version"]);
-  const inGit2 = version.status === 0 && git3(root2, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() === "true";
+  const inGit = version.status === 0 && git3(root2, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() === "true";
   if (version.status !== 0) warn("git was not found. The shell guard, test guard, review record and budget need it");
-  else if (!inGit2) warn("this folder is not a git repository. The shell guard, test guard, review record and budget need one");
+  else if (!inGit) warn("this folder is not a git repository. The shell guard, test guard, review record and budget need one");
   else if (git3(root2, ["rev-parse", "-q", "--verify", "HEAD"]).status !== 0) warn("the repository has no commits yet. Commit once so approvals have a base to compare against");
   else ok("git repository with history");
   if (!isActive(root2)) {
@@ -4030,9 +4093,9 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     if (!scope) warn(`phase ${phase} has no scope.md yet`);
     else {
       for (const field of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
-        const value3 = scopeField(scope, field);
-        if (value3 === null) warn(`scope.md of phase ${phase} has no **${field}:** line`);
-        else if (!value3 && !scopeList(scope, field).length) warn(`**${field}:** in scope.md of phase ${phase} is empty`);
+        const value2 = scopeField(scope, field);
+        if (value2 === null) warn(`scope.md of phase ${phase} has no **${field}:** line`);
+        else if (!value2 && !scopeList(scope, field).length) warn(`**${field}:** in scope.md of phase ${phase} is empty`);
       }
     }
   }
@@ -4043,7 +4106,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     if (configChanged(root2, phase)) warn(`the ${configWhat(root2)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
     const base = approval.base ?? approval.head;
-    if (inGit2 && typeof base === "string" && git3(root2, ["cat-file", "-e", `${base}^{commit}`]).status !== 0) {
+    if (inGit && typeof base === "string" && git3(root2, ["cat-file", "-e", `${base}^{commit}`]).status !== 0) {
       warn(`the approval's base commit ${base.slice(0, 12)} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`);
     }
   }
@@ -4053,7 +4116,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   if (stale2.deleted.length) warn(`${stale2.deleted[0]}${stale2.deleted.length > 1 ? ` and ${stale2.deleted.length - 1} more` : ""} was deleted since .phaseproof/stack.json was made, so the stack map may be out of date. Run ${again} to refresh it`);
   if (stale2.changed.length) warn(`.phaseproof/stack.json is older than ${stale2.changed[0]}${stale2.changed.length > 1 ? ` and ${stale2.changed.length - 1} more` : ""}, so the stack map may be out of date. Run ${again} to refresh it`);
   if (existsSync6(blockFile(root2, phase))) warn(`phase ${phase} is blocked after two failed code reviews and waits on the owner`);
-  if (inGit2) {
+  if (inGit) {
     if (git3(root2, ["check-ignore", "-q", "--no-index", ".phaseproof/approvals/phase-00.json"]).status === 0) warn(".phaseproof/ is gitignored. Commit it: approvals and gates are the audit trail");
     const others = git3(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
     const count = others.status === 0 ? others.stdout.split("\0").filter(Boolean).length : 0;
@@ -4074,12 +4137,12 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
 import { closeSync as closeSync2, existsSync as existsSync7, mkdirSync as mkdirSync5, mkdtempSync, openSync as openSync2, readFileSync as readFileSync9, rmSync as rmSync4, unlinkSync, writeFileSync as writeFileSync3, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join18 } from "node:path";
-import { spawn, spawnSync as spawnSync7 } from "node:child_process";
+import { spawn, spawnSync as spawnSync6 } from "node:child_process";
 
 // src/lib/brief.mjs
 import { closeSync, lstatSync as lstatSync10, openSync, readFileSync as readFileSync8, readSync } from "node:fs";
 import { basename as basename2, join as join17 } from "node:path";
-import { spawnSync as spawnSync6 } from "node:child_process";
+import { spawnSync as spawnSync5 } from "node:child_process";
 
 // src/lib/facts.mjs
 import { lstatSync as lstatSync9, readdirSync as readdirSync7, rmSync as rmSync3, statSync as statSync7 } from "node:fs";
@@ -4252,7 +4315,7 @@ var MAX_NEW_FILE = 8 * 1024 * 1024;
 var AGENT = { code: "code-reviewer", docs: "doc-reviewer" };
 var SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|credentials(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
 var looksSecret = (rel) => SECRET.test(basename2(rel)) || rel.split(/[\\/]/).includes(".aws");
-var git4 = (root2, args) => spawnSync6("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], { cwd: root2, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, timeout: 6e4 });
+var git4 = (root2, args) => spawnSync5("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], { cwd: root2, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, timeout: 6e4 });
 var list2 = (r) => r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 function hasNul(path) {
   const fd = openSync(path, "r");
@@ -4299,9 +4362,9 @@ ${readFileSync8(join17(root2, path), "utf8")}` });
 }
 var read = (root2, rel) => readText(join17(root2, rel));
 var preface = (p) => p.kind === "http" ? "You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more." : "You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.";
-function buildBrief(root2, { kind: kind2, phase, provider, base = null }) {
-  const agent = readText(pluginFile("agents", `${AGENT[kind2]}.md`));
-  if (!agent) throw new Error(`the reviewer instructions agents/${AGENT[kind2]}.md are missing from the plugin`);
+function buildBrief(root2, { kind, phase, provider, base = null }) {
+  const agent = readText(pluginFile("agents", `${AGENT[kind]}.md`));
+  if (!agent) throw new Error(`the reviewer instructions agents/${AGENT[kind]}.md are missing from the plugin`);
   const dir = phaseDir(root2, phase);
   const scope = dir && readText(join17(dir, "scope.md"));
   if (!scope) throw new Error(`phase ${phase} has no scope.md to review`);
@@ -4309,7 +4372,7 @@ function buildBrief(root2, { kind: kind2, phase, provider, base = null }) {
   const tasks = readText(join17(dir, "tasks.md"));
   if (tasks) sections.push({ path: "tasks.md", text: tasks });
   const left = [];
-  if (kind2 === "docs") {
+  if (kind === "docs") {
     const learned = read(root2, "docs/learnings.md");
     if (learned) sections.push({ path: "docs/learnings.md", text: learned });
   } else {
@@ -4321,7 +4384,7 @@ function buildBrief(root2, { kind: kind2, phase, provider, base = null }) {
   }
   const text2 = [
     preface(provider),
-    `Phase ${phase}, ${kind2} review.${base ? ` Base commit: ${base}.` : ""}`,
+    `Phase ${phase}, ${kind} review.${base ? ` Base commit: ${base}.` : ""}`,
     ...sections.map((s) => `===== ${s.diff ? `diff: ${s.path}` : s.path} =====
 ${s.text}`),
     left.length ? `===== left out of this brief (${left.length}) =====
@@ -4338,33 +4401,33 @@ function checkSize(brief, limit, name) {
 
 // src/lib/first.mjs
 var baseOf2 = (approval) => approval?.base ?? approval?.head ?? null;
-function firstReviewer2(root2, kind2) {
-  const row2 = reviewRole(root2, kind2);
+function firstReviewer2(root2, kind) {
+  const row2 = reviewRole(root2, kind);
   if (!row2) return null;
   if (row2.first) return { role: row2.role, ...row2.first, required: true, first: true };
   return hostsOther(root2) ? { role: row2.role, provider: "claude", model: row2.model, required: true, first: true } : null;
 }
-var strictFirst = (root2, kind2) => hostsOther(root2) || Boolean(firstEntry(root2, kind2));
-var stale = (kind2) => kind2 === "docs" ? "the docs changed after the docs review. Run: phaseproof review docs" : "code changed after the code review was saved. Run: phaseproof review code";
-function firstReview(root2, phase, kind2, text2, approval) {
+var strictFirst = (root2, kind) => hostsOther(root2) || Boolean(firstEntry(root2, kind));
+var stale = (kind) => kind === "docs" ? "the docs changed after the docs review. Run: phaseproof review docs" : "code changed after the code review was saved. Run: phaseproof review code";
+function firstReview(root2, phase, kind, text2, approval) {
   const ledger = readLedger(root2);
   if (!ledger.ok) return { ok: false, why: ledger.why };
   const review = sha256(text2);
-  const now = () => fingerprintOf(root2, phase, kind2, baseOf2(approval));
-  const fetched = ledger.entries.filter((e) => e.type === "review" && e.slot === "first" && e.phase === phase && e.kind === kind2 && e.review === review).at(-1);
+  const now = () => fingerprintOf(root2, phase, { kind, base: baseOf2(approval) });
+  const fetched = ledger.entries.filter((e) => e.type === "review" && e.slot === "first" && e.phase === phase && e.kind === kind && e.review === review).at(-1);
   if (fetched) {
     const current = fetched.fingerprint === now();
-    if (kind2 === "code") return { ok: true, via: "fetched", stale: current ? null : stale(kind2) };
-    return current ? { ok: true, via: "fetched" } : { ok: false, why: stale(kind2) };
+    if (kind === "code") return { ok: true, via: "fetched", stale: current ? null : stale(kind) };
+    return current ? { ok: true, via: "fetched" } : { ok: false, why: stale(kind) };
   }
-  if (!firstEntry(root2, kind2)) {
-    const record2 = readJson(kind2 === "docs" ? docsRecordFile(root2, phase) : reviewRecordFile(root2, phase), null);
+  if (!firstEntry(root2, kind)) {
+    const record2 = readJson(kind === "docs" ? docsRecordFile(root2, phase) : reviewRecordFile(root2, phase), null);
     if (record2?.review === review) {
-      if (kind2 === "code") return { ok: true, via: "session" };
-      return record2.fingerprint === now() ? { ok: true, via: "session" } : { ok: false, why: stale(kind2) };
+      if (kind === "code") return { ok: true, via: "session" };
+      return record2.fingerprint === now() ? { ok: true, via: "session" } : { ok: false, why: stale(kind) };
     }
   }
-  return { ok: false, why: `it was not fetched by phaseproof: the script has no record of this file${firstEntry(root2, kind2) ? "" : ", and no session saved it with its own file tool"}. Run: phaseproof review ${kind2}` };
+  return { ok: false, why: `it was not fetched by phaseproof: the script has no record of this file${firstEntry(root2, kind) ? "" : ", and no session saved it with its own file tool"}. Run: phaseproof review ${kind}` };
 }
 
 // src/lib/history.mjs
@@ -4409,13 +4472,13 @@ function recordHistory(root2, file) {
   const rel = toProjectPath(root2, String(file ?? ""));
   const m = rel ? REVIEW.exec(rel) : null;
   if (!m || !isActive(root2) || padPhase(m[1]) !== m[1]) return false;
-  const [, phase, kind2] = m;
-  const text2 = readText(ppPath(root2, "reviews", `phase-${phase}-${kind2}.md`));
+  const [, phase, kind] = m;
+  const text2 = readText(ppPath(root2, "reviews", `phase-${phase}-${kind}.md`));
   if (!text2 || !text2.trim()) return false;
   const review = sha256(text2);
-  if (readHistory(root2).some((e) => e.review === review && e.phase === phase && e.kind === kind2)) return false;
+  if (readHistory(root2).some((e) => e.review === review && e.phase === phase && e.kind === kind)) return false;
   const v = parseVerdict(text2);
-  const entry2 = { phase, kind: kind2, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root2, REVIEWER[kind2], phase) };
+  const entry2 = { phase, kind, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root2, REVIEWER[kind], phase) };
   mkdirSync4(dirname8(historyFile(root2)), { recursive: true });
   const existing = readText(historyFile(root2)) ?? "";
   appendFileSync2(historyFile(root2), `${existing && !existing.endsWith("\n") ? "\n" : ""}${JSON.stringify(entry2)}
@@ -4425,7 +4488,7 @@ function recordHistory(root2, file) {
 
 // src/lib/outside.mjs
 var MAX_ROUNDS = 3;
-var outsideFile = (root2, phase, kind2, provider) => ppPath(root2, "reviews", `phase-${phase}-${kind2}.${provider}.md`);
+var outsideFile = (root2, phase, kind, provider) => ppPath(root2, "reviews", `phase-${phase}-${kind}.${provider}.md`);
 var plural = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 var minutes = (ms) => ms >= 6e4 ? plural(Math.round(ms / 6e4), "minute") : plural(Math.max(1, Math.round(ms / 1e3)), "second");
 var sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -4477,14 +4540,14 @@ async function callHttp(p, model, brief, env2) {
 }
 function killTree(child) {
   try {
-    if (process.platform === "win32") spawnSync7("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+    if (process.platform === "win32") spawnSync6("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
     else process.kill(-child.pid, "SIGKILL");
   } catch {
     child.kill("SIGKILL");
   }
 }
 var status = (root2) => {
-  const r = spawnSync7("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: root2, encoding: "utf8", timeout: 3e4, maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync6("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: root2, encoding: "utf8", timeout: 3e4, maxBuffer: 256 * 1024 * 1024 });
   return r.status === 0 ? r.stdout : null;
 };
 async function callCommand(root2, name, p, path, model, brief, env2) {
@@ -4568,25 +4631,25 @@ function reviewersFor(root2, role2) {
   if (roles.problems.length) throw new Error(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
   return roles.outside.filter((o) => o.role === role2);
 }
-async function runReviews(root2, { phase, kind: kind2, only = null, outsideOnly = false, env: env2 = process.env, out }) {
+async function runReviews(root2, { phase, kind, only = null, outsideOnly = false, env: env2 = process.env, out }) {
   const approval = readJson(approvalFile(root2, phase), null);
-  if (kind2 === "code") {
+  if (kind === "code") {
     if (!approval) throw new Error(`phase ${phase} is not approved yet, so there is no base to take the diff from`);
     if (configChanged(root2, phase)) throw new Error("the roles or providers in .phaseproof/config.json changed since the approval. The owner approves again first");
   }
   if (!phaseDir(root2, phase)) throw new Error(`phase ${phase} has no folder under phases/, and .phaseproof/state.json says it is the current phase. Check the file with the Read tool`);
   const base = approval?.base ?? approval?.head ?? null;
-  let reviewers = reviewersFor(root2, kind2 === "code" ? "code-reviewer" : "doc-reviewer");
-  const first2 = outsideOnly ? null : firstReviewer2(root2, kind2);
+  let reviewers = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
+  const first2 = outsideOnly ? null : firstReviewer2(root2, kind);
   if (first2) reviewers = [first2, ...reviewers];
   if (only) {
     reviewers = reviewers.filter((r) => r.provider === only);
-    if (!reviewers.length) throw new Error(`${only} is not an outside ${kind2} reviewer in the roles`);
+    if (!reviewers.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
   }
-  if (!reviewers.length) return out(`no outside ${kind2} reviewers are set in the roles. Nothing to do`);
+  if (!reviewers.length) return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
   const { providers } = loadProviders(root2);
   const failures = [];
-  const fileFor = (r) => r.first ? reviewFile(root2, phase, kind2) : outsideFile(root2, phase, kind2, r.provider);
+  const fileFor = (r) => r.first ? reviewFile(root2, phase, kind) : outsideFile(root2, phase, kind, r.provider);
   assertWritable(root2, reviewers.map(fileFor));
   await withLock(root2, async () => {
     for (const r of reviewers) {
@@ -4596,16 +4659,16 @@ async function runReviews(root2, { phase, kind: kind2, only = null, outsideOnly 
         if (state !== "allowed") throw new Error(refusalFor(r.provider, state));
         const ledger = readLedger(root2);
         if (!ledger.ok) throw new Error(ledger.why);
-        const key3 = { phase, kind: kind2, provider: r.first ? `first:${r.provider}` : r.provider };
+        const key3 = { phase, kind, provider: r.first ? `first:${r.provider}` : r.provider };
         const used = Math.max(roundsUsed(ledger.entries, key3), gitCount(root2, key3));
-        if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind2} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
-        const fingerprint = fingerprintOf(root2, phase, kind2, base);
-        if (!fingerprint) throw new Error(`the ${kind2} could not be fingerprinted (is this a git repository with a commit?)`);
+        if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
+        const fingerprint = fingerprintOf(root2, phase, { kind, base });
+        if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key3, settingsHash(p));
         const settings = settingsHash(p);
-        if (last && last.fingerprint === fingerprint || gitAsked(root2, key3, { fingerprint, settings })) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ""}. Change the ${kind2} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind2}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind2}.md` : `.phaseproof/reviews/phase-${phase}-${kind2}.${r.provider}.md`}`);
-        const seen = r.first && kind2 === "code" ? codeFingerprint(root2, base) : null;
-        const brief = buildBrief(root2, { kind: kind2, phase, provider: p, base });
+        if (last && last.fingerprint === fingerprint || gitAsked(root2, key3, { fingerprint, settings })) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ""}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind}.md` : `.phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`}`);
+        const seen = r.first && kind === "code" ? codeFingerprint(root2, base) : null;
+        const brief = buildBrief(root2, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
         const record2 = readAllowed(root2).providers[r.provider];
@@ -4616,7 +4679,7 @@ ${reply}`;
         const round = used + 1;
         let recorded = true;
         try {
-          appendLedger(root2, { type: "review", phase, kind: kind2, provider: key3.provider, ...r.first ? { slot: "first" } : {}, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings, address: where(p), at: (/* @__PURE__ */ new Date()).toISOString() });
+          appendLedger(root2, { type: "review", phase, kind, provider: key3.provider, ...r.first ? { slot: "first" } : {}, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings, address: where(p), at: (/* @__PURE__ */ new Date()).toISOString() });
         } catch (e) {
           recorded = false;
           failures.push(`${r.provider}: its reply arrived (${v.verdict}) but the record ${ledgerFile(root2)} could not be written (${reasonOf(e).replace(/^is /, "")}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${r.provider}`);
@@ -4627,7 +4690,7 @@ ${reply}`;
             writeFileSync3(fileFor(r), file);
             if (r.first) {
               recordHistory(root2, fileFor(r));
-              if (kind2 === "code" && seen) recordReview(root2, fileFor(r), seen);
+              if (kind === "code" && seen) recordReview(root2, fileFor(r), seen);
             }
           } catch (e) {
             failures.push(`${r.provider}: round ${round} is recorded (${v.verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${fileFor(r)} (${reasonOf(e).replace(/^is /, "")}). Fix that path, then the owner runs /phaseproof:allow ${r.provider} to ask again. The reply's verdict and blockers are printed above`);
@@ -4644,7 +4707,7 @@ ${reply}`;
   });
   if (failures.length) throw new Error(failures.join("\n"));
 }
-function judgeOutside(root2, phase, kind2, reviewers, fingerprint) {
+function judgeOutside(root2, phase, kind, reviewers, fingerprint) {
   const failures = [];
   const warnings2 = [];
   const ledger = readLedger(root2);
@@ -4656,16 +4719,16 @@ function judgeOutside(root2, phase, kind2, reviewers, fingerprint) {
       fail(ledger.why);
       continue;
     }
-    const last = reviewsOf(ledger.entries, { phase, kind: kind2, provider: r.provider }).at(-1);
+    const last = reviewsOf(ledger.entries, { phase, kind, provider: r.provider }).at(-1);
     const p = providers[r.provider];
-    if (!last) fail(`has not reviewed this ${kind2}. Run: phaseproof review ${kind2}`);
+    if (!last) fail(`has not reviewed this ${kind}. Run: phaseproof review ${kind}`);
     else if (!p || allowState(root2, p, r.provider) !== "allowed") fail(`is not allowed now, or its settings changed. The owner runs: /phaseproof:allow ${r.provider}`);
-    else if (last.model !== r.model) fail(`reviewed with model ${last.model}, but ${r.model} is signed. Run: phaseproof review ${kind2}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
-    else if (last.settings !== r.settings) fail(`${last.address === where(p) ? "was asked under other provider settings (headers, limits or key variable)" : `was asked at ${last.address}, but the provider points at ${where(p)}`} than the signed ones. Run: phaseproof review ${kind2}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
+    else if (last.model !== r.model) fail(`reviewed with model ${last.model}, but ${r.model} is signed. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
+    else if (last.settings !== r.settings) fail(`${last.address === where(p) ? "was asked under other provider settings (headers, limits or key variable)" : `was asked at ${last.address}, but the provider points at ${where(p)}`} than the signed ones. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
     else {
-      const text2 = readText(outsideFile(root2, phase, kind2, r.provider));
-      if (!text2 || sha256(text2) !== last.review) fail(`its review file is missing or does not match what the script saved. Run: phaseproof review ${kind2}; if that says nothing changed, the owner runs /phaseproof:allow ${r.provider} to ask again`);
-      else if (last.fingerprint !== fingerprint) fail(`its review is older than the ${kind2}. Run: phaseproof review ${kind2}`);
+      const text2 = readText(outsideFile(root2, phase, kind, r.provider));
+      if (!text2 || sha256(text2) !== last.review) fail(`its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${r.provider} to ask again`);
+      else if (last.fingerprint !== fingerprint) fail(`its review is older than the ${kind}. Run: phaseproof review ${kind}`);
       else {
         const v = verdictOf(text2);
         if (v.verdict !== "PASS") fail(v.verdict === "NONE" ? "gave no VERDICT line" : `says FAIL${v.blockers[0] ? `: ${v.blockers[0].trim()}` : ""}`);
@@ -4688,10 +4751,10 @@ function outsideLines(root2, phase) {
   const reviewers = loadRoles(root2).outside;
   const ledger = readLedger(root2);
   return reviewers.map((r) => {
-    const kind2 = r.role === "code-reviewer" ? "code" : "docs";
-    const mine = ledger.ok ? reviewsOf(ledger.entries, { phase, kind: kind2, provider: r.provider }) : [];
+    const kind = r.role === "code-reviewer" ? "code" : "docs";
+    const mine = ledger.ok ? reviewsOf(ledger.entries, { phase, kind, provider: r.provider }) : [];
     const last = mine.at(-1);
-    return `  ${kind2} review by ${r.provider} (${r.required ? "required" : "advisory"})  ${ledger.ok ? last ? `${last.verdict}, round ${last.round}/${MAX_ROUNDS}` : "not reviewed" : "record damaged"}`;
+    return `  ${kind} review by ${r.provider} (${r.required ? "required" : "advisory"})  ${ledger.ok ? last ? `${last.verdict}, round ${last.round}/${MAX_ROUNDS}` : "not reviewed" : "record damaged"}`;
   });
 }
 function outsideReport(root2) {
@@ -4724,7 +4787,7 @@ function providerDiagnostics(root2, env2 = process.env) {
     else if (p.keyEnv && !env2[p.keyEnv]) out.push({ level: "warn", text: `${name}: the environment variable ${p.keyEnv} is not set` });
     else if (isLocalHost(p)) {
       const { hostname, port } = new URL(p.baseUrl);
-      const probe = spawnSync7(process.execPath, ["-e", 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)', hostname.replace(/^\[|\]$/g, ""), port || "80"], { timeout: 4e3 });
+      const probe = spawnSync6(process.execPath, ["-e", 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)', hostname.replace(/^\[|\]$/g, ""), port || "80"], { timeout: 4e3 });
       out.push(probe.status === 0 ? { level: "ok", text: `${name} is allowed and answering on ${hostname}:${port}` } : { level: "warn", text: `${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server` });
     } else out.push({ level: "ok", text: `${name} is allowed, key variable set` });
   }
@@ -4827,10 +4890,10 @@ function hostDiagnostics(root2) {
   const out = [{ level: "ok", text: `hosts installed in this project: ${hosts.join(", ")}` }];
   for (const text2 of hostProblems(root2)) out.push({ level: "FAIL", text: text2 });
   if (hosts.includes("codex")) out.push({ level: "warn", text: "Codex runs project hooks only for a trusted project and after you review them with /hooks. phaseproof cannot check that; if code is not closed in Codex, look there first" });
-  for (const kind2 of ["docs", "code"]) {
-    const first2 = firstReviewer2(root2, kind2);
+  for (const kind of ["docs", "code"]) {
+    const first2 = firstReviewer2(root2, kind);
     const provider = first2 && loadProviders(root2).providers[first2.provider];
-    if (first2 && (!provider || allowState(root2, provider, first2.provider) !== "allowed")) out.push({ level: "warn", text: `no provider is allowed for the first ${kind2} review (${first2.provider}). The owner runs phaseproof allow ${first2.provider}; until then nobody can fetch it` });
+    if (first2 && (!provider || allowState(root2, provider, first2.provider) !== "allowed")) out.push({ level: "warn", text: `no provider is allowed for the first ${kind} review (${first2.provider}). The owner runs phaseproof allow ${first2.provider}; until then nobody can fetch it` });
   }
   return out;
 }
@@ -4870,11 +4933,11 @@ function report2(root2) {
     const status2 = gate2 ? "gate passed" : existsSync8(blockFile(root2, phase)) ? "blocked" : existsSync8(approvalFile(root2, phase)) ? "building" : phase === current ? "planning" : "not started";
     if (gate2) closed++;
     const code = history.filter((e) => e.phase === phase && e.kind === "code");
-    const failed = code.filter((e) => e.verdict === "FAIL");
+    const failed2 = code.filter((e) => e.verdict === "FAIL");
     const blockers = code.reduce((n, e) => n + e.blockers, 0);
     const gateWarnings = Array.isArray(gate2?.warnings) ? gate2.warnings.length : Array.isArray(gate2?.testWarnings) ? gate2.testWarnings.length : 0;
     warnings2 += gateWarnings;
-    rows3.push(`${phase.padEnd(6)} ${(name || "-").slice(0, 24).padEnd(25)} ${status2.padEnd(12)} ${code.length ? `${plural2(code.length, "review")}, ${failed.length} failed, ${plural2(blockers, "blocker finding")}` : "-"}${gate2 ? `; ${plural2(gateWarnings, "gate warning")}` : ""}`);
+    rows3.push(`${phase.padEnd(6)} ${(name || "-").slice(0, 24).padEnd(25)} ${status2.padEnd(12)} ${code.length ? `${plural2(code.length, "review")}, ${failed2.length} failed, ${plural2(blockers, "blocker finding")}` : "-"}${gate2 ? `; ${plural2(gateWarnings, "gate warning")}` : ""}`);
   }
   const reviews = history.length;
   const failedAll = history.filter((e) => e.verdict === "FAIL").length;
@@ -4929,7 +4992,7 @@ function closedReason(root2) {
 }
 
 // src/lib/sim/docker.mjs
-import { spawn as spawn2, spawnSync as spawnSync8 } from "node:child_process";
+import { spawn as spawn2, spawnSync as spawnSync7 } from "node:child_process";
 
 // src/lib/sim/signals.mjs
 var SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -4953,8 +5016,8 @@ function track(promise) {
 }
 var abortSignal = () => controller.signal;
 var checkpoint = () => settle(new Promise((r) => setImmediate(r)));
-async function settle(value3) {
-  const v = await value3;
+async function settle(value2) {
+  const v = await value2;
   if (hit) await gate;
   return v;
 }
@@ -5041,7 +5104,7 @@ function killTree2(child, sig) {
 var SETTLE_AFTER_EXIT_MS = 1500;
 function dockerSync(root2, args, { timeout = 6e4 } = {}) {
   if (fake) return fake(args);
-  const r = spawnSync8(dockerProgram(root2), args, { cwd: root2, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, detached: process.platform !== "win32" });
+  const r = spawnSync7(dockerProgram(root2), args, { cwd: root2, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, detached: process.platform !== "win32" });
   if (r.pid && process.platform !== "win32" && (r.error || r.signal)) {
     try {
       process.kill(-r.pid, "SIGKILL");
@@ -5276,7 +5339,7 @@ function flow2(text2) {
     } else while (i < text2.length && !stops.includes(text2[i])) i++;
     return text2.slice(start2, i);
   };
-  const value3 = () => {
+  const value2 = () => {
     skip2();
     if (text2[i] === "[" || text2[i] === "{") {
       const list4 = text2[i++] === "[";
@@ -5285,11 +5348,11 @@ function flow2(text2) {
         skip2();
         if (text2[i] === (list4 ? "]" : "}")) return i++, out;
         if (i >= text2.length) throw new SpecError(`a ${list4 ? "[" : "{"} that is never closed`);
-        if (list4) out.push(value3());
+        if (list4) out.push(value2());
         else {
           const key3 = scalar2(word(":"));
           i++;
-          out[key3] = value3();
+          out[key3] = value2();
         }
         skip2();
         if (text2[i] === ",") i++;
@@ -5297,7 +5360,7 @@ function flow2(text2) {
     }
     return scalar2(word(",]}"));
   };
-  const v = value3();
+  const v = value2();
   skip2();
   if (i < text2.length) throw new SpecError(`unexpected text after a value: ${text2.slice(i)}`);
   return v;
@@ -5342,7 +5405,7 @@ function parseSpec(text2) {
   return block2({ i: 0 }, rows3[0].indent);
 }
 var MAX_DEPTH = 64;
-function redact(value3, names = []) {
+function redact(value2, names = []) {
   const secret = new Set(names.map((n) => n.toLowerCase()));
   const walk4 = (v, key3 = "", inHeaders = false, depth = 0) => {
     if (depth > MAX_DEPTH && v !== null && typeof v === "object") return "<too deep>";
@@ -5355,7 +5418,7 @@ function redact(value3, names = []) {
       return [k, walk4(x, k, /^headers$/i.test(k), depth + 1)];
     }));
   };
-  return walk4(value3);
+  return walk4(value2);
 }
 var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 var pathPattern = (p) => p.split("/").map((seg) => /^\{[^}]+\}$/.test(seg) ? "[^/]+" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/");
@@ -5413,9 +5476,9 @@ var refuse = (m) => {
 };
 var dollars = (s) => s.replaceAll("$", "$$$$");
 var key = (k) => /^[\w.-]+$/.test(k) ? k : JSON.stringify(k);
-function yamlOf(value3, depth = 0) {
+function yamlOf(value2, depth = 0) {
   const pad = "  ".repeat(depth);
-  return Object.entries(value3).map(([k, v]) => {
+  return Object.entries(value2).map(([k, v]) => {
     if (v && typeof v === "object" && !Array.isArray(v)) return `${pad}${key(k)}:
 ${yamlOf(v, depth + 1)}`;
     return `${pad}${key(k)}: ${JSON.stringify(v, (_k, x) => typeof x === "string" ? dollars(x) : x)}
@@ -5638,7 +5701,7 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
     const why = (reason2) => reasons.push({ container: name, service, reason: reason2 });
     const host = raw.HostConfig ?? {};
     const isDoor = service === DOOR;
-    for (const [key3, value3] of Object.entries(host)) if (!CHECKED2.has(key3) && !NO_REACH.has(key3) && !none(value3)) why(`sets HostConfig.${key3}, which phaseproof does not allow (${JSON.stringify(value3).slice(0, 80)})`);
+    for (const [key3, value2] of Object.entries(host)) if (!CHECKED2.has(key3) && !NO_REACH.has(key3) && !none(value2)) why(`sets HostConfig.${key3}, which phaseproof does not allow (${JSON.stringify(value2).slice(0, 80)})`);
     if (!none(host.Privileged)) why("runs privileged (field Privileged)");
     const unmasked = [...missing2(host.MaskedPaths, MASKED), ...missing2(host.ReadonlyPaths, READONLY)];
     if (unmasked.length) why(`leaves ${unmasked.join(", ")} open, which Docker hides or makes read-only by default (fields MaskedPaths and ReadonlyPaths)`);
@@ -6056,7 +6119,7 @@ import { mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync3, realpathSync as 
 import { randomBytes as randomBytes2 } from "node:crypto";
 import { tmpdir as tmpdir2 } from "node:os";
 import { isAbsolute as isAbsolute6, join as join34, relative as relative3, resolve as resolve5 } from "node:path";
-import { spawnSync as spawnSync9 } from "node:child_process";
+import { spawnSync as spawnSync8 } from "node:child_process";
 
 // src/lib/sim/scenario.mjs
 import { lstatSync as lstatSync13, readdirSync as readdirSync9, readFileSync as readFileSync12 } from "node:fs";
@@ -6230,23 +6293,23 @@ var text = (v, max = LIMITS2.text) => typeof v === "string" && v.trim() !== "" &
 var whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 var ScenarioError = class extends Error {
 };
-function tokens(value3, found = []) {
-  if (typeof value3 === "string") {
+function tokens(value2, found = []) {
+  if (typeof value2 === "string") {
     let end = -2;
-    for (let at2 = value3.indexOf("{{"); at2 !== -1; at2 = value3.indexOf("{{", at2 + 2)) {
-      if (end < at2 + 2) end = value3.indexOf("}}", at2 + 2);
+    for (let at2 = value2.indexOf("{{"); at2 !== -1; at2 = value2.indexOf("{{", at2 + 2)) {
+      if (end < at2 + 2) end = value2.indexOf("}}", at2 + 2);
       if (end === -1) break;
-      const token = value3.slice(at2 + 2, end).trim();
+      const token = value2.slice(at2 + 2, end).trim();
       if (token.length <= 100 && REF.test(token)) found.push(token);
     }
-  } else if (Array.isArray(value3)) for (const v of value3) tokens(v, found);
-  else if (plain4(value3)) for (const v of Object.values(value3)) tokens(v, found);
+  } else if (Array.isArray(value2)) for (const v of value2) tokens(v, found);
+  else if (plain4(value2)) for (const v of Object.values(value2)) tokens(v, found);
   return found;
 }
 var refName = (token) => token.split(".")[0];
-function checkExpect(bad2, at2, kind2, expect) {
+function checkExpect(bad2, at2, kind, expect) {
   if (expect === void 0) return;
-  const known = kind2 === "run" ? ["exit", "output"] : ["status", "json", "headers"];
+  const known = kind === "run" ? ["exit", "output"] : ["status", "json", "headers"];
   if (!plain4(expect) || Object.keys(expect).some((k) => !known.includes(k))) return bad2(at2, "expect", `must be an object with only ${known.join(", ")}`);
   if (expect.exit !== void 0 && !whole(expect.exit, 0, 255)) bad2(at2, "expect.exit", "must be a whole number from 0 to 255");
   if (expect.status !== void 0 && !(Array.isArray(expect.status) ? expect.status.length > 0 && expect.status.every((s) => whole(s, 100, 599)) : whole(expect.status, 100, 599))) bad2(at2, "expect.status", "must be a status code or a list of them");
@@ -6285,16 +6348,16 @@ function checkFault(bad2, at2, step2) {
 }
 function checkStep(bad2, at2, step2, ctx, { poll = false } = {}) {
   if (!plain4(step2)) return bad2(at2, "step", "must be an object");
-  const kind2 = step2.kind;
-  if (SLEEPS.includes(kind2)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
-  const spec = STEP_KINDS[kind2];
-  if (!spec || poll && !POLLABLE.includes(kind2)) return bad2(at2, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
-  if (kind2 === "wait" && FIXED.some((k) => k in step2)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+  const kind = step2.kind;
+  if (SLEEPS.includes(kind)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+  const spec = STEP_KINDS[kind];
+  if (!spec || poll && !POLLABLE.includes(kind)) return bad2(at2, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
+  if (kind === "wait" && FIXED.some((k) => k in step2)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   const allowed = ["kind", ...spec.need, ...spec.may, ...poll ? [] : ["says", "capture", "timeout"]];
   if (Object.keys(step2).some((k) => !allowed.includes(k))) bad2(at2, "keys", "a key that is not part of this kind of step");
   for (const key3 of spec.need) if (step2[key3] === void 0) bad2(at2, key3, "is missing");
   if (!poll && !text(step2.says, LIMITS2.says)) bad2(at2, "says", "needs one plain sentence a tester can read");
-  const maxTimeout = kind2 === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
+  const maxTimeout = kind === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
   if (step2.timeout !== void 0 && !whole(step2.timeout, 1, maxTimeout)) bad2(at2, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
   if (step2.method !== void 0 && !METHODS3.includes(step2.method)) bad2(at2, "method", `must be one of ${METHODS3.join(", ")}`);
   if (step2.path !== void 0 && !(text(step2.path, 500) && step2.path.startsWith("/") && !step2.path.startsWith("//") && ![...step2.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at2, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
@@ -6304,28 +6367,28 @@ function checkStep(bad2, at2, step2, ctx, { poll = false } = {}) {
   if (step2.topic !== void 0 && !(typeof step2.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step2.topic) && step2.topic !== "." && step2.topic !== "..")) bad2(at2, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
   if (step2.door !== void 0 && !Object.hasOwn(ctx.door, step2.door)) bad2(at2, "door", "must be a service listed under door in sim.json");
   if (step2.api !== void 0 && !Object.hasOwn(ctx.mocks, step2.api)) bad2(at2, "api", "must be an API listed under mocks in sim.json");
-  const later = kind2 === "fault" && typeof step2.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step2.service);
+  const later = kind === "fault" && typeof step2.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step2.service);
   if (step2.service !== void 0 && !later && !(typeof step2.service === "string" && Object.hasOwn(ctx.services, step2.service))) bad2(at2, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
-  if (kind2 === "request" && step2.headers !== void 0 && !(plain4(step2.headers) && Object.keys(step2.headers).length <= 20 && Object.values(step2.headers).every((v) => typeof v === "string"))) bad2(at2, "headers", "must be an object of up to 20 text values");
-  if (kind2 === "run") {
+  if (kind === "request" && step2.headers !== void 0 && !(plain4(step2.headers) && Object.keys(step2.headers).length <= 20 && Object.values(step2.headers).every((v) => typeof v === "string"))) bad2(at2, "headers", "must be an object of up to 20 text values");
+  if (kind === "run") {
     const argv = step2.argv;
     if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS2.argv || !argv.every((a) => typeof a === "string" && a.length <= LIMITS2.text)) bad2(at2, "argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`);
     else if (argv[0].startsWith("-") || argv[0] === "") bad2(at2, "argv", "must start with the name of a tool, not an option");
     else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes("sleep"))) bad2(at2, "argv", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   }
-  if (kind2 === "realtime" && !(typeof step2.send === "string" ? step2.send.length <= LIMITS2.text : plain4(step2.send))) bad2(at2, "send", "must be text or one JSON object");
-  if (kind2 === "realtime" && plain4(step2.match) && !Object.keys(step2.match).length) bad2(at2, "match", "must name at least one field of the message to wait for");
-  if (kind2 === "browser") {
+  if (kind === "realtime" && !(typeof step2.send === "string" ? step2.send.length <= LIMITS2.text : plain4(step2.send))) bad2(at2, "send", "must be text or one JSON object");
+  if (kind === "realtime" && plain4(step2.match) && !Object.keys(step2.match).length) bad2(at2, "match", "must name at least one field of the message to wait for");
+  if (kind === "browser") {
     if (!(typeof step2.test === "string" && TEST_FILE2.test(step2.test))) bad2(at2, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
     if (!ctx.browser) bad2(at2, "kind", 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
     else if (step2.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step2.viewport)) bad2(at2, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
   }
-  if (kind2 === "send" && !(typeof step2.message === "string" ? step2.message.length <= LIMITS2.text : plain4(step2.message))) bad2(at2, "message", "must be text or one JSON object");
-  for (const key3 of ["match", "body"]) if (kind2 !== "request" && step2[key3] !== void 0 && !(plain4(step2[key3]) && Object.keys(step2[key3]).length <= LIMITS2.entries && Object.keys(step2[key3]).every((k) => PATH.test(k)))) bad2(at2, key3, "must be an object of dotted field paths");
-  checkExpect(bad2, at2, kind2, step2.expect);
-  if (kind2 === "called" && step2.status !== void 0 && !whole(step2.status, 100, 599)) bad2(at2, "status", "must be a status code");
-  if (kind2 === "fault") checkFault(bad2, at2, step2);
-  if (kind2 === "wait") {
+  if (kind === "send" && !(typeof step2.message === "string" ? step2.message.length <= LIMITS2.text : plain4(step2.message))) bad2(at2, "message", "must be text or one JSON object");
+  for (const key3 of ["match", "body"]) if (kind !== "request" && step2[key3] !== void 0 && !(plain4(step2[key3]) && Object.keys(step2[key3]).length <= LIMITS2.entries && Object.keys(step2[key3]).every((k) => PATH.test(k)))) bad2(at2, key3, "must be an object of dotted field paths");
+  checkExpect(bad2, at2, kind, step2.expect);
+  if (kind === "called" && step2.status !== void 0 && !whole(step2.status, 100, 599)) bad2(at2, "status", "must be a status code");
+  if (kind === "fault") checkFault(bad2, at2, step2);
+  if (kind === "wait") {
     if (!(plain4(step2.poll) && POLLABLE.includes(step2.poll.kind))) bad2(at2, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
     else checkStep(bad2, `${at2} poll`, step2.poll, ctx, { poll: true });
     if (plain4(step2.poll) && step2.poll.expect === void 0 && step2.poll.kind !== "called") bad2(at2, "poll", "needs an expect, the condition to wait for");
@@ -6516,21 +6579,21 @@ function readShots(raw) {
 function collect(raw, evidence2, { scenario, step: step2 }) {
   const files = new Map(walk3(raw).map((f) => [f.path, f.size]));
   const entries3 = [];
-  const keep = (kind2, name, from, extra = {}) => {
+  const keep = (kind, name, from, extra = {}) => {
     const seen2 = files.get(from);
-    if (seen2 === void 0) throw new EvidenceError(`${from} is missing, or is a link and not a file, so the ${kind2} "${name}" cannot be kept`);
-    if (seen2 > LIMITS3.file) throw new EvidenceError(`${from} is larger than ${LIMITS3.file / 1024 ** 3} GB, so the ${kind2} "${name}" cannot be kept`);
+    if (seen2 === void 0) throw new EvidenceError(`${from} is missing, or is a link and not a file, so the ${kind} "${name}" cannot be kept`);
+    if (seen2 > LIMITS3.file) throw new EvidenceError(`${from} is larger than ${LIMITS3.file / 1024 ** 3} GB, so the ${kind} "${name}" cannot be kept`);
     const ext = from.slice(from.lastIndexOf("."));
-    const file = `${scenario}.${step2}.${kind2}.${name}${ext}`;
+    const file = `${scenario}.${step2}.${kind}.${name}${ext}`;
     mkdirSync9(evidence2, { recursive: true });
     let copied;
     try {
       copied = copyHashed(join27(raw, from), join27(evidence2, file));
     } catch {
-      throw new EvidenceError(`${from} could not be read as a plain file, so the ${kind2} "${name}" cannot be kept`);
+      throw new EvidenceError(`${from} could not be read as a plain file, so the ${kind} "${name}" cannot be kept`);
     }
     const { size, sha256: sha2562 } = copied;
-    entries3.push({ kind: kind2, name, scenario, step: step2, file, size, sha256: sha2562, ...kind2 === "video" && size > LARGE_VIDEO ? { large: true } : {}, ...extra });
+    entries3.push({ kind, name, scenario, step: step2, file, size, sha256: sha2562, ...kind === "video" && size > LARGE_VIDEO ? { large: true } : {}, ...extra });
   };
   for (const s of readShots(raw)) {
     keep("screenshot", s.name, `shots/${s.file}`, { verdict: s.verdict, ...s.diff ? { diff: `${scenario}.${step2}.diff.${s.name}.png` } : {} });
@@ -6879,8 +6942,8 @@ var StepFail = class extends Error {
   }
 };
 var own = (o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k);
-function getPath(value3, path) {
-  let at2 = value3;
+function getPath(value2, path) {
+  let at2 = value2;
   for (const part of String(path).split(".")) {
     if (!own(at2, part)) return void 0;
     at2 = at2[part];
@@ -6895,34 +6958,34 @@ function lookup(caps, token) {
   if (found === void 0) throw new StepFail("reference", `{{${token}}} has no value: that capture did not keep this field`);
   return found;
 }
-function fill(value3, caps) {
-  if (typeof value3 === "string") {
+function fill(value2, caps) {
+  if (typeof value2 === "string") {
     let out = "";
     let from = 0;
     let end = -2;
-    for (let at2 = value3.indexOf("{{"); at2 !== -1; at2 = value3.indexOf("{{", from)) {
-      if (end < at2 + 2) end = value3.indexOf("}}", at2 + 2);
+    for (let at2 = value2.indexOf("{{"); at2 !== -1; at2 = value2.indexOf("{{", from)) {
+      if (end < at2 + 2) end = value2.indexOf("}}", at2 + 2);
       if (end === -1) break;
-      const token = value3.slice(at2 + 2, end).trim();
+      const token = value2.slice(at2 + 2, end).trim();
       if (token.length > 100 || !REF.test(token)) {
-        out += value3.slice(from, at2 + 2);
+        out += value2.slice(from, at2 + 2);
         from = at2 + 2;
         continue;
       }
       const found = lookup(caps, token);
-      if (at2 === 0 && end + 2 === value3.length) return found;
-      out += value3.slice(from, at2) + String(found);
+      if (at2 === 0 && end + 2 === value2.length) return found;
+      out += value2.slice(from, at2) + String(found);
       from = end + 2;
     }
-    return out + value3.slice(from);
+    return out + value2.slice(from);
   }
-  if (Array.isArray(value3)) return value3.map((v) => fill(v, caps));
-  if (value3 !== null && typeof value3 === "object") return Object.fromEntries(Object.entries(value3).map(([k, v]) => [k, fill(v, caps)]));
-  return value3;
+  if (Array.isArray(value2)) return value2.map((v) => fill(v, caps));
+  if (value2 !== null && typeof value2 === "object") return Object.fromEntries(Object.entries(value2).map(([k, v]) => [k, fill(v, caps)]));
+  return value2;
 }
-var subset = (value3, want, caps, what) => {
+var subset = (value2, want, caps, what) => {
   for (const [path, expected2] of Object.entries(want ?? {})) {
-    const got = getPath(value3, path);
+    const got = getPath(value2, path);
     if (!isDeepStrictEqual(got, fill(expected2, caps))) throw new StepFail("field", `${what} ${path} is not what the scenario expects${got === void 0 ? " (it is missing)" : ""}`);
   }
 };
@@ -6942,9 +7005,9 @@ async function request(ctx, step2, caps) {
   let res;
   let raw = "";
   const control = new AbortController();
-  let timedOut2 = false;
+  let timedOut = false;
   const timer = setTimeout(() => {
-    timedOut2 = true;
+    timedOut = true;
     control.abort();
   }, (step2.timeout ?? 30) * 1e3);
   const stop = () => control.abort();
@@ -6967,7 +7030,7 @@ async function request(ctx, step2, caps) {
     await Promise.race([work, giveUp]);
   } catch (e) {
     if (e instanceof StepFail) throw e;
-    throw new StepFail(timedOut2 ? "timeout" : "unreachable", `the request did not complete (${e?.cause?.code ?? e?.name ?? "error"})`);
+    throw new StepFail(timedOut ? "timeout" : "unreachable", `the request did not complete (${e?.cause?.code ?? e?.name ?? "error"})`);
   } finally {
     clearTimeout(timer);
     abortSignal().removeEventListener("abort", stop);
@@ -7120,7 +7183,7 @@ async function realtime(ctx, step2, caps) {
     let socket;
     let frames = 0;
     let over = false;
-    const end = (fn, value3) => {
+    const end = (fn, value2) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
@@ -7129,7 +7192,7 @@ async function realtime(ctx, step2, caps) {
         socket?.close();
       } catch {
       }
-      fn(value3);
+      fn(value2);
     };
     const timer = setTimeout(() => end(reject, new StepFail("no-message", `no message matched within ${step2.within} seconds (${frames} seen)`)), step2.within * 1e3);
     const aborted = () => end(reject, new StepFail("aborted", "the run was interrupted"));
@@ -7149,14 +7212,14 @@ async function realtime(ctx, step2, caps) {
     socket.onmessage = (event) => {
       if (typeof event.data !== "string" || event.data.length > MAX_BODY) return;
       if (++frames > MAX_FRAMES) return end(reject, new StepFail("too-many", `more than ${MAX_FRAMES} messages arrived and none matched`));
-      let value3;
+      let value2;
       try {
-        value3 = JSON.parse(event.data);
-        subset(value3, step2.match, caps, "message field");
+        value2 = JSON.parse(event.data);
+        subset(value2, step2.match, caps, "message field");
       } catch {
         return;
       }
-      end(resolve7, { count: frames, value: value3 });
+      end(resolve7, { count: frames, value: value2 });
     };
   });
 }
@@ -7190,13 +7253,13 @@ var cents = (n) => Number.isInteger(n) ? `${Math.floor(n / 100)}.${String(n % 10
 function pick(seen, spec) {
   const out = /* @__PURE__ */ Object.create(null);
   for (const [name, how] of Object.entries(spec)) {
-    const value3 = getPath(seen, typeof how === "string" ? how : how.path);
-    out[name] = value3 === void 0 ? null : typeof how === "object" ? cents(value3) : value3;
+    const value2 = getPath(seen, typeof how === "string" ? how : how.path);
+    out[name] = value2 === void 0 ? null : typeof how === "object" ? cents(value2) : value2;
   }
   return out;
 }
-function scrub(value3, secrets = [], names = []) {
-  let text2 = JSON.stringify(redact(value3, names));
+function scrub(value2, secrets = [], names = []) {
+  let text2 = JSON.stringify(redact(value2, names));
   for (const secret of secrets) text2 = text2.split(JSON.stringify(secret).slice(1, -1)).join("<redacted>");
   return JSON.parse(text2);
 }
@@ -7278,10 +7341,10 @@ var ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a
 var IN_PATH = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,}/gi;
 var order = (a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1;
 var show = (v) => (typeof v === "string" ? JSON.stringify(v) : String(JSON.stringify(v))).slice(0, 40);
-function normalise(value3, rule) {
-  if (rule?.rule === "any-id") return typeof value3 === "string" && ID.test(value3) ? "<id>" : value3;
-  if (rule?.rule === "sort" && Array.isArray(value3)) return [...value3].sort((a, b) => order(rule.by ? getPath(a, rule.by) : a, rule.by ? getPath(b, rule.by) : b));
-  return value3;
+function normalise(value2, rule) {
+  if (rule?.rule === "any-id") return typeof value2 === "string" && ID.test(value2) ? "<id>" : value2;
+  if (rule?.rule === "sort" && Array.isArray(value2)) return [...value2].sort((a, b) => order(rule.by ? getPath(a, rule.by) : a, rule.by ? getPath(b, rule.by) : b));
+  return value2;
 }
 function depthOf(text2) {
   let depth = 0;
@@ -7327,9 +7390,9 @@ function keepCalls(ctx, scenario) {
   }
   return out;
 }
-function leaves(value3, rules, at2 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
+function leaves(value2, rules, at2 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
   if (depth > 20) return out;
-  const v = normalise(value3, rule);
+  const v = normalise(value2, rule);
   if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at2}.${i}`, null, out, depth + 1));
   else if (v !== null && typeof v === "object") {
     for (const [k, item] of Object.entries(v)) {
@@ -7493,7 +7556,7 @@ var QUOTES = /* @__PURE__ */ new Set(['"', "'", "`"]);
 var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+$/;
 var SEPARATOR = /[\s;&|]/;
 var ESCAPED = { n: "\n", t: "	", r: "\r", "\n": "" };
-var unescaped = (value3) => value3.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
+var unescaped = (value2) => value2.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
 function beforeNext(text2) {
   let end = text2.length;
   for (; ; ) {
@@ -7510,15 +7573,15 @@ function closing(text2, quote) {
   return -1;
 }
 function readings(rest2, following) {
-  const value3 = rest2.trim();
-  const quote = value3[0];
+  const value2 = rest2.trim();
+  const quote = value2[0];
   if (quote !== '"' && quote !== "'" && quote !== "`") {
-    const comment = value3.search(/\s#/);
-    const plain6 = comment === -1 ? value3 : value3.slice(0, comment).trim();
+    const comment = value2.search(/\s#/);
+    const plain6 = comment === -1 ? value2 : value2.slice(0, comment).trim();
     const cut = plain6.indexOf(";");
-    return [plain6, value3, ...cut > 0 ? [plain6.slice(0, cut).trim()] : [], ...plain6.includes("\\") ? [unescaped(plain6)] : []];
+    return [plain6, value2, ...cut > 0 ? [plain6.slice(0, cut).trim()] : [], ...plain6.includes("\\") ? [unescaped(plain6)] : []];
   }
-  let body = value3.slice(1);
+  let body = value2.slice(1);
   let end = closing(body, quote);
   for (let n = 0; end === -1 && n < MAX_QUOTED_LINES && n < following.length; n++) {
     body += `
@@ -7526,8 +7589,8 @@ ${following[n]}`;
     end = closing(body, quote);
   }
   if (end === -1) {
-    const first3 = value3.indexOf(quote, 1);
-    return [value3.slice(1), value3, ...first3 === -1 ? [] : [value3.slice(1, first3)]];
+    const first3 = value2.indexOf(quote, 1);
+    return [value2.slice(1), value2, ...first3 === -1 ? [] : [value2.slice(1, first3)]];
   }
   const inner = body.slice(0, end);
   const out = [inner, unescaped(inner)];
@@ -7536,7 +7599,7 @@ ${following[n]}`;
   const after = body.slice(end + 1).split("\n")[0];
   if (after.trim() && !/^\s+#|^\s*;/.test(after)) {
     const last = body.lastIndexOf(quote);
-    out.push(body.slice(0, last), value3);
+    out.push(body.slice(0, last), value2);
   }
   return out;
 }
@@ -7596,19 +7659,19 @@ function nextStarts(line, pairs) {
   return found;
 }
 var EXPANSION = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?/y;
-function withDefaults(value3, crowded = () => {
+function withDefaults(value2, crowded = () => {
 }, seen = () => {
 }) {
-  if (!value3.includes("${")) return [];
+  if (!value2.includes("${")) return [];
   const found = [];
   const open2 = [{ text: "" }];
-  for (let i = 0; i < value3.length; i++) {
+  for (let i = 0; i < value2.length; i++) {
     EXPANSION.lastIndex = i;
-    const m = value3[i] === "$" ? EXPANSION.exec(value3) : null;
+    const m = value2[i] === "$" ? EXPANSION.exec(value2) : null;
     if (m) {
       open2.push({ as: m[0], name: m[1], default: Boolean(m[2]), text: "" });
       i += m[0].length - 1;
-    } else if (value3[i] === "}" && open2.length > 1) {
+    } else if (value2[i] === "}" && open2.length > 1) {
       const done = open2.pop();
       if (done.default) {
         if (found.length < MAX_PER_LINE) {
@@ -7617,7 +7680,7 @@ function withDefaults(value3, crowded = () => {
         } else crowded();
       }
       open2.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
-    } else open2.at(-1).text += value3[i];
+    } else open2.at(-1).text += value2[i];
   }
   const whole2 = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
   return found.length ? [...found, whole2] : [];
@@ -7705,9 +7768,9 @@ function parseEnv(text2, { shell = false, crowded = () => {
         const n = following.findIndex((l) => closing(l, plain6[0]) !== -1);
         if (n !== -1) open2 = { until: i + 1 + n, at: closing(following[n], plain6[0]), quote: plain6[0] };
       }
-      for (const value3 of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
-        const id = `${name}=${value3}`;
-        if (!seen.has(id)) out.push([name, value3]);
+      for (const value2 of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
+        const id = `${name}=${value2}`;
+        if (!seen.has(id)) out.push([name, value2]);
         seen.add(id);
       }
     }
@@ -7754,8 +7817,8 @@ function secretParts(line, crowded = () => {
   };
   for (const [, name, rest2] of line.matchAll(PART)) {
     if (!wanted(name)) continue;
-    for (const value3 of [rest2, rest2.split(/[\s,}]/, 1)[0]]) {
-      const raw = value3.trim().replace(/\\+$/, "");
+    for (const value2 of [rest2, rest2.split(/[\s,}]/, 1)[0]]) {
+      const raw = value2.trim().replace(/\\+$/, "");
       found.push(raw, decoded(raw));
     }
   }
@@ -7779,8 +7842,8 @@ var LEFT = /\$\{[^{}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/;
 var VARIABLE_STYLE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
 var MAX_ROUNDS2 = 5;
 var MAX_FILLED = 16 * 1024;
-function fillReferences(value3, known) {
-  let text2 = value3;
+function fillReferences(value2, known) {
+  let text2 = value2;
   let room = MAX_FILLED;
   for (let round = 0; round < MAX_ROUNDS2 && text2.includes("$"); round++) {
     const next = text2.replace(REFERENCE, (whole2, braced, otherwise, bare) => {
@@ -7821,16 +7884,16 @@ function readEnv2(text2, { shell = false, services = [], crowded = () => {
     });
   };
   const names = /* @__PURE__ */ new Set();
-  const assigned = (name, value3, quote) => {
+  const assigned = (name, value2, quote) => {
     names.add(name);
-    known.set(name, value3);
-    if (quote !== "'" && value3.includes("$")) given.push([name, value3]);
+    known.set(name, value2);
+    if (quote !== "'" && value2.includes("$")) given.push([name, value2]);
   };
   const values = parseEnv(text2, { shell, crowded, unread, written, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
-  for (const [name, value3] of given) {
-    const filled = fillReferences(value3, known);
-    if (filled !== value3 && !ordinary(name, filled, services)) values.push(filled);
-    if (filled !== value3) values.push(...secretParts(filled, crowded));
+  for (const [name, value2] of given) {
+    const filled = fillReferences(value2, known);
+    if (filled !== value2 && !ordinary(name, filled, services)) values.push(filled);
+    if (filled !== value2) values.push(...secretParts(filled, crowded));
     if (loose(name, filled, services)) unread(name);
   }
   return [...values, ...pieces.filter((piece) => !(names.has(piece) && VARIABLE_STYLE.test(piece)))];
@@ -7860,9 +7923,9 @@ function envFiles(root2) {
   return { files: files.sort(), skipped, unreadable, unsearched: Math.max(0, todo.length - next) };
 }
 var SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
-function headerValues(value3, found, depth = 0) {
-  if (depth > MAX_NESTING || value3 === null || typeof value3 !== "object") return found;
-  for (const [key3, child] of Object.entries(value3)) {
+function headerValues(value2, found, depth = 0) {
+  if (depth > MAX_NESTING || value2 === null || typeof value2 !== "object") return found;
+  for (const [key3, child] of Object.entries(value2)) {
     if (key3.toLowerCase() === "headers" && child !== null && typeof child === "object") {
       for (const [name, v] of Object.entries(child)) {
         if (!SECRET_HEADER.test(name)) continue;
@@ -7877,10 +7940,10 @@ function headerValues(value3, found, depth = 0) {
   return found;
 }
 var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
-function linesOf(value3) {
+function linesOf(value2) {
   const found = /* @__PURE__ */ new Set();
-  const rounds = /^[A-Za-z]:\\/.test(value3) ? 1 : 3;
-  for (let text2 = value3, n = 0; n < rounds; n++, text2 = unescaped(text2)) {
+  const rounds = /^[A-Za-z]:\\/.test(value2) ? 1 : 3;
+  for (let text2 = value2, n = 0; n < rounds; n++, text2 = unescaped(text2)) {
     const body = text2.replace(PEM_MARK, " ");
     const isKey = body !== text2;
     if (!/[\r\n]/.test(text2) && (!isKey || /\\[nr]/.test(text2))) continue;
@@ -7925,7 +7988,7 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     const names = /* @__PURE__ */ new Set();
     const read2 = readEnv2(text2, { shell: rel.split("/").pop() === ".envrc", services, crowded: () => crowded.add(rel), unread: (name) => names.add(name) });
     if (names.size) unclearIn.push({ file: rel, names: [...names] });
-    for (const value3 of read2) add(value3);
+    for (const value2 of read2) add(value2);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
   const all = [...new Set(found)];
@@ -8077,7 +8140,7 @@ function parseRunArgs(args) {
 function addWorktree(root2, base) {
   const dir = realpathSync6(mkdtempSync3(join34(tmpdir2(), "phaseproof-base-")));
   const tree = join34(dir, "tree");
-  const git5 = (args) => spawnSync9("git", ["-c", `core.hooksPath=${join34(dir, "no-hooks")}`, ...args], { cwd: root2, encoding: "utf8", timeout: 12e4 });
+  const git5 = (args) => spawnSync8("git", ["-c", `core.hooksPath=${join34(dir, "no-hooks")}`, ...args], { cwd: root2, encoding: "utf8", timeout: 12e4 });
   const remove2 = () => {
     git5(["worktree", "remove", "--force", tree]);
     rmSync8(dir, { recursive: true, force: true });
@@ -8195,7 +8258,7 @@ async function runOnce(root2, o, out) {
       if (!o.worktree) own2 = addWorktree(root2, base);
       tree = (o.worktree ?? own2).tree;
     }
-    const fp = () => fingerprintOf(tree ?? root2, phase ?? "00", "code", tree ? base : base ?? gitHead(root2));
+    const fp = () => fingerprintOf(tree ?? root2, phase ?? "00", { kind: "code", base: tree ? base : base ?? gitHead(root2) });
     const simNow = () => simHash(simDigests(root2));
     const before = { code: fp(), sim: simNow() };
     const built = {};
@@ -8314,17 +8377,17 @@ async function runOnce(root2, o, out) {
 }
 function summary(record2, out) {
   const steps2 = record2.scenarios.flatMap((s) => s.steps);
-  const failed = record2.scenarios.filter((s) => !s.ok).map((s) => s.name);
-  out(`sim run (${record2.role}): ${record2.scenarios.length} scenario${record2.scenarios.length === 1 ? "" : "s"}, ${steps2.length} steps, ${failed.length ? `FAILED: ${failed.join(", ")}` : "all ok"}`);
+  const failed2 = record2.scenarios.filter((s) => !s.ok).map((s) => s.name);
+  out(`sim run (${record2.role}): ${record2.scenarios.length} scenario${record2.scenarios.length === 1 ? "" : "s"}, ${steps2.length} steps, ${failed2.length ? `FAILED: ${failed2.join(", ")}` : "all ok"}`);
   out(record2.online ? "network: ON, not sealed. This run is never proof." : `seal: ${record2.seal.start.sealed ? "sealed at the start" : "not sealed at the start"}, ${record2.seal.end.sealed ? "sealed at the end" : "NOT sealed at the end"}`);
   if (record2.browser) out(record2.browser.sealed ? `browser: in a container on the sealed network (Playwright ${record2.browser.playwright}, image ${String(record2.browser.imageId).slice(0, 19)})` : "browser: NOT sealed (it ran on this machine). This run is never proof.");
   if (record2.evidence) {
-    const n = (kind2) => record2.evidence.filter((e) => e.kind === kind2).length;
+    const n = (kind) => record2.evidence.filter((e) => e.kind === kind).length;
     out(`evidence: ${n("video")} video${n("video") === 1 ? "" : "s"}, ${n("screenshot")} screenshot${n("screenshot") === 1 ? "" : "s"}${n("trace") ? `, ${n("trace")} trace${n("trace") === 1 ? "" : "s"}` : ""} in .phaseproof/cache/sim/${record2.run}/evidence/${record2.evidence.some((e) => e.large) ? " (a video over 50 MB is kept but is not for embedding)" : ""}`);
   }
   for (const [service, image] of Object.entries(record2.images)) out(`image ${service}: ${image.how}${image.ref ? ` (${image.ref})` : ""} ${String(image.id).slice(0, 19)}`);
   out(record2.online ? `record: .phaseproof/runs/sim/${record2.run}.json, not sealed, not proof (addresses called: ${Object.values(record2.online.addresses).join(", ")})` : record2.counts ? `record: .phaseproof/runs/sim/${record2.run}.json, code and seal unchanged during the run` : `record: .phaseproof/runs/sim/${record2.run}.json, CANNOT COUNT AS PROOF: ${record2.why.join("; ")}`);
-  return failed.length === 0 && (record2.counts || Boolean(record2.online));
+  return failed2.length === 0 && (record2.counts || Boolean(record2.online));
 }
 async function simRun(root2, args, out, io = {}) {
   const o = parseRunArgs(args);
@@ -8511,7 +8574,7 @@ function judgeProof(root2, phase) {
   if (record2.sim !== simHash(approval.proof?.files ?? {})) return say("stale", `the proof run used a different sim/ from the one the owner signed. ${again}`, record2);
   if (record2.approval !== approvalId(approval)) return say("stale", `the phase was approved again after the proof run, and what should change may differ now. ${again}`, record2);
   if (record2.fingerprint !== null) {
-    const now = fingerprintOf(root2, phase, "code", approval.base ?? approval.head ?? gitHead(root2));
+    const now = fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? gitHead(root2) });
     if (now === null) return say("stale", "the code could not be compared with the proof run: git could not list it", record2);
     if (now !== record2.fingerprint) return say("stale", `code changed after the proof run. ${again} again`, record2);
   }
@@ -8551,12 +8614,12 @@ var ref = (s) => s.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, "(the $1 kept ear
 var AS_IS = { text: (s) => s, whole: (s) => s, deep: (v) => v };
 var val = (v, hide) => typeof v === "string" ? `"${ref(hide.text(v))}"` : ref(JSON.stringify(hide.deep(v)) ?? "nothing");
 var list3 = (entries3, hide, joiner = " is ") => entries3.map(([k, v]) => `${hide.text(k)}${joiner}${val(v, hide)}`).join(", ");
-function shown2(value3, hide) {
-  if (value3 === null || typeof value3 !== "object" || Array.isArray(value3)) return hide.deep(value3);
-  return Object.fromEntries(Object.entries(value3).map(([k, v]) => [k, k === "kind" || k === "action" ? v : k === "expect" || k === "poll" ? shown2(v, hide) : hide.deep(v)]));
+function shown2(value2, hide) {
+  if (value2 === null || typeof value2 !== "object" || Array.isArray(value2)) return hide.deep(value2);
+  return Object.fromEntries(Object.entries(value2).map(([k, v]) => [k, k === "kind" || k === "action" ? v : k === "expect" || k === "poll" ? shown2(v, hide) : hide.deep(v)]));
 }
 var seconds = (n) => `${n} second${n === 1 ? "" : "s"}`;
-var at = (value3, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value3);
+var at = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
 var FAULTS = { stop: "is stopped", start: "is started again", pause: "is paused", resume: "carries on", disconnect: "is cut off from the network", connect: "is connected again", slow: "answers slowly", error: "answers with an error", drop: "drops the connection", restore: "answers normally again" };
 function expected(step2, hide = AS_IS) {
   const e = step2.expect ?? {};
@@ -8589,10 +8652,10 @@ function expected(step2, hide = AS_IS) {
   }
 }
 function happened(step2, seen, hide = AS_IS) {
-  const kind2 = step2.kind === "wait" ? step2.poll?.kind : step2.kind;
+  const kind = step2.kind === "wait" ? step2.poll?.kind : step2.kind;
   const inner = step2.kind === "wait" ? step2.poll : step2;
   if (!seen) return "It held.";
-  switch (kind2) {
+  switch (kind) {
     case "request": {
       const parts = [`status ${seen.status}`];
       for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at(seen.json, path), hide)}`);
@@ -8640,7 +8703,7 @@ function asset(assets, run2, entry2) {
 function evidenceOf(assets, runs, name, screens2, hide) {
   const [b1, , after] = runs;
   const mine = (run2) => (run2.record.evidence ?? []).filter((e) => e.scenario === name);
-  const find = (run2, kind2, s) => mine(run2).find((e) => e.kind === kind2 && e.step === s.step && e.name === s.name);
+  const find = (run2, kind, s) => mine(run2).find((e) => e.kind === kind && e.step === s.step && e.name === s.name);
   const shots = (screens2 ?? []).map((s) => ({
     name: hide.text(s.name),
     status: s.status,
@@ -8779,21 +8842,21 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   const sealed = sealedFacts(runs);
   const notes = [];
   const approval = readJson(approvalFile(root2, phase), null);
-  const now = fingerprintOf(root2, phase, "code", approval?.base ?? approval?.head ?? gitHead(root2));
+  const now = fingerprintOf(root2, phase, { kind: "code", base: approval?.base ?? approval?.head ?? gitHead(root2) });
   if (after.fingerprint.after !== null && now !== null && now !== after.fingerprint.after) notes.push("The code has changed since this run. It does not describe the code as it is now.");
   if (simHash(simDigests(root2)) !== after.sim.after) notes.push("The files under sim/ have changed since this run.");
   if (!fresh && proofRequired(root2, phase)) {
     const proof = judgeProof(root2, phase);
     if (!proof.record || proof.record.runs.join() !== record2.runs.join()) notes.push("This page is not from the run the gate would accept as proof.");
   }
-  const failed = problems.length || !runs.every((r) => r.record.counts === true);
+  const failed2 = problems.length || !runs.every((r) => r.record.counts === true);
   return {
     assets,
     model: {
       phase,
       name: hide.text(phaseTitle(scopeText(root2, phase), phaseDir(root2, phase)?.split(/[\\/]/).pop() ?? `phase-${phase}`)),
       goal: hide.text(scopeField(scopeText(root2, phase), SCOPE_LINES.goal) ?? ""),
-      verdict: failed ? "FAILED" : notRun.length ? "INCOMPLETE" : "PASSED",
+      verdict: failed2 ? "FAILED" : notRun.length ? "INCOMPLETE" : "PASSED",
       sealed: sealed.containers && sealed.browser !== false,
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
@@ -8814,19 +8877,19 @@ var templateText = (name) => readFileSync18(pluginFile("templates", "proof", nam
 // src/lib/proof/output.mjs
 import { copyFileSync as copyFileSync2, existsSync as existsSync16, lstatSync as lstatSync17, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname11, isAbsolute as isAbsolute7, join as join37, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
-import { spawnSync as spawnSync10 } from "node:child_process";
+import { spawnSync as spawnSync9 } from "node:child_process";
 
 // src/lib/proof/render.mjs
 import { createHash as createHash3 } from "node:crypto";
 var LIMIT = "Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.";
 var ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-var esc2 = (value3) => String(value3 ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
-var clip2 = (value3, max) => {
-  const text2 = String(value3 ?? "");
+var esc2 = (value2) => String(value2 ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
+var clip2 = (value2, max) => {
+  const text2 = String(value2 ?? "");
   return text2.length > max ? `${text2.slice(0, max)} ... (cut, ${text2.length} characters in all)` : text2;
 };
-var t = (value3, max = 600) => esc2(clip2(value3, max));
-var json = (value3, max = 4e3) => esc2(clip2(typeof value3 === "string" ? value3 : JSON.stringify(value3, null, 2) ?? "", max));
+var t = (value2, max = 600) => esc2(clip2(value2, max));
+var json = (value2, max = 4e3) => esc2(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
 var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var duration = (ms) => !Number.isFinite(ms) ? "" : ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
 var when2 = (iso) => {
@@ -8886,15 +8949,15 @@ ${rows3.length ? `<h4>Before and after</h4>${table(["Value", "Before", "After", 
 </section>`;
 }
 function top(model) {
-  const failed = model.verdict !== "PASSED";
+  const failed2 = model.verdict !== "PASSED";
   const incomplete = model.verdict === "INCOMPLETE";
   const notRun = model.notRun ?? [];
   const passed = model.cases.filter((c) => c.status === "passed").length;
-  const problems = failed && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain5(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
+  const problems = failed2 && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain5(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc2(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
-<div class="verdict${incomplete ? " incomplete" : failed ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed ? "FAILED" : "PASSED"}</strong><p>${passed} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
+<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
@@ -8976,9 +9039,9 @@ var UTF8 = 2048;
 var fields = (values) => {
   const b = Buffer.alloc(values.reduce((n, [size]) => n + size, 0));
   let at2 = 0;
-  for (const [size, value3] of values) {
-    if (size === 2) b.writeUInt16LE(value3, at2);
-    else b.writeUInt32LE(value3, at2);
+  for (const [size, value2] of values) {
+    if (size === 2) b.writeUInt16LE(value2, at2);
+    else b.writeUInt32LE(value2, at2);
     at2 += size;
   }
   return b;
@@ -9139,7 +9202,7 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
   if (inside(rel)) {
     if (foldName(rel.split(sep4)[0]) === foldName(".phaseproof")) no(".phaseproof/ is phaseproof's own. The report is already in .phaseproof/proof/");
     const paths = [...files, MARKER].map((f) => `${rel.split(sep4).join("/")}/${f}`);
-    const r = spawnSync10("git", ["check-ignore", "-z", "--stdin"], { cwd: home, input: `${paths.join("\0")}\0`, encoding: "utf8", timeout: 2e4 });
+    const r = spawnSync9("git", ["check-ignore", "-z", "--stdin"], { cwd: home, input: `${paths.join("\0")}\0`, encoding: "utf8", timeout: 2e4 });
     if (r.status !== 0 && r.status !== 1) no("it is inside the project and git cannot say whether it is ignored. Give a folder outside the project");
     if (r.stdout.split("\0").filter(Boolean).length !== paths.length) no("it is inside the project and git does not ignore it, so the report would count as changed code at the gate. Add the folder to .gitignore, or give one outside the project");
   }
@@ -9336,7 +9399,7 @@ function requireActive(root2) {
 }
 function gitNote(root2) {
   if (gitHead(root2) !== null) return null;
-  const inRepo = spawnSync11("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() === "true";
+  const inRepo = spawnSync10("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() === "true";
   const off = 'so the shell guard, the test comparison, the budget and the "code changed after review" check are off';
   return inRepo ? `The repository has no commits yet, ${off}. Commit once and approve again.` : `This project is not a git repository, ${off}. Run git init, commit once and approve again.`;
 }
@@ -9349,16 +9412,16 @@ function addUnionMerge(root2) {
   ensureLine(ppPath(root2, ".gitignore"), "cache/");
   ensureLine(ppPath(root2, ".gitignore"), "proof/");
 }
-function requireReview(root2, phase, kind2) {
-  const text2 = readText(reviewFile(root2, phase, kind2));
+function requireReview(root2, phase, kind) {
+  const text2 = readText(reviewFile(root2, phase, kind));
   const v = parseVerdict(text2);
-  if (!v.pass) refuse5(`${kind2} review for phase ${phase}: ${v.reason} (.phaseproof/reviews/phase-${phase}-${kind2}.md)`);
+  if (!v.pass) refuse5(`${kind} review for phase ${phase}: ${v.reason} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
   return text2;
 }
-function requireFirst(root2, phase, kind2, text2, approval = null) {
-  if (!strictFirst(root2, kind2)) return null;
-  const found = firstReview(root2, phase, kind2, text2, approval);
-  if (!found.ok) refuse5(`${kind2} review for phase ${phase}: ${found.why} (.phaseproof/reviews/phase-${phase}-${kind2}.md)`);
+function requireFirst(root2, phase, kind, text2, approval = null) {
+  if (!strictFirst(root2, kind)) return null;
+  const found = firstReview(root2, phase, kind, text2, approval);
+  if (!found.ok) refuse5(`${kind} review for phase ${phase}: ${found.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
   return found;
 }
 function requireHosts(root2, approval = null) {
@@ -9540,7 +9603,7 @@ var commands = {
     const first2 = requireFirst(root2, phase, "code", code, approval);
     const proven = proofRequired(root2, phase) ? judgeProof(root2, phase) : null;
     if (proven && proven.state !== "passed") refuse5(proven.why);
-    const drift = reviewDrift(root2, phase, approval, code);
+    const drift = reviewDrift(root2, phase, { approval, reviewText: code });
     if (drift.unknown) refuse5(`code could not be compared with the code review: ${drift.unknown}`);
     if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse5(`${first2.stale}`);
     if (first2?.via === "fetched" && drift.skipped) refuse5(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
@@ -9548,7 +9611,7 @@ var commands = {
       refuse5(`code changed after the code review was saved: ${listed2(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
-    const outsideJudged = signed.length ? judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, "code", approval.base ?? approval.head ?? null)) : { failures: [], warnings: [] };
+    const outsideJudged = signed.length ? judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
     if (outsideJudged.failures.length) refuse5(outsideJudged.failures.join("\n"));
     let judged = null;
     try {
@@ -9585,11 +9648,11 @@ var commands = {
       const wrote = "A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it";
       const after = judgeProof(root2, phase);
       if (after.state !== "passed") refuse5(`${after.why}. ${wrote}`);
-      const later = reviewDrift(root2, phase, approval, code);
+      const later = reviewDrift(root2, phase, { approval, reviewText: code });
       if (later.unknown) refuse5(`code could not be compared with the code review: ${later.unknown}`);
       if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed2(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
-        const again = judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, "code", approval.base ?? approval.head ?? null));
+        const again = judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }));
         if (again.failures.length) refuse5(`${again.failures.join("\n")}
 ${wrote}, then review again`);
       }
@@ -9621,7 +9684,7 @@ ${wrote}, then review again`);
       if (paths.length) refuse5("give either paths or --since, not both");
       const approval = readJson(approvalFile(root2, phase), {}) ?? {};
       const ref2 = args[since + 1] && !args[since + 1].startsWith("--") ? args[since + 1] : approval.base ?? approval.head ?? null;
-      const sha = ref2 ? spawnSync11("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
+      const sha = ref2 ? spawnSync10("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
       const fp = sha ? codeFingerprint(root2, sha) : null;
       if (!fp) refuse5(`cannot list the code changed since ${ref2 ?? "the approval"}: no git commit to compare with`);
       const bound = factsCovering(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], facts);
@@ -9638,7 +9701,7 @@ ${wrote}, then review again`);
       });
       return out(lines2.join("\n"));
     }
-    const tracked = spawnSync11("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
+    const tracked = spawnSync10("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
     const files = tracked.status === 0 ? tracked.stdout.split("\0").filter(Boolean) : null;
     const lines = facts.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
     if (files) {
@@ -9717,9 +9780,9 @@ ${wrote}, then review again`);
   review(root2, args, out) {
     const { phase } = requireActive(root2);
     const only = args.indexOf("--only");
-    const [kind2] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
-    if (!["docs", "code"].includes(kind2) || only !== -1 && !args[only + 1]) refuse5("usage: phaseproof review docs|code [--only <provider>] [--outside-only]");
-    return runReviews(root2, { phase: padPhase(phase), kind: kind2, only: only === -1 ? null : args[only + 1], outsideOnly: args.includes("--outside-only"), out }).catch((e) => {
+    const [kind] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
+    if (!["docs", "code"].includes(kind) || only !== -1 && !args[only + 1]) refuse5("usage: phaseproof review docs|code [--only <provider>] [--outside-only]");
+    return runReviews(root2, { phase: padPhase(phase), kind, only: only === -1 ? null : args[only + 1], outsideOnly: args.includes("--outside-only"), out }).catch((e) => {
       throw e instanceof Refusal ? e : new Refusal(e.message);
     });
   },
@@ -9819,16 +9882,16 @@ function main(argv, { root: root2 = process.cwd(), out = console.log, err = cons
     err(`phaseproof: ${name} belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`);
     return 1;
   }
-  const failed = (e) => {
+  const failed2 = (e) => {
     if (!(e instanceof Refusal) && !(e instanceof Error && e.message.startsWith("not a phase number"))) throw e;
     err(`phaseproof: ${e.message}`);
     return 1;
   };
   try {
     const done = cmd(root2, args, out, online ? { terminal: hasTerminal } : { ...io, terminal });
-    return done && typeof done.then === "function" ? done.then(() => 0, failed) : 0;
+    return done && typeof done.then === "function" ? done.then(() => 0, failed2) : 0;
   } catch (e) {
-    return failed(e);
+    return failed2(e);
   }
 }
 
