@@ -175,9 +175,16 @@ var indexValues = (values) => {
     group2.push(value3);
     byHead.set(head, group2);
   }
-  return new Map([...byHead].map(([head, group2]) => [head, sizesOf(group2)]));
+  return {
+    byHead: new Map([...byHead].map(([head, group2]) => [head, sizesOf(group2)])),
+    starts: startsOf([...byHead.keys()])
+  };
 };
-var HEADS = new RegExp(`(?=([\\s\\S]{${MIN_LENGTH}}))`, "g");
+var startsOf = (heads) => {
+  const firsts = new Set(heads.map((head) => head.charCodeAt(0).toString(16).padStart(4, "0")));
+  const first2 = [...firsts].map((code) => `\\u${code}`).join("");
+  return new RegExp(`(?=([${first2}][\\s\\S]{${MIN_LENGTH - 1}}))`, "g");
+};
 var longestAt = ({ text: text2, start: start2 }, sizes) => {
   const hit2 = sizes?.find(
     ([length, { set, ends }]) => ends.has(text2.charCodeAt(start2 + length - 1)) && set.has(text2.slice(start2, start2 + length))
@@ -186,8 +193,8 @@ var longestAt = ({ text: text2, start: start2 }, sizes) => {
 };
 var knownSpans = (text2, index) => {
   const spans = [];
-  for (const { index: start2, 1: head = "" } of text2.matchAll(HEADS)) {
-    const length = longestAt({ text: text2, start: start2 }, index.get(head));
+  for (const { index: start2, 1: head = "" } of text2.matchAll(index.starts)) {
+    const length = longestAt({ text: text2, start: start2 }, index.byHead.get(head));
     if (length === 0) continue;
     const last = spans.at(-1);
     if (last && start2 < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start2 + length)]);

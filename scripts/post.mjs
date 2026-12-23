@@ -66,12 +66,6 @@ var readOrDefault = (read6, fallback) => {
   return result.ok ? result.value : fallback;
 };
 
-// src/kernel/redaction/variants.ts
-var MIN_LENGTH = 6;
-
-// src/kernel/redaction/spans.ts
-var HEADS = new RegExp(`(?=([\\s\\S]{${MIN_LENGTH}}))`, "g");
-
 // src/kernel/text.ts
 var toLf = (text) => text.replace(/\r\n/g, "\n");
 var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}

@@ -10,10 +10,13 @@ export type Span = readonly [start: number, end: number];
 
 type Sized = { readonly set: Set<string>; readonly ends: Set<number> };
 
-// By their first characters, and then by length with the longest first.
-export type Index = ReadonlyMap<string, readonly (readonly [number, Sized])[]>;
+type Sizes = readonly (readonly [number, Sized])[];
 
-const sizesOf = (values: readonly string[]): readonly (readonly [number, Sized])[] => {
+// The values by their first characters, and then by length with the longest first. `starts` finds
+// the places in a text where one may begin.
+export type Index = { readonly byHead: ReadonlyMap<string, Sizes>; readonly starts: RegExp };
+
+const sizesOf = (values: readonly string[]): Sizes => {
   const sizes = new Map<number, Sized>();
   for (const value of values) {
     const sized = sizes.get(value.length) ?? { set: new Set<string>(), ends: new Set<number>() };
@@ -32,16 +35,23 @@ export const indexValues = (values: readonly string[]): Index => {
     group.push(value);
     byHead.set(head, group);
   }
-  return new Map([...byHead].map(([head, group]) => [head, sizesOf(group)]));
+  return {
+    byHead: new Map([...byHead].map(([head, group]) => [head, sizesOf(group)])),
+    starts: startsOf([...byHead.keys()]),
+  };
 };
 
-// Every position of a text, with the characters that start there: a match of no width moves on by
-// one, so values that overlap are all seen.
-const HEADS = new RegExp(`(?=([\\s\\S]{${MIN_LENGTH}}))`, 'g');
+// Every position that holds a first character of some value, with what starts there. The match has
+// no width, so values that overlap are all seen.
+const startsOf = (heads: readonly string[]): RegExp => {
+  const firsts = new Set(heads.map((head) => head.charCodeAt(0).toString(16).padStart(4, '0')));
+  const first = [...firsts].map((code) => `\\u${code}`).join('');
+  return new RegExp(`(?=([${first}][\\s\\S]{${MIN_LENGTH - 1}}))`, 'g');
+};
 
 type Place = { readonly text: string; readonly start: number };
 
-const longestAt = ({ text, start }: Place, sizes: ReturnType<Index['get']>): number => {
+const longestAt = ({ text, start }: Place, sizes: Sizes | undefined): number => {
   // The last character is looked at first: it spares a copy of the text for nearly every length
   // that cannot match.
   const hit = sizes?.find(
@@ -53,8 +63,8 @@ const longestAt = ({ text, start }: Place, sizes: ReturnType<Index['get']>): num
 
 export const knownSpans = (text: string, index: Index): readonly Span[] => {
   const spans: Span[] = [];
-  for (const { index: start, 1: head = '' } of text.matchAll(HEADS)) {
-    const length = longestAt({ text, start }, index.get(head));
+  for (const { index: start, 1: head = '' } of text.matchAll(index.starts)) {
+    const length = longestAt({ text, start }, index.byHead.get(head));
     if (length === 0) continue;
     const last = spans.at(-1);
     if (last && start < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start + length)]);
