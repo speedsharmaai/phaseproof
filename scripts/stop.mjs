@@ -633,3 +633,4 @@ var readAll = async (stream) => {
 // src/entries/stop.ts
 var raw = await readAll(process.stdin);
 process.stdout.write(respond(raw));
+// edit

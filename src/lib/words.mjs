@@ -241,3 +241,5 @@ export function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
     return oversized(String(command ?? ''), actions);
   }
 }
+
+export const zz = (s) => s.replace("'", "\\'");
