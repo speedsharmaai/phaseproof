@@ -1,7 +1,7 @@
 // npm run coverage: what the bundled tests reach, mapped back to src/, against coverage.json.
 //
-// Many tests start the shipped files, which carry no source map. A map only adds a last line, so
-// the files are rebuilt with one for the report, after the run, and without it again at the end.
+// Many tests start the shipped files. For the run they are rebuilt with source maps and nothing
+// left out, and as committed again at the end.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -32,7 +32,6 @@ const runTests = (): number => {
 };
 
 const report = (): void => {
-  build(['--shipped', '--maps']);
   const included = ['.build/**', 'scripts/**', 'bin/**'].flatMap((glob) => ['-n', glob]);
   const code = node([
     C8,
@@ -59,12 +58,17 @@ const judge = (testsFailed: boolean): number => {
   return testsFailed || low.length > 0 ? 1 : 0;
 };
 
+const measure = (): boolean => {
+  build(['--tests']);
+  try {
+    build(['--shipped', '--for-coverage']);
+    const testsFailed = runTests() !== 0;
+    report();
+    return testsFailed;
+  } finally {
+    build(['--shipped']);
+  }
+};
+
 rmSync(OUT, { recursive: true, force: true });
-build([]);
-const testsFailed = runTests() !== 0;
-try {
-  report();
-} finally {
-  build(['--shipped']);
-}
-process.exitCode = judge(testsFailed);
+process.exitCode = judge(measure());
