@@ -1,7 +1,7 @@
 // The write gate: its verdicts as data, on real projects.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkSync, symlinkSync } from 'node:fs';
+import { linkSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { judgeCommand } from './internals/gate/command.mjs';
 import { ALLOW, refuse } from './internals/gate/refusal.mjs';
@@ -93,6 +93,14 @@ test('a locked test is writable only until it exists in a commit', (t) => {
   put(root, 'tests/a.test.js', 'x\n');
   commitAll(root);
   assert.deepEqual(lockOn(root, 'tests/a.test.js'), { state: 'unlocked' });
+});
+
+test('a locked test yet to be written is no door to the file it is hard linked to', (t) => {
+  const root = locking(t, false);
+  put(root, 'src/a.js', 'x');
+  mkdirSync(join(root, 'tests'));
+  linkSync(join(root, 'src/a.js'), join(root, 'tests/a.test.js'));
+  assert.equal(kindOf(judgeFile(root, 'claude', 'tests/a.test.js')), 'not-approved');
 });
 
 test('an approved locked test is locked, under every name of the file', (t) => {
