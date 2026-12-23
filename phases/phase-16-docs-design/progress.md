@@ -1,6 +1,6 @@
 # Phase 16 progress
 
-Built on 2026-12-23, on branch `feat/docs-pages-design`. Reviewed the same day. Not yet merged or released.
+Built on 2026-12-23, on branch `feat/docs-pages-design`. Reviewed, merged and released the same day.
 
 ## Built
 
@@ -137,7 +137,15 @@ An earlier `npm test` run had one failure, the second release pin in `tests/sim-
 
 ## Not done, not verified
 
-- Pull request, CI, merge, tag, GitHub release, the live checks and the fresh install.
 - Safari, Firefox, a real phone and a screen reader. Chromium only. The slash breaks and the switch that turns them off on a wide screen are the part to try in Safari.
 - Dark pictures were compared with exports for the four drawn pages only.
 - A refused clipboard on a docs page. VitePress shows nothing when the browser rejects the write; only the allowed case was tried.
+
+## Live, 2026-12-23
+
+- Pull request #57, merged as `8038251`, released as `v1.0.3`. CodeQL flagged two lines in the new test that stripped tags; they now read the text between tags. The first macOS jobs got no machine at GitHub, and passed on the second try.
+- The home page and the sixteen docs pages answer 200, with the closing line on each docs page. A wrong address answers 404.
+- The heading table measured on the live site is the one above, line for line. Nothing scrolls sideways from 320 to 1440.
+- Search by keyboard opens the chosen page, the focus rings show in both themes, and the copy button copies the command alone.
+- Lighthouse on the live pages, middle of three, mobile: `guide/start-a-project`, `reference/config` and `changelog` all have 100 for performance, accessibility, best practices and SEO.
+- A fresh install into an empty Claude Code configuration reports 1.0.3, and `doctor` finds the hooks.
