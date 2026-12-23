@@ -238,11 +238,18 @@ var stripUntilStable = (text2, reach) => {
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
 // src/kernel/paths.ts
-import { isAbsolute, sep } from "node:path";
+import { isAbsolute, parse, sep } from "node:path";
 var nfc = (text2) => text2.normalize("NFC");
 var foldName = (name6) => nfc(name6).toUpperCase().toLowerCase();
 var samePath = (first, second) => foldName(first) === foldName(second);
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
+var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
+var foldersAbove = (full) => {
+  const { root } = parse(full);
+  if (full === root) return [];
+  const cuts = [...full.slice(root.length).matchAll(SEPARATORS)];
+  return [root, ...cuts.map(({ index }) => full.slice(0, root.length + index))];
+};
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
 // src/kernel/results.ts
@@ -292,12 +299,17 @@ var ensureLine = (file, line) => {
 import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname as dirname2, join, relative, resolve as resolve3 } from "node:path";
 var MAX_LINKS = 40;
+var realPath = (path) => readOrDefault(() => realpathSync.native(path), null);
 var onDisk = (path) => {
   const full = resolve3(path);
-  const real = readOrDefault(() => realpathSync.native(full), null);
+  const real = realPath(full);
   if (real !== null) return join(real);
-  const parent = dirname2(full);
-  return parent === full ? full : join(onDisk(parent), basename(full));
+  const above = foldersAbove(full);
+  const missing = above.findIndex((folder) => realPath(folder) === null);
+  const deepest = above.slice(0, missing === -1 ? above.length : missing).at(-1);
+  if (deepest === void 0) return full;
+  const base = realPath(deepest);
+  return base === null ? full : join(base, full.slice(deepest.length));
 };
 var linkTarget = (path) => readOrDefault(() => {
   if (!lstatSync2(path).isSymbolicLink()) return null;
@@ -1177,7 +1189,7 @@ function lockedReason(root, rel) {
   if (!listsPath(root, lockedTests(root, phase), rel) || !isTestFile(rel) || linkedPath(root, rel)) return void 0;
   return committed(root, rel) ? void 0 : null;
 }
-var realPath = (root, rel) => {
+var realPath2 = (root, rel) => {
   try {
     return realpathSync2.native(join5(root, rel));
   } catch {
@@ -1185,9 +1197,9 @@ var realPath = (root, rel) => {
   }
 };
 function aliases(root, locked, rel) {
-  const target = locked.length ? realPath(root, rel) : null;
+  const target = locked.length ? realPath2(root, rel) : null;
   return Boolean(target) && locked.some((p) => {
-    const real = realPath(root, p);
+    const real = realPath2(root, p);
     return real !== null && samePath(real, target);
   });
 }

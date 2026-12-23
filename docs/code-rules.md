@@ -24,7 +24,7 @@ const total = files.reduce((sum, file) => sum + file.lines, 0);
 
 Use `map`, `filter`, `find` and `flatMap` when they say what you mean. A plain `for (const item of items)` is fine when each step has an effect or stops early. If a `reduce` needs a comment, write a named function instead.
 
-Text scanners are the hard case. Do not walk a string by index. Cut it into tokens with one regular expression and `matchAll`, then write small functions over the list of tokens. Do not use recursion over the characters or lines of a file: JavaScript has a limited stack, and people have long files. Recursion is fine for things that are shallow by nature, such as parent folders.
+Text scanners are the hard case. Do not walk a string by index. Cut it into tokens with one regular expression and `matchAll`, then write small functions over the list of tokens. Do not use recursion over the characters or lines of a file: JavaScript has a limited stack, and people have long files. Recursion is only for things whose depth we limit ourselves, such as links followed at most 40 times. The depth of a path, a document or JSON that someone else wrote is not ours to limit: a path in `scope.md` can have any number of parts, so the folders above it are walked as a list. A hook that runs out of stack lets the write through.
 
 ## Types
 

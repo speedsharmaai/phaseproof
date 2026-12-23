@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import {
   attempt,
   canonicalJson,
   endWithNewline,
+  foldersAbove,
   foldName,
   isBelow,
   isRecord,
@@ -85,4 +87,12 @@ test('a comment made by removing another one is removed too', () => {
 test('thousands of nested comments are removed without running out of stack', () => {
   const deep = Array.from({ length: 4000 }).reduce((text) => `<!${text}-- z -->`, '<!---->');
   assert.equal(visibleText(`a${deep}b`), 'ab');
+});
+
+test('the folders above a path are listed from the root down, however many there are', () => {
+  const root = resolve('/');
+  assert.deepEqual(foldersAbove(resolve('/a/b c/d')), [root, resolve('/a'), resolve('/a/b c')]);
+  assert.deepEqual(foldersAbove(resolve('/a')), [root]);
+  assert.deepEqual(foldersAbove(root), []);
+  assert.equal(foldersAbove(resolve(`/${'a/'.repeat(50_000)}x`)).length, 50_001);
 });

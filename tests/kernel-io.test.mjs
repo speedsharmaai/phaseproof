@@ -99,3 +99,26 @@ test('what git prints is returned, and null where it fails', () => {
   assert.equal(readGit(root, ['rev-parse', '--is-inside-work-tree']), 'true');
   assert.equal(readGit(root, ['nonsense']), null);
 });
+
+test('a path of 50,000 parts is answered, with what exists followed to where it really is', () => {
+  const root = folder();
+  const deep = `${'a/'.repeat(50_000)}t.js`;
+  assert.equal(writeTarget(root, deep), join(root, deep));
+  assert.equal(toProjectPath(root, join(root, deep)), deep);
+  assert.equal(toProjectPath(root, `/${deep}`), null);
+});
+
+test('a link is followed from where it really is, past a linked folder above it', { skip: !canLink }, () => {
+  const root = folder();
+  mkdirSync(join(root, 'real/deep'), { recursive: true });
+  symlinkSync(join(root, 'real/deep'), join(root, 'alias'));
+  symlinkSync('../secret', join(root, 'real/deep/link'));
+  assert.equal(writeTarget(root, 'alias/link'), join(root, 'real/secret'));
+});
+
+test('a path below a linked folder that does not exist yet is placed below its target', { skip: !canLink }, () => {
+  const root = folder();
+  mkdirSync(join(root, 'real'));
+  symlinkSync(join(root, 'real'), join(root, 'alias'));
+  assert.equal(writeTarget(root, 'alias/not/there.js'), join(root, 'real/not/there.js'));
+});

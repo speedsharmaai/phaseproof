@@ -45,10 +45,17 @@ var stripUntilStable = (text2, reach) => {
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
 // src/kernel/paths.ts
-import { isAbsolute, sep } from "node:path";
+import { isAbsolute, parse, sep } from "node:path";
 var nfc = (text2) => text2.normalize("NFC");
 var foldName = (name) => nfc(name).toUpperCase().toLowerCase();
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
+var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
+var foldersAbove = (full) => {
+  const { root: root2 } = parse(full);
+  if (full === root2) return [];
+  const cuts = [...full.slice(root2.length).matchAll(SEPARATORS)];
+  return [root2, ...cuts.map(({ index }) => full.slice(0, root2.length + index))];
+};
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
 // src/kernel/results.ts
@@ -309,12 +316,17 @@ var gitHead = (root2) => readGit(root2, ["rev-parse", "HEAD"]);
 import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname as dirname2, join, relative, resolve } from "node:path";
 var MAX_LINKS = 40;
+var realPath = (path) => readOrDefault(() => realpathSync.native(path), null);
 var onDisk = (path) => {
   const full = resolve(path);
-  const real = readOrDefault(() => realpathSync.native(full), null);
+  const real = realPath(full);
   if (real !== null) return join(real);
-  const parent = dirname2(full);
-  return parent === full ? full : join(onDisk(parent), basename(full));
+  const above = foldersAbove(full);
+  const missing2 = above.findIndex((folder) => realPath(folder) === null);
+  const deepest = above.slice(0, missing2 === -1 ? above.length : missing2).at(-1);
+  if (deepest === void 0) return full;
+  const base = realPath(deepest);
+  return base === null ? full : join(base, full.slice(deepest.length));
 };
 var linkTarget = (path) => readOrDefault(() => {
   if (!lstatSync2(path).isSymbolicLink()) return null;
@@ -6718,7 +6730,7 @@ function depthOf(text2) {
   }
   return deepest;
 }
-var parse = (text2) => {
+var parse2 = (text2) => {
   if (typeof text2 !== "string" || !text2 || text2.length > MAX_BODY2 || depthOf(text2) > MAX_DEPTH) return null;
   try {
     return JSON.parse(text2);
@@ -6726,7 +6738,7 @@ var parse = (text2) => {
     return null;
   }
 };
-var keptCall = (q) => ({ at: q.request?.loggedDate ?? 0, method: q.request?.method ?? "?", path: String(q.request?.url ?? "?").split("?")[0], status: q.response?.status ?? null, ...q.response?.fault ? { fault: q.response.fault } : {}, request: parse(q.request?.body), response: parse(q.response?.body) });
+var keptCall = (q) => ({ at: q.request?.loggedDate ?? 0, method: q.request?.method ?? "?", path: String(q.request?.url ?? "?").split("?")[0], status: q.response?.status ?? null, ...q.response?.fault ? { fault: q.response.fault } : {}, request: parse2(q.request?.body), response: parse2(q.response?.body) });
 function keepCalls(ctx, scenario) {
   const out = {};
   for (const [api, mock] of Object.entries(ctx.manifest.mocks ?? {})) {

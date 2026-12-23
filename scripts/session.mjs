@@ -39,8 +39,15 @@ var stripUntilStable = (text, reach) => {
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
 // src/kernel/paths.ts
-import { isAbsolute, sep } from "node:path";
+import { isAbsolute, parse, sep } from "node:path";
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
+var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
+var foldersAbove = (full) => {
+  const { root } = parse(full);
+  if (full === root) return [];
+  const cuts = [...full.slice(root.length).matchAll(SEPARATORS)];
+  return [root, ...cuts.map(({ index }) => full.slice(0, root.length + index))];
+};
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
 // src/kernel/results.ts
@@ -68,12 +75,17 @@ var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), fa
 // src/kernel/io/links.ts
 import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+var realPath = (path) => readOrDefault(() => realpathSync.native(path), null);
 var onDisk = (path) => {
   const full = resolve(path);
-  const real = readOrDefault(() => realpathSync.native(full), null);
+  const real = realPath(full);
   if (real !== null) return join(real);
-  const parent = dirname(full);
-  return parent === full ? full : join(onDisk(parent), basename(full));
+  const above = foldersAbove(full);
+  const missing = above.findIndex((folder) => realPath(folder) === null);
+  const deepest = above.slice(0, missing === -1 ? above.length : missing).at(-1);
+  if (deepest === void 0) return full;
+  const base = realPath(deepest);
+  return base === null ? full : join(base, full.slice(deepest.length));
 };
 var toProjectPath = (root, file) => {
   const written = relative(resolve(root), resolve(root, file));
