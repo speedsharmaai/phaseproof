@@ -134,3 +134,15 @@ test('the table of roles lines up, with outside reviewers under their role', () 
   ]);
   assert.equal(PRESETS.default, DEFAULTS);
 });
+
+test('a key inside a reviewer\'s own that is not a role still counts against that reviewer', () => {
+  const chosen = { provider: 'ollama', model: 'm1' };
+  const single = resolveRoles({ 'doc-reviewer.x': {}, 'doc-reviewer': chosen }, ['ollama']);
+  assert.equal(rowOf(single, 'doc-reviewer').first, undefined);
+  assert.equal(rowOf(single, 'doc-reviewer').source, 'default');
+
+  const listed = [{ model: 'opus' }, chosen];
+  const extra = resolveRoles({ 'doc-reviewer.1.x': {}, 'doc-reviewer': listed }, ['ollama']);
+  assert.deepEqual(extra.outside, []);
+  assert.deepEqual(keys(extra), ['roles.doc-reviewer.1.x']);
+});

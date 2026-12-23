@@ -9,6 +9,14 @@ export const OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
 
 export type Known = readonly string[] | undefined;
 
+// What an entry is judged against: the providers there are, and the keys refused before it.
+export type Context = { readonly known: Known; readonly refused: readonly string[] };
+
+// A role that is not one, such as "doc-reviewer.x", is reported under a key inside doc-reviewer's,
+// and has always counted against that entry.
+export const isRefused = (key: string, refused: readonly string[]): boolean =>
+  refused.some((other) => other.startsWith(`${key}.`));
+
 export const providerProblem = (
   key: string,
   provider: unknown,
@@ -56,7 +64,7 @@ export type Outsiders = {
   readonly outside: readonly Outside[];
 };
 
-type Listed = { readonly role: RoleName; readonly key: string; readonly known: Known };
+type Listed = { readonly role: RoleName; readonly key: string; readonly context: Context };
 
 const oneOutside = (listed: Listed, extra: unknown, isRepeat: boolean): Outsiders => {
   if (!isRecord(extra)) {
@@ -65,24 +73,28 @@ const oneOutside = (listed: Listed, extra: unknown, isRepeat: boolean): Outsider
     return { problems: [{ key: listed.key, message }], outside: [] };
   }
   const { provider, model, required } = extra;
-  const problems = [...entryProblems(listed.key, extra, listed.known)];
+  const problems = [...entryProblems(listed.key, extra, listed.context.known)];
   if (typeof provider !== 'string') return { problems, outside: [] };
   if (isRepeat) {
     const message = `${provider} is listed twice for ${listed.role}`;
     problems.push({ key: `${listed.key}.provider`, message });
   }
-  const isSound = problems.every(({ key }) => !key.startsWith(`${listed.key}.`));
-  if (typeof model !== 'string' || !isSound) return { problems, outside: [] };
+  const keys = [...listed.context.refused, ...problems.map(({ key }) => key)];
+  if (typeof model !== 'string' || isRefused(listed.key, keys)) return { problems, outside: [] };
   const found = { role: listed.role, provider, model, required: required === true };
   return { problems, outside: [found] };
 };
 
-export const outsideOf = (role: RoleName, extras: readonly unknown[], known: Known): Outsiders => {
+export const outsideOf = (
+  role: RoleName,
+  extras: readonly unknown[],
+  context: Context,
+): Outsiders => {
   const seen = new Set<string>();
   const results: Outsiders[] = [];
   for (const [at, extra] of extras.entries()) {
     const provider = isRecord(extra) ? extra['provider'] : undefined;
-    const listed = { role, key: `roles.${role}.${at + 1}`, known };
+    const listed = { role, key: `roles.${role}.${at + 1}`, context };
     results.push(oneOutside(listed, extra, typeof provider === 'string' && seen.has(provider)));
     if (typeof provider === 'string') seen.add(provider);
   }

@@ -893,6 +893,7 @@ var formatRoles = (table2) => {
 
 // src/phase/roles/outside.ts
 var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
+var isRefused = (key3, refused2) => refused2.some((other) => other.startsWith(`${key3}.`));
 var providerProblem = (key3, provider, known) => {
   const at2 = `${key3}.provider`;
   if (typeof provider !== "string" || !provider) {
@@ -925,23 +926,23 @@ var oneOutside = (listed2, extra, isRepeat) => {
     return { problems: [{ key: listed2.key, message }], outside: [] };
   }
   const { provider, model, required } = extra;
-  const problems = [...entryProblems(listed2.key, extra, listed2.known)];
+  const problems = [...entryProblems(listed2.key, extra, listed2.context.known)];
   if (typeof provider !== "string") return { problems, outside: [] };
   if (isRepeat) {
     const message = `${provider} is listed twice for ${listed2.role}`;
     problems.push({ key: `${listed2.key}.provider`, message });
   }
-  const isSound = problems.every(({ key: key3 }) => !key3.startsWith(`${listed2.key}.`));
-  if (typeof model !== "string" || !isSound) return { problems, outside: [] };
+  const keys = [...listed2.context.refused, ...problems.map(({ key: key3 }) => key3)];
+  if (typeof model !== "string" || isRefused(listed2.key, keys)) return { problems, outside: [] };
   const found = { role: listed2.role, provider, model, required: required === true };
   return { problems, outside: [found] };
 };
-var outsideOf = (role2, extras, known) => {
+var outsideOf = (role2, extras, context) => {
   const seen = /* @__PURE__ */ new Set();
   const results = [];
   for (const [at2, extra] of extras.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
-    const listed2 = { role: role2, key: `roles.${role2}.${at2 + 1}`, known };
+    const listed2 = { role: role2, key: `roles.${role2}.${at2 + 1}`, context };
     results.push(oneOutside(listed2, extra, typeof provider === "string" && seen.has(provider)));
     if (typeof provider === "string") seen.add(provider);
   }
@@ -962,13 +963,14 @@ var firstReviewer = (row2, entry2, at2) => {
   const { provider, model } = entry2;
   const problems = [
     ...unknownFields(at2.prefix, entry2, { fields: ENTRY_KEYS.first, message }),
-    ...providerProblem(at2.prefix, provider, at2.known)
+    ...providerProblem(at2.prefix, provider, at2.context.known)
   ];
   if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
     const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
     return { row: row2, problems: [...problems, { key: `${at2.prefix}.model`, message: wanted }] };
   }
-  if (problems.length > 0 || typeof provider !== "string") return { row: row2, problems };
+  const isSound = problems.length === 0 && !isRefused(at2.prefix, at2.context.refused);
+  if (!isSound || typeof provider !== "string") return { row: row2, problems };
   return { row: { ...row2, first: { provider, model }, source: "config" }, problems };
 };
 var chosenModel = (row2, model, prefix) => {
@@ -1008,23 +1010,23 @@ var listProblem = (name, entries3) => {
   }
   return entries3.length > 0 ? null : "is an empty list. The first entry is the tool's own reviewer";
 };
-var resolveList = (row2, entries3, known) => {
+var resolveList = (row2, entries3, context) => {
   const prefix = `roles.${row2.role}`;
   const message = listProblem(row2.role, entries3);
   if (message) return { row: row2, problems: [{ key: prefix, message }], outside: [] };
-  const others = outsideOf(row2.role, entries3.slice(1), known);
-  const head = headOf(row2, entries3[0], { prefix: `${prefix}.0`, known });
+  const others = outsideOf(row2.role, entries3.slice(1), context);
+  const head = headOf(row2, entries3[0], { prefix: `${prefix}.0`, context });
   return {
     row: head.row,
     problems: [...others.problems, ...head.problems],
     outside: others.outside
   };
 };
-var resolveRole = (name, entry2, known) => {
+var resolveRole = (name, entry2, context) => {
   const row2 = { role: name, ...DEFAULTS[name], source: "default" };
   if (entry2 === void 0) return { row: row2, problems: [], outside: [] };
-  if (Array.isArray(entry2)) return resolveList(row2, entry2, known);
-  return { ...headOf(row2, entry2, { prefix: `roles.${name}`, known }), outside: [] };
+  if (Array.isArray(entry2)) return resolveList(row2, entry2, context);
+  return { ...headOf(row2, entry2, { prefix: `roles.${name}`, context }), outside: [] };
 };
 var sectionProblems = (raw, given) => {
   const notObject = raw !== void 0 && !isRecord(raw) ? [{ key: "roles", message: "must be an object with one entry per role" }] : [];
@@ -1036,10 +1038,12 @@ var sectionProblems = (raw, given) => {
 };
 var resolveRoles = (raw, known) => {
   const given = isRecord(raw) ? raw : {};
-  const roles = ROLES.map((name) => resolveRole(name, given[name], known));
+  const ofSection = sectionProblems(raw, given);
+  const context = { known, refused: ofSection.map((problem) => problem.key) };
+  const roles = ROLES.map((name) => resolveRole(name, given[name], context));
   return {
     table: roles.map((role2) => role2.row),
-    problems: [...sectionProblems(raw, given), ...roles.flatMap((role2) => role2.problems)],
+    problems: [...ofSection, ...roles.flatMap((role2) => role2.problems)],
     outside: roles.flatMap((role2) => role2.outside)
   };
 };

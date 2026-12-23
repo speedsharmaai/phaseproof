@@ -1,8 +1,8 @@
 // The parser of the "roles" section of the config.
 import { isOneOf, isRecord } from '../../kernel';
 import type { Problem } from '../providers/validate';
-import { OUTSIDE_MODEL, outsideOf, providerProblem, unknownFields } from './outside';
-import type { Entry, Known, Outsiders } from './outside';
+import { isRefused, OUTSIDE_MODEL, outsideOf, providerProblem, unknownFields } from './outside';
+import type { Context, Entry, Known, Outsiders } from './outside';
 import { DEFAULTS, EFFORTS, ENTRY_KEYS, MODELS, ROLES, type RoleName, type Row } from './table';
 
 const LISTS: readonly string[] = ['doc-reviewer', 'code-reviewer'];
@@ -19,13 +19,14 @@ const firstReviewer = (row: Row, entry: Entry, at: Listed): Head => {
   const { provider, model } = entry;
   const problems = [
     ...unknownFields(at.prefix, entry, { fields: ENTRY_KEYS.first, message }),
-    ...providerProblem(at.prefix, provider, at.known),
+    ...providerProblem(at.prefix, provider, at.context.known),
   ];
   if (typeof model !== 'string' || !OUTSIDE_MODEL.test(model)) {
     const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
     return { row, problems: [...problems, { key: `${at.prefix}.model`, message: wanted }] };
   }
-  if (problems.length > 0 || typeof provider !== 'string') return { row, problems };
+  const isSound = problems.length === 0 && !isRefused(at.prefix, at.context.refused);
+  if (!isSound || typeof provider !== 'string') return { row, problems };
   return { row: { ...row, first: { provider, model }, source: 'config' }, problems };
 };
 
@@ -58,7 +59,7 @@ const tierChoice = (row: Row, entry: Entry, prefix: string): Head => {
   return { row: effort.row, problems: [...fields, ...model.problems, ...effort.problems] };
 };
 
-type Listed = { readonly prefix: string; readonly known: Known };
+type Listed = { readonly prefix: string; readonly context: Context };
 
 // The entry for the tool's own reviewer, or for any other role.
 const headOf = (row: Row, entry: unknown, at: Listed): Head => {
@@ -80,12 +81,12 @@ const listProblem = (name: RoleName, entries: readonly unknown[]): string | null
   return entries.length > 0 ? null : "is an empty list. The first entry is the tool's own reviewer";
 };
 
-const resolveList = (row: Row, entries: readonly unknown[], known: Known): Resolved => {
+const resolveList = (row: Row, entries: readonly unknown[], context: Context): Resolved => {
   const prefix = `roles.${row.role}`;
   const message = listProblem(row.role, entries);
   if (message) return { row, problems: [{ key: prefix, message }], outside: [] };
-  const others = outsideOf(row.role, entries.slice(1), known);
-  const head = headOf(row, entries[0], { prefix: `${prefix}.0`, known });
+  const others = outsideOf(row.role, entries.slice(1), context);
+  const head = headOf(row, entries[0], { prefix: `${prefix}.0`, context });
   return {
     row: head.row,
     problems: [...others.problems, ...head.problems],
@@ -93,11 +94,11 @@ const resolveList = (row: Row, entries: readonly unknown[], known: Known): Resol
   };
 };
 
-const resolveRole = (name: RoleName, entry: unknown, known: Known): Resolved => {
+const resolveRole = (name: RoleName, entry: unknown, context: Context): Resolved => {
   const row: Row = { role: name, ...DEFAULTS[name], source: 'default' };
   if (entry === undefined) return { row, problems: [], outside: [] };
-  if (Array.isArray(entry)) return resolveList(row, entry, known);
-  return { ...headOf(row, entry, { prefix: `roles.${name}`, known }), outside: [] };
+  if (Array.isArray(entry)) return resolveList(row, entry, context);
+  return { ...headOf(row, entry, { prefix: `roles.${name}`, context }), outside: [] };
 };
 
 const sectionProblems = (raw: unknown, given: Entry): readonly Problem[] => {
@@ -122,10 +123,12 @@ export type Section = {
 
 export const resolveRoles = (raw: unknown, known?: Known): Section => {
   const given = isRecord(raw) ? raw : {};
-  const roles = ROLES.map((name) => resolveRole(name, given[name], known));
+  const ofSection = sectionProblems(raw, given);
+  const context = { known, refused: ofSection.map((problem) => problem.key) };
+  const roles = ROLES.map((name) => resolveRole(name, given[name], context));
   return {
     table: roles.map((role) => role.row),
-    problems: [...sectionProblems(raw, given), ...roles.flatMap((role) => role.problems)],
+    problems: [...ofSection, ...roles.flatMap((role) => role.problems)],
     outside: roles.flatMap((role) => role.outside),
   };
 };
