@@ -6,7 +6,7 @@ import { ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
 import { cli, cliAsync, fakeTool, gitProject, put } from './helpers.mjs';
 
 const guide = readFileSync(new URL('../docs/guide/other-tools.md', import.meta.url), 'utf8');
-const block = () => JSON.parse(/```json\n([\s\S]*?)```/.exec(guide)[1]);
+const block = () => JSON.parse(/```json\r?\n([\s\S]*?)```/.exec(guide)[1]);
 
 function codexOnly(t, config = {}) {
   const tool = fakeTool(t);
