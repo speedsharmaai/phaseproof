@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import {
   attempt,
   canonicalJson,
+  deepestResolved,
   endWithNewline,
   foldersAbove,
   foldName,
@@ -95,4 +96,26 @@ test('the folders above a path are listed from the root down, however many there
   assert.deepEqual(foldersAbove(resolve('/a')), [root]);
   assert.deepEqual(foldersAbove(root), []);
   assert.equal(foldersAbove(resolve(`/${'a/'.repeat(50_000)}x`)).length, 50_001);
+});
+
+const resolver = (failures) => (folder) => {
+  if (!(folder in failures)) return `real${folder}`;
+  throw Object.assign(new Error(folder), { code: failures[folder] });
+};
+
+test('a folder that may not be opened does not hide the ones below that resolve', () => {
+  const folders = ['/', '/share', '/share/proj', '/share/proj/docs'];
+  const found = deepestResolved(folders, resolver({ '/share': 'EPERM', '/share/proj/docs': 'EACCES' }));
+  assert.deepEqual(found, { folder: '/share/proj', real: 'real/share/proj' });
+  assert.equal(deepestResolved(['/'], resolver({ '/': 'EPERM' })), null);
+});
+
+test('the walk down ends where nothing below can resolve', () => {
+  for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG']) {
+    const asked = [];
+    const fail = resolver({ '/a': code });
+    const found = deepestResolved(['/', '/a', '/a/b'], (folder) => (asked.push(folder), fail(folder)));
+    assert.deepEqual(found, { folder: '/', real: 'real/' });
+    assert.deepEqual(asked, ['/', '/a']);
+  }
 });

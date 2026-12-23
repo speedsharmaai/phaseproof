@@ -1,27 +1,20 @@
 // Where a path really leads, past links and the way the file system spells a name.
 import { lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { foldersAbove, isBelow, nfc, toForwardSlashes } from '../paths';
+import { deepestResolved, foldersAbove, isBelow, nfc, toForwardSlashes } from '../paths';
 import { readOrDefault } from '../results';
 
 const MAX_LINKS = 40;
 
-const realPath = (path: string): string | null =>
-  readOrDefault(() => realpathSync.native(path), null);
-
 // The real path of the deepest part that exists, with the rest added as written. It walks down from
-// the root and stops at the first part that is missing, so it asks as often as folders exist and
-// not as often as the path has parts.
+// the root and ends at the first part that is missing, so it asks as often as folders exist and not
+// as often as the path has parts.
 const onDisk = (path: string): string => {
   const full = resolve(path);
-  const real = realPath(full);
+  const real = readOrDefault(() => realpathSync.native(full), null);
   if (real !== null) return join(real);
-  const above = foldersAbove(full);
-  const missing = above.findIndex((folder) => realPath(folder) === null);
-  const deepest = above.slice(0, missing === -1 ? above.length : missing).at(-1);
-  if (deepest === undefined) return full;
-  const base = realPath(deepest);
-  return base === null ? full : join(base, full.slice(deepest.length));
+  const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
+  return deepest ? join(deepest.real, full.slice(deepest.folder.length)) : full;
 };
 
 const linkTarget = (path: string): string | null =>

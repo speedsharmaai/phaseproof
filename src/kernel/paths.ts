@@ -1,4 +1,5 @@
 import { isAbsolute, parse, sep } from 'node:path';
+import { attempt } from './results';
 
 export const nfc = (text: string): string => text.normalize('NFC');
 
@@ -20,6 +21,29 @@ export const foldersAbove = (full: string): readonly string[] => {
   if (full === root) return [];
   const cuts = [...full.slice(root.length).matchAll(SEPARATORS)];
   return [root, ...cuts.map(({ index }) => full.slice(0, root.length + index))];
+};
+
+// After one of these nothing below can resolve. Any other failure says nothing about what is below:
+// on Windows a share root may refuse to be opened while the folders in it resolve.
+const ENDS: readonly string[] = ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG'];
+
+const endsTheWalk = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && ENDS.includes(String(error.code));
+
+export type Resolved = { readonly folder: string; readonly real: string };
+
+// The deepest of the folders, listed from the root down, that `realOf` can resolve.
+export const deepestResolved = (
+  folders: readonly string[],
+  realOf: (folder: string) => string,
+): Resolved | null => {
+  const found: Resolved[] = [];
+  for (const folder of folders) {
+    const result = attempt(() => realOf(folder));
+    if (result.ok) found.push({ folder, real: result.value });
+    else if (endsTheWalk(result.error)) break;
+  }
+  return found.at(-1) ?? null;
 };
 
 export const toForwardSlashes = (path: string): string => path.split(sep).join('/');

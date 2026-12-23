@@ -1,7 +1,16 @@
 export { sha256 } from './hashing';
 export { canonicalJson, isRecord, parseJson } from './json';
 export { visibleText } from './markdown';
-export { foldersAbove, foldName, isBelow, nfc, samePath, toForwardSlashes } from './paths';
+export {
+  deepestResolved,
+  foldersAbove,
+  foldName,
+  isBelow,
+  nfc,
+  samePath,
+  toForwardSlashes,
+} from './paths';
+export type { Resolved } from './paths';
 export { isSecretName, ordinary } from './redaction/ordinary';
 export { HIDDEN, makeRedactor, MAX_NESTING, MAX_SECRETS } from './redaction/redactor';
 export type { Redactor } from './redaction/redactor';
