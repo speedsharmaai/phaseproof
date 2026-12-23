@@ -65,7 +65,7 @@ Every top is within the 8 pixels aimed for.
 | Layout shift in those runs | 0 to 0.01 |
 | Layout shift while the flow plays | 0 |
 | One round of the flow | about 13.2 seconds, then 3 seconds at rest |
-| Live page Lighthouse | not run yet |
+| Live page, 2026-12-23, same version and settings | performance 98, 100, 97 (middle 98); accessibility, best practices and search 100 in all three |
 
 ## Checks
 
@@ -97,8 +97,16 @@ It was over in lines before the animation: 1,902 at the release commit `9fd8e60`
 
 ## Not done, not verified
 
-- Everything that needs the live site, the GitHub settings, the pull request, merge, tag and release.
 - Safari, Firefox and a screen reader. The moving dot and the dashed outlines were checked in Chromium only.
 - `vue` cannot be imported from the tests under pnpm, so the decisions are in plain modules with tests (`controls.ts`, `player.ts`, `copier.ts`). The two thin Vue wrappers, and the real click on a copy button, are checked in the browser only.
 - `approve` says "all seven at their defaults" when `roles` names another company's reviewer first, because it looks at Claude's models only. Found by the code reviewer, older than this phase, not changed here.
 - `&&` between the two Claude commands does not work in Windows PowerShell 5.1. It does in PowerShell 7, bash and zsh.
+
+## Live, 2026-12-23
+
+- Pull request #55, merged as `52edadd`, released as `v1.0.2`.
+- The home page, `/og.png` (55,415 bytes), the guides, the reference, the changelog and `llms.txt` answer 200. A wrong address answers 404 with the new page.
+- The section tops on the live page are the ones measured before the merge, in both themes, and no width from 320 to 1920 scrolls sideways.
+- The repository's website field shows the site.
+- Into an empty Claude Code configuration, the two commands copied from the page install 1.0.2, and `doctor` finds the hooks.
+- Every address in the launch posts answers 200.

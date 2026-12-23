@@ -66,9 +66,9 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 
 ## 6 · Speed and access
 
-- [ ] Lighthouse, at a version pinned in `progress.md`, installed in a scratch folder outside the repo and run with the Chromium in the Playwright image phase 13 used. Mobile settings, three runs, keep the middle one. First on `pnpm preview` before the pull request, then on the live page
+- [x] Lighthouse, at a version pinned in `progress.md`, installed in a scratch folder outside the repo and run with the Chromium in the Playwright image phase 13 used. Mobile settings, three runs, keep the middle one. First on `pnpm preview` before the pull request, then on the live page
 - [x] Fix what holds a score under 90: image sizes, font loading, contrast, missing names on controls
-- [ ] Record the scores of both in `progress.md`. The live ones may go in with one small follow-up pull request
+- [x] Record the scores of both in `progress.md`. The live ones may go in with one small follow-up pull request
 
 **Check:** Performance, accessibility and search are each 90 or above in the recorded run.
 
@@ -76,9 +76,9 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 
 - [x] `.claude-plugin/plugin.json`: `homepage` and `documentationUrl` to the site
 - [x] README: its first-screen link now opens the finished landing page; nothing else in it changes
-- [ ] The repository's own description and website field on GitHub, set by the planner
+- [x] The repository's own description and website field on GitHub, set by the planner
 - [x] `_launch/posts-1.0.md`: every draft links to the site, and a note to the owner that the posts are ready to go out
-- [ ] Version 1.0.2 in `.claude-plugin/plugin.json` and `package.json`, the release pins in rule 2 of `phases/README.md`, CHANGELOG entry, pull request, merge, tag `v1.0.2`, GitHub release
+- [x] Version 1.0.2 in `.claude-plugin/plugin.json` and `package.json`, the release pins in rule 2 of `phases/README.md`, CHANGELOG entry, pull request, merge, tag `v1.0.2`, GitHub release
 
 **Check:** `gh repo view speedsharmaai/phaseproof --json homepageUrl` shows the site's address, every address on the site or on GitHub in `_launch/posts-1.0.md` answers 200 (the file is kept out of git and lives only in the main checkout), and a fresh install of the plugin reports 1.0.2.
 
