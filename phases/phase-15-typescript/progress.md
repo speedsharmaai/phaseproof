@@ -44,7 +44,7 @@ Four stacked branches, to merge in this order, because together they pass the 1,
 - `src/lib/hosts.mjs` now imports nothing, because the website build loads it with plain Node. The rest of `src/` no longer loads without a build: the new files import each other without extensions.
 - `lib/project.mjs`, `roles.mjs` and `providers.mjs` are now lists of re-exports. The list of JavaScript folders in the lint config is as long as before, since `lib/` empties over sections 4 to 9.
 - 0.4 and 0.9 had no roles or providers, so their records only show that such a project still has neither.
-- `scripts/hook.mjs` grew from 69,843 to 80,003 bytes with the same features: the typed code is longer. Its median start on a write was 55 and 61 ms before, 56 and 57 ms after (two rounds of 30 alternating runs, loaded machine), so it has not been compared with section 1's 50 to 53 ms on a quiet one.
+- `scripts/hook.mjs` grew from 69,843 to 80,326 bytes (minified: 42,916 to 45,887), so most of it is layout and longer names. The other 3 KB was not broken down. Its median start on a write was 55 and 61 ms before, 56 and 57 ms after (two rounds of 30 alternating runs on a loaded machine, taken before the last role fix). That does not settle section 5's 5 ms limit against section 1's quiet-machine 50 to 53 ms.
 
 Noticed and left alone:
 
