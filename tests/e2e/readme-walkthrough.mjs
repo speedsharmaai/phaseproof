@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { isMain } from '../internals/lib/main.mjs';
+import { isMain } from '../is-main.mjs';
 import { cleanEnv, codexRun, pickModel } from './codex.mjs';
 import { fences } from '../markdown.mjs';
 

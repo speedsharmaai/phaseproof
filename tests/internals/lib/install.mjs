@@ -3,4 +3,4 @@ export {
   codexSkills,
   hostProblems,
   installedHosts,
-} from '../../../scripts/lib/install.mjs';
+} from '../../../src/lib/install.mjs';

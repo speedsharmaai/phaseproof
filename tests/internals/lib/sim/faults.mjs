@@ -3,4 +3,4 @@ export {
   MOCK_ACTIONS,
   SERVICE_ACTIONS,
   createFaults,
-} from '../../../../scripts/lib/sim/faults.mjs';
+} from '../../../../src/lib/sim/faults.mjs';

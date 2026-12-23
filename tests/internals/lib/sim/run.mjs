@@ -4,4 +4,4 @@ export {
   faultFile,
   judgeNow,
   markInterrupted,
-} from '../../../../scripts/lib/sim/run.mjs';
+} from '../../../../src/lib/sim/run.mjs';

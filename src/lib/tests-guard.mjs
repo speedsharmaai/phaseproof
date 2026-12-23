@@ -1,7 +1,7 @@
 import { accessSync, constants, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { pluginFile } from '../phase/io/plugin-files.ts';
 
 const TEST_FILE = [
   /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,
@@ -52,7 +52,7 @@ export const isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((re) 
 export const isSkipLine = (path, line) => (SKIPS[kindOf(path)] ?? []).some((re) => re.test(line));
 const watched = (path) => isTestFile(path) || kindOf(path) === 'rs';
 
-const ORDER = fileURLToPath(new URL('./empty.order', import.meta.url));
+const ORDER = pluginFile('scripts', 'lib', 'empty.order');
 const DIFF = ['--no-ext-diff', '--no-textconv', '--text', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--relative', `-O${ORDER}`];
 const TIMEOUT_MS = 20000;
 const run = (root, pathspecMode, args, input) =>

@@ -4,4 +4,4 @@ export {
   copyHashed,
   keepNewest,
   readShots,
-} from '../../../../scripts/lib/sim/evidence.mjs';
+} from '../../../../src/lib/sim/evidence.mjs';

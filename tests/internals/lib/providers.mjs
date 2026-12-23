@@ -10,4 +10,4 @@ export {
   resolveProgram,
   resolveProviders,
   settingsHash,
-} from '../../../scripts/lib/providers.mjs';
+} from '../../../src/lib/providers.mjs';

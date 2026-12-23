@@ -4,4 +4,4 @@ export {
   runOnce,
   simRun,
   warmMocks,
-} from '../../../../scripts/lib/sim/session.mjs';
+} from '../../../../src/lib/sim/session.mjs';

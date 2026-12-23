@@ -3,4 +3,4 @@ export {
   renameRetry,
   writeReport,
   writeSingle,
-} from '../../../../scripts/lib/proof/output.mjs';
+} from '../../../../src/lib/proof/output.mjs';

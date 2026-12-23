@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs';
-import { closedReason } from './lib/decide.mjs';
-import { codeFingerprint, driftSince, isFingerprint } from './lib/drift.mjs';
-import { isMain } from './lib/main.mjs';
-import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, ppPath, readJson, runFile, writeJson } from './lib/project.mjs';
+import { closedReason } from '../lib/decide.mjs';
+import { codeFingerprint, driftSince, isFingerprint } from '../lib/drift.mjs';
+import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, ppPath, readJson, runFile, writeJson } from '../lib/project.mjs';
 
 const nudgeFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-stop.json`);
 
@@ -37,11 +36,4 @@ export function respond(raw, projectDir = process.env.CLAUDE_PROJECT_DIR) {
   } catch {
     return '';
   }
-}
-
-if (isMain(import.meta.url)) {
-  let raw = '';
-  process.stdin.setEncoding('utf8');
-  for await (const chunk of process.stdin) raw += chunk;
-  process.stdout.write(respond(raw));
 }

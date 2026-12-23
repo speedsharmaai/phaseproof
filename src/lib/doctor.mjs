@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { PLUGIN_ROOT as OWN_ROOT } from '../phase/io/plugin-files.ts';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from './locks.mjs';
 import { hostsOther } from './install.mjs';
@@ -28,7 +28,6 @@ import {
 const git = (root, args) => spawnSync('git', ['--no-optional-locks', ...args], { cwd: root, encoding: 'utf8', timeout: 20000, maxBuffer: 256 * 1024 * 1024 });
 const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const MANY_UNTRACKED = 500;
-const OWN_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 function parses(file) {
   try {

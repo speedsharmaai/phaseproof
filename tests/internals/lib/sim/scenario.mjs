@@ -7,4 +7,4 @@ export {
   checkScenario,
   formatScenarioProblems,
   loadScenarios,
-} from '../../../../scripts/lib/sim/scenario.mjs';
+} from '../../../../src/lib/sim/scenario.mjs';

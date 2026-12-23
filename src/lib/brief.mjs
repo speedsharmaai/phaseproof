@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describeFact, factsCovering } from './facts.mjs';
 import { inStateDir, phaseDir, readText } from './project.mjs';
+import { pluginFile } from '../phase/io/plugin-files.ts';
 
 const MAX_NEW_FILE = 8 * 1024 * 1024;
 const AGENT = { code: 'code-reviewer', docs: 'doc-reviewer' };
@@ -63,7 +64,7 @@ const preface = (p) =>
     : 'You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.';
 
 export function buildBrief(root, { kind, phase, provider, base = null }) {
-  const agent = readText(new URL(`../../agents/${AGENT[kind]}.md`, import.meta.url));
+  const agent = readText(pluginFile('agents', `${AGENT[kind]}.md`));
   if (!agent) throw new Error(`the reviewer instructions agents/${AGENT[kind]}.md are missing from the plugin`);
   const dir = phaseDir(root, phase);
   const scope = dir && readText(join(dir, 'scope.md'));

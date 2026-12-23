@@ -8,13 +8,13 @@ const DOORWAY = new URL('./internals/', import.meta.url);
 const SOURCE = new URL(`../${SOURCE_ROOT}/`, import.meta.url).href;
 const QUOTED = /(\bfrom\s*|\bimport\s*\(?\s*)?(['"`])(\.{1,2}\/[^'"`\n]*)\2/g;
 
-// An import of anything in the source folder, or any path into its two inner folders: a code
+// An import of anything in the source folder, or any path into its inner folders: a code
 // string handed to a child process has no `from` in front of it. Starting a program is neither.
 const reaches = (text, file) =>
   [...text.matchAll(QUOTED)].flatMap(([, isImport, , path]) => {
     const { href } = new URL(path, file);
     if (!href.startsWith(SOURCE)) return [];
-    return isImport || /^(lib|hosts)(\/|$)/.test(href.slice(SOURCE.length)) ? [path] : [];
+    return isImport || /^(cli|entries|hosts|kernel|lib|phase)(\/|$)/.test(href.slice(SOURCE.length)) ? [path] : [];
   });
 
 test('the finder sees the usual forms of import from the source and leaves programs alone', () => {

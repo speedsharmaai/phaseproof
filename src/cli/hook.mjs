@@ -1,10 +1,9 @@
-import { HOSTS, hostArg } from './hosts/index.mjs';
-import { closedReason, judge } from './lib/decide.mjs';
-import { boundNote } from './lib/facts.mjs';
-import { isMain } from './lib/main.mjs';
-import { currentPhase, findRoot, isActive } from './lib/project.mjs';
-import { roleCall } from './lib/roles.mjs';
-import { snapshot } from './lib/shell.mjs';
+import { HOSTS, hostArg } from '../hosts/index.mjs';
+import { closedReason, judge } from '../lib/decide.mjs';
+import { boundNote } from '../lib/facts.mjs';
+import { currentPhase, findRoot, isActive } from '../lib/project.mjs';
+import { roleCall } from '../lib/roles.mjs';
+import { snapshot } from '../lib/shell.mjs';
 
 function agentStart(root, call) {
   if (!isActive(root)) return null;
@@ -42,13 +41,3 @@ export function run(raw, projectDir = undefined, host = 'claude') {
 }
 
 export const respond = (raw, projectDir, host) => run(raw, projectDir, host).text;
-
-if (isMain(import.meta.url)) {
-  let raw = '';
-  process.stdin.setEncoding('utf8');
-  for await (const chunk of process.stdin) raw += chunk;
-  const { text, code, err } = run(raw, undefined, hostArg(process.argv.slice(2)));
-  process.stdout.write(text);
-  if (err) process.stderr.write(err);
-  process.exitCode = code;
-}

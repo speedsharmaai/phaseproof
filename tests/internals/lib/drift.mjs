@@ -6,4 +6,4 @@ export {
   recordReview,
   reviewDrift,
   reviewRecordFile,
-} from '../../../scripts/lib/drift.mjs';
+} from '../../../src/lib/drift.mjs';

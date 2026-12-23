@@ -10,4 +10,4 @@ export {
   readPyproject,
   readRequirements,
   readSpec,
-} from '../../../scripts/lib/stack-read.mjs';
+} from '../../../src/lib/stack-read.mjs';

@@ -9,6 +9,7 @@ import { CACHE, RUNS } from '../sim/session.mjs';
 import { scanStack } from '../stack.mjs';
 import { judgeProof, sealedFacts } from './record.mjs';
 import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
+import { pluginFile } from '../../phase/io/plugin-files.ts';
 
 export class ReportRefusal extends Error {}
 
@@ -325,4 +326,4 @@ export function buildModel(root, phase, record, { hide = AS_IS, fresh = false } 
 }
 
 export const reportId = (record) => sha256(JSON.stringify([record.runs, record.phase])).slice(0, 16);
-export const templateText = (name) => readFileSync(new URL(`../../../templates/proof/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+export const templateText = (name) => readFileSync(pluginFile('templates', 'proof', name), 'utf8').replace(/\r\n/g, '\n');

@@ -23,4 +23,4 @@ export {
   simDigests,
   simHash,
   writeJson,
-} from '../../../scripts/lib/project.mjs';
+} from '../../../src/lib/project.mjs';

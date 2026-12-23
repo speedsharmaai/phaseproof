@@ -1,11 +1,10 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { closedReason } from './lib/decide.mjs';
-import { lastEdit } from './lib/edits.mjs';
-import { forgetSeen, pruneSeen } from './lib/facts.mjs';
-import { isMain } from './lib/main.mjs';
-import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from './lib/project.mjs';
-import { parseVerdict } from './lib/verdict.mjs';
+import { closedReason } from '../lib/decide.mjs';
+import { lastEdit } from '../lib/edits.mjs';
+import { forgetSeen, pruneSeen } from '../lib/facts.mjs';
+import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from '../lib/project.mjs';
+import { parseVerdict } from '../lib/verdict.mjs';
 
 const MAX = 1500;
 const RECORDS_MAX = 1000;
@@ -110,11 +109,4 @@ export function respond(raw, projectDir = process.env.CLAUDE_PROJECT_DIR) {
   } catch {
     return '';
   }
-}
-
-if (isMain(import.meta.url)) {
-  let raw = '';
-  process.stdin.setEncoding('utf8');
-  for await (const chunk of process.stdin) raw += chunk;
-  process.stdout.write(respond(raw));
 }

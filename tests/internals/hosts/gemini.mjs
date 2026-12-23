@@ -1,1 +1,1 @@
-export { answer, read } from '../../../scripts/hosts/gemini.mjs';
+export { answer, read } from '../../../src/hosts/gemini.mjs';
