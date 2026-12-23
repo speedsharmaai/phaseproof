@@ -27,7 +27,7 @@ export type Redactor = {
   readonly count: number;
 };
 
-type Hidden = (amount: number) => void;
+type Hidden = (spans: readonly Span[]) => void;
 
 const hider = (secrets: readonly string[], services: readonly string[], hidden: Hidden) => {
   const usable = secrets.filter((secret) => secret.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
@@ -35,13 +35,17 @@ const hider = (secrets: readonly string[], services: readonly string[], hidden: 
   const known = (text: string, isCut = true): string => {
     const found = knownSpans(text, index);
     const spans = isCut ? withCutOff(found, text, { secrets: usable, services }) : found;
-    if (spans.length > 0) hidden(spans.length);
+    hidden(spans);
     return blank(text, spans);
   };
   const clean = (text: string, isCut: boolean): string => {
     const searched = known(text, isCut);
-    const headers = searched.match(HEADER_LINE)?.length ?? 0;
-    if (headers > 0) hidden(headers);
+    hidden(
+      Array.from(searched.matchAll(HEADER_LINE), ({ index, 0: line }) => [
+        index,
+        index + line.length,
+      ]),
+    );
     return searched.replace(HEADER_LINE, `$1$2$3${HIDDEN}`);
   };
   return { known, clean };
@@ -70,14 +74,17 @@ export const makeRedactor = (
   secrets: readonly string[],
   services: readonly string[] = [],
 ): Redactor => {
-  const tally: number[] = [];
-  const hide = hider(secrets, services, (amount) => tally.push(amount));
+  // One entry for each stretch that was hidden: where it was, never what it held.
+  const stretches: Span[] = [];
+  const hide = hider(secrets, services, (spans) => {
+    for (const span of spans) stretches.push(span);
+  });
   return {
     text: (text) => hide.clean(text, true),
     whole: (text) => hide.clean(text, false),
     deep: (value) => deepClean(hide, value, 0),
     get count() {
-      return tally.reduce((sum, amount) => sum + amount, 0);
+      return stretches.length;
     },
   };
 };

@@ -70,3 +70,20 @@ test('an ordinary setting under an ordinary name is not a secret', () => {
   assert.equal(ordinary('URL', 'ftp://localhost'), false);
   assert.equal(ordinary('URL', 'http://example.com'), false);
 });
+
+test('of two cut beginnings at the end of a text, the earlier one decides where hiding starts', () => {
+  const redactor = makeRedactor(['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'IJKLMNOPQRSTUVWX-other']);
+  assert.equal(redactor.text('cut: ABCDEFGHIJKLMNOPQR'), `cut: ${HIDDEN}`);
+});
+
+test('a cut beginning is found where an earlier look alike does not fit', () => {
+  const redactor = makeRedactor(['abababababab-end']);
+  assert.equal(redactor.text('x abababab!ababababab'), `x abababab!${HIDDEN}`);
+  assert.equal(redactor.text('(a.b)*c+ and (a.b)*c+d'), '(a.b)*c+ and (a.b)*c+d');
+  assert.equal(makeRedactor(['(a.b)*c+d[e]']).text('got (a.b)*c+d'), `got ${HIDDEN}`);
+});
+
+test('a URL form is found with its escapes in lower case', () => {
+  const redactor = makeRedactor(['key/with/slashes']);
+  assert.equal(redactor.text('at key%2fwith%2fslashes.'), `at ${HIDDEN}.`);
+});

@@ -178,8 +178,8 @@ var indexValues = (values) => {
   }
   return new Map([...byHead].map(([head, group2]) => [head, sizesOf(group2)]));
 };
-var longestAt = (text2, start2, index) => {
-  const sizes = index.get(text2.slice(start2, start2 + MIN_LENGTH));
+var HEADS = new RegExp(`(?=([\\s\\S]{${MIN_LENGTH}}))`, "g");
+var longestAt = ({ text: text2, start: start2 }, sizes) => {
   const hit2 = sizes?.find(
     ([length, { set, ends }]) => ends.has(text2.charCodeAt(start2 + length - 1)) && set.has(text2.slice(start2, start2 + length))
   );
@@ -187,8 +187,8 @@ var longestAt = (text2, start2, index) => {
 };
 var knownSpans = (text2, index) => {
   const spans = [];
-  for (const start2 of Array(Math.max(0, text2.length - MIN_LENGTH + 1)).keys()) {
-    const length = longestAt(text2, start2, index);
+  for (const { index: start2, 1: head = "" } of text2.matchAll(HEADS)) {
+    const length = longestAt({ text: text2, start: start2 }, index.get(head));
     if (length === 0) continue;
     const last = spans.at(-1);
     if (last && start2 < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start2 + length)]);
@@ -196,14 +196,16 @@ var knownSpans = (text2, index) => {
   }
   return spans;
 };
+var asPattern = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var cutStart = (text2, secret, services) => {
   const from = Math.max(0, text2.length - secret.length + 1);
   const tail2 = text2.slice(from);
-  for (const at2 of Array(Math.max(0, tail2.length - MIN_CUT + 1)).keys()) {
-    if (tail2.charCodeAt(at2) !== secret.charCodeAt(0)) continue;
-    const begun = tail2.slice(at2);
+  const head = secret.slice(0, MIN_CUT);
+  if (!tail2.includes(head)) return null;
+  for (const { index } of tail2.matchAll(new RegExp(`(?=${asPattern(head)})`, "g"))) {
+    const begun = tail2.slice(index);
     if (!secret.startsWith(begun)) continue;
-    if (!begun.includes("://") || !ordinary("", begun, services)) return from + at2;
+    if (!begun.includes("://") || !ordinary("", begun, services)) return from + index;
   }
   return null;
 };
@@ -235,13 +237,17 @@ var hider = (secrets, services, hidden) => {
   const known = (text2, isCut = true) => {
     const found = knownSpans(text2, index);
     const spans = isCut ? withCutOff(found, text2, { secrets: usable, services }) : found;
-    if (spans.length > 0) hidden(spans.length);
+    hidden(spans);
     return blank(text2, spans);
   };
   const clean = (text2, isCut) => {
     const searched = known(text2, isCut);
-    const headers = searched.match(HEADER_LINE)?.length ?? 0;
-    if (headers > 0) hidden(headers);
+    hidden(
+      Array.from(searched.matchAll(HEADER_LINE), ({ index: index2, 0: line }) => [
+        index2,
+        index2 + line.length
+      ])
+    );
     return searched.replace(HEADER_LINE, `$1$2$3${HIDDEN}`);
   };
   return { known, clean };
@@ -262,14 +268,16 @@ var deepClean = (hide, value3, depth) => {
   );
 };
 var makeRedactor = (secrets, services = []) => {
-  const tally = [];
-  const hide = hider(secrets, services, (amount) => tally.push(amount));
+  const stretches = [];
+  const hide = hider(secrets, services, (spans) => {
+    for (const span of spans) stretches.push(span);
+  });
   return {
     text: (text2) => hide.clean(text2, true),
     whole: (text2) => hide.clean(text2, false),
     deep: (value3) => deepClean(hide, value3, 0),
     get count() {
-      return tally.reduce((sum, amount) => sum + amount, 0);
+      return stretches.length;
     }
   };
 };

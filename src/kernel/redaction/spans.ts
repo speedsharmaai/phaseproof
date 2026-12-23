@@ -35,8 +35,13 @@ export const indexValues = (values: readonly string[]): Index => {
   return new Map([...byHead].map(([head, group]) => [head, sizesOf(group)]));
 };
 
-const longestAt = (text: string, start: number, index: Index): number => {
-  const sizes = index.get(text.slice(start, start + MIN_LENGTH));
+// Every position of a text, with the characters that start there: a match of no width moves on by
+// one, so values that overlap are all seen.
+const HEADS = new RegExp(`(?=([\\s\\S]{${MIN_LENGTH}}))`, 'g');
+
+type Place = { readonly text: string; readonly start: number };
+
+const longestAt = ({ text, start }: Place, sizes: ReturnType<Index['get']>): number => {
   // The last character is looked at first: it spares a copy of the text for nearly every length
   // that cannot match.
   const hit = sizes?.find(
@@ -48,8 +53,8 @@ const longestAt = (text: string, start: number, index: Index): number => {
 
 export const knownSpans = (text: string, index: Index): readonly Span[] => {
   const spans: Span[] = [];
-  for (const start of Array(Math.max(0, text.length - MIN_LENGTH + 1)).keys()) {
-    const length = longestAt(text, start, index);
+  for (const { index: start, 1: head = '' } of text.matchAll(HEADS)) {
+    const length = longestAt({ text, start }, index.get(head));
     if (length === 0) continue;
     const last = spans.at(-1);
     if (last && start < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start + length)]);
@@ -58,16 +63,20 @@ export const knownSpans = (text: string, index: Index): readonly Span[] => {
   return spans;
 };
 
+const asPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Where the text ends with the beginning of this secret: an earlier length limit cut it there.
 const cutStart = (text: string, secret: string, services: readonly string[]): number | null => {
   const from = Math.max(0, text.length - secret.length + 1);
   const tail = text.slice(from);
-  for (const at of Array(Math.max(0, tail.length - MIN_CUT + 1)).keys()) {
-    if (tail.charCodeAt(at) !== secret.charCodeAt(0)) continue;
-    const begun = tail.slice(at);
+  const head = secret.slice(0, MIN_CUT);
+  // Nearly every secret stops here, before anything is made for it.
+  if (!tail.includes(head)) return null;
+  for (const { index } of tail.matchAll(new RegExp(`(?=${asPattern(head)})`, 'g'))) {
+    const begun = tail.slice(index);
     if (!secret.startsWith(begun)) continue;
     // http://localhost:3000 is an address of its own, though a secret one may start with it.
-    if (!begun.includes('://') || !ordinary('', begun, services)) return from + at;
+    if (!begun.includes('://') || !ordinary('', begun, services)) return from + index;
   }
   return null;
 };
