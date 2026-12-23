@@ -73,7 +73,12 @@ const keepLocation: Plugin = {
     builder.onLoad({ filter: /\.mjs$/ }, async ({ path }) => {
       if (!path.startsWith(`${TESTS}${sep}`)) return null;
       const source = readFileSync(path, 'utf8');
-      const { code } = await transform(source, { define: { ...sourceLocation(path) } });
+      // The map lets a failure name the line of this file and not of the rewritten text.
+      const { code } = await transform(source, {
+        define: { ...sourceLocation(path) },
+        sourcefile: path,
+        sourcemap: 'inline',
+      });
       return { contents: code, loader: 'js' };
     });
   },

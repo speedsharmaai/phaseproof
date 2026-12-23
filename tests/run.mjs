@@ -48,5 +48,6 @@ if (isMain(import.meta.url)) {
   else if (files.some((file) => !existsSync(`${root}${file}`))) {
     console.error('The tests are not built. Run: npm test, or node tooling/build.ts --tests with Node 22.18 or newer.');
     process.exitCode = 1;
-  } else process.exitCode = run(['--test', ...nodeArgs, ...files]);
+  } else // Without the flag a failure points into the bundle.
+    process.exitCode = run(['--enable-source-maps', '--test', ...nodeArgs, ...files]);
 }

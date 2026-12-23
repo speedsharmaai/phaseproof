@@ -76,7 +76,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: tooling
       - run: node tooling/build.ts --tests
-      - run: node --test .build/tests/sim-docker.test.mjs .build/tests/sim-docker-run.test.mjs
+      - run: node --enable-source-maps --test .build/tests/sim-docker.test.mjs .build/tests/sim-docker-run.test.mjs
         env:
           PHASEPROOF_DOCKER_TESTS: '1'
 
