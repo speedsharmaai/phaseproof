@@ -1,4 +1,4 @@
-import { fingerprintOf, docsRecordFile, reviewRecordFile } from './drift.mjs';
+import { docsRecordFile, fingerprintOf, reviewRecordFile } from '../gate/io/index.ts';
 import { firstEntry, hostsOther, reviewRole } from '../phase/io/index.ts';
 import { readLedger } from './providers.mjs';
 import { readJson, sha256 } from './project.mjs';
@@ -20,7 +20,7 @@ export function firstReview(root, phase, kind, text, approval) {
   const ledger = readLedger(root);
   if (!ledger.ok) return { ok: false, why: ledger.why };
   const review = sha256(text);
-  const now = () => fingerprintOf(root, phase, kind, baseOf(approval));
+  const now = () => fingerprintOf(root, phase, { kind, base: baseOf(approval) });
   const fetched = ledger.entries.filter((e) => e.type === 'review' && e.slot === 'first' && e.phase === phase && e.kind === kind && e.review === review).at(-1);
   if (fetched) {
     const current = fetched.fingerprint === now();

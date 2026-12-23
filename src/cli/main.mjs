@@ -2,8 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { allPassed, overBudget } from '../gate/index.ts';
-import { lockIssues, measure, runChecks, testTampering } from '../gate/io/index.ts';
-import { codeFingerprint, reviewDrift } from '../lib/drift.mjs';
+import { codeFingerprint, lockIssues, measure, reviewDrift, runChecks, testTampering } from '../gate/io/index.ts';
 import { usableDocPath } from '../phase/index.ts';
 import { doctor } from '../lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
@@ -421,7 +420,7 @@ const commands = {
     // Before the code review comparison, so an edit after the proof run is named as that.
     const proven = proofRequired(root, phase) ? judgeProof(root, phase) : null;
     if (proven && proven.state !== 'passed') refuse(proven.why);
-    const drift = reviewDrift(root, phase, approval, code);
+    const drift = reviewDrift(root, phase, { approval, reviewText: code });
     if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
     if (first?.stale && !drift.changed.length && !drift.fresh.length) refuse(`${first.stale}`);
     if (first?.via === 'fetched' && drift.skipped) refuse(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer(root, 'code')?.provider ?? '<provider>'}), and then the review is run again: phaseproof review code`);
@@ -429,7 +428,7 @@ const commands = {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === 'code-reviewer');
-    const outsideJudged = signed.length ? judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null)) : { failures: [], warnings: [] };
+    const outsideJudged = signed.length ? judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
     if (outsideJudged.failures.length) refuse(outsideJudged.failures.join('\n'));
     let judged = null;
     try {
@@ -465,11 +464,11 @@ const commands = {
       const wrote = 'A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it';
       const after = judgeProof(root, phase);
       if (after.state !== 'passed') refuse(`${after.why}. ${wrote}`);
-      const later = reviewDrift(root, phase, approval, code);
+      const later = reviewDrift(root, phase, { approval, reviewText: code });
       if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
       if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
-        const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? null));
+        const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null }));
         if (again.failures.length) refuse(`${again.failures.join('\n')}\n${wrote}, then review again`);
       }
     }

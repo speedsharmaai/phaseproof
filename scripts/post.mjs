@@ -947,6 +947,9 @@ function answer(d) {
 // src/gate/checks.ts
 var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
+// src/gate/fingerprint.ts
+var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
+
 // src/lib/decide.mjs
 function closedReason(root) {
   const phase = currentPhase(root);
@@ -973,8 +976,24 @@ function closedReason(root) {
   return null;
 }
 
+// src/gate/git-output.ts
+var nulList = (output) => output.split("\0").filter(Boolean);
+
+// src/gate/tampering.ts
+var isCommitId = (base) => typeof base === "string" && /^[0-9a-f]{7,64}$/.test(base);
+
 // src/gate/io/git.ts
+import { spawnSync } from "node:child_process";
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+var GIT_TIMEOUT_MS = 2e4;
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
+  cwd,
+  input,
+  encoding: "utf8",
+  maxBuffer: MAX_OUTPUT_BYTES,
+  timeout: timeoutMs
+});
+var LITERAL = ["--literal-pathspecs", "-c", "core.quotePath=false"];
 
 // src/gate/io/budget.ts
 var MAX_COUNTED_BYTES = 1024 * 1024;
@@ -1005,92 +1024,114 @@ var recordEdit = (root, file, now = /* @__PURE__ */ new Date()) => {
   attempt(() => writeEdit(root, file, now));
 };
 
-// src/gate/io/tampering.ts
-var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
-var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
-
-// src/lib/drift.mjs
-import { lstatSync as lstatSync6, readlinkSync as readlinkSync3, rmSync } from "node:fs";
+// src/gate/io/fingerprint.ts
+import { lstatSync as lstatSync6, readlinkSync as readlinkSync3 } from "node:fs";
 import { join as join8 } from "node:path";
-import { spawnSync } from "node:child_process";
-var TIMEOUT_MS = 2e4;
-var git = (root, args, input) => spawnSync("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], {
-  cwd: root,
-  input,
-  encoding: "utf8",
-  maxBuffer: 256 * 1024 * 1024,
-  timeout: TIMEOUT_MS
-});
-var zlist = (r) => r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
-var isCode = (rel, docPaths) => !inStateDir(rel) && !isDoc(rel, docPaths);
-var timedOut = (r) => Boolean(r.error || r.signal);
-function contentHashes(root, paths, why) {
-  const out = /* @__PURE__ */ Object.create(null);
-  const regular = [];
-  for (const path of paths) {
-    try {
-      const st = lstatSync6(join8(root, path));
-      if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync3(join8(root, path)))}`;
-      else if (st.isFile()) regular.push(path);
-      else out[path] = "not-a-file";
-    } catch {
-      out[path] = "deleted";
-    }
-  }
-  if (!regular.length) return out;
-  if (regular.some((p) => p.includes("\n"))) return null;
-  const r = git(root, ["hash-object", "--no-filters", "--stdin-paths"], `${regular.map((p) => join8(root, p)).join("\n")}
-`);
-  if (timedOut(r)) why.reason = "git took longer than 20 seconds to hash the changed files";
-  const oids = r.status === 0 ? r.stdout.trim().split("\n") : [];
-  if (oids.length !== regular.length) return null;
-  regular.forEach((p, i) => {
-    out[p] = oids[i];
-  });
-  return out;
-}
-function codeFingerprint(root, base, why = {}) {
-  if (typeof base !== "string" || !/^[0-9a-f]{7,64}$/.test(base)) return null;
+var git = (root, args, input) => spawnGit(root, [...LITERAL, ...args], input === void 0 ? {} : { input });
+var hasTimedOut = (result) => Boolean(result.error || result.signal);
+var standIn = (file) => readOrDefault(() => {
+  const found = lstatSync6(file);
+  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync3(file))}`;
+  return found.isFile() ? null : "not-a-file";
+}, "deleted");
+var objectIds = (root, paths) => {
+  if (!paths.length) return { hashes: {}, hasTimedOut: false };
+  if (paths.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
+  const input = `${paths.map((path) => join8(root, path)).join("\n")}
+`;
+  const result = git(root, ["hash-object", "--no-filters", "--stdin-paths"], input);
+  const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
+  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at) => [path, oids[at] ?? ""])) : null;
+  return { hashes, hasTimedOut: hasTimedOut(result) };
+};
+var contentHashes = (root, paths) => {
+  const looked = paths.map((path) => [path, standIn(join8(root, path))]);
+  const others = looked.flatMap(
+    ([path, found]) => found === null ? [] : [[path, found]]
+  );
+  const plain2 = looked.filter(([, found]) => found === null).map(([path]) => path);
+  const read6 = objectIds(root, plain2);
+  const hashes = read6.hashes && { ...Object.fromEntries(others), ...read6.hashes };
+  return { hashes, hasTimedOut: read6.hasTimedOut };
+};
+var failed = (reason) => ({ fingerprint: null, reason });
+var LATE_LISTING = "git took longer than 20 seconds to list the changed files";
+var LATE_HASHING = "git took longer than 20 seconds to hash the changed files";
+var changedCode = (root, base) => {
   const { docPaths } = loadConfig(root);
-  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only", "-z", base, "--", "."]);
+  const flags = ["--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only"];
+  const diff = git(root, ["diff", ...flags, "-z", base, "--", "."]);
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
-  if (timedOut(diff) || timedOut(others)) why.reason = "git took longer than 20 seconds to list the changed files";
-  const tracked = zlist(diff);
-  const untracked = zlist(others);
-  if (!tracked || !untracked) return null;
-  const t = contentHashes(root, tracked.filter((p) => isCode(p, docPaths)), why);
-  const u = contentHashes(root, untracked.filter((p) => isCode(p, docPaths)), why);
-  return t && u ? { tracked: t, untracked: u } : null;
-}
+  const isLate = hasTimedOut(diff) || hasTimedOut(others);
+  const codeOf = (result) => nulList(result.stdout).filter((path) => isCodeFile(path, docPaths));
+  const isListed = diff.status === 0 && others.status === 0;
+  const files = isListed ? { tracked: codeOf(diff), untracked: codeOf(others) } : null;
+  return { files, reason: isLate ? LATE_LISTING : void 0 };
+};
+var readFingerprint = (root, base) => {
+  if (!isCommitId(base)) return failed();
+  const { files, reason } = changedCode(root, base);
+  if (!files) return failed(reason);
+  const tracked = contentHashes(root, files.tracked);
+  const untracked = contentHashes(root, files.untracked);
+  if (tracked.hashes && untracked.hashes) {
+    return { fingerprint: { tracked: tracked.hashes, untracked: untracked.hashes } };
+  }
+  const isSlow = tracked.hasTimedOut || untracked.hasTimedOut;
+  return failed(isSlow ? LATE_HASHING : reason);
+};
+var codeFingerprint = (root, base) => readFingerprint(root, base).fingerprint;
+
+// src/gate/io/review-records.ts
+import { rmSync } from "node:fs";
 var CODE_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-code\.md$/;
+var DOCS_REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-docs\.md$/;
 var reviewRecordFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-code-review.json`);
-var baseOf = (approval) => approval?.base ?? approval?.head ?? null;
-function recordReview(root, file, seen = null) {
-  const rel = toProjectPath(root, String(file ?? ""));
-  const m = rel ? CODE_REVIEW.exec(rel) : null;
-  if (!m || !isActive(root)) return false;
-  const phase = m[1];
+var docsRecordFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-docs-review.json`);
+var baseOf = (approval) => {
+  if (!isRecord(approval)) return null;
+  return approval["base"] ?? approval["head"] ?? null;
+};
+var savedReview = (root, file, pattern) => {
+  const path = toProjectPath(root, String(file ?? ""));
+  const phase = path ? pattern.exec(path)?.[1] : void 0;
+  return phase !== void 0 && isActive(root) ? phase : null;
+};
+var shortened = (base) => {
+  if (typeof base === "string" || Array.isArray(base)) return `${base.slice(0, 12)}`;
+  throw new TypeError("the approval base is not text");
+};
+var recordReview = (root, file, seen = null) => {
+  const phase = savedReview(root, file, CODE_REVIEW);
+  if (phase === null) return false;
   const text = readText(reviewFile(root, phase, "code"));
-  const base = baseOf(readJson(approvalFile(root, phase), null));
+  const base = baseOf(loadApproval(root, phase));
   if (!text || !base) return false;
   const review = sha256(text);
   rmSync(reviewRecordFile(root, phase), { force: true });
   const fingerprint = seen ?? codeFingerprint(root, base);
   const record = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base, review };
-  writeJson(reviewRecordFile(root, phase), fingerprint ? { ...record, fingerprint } : { ...record, error: `git could not list the code that differs from the approval's base ${base.slice(0, 12)}` });
+  const written = fingerprint ? { ...record, fingerprint } : {
+    ...record,
+    error: `git could not list the code that differs from the approval's base ${shortened(base)}`
+  };
+  writeJson(reviewRecordFile(root, phase), written);
   return Boolean(fingerprint);
-}
-var docsRecordFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-docs-review.json`);
-function recordDocsReview(root, file) {
-  const rel = toProjectPath(root, String(file ?? ""));
-  const m = rel ? /^\.phaseproof\/reviews\/phase-(\d{1,3})-docs\.md$/.exec(rel) : null;
-  if (!m || !isActive(root)) return false;
-  const text = readText(reviewFile(root, m[1], "docs"));
-  const fingerprint = scopeHash(root, m[1]);
+};
+var recordDocsReview = (root, file) => {
+  const phase = savedReview(root, file, DOCS_REVIEW);
+  if (phase === null) return false;
+  const text = readText(reviewFile(root, phase, "docs"));
+  const fingerprint = scopeHash(root, phase);
   if (!text || !fingerprint) return false;
-  writeJson(docsRecordFile(root, m[1]), { phase: m[1], recordedAt: (/* @__PURE__ */ new Date()).toISOString(), review: sha256(text), fingerprint });
+  const record = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), review: sha256(text), fingerprint };
+  writeJson(docsRecordFile(root, phase), record);
   return true;
-}
+};
+
+// src/gate/io/tampering.ts
+var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
+var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 
 // src/lib/history.mjs
 import { appendFileSync, mkdirSync as mkdirSync2 } from "node:fs";

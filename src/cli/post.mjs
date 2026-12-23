@@ -1,6 +1,5 @@
 import { closedReason } from '../lib/decide.mjs';
-import { recordEdit } from '../gate/io/index.ts';
-import { recordDocsReview, recordReview } from '../lib/drift.mjs';
+import { recordDocsReview, recordEdit, recordReview } from '../gate/io/index.ts';
 import { recordHistory } from '../lib/history.mjs';
 import { hostsOther } from '../phase/io/index.ts';
 import { describeViolation, ownerNotice, verify } from '../lib/shell.mjs';
