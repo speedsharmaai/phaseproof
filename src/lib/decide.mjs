@@ -23,10 +23,8 @@ import {
   toProjectPath,
   writeTarget,
 } from './project.mjs';
-import { ownerAction, ownerSkill } from './owner.mjs';
-import { ownerWord } from './words.mjs';
 import { phrase } from '../hosts/codex.mjs';
-import { isTestFile } from '../gate/index.ts';
+import { isTestFile, ownerAction, ownerSkill, ownerWord } from '../gate/index.ts';
 import { isDoc } from '../phase/index.ts';
 import { firstClosed, hookConfigFiles } from '../phase/io/index.ts';
 
