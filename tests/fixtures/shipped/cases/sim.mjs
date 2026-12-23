@@ -1,6 +1,6 @@
 // The simulation and the proof report, against the fake docker. Linux and macOS only.
 import { approved, change, cli, write } from '../lib/projects.mjs';
-import { MOCKS, fakeDocker, scenario, simFiles, simProject } from '../lib/sim.mjs';
+import { MOCKS, fakeDocker, reportProject, scenario, simFiles, simProject } from '../lib/sim.mjs';
 
 const one = (name, prepare, steps) => ({ name, prepare, steps: () => steps });
 
@@ -49,10 +49,14 @@ const simCases = [
   one('sim drift refused without a run', simProject(), [cli('sim', 'drift')]),
   one('sim pull-browser', simProject({ manifest: BROWSER }), [cli('sim', 'pull-browser', '--check'), cli('sim', 'pull-browser')]),
   one('sim pull-browser refused', simProject(), [cli('sim', 'pull-browser', '--check')]),
+  one('sim up refused when the network is not internal', simProject({ env: { FAKE_NOT_INTERNAL: '1' } }), [cli('sim', 'up')]),
+  one('sim compare with an image for before', simProject(), [edit, cli('sim', 'compare', '--before-image', 'app=example/app:before')]),
+  one('sim status --calls', simProject({ manifest: MOCKS }), [cli('sim', 'up'), cli('sim', 'status', '--calls', 'payments'), cli('sim', 'down')]),
   one('doctor with a simulation', simProject(), [cli('doctor')]),
 ];
 
 const proofCases = [
+  one('proof takes planted secrets out, shows the screenshots and zips the report', reportProject, [edit, cli('proof', '--zip')]),
   one('proof writes the report', simProject(), [edit, cli('proof'), cli('proof', '--no-run', '--single-file', '--out', '../temp/report')]),
   one('proof refused', simProject(), [cli('proof', '--no-run'), cli('proof', '--fast'), cli('proof', '--out', '.')]),
   one('proof that does not pass', simProject({ status: (box) => (box.read('src/a.js').includes('2') ? 500 : 200) }), [edit, cli('proof')]),

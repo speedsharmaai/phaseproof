@@ -55,7 +55,8 @@ function hashesOf(text) {
   const value = parsed(text);
   const compact = value === null ? [] : [['compact JSON', sha256(JSON.stringify(value))]];
   const lines = text.split('\n').flatMap((line, i) => (line ? [[`line ${i + 1}`, sha256(line)]] : []));
-  const groups = Object.values(value?.hosts ?? {}).flatMap((h) => h.files.flatMap((f) => (f.groups ? [['hook entry', sha256(sorted(f.groups))]] : [])));
+  // An approval lists its hosts by name only.
+  const groups = Object.values(value?.hosts ?? {}).flatMap((h) => (h.files ?? []).flatMap((f) => (f.groups ? [['hook entry', sha256(sorted(f.groups))]] : [])));
   const report = Array.isArray(value?.runs) && value.phase ? [['report id', sha256(JSON.stringify([value.runs, value.phase])).slice(0, 16)]] : [];
   return [['file text', sha256(text)], ...compact, ...lines, ...groups, ...report];
 }

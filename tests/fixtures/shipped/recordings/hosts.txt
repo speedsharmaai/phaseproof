@@ -1118,6 +1118,124 @@ stderr
 | phaseproof: 1 problem to fix
 |
 
+=== a docs review saved by a session is recorded when another tool is installed
+$ node scripts/phaseproof.mjs install gemini
+exit 0
+stdout
+| phaseproof will write 1 file in this project:
+|   .gemini/settings.json  phaseproof's hook entry (existing entries stay)
+| It writes nothing in your home folder.
+| gemini installed.
+| What the Gemini CLI host cannot do:
+|   - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.
+|   - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.
+|   - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.
+|   - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.
+|   - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).
+|   - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.
+|   - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.
+|   - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.
+| Status: built from the docs on 2026-12-13, not yet run on a live install.
+| Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. Gemini has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.
+|
+files
++ project/.gemini/
++ project/.gemini/settings.json
+| {
+|   "hooks": {
+|     "BeforeTool": [
+|       {
+|         "matcher": "^(write_file|replace|run_shell_command)$",
+|         "hooks": [
+|           {
+|             "name": "phaseproof",
+|             "type": "command",
+|             "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|             "timeout": 30000
+|           }
+|         ]
+|       }
+|     ]
+|   }
+| }
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/hosts.json
+| {
+|   "hosts": {
+|     "gemini": {
+|       "installedAt": "<time>",
+|       "plugin": "<plugin>/",
+|       "files": [
+|         {
+|           "path": ".gemini/settings.json",
+|           "kind": "hooks",
+|           "existed": false,
+|           "before": null,
+|           "added": [],
+|           "groups": {
+|             "BeforeTool": {
+|               "matcher": "^(write_file|replace|run_shell_command)$",
+|               "hooks": [
+|                 {
+|                   "name": "phaseproof",
+|                   "type": "command",
+|                   "command": "node \"<plugin>/scripts/hook.mjs\" --host gemini",
+|                   "timeout": 30000
+|                 }
+|               ]
+|             }
+|           },
+|           "at": [
+|             "hooks"
+|           ],
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.gemini/settings.json>"
+|         }
+|       ],
+|       "dirs": [
+|         ".gemini"
+|       ]
+|     }
+|   }
+| }
+|
+
+> write .phaseproof/reviews/phase-01-docs.md
+
+> save it the way a session does
+
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "0e21bb65695d0d4881132c8150b5218575829552",
+|   "base": "0e21bb65695d0d4881132c8150b5218575829552",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|   "configHash": "604ff2e1599d3685170314dd555310456e33020541e5d915a8602725ffb3b129",
+|   "locked": {},
+|   "hosts": [
+|     "gemini"
+|   ]
+| }
+|
+
 === install refused
 $ node scripts/phaseproof.mjs install vim
 exit 1

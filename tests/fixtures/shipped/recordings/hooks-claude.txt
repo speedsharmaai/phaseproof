@@ -133,6 +133,73 @@ stdin
 | {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":false}
 exit 0
 
+=== stop: a stop that is already being handled is let through, before any reminder
+> write src/broken.js
+
+$ node scripts/phaseproof.mjs check
+exit 1
+stdout
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|   FAIL node tools/check.cjs (<duration> ms)
+|       src/broken.js is still here
+|
+stderr
+| phaseproof: checks failing
+|
+files
++ project/.phaseproof/runs/phase-02-checks.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "head": "0c31aa24f0f5a465f7e3d28da356be9ff024f8cf",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     },
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 1,
+|       "ms": <duration>,
+|       "tail": "src/broken.js is still here"
+|     }
+|   ],
+|   "base": "3f6585f74bbf9b55eb34402833faabc23fd756a8",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/logout.test.cjs": "bcd10a2d234b658ae2ff935b3152a670039106e7"
+|     },
+|     "untracked": {
+|       "src/broken.js": "57f89ed173cae22442fad153c14536788d557663",
+|       "src/logout.js": "d80822ba0750d3715894701526970c114df072c6"
+|     }
+|   }
+| }
+|
+
+$ CLAUDE_PROJECT_DIR=<project> node scripts/stop.mjs
+stdin
+| {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":true}
+exit 0
+
+$ CLAUDE_PROJECT_DIR=<project> node scripts/stop.mjs
+stdin
+| {"cwd":"<project>","hook_event_name":"Stop","stop_hook_active":false}
+exit 0
+stdout
+| {"decision":"block","reason":"phaseproof: the last check run for phase 02 failed (node tools/check.cjs, node tools/check.cjs) and no code has changed since. Fix it before you finish, or tell the owner plainly that the checks are red and why you are stopping."}
+files
++ project/.phaseproof/runs/phase-02-stop.json
+| {
+|   "phase": "02",
+|   "ranAt": "<time>",
+|   "nudgedAt": "<time>"
+| }
+|
+
 === session: code open
 $ CLAUDE_PROJECT_DIR=<project> node scripts/session.mjs
 stdin
@@ -212,6 +279,28 @@ stdin
 exit 0
 stdout
 | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"phaseproof: gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them."}}
+
+=== hook: an owner command without the file name is read by the shell reader
+$ CLAUDE_PROJECT_DIR=<project> node scripts/hook.mjs
+stdin
+| {"cwd":"<project>","hook_event_name":"PreToolUse","session_id":"session-1","tool_use_id":"call-1","tool_name":"Bash","tool_input":{"command":"phaseproof approve 01"}}
+exit 0
+stdout
+| {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"phaseproof: approve belongs to the owner. Ask them to run /phaseproof:approve."}}
+
+$ CLAUDE_PROJECT_DIR=<project> node scripts/hook.mjs
+stdin
+| {"cwd":"<project>","hook_event_name":"PreToolUse","session_id":"session-1","tool_use_id":"call-1","tool_name":"Bash","tool_input":{"command":"node scripts/phaseproof.mjs appr''ove 01"}}
+exit 0
+stdout
+| {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"phaseproof: approve belongs to the owner. Ask them to run /phaseproof:approve."}}
+
+$ CLAUDE_PROJECT_DIR=<project> node scripts/hook.mjs
+stdin
+| {"cwd":"<project>","hook_event_name":"PreToolUse","session_id":"session-1","tool_use_id":"call-1","tool_name":"Bash","tool_input":{"command":"sh -c \"phaseproof allow ollama\""}}
+exit 0
+stdout
+| {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"phaseproof: allow belongs to the owner. Ask them to run /phaseproof:allow."}}
 
 === hook: refused online run
 $ CLAUDE_PROJECT_DIR=<project> node scripts/hook.mjs

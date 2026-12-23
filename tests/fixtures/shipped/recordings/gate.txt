@@ -149,6 +149,29 @@ stderr
 | phaseproof: locked test tests/logout.test.cjs changed since phase 02 was approved. The owner restores it, or approves again
 |
 
+=== doctor and gate when a locked test was removed
+> delete the locked test
+
+$ node scripts/phaseproof.mjs doctor
+exit 0
+stdout
+| ok   Node <node-version>
+| ok   plugin hooks file found
+| ok   git repository with history
+| ok   tracking phase 02 in <project>
+| ok   roles in config.json: builder sonnet/high. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean
+| ok   gate runs 2 commands
+| warn locked test tests/logout.test.cjs does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
+| warn phase 02 changed since approval, so code is closed until the owner approves again
+| warn openai: the environment variable OPENAI_API_KEY is not set
+|
+
+$ node scripts/phaseproof.mjs gate
+exit 1
+stderr
+| phaseproof: locked test tests/logout.test.cjs changed since phase 02 was approved. The owner restores it, or approves again
+|
+
 === gate refused when the scope changed
 > write phases/phase-02-logout/scope.md
 
@@ -586,6 +609,47 @@ $ node scripts/phaseproof.mjs approve 01
 exit 1
 stderr
 | phaseproof: docs review for phase 01: no review report (.phaseproof/reviews/phase-01-docs.md)
+|
+
+=== approve refused for a locked test that cannot be locked
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test tests/missing.test.js does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test src/a.js does not look like a test file. Only tests can be locked.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test ../outside.test.js is outside the project. List paths relative to the project folder.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test /nowhere/x.test.js: write it as a path relative to the project folder, with forward slashes.
+|
+
+> write phases/phase-01-auth/scope.md
+
+$ node scripts/phaseproof.mjs approve 01
+exit 1
+stderr
+| phaseproof: locked test tools does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**.
 |
 
 === approve refused

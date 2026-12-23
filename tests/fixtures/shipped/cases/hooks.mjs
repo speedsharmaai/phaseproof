@@ -36,6 +36,12 @@ function matrix(host) {
       hook(box, 'stop', host, stopped(box)),
       hook(box, 'stop', host, stopped(box)),
     ]),
+    one('stop: a stop that is already being handled is let through, before any reminder', approved, (box) => [
+      write('src/broken.js', 'broken\n'),
+      cli('check'),
+      hook(box, 'stop', host, { ...stopped(box), stop_hook_active: true }),
+      hook(box, 'stop', host, stopped(box)),
+    ]),
     one('session: code open', approved, (box) => [hook(box, 'session', host, started(box))]),
     one('session: code closed', planned, (box) => [hook(box, 'session', host, started(box))]),
     ...messageCases,
@@ -52,6 +58,11 @@ const claudeOnly = [
   refusedWrite('tests/logout.test.cjs'),
   refusedWrite('.phaseproof/gates/phase-02.json'),
   one('hook: refused shell command that names a record', approved, (box) => [hook(box, 'hook', 'claude', shellMessage(box, 'claude', 'cat .phaseproof/state.json'))]),
+  one('hook: an owner command without the file name is read by the shell reader', planned, (box) => [
+    hook(box, 'hook', 'claude', shellMessage(box, 'claude', 'phaseproof approve 01')),
+    hook(box, 'hook', 'claude', shellMessage(box, 'claude', "node scripts/phaseproof.mjs appr''ove 01")),
+    hook(box, 'hook', 'claude', shellMessage(box, 'claude', 'sh -c "phaseproof allow ollama"')),
+  ]),
   one('hook: refused online run', approved, (box) => [hook(box, 'hook', 'claude', shellMessage(box, 'claude', 'node scripts/phaseproof.mjs sim run --online'))]),
   one('hook: scope changed since approval', approved, (box) => [
     write('phases/phase-02-logout/scope.md', '# Phase 02 - logout\n\n**Goal:** more\n'),

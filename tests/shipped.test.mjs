@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
 import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
 import { zipNames } from './fixtures/shipped/lib/snapshot.mjs';
@@ -30,7 +30,7 @@ const MASKS = {
   'hooks-gemini': HOOK,
   'hooks-antigravity': HOOK,
   commands: ['duration', 'node-version', 'project', 'time'],
-  gate: ['duration', 'time'],
+  gate: ['duration', 'node-version', 'project', 'time'],
   'run-check': [],
   reviews: ['derived-hash', 'duration', 'node-program', 'out-dir', 'temp', 'time'],
   hosts: ['derived-hash', 'node-version', 'plugin', 'project', 'time'],
@@ -54,6 +54,9 @@ after(() => shared.remove());
 const used = new Map(Object.keys(GROUPS).map((group) => [group, new Set()]));
 const results = new Map(Object.keys(GROUPS).map((group) => [group, new Map()]));
 
+// The folders and the Node version of this run, wherever a recording still shows one.
+const unhidden = (text, base) => [base, basename(base), `Node ${process.versions.node}`].filter((value) => text.includes(value));
+
 async function play(group, { name, prepare, steps }) {
   const box = makeBox(shared);
   try {
@@ -61,6 +64,8 @@ async function play(group, { name, prepare, steps }) {
     const masker = makeMasker(box, MASKS[group], since);
     const text = await recordSteps(box, steps(box), masker);
     for (const mask of masker.used) used.get(group).add(mask);
+    // A mask left off a list hides nothing, so a folder or a version of this run would be recorded as it stands.
+    assert.deepEqual(unhidden(text, shared.base), [], `${group}: ${name} holds a value of this machine`);
     results.get(group).set(name, text);
     return text;
   } finally {
@@ -172,6 +177,13 @@ test('two forms of one file get different masks', () => {
   );
 });
 
+test('a list of host names is not read as install records', () => {
+  const masker = makeMasker(STUB, ['derived-hash'], Date.now());
+  const text = '{"hosts":["gemini"],"at":"/stub/case/project"}';
+  masker.learn(textFile(text));
+  assert.equal(masker.mask(hashOf(text)), '<derived-hash-1: file text of file>');
+});
+
 test('the same hash from two files is named after the same one of them', () => {
   const masker = makeMasker(STUB, ['derived-hash'], Date.now());
   const text = '{"at":"/stub/case/project"}';
@@ -247,6 +259,12 @@ test('calls are sorted, so two that overlapped read the same in either order', (
   const plain = { mask: (value) => value, sortKey: (value) => value };
   const call = (word) => JSON.stringify({ program: 'docker', args: [word], stdin: '' });
   assert.equal(callsText(`${call('start')}\n${call('ps')}`, plain, new Map()), callsText(`${call('ps')}\n${call('start')}`, plain, new Map()));
+});
+
+test('a folder or the Node version of this run left in a recording is noticed', () => {
+  const base = '/stub/tmp/phaseproof-shipped-abc123';
+  assert.deepEqual(unhidden('in <project>', base), []);
+  assert.deepEqual(unhidden(`in /private${base}/case-1, Node ${process.versions.node}`, base).length, 3);
 });
 
 test('spaces and tabs at the end of a line are spelled out, and an empty line is a bare bar', () => {

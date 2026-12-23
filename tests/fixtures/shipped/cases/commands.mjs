@@ -55,6 +55,11 @@ const gate = [
   one('gate refused without a code review', approved, [cli('gate')]),
   one('gate refused when code changed after the review', approved, [...passingReview, write('src/logout.js', 'changed\n'), cli('gate', '02')]),
   one('gate refused when a locked test changed', approved, [write('tests/logout.test.cjs', 'changed\n'), cli('gate')]),
+  one('doctor and gate when a locked test was removed', approved, [
+    change('delete the locked test', (box) => rmSync(box.path('tests/logout.test.cjs'))),
+    cli('doctor'),
+    cli('gate'),
+  ]),
   one('gate refused when the scope changed', approved, [write('phases/phase-02-logout/scope.md', '# Phase 02\n'), cli('status'), cli('gate')]),
   one('gate refused by a failing check', approved, [write('src/broken.js', 'broken\n'), ...passingReview, cli('gate')]),
   one('gate refused for a phase never approved', planned, [cli('gate')]),
@@ -82,6 +87,16 @@ const gate = [
     cli('approve', '02', '--new-base'),
   ]),
   one('approve refused without a docs review', planned, [write('.phaseproof/reviews/phase-01-docs.md', ''), cli('approve', '01')]),
+  one('approve refused for a locked test that cannot be locked', planned, [
+    'tests/missing.test.js',
+    'src/a.js',
+    '../outside.test.js',
+    '/nowhere/x.test.js',
+    'tools',
+  ].flatMap((entry) => [
+    write('phases/phase-01-auth/scope.md', `# Phase 01 - auth\n\n**Locked tests:** ${entry}\n`),
+    cli('approve', '01'),
+  ])),
   one('approve refused', planned, [cli('approve', '01', '--fast'), cli('approve', '02'), write('.phaseproof/reviews/phase-01-docs.md', FAIL), cli('approve')]),
   one('block', approved, [write('.phaseproof/reviews/phase-02-code.md', FAIL), cli('block'), cli('status'), cli('gate')]),
   one('block refused without a failed review', approved, [cli('block')]),
