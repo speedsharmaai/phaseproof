@@ -65,6 +65,208 @@ var readOrDefault = (read2, fallback) => {
   return result.ok ? result.value : fallback;
 };
 
+// src/kernel/redaction/ordinary.ts
+var SECRET_NAME = /secret|pass|pwd|pswd|bearer|hmac|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
+var SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64|ring|phrase|material|hex|pairs|prod|dev|test|live)?(?:v?\d+)?$/i;
+var NAME_PARTS = /[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
+var ORDINARY = /* @__PURE__ */ new Set([
+  "production",
+  "development",
+  "staging",
+  "testing",
+  "localhost",
+  "127.0.0.1",
+  "0.0.0.0",
+  "enabled",
+  "disabled",
+  "warning",
+  "verbose",
+  "silent",
+  "console"
+]);
+var isSecretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
+var PLAIN_PROTOCOLS = ["http:", "https:", "redis:", "amqp:", "mongodb:"];
+var namesOnlyTheServer = (url) => ![url.username, url.password, url.search, url.hash].some(Boolean) && ["", "/"].includes(url.pathname);
+var isLocalAddress = (value3, services) => {
+  const url = readOrDefault(() => new URL(value3), null);
+  if (!url || !PLAIN_PROTOCOLS.includes(url.protocol)) return false;
+  const isHere = services.includes(url.hostname) || url.hostname === "localhost";
+  return isHere && namesOnlyTheServer(url);
+};
+var ordinary = (name, value3, services = []) => {
+  if (isSecretName(name)) return false;
+  return ORDINARY.has(value3) || services.includes(value3) || isLocalAddress(value3, services);
+};
+
+// src/kernel/redaction/variants.ts
+var MIN_LENGTH = 6;
+var ESCAPED_SETS = [/[&<>']/g, /[\u0080-\uffff]/g, /[&<>'\u007f-\uffff]/g];
+var hexEscaped = (text2, set, isUpper) => text2.replace(set, (char) => {
+  const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
+  return `\\u${isUpper ? hex.toUpperCase() : hex}`;
+});
+var unicodeForms = (json2) => [.../* @__PURE__ */ new Set([json2, json2.replaceAll('\\"', "\\u0022")])].flatMap((text2) => [
+  text2,
+  ...ESCAPED_SETS.flatMap((set) => [false, true].map((upper) => hexEscaped(text2, set, upper)))
+]);
+var jsonForms = (secret) => {
+  const json2 = JSON.stringify(secret).slice(1, -1);
+  return [
+    json2,
+    JSON.stringify(json2).slice(1, -1),
+    json2.replaceAll("/", "\\/"),
+    ...unicodeForms(json2)
+  ];
+};
+var urlForms = (secret) => {
+  const url = readOrDefault(() => encodeURIComponent(secret), null);
+  return [
+    url ?? void 0,
+    readOrDefault(() => encodeURI(secret), void 0),
+    url?.replaceAll("%20", "+"),
+    url?.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase())
+  ];
+};
+var htmlForm = (secret) => secret.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+var urlSafe = (base64) => base64.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+var base64At = (bytes, offset) => {
+  const whole2 = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64");
+  const first2 = Math.ceil(offset * 8 / 6);
+  const inner = whole2.slice(first2, Math.floor((offset + bytes.length) * 8 / 6));
+  const forms = offset === 0 ? [whole2, inner] : [inner];
+  return forms.flatMap((form) => [form, urlSafe(form)]);
+};
+var variants = (secret) => {
+  const bytes = Buffer.from(secret, "utf8");
+  const forms = [
+    secret,
+    ...jsonForms(secret),
+    ...urlForms(secret),
+    htmlForm(secret),
+    ...[0, 1, 2].flatMap((offset) => base64At(bytes, offset))
+  ];
+  const usable = forms.filter((form) => typeof form === "string");
+  return [...new Set(usable.filter((form) => form.length >= MIN_LENGTH))];
+};
+
+// src/kernel/redaction/spans.ts
+var MIN_CUT = 8;
+var sizesOf = (values) => {
+  const sizes = /* @__PURE__ */ new Map();
+  for (const value3 of values) {
+    const sized = sizes.get(value3.length) ?? { set: /* @__PURE__ */ new Set(), ends: /* @__PURE__ */ new Set() };
+    sized.set.add(value3);
+    sized.ends.add(value3.charCodeAt(value3.length - 1));
+    sizes.set(value3.length, sized);
+  }
+  return [...sizes].sort((first2, second) => second[0] - first2[0]);
+};
+var indexValues = (values) => {
+  const byHead = /* @__PURE__ */ new Map();
+  for (const value3 of values) {
+    const head = value3.slice(0, MIN_LENGTH);
+    const group2 = byHead.get(head) ?? [];
+    group2.push(value3);
+    byHead.set(head, group2);
+  }
+  return new Map([...byHead].map(([head, group2]) => [head, sizesOf(group2)]));
+};
+var longestAt = (text2, start2, index) => {
+  const sizes = index.get(text2.slice(start2, start2 + MIN_LENGTH));
+  const hit2 = sizes?.find(
+    ([length, { set, ends }]) => ends.has(text2.charCodeAt(start2 + length - 1)) && set.has(text2.slice(start2, start2 + length))
+  );
+  return hit2 ? hit2[0] : 0;
+};
+var knownSpans = (text2, index) => {
+  const spans = [];
+  for (const start2 of Array(Math.max(0, text2.length - MIN_LENGTH + 1)).keys()) {
+    const length = longestAt(text2, start2, index);
+    if (length === 0) continue;
+    const last = spans.at(-1);
+    if (last && start2 < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start2 + length)]);
+    else spans.push([start2, start2 + length]);
+  }
+  return spans;
+};
+var cutStart = (text2, secret, services) => {
+  const from = Math.max(0, text2.length - secret.length + 1);
+  const tail2 = text2.slice(from);
+  for (const at2 of Array(Math.max(0, tail2.length - MIN_CUT + 1)).keys()) {
+    if (tail2.charCodeAt(at2) !== secret.charCodeAt(0)) continue;
+    const begun = tail2.slice(at2);
+    if (!secret.startsWith(begun)) continue;
+    if (!begun.includes("://") || !ordinary("", begun, services)) return from + at2;
+  }
+  return null;
+};
+var withCutOff = (spans, text2, cut) => {
+  const starts = cut.secrets.flatMap((secret) => cutStart(text2, secret, cut.services) ?? []);
+  if (starts.length === 0) return spans;
+  const start2 = Math.min(...starts);
+  const before = spans.filter((span) => span[0] < start2);
+  const last = before.at(-1);
+  if (!last || last[1] <= start2) return [...before, [start2, text2.length]];
+  return [...before.slice(0, -1), [last[0], text2.length]];
+};
+
+// src/kernel/redaction/redactor.ts
+var HIDDEN = "<redacted>";
+var MAX_SECRETS = 2e3;
+var MAX_NESTING = 100;
+var HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|set-cookie|cookie)(["']?[ \t]{0,4}[:=][ \t]{0,4}["']?)((?:bearer|basic|token)[ \t]{1,4})?(?![ \t]|(?:bearer|basic|token)[ \t])([^\s"'<>,][^\r\n"'<>,]{5,})/gi;
+var blank = (text2, spans) => {
+  if (spans.length === 0) return text2;
+  const parts = spans.map(
+    ([start2], at2) => `${text2.slice(spans[at2 - 1]?.[1] ?? 0, start2)}${HIDDEN}`
+  );
+  return `${parts.join("")}${text2.slice(spans.at(-1)?.[1])}`;
+};
+var hider = (secrets, services, hidden) => {
+  const usable = secrets.filter((secret) => secret.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
+  const index = indexValues(usable.flatMap(variants));
+  const known = (text2, isCut = true) => {
+    const found = knownSpans(text2, index);
+    const spans = isCut ? withCutOff(found, text2, { secrets: usable, services }) : found;
+    if (spans.length > 0) hidden(spans.length);
+    return blank(text2, spans);
+  };
+  const clean = (text2, isCut) => {
+    const searched = known(text2, isCut);
+    const headers = searched.match(HEADER_LINE)?.length ?? 0;
+    if (headers > 0) hidden(headers);
+    return searched.replace(HEADER_LINE, `$1$2$3${HIDDEN}`);
+  };
+  return { known, clean };
+};
+var cleanValue = ({ known, clean }, item) => {
+  if (typeof item === "string") return clean(item, true);
+  if (typeof item !== "number") return item;
+  const written = String(item);
+  return written.length >= MIN_LENGTH && known(written) !== written ? HIDDEN : item;
+};
+var deepClean = (hide, value3, depth) => {
+  if (value3 === null || typeof value3 !== "object") return cleanValue(hide, value3);
+  if (depth > MAX_NESTING) return "<too deep>";
+  if (Array.isArray(value3)) return value3.map((entry2) => deepClean(hide, entry2, depth + 1));
+  const entries2 = Object.entries(value3);
+  return Object.fromEntries(
+    entries2.map(([key3, entry2]) => [hide.known(key3), deepClean(hide, entry2, depth + 1)])
+  );
+};
+var makeRedactor = (secrets, services = []) => {
+  const tally = [];
+  const hide = hider(secrets, services, (amount) => tally.push(amount));
+  return {
+    text: (text2) => hide.clean(text2, true),
+    whole: (text2) => hide.clean(text2, false),
+    deep: (value3) => deepClean(hide, value3, 0),
+    get count() {
+      return tally.reduce((sum, amount) => sum + amount, 0);
+    }
+  };
+};
+
 // src/kernel/text.ts
 var toLf = (text2) => text2.replace(/\r\n/g, "\n");
 var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
@@ -2798,7 +3000,7 @@ function scanStack(root2, { stats = {} } = {}) {
   const envs = [];
   const sources2 = [];
   Object.assign(stats, { filesRead: 0, peakHeld: 0 });
-  const attempt3 = (f, text2, read2) => {
+  const attempt2 = (f, text2, read2) => {
     const problems = [];
     try {
       const got = read2(text2, problems);
@@ -2896,22 +3098,22 @@ function scanStack(root2, { stats = {} } = {}) {
     }
     if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text2) });
     else if (manifest) {
-      const read2 = attempt3(f, text2, manifest[2]);
+      const read2 = attempt2(f, text2, manifest[2]);
       if (read2 && manifest[2] === readRequirements) for (const d of followIncludes(f.rel, read2.includes, 1, /* @__PURE__ */ new Set([f.rel]))) read2.deps.push(d);
       if (read2) manifests.push({ ...read2, eco: manifest[1], file: f.rel, folder });
     } else if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text2)) {
-      const read2 = attempt3(f, text2, readSpec);
+      const read2 = attempt2(f, text2, readSpec);
       if (read2) for (const s of read2) specs.push({ ...s, file: f.rel, folder });
     } else if (COMPOSE.test(f.name) || !/^values/i.test(f.name) && /^services[ \t]*:/m.test(text2) && !/^apiVersion[ \t]*:/m.test(text2)) {
-      const read2 = attempt3(f, text2, readCompose);
+      const read2 = attempt2(f, text2, readCompose);
       if (read2) composes.push({ file: f.rel, folder, services: read2 });
     } else if (/^values.*\.ya?ml$/i.test(f.name)) {
-      const read2 = attempt3(f, text2, readHelm);
+      const read2 = attempt2(f, text2, readHelm);
       if (read2) helms.push({ file: f.rel, folder, workloads: read2 });
     } else if (/^apiVersion[ \t]*:/m.test(text2) && /^kind[ \t]*:/m.test(text2)) {
       if (text2.includes("{{")) unread.push({ file: f.rel, reason: "a Helm template, which needs rendering first" });
       else {
-        const read2 = attempt3(f, text2, readKube);
+        const read2 = attempt2(f, text2, readKube);
         if (read2) kubes.push({ file: f.rel, folder, workloads: read2 });
       }
     }
@@ -3699,7 +3901,7 @@ async function callHttp(p, model, brief, env2) {
   if (p.keyEnv && !key3) throw new Error(`the environment variable ${p.keyEnv} is not set, so nothing was sent`);
   const url = `${p.baseUrl.replace(/\/+$/, "")}/chat/completions`;
   const redact2 = (s) => key3 ? s.split(key3).join("***") : s;
-  for (let attempt3 = 0; ; attempt3++) {
+  for (let attempt2 = 0; ; attempt2++) {
     const timer = new AbortController();
     const stop = setTimeout(() => timer.abort(), p.timeoutMs);
     try {
@@ -3711,7 +3913,7 @@ async function callHttp(p, model, brief, env2) {
         redirect: "error"
       });
       const body = await res.text();
-      if ((res.status === 429 || res.status >= 500) && attempt3 === 0) {
+      if ((res.status === 429 || res.status >= 500) && attempt2 === 0) {
         await sleep(Math.min(60, Math.max(0, Number(res.headers.get("retry-after")) || 2)) * 1e3);
         continue;
       }
@@ -6697,35 +6899,13 @@ async function onlineSetup(root2, out, io = {}) {
 // src/lib/proof/redact.mjs
 import { lstatSync as lstatSync17, readFileSync as readFileSync16, readdirSync as readdirSync12, statSync as statSync8 } from "node:fs";
 import { join as join28 } from "node:path";
-var HIDDEN = "<redacted>";
-var MIN_LENGTH = 6;
 var MAX_ENV_BYTES = 256 * 1024;
 var MAX_ENV_FILES = 200;
-var MAX_SECRETS = 2e3;
 var MAX_DIRS = 5e3;
-var MAX_DEPTH2 = 100;
 var MAX_QUOTED_LINES = 200;
-var MIN_CUT = 8;
 var MAX_PER_LINE = 50;
 var ENV_FILE2 = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 var SKIP_DIRS2 = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
-var SECRET_NAME = /secret|pass|pwd|pswd|bearer|hmac|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
-var SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64|ring|phrase|material|hex|pairs|prod|dev|test|live)?(?:v?\d+)?$/i;
-var NAME_PARTS = /[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
-var secretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
-var ORDINARY = /* @__PURE__ */ new Set(["production", "development", "staging", "testing", "localhost", "127.0.0.1", "0.0.0.0", "enabled", "disabled", "warning", "verbose", "silent", "console"]);
-function ordinary(name, value3, services = []) {
-  if (secretName(name)) return false;
-  if (ORDINARY.has(value3) || services.includes(value3)) return true;
-  let url;
-  try {
-    url = new URL(value3);
-  } catch {
-    return false;
-  }
-  const plain6 = ["http:", "https:", "redis:", "amqp:", "mongodb:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash && ["", "/"].includes(url.pathname);
-  return plain6 && (services.includes(url.hostname) || url.hostname === "localhost");
-}
 var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
 var OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
@@ -6988,7 +7168,7 @@ function secretParts(line, crowded = () => {
     const names = dotted.split(".");
     while (names.length > 1 && WHICH_ONE.test(names.at(-1))) names.pop();
     const name = names.at(-1);
-    if (!secretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) return false;
+    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
     return false;
@@ -7102,7 +7282,7 @@ function envFiles(root2) {
 }
 var SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
 function headerValues(value3, found, depth = 0) {
-  if (depth > MAX_DEPTH2 || value3 === null || typeof value3 !== "object") return found;
+  if (depth > MAX_NESTING || value3 === null || typeof value3 !== "object") return found;
   for (const [key3, child] of Object.entries(value3)) {
     if (key3.toLowerCase() === "headers" && child !== null && typeof child === "object") {
       for (const [name, v] of Object.entries(child)) {
@@ -7180,109 +7360,6 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     crowded: [...crowded],
     unclear: unclearIn
   };
-}
-var attempt2 = (fn) => {
-  try {
-    return fn();
-  } catch {
-    return null;
-  }
-};
-function unicodeForms(json2) {
-  const out = [];
-  for (const text2 of /* @__PURE__ */ new Set([json2, json2.replaceAll('\\"', "\\u0022")])) {
-    out.push(text2);
-    for (const set of [/[&<>']/g, /[^\x00-\x7f]/g, /[&<>'\u007f-\uffff]/g]) {
-      for (const upper of [false, true]) {
-        out.push(text2.replace(set, (c) => {
-          const hex = c.charCodeAt(0).toString(16).padStart(4, "0");
-          return `\\u${upper ? hex.toUpperCase() : hex}`;
-        }));
-      }
-    }
-  }
-  return out;
-}
-function variants(secret) {
-  const json2 = JSON.stringify(secret).slice(1, -1);
-  const url = attempt2(() => encodeURIComponent(secret));
-  const out = [secret, json2, JSON.stringify(json2).slice(1, -1), json2.replaceAll("/", "\\/"), ...unicodeForms(json2), url, attempt2(() => encodeURI(secret)), url?.replaceAll("%20", "+"), url?.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()), secret.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")];
-  const bytes = Buffer.from(secret, "utf8");
-  for (let offset = 0; offset < 3; offset++) {
-    const whole2 = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64");
-    const inner = whole2.slice(Math.ceil(offset * 8 / 6), Math.floor((offset + bytes.length) * 8 / 6));
-    for (const b of offset === 0 ? [whole2, inner] : [inner]) out.push(b, b.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, ""));
-  }
-  return [...new Set(out.filter((v) => typeof v === "string" && v.length >= MIN_LENGTH))];
-}
-var HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|set-cookie|cookie)(["']?[ \t]{0,4}[:=][ \t]{0,4}["']?)((?:bearer|basic|token)[ \t]{1,4})?(?![ \t]|(?:bearer|basic|token)[ \t])([^\s"'<>,][^\r\n"'<>,]{5,})/gi;
-function makeRedactor(secrets, services = []) {
-  const usable = secrets.filter((s) => s.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
-  const buckets = /* @__PURE__ */ new Map();
-  for (const secret of usable) {
-    for (const v of variants(secret)) {
-      const head = v.slice(0, MIN_LENGTH);
-      if (!buckets.has(head)) buckets.set(head, /* @__PURE__ */ new Map());
-      const sizes = buckets.get(head);
-      if (!sizes.has(v.length)) sizes.set(v.length, { set: /* @__PURE__ */ new Set(), ends: /* @__PURE__ */ new Set() });
-      sizes.get(v.length).set.add(v);
-      sizes.get(v.length).ends.add(v.charCodeAt(v.length - 1));
-    }
-  }
-  for (const [head, sizes] of buckets) buckets.set(head, [...sizes].sort((a, b) => b[0] - a[0]));
-  let count = 0;
-  const known = (s, cut = true) => {
-    const spans = [];
-    for (let i = 0; i + MIN_LENGTH <= s.length; i++) {
-      const sizes = buckets.get(s.slice(i, i + MIN_LENGTH));
-      if (!sizes) continue;
-      const hit2 = sizes.find(([length, { set, ends }]) => ends.has(s.charCodeAt(i + length - 1)) && set.has(s.slice(i, i + length)));
-      if (!hit2) continue;
-      const last = spans.at(-1);
-      if (last && i < last[1]) last[1] = Math.max(last[1], i + hit2[0]);
-      else spans.push([i, i + hit2[0]]);
-    }
-    for (const secret of cut ? usable : []) {
-      const from = Math.max(0, s.length - secret.length + 1);
-      const window = s.slice(from);
-      for (let at2 = window.indexOf(secret.slice(0, MIN_LENGTH)); at2 !== -1; at2 = window.indexOf(secret.slice(0, MIN_LENGTH), at2 + 1)) {
-        if (window.length - at2 < MIN_CUT) break;
-        const begun = window.slice(at2);
-        if (!secret.startsWith(begun) || begun.includes("://") && ordinary("", begun, services)) continue;
-        const start2 = from + at2;
-        while (spans.length && spans.at(-1)[0] >= start2) spans.pop();
-        if (spans.length && spans.at(-1)[1] > start2) spans.at(-1)[1] = s.length;
-        else spans.push([start2, s.length]);
-        break;
-      }
-    }
-    if (!spans.length) return s;
-    count += spans.length;
-    const parts = [];
-    let done = 0;
-    for (const [a, b] of spans) {
-      parts.push(s.slice(done, a), HIDDEN);
-      done = b;
-    }
-    parts.push(s.slice(done));
-    return parts.join("");
-  };
-  const text2 = (s, cut) => known(s, cut).replace(HEADER_LINE, (_, name, mid, scheme = "") => {
-    count++;
-    return `${name}${mid}${scheme}${HIDDEN}`;
-  });
-  const whole2 = (s) => text2(s, false);
-  const deep = (value3, depth = 0) => {
-    if (typeof value3 === "string") return text2(value3);
-    if (typeof value3 === "number") return String(value3).length >= MIN_LENGTH && known(String(value3)) !== String(value3) ? HIDDEN : value3;
-    if (value3 === null || typeof value3 !== "object") return value3;
-    if (depth > MAX_DEPTH2) return "<too deep>";
-    if (Array.isArray(value3)) return value3.map((v) => deep(v, depth + 1));
-    return Object.fromEntries(Object.entries(value3).map(([k, v]) => [known(k), deep(v, depth + 1)]));
-  };
-  return { text: (s) => text2(s), whole: whole2, deep, get count() {
-    return count;
-  } };
 }
 
 // src/lib/sim/proof.mjs

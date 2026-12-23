@@ -1,41 +1,17 @@
 // Takes secrets out of everything a report shows. It works on text only: it cannot see inside a screenshot or a video.
 import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { HIDDEN, isSecretName, MAX_NESTING, MAX_SECRETS, MIN_LENGTH, ordinary } from '../../kernel/index.ts';
 
-export const HIDDEN = '<redacted>';
-export const MIN_LENGTH = 6;
+export { HIDDEN, makeRedactor, MAX_SECRETS, MIN_LENGTH, ordinary, variants } from '../../kernel/index.ts';
+
 const MAX_ENV_BYTES = 256 * 1024;
 export const MAX_ENV_FILES = 200;
-export const MAX_SECRETS = 2000;
 const MAX_DIRS = 5000;
-const MAX_DEPTH = 100;
 const MAX_QUOTED_LINES = 200;
-// A shorter start of a secret at the end of a text is more likely a word of its own: /orders, with a bucket called orders-v2.
-const MIN_CUT = 8;
 export const MAX_PER_LINE = 50;
 const ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 const SKIP_DIRS = new Set(['node_modules', '.git', '.phaseproof', 'vendor']);
-
-// The one exception to "every env value of 6 characters or more is a pattern": an ordinary setting under an ordinary name.
-// Both halves must hold, so anything that is named like a secret, or is not one of these exact values, is still hidden.
-const SECRET_NAME = /secret|pass|pwd|pswd|bearer|hmac|auth|cred|cookie|sig|salt|private|session|dsn|otp/i;
-// These are inside other words too (shipping, keyspace, tokenizer), so they count only where a word of the name ends.
-const SECRET_WORD = /(?:key|token|pin|pw)(?:s|id|ids|code|file|path|value|val|hash|store|pair|str|string|data|num|number|b64|base64|ring|phrase|material|hex|pairs|prod|dev|test|live)?(?:v?\d+)?$/i;
-const NAME_PARTS = /[_.-]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
-const secretName = (name) => SECRET_NAME.test(name) || name.split(NAME_PARTS).some((part) => SECRET_WORD.test(part));
-const ORDINARY = new Set(['production', 'development', 'staging', 'testing', 'localhost', '127.0.0.1', '0.0.0.0', 'enabled', 'disabled', 'warning', 'verbose', 'silent', 'console']);
-export function ordinary(name, value, services = []) {
-  if (secretName(name)) return false;
-  if (ORDINARY.has(value) || services.includes(value)) return true;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  const plain = ['http:', 'https:', 'redis:', 'amqp:', 'mongodb:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash && ['', '/'].includes(url.pathname);
-  return plain && (services.includes(url.hostname) || url.hostname === 'localhost');
-}
 
 const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 // The lookbehind keeps the search linear: a name is tried once, from where it starts.
@@ -342,7 +318,7 @@ export function secretParts(line, crowded = () => {}) {
     const names = dotted.split('.');
     while (names.length > 1 && WHICH_ONE.test(names.at(-1))) names.pop();
     const name = names.at(-1);
-    if (!secretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
+    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
     return false;
@@ -470,7 +446,7 @@ export function envFiles(root) {
 const SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
 
 function headerValues(value, found, depth = 0) {
-  if (depth > MAX_DEPTH || value === null || typeof value !== 'object') return found;
+  if (depth > MAX_NESTING || value === null || typeof value !== 'object') return found;
   for (const [key, child] of Object.entries(value)) {
     if (key.toLowerCase() === 'headers' && child !== null && typeof child === 'object') {
       for (const [name, v] of Object.entries(child)) {
@@ -556,126 +532,4 @@ export function collectSecrets(root, { manifest = {}, scenarios = [] } = {}) {
     crowded: [...crowded],
     unclear: unclearIn,
   };
-}
-
-const attempt = (fn) => {
-  try {
-    return fn();
-  } catch {
-    return null;
-  }
-};
-
-// JSON may write any character as \uXXXX: Go does it for & < >, Python for everything outside ASCII.
-function unicodeForms(json) {
-  const out = [];
-  // Some writers put a double quote as \u0022 where JSON.stringify puts \".
-  for (const text of new Set([json, json.replaceAll('\\"', '\\u0022')])) {
-    out.push(text);
-    for (const set of [/[&<>']/g, /[^\x00-\x7f]/g, /[&<>'\u007f-\uffff]/g]) {
-      for (const upper of [false, true]) {
-        out.push(text.replace(set, (c) => {
-          const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
-          return `\\u${upper ? hex.toUpperCase() : hex}`;
-        }));
-      }
-    }
-  }
-  return out;
-}
-
-// The ways one value is commonly written again: inside JSON, in a URL, in HTML, and in base64 at any byte offset
-// (in "user:secret" the secret does not start on a base64 boundary).
-export function variants(secret) {
-  const json = JSON.stringify(secret).slice(1, -1);
-  const url = attempt(() => encodeURIComponent(secret));
-  const out = [secret, json, JSON.stringify(json).slice(1, -1), json.replaceAll('/', '\\/'), ...unicodeForms(json), url, attempt(() => encodeURI(secret)), url?.replaceAll('%20', '+'), url?.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()), secret.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')];
-  const bytes = Buffer.from(secret, 'utf8');
-  for (let offset = 0; offset < 3; offset++) {
-    const whole = Buffer.concat([Buffer.alloc(offset), bytes]).toString('base64');
-    // Only the characters made of the secret's own bits, whatever comes before or after it.
-    const inner = whole.slice(Math.ceil((offset * 8) / 6), Math.floor(((offset + bytes.length) * 8) / 6));
-    for (const b of offset === 0 ? [whole, inner] : [inner]) out.push(b, b.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''));
-  }
-  return [...new Set(out.filter((v) => typeof v === 'string' && v.length >= MIN_LENGTH))];
-}
-
-// A header written out in a log line, whose value is in no list.
-const HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|set-cookie|cookie)(["']?[ \t]{0,4}[:=][ \t]{0,4}["']?)((?:bearer|basic|token)[ \t]{1,4})?(?![ \t]|(?:bearer|basic|token)[ \t])([^\s"'<>,][^\r\n"'<>,]{5,})/gi;
-
-export function makeRedactor(secrets, services = []) {
-  const usable = secrets.filter((s) => s.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
-  const buckets = new Map();
-  for (const secret of usable) {
-    for (const v of variants(secret)) {
-      const head = v.slice(0, MIN_LENGTH);
-      if (!buckets.has(head)) buckets.set(head, new Map());
-      const sizes = buckets.get(head);
-      if (!sizes.has(v.length)) sizes.set(v.length, { set: new Set(), ends: new Set() });
-      sizes.get(v.length).set.add(v);
-      sizes.get(v.length).ends.add(v.charCodeAt(v.length - 1));
-    }
-  }
-  for (const [head, sizes] of buckets) buckets.set(head, [...sizes].sort((a, b) => b[0] - a[0]));
-  let count = 0;
-
-  const known = (s, cut = true) => {
-    const spans = [];
-    for (let i = 0; i + MIN_LENGTH <= s.length; i++) {
-      const sizes = buckets.get(s.slice(i, i + MIN_LENGTH));
-      if (!sizes) continue;
-      // The last character is looked at first: it spares a copy of the text for nearly every length that cannot match.
-      const hit = sizes.find(([length, { set, ends }]) => ends.has(s.charCodeAt(i + length - 1)) && set.has(s.slice(i, i + length)));
-      if (!hit) continue;
-      const last = spans.at(-1);
-      if (last && i < last[1]) last[1] = Math.max(last[1], i + hit[0]);
-      else spans.push([i, i + hit[0]]);
-    }
-    // A value cut off in the middle by an earlier length limit leaves its beginning at the very end.
-    for (const secret of cut ? usable : []) {
-      const from = Math.max(0, s.length - secret.length + 1);
-      const window = s.slice(from);
-      for (let at = window.indexOf(secret.slice(0, MIN_LENGTH)); at !== -1; at = window.indexOf(secret.slice(0, MIN_LENGTH), at + 1)) {
-        if (window.length - at < MIN_CUT) break;
-        const begun = window.slice(at);
-        // http://localhost:3000 is an address of its own, though a secret one may start with it.
-        if (!secret.startsWith(begun) || (begun.includes('://') && ordinary('', begun, services))) continue;
-        const start = from + at;
-        while (spans.length && spans.at(-1)[0] >= start) spans.pop();
-        if (spans.length && spans.at(-1)[1] > start) spans.at(-1)[1] = s.length;
-        else spans.push([start, s.length]);
-        break;
-      }
-    }
-    if (!spans.length) return s;
-    count += spans.length;
-    const parts = [];
-    let done = 0;
-    for (const [a, b] of spans) {
-      parts.push(s.slice(done, a), HIDDEN);
-      done = b;
-    }
-    parts.push(s.slice(done));
-    return parts.join('');
-  };
-
-  const text = (s, cut) => known(s, cut).replace(HEADER_LINE, (_, name, mid, scheme = '') => {
-    count++;
-    return `${name}${mid}${scheme}${HIDDEN}`;
-  });
-  // For the scenarios' own words, which nothing cut short on the way here.
-  const whole = (s) => text(s, false);
-
-  const deep = (value, depth = 0) => {
-    if (typeof value === 'string') return text(value);
-    if (typeof value === 'number') return String(value).length >= MIN_LENGTH && known(String(value)) !== String(value) ? HIDDEN : value;
-    if (value === null || typeof value !== 'object') return value;
-    if (depth > MAX_DEPTH) return '<too deep>';
-    if (Array.isArray(value)) return value.map((v) => deep(v, depth + 1));
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [known(k), deep(v, depth + 1)]));
-  };
-
-  return { text: (s) => text(s), whole, deep, get count() {
-    return count;
-  } };
 }
