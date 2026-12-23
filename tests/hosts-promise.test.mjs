@@ -107,6 +107,7 @@ test('one reader serves the tools with a path or a patch per call', () => {
   assert.equal(read('w', {}).unreadable, true);
   assert.equal(read('c', { path: 'a', other: {} }).unreadable, true);
   assert.equal(read('p', '*** Add File: a').unreadable, false);
+  assert.equal(read('p', { path: 'a', patch: '*** Begin Patch\n*** End Patch' }).unreadable, true);
   assert.equal(read('p', { patch: ['*** Add File: a'] }).unreadable, true);
   assert.equal(read(5, {}).tool, null);
 });
