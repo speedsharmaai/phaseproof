@@ -10,3 +10,7 @@ export { testTampering } from './tampering';
 export { dirtyCodeFiles } from './repo';
 export { snapshot, storeDir } from './snapshot';
 export { verify } from './verify';
+export { closedState } from './closed';
+export { judgeCall, type Call } from './judge';
+export { lockOn, type Lock } from './locked';
+export { judgeFile } from './write';

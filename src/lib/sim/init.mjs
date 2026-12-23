@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { readJson, ppPath } from '../project.mjs';
-import { closedReason } from '../decide.mjs';
+import { closedState } from '../../gate/io/index.ts';
+import { sentence } from '../../hosts/index.ts';
 import { dockerSync } from './docker.mjs';
 import { MOCK_IMAGE, doorSpec } from './compose.mjs';
 import { MANIFEST, OVERLAY, checkManifest, formatProblems } from './manifest.mjs';
@@ -46,8 +47,14 @@ function composeModel(root, file) {
 const entries = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`);
 export const prettyManifest = (m) => `{\n${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v === 'object' && !Array.isArray(v) ? `{\n    ${entries(v).join(',\n    ')}\n  }` : JSON.stringify(v)}`).join(',\n')}\n}\n`;
 
+// The words are hosts/' job. They move to the command with sim init in section 7.
+const closedWords = (root) => {
+  const closed = closedState(root);
+  return closed ? sentence(closed) : null;
+};
+
 export function simInit(root, args, out) {
-  const closed = closedReason(root);
+  const closed = closedWords(root);
   if (closed) refuse(closed);
   if (existsSync(join(root, 'sim'))) refuse('sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start');
   const stack = readJson(ppPath(root, 'stack.json'), null);

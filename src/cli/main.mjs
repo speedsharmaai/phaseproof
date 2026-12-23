@@ -6,7 +6,7 @@ import { codeFingerprint, lockIssues, measure, reviewDrift, runChecks, testTampe
 import { usableDocPath } from '../phase/index.ts';
 import { doctor } from '../lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
-import { phrase } from '../hosts/codex.mjs';
+import { phrase } from '../hosts/index.ts';
 import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
 import { firstReview, firstReviewer, strictFirst } from '../lib/first.mjs';
 import { hostsTable, formatHosts, LIMITS } from '../lib/hosts.mjs';
