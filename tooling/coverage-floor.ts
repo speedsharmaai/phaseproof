@@ -13,17 +13,33 @@ const percent = (counts: readonly Count[]): number => {
   return total === 0 ? 0 : Math.floor((covered / total) * 10000) / 100;
 };
 
-// Keys of the summary are absolute paths. The bundles also carry tests and data tables, which do
-// not count.
-export const sourceFigures = (summary: Summary, sourceFolder: string): Figures => {
-  const files = Object.entries(summary)
-    .filter(([file]) => file.startsWith(sourceFolder) && !file.endsWith('.json'))
-    .map(([, measures]) => measures);
+export type Source = { readonly file: string; readonly lines: number };
+
+// A source file that no test loads is not in c8's summary. It counts with every line uncovered.
+const unloaded = (lines: number): Summary[string] => ({
+  lines: { covered: 0, total: lines },
+  branches: { covered: 0, total: 1 },
+});
+
+// Both lists use absolute paths. The summary also holds tests and data tables, which do not count.
+export const sourceFigures = (summary: Summary, sources: readonly Source[]): Figures => {
+  const files = sources.map(({ file, lines }) => summary[file] ?? unloaded(lines));
   return {
     lines: percent(files.map((file) => file.lines)),
     branches: percent(files.map((file) => file.branches)),
   };
 };
+
+// Takes esbuild's output, which has no comments. A file of types, or one that only passes names
+// on, leaves nothing to run and is in no source map.
+export const hasOwnCode = (compiled: string): boolean =>
+  compiled
+    .replace(
+      /\b(?:import|export)\b[\w$*{},\s]*?(?:\bfrom\s*)?["'][^"'\n]*["'](?:\s*with\s*\{[^}]*\})?;/g,
+      '',
+    )
+    .replace(/\bexport\s*\{[\w$,\s]*\};/g, '')
+    .trim() !== '';
 
 export const belowFloor = (figures: Figures, floor: Figures): readonly string[] =>
   MEASURES.filter((measure) => figures[measure] < floor[measure]).map(

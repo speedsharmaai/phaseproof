@@ -4,8 +4,9 @@
 // left out, and as committed again at the end.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join, sep } from 'node:path';
-import { belowFloor, sourceFigures } from './coverage-floor.ts';
+import { join } from 'node:path';
+import { belowFloor, hasOwnCode, sourceFigures, type Source } from './coverage-floor.ts';
+import { requireTools } from './installed.ts';
 import { repoRoot } from './plan.ts';
 
 const ROOT = repoRoot(import.meta.url);
@@ -53,10 +54,27 @@ const report = (): void => {
   if (code) throw new Error('c8 could not write the report');
 };
 
-const judge = (testsFailed: boolean): number => {
+// The source files with something to run, each with its length in lines.
+const sources = async (): Promise<readonly Source[]> => {
+  const { transform } = await import('esbuild');
+  const files = readdirSync(join(ROOT, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.(ts|mjs)$/.test(name))
+    .map((name) => join(ROOT, 'src', name));
+  const read = await Promise.all(
+    files.map(async (file) => {
+      const text = readFileSync(file, 'utf8');
+      const { code } = await transform(text, { loader: file.endsWith('.ts') ? 'ts' : 'js' });
+      const lines = text.replace(/\n$/, '').split('\n').length;
+      return hasOwnCode(code) ? [{ file, lines }] : [];
+    }),
+  );
+  return read.flat();
+};
+
+const judge = async (testsFailed: boolean): Promise<number> => {
   const summary = JSON.parse(readFileSync(join(OUT, 'coverage-summary.json'), 'utf8'));
   const floor = JSON.parse(readFileSync(join(ROOT, 'tooling', 'coverage.json'), 'utf8'));
-  const figures = sourceFigures(summary, join(ROOT, 'src') + sep);
+  const figures = sourceFigures(summary, await sources());
   process.stdout.write(`src/: lines ${figures.lines}%, branches ${figures.branches}%\n`);
   const low = belowFloor(figures, floor);
   for (const line of low) process.stderr.write(`${line}\n`);
@@ -75,5 +93,6 @@ const measure = (): boolean => {
   }
 };
 
+requireTools(ROOT);
 rmSync(OUT, { recursive: true, force: true });
-process.exitCode = judge(measure());
+process.exitCode = await judge(measure());
