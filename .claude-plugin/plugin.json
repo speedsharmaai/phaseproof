@@ -1,19 +1,19 @@
 {
   "name": "phaseproof",
   "displayName": "phaseproof",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Docs, design, build and ship in phases. Code stays closed until a phase is written, reviewed and approved, and every phase is checked by an independent reviewer agent on a stronger model.",
   "author": {
     "name": "Sanjeev Sharma",
     "url": "https://github.com/speedsharmaai"
   },
-  "homepage": "https://github.com/speedsharmaai/phaseproof",
+  "homepage": "https://speedsharmaai.github.io/phaseproof/",
   "repository": "https://github.com/speedsharmaai/phaseproof",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "privacyPolicyUrl": "https://github.com/speedsharmaai/phaseproof/blob/main/PRIVACY.md",
   "supportUrl": "https://github.com/speedsharmaai/phaseproof/issues",
-  "documentationUrl": "https://github.com/speedsharmaai/phaseproof#readme",
+  "documentationUrl": "https://speedsharmaai.github.io/phaseproof/",
   "keywords": [
     "claude-code",
     "spec-driven-development",

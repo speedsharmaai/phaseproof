@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 - 2026-12-22
+
+- The website has a [home page](https://speedsharmaai.github.io/phaseproof/) that shows the refused write, how a phase flows (animated, with a button to pause it), a sample proof report, which tools it runs in, what it will not do and how to start, with buttons that copy the install commands
+- The plugin's homepage and documentation links open that site
+- Corrected advice: without Claude, allowing another reviewer is not enough. Name it first in `roles` for both reviews, as the Codex guide now shows
+- A new preview picture when the address is shared, and a new page for a wrong address
+
+Changes to earlier tests: the version pins moved to 1.0.2
+
 ## 1.0.1 - 2026-12-22
 
 - The guides and the reference pages are a website with search, at [speedsharmaai.github.io/phaseproof](https://speedsharmaai.github.io/phaseproof/). It is built from the same files as `docs/`

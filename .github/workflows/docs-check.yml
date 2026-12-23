@@ -34,4 +34,4 @@ jobs:
         working-directory: website
       - run: pnpm build
         working-directory: website
-      - run: node --test website/tests/built.test.mjs
+      - run: node --test website/tests/built.test.mjs website/tests/landing.test.mjs

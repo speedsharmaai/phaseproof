@@ -39,7 +39,22 @@ It writes nothing in your home folder.
 codex installed.
 ```
 
-`allow claude` lets the script ask Claude for the reviews, because Codex has no Claude agent. You can allow `codex` or another provider instead.
+`allow claude` lets the script ask Claude for the reviews, because Codex has no Claude agent.
+
+### Without Claude
+
+The first docs review and the first code review are asked of `claude` even when you have allowed something else. To have Codex do them, name it as the first entry of both reviewers in `.phaseproof/config.json`, beside what is already there:
+
+```json
+{
+  "roles": {
+    "doc-reviewer": [{ "provider": "codex", "model": "gpt-5.6-luna" }],
+    "code-reviewer": [{ "provider": "codex", "model": "gpt-5.6-luna" }]
+  }
+}
+```
+
+Put a model your Codex offers. Then run `phaseproof allow codex`. A model of the same company now checks its own work, which finds less than a reviewer from another company. Change `roles` before you approve: a change after an approval closes code until you approve again.
 
 ## Trust it in Codex
 

@@ -49,16 +49,15 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: { src: '/icon.svg', alt: '' },
+    logo: { light: '/icon.svg', dark: '/icon-dark.svg', alt: '' },
     nav: [
       ...SECTIONS.map(({ dir, text }) => ({ text, link: sectionPages(site, dir)[0]?.link ?? '/', activeMatch: `/${dir}/` })),
       { text: 'Changelog', link: '/changelog' },
+      { text: 'GitHub', link: REPO, noIcon: true },
     ],
     sidebar: sidebar(site),
     outline: { level: [2, 3] },
     search: { provider: 'local' },
-    // Given as a drawing: for an icon known by name, the theme can fall back to fetching it from another host.
-    socialLinks: [{ icon: { svg: readFileSync(join(site, '.vitepress/github.svg'), 'utf8') }, link: REPO, ariaLabel: 'phaseproof on GitHub' }],
     editLink: {
       // Sent to the browser as text, so it cannot use anything from outside itself.
       pattern: ({ filePath }) => {

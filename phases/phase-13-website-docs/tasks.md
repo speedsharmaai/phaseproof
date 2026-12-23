@@ -15,17 +15,17 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 2 · The copy script
 
-- [ ] `website/scripts/sync-docs.mjs`, plain Node, no imports outside Node itself and this folder. Paths are joined with Node's path functions so it runs on Windows
-- [ ] Copy `docs/guide/` and `docs/reference/` into the site. Read `title`, `description` and `order` from the top of each page with a small reader of its own; stop with the file name when any of the three is missing or the description is over 160 characters
-- [ ] Copy the changelog in as one page, giving it a title and description, since the file itself has none
-- [ ] Links, by the four rules in the scope: to another copied page, a site address; to a file that exists elsewhere in the repo, its GitHub address; to a picture or to `docs/sample-proof/`, the copy served by the site; to anything that does not exist, stop and name the page and the link. A link to a folder in the repo becomes its GitHub address too. External addresses and same-page `#anchors` pass through unchanged
-- [ ] A link to the sample report is written with `target="_self"`, so the browser opens the real file instead of the site's own router looking for a page of that name
-- [ ] Copy the pictures the pages use into `website/public/`, and `docs/sample-proof/` whole
-- [ ] Pictures marked for GitHub's light or dark mode: keep both, and mark each so the site's stylesheet shows the one for its theme
-- [ ] For each copied page, read the last commit date of its source file and write it into the copy's header; a page with no history yet gets today's date
-- [ ] `website/scripts/pages.mjs`: the function that turns the copied pages into the sidebar. Plain `.mjs`, imported by the site config and by the test
-- [ ] Each page under `docs/guide/` and `docs/reference/` gets its three header lines
-- [ ] `docs/guide/read-a-proof-report.md` links to `../sample-proof/chat/index.html` and `../sample-proof/orders/index.html`, to open on the site. GitHub shows those as source, so the links to the two zip files stay beside them
+- [x] `website/scripts/sync-docs.mjs`, plain Node, no imports outside Node itself and this folder. Paths are joined with Node's path functions so it runs on Windows
+- [x] Copy `docs/guide/` and `docs/reference/` into the site. Read `title`, `description` and `order` from the top of each page with a small reader of its own; stop with the file name when any of the three is missing or the description is over 160 characters
+- [x] Copy the changelog in as one page, giving it a title and description, since the file itself has none
+- [x] Links, by the four rules in the scope: to another copied page, a site address; to a file that exists elsewhere in the repo, its GitHub address; to a picture or to `docs/sample-proof/`, the copy served by the site; to anything that does not exist, stop and name the page and the link. A link to a folder in the repo becomes its GitHub address too. External addresses and same-page `#anchors` pass through unchanged
+- [x] A link to the sample report is written with `target="_self"`, so the browser opens the real file instead of the site's own router looking for a page of that name
+- [x] Copy the pictures the pages use into `website/public/`, and `docs/sample-proof/` whole
+- [x] Pictures marked for GitHub's light or dark mode: keep both, and mark each so the site's stylesheet shows the one for its theme
+- [x] For each copied page, read the last commit date of its source file and write it into the copy's header; a page with no history yet gets today's date
+- [x] `website/scripts/pages.mjs`: the function that turns the copied pages into the sidebar. Plain `.mjs`, imported by the site config and by the test
+- [x] Each page under `docs/guide/` and `docs/reference/` gets its three header lines
+- [x] `docs/guide/read-a-proof-report.md` links to `../sample-proof/chat/index.html` and `../sample-proof/orders/index.html`, to open on the site. GitHub shows those as source, so the links to the two zip files stay beside them
 
 **Check:** `node --test tests/website-sync.test.mjs` passes on a small fixture tree, on Linux, macOS and Windows: page counts match; a page with no `description` stops the copy and names the file; a link from one guide to another becomes a site address without `.md`; a link to `../../README.md` becomes a GitHub address; a link to `./no-such-page.md` stops the copy and names it; a light and dark picture pair comes out as two marked pictures; each copy carries the date of its source's last commit (the fixture is a small git repository with one commit at a fixed past date, and the test expects that date); and the sidebar lists pages in `order`.
 
@@ -64,22 +64,22 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 5 · Check and publish
 
-- [ ] `.github/workflows/docs-check.yml`: on pull requests that touch `docs/`, `website/`, `.github/assets/`, the changelog, `scripts/lib/hosts.mjs` (phase 14 reads it) or the workflow itself. On Node 24, turn on the pinned pnpm with `corepack enable`, install with the lockfile and scripts off, build (the build runs the copy script first), run `website/tests/built.test.mjs`
-- [ ] `.github/workflows/docs.yml`: on pushes to `main` that touch the same paths, and by hand. Build, upload the Pages artifact, deploy. Full git history is fetched, since the copy script reads dates from it
-- [ ] Both: GitHub-owned actions only, since `pnpm/action-setup` is not on the repository's allowlist; every action pinned to a commit; `permissions: {}` at the top; `contents: read` to build; `pages: write` and `id-token: write` only on the deploy job; `persist-credentials: false` on checkout; the `github-pages` environment and one deploy at a time on the publish workflow
-- [ ] `ci.yml` is not changed, and the plugin's own test run does not build the site
-- [ ] `docs-check` is not made a required check: it only runs when those paths change, and a required check that never runs would hold up every other pull request. The planner looks at it before merging
-- [ ] Dependabot watches `website/`, with a `chore` prefix and the scope included, so its titles pass `pr-title.yml`. If the subject it writes still fails there, the planner retitles those pull requests by hand, as for the ones open today
-- [ ] The planner turns Pages on for the repository with the source set to GitHub Actions, before the first deploy
+- [x] `.github/workflows/docs-check.yml`: on pull requests that touch `docs/`, `website/`, `.github/assets/`, the changelog, `scripts/lib/hosts.mjs` (phase 14 reads it) or the workflow itself. On Node 24, turn on the pinned pnpm with `corepack enable`, install with the lockfile and scripts off, build (the build runs the copy script first), run `website/tests/built.test.mjs`
+- [x] `.github/workflows/docs.yml`: on pushes to `main` that touch the same paths, and by hand. Build, upload the Pages artifact, deploy. Full git history is fetched, since the copy script reads dates from it
+- [x] Both: GitHub-owned actions only, since `pnpm/action-setup` is not on the repository's allowlist; every action pinned to a commit; `permissions: {}` at the top; `contents: read` to build; `pages: write` and `id-token: write` only on the deploy job; `persist-credentials: false` on checkout; the `github-pages` environment and one deploy at a time on the publish workflow
+- [x] `ci.yml` is not changed, and the plugin's own test run does not build the site
+- [x] `docs-check` is not made a required check: it only runs when those paths change, and a required check that never runs would hold up every other pull request. The planner looks at it before merging
+- [x] Dependabot watches `website/`, with a `chore` prefix and the scope included, so its titles pass `pr-title.yml`. If the subject it writes still fails there, the planner retitles those pull requests by hand, as for the ones open today
+- [x] The planner turns Pages on for the repository with the source set to GitHub Actions, before the first deploy
 
 **Check:** A pull request that adds `[x](./no-such-page.md)` to a guide gets a failing `docs-check`, and the failure names the page. That pull request is a throwaway and is closed without merging. After this phase merges, the deploy run is green, the time from merge to green is under 10 minutes and is written in `progress.md`, and `curl -s -o /dev/null -w "%{http_code}"` prints 200 for the home page, one guide page, one reference page, `/phaseproof/sitemap.xml`, `/phaseproof/llms.txt` and `/phaseproof/sample-proof/chat/index.html`.
 
 ## 6 · Search, tried for real
 
-- [ ] The browser setup: the Playwright image phase 10 pins, started with plain `docker run` with its network on, and the pinned Playwright package installed in a scratch folder outside the repo. Not through `phaseproof sim`, whose browser has no way out to the internet
-- [ ] On `pnpm preview` before the pull request, and again on the live site after the merge: open the search box, type "kickoff", and confirm the "start a project" guide is in the results. Screenshot into `progress.md`
-- [ ] Click through to the sample report from a page of the site, not by typing its address, and confirm its video plays
-- [ ] The live screenshots and the merge-to-live time exist only after the merge, so one small follow-up pull request that touches only `progress.md` is allowed
+- [x] The browser setup: the Playwright image phase 10 pins, started with plain `docker run` with its network on, and the pinned Playwright package installed in a scratch folder outside the repo. Not through `phaseproof sim`, whose browser has no way out to the internet
+- [x] On `pnpm preview` before the pull request, and again on the live site after the merge: open the search box, type "kickoff", and confirm the "start a project" guide is in the results. Screenshot into `progress.md`
+- [x] Click through to the sample report from a page of the site, not by typing its address, and confirm its video plays
+- [x] The live screenshots and the merge-to-live time exist only after the merge, so one small follow-up pull request that touches only `progress.md` is allowed
 
 **Check:** `progress.md` has both screenshots.
 
@@ -95,11 +95,11 @@ How logixia does it, for reference while building: `website/` with VitePress, a 
 
 ## 8 · The plugin does not use the site, and the release
 
-- [ ] Nothing under `scripts/`, `hooks/`, `skills/` or `agents/` reads or names the folder
-- [ ] README: a link to the site on the first screen. The "what it runs and sends" page under `docs/`: one line saying the plugin does not use the website folder. PRIVACY.md: the two sentences from the scope
-- [ ] `docs/decisions/0009-the-website-lives-in-the-repo.md` marked Accepted
-- [ ] The changelog says the site exists and that mocks are warmed
-- [ ] Version 1.0.1 in `.claude-plugin/plugin.json` and `package.json`, CHANGELOG entry, pull request, merge, tag `v1.0.1`, GitHub release
+- [x] Nothing under `scripts/`, `hooks/`, `skills/` or `agents/` reads or names the folder
+- [x] README: a link to the site on the first screen. The "what it runs and sends" page under `docs/`: one line saying the plugin does not use the website folder. PRIVACY.md: the two sentences from the scope
+- [x] `docs/decisions/0009-the-website-lives-in-the-repo.md` marked Accepted
+- [x] The changelog says the site exists and that mocks are warmed
+- [x] Version 1.0.1 in `.claude-plugin/plugin.json` and `package.json`, CHANGELOG entry, pull request, merge, tag `v1.0.1`, GitHub release
 
 **Check:** `npm test` passes without the site's packages installed, and no existing test is edited except for the release pins in rule 2 of `phases/README.md`; `grep -rn "website/" scripts hooks skills agents` prints nothing; and a fresh install of `phaseproof@phaseproof` in an empty Claude Code config folder reports 1.0.1 and `doctor` passes.
 

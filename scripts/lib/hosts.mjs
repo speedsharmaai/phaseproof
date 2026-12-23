@@ -50,7 +50,7 @@ const COMMON = [
   '  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.',
   '  - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool.',
 ];
-const first = (name) => `Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). ${name} has had no live run, so paste one hook message into an issue ("My tool\'s hook messages") if something differs.`;
+const first = (name) => `Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. ${name} has had no live run, so paste one hook message into an issue ("My tool\'s hook messages") if something differs.`;
 
 export const LIMITS = {
   copilot: [
@@ -84,7 +84,7 @@ export const LIMITS = {
     '  - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.',
     '  - The stop nudge and the session note stay Claude Code features.',
     'Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof\'s hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.',
-    'Reviews are fetched by the script. Before the first one the owner allows a reviewer: phaseproof allow claude (or codex). The claude provider ran once for real, on 2026-12-12, on a tiny docs review.',
+    'Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review.',
   ],
 };
 

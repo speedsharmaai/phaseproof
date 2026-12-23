@@ -1,0 +1,198 @@
+.flow {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--vp-font-family-base);
+  font-size: 17px;
+}
+
+.rule {
+  fill: var(--pp-line);
+}
+
+.zone {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+  transition: stroke-width 0.35s ease-in-out, stroke-opacity 0.35s ease-in-out;
+}
+
+.zone.locked {
+  stroke: var(--pp-warn);
+}
+
+.zone.open {
+  stroke: var(--pp-accent);
+}
+
+/* Only the outline goes quiet; the words keep their full colour. */
+.zone.quiet {
+  stroke-opacity: 0.35;
+}
+
+.zone.strong {
+  stroke-width: 3;
+}
+
+.title {
+  font-weight: 600;
+  fill: var(--pp-warn);
+}
+
+.title.open {
+  fill: var(--pp-accent);
+}
+
+.icon {
+  fill: none;
+  stroke: var(--pp-warn);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.open .icon {
+  stroke: var(--pp-accent);
+}
+
+/* Muted, not faded, so the words keep their contrast. */
+.title.waiting {
+  fill: var(--pp-muted);
+}
+
+.title.waiting .icon {
+  stroke: var(--pp-muted);
+}
+
+.box[data-box='plan-review'] .name {
+  font-size: 18px;
+}
+
+.shackle {
+  transition: opacity 0.35s ease-in-out;
+}
+
+.shackle.hidden {
+  opacity: 0;
+}
+
+.lane {
+  font-weight: 600;
+  fill: var(--pp-ink);
+}
+
+.lane.you {
+  fill: var(--pp-warn);
+}
+
+.lane.checks {
+  fill: var(--pp-accent);
+}
+
+.muted {
+  color: var(--pp-muted);
+}
+
+.accent {
+  color: var(--pp-accent);
+}
+
+.warn {
+  color: var(--pp-warn);
+}
+
+.stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  transition: stroke-width 0.2s ease-in-out;
+}
+
+.on .stroke {
+  stroke-width: 3.5;
+}
+
+.tip {
+  fill: currentColor;
+}
+
+.verdict {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.verdict.pass {
+  fill: var(--pp-accent);
+}
+
+.verdict.fail {
+  fill: var(--pp-warn);
+}
+
+.box rect {
+  fill: var(--pp-paper);
+  stroke: var(--pp-line);
+  stroke-width: 1.5;
+  transition: stroke 0.3s ease-in-out, stroke-width 0.3s ease-in-out;
+}
+
+.box.checks rect {
+  fill: var(--pp-accent-soft);
+  stroke: var(--pp-accent);
+}
+
+.box.you rect {
+  fill: var(--pp-warn-soft);
+  stroke: var(--pp-warn);
+  stroke-width: 2;
+}
+
+.box.on rect {
+  stroke-width: 4;
+}
+
+.box.builder.on rect {
+  stroke: var(--pp-ink);
+}
+
+.name {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  fill: var(--pp-ink);
+}
+
+.note {
+  font-size: 15px;
+  fill: var(--pp-muted);
+}
+
+.dot {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 13;
+  stroke-linecap: round;
+  stroke-dasharray: 0 200;
+  animation: travel 500ms ease-in-out both;
+  animation-play-state: var(--pp-play, running);
+}
+
+@keyframes travel {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zone,
+  .shackle,
+  .stroke,
+  .box rect {
+    transition: none;
+  }
+}

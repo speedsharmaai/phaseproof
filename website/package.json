@@ -7,8 +7,8 @@
   "packageManager": "pnpm@11.22.0",
   "scripts": {
     "sync": "node scripts/sync-docs.mjs",
-    "dev": "node scripts/sync-docs.mjs && vitepress dev",
-    "build": "node scripts/sync-docs.mjs && vitepress build",
+    "dev": "node scripts/sync-docs.mjs && node scripts/hosts-data.mjs && vitepress dev",
+    "build": "node scripts/sync-docs.mjs && node scripts/hosts-data.mjs && vitepress build",
     "preview": "vitepress preview"
   },
   "dependencies": {

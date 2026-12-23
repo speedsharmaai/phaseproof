@@ -1,0 +1,207 @@
+/* VitePress's top bar, drawn as the design has it. */
+@media (min-width: 960px) {
+  :root {
+    --vp-nav-height: 80px;
+  }
+}
+
+.VPNavBarTitle .title {
+  font-family: var(--vp-font-family-mono);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.VPNavBarTitle .logo {
+  height: 36px !important;
+  margin-right: 12px !important;
+}
+
+.VPNavBarMenuLink {
+  font-size: 17px !important;
+}
+
+.VPNavBarAppearance {
+  margin: 0 -11px 0 8px;
+}
+
+@media (min-width: 1100px) {
+  .VPNavBarMenuLink {
+    padding: 0 18px !important;
+  }
+}
+
+/* Between the phone menu and a laptop there is room for the links only without the wide margins. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBar .DocSearch-Button-Placeholder,
+  .VPNavBar .DocSearch-Button-Keys {
+    display: none !important;
+  }
+
+  .VPNavBarMenuLink {
+    padding: 0 10px !important;
+  }
+}
+
+.VPNavBarMenu + .VPNavBarAppearance::before {
+  display: none !important;
+}
+
+/* The theme switch is its icon alone, and shows what a press gives: a moon on light, a sun on dark. */
+.VPSwitchAppearance.VPSwitch {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+
+.VPSwitchAppearance .check {
+  position: static;
+  width: 44px;
+  height: 44px;
+  background: none;
+  box-shadow: none;
+  transform: none !important;
+}
+
+.VPSwitchAppearance .icon {
+  width: 44px;
+  height: 44px;
+}
+
+.VPSwitchAppearance .icon [class^='vpi-'] {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  width: 22px;
+  height: 22px;
+  color: var(--pp-ink);
+}
+
+.VPSwitchAppearance .vpi-sun.sun {
+  opacity: 0;
+}
+
+.VPSwitchAppearance .vpi-moon.moon {
+  opacity: 1;
+}
+
+.dark .VPSwitchAppearance .vpi-sun.sun {
+  opacity: 1;
+}
+
+.dark .VPSwitchAppearance .vpi-moon.moon {
+  opacity: 0;
+}
+
+.VPNavScreen {
+  padding: 0 20px !important;
+}
+
+.VPNavScreen .container {
+  max-width: none !important;
+  padding: 8px 0 24px !important;
+}
+
+/* The theme row is one more row, with its icon under the close icon. */
+.VPNavScreenAppearance {
+  height: 56px;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+}
+
+.VPNavScreenAppearance .VPSwitchAppearance {
+  margin-right: -11px;
+}
+
+.VPNavScreenAppearance .text {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+
+.VPNavScreenAppearance .text::after {
+  display: block;
+  line-height: 24px;
+  content: 'Dark theme';
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--pp-ink);
+}
+
+.dark .VPNavScreenAppearance .text::after {
+  content: 'Light theme';
+}
+
+.VPNavScreenMenuLink {
+  display: flex !important;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+  font-size: 18px !important;
+}
+
+.VPNavBarHamburger {
+  width: 44px !important;
+}
+
+.VPNavBar.screen-open {
+  border-bottom-color: transparent !important;
+}
+
+.VPNavBarHamburger span span {
+  background-color: var(--pp-ink) !important;
+}
+
+/* Pages with no sidebar line the bar up with their own margins, without a rule under it. */
+.VPNavBar:not(.has-sidebar) .wrapper {
+  padding: 0 max(20px, min(96px, 6.67vw)) !important;
+}
+
+@media (max-width: 639px) {
+  .VPNavBar:not(.has-sidebar) .wrapper {
+    padding: 0 10px 0 20px !important;
+  }
+}
+
+.VPNavBar:not(.has-sidebar) .container {
+  max-width: 1248px !important;
+}
+
+.landing .VPLocalNav,
+.landing .VPNavBar .divider,
+.Layout:has(.pp-404) .VPNavBar .divider,
+.Layout:has(.pp-404) .VPFooter {
+  display: none;
+}
+
+.landing .VPNavBar,
+.Layout:has(.pp-404) .VPNavBar {
+  background: var(--pp-paper) !important;
+}
+
+.landing .VPNavBar .content-body,
+.Layout:has(.pp-404) .VPNavBar .content-body {
+  background: none !important;
+}
+
+/* Search sits by the links, not in the middle of the bar. */
+.VPNavBar:not(.has-sidebar) .VPNavBarSearch {
+  justify-content: flex-end;
+  padding-right: 8px;
+}
+
+.VPNavBar .DocSearch-Button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Three equal lines, as drawn, until the menu is open. */
+.VPNavBarHamburger:not(.active) .top,
+.VPNavBarHamburger:not(.active) .middle,
+.VPNavBarHamburger:not(.active) .bottom {
+  left: 0;
+  width: 100%;
+  transform: none !important;
+}
