@@ -1,4 +1,5 @@
-// node tooling/build.ts [--shipped | --tests]. With no flag it builds both.
+// node tooling/build.ts [--shipped [--maps] | --tests]. With no flag it builds both.
+// --maps is for coverage.ts: what is committed has none.
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
@@ -27,16 +28,18 @@ const save = (file: string, text: string): void => {
   writeFileSync(file, text);
 };
 
-const bundleShipped = async (output: string, source: string): Promise<string> => {
+type Built = readonly (readonly [string, string])[];
+
+const bundleShipped = async (output: string, source: string, maps: boolean): Promise<Built> => {
   const result = await build({
     ...SHARED,
     entryPoints: [source],
     outfile: output,
     banner: { js: banner(source) },
+    sourcemap: maps ? 'linked' : false,
+    sourcesContent: false,
   });
-  const [built] = result.outputFiles;
-  if (!built) throw new Error(`esbuild wrote nothing for ${source}`);
-  return built.text.replaceAll('\r\n', '\n');
+  return result.outputFiles.map(({ path, text }) => [path, text.replaceAll('\r\n', '\n')]);
 };
 
 const filesIn = (folder: string): readonly string[] =>
@@ -44,14 +47,15 @@ const filesIn = (folder: string): readonly string[] =>
     .filter((entry) => !entry.isDirectory())
     .map((entry) => join(entry.parentPath, entry.name).slice(ROOT.length).replaceAll(sep, '/'));
 
-const buildShipped = async (): Promise<void> => {
+const buildShipped = async (maps: boolean): Promise<void> => {
   const entries = Object.entries(SHIPPED_ENTRIES);
-  const texts = await Promise.all(
-    entries.map(async ([output, source]) => [output, await bundleShipped(output, source)] as const),
+  const built = await Promise.all(
+    entries.map(([output, source]) => bundleShipped(output, source, maps)),
   );
-  for (const [output, text] of texts) save(join(ROOT, output), text);
+  for (const [path, text] of built.flat()) save(path, text);
   chmodSync(join(ROOT, 'bin/phaseproof.mjs'), 0o755);
-  for (const file of strays(SHIPPED_FOLDERS.flatMap(filesIn))) {
+  const strayFiles = maps ? [] : strays(SHIPPED_FOLDERS.flatMap(filesIn));
+  for (const file of strayFiles) {
     process.stderr.write(`removed ${file}: no entry builds it\n`);
     rmSync(join(ROOT, file));
   }
@@ -87,11 +91,20 @@ const buildTests = async (): Promise<void> => {
   for (const file of result.outputFiles) save(file.path, file.text);
 };
 
-const flag = process.argv[2];
-if (flag !== undefined && flag !== '--shipped' && flag !== '--tests') {
-  process.stderr.write('usage: node tooling/build.ts [--shipped | --tests]\n');
+const MODES = {
+  '': [true, false, true],
+  '--shipped': [true, false, false],
+  '--shipped --maps': [true, true, false],
+  '--tests': [false, false, true],
+} as const;
+
+const asked = process.argv.slice(2).join(' ');
+const mode = Object.entries(MODES).find(([flags]) => flags === asked)?.[1];
+if (!mode) {
+  process.stderr.write('usage: node tooling/build.ts [--shipped [--maps] | --tests]\n');
   process.exitCode = 2;
 } else {
-  if (flag !== '--tests') await buildShipped();
-  if (flag !== '--shipped') await buildTests();
+  const [shipped, maps, tests] = mode;
+  if (shipped) await buildShipped(maps);
+  if (tests) await buildTests();
 }
