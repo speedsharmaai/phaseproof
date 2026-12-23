@@ -111,3 +111,34 @@ test('the script spelled plainly names its action, and only with its sub and fla
   assert.equal(ownerSkill('sim run --online'), '/phaseproof:sim');
   assert.deepEqual([...OWNER_WORDS], ['approve', 'allow', 'install', 'uninstall', '--online']);
 });
+
+// A hook that runs for more than 10 seconds lets the call through, and so does a stack overflow.
+test('extreme depth and size are answered fast, as 1.0.3 answered them', () => {
+  const nested = (times) => `${'$('.repeat(times)}phaseproof approve`;
+  const cases = [
+    [nested(100_000), 'approve'],
+    [nested(20_000) + ')'.repeat(20_000), 'approve'],
+    [`${';'.repeat(100_000)}phaseproof approve`, 'approve'],
+    [`${'bash -c '.repeat(6_000)}"phaseproof approve"`, 'approve'],
+    [`echo x > ${'a/'.repeat(30_000)}phaseproof approve`, 'approve'],
+    ['"'.repeat(1 << 20), null],
+    ["'".repeat(1 << 20), null],
+    ['`'.repeat(60_000), null],
+    ['cat <<E\n'.repeat(7_000), null],
+  ];
+  for (const [command, expected] of cases) {
+    const from = performance.now();
+    assert.equal(ownerWord(command), expected, command.slice(0, 20));
+    assert.equal(ownerAction(command), null);
+    assert.ok(performance.now() - from < 3000, command.slice(0, 20));
+  }
+});
+
+// The hook only reads up to 64 KB, but the reader itself must not depend on that.
+test('the reader takes a megabyte of nesting without recursing', () => {
+  for (const piece of ['$(', '(', '`', ';', '"', '\\', '<<<']) {
+    const from = performance.now();
+    readWords(piece.repeat((1 << 20) / piece.length));
+    assert.ok(performance.now() - from < 3000, piece);
+  }
+});
