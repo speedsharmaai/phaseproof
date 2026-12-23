@@ -11,7 +11,8 @@ import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
-import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
+import { makeMasker, repeated } from './fixtures/shipped/lib/mask.mjs';
+import { sent } from './fixtures/shipped/lib/reviewer-server.mjs';
 import { zipNames } from './fixtures/shipped/lib/snapshot.mjs';
 import { block, callsText, joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
 import hooks from './fixtures/shipped/cases/hooks.mjs';
@@ -35,11 +36,11 @@ const MASKS = {
   commands: ['duration', 'node-version', 'project', 'time'],
   gate: ['duration', 'node-version', 'project', 'time'],
   'run-check': [],
-  reviews: ['derived-hash', 'duration', 'node-program', 'out-dir', 'temp', 'time'],
+  reviews: ['derived-hash', 'door-port', 'duration', 'node-program', 'out-dir', 'temp', 'time'],
   hosts: ['derived-hash', 'node-version', 'plugin', 'project', 'time'],
   owner: ['derived-hash', 'plugin', 'time'],
-  sim: ['door-port', 'duration', 'low-disk', 'node-version', 'probe-port', 'project', 'run-id', 'sim-project', 'time'],
-  proof: ['derived-hash', 'duration', 'probe-port', 'project', 'run-id', 'sim-project', 'temp', 'time'],
+  sim: ['door-port', 'duration', 'low-disk', 'node-version', 'project', 'run-id', 'sim-project', 'time'],
+  proof: ['derived-hash', 'door-port', 'duration', 'project', 'run-id', 'sim-project', 'temp', 'time'],
 };
 
 // These hide what only some machines print, so a run where they match nothing is not a fault. Each has a test of its own.
@@ -51,6 +52,7 @@ const skipped = (group) => WINDOWS && NEEDS_FAKE_DOCKER.includes(group);
 const AT_ONCE = Math.max(1, Math.min(4, availableParallelism() - 1));
 
 const since = Date.now();
+const fresh = new Set();
 const shared = makeShared();
 after(() => shared.remove());
 
@@ -67,6 +69,7 @@ async function play(group, { name, prepare, steps }) {
     const masker = makeMasker(box, MASKS[group], since);
     const text = await recordSteps(box, steps(box), masker);
     for (const mask of masker.used) used.get(group).add(mask);
+    assert.deepEqual(repeated(fresh, masker), [], `${group}: ${name} was given a value that another case had`);
     // A mask left off a list hides nothing, so a folder or a version of this run would be recorded as it stands.
     assert.deepEqual(unhidden(text, shared.base), [], `${group}: ${name} holds a value of this machine`);
     results.get(group).set(name, text);
@@ -221,10 +224,46 @@ test('Windows paths are hidden with single, doubled and quadrupled backslashes, 
   for (const [input, expected] of cases) assert.equal(mask(input), expected, input);
 });
 
-test('the line a full disk adds to doctor is taken out, and only when listed', () => {
+test('the line a full disk adds to doctor is taken out, only when listed and only on a full disk', () => {
   const line = 'warn less than 5 GB of disk is free in /stub/case/project; images and volumes need room\n';
-  assert.equal(makeMasker(STUB, ['low-disk'], Date.now()).mask(`ok   one\n${line}ok   two\n`), 'ok   one\nok   two\n');
-  assert.equal(makeMasker(STUB, [], Date.now()).mask(line), line);
+  const masked = (allowed, lowDisk) => makeMasker(STUB, allowed, Date.now(), { lowDisk }).mask(`ok   one\n${line}ok   two\n`);
+  assert.equal(masked(['low-disk'], true), 'ok   one\nok   two\n');
+  assert.equal(masked(['low-disk'], false), `ok   one\n${line}ok   two\n`);
+  assert.equal(masked([], true), `ok   one\n${line}ok   two\n`);
+});
+
+test('only a port the test opened is hidden', () => {
+  const { mask } = makeMasker({ ...STUB, ports: [54321] }, ['door-port'], Date.now());
+  assert.equal(mask('sh 54321 3000 http://127.0.0.1:54321/v1'), 'sh <door-port-1> 3000 http://127.0.0.1:<door-port-1>/v1');
+  assert.equal(mask('sh 3000 54321'), 'sh 3000 <door-port-1>');
+  assert.equal(mask('sh 4444 127.0.0.1:3000 543210 ab54321'), 'sh 4444 127.0.0.1:3000 543210 ab54321');
+});
+
+test('a random id that two cases were given is noticed', () => {
+  const seen = new Set();
+  const met = (text) => {
+    const masker = makeMasker(STUB, ['sim-project', 'run-id'], Date.now());
+    masker.mask(text);
+    return repeated(seen, masker);
+  };
+  assert.deepEqual(met('pp-sim-0000aaaa pp-sim-0000aaaa up-11112222'), []);
+  assert.deepEqual(met('pp-sim-0000bbbb up-33334444'), []);
+  assert.deepEqual(met('pp-sim-0000aaaa up-33334444'), ['run-id 33334444', 'sim-project 0000aaaa']);
+});
+
+test('the settings in the record of an allowed reviewer name their hash', () => {
+  const masker = makeMasker(STUB, ['derived-hash'], Date.now());
+  const text = '{"providers":{"remote":{"settings":{"kind":"http","baseUrl":"x"},"allowedAt":"/stub/case/project"}}}';
+  masker.learn(textFile(text));
+  assert.equal(masker.mask(hashOf('{"baseUrl":"x","kind":"http"}')), hashOf('{"baseUrl":"x","kind":"http"}'), 'fixed settings have a fixed hash');
+  const moving = makeMasker({ ...STUB, ports: [54321] }, ['derived-hash'], Date.now());
+  moving.learn(textFile('{"providers":{"remote":{"settings":{"kind":"http","baseUrl":"127.0.0.1:54321"},"allowedAt":"/stub/case/project"}}}'));
+  assert.equal(moving.mask(hashOf('{"baseUrl":"127.0.0.1:54321","kind":"http"}')), '<derived-hash-1: provider settings of file>');
+});
+
+test('the text sent to a reviewer is written with its own lines, under the rest of the request', () => {
+  const body = JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'one\ntwo' }], stream: false });
+  assert.equal(sent(body), '{"model":"m","messages":[{"role":"user","content":"(below)"}],"stream":false}\none\ntwo');
 });
 
 test('the names in a zip are read from its index', () => {
@@ -249,7 +288,7 @@ test('a long argument a fake program was given is written out once', () => {
   assert.equal(text, `calls\n| docker run (long text 1:\n| ${long}\n| ) "a b"\n| docker run (long text 1) "a b"\n`);
 });
 
-// Node is a hard link in the case folder on Windows, where the two paths are then one.
+// Node is a copy in the case folder on Windows, and there the two paths are not compared.
 test('a command reviewer is allowed with the path found on PATH and the file it leads to', { skip: WINDOWS }, async () => {
   const box = makeBox(shared);
   try {

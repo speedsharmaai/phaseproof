@@ -1012,9 +1012,9 @@ calls
 | t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
 | t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
 | t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
-| ) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| ) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
@@ -1852,9 +1852,9 @@ calls
 | t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
 | t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
 | t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
-| ) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| ) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
@@ -2737,9 +2737,9 @@ calls
 | t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
 | t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
 | t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
-| ) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| ) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
@@ -3596,9 +3596,9 @@ calls
 | t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
 | t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
 | t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
-| ) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
-| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| ) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <door-port-1> 3000
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}
 | docker version --format {{.Server.Version}}

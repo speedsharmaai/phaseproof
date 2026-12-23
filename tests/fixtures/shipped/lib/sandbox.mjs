@@ -89,7 +89,7 @@ export function makeBox(shared) {
   const root = realpathSync.native(mkdtempSync(join(shared.base, 'case-')));
   const dirs = Object.fromEntries(['project', 'home', 'temp', 'fakes', 'state', 'calls'].map((name) => [name, join(root, name)]));
   for (const dir of Object.values(dirs)) mkdirSync(dir);
-  const box = { shared, root, ...dirs, env: {}, closers: [] };
+  const box = { shared, root, ...dirs, env: {}, closers: [], ports: [] };
 
   box.path = (rel) => join(box.project, ...rel.split('/'));
   box.put = (rel, content) => {

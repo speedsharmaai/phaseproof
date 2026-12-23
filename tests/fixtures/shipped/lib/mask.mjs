@@ -1,6 +1,6 @@
 // The closed list of values that differ from run to run. A recording hides only the ones the test lists for it.
 import { createHash } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { realpathSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WINDOWS } from './sandbox.mjs';
@@ -31,9 +31,24 @@ const NUMBERED = {
   'run-id': [/(?<=\b(?:up|compare|phase-(?:\d\d|none)-(?:after|before|online))-)[0-9a-f]{8}\b/g],
   'sim-project': [/(?<=\bpp-sim-)[0-9a-f]{8}/g],
   'project-key': [/(?<=\.git\/phaseproof\/)[0-9a-f]{12}(?=-)/g],
-  'probe-port': [/(?<= sh )\d{4,5}(?= )/g, /(?<= sh <probe-port-\d> )\d{4,5}\b/g],
   'out-dir': [/(?<=phaseproof-out-)\w{6}/g],
-  'door-port': [/(?<=127\.0\.0\.1:|"HostPort": ?")\d{4,5}/g],
+};
+// A port is hidden only when it is one the test itself opened, so any other port a command is given or prints shows.
+const portPattern = (port) => new RegExp(`(?<![\\w.])${port}(?!\\w)`, 'g');
+
+// These are made anew for every case. One that two cases share is not random any more, and hiding it would hide that.
+const FRESH = ['run-id', 'sim-project', 'project-key', 'out-dir'];
+export function repeated(seen, masker) {
+  const values = FRESH.flatMap((name) => masker.values(name).map((value) => `${name} ${value}`));
+  const again = values.filter((value) => seen.has(value));
+  for (const value of values) seen.add(value);
+  return again;
+}
+// phaseproof warns below 5 GB. The room above it keeps a disk near the limit from failing the test.
+const AMPLE = 6 * 1024 ** 3;
+const littleRoom = (path) => {
+  const free = statfsSync(path);
+  return free.bavail * free.bsize < AMPLE;
 };
 
 // Values without one: two of them can be equal in one run and differ in the next.
@@ -55,18 +70,22 @@ function hashesOf(text) {
   const value = parsed(text);
   const compact = value === null ? [] : [['compact JSON', sha256(JSON.stringify(value))]];
   const lines = text.split('\n').flatMap((line, i) => (line ? [[`line ${i + 1}`, sha256(line)]] : []));
+  // The record of an allowed reviewer holds its settings and, with them, their hash. Only the settings decide whether
+  // that hash differs, so they are returned with it.
+  const settings = Object.values(value?.providers ?? {}).flatMap((p) => (p?.settings ? [['provider settings', sha256(sorted(p.settings)), sorted(p.settings)]] : []));
   // An approval lists its hosts by name only.
   const groups = Object.values(value?.hosts ?? {}).flatMap((h) => (h.files ?? []).flatMap((f) => (f.groups ? [['hook entry', sha256(sorted(f.groups))]] : [])));
   const report = Array.isArray(value?.runs) && value.phase ? [['report id', sha256(JSON.stringify([value.runs, value.phase])).slice(0, 16)]] : [];
-  return [['file text', sha256(text)], ...compact, ...lines, ...groups, ...report];
+  return [['file text', sha256(text)], ...compact, ...lines, ...groups, ...settings, ...report];
 }
-const RANKS = ['file text', 'compact JSON', 'line', 'hook entry', 'report id'];
+const RANKS = ['file text', 'compact JSON', 'line', 'hook entry', 'provider settings', 'report id'];
 const rank = (form) => RANKS.findIndex((known) => form.startsWith(known));
 
 const ISO = /\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?Z| \d\d:\d\d UTC)/g;
 const MTIME = /(?<="mtime": ?)\d{13}(?:\.\d+)?/g;
 
-export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
+export function makeMasker(box, allowed, since, { windows = WINDOWS, lowDisk } = {}) {
+  const patterns = { ...NUMBERED, 'door-port': (box.ports ?? []).map(portPattern) };
   const used = new Set();
   const numbers = new Map();
   const note = (name, value) => {
@@ -87,13 +106,15 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
   const labels = new Map();
   const differs = (text) =>
     all.some(([, pattern]) => text.search(pattern) !== -1) ||
+    patterns['door-port'].some((pattern) => text.search(pattern) !== -1) ||
     (text.match(ISO) ?? []).some((found) => current(Date.parse(found.replace(' UTC', 'Z').replace(' ', 'T')))) ||
     NUMBERED['run-id'].some((pattern) => text.search(pattern) !== -1);
   const better = (a, b) => rank(a.form) - rank(b.form) || (sortKey(a.path) < sortKey(b.path) ? -1 : sortKey(a.path) > sortKey(b.path) ? 1 : 0);
   const learn = (files) => {
     for (const [path, { text }] of files) {
       if (text === null || !differs(text)) continue;
-      for (const [form, hash] of hashesOf(text)) {
+      for (const [form, hash, from = text] of hashesOf(text)) {
+        if (!differs(from)) continue;
         const origin = { form, path };
         if (!derived.has(hash) || better(origin, derived.get(hash)) < 0) derived.set(hash, origin);
       }
@@ -139,8 +160,11 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
           .replace(/\.phaseproof(?:\\{1,4}[\w.-]+)+/g, (rel) => rel.replace(/\\+/g, '/'))
       : text;
 
-  // Only a full disk makes `doctor` print this, so the line goes, and the list may name it without it ever matching.
-  const disk = (text) => (allowed.includes('low-disk') ? text.replace(/^.*less than 5 GB of disk is free in .*\n/gm, () => note('low-disk', '')) : text);
+  // Only a full disk makes `doctor` print this, so the line goes when the test finds the disk full too, and only then.
+  const disk = (text) =>
+    allowed.includes('low-disk')
+      ? text.replace(/^.*less than 5 GB of disk is free in .*\n/gm, (line) => ((lowDisk ?? littleRoom(box.root)) ? note('low-disk', '') : line))
+      : text;
 
   const mask = (input) => {
     const hidden = (name) => (found) => note(name, windows ? `<${name}>\0${depth(found)}` : `<${name}>`);
@@ -151,14 +175,15 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
           .replace(MTIME, (found) => (current(Number(found)) ? note('time', '<time>') : found))
       : replaced;
     const lasted = allowed.includes('duration') ? DURATIONS.reduce((text, pattern) => text.replace(pattern, () => note('duration', '<duration>')), timed) : timed;
-    const counted = Object.entries(NUMBERED)
+    const counted = Object.entries(patterns)
       .filter(([name]) => allowed.includes(name))
-      .reduce((text, [name, patterns]) => patterns.reduce((now, pattern) => now.replace(pattern, (found) => numbered(name, found)), text), lasted);
+      .reduce((text, [name, list]) => list.reduce((now, pattern) => now.replace(pattern, (found) => numbered(name, found)), text), lasted);
     const version = allowed.includes('node-version') ? counted.replaceAll(`Node ${process.versions.node}`, () => `Node ${note('node-version', '<node-version>')}`) : counted;
     const hashed = allowed.includes('derived-hash') ? version.replace(HASH, (found) => (derived.has(found) ? origin(found) : found)) : version;
     return tidy(hashed);
   };
   // For putting files in an order that does not depend on the values being hidden.
-  const sortKey = (path) => Object.values(NUMBERED).flat().reduce((text, pattern) => text.replace(pattern, '*'), path);
-  return { mask, sortKey, learn, used };
+  const sortKey = (path) => Object.values(patterns).flat().reduce((text, pattern) => text.replace(pattern, '*'), path);
+  const values = (name) => [...(numbers.get(name)?.keys() ?? [])];
+  return { mask, sortKey, learn, used, values };
 }

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIXTURES } from '../lib/sandbox.mjs';
 import { PASS, approved, bin, change, cli, gitRepo, planned, write } from '../lib/projects.mjs';
+import { KEY, httpReviewer } from '../lib/reviewer-server.mjs';
 
 const one = (name, prepare, steps) => ({ name, prepare, steps: () => steps });
 
@@ -14,6 +15,15 @@ function reviewable(box) {
   // Written without the executable bit: Windows has none, and a commit id would differ by it.
   box.put('tools/reviewer.cjs', readFileSync(join(FIXTURES, 'fakes', 'reviewer.cjs'), 'utf8'));
   box.commit('reviewer');
+}
+
+// The port differs on every run, so this config is left out of the commit: a commit id would differ with it.
+async function reviewedOverHttp(box) {
+  planned(box);
+  const port = await httpReviewer(box);
+  const remote = { kind: 'http', baseUrl: `http://127.0.0.1:${port}/v1`, keyEnv: 'REVIEW_KEY', headers: { 'x-title': 'phaseproof' } };
+  box.put('.phaseproof/config.json', { checks: ['node tools/check.cjs'], roles: { 'doc-reviewer': { provider: 'remote', model: 'test-model' } }, providers: { remote } });
+  box.env.REVIEW_KEY = KEY;
 }
 
 const approvedByReviewer = [cli('allow', 'local'), cli('review', 'docs'), cli('approve', '01')];
@@ -52,6 +62,7 @@ const reviews = [
     cli('gate'),
     cli('review', 'code'),
   ]),
+  one('review by a reviewer over HTTP', reviewedOverHttp, [cli('allow', 'remote'), cli('review', 'docs')]),
   one('review with no outside reviewer set', planned, [cli('review', 'docs')]),
   one('review refused', approved, [cli('review'), cli('review', 'code'), cli('review', 'code', '--only', 'groq')]),
   one('review refused before it is allowed', reviewable, [cli('review', 'docs')]),
