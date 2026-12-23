@@ -1,7 +1,7 @@
 // Checks on the sixteen docs pages and on what draws them. Run after `pnpm build`; the plugin's own test run never does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -154,4 +154,14 @@ test('a path may break after a slash; a command and an address stay whole', () =
 // A <wbr> breaks even where `white-space: pre` keeps every other line whole.
 test('on a wide screen the path breaks are switched off, so code keeps its own lines', () => {
   assert.match(readFileSync(join(STYLES, 'code.css'), 'utf8'), /@media \(min-width: 640px\) \{[^}]*\bwbr \{\s*display: none;/);
+});
+
+// The words above the fold wrap differently in a stand-in font, and the page under them jumps.
+test('a docs page asks for the fonts of its first screen before it draws', () => {
+  for (const { page } of PAGES) {
+    const fonts = tags(read(page)).filter((t) => t.name === 'link' && t.attrs.rel === 'preload' && t.attrs.as === 'font');
+    const names = fonts.map((t) => t.attrs.href.replace(/^\/phaseproof\/assets\/(.*)-normal\..*$/, '$1')).sort();
+    assert.deepEqual(names, ['fraunces-latin-600', 'inter-latin-400', 'inter-latin-600', 'jetbrains-mono-latin-400'], page);
+    for (const { attrs } of fonts) assert.ok(existsSync(join(DIST, attrs.href.slice('/phaseproof/'.length))), attrs.href);
+  }
 });

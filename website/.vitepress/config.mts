@@ -10,6 +10,8 @@ const SITE = `https://speedsharmaai.github.io${BASE}`;
 const REPO = 'https://github.com/speedsharmaai/phaseproof';
 const DESCRIPTION = 'phaseproof keeps your coding agent from writing code until you approve the plan, and has the work checked by a reviewer.';
 const site = fileURLToPath(new URL('..', import.meta.url));
+// What the first screen of a docs page is written in. Asked for early, or the page jumps when they arrive.
+const FIRST_FONTS = /(fraunces-latin-600|inter-latin-400|inter-latin-600|jetbrains-mono-latin-400)-normal\.[\w-]+\.woff2$/;
 
 const pageUrl = (relativePath: string): string => SITE + relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '');
 
@@ -88,7 +90,7 @@ export default defineConfig({
     lastUpdated: { text: 'Last changed', formatOptions: { dateStyle: 'medium' } },
     footer: { message: 'Released under the MIT License.' },
   },
-  transformHead({ pageData, title, description }) {
+  transformHead({ pageData, title, description, assets }) {
     if (pageData.isNotFound) return [];
     const url = pageUrl(pageData.relativePath);
     const image = `${SITE}og.png`;
@@ -104,6 +106,9 @@ export default defineConfig({
       ['meta', { property: 'og:image:height', content: '630' }],
       ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ];
+    if (pageData.relativePath !== 'index.md') {
+      for (const href of assets.filter((asset) => FIRST_FONTS.test(asset))) head.push(['link', { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href }]);
+    }
     return head;
   },
 });
