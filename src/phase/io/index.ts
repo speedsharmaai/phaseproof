@@ -23,3 +23,7 @@ export { allowFile, ledgerFile, lockFile } from './providers/files';
 export { appendLedger, readLedger } from './providers/ledger';
 export { loadProviders, providerRows } from './providers/load';
 export { assertWritable, reasonOf } from './providers/writable';
+export { configChanged, configHash, configWhat } from './config-hash';
+export { appliedFile, appliedFor, appliedState, readApproval } from './roles/applied';
+export { roleCall, unsignedStart } from './roles/applied';
+export { loadRoles, readRolesSection } from './roles/load';

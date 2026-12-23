@@ -25,3 +25,9 @@ export {
 export { resolveProviders, type Providers } from './providers/resolve';
 export { BUILTIN, PROVIDER_FIELDS, type Provider, type Settings } from './providers/settings';
 export type { Problem } from './providers/validate';
+export { describeRole, differsFromDefaults, formatRoles, weakReviewerNote } from './roles/describe';
+export { weakReviewers } from './roles/describe';
+export { resolveRoles } from './roles/resolve';
+export { roleForAgent, signedRoles, signedRow } from './roles/signed';
+export { DEFAULTS, EFFORTS, ENTRY_KEYS, MODELS, PRESETS, REVIEWERS, ROLES } from './roles/table';
+export type { Row, RoleName } from './roles/table';

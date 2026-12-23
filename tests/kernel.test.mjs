@@ -10,6 +10,7 @@ import {
   foldersAbove,
   foldName,
   isBelow,
+  isOneOf,
   isRecord,
   nfc,
   parseJson,
@@ -118,4 +119,9 @@ test('the walk down ends where nothing below can resolve', () => {
     assert.deepEqual(found, { folder: '/', real: 'real/' });
     assert.deepEqual(asked, ['/', '/a']);
   }
+});
+
+test('isOneOf tells whether a value is in a list', () => {
+  assert.equal(isOneOf(['a'], 'a'), true);
+  assert.equal(isOneOf(['a'], 'b'), false);
 });

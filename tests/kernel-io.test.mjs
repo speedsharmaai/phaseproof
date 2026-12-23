@@ -13,6 +13,7 @@ import {
   readGit,
   readJson,
   readText,
+  realOf,
   toProjectPath,
   writeJson,
   writeTarget,
@@ -122,4 +123,11 @@ test('a path below a linked folder that does not exist yet is placed below its t
   mkdirSync(join(root, 'real'));
   symlinkSync(join(root, 'real'), join(root, 'alias'));
   assert.equal(writeTarget(root, 'alias/not/there.js'), join(root, 'real/not/there.js'));
+});
+
+test('the real place of a file is null where there is none', () => {
+  const root = folder();
+  writeText(join(root, 'f'), '');
+  assert.equal(realOf(join(root, 'f')), join(root, 'f'));
+  assert.equal(realOf(join(root, 'none')), null);
 });

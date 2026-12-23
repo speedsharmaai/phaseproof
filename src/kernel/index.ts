@@ -1,5 +1,5 @@
 export { sha256 } from './hashing';
-export { canonicalJson, isRecord, parseJson } from './json';
+export { canonicalJson, isOneOf, isRecord, parseJson } from './json';
 export { visibleText } from './markdown';
 export {
   deepestResolved,
