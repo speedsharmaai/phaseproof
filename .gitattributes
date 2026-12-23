@@ -8,3 +8,4 @@ scripts/**/*.mjs text eol=lf linguist-generated
 # What they are built from.
 src/** text eol=lf
 tooling/** text eol=lf
+tests/fixtures/records/** -text
