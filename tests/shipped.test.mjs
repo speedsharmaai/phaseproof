@@ -3,10 +3,13 @@
 // To write the recordings on purpose: PHASEPROOF_RECORD=1 node --test tests/shipped.test.mjs (refused in CI).
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
 import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
 import { zipNames } from './fixtures/shipped/lib/snapshot.mjs';
@@ -258,6 +261,28 @@ test('a command reviewer is allowed with the path found on PATH and the file it 
     assert.ok(run.stdout.includes(`: ${record.path} tools/reviewer.cjs`), run.stdout);
   } finally {
     box.close();
+  }
+});
+
+// No case on Windows uses the fake docker.
+test('the fake docker holds a look at the containers until the start that phaseproof runs beside it', { skip: WINDOWS }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-docker-'));
+  const env = { ...process.env, FAKE_CALLS: join(dir, 'log'), FAKE_DOCKER_DIR: dir, FAKE_DOCKER_INSPECT: join(FIXTURES, 'sim-inspect.json'), FAKE_DOOR_PORT: '4000' };
+  // The fake reads its input to the end, so it is closed at once.
+  const docker = async (...args) => {
+    const running = promisify(execFile)(process.execPath, [join(FIXTURES, 'fakes', 'docker.cjs'), ...args], { env });
+    running.child.stdin.end();
+    return (await running).stdout;
+  };
+  try {
+    await docker('compose', '-p', 'pp-sim-0281ab21', 'create');
+    await docker('network', 'inspect', 'sealed');
+    const look = docker('inspect', 'id-door');
+    await sleep(500);
+    await docker('compose', 'start');
+    assert.equal(JSON.parse(await look)[0].State.Status, 'running');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

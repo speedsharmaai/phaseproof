@@ -16,7 +16,11 @@ fs.appendFileSync(process.env.FAKE_CALLS, `${JSON.stringify({ program: 'docker',
 const SERVICE = process.env.FAKE_SERVICE ?? 'app';
 const stateFile = `${process.env.FAKE_DOCKER_DIR}/docker.json`;
 const load = () => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { containers: [], network: null });
-const save = (state) => fs.writeFileSync(stateFile, JSON.stringify(state));
+// `compose start` runs while phaseproof is already looking, so the state is replaced whole and never read half written.
+const save = (state) => {
+  fs.writeFileSync(`${stateFile}.${process.pid}`, JSON.stringify(state));
+  fs.renameSync(`${stateFile}.${process.pid}`, stateFile);
+};
 const say = (text) => process.stdout.write(`${text}\n`);
 const has = (word) => args.includes(word);
 const after = (flag) => args[args.indexOf(flag) + 1];
@@ -39,7 +43,14 @@ function start() {
     c.State = { Status: 'running', ExitCode: 0, Health: { Status: 'healthy' } };
     if (service(c) === 'door') c.NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: process.env.FAKE_DOOR_PORT }] };
   }
-  save(state);
+  save({ ...state, awaiting: false });
+}
+
+// Once phaseproof has judged the seal it starts the containers and looks at them at once. A look that came first would
+// print a line about waiting on some runs and not on others, so it is held until the start has happened.
+function started() {
+  for (let left = 500; left > 0 && load().awaiting && load().containers.length; left -= 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  return load();
 }
 
 // `sim init` asks about the project's own compose file, without a project name.
@@ -73,7 +84,10 @@ function network() {
   const state = load();
   if (args[1] === 'ls') return say(state.network ? 'net' : '');
   if (args[1] === 'rm') return save({ ...state, network: null });
-  if (state.network) return say(JSON.stringify([state.network]));
+  if (state.network) {
+    if (state.containers.some((c) => c.State?.Status !== 'running')) save({ ...state, awaiting: true });
+    return say(JSON.stringify([state.network]));
+  }
   process.stderr.write('Error: no such network\n');
   process.exit(1);
 }
@@ -100,7 +114,7 @@ const commands = {
     const state = load();
     save({ ...state, containers: state.containers.filter((c) => !args.includes(c.Id)) });
   },
-  inspect: () => say(JSON.stringify(load().containers.filter((c) => args.includes(c.Id)))),
+  inspect: () => say(JSON.stringify(started().containers.filter((c) => args.includes(c.Id)))),
 };
 
 (commands[args[0]] ?? unknown)();
