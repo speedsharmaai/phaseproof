@@ -3,8 +3,8 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { projectName } from '../scripts/lib/sim/compose.mjs';
-import { abortSignal } from '../scripts/lib/sim/signals.mjs';
+import { projectName } from './internals/lib/sim/compose.mjs';
+import { abortSignal } from './internals/lib/sim/signals.mjs';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/browser-inspect.json', import.meta.url));
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decide } from '../scripts/lib/decide.mjs';
-import { OWNER_ONLY, ownerAction } from '../scripts/lib/owner.mjs';
+import { decide } from './internals/lib/decide.mjs';
+import { OWNER_ONLY, ownerAction } from './internals/lib/owner.mjs';
 import { cli, docPages, tempProject } from './helpers.mjs';
+import { SOURCE_DIRS } from './internals/paths.mjs';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });
@@ -85,7 +86,7 @@ test('records of the outside reviews are script-only for file tools and for the 
 
 test('every skill the code, the skills and the docs send the owner to exists, and the owner-only ones cannot be called by the model', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const files = ['README.md', ...docPages(), 'CHANGELOG.md', ...['scripts', 'scripts/lib', 'skills/build', 'skills/phase', 'skills/doctor', 'skills/kickoff'].flatMap((d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${d}/${e.name}`))];
+  const files = ['README.md', ...docPages(), 'CHANGELOG.md', ...[...SOURCE_DIRS, 'skills/build', 'skills/phase', 'skills/doctor', 'skills/kickoff'].flatMap((d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${d}/${e.name}`))];
   const named = new Set(files.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/\/phaseproof:([a-z]+)/g)].map((m) => m[1])));
   assert.ok(named.has('allow') && named.has('approve'));
   for (const name of named) assert.ok(existsSync(join(root, 'skills', name, 'SKILL.md')), `skills/${name}/SKILL.md`);

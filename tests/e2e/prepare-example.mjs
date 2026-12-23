@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { isMain } from '../../scripts/lib/main.mjs';
+import { isMain } from '../internals/lib/main.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const EXAMPLES = fileURLToPath(new URL('../../examples/', import.meta.url));

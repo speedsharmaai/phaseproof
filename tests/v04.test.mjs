@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-import { decide } from '../scripts/lib/decide.mjs';
-import { recordReview } from '../scripts/lib/drift.mjs';
+import { decide } from './internals/lib/decide.mjs';
+import { recordReview } from './internals/lib/drift.mjs';
 import { join } from 'node:path';
-import { approvalFile, gateFile, readJson, scopeField, scopeList } from '../scripts/lib/project.mjs';
-import { isSkipLine, isTestFile, TEST_GLOBS, testTampering } from '../scripts/lib/tests-guard.mjs';
-import { context, respond } from '../scripts/session.mjs';
+import { approvalFile, gateFile, readJson, scopeField, scopeList } from './internals/lib/project.mjs';
+import { isSkipLine, isTestFile, TEST_GLOBS, testTampering } from './internals/lib/tests-guard.mjs';
+import { context, respond } from './internals/session.mjs';
 import { cli, PASS, put, tempProject } from './helpers.mjs';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { decide } from '../scripts/lib/decide.mjs';
-import { judgeProof, proofFile } from '../scripts/lib/proof/record.mjs';
-import { fingerprintOf } from '../scripts/lib/drift.mjs';
-import { simHash, sha256 } from '../scripts/lib/project.mjs';
+import { decide } from './internals/lib/decide.mjs';
+import { judgeProof, proofFile } from './internals/lib/proof/record.mjs';
+import { fingerprintOf } from './internals/lib/drift.mjs';
+import { simHash, sha256 } from './internals/lib/project.mjs';
 import { PASS, approvedProject, cli, commitAll, git, gitProject, put } from './helpers.mjs';
 import { PROOF, ask, proof, proofRig } from './proof-rig.mjs';
+import { CLI_CHILD } from './internals/paths.mjs';
 
 const review = (root) => put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
 // The hook records what a saved review saw; a test says so itself by writing the review again after an edit.
@@ -151,7 +151,7 @@ test('an attempt that cannot start leaves no earlier pass behind, and says why; 
 
 test('a proof cut off by a signal writes no record', { skip: process.platform === 'win32' ? 'Windows has no signals to send' : false }, async (t) => {
   const rig = await proven(t);
-  const child = fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url));
+  const child = CLI_CHILD;
   const log = join(rig.root, 'docker.log');
   put(rig.root, '.gitignore', 'docker.log\n');
   const run = spawn(process.execPath, [child, rig.root, '10', '20000', 'proof'], { stdio: 'ignore' });

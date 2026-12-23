@@ -4,7 +4,7 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { isMain } from '../scripts/lib/main.mjs';
+import { isMain } from './internals/lib/main.mjs';
 
 const DIR = fileURLToPath(new URL('./', import.meta.url));
 

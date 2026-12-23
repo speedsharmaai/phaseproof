@@ -1,7 +1,7 @@
 // Test tooling for the proof report: the fake simulation of the sim tests, with browser evidence, set up for `phaseproof proof`.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
 import { browserFake, output, renameApp } from './sim-browser-fake.mjs';
 import { request, scenario, simRig } from './sim-run-fake.mjs';
 import { cliAsync } from './helpers.mjs';

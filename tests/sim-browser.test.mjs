@@ -7,19 +7,20 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkManifest, HSTS_NAMES } from '../scripts/lib/sim/manifest.mjs';
-import { checkScenario, loadScenarios } from '../scripts/lib/sim/scenario.mjs';
-import { runScenario } from '../scripts/lib/sim/steps.mjs';
-import { PINNED, browserDiagnostics, checkFiles, imageRef, referencesFor, BrowserFail } from '../scripts/lib/sim/browser.mjs';
-import { EvidenceError, collect, copyHashed, keepNewest, readShots } from '../scripts/lib/sim/evidence.mjs';
-import { compareScenario, compareScreens, describe, judge } from '../scripts/lib/sim/compare.mjs';
-import { judgeSeal, reasonText } from '../scripts/lib/sim/seal.mjs';
-import { doorSpec, projectName } from '../scripts/lib/sim/compose.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
+import { checkManifest, HSTS_NAMES } from './internals/lib/sim/manifest.mjs';
+import { checkScenario, loadScenarios } from './internals/lib/sim/scenario.mjs';
+import { runScenario } from './internals/lib/sim/steps.mjs';
+import { PINNED, browserDiagnostics, checkFiles, imageRef, referencesFor, BrowserFail } from './internals/lib/sim/browser.mjs';
+import { EvidenceError, collect, copyHashed, keepNewest, readShots } from './internals/lib/sim/evidence.mjs';
+import { compareScenario, compareScreens, describe, judge } from './internals/lib/sim/compare.mjs';
+import { judgeSeal, reasonText } from './internals/lib/sim/seal.mjs';
+import { doorSpec, projectName } from './internals/lib/sim/compose.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
 import { cliAsync, git, tempProject } from './helpers.mjs';
 import { MANIFEST } from './sim-fake.mjs';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake.mjs';
 import { scenario, simRig } from './sim-run-fake.mjs';
+import { CLI_CHILD } from './internals/paths.mjs';
 
 const lf = (text) => text.replace(/\r\n/g, '\n');
 
@@ -613,7 +614,7 @@ test('the shipped chat example: its scenarios pass the checker, its browser test
 
 // --- real signals, sent to the real command in a process group, as a terminal does
 
-const CHILD = fileURLToPath(new URL('./fixtures/cli-child.mjs', import.meta.url));
+const CHILD = CLI_CHILD;
 const alive = (pid) => {
   try {
     process.kill(pid, 0);

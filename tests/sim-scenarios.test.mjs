@@ -4,11 +4,11 @@ import { createServer } from 'node:http';
 import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkNoiseAgainst, checkScenario, formatScenarioProblems, loadScenarios, ScenarioError } from '../scripts/lib/sim/scenario.mjs';
-import { checkManifest } from '../scripts/lib/sim/manifest.mjs';
-import { fill, getPath, pick, runScenario, scrub } from '../scripts/lib/sim/steps.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { sha256 } from '../scripts/lib/project.mjs';
+import { checkNoiseAgainst, checkScenario, formatScenarioProblems, loadScenarios, ScenarioError } from './internals/lib/sim/scenario.mjs';
+import { checkManifest } from './internals/lib/sim/manifest.mjs';
+import { fill, getPath, pick, runScenario, scrub } from './internals/lib/sim/steps.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
+import { sha256 } from './internals/lib/project.mjs';
 import { put, tempProject } from './helpers.mjs';
 
 const read = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));

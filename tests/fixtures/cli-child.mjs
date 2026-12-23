@@ -4,9 +4,9 @@
 import { appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { main } from '../../scripts/phaseproof.mjs';
-import { useDocker } from '../../scripts/lib/sim/docker.mjs';
-import { projectName } from '../../scripts/lib/sim/compose.mjs';
+import { main } from '../internals/phaseproof.mjs';
+import { useDocker } from '../internals/lib/sim/docker.mjs';
+import { projectName } from '../internals/lib/sim/compose.mjs';
 import { fakeDocker } from '../sim-fake.mjs';
 import { browserFake, renameApp } from '../sim-browser-fake.mjs';
 

@@ -2,7 +2,7 @@
 // `docker compose create` of examples/orders (trimmed to the fields the seal reads).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DOOR_DIGEST } from '../scripts/lib/sim/compose.mjs';
+import { DOOR_DIGEST } from './internals/lib/sim/compose.mjs';
 
 const RECORDED = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/sim-inspect.json', import.meta.url)), 'utf8'));
 export const clone = (v) => JSON.parse(JSON.stringify(v));

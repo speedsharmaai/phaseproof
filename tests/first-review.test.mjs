@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { respond as post } from '../scripts/post.mjs';
-import { judge } from '../scripts/lib/decide.mjs';
-import { readLedger } from '../scripts/lib/providers.mjs';
-import { resolveRoles, loadRoles, signedRoles } from '../scripts/lib/roles.mjs';
-import { configHash, ppPath, readJson, writeJson } from '../scripts/lib/project.mjs';
+import { respond as post } from './internals/post.mjs';
+import { judge } from './internals/lib/decide.mjs';
+import { readLedger } from './internals/lib/providers.mjs';
+import { resolveRoles, loadRoles, signedRoles } from './internals/lib/roles.mjs';
+import { configHash, ppPath, readJson, writeJson } from './internals/lib/project.mjs';
 import { cli, cliAsync, commitAll, fakeTool, git, gitProject, PASS, put, tempProject } from './helpers.mjs';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';

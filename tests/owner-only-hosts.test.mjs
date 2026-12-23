@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { judge } from '../scripts/lib/decide.mjs';
-import { ownerWord, words } from '../scripts/lib/words.mjs';
-import { main } from '../scripts/phaseproof.mjs';
+import { judge } from './internals/lib/decide.mjs';
+import { ownerWord, words } from './internals/lib/words.mjs';
+import { main } from './internals/phaseproof.mjs';
 import { gitProject, put } from './helpers.mjs';
 
 const plugin = fileURLToPath(new URL('..', import.meta.url));

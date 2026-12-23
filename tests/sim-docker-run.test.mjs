@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './e2e/prepare-example.mjs';
-import { runScenario } from '../scripts/lib/sim/steps.mjs';
-import { checkScenario } from '../scripts/lib/sim/scenario.mjs';
-import { projectName } from '../scripts/lib/sim/compose.mjs';
+import { runScenario } from './internals/lib/sim/steps.mjs';
+import { checkScenario } from './internals/lib/sim/scenario.mjs';
+import { projectName } from './internals/lib/sim/compose.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip = process.env.PHASEPROOF_DOCKER_TESTS !== '1'

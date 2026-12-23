@@ -4,9 +4,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { approvedProject, cliAsync, put, tempProject } from './helpers.mjs';
 import { MANIFEST, clone, fakeDocker } from './sim-fake.mjs';
-import { dockerSync, useDocker } from '../scripts/lib/sim/docker.mjs';
-import { projectName, sealedNetwork } from '../scripts/lib/sim/compose.mjs';
-import { dockerDiagnostics } from '../scripts/lib/sim/env.mjs';
+import { dockerSync, useDocker } from './internals/lib/sim/docker.mjs';
+import { projectName, sealedNetwork } from './internals/lib/sim/compose.mjs';
+import { dockerDiagnostics } from './internals/lib/sim/env.mjs';
 
 function simProject(t, manifest = MANIFEST, fakeOptions = {}) {
   const root = approvedProject(t);

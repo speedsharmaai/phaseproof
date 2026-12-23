@@ -4,9 +4,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, sy
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { judge } from '../scripts/lib/decide.mjs';
-import { codexSkill, codexSkills, hostProblems, installedHosts } from '../scripts/lib/install.mjs';
-import { formatHosts, hostsTable } from '../scripts/lib/hosts.mjs';
+import { judge } from './internals/lib/decide.mjs';
+import { codexSkill, codexSkills, hostProblems, installedHosts } from './internals/lib/install.mjs';
+import { formatHosts, hostsTable } from './internals/lib/hosts.mjs';
 import { cli, commitAll, git, gitProject, put, tempProject } from './helpers.mjs';
 
 const status = (root) => git(root, 'status', '--porcelain');

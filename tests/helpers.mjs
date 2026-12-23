@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { main } from '../scripts/phaseproof.mjs';
+import { main } from './internals/phaseproof.mjs';
 
 export function tempProject(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-')));

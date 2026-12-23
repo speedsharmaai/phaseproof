@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approvedProject, cliAsync, put } from './helpers.mjs';
-import { useDocker } from '../scripts/lib/sim/docker.mjs';
-import { checkManifest } from '../scripts/lib/sim/manifest.mjs';
-import { yamlOf } from '../scripts/lib/sim/init.mjs';
+import { useDocker } from './internals/lib/sim/docker.mjs';
+import { checkManifest } from './internals/lib/sim/manifest.mjs';
+import { yamlOf } from './internals/lib/sim/init.mjs';
 
 const SPEC = 'openapi: 3.0.3\npaths:\n  /v1/pay:\n    post:\n      responses:\n        "201":\n          content:\n            application/json:\n              examples:\n                ok:\n                  value: { id: p1, status: ok }\n';
 const MODEL = {
