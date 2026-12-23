@@ -62,7 +62,7 @@ Measured on 2026-12-22, during phase 11. Phases 12 to 14 will move these numbers
 
 ## Decisions
 
-- **Several pull requests, in order.** A 45,000 line diff cannot be reviewed. Each pull request holds at most 1,000 new lines of source, not counting files that only moved or files the build wrote. Every one leaves `main` in a state that can be installed, because people install from `main`. `phases/README.md` says one pull request per phase; this phase is the named exception.
+- **Several pull requests, in order.** A diff of that size cannot be reviewed. Each pull request holds at most 1,000 new lines of source, not counting files that only moved or files the build wrote. Every one leaves `main` in a state that can be installed, because people install from `main`. `phases/README.md` says one pull request per phase; this phase is the named exception.
 - **Two releases.** 1.0.4 goes out once the shipped files come from a build and no logic has changed. 1.0.5 goes out at the end. If building the files breaks someone's install, we want to hear it while there is only one possible cause.
 - **Moving and changing are separate commits.** A pull request that moves code does not touch a test's expectations. A pull request that touches a test's expectations does not move code.
 - **Tests get one doorway first.** The 50 files under `tests/` that import from `scripts/` are pointed at `tests/internals/` before anything moves. After that, moving a function means editing the doorway, and the test files stay as they were.

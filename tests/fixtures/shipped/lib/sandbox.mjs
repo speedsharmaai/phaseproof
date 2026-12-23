@@ -12,6 +12,8 @@ const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const SHIPPED = ['bin', 'scripts', 'hooks', 'agents', 'templates', '.claude-plugin', 'package.json'];
 const FIXED_DATE = '2026-01-10T10:00:00Z';
 const TIMEOUT_MS = 60000;
+// Windows keeps a folder busy for a moment after a process in it was stopped.
+const REMOVE = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 };
 
 const findOnPath = (name) =>
   (process.env.PATH ?? '')
@@ -49,7 +51,7 @@ export function makeShared() {
   linkProgram(process.execPath, join(bin, WINDOWS ? 'node.exe' : 'node'));
   // git.exe finds its own files from where it sits, so on Windows its folder goes on PATH instead of a link.
   if (!WINDOWS) linkProgram(git, join(bin, 'git'));
-  return { base, plugin, bin, gitDir: WINDOWS ? dirname(git) : null, remove: () => rmSync(base, { recursive: true, force: true }) };
+  return { base, plugin, bin, gitDir: WINDOWS ? dirname(git) : null, remove: () => rmSync(base, REMOVE) };
 }
 
 const SYSTEM_KEYS = ['SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'windir'];
@@ -144,7 +146,7 @@ export function makeBox(shared) {
   };
   box.close = () => {
     for (const close of box.closers) close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, REMOVE);
   };
   return box;
 }
