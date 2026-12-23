@@ -111,6 +111,23 @@ test('an approved locked test is locked, under every name of the file', (t) => {
   assert.equal(kindOf(judgeFile(root, 'claude', 'src/a.js')), 'allow');
 });
 
+test('a signed test that is a link locks the file it leads to', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init');
+  put(root, '.phaseproof/approvals/phase-01.json', '{"locked":{"tests/a.test.js":"x"}}');
+  put(root, 'src/a.js', 'x');
+  mkdirSync(join(root, 'tests'));
+  symlinkSync(join(root, 'src/a.js'), join(root, 'tests/a.test.js'));
+  assert.deepEqual(lockOn(root, 'src/a.js'), { state: 'locked', phase: '01' });
+});
+
+test('a link in the place of a test yet to be written is not writable as one', (t) => {
+  const root = locking(t, false);
+  mkdirSync(join(root, 'tests'));
+  symlinkSync(join(root, 'nowhere.js'), join(root, 'tests/a.test.js'));
+  assert.deepEqual(lockOn(root, 'tests/a.test.js'), { state: 'unlocked' });
+});
+
 test('a write is judged by what it reaches', (t) => {
   const closed = tempProject(t);
   cli(closed, 'init');
