@@ -10,6 +10,7 @@ import { h } from 'vue';
 import type { Theme } from 'vitepress';
 import DefaultTheme from 'vitepress/theme-without-fonts';
 
+import DocsFoot from './components/DocsFoot.vue';
 import HomeFlow from './components/HomeFlow.vue';
 import HomeFooter from './components/HomeFooter.vue';
 import HomeHero from './components/HomeHero.vue';
@@ -24,12 +25,21 @@ import NotFound from './components/NotFound.vue';
 import './custom.css';
 import './nav.css';
 import './landing.css';
+import './docs/page.css';
+import './docs/code.css';
+import './docs/table.css';
+import './docs/top-bar.css';
+import './docs/sidebar.css';
+import './docs/outline.css';
+import './docs/local-bar.css';
+import './docs/page-end.css';
+import './docs/search.css';
 
 const HOME = { HomeFlow, HomeFooter, HomeHero, HomeLimits, HomeProof, HomeStart, HomeThree, HomeTools };
 
 export default {
   extends: DefaultTheme,
-  Layout: () => h(DefaultTheme.Layout, null, { 'not-found': () => h(NotFound) }),
+  Layout: () => h(DefaultTheme.Layout, null, { 'not-found': () => h(NotFound), 'doc-after': () => h(DocsFoot) }),
   enhanceApp: ({ app }) => {
     for (const [name, component] of Object.entries(HOME)) app.component(name, component);
   },

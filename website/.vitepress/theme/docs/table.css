@@ -1,0 +1,99 @@
+/*
+ * Tables as cards. The card's edge is an inset shadow and 1px of side padding, so it adds no height,
+ * as drawn. On a phone the lines between rows are shadows for the same reason.
+ */
+#VPContent .vp-doc table {
+  display: table;
+  width: 100%;
+  margin: 24px 0 0;
+  padding: 0 1px;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 12px;
+  background: var(--pp-card);
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+}
+
+#VPContent .vp-doc tr {
+  border: 0;
+  background: none;
+}
+
+#VPContent .vp-doc :is(th, td) {
+  padding: 14px 20px;
+  border: 0;
+  font-size: 16px;
+  line-height: 26px;
+  text-align: left;
+  vertical-align: top;
+}
+
+#VPContent .vp-doc th {
+  background: none;
+  color: var(--pp-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+#VPContent .vp-doc td {
+  border-top: 1px solid var(--pp-line);
+}
+
+@media (min-width: 640px) {
+  /* The first column, and the two short ones in the middle of a table of four. */
+  #VPContent .vp-doc td:is(:first-child, :nth-child(2):nth-last-child(3), :nth-child(3):nth-last-child(2)) > code:only-child {
+    white-space: nowrap;
+  }
+}
+
+/* On a phone each row is a small stack, and a value after the first says which column it is. */
+@media (max-width: 639px) {
+  #VPContent .vp-doc :is(table, tbody, tr, td) {
+    display: block;
+  }
+
+  #VPContent .vp-doc table {
+    position: relative;
+  }
+
+  #VPContent .vp-doc thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #VPContent .vp-doc tbody tr {
+    padding: 16px;
+  }
+
+  #VPContent .vp-doc tbody tr + tr {
+    box-shadow: inset 0 1px var(--pp-line);
+  }
+
+  #VPContent .vp-doc td {
+    padding: 0;
+    border: 0;
+  }
+
+  #VPContent .vp-doc td + td {
+    margin-top: 8px;
+  }
+
+  #VPContent .vp-doc td:first-child {
+    font-weight: 600;
+  }
+
+  /* In a table of two columns the second value explains itself. */
+  #VPContent .vp-doc td:nth-child(n + 2):not(:nth-child(2):last-child)::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--pp-muted);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 20px;
+  }
+}

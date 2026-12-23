@@ -1,0 +1,40 @@
+/* "On this page", beside the words on a wide screen. Long entries wrap. */
+#VPContent .VPDocAsideOutline .content {
+  padding-left: 0;
+  border-left: 0;
+}
+
+#VPContent .VPDocAsideOutline .outline-title {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+#VPContent .VPDocAsideOutline .outline-marker {
+  display: none;
+}
+
+#VPContent .VPDocAsideOutline .VPDocOutlineItem.root {
+  border-left: 1px solid var(--pp-line);
+}
+
+#VPContent .VPDocAsideOutline .VPDocOutlineItem.nested {
+  padding-right: 0;
+  padding-left: 14px;
+}
+
+#VPContent .VPDocAsideOutline .outline-link {
+  margin: 0 -4px 0 -1px;
+  padding: 5px 0 5px 16px;
+  border-left: 2px solid transparent;
+  font-size: 15px;
+  line-height: 22px;
+  white-space: normal;
+}
+
+#VPContent .VPDocAsideOutline .outline-link.active {
+  border-left-color: var(--pp-accent);
+  color: var(--pp-accent);
+  font-weight: 600;
+}

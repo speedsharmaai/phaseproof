@@ -4,15 +4,15 @@ import { readFileSync } from 'node:fs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 
-test('the release is 1.0.2 in both manifests and the changelog', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '1.0.2');
+test('the release is 1.0.3 in both manifests and the changelog', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '1.0.3');
   assert.equal(JSON.parse(read('package.json')).private, true);
-  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '1.0.2');
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.2 /);
+  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '1.0.3');
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.3 /);
 });
 
 test('0.15.0 carries phase 06\'s change to the stack scanner as well as the simulation', () => {
-  const entry = read('CHANGELOG.md').split('\n## ')[9];
+  const entry = read('CHANGELOG.md').split('\n## ')[10];
   assert.match(entry, /at most 50/);
   assert.match(entry, /phaseproof sim/);
 });

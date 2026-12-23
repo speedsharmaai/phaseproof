@@ -6,11 +6,11 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 1 · Write down how it behaves today
 
-- [ ] Branch from the released 1.0.2 and measure again: files, lines, longest functions, `let` count, dropped errors, coverage of lines and branches, and the hook's median start-up over 25 runs. Save the numbers in `docs/learnings.md` under this phase, and set the budget in scope.md from them
+- [ ] Branch from the released 1.0.3 and measure again: files, lines, longest functions, `let` count, dropped errors, coverage of lines and branches, and the hook's median start-up over 25 runs. Save the numbers in `docs/learnings.md` under this phase, and set the budget in scope.md from them
 - [ ] `tests/shipped.test.mjs`: start the shipped files as separate processes, the way Claude Code and a terminal do, and compare exit code, output, error output and files written with recordings in `tests/fixtures/shipped/`. It imports nothing from phaseproof and stays plain JavaScript, so it runs on Node 20 with no build
 - [ ] Commands covered: every command in the help text, each with a normal case and a refused one. `sim` and `proof` run against a fake `docker` program placed first in `PATH`, on Linux and macOS only, because phaseproof refuses a `.cmd` there and Windows cannot start a script. `--online` needs a real terminal, so its recorded case is the refusal
 - [ ] Hooks covered: all four hook files with allowed, refused, broken and empty input, for each of the five tools phaseproof supports
-- [ ] An approved project, made with 1.0.2 and stored as files: one phase closed, one approved and open, roles set, one outside reviewer allowed. The test sets it up as a git repository with fixed dates, names and line endings, so its commit ids are the same on every machine
+- [ ] An approved project, made with 1.0.3 and stored as files: one phase closed, one approved and open, roles set, one outside reviewer allowed. The test sets it up as a git repository with fixed dates, names and line endings, so its commit ids are the same on every machine
 - [ ] Masked: times, durations, temporary paths, the plugin's own folder, the Node version that `doctor` prints, and the random ids of simulation runs, in text and in file names; and hashes made from any of those. Known today: the simulation's project name, the report id, the approval's hash in the proof record, the chain of outside reviews in `providers.json`, and what `install` records about the config it wrote. This section may add to the list; after it is merged, the list is closed. A value that appears twice gets the same mask twice, so a mix-up still shows. A list in the test says which recordings use which mask, and a mask that matches nothing there fails
 - [ ] The test sets the whole environment of each process itself: `PATH` with only git, Node and the fakes, a home folder of its own, and no provider keys. Otherwise `providers` and `doctor` describe the machine
 
@@ -40,7 +40,7 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] The lines in `docs/learnings.md` and the ADRs that are bound to files under `scripts/` are bound to the new paths. Later sections do the same for what they move
 - [ ] `phases/README.md` rule 1, CONTRIBUTING.md and the changelog say how to build
 - [ ] The test in `owner-only` that reads every source file looks in `src/`, and still finds the names it looks for
-- [ ] Release 1.0.3, as a pull request of its own
+- [ ] Release 1.0.4, as a pull request of its own
 
 **Check:** The golden test passes unchanged. With an empty npm cache on Node 20, `npx --yes github:speedsharmaai/phaseproof gate` passes in a copy of the approved project from section 1 and does not say that tests "were not compared", and the cache holds none of the packages in `tooling/`. `bin/phaseproof.mjs approve` and `allow`, started without a terminal, are refused, print their answer once and write nothing. A fresh install of the plugin in Claude Code refuses a write in a project whose phase is not approved. The hook's median start-up is within 5 ms of the number from section 1. Editing a built file by hand makes CI fail.
 
@@ -74,7 +74,7 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] The test in `stack` that searches for a line of source is replaced by one that checks the same thing: `related` has one caller
 - [ ] `reviews/`: briefs, verdicts, outside reviewers, facts, history
 
-**Check:** The golden test passes. The stack map for each project in `tests/fixtures/stacks`, for both examples and for this repository is the same as the one 1.0.3 writes. The 2 MB file takes no more than twice as long as before, and does not run out of stack.
+**Check:** The golden test passes. The stack map for each project in `tests/fixtures/stacks`, for both examples and for this repository is the same as the one 1.0.4 writes. The 2 MB file takes no more than twice as long as before, and does not run out of stack.
 
 ## 7 · `sim/`
 
@@ -85,7 +85,7 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] The test in `sim-faults` that reads every `.mjs` file under `sim/` reads `.ts` files instead. Left alone it would find none and pass
 - [ ] Stopping: one function creates what is needed to stop a run, and hands it on. The variables at the top of `signals.mjs` go
 
-**Check:** The golden test and the two Docker test files pass. In a prepared copy of `examples/orders`, `sim compare` gives the same verdict for every scenario as 1.0.3. Pressing Ctrl-C in the middle of a run leaves 0 containers and 0 networks behind, three times out of three.
+**Check:** The golden test and the two Docker test files pass. In a prepared copy of `examples/orders`, `sim compare` gives the same verdict for every scenario as 1.0.4. Pressing Ctrl-C in the middle of a run leaves 0 containers and 0 networks behind, three times out of three.
 
 ## 8 · `proof/` and `closing/`
 
@@ -93,7 +93,7 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] The page is drawn through one function that escapes everything. Page text has its own type, and only that function can make it
 - [ ] `closing/`: the rules for approving a phase and for closing it, which are inside `phaseproof.mjs` today. They need the reviews and the proof record, so they sit above both
 
-**Check:** The golden test passes. For a recorded run of each example, the report folder is the same byte for byte as the one 1.0.3 writes, with the masks from section 1. The planted secret appears 0 times.
+**Check:** The golden test passes. For a recorded run of each example, the report folder is the same byte for byte as the one 1.0.4 writes, with the masks from section 1. The planted secret appears 0 times.
 
 ## 9 · `install/`, `cli/` and the entry files
 
@@ -120,9 +120,9 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] CONTRIBUTING.md: set up, change, build, test, in under a page, tried in a fresh clone
 - [ ] A test reads `docs/code-rules.md` and the lint config, and fails when a rule marked "Lint" in one is missing in the other
 - [ ] `phases/README.md`, ADR 0010 and `docs/learnings.md` are up to date
-- [ ] Changelog: "No change for users. The source is now TypeScript." Release 1.0.4
+- [ ] Changelog: "No change for users. The source is now TypeScript." Release 1.0.5
 
-**Check:** The commands behind scope.md's "Done when" are run on `main` after the last merge, and their output is in the release notes' pull request. A project approved with 1.0.2 is upgraded through Claude Code's own plugin update and passes `gate` without a new approval.
+**Check:** The commands behind scope.md's "Done when" are run on `main` after the last merge, and their output is in the release notes' pull request. A project approved with 1.0.3 is upgraded through Claude Code's own plugin update and passes `gate` without a new approval.
 
 ## Traps in this phase
 

@@ -1,0 +1,46 @@
+/* The top bar of a page with a sidebar: one flat strip, its line across the whole width. */
+.VPNavBar.VPNavBar.has-sidebar .VPNavBarAppearance {
+  margin-right: -7px;
+}
+
+.VPNavBar.VPNavBar.has-sidebar,
+.VPNavBar.VPNavBar.has-sidebar .content-body {
+  background: var(--pp-paper);
+}
+
+.VPNavBar.VPNavBar.has-sidebar .title,
+.VPNavBar.VPNavBar.has-sidebar .VPNavBarTitle .title {
+  border-bottom: 0;
+  background: none;
+}
+
+.VPNavBar.VPNavBar.has-sidebar .divider {
+  padding-left: 0;
+}
+
+.VPNavBar.VPNavBar.has-sidebar .divider-line {
+  background: var(--pp-line);
+}
+
+.VPNavBar.VPNavBar.has-sidebar .DocSearch-Button-Placeholder {
+  padding-right: 8px;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+@media (max-width: 639px) {
+  .VPNavBar.VPNavBar.has-sidebar .wrapper {
+    padding: 0 12px 0 20px;
+  }
+
+  /* nav.css marks these important. */
+  .VPNavBar.VPNavBar.has-sidebar .VPNavBarTitle .logo {
+    height: 32px !important;
+    margin-right: 13px !important;
+  }
+
+  .VPNavBar.VPNavBar.has-sidebar .DocSearch-Search-Icon {
+    width: 18px;
+    height: 18px;
+  }
+}

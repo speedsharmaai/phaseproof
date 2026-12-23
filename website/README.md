@@ -16,6 +16,6 @@ Run them in this folder, with the pnpm version `package.json` pins (`corepack en
 | `pnpm dev` | Copies the docs, then serves the site while you edit. Run `pnpm sync` to copy again |
 | `pnpm build` | Copies the docs and builds into `.vitepress/dist/`. A dead link fails it |
 | `pnpm preview` | Serves what was built, at `/phaseproof/` |
-| `node --test tests/built.test.mjs tests/landing.test.mjs` | Checks the built pages and the home page |
+| `node --test tests/built.test.mjs tests/landing.test.mjs tests/docs-pages.test.mjs` | Checks the built pages, the home page and the docs pages |
 
 The copy script has its test with the plugin's tests, in `tests/website-sync.test.mjs`.

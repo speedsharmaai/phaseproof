@@ -1,0 +1,71 @@
+/* The bar under the top bar below 1280, and the outline that drops from it. */
+.VPLocalNav.VPLocalNav.has-sidebar {
+  border-top: 0;
+  border-bottom: 1px solid var(--pp-line);
+  background: var(--pp-paper);
+}
+
+.VPLocalNav.has-sidebar .menu,
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown > button {
+  color: var(--pp-ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown > button {
+  font-weight: 400;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown > button .icon,
+.VPLocalNav.has-sidebar .menu-icon {
+  font-size: 16px;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .items {
+  border-color: var(--pp-line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .open > .icon {
+  transform: none;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .top-link {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 46px;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .outline {
+  padding: 7px 0 3px;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .outline-link {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  color: var(--pp-ink);
+  font-size: 16px;
+  line-height: 24px;
+  white-space: normal;
+}
+
+.VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .outline-link.active {
+  color: var(--pp-accent);
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .VPLocalNav.has-sidebar .menu {
+    padding: 12px 20px;
+  }
+
+  .VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown {
+    padding: 12px 20px;
+  }
+
+  .VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown .items {
+    top: 56px;
+  }
+}
