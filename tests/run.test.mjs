@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { builtFile, cannotBuild, INSTALL_TOOLING, plan, testFiles } from './run.mjs';
+import { builtFile, cannotBuild, INSTALL_TOOLING, plan, staleWarning, testFiles } from './run.mjs';
 import { isMain } from './is-main.mjs';
 
 test('the root test list is phaseproof\'s own top-level test files, sorted, and no example\'s', () => {
@@ -27,6 +27,12 @@ test('a missing toolchain says how to install it, and an old Node says what to r
   assert.equal(cannotBuild({ installed: true, stripsTypes: true }), null);
   assert.ok(cannotBuild({ installed: false, stripsTypes: true }).includes(INSTALL_TOOLING));
   assert.match(cannotBuild({ installed: false, stripsTypes: false }), /Node 22\.18.*test:built/);
+});
+
+test('a source file newer than the build is warned about, an older or equal one is not', () => {
+  assert.match(staleWarning(2, 1), /^Warning: .*newer than \.build\/.*node tooling\/build\.ts --tests/);
+  assert.equal(staleWarning(1, 1), null);
+  assert.equal(staleWarning(1, 2), null);
 });
 
 test('the helper programs under tests/ know whether they were started or imported', () => {

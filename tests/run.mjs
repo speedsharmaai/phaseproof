@@ -2,7 +2,7 @@
 // one. Node 20 does not expand a glob and a bare `node --test` walks into examples/, so the list is
 // built here and works the same on every Node, and in cmd.exe, pwsh and sh.
 // `--built` runs what is already built, which is how Node 20 runs them.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { isMain } from './is-main.mjs';
@@ -33,6 +33,24 @@ export const cannotBuild = ({ installed, stripsTypes }) => {
   return null;
 };
 
+// `--built` builds nothing, so say when what it runs is behind the source.
+export const staleWarning = (newestSource, oldestBuilt) =>
+  newestSource > oldestBuilt
+    ? 'Warning: a file under src/ or tests/ is newer than .build/, so these results are from an older build. To rebuild, run: npm test, or node tooling/build.ts --tests'
+    : null;
+
+const modified = (file) => statSync(file).mtimeMs;
+
+const newestIn = (folder) =>
+  Math.max(...readdirSync(folder, { recursive: true }).filter((name) => /\.(mjs|ts)$/.test(name)).map((name) => modified(`${folder}/${name}`)));
+
+const warnIfStale = (root, files) => {
+  const newest = Math.max(newestIn(`${root}src`), newestIn(`${root}tests`));
+  const built = files.filter((file) => file.startsWith('.build/')).map((file) => modified(`${root}${file}`));
+  const warning = staleWarning(newest, Math.min(...built));
+  if (warning) console.error(warning);
+};
+
 if (isMain(import.meta.url)) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const { build, nodeArgs } = plan(process.argv.slice(2));
@@ -48,6 +66,9 @@ if (isMain(import.meta.url)) {
   else if (files.some((file) => !existsSync(`${root}${file}`))) {
     console.error('The tests are not built. Run: npm test, or node tooling/build.ts --tests with Node 22.18 or newer.');
     process.exitCode = 1;
-  } else // Without the flag a failure points into the bundle.
+  } else {
+    if (!build) warnIfStale(root, files);
+    // Without the flag a failure points into the bundle.
     process.exitCode = run(['--enable-source-maps', '--test', ...nodeArgs, ...files]);
+  }
 }
