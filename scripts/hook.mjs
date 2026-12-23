@@ -1123,32 +1123,27 @@ var phaseOrNull = (phase) => {
   const padded = attempt(() => padPhase(phase));
   return padded.ok ? padded.value : null;
 };
-var noteUnphased = (root, start, { input, toolUseId }) => {
-  if (!readRolesSection(root).present && !existsSync3(appliedFile(root))) return null;
-  const ran = { model: input["model"] ?? null, effort: input["effort"] ?? null };
-  appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
-  return null;
-};
-var applyRow = (root, start, { input, toolUseId }) => {
-  const row = runningRow(root, start.role, start.phase);
+var applyRow = (root, { at, phase, role: role2, input, toolUseId }) => {
+  const start = { at, phase, role: role2, agent: input["subagent_type"] };
+  if (!phase && !BEFORE_SIGNATURE.includes(role2)) {
+    if (readRolesSection(root).present || existsSync3(appliedFile(root))) {
+      const ran = { model: input["model"] ?? null, effort: input["effort"] ?? null };
+      appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
+    }
+    return null;
+  }
+  const row = runningRow(root, role2, phase);
   if (!row) return null;
   const { model, effort } = row;
   appendOrSkip(root, { ...start, model, effort, toolUseId });
   return { ...input, model, effort };
 };
-var agentOf = (input) => {
-  const role2 = roleForAgent(input?.["subagent_type"]);
-  return role2 && input ? { role: role2, input } : null;
-};
 var roleCall = (root, toolInput, { phase = null, toolUseId = null, now = /* @__PURE__ */ new Date() } = {}) => {
-  const agent = agentOf(toolInput);
-  if (!agent) return null;
-  const { role: role2, input } = agent;
-  const current = phaseOrNull(phase);
-  const start = { at: now.toISOString(), phase: current, role: role2, agent: input["subagent_type"] };
-  const asked = { input, toolUseId };
-  if (!current && !BEFORE_SIGNATURE.includes(role2)) return noteUnphased(root, start, asked);
-  return applyRow(root, start, asked);
+  const role2 = roleForAgent(toolInput?.["subagent_type"]);
+  if (!role2) return null;
+  const at = now.toISOString();
+  const input = { ...toolInput };
+  return applyRow(root, { at, phase: phaseOrNull(phase), role: role2, input, toolUseId });
 };
 
 // src/lib/owner.mjs

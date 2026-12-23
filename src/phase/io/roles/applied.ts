@@ -47,39 +47,33 @@ type ToolInput = Readonly<Record<string, unknown>>;
 
 type Call = { readonly phase?: unknown; readonly toolUseId?: unknown; readonly now?: Date };
 
-// An agent start as it is written down, without what it ran with. The keys keep this order.
-type Start = {
+type Started = {
   readonly at: string;
   readonly phase: string | null;
   readonly role: string;
-  readonly agent: unknown;
+  readonly input: ToolInput;
+  readonly toolUseId: unknown;
 };
 
-type Asked = { readonly input: ToolInput; readonly toolUseId: unknown };
-
-// An agent that needs a signature, started with no phase. Nothing is written in a project that
-// uses no roles.
-const noteUnphased = (root: string, start: Start, { input, toolUseId }: Asked): null => {
-  if (!readRolesSection(root).present && !existsSync(appliedFile(root))) return null;
-  const ran = { model: input['model'] ?? null, effort: input['effort'] ?? null };
-  appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
-  return null;
-};
-
-// The call with what was signed for its role, or else what the config chose; null where neither
-// says anything.
-const applyRow = (root: string, start: Start, { input, toolUseId }: Asked): ToolInput | null => {
-  const row = runningRow(root, start.role, start.phase);
+// Writes the start down, and gives the call with what was signed for its role, or else what the
+// config chose. Null leaves the call as it came.
+const applyRow = (root: string, { at, phase, role, input, toolUseId }: Started) => {
+  // The keys of a record keep this order.
+  const start = { at, phase, role, agent: input['subagent_type'] };
+  // An agent that needs a signature, started with no phase. Nothing is written in a project that
+  // uses no roles.
+  if (!phase && !BEFORE_SIGNATURE.includes(role)) {
+    if (readRolesSection(root).present || existsSync(appliedFile(root))) {
+      const ran = { model: input['model'] ?? null, effort: input['effort'] ?? null };
+      appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
+    }
+    return null;
+  }
+  const row = runningRow(root, role, phase);
   if (!row) return null;
   const { model, effort } = row;
   appendOrSkip(root, { ...start, model, effort, toolUseId });
   return { ...input, model, effort };
-};
-
-// Only phaseproof's own agents have a role.
-const agentOf = (input: ToolInput | null | undefined) => {
-  const role = roleForAgent(input?.['subagent_type']);
-  return role && input ? { role, input } : null;
 };
 
 // The input an agent call goes out with, its model and effort set, or null to leave it alone.
@@ -88,14 +82,12 @@ export const roleCall = (
   toolInput: ToolInput | null | undefined,
   { phase = null, toolUseId = null, now = new Date() }: Call = {},
 ): ToolInput | null => {
-  const agent = agentOf(toolInput);
-  if (!agent) return null;
-  const { role, input } = agent;
-  const current = phaseOrNull(phase);
-  const start = { at: now.toISOString(), phase: current, role, agent: input['subagent_type'] };
-  const asked = { input, toolUseId };
-  if (!current && !BEFORE_SIGNATURE.includes(role)) return noteUnphased(root, start, asked);
-  return applyRow(root, start, asked);
+  // Only phaseproof's own agents have a role.
+  const role = roleForAgent(toolInput?.['subagent_type']);
+  if (!role) return null;
+  const at = now.toISOString();
+  const input = { ...toolInput };
+  return applyRow(root, { at, phase: phaseOrNull(phase), role, input, toolUseId });
 };
 
 const recordLines = (root: string): string[] =>
