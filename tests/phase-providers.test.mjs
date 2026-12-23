@@ -164,6 +164,15 @@ test('a program is found on PATH by its bare name, or from the project', () => {
   assert.equal(resolveProgram(root, 'tool', { PATH: '' }), null);
 });
 
+test('a reset of another phase or another provider leaves the count as it is', () => {
+  const root = folder();
+  const key = { phase: '01', kind: 'code', provider: 'a' };
+  appendLedger(root, { type: 'review', ...key, settings: 's' });
+  appendLedger(root, { type: 'reset', provider: 'a', phase: '02' });
+  appendLedger(root, { type: 'reset', provider: 'b', phase: '01' });
+  assert.equal(roundsUsed(readLedger(root).entries, key), 1);
+});
+
 test('a name that every object has cannot be allowed, and writes nothing', () => {
   for (const name of ['constructor', 'toString', 'valueOf']) {
     const root = folder();

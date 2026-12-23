@@ -41,17 +41,15 @@ const checkAnchor = (chain: Ledger, count: number, anchor: unknown): Ledger => {
 };
 
 export const readChain = (lines: readonly string[], anchor: unknown): Ledger => {
-  const entries: LedgerEntry[] = [];
-  const hashes = [''];
-  for (const [at, line] of lines.entries()) {
-    const head = hashes.at(-1) ?? '';
-    const link = linkAt(line, at, head);
-    if ('why' in link) return broken(link.why, head);
-    entries.push(link.entry);
-    hashes.push(sha256(line));
-  }
-  const chain = { ok: true, entries, head: hashes.at(-1) ?? '' } as const;
-  return checkAnchor(chain, lines.length, anchor);
+  // What each line has to name is the hash of the line before it, the first one nothing.
+  const heads = ['', ...lines.map((line) => sha256(line))];
+  const links = lines.map((line, at) => linkAt(line, at, heads[at] ?? ''));
+  const [failed] = links.flatMap((link, at) =>
+    'why' in link ? [broken(link.why, heads[at] ?? '')] : [],
+  );
+  if (failed) return failed;
+  const entries = links.flatMap((link) => ('entry' in link ? [link.entry] : []));
+  return checkAnchor({ ok: true, entries, head: heads.at(-1) ?? '' }, lines.length, anchor);
 };
 
 export const reviewsOf = (

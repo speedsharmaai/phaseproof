@@ -508,17 +508,14 @@ var checkAnchor = (chain, count, anchor) => {
   return broken(`${count} lines found, ${expected2["count"]} expected`, chain.head);
 };
 var readChain = (lines, anchor) => {
-  const entries3 = [];
-  const hashes = [""];
-  for (const [at2, line] of lines.entries()) {
-    const head = hashes.at(-1) ?? "";
-    const link = linkAt(line, at2, head);
-    if ("why" in link) return broken(link.why, head);
-    entries3.push(link.entry);
-    hashes.push(sha256(line));
-  }
-  const chain = { ok: true, entries: entries3, head: hashes.at(-1) ?? "" };
-  return checkAnchor(chain, lines.length, anchor);
+  const heads = ["", ...lines.map((line) => sha256(line))];
+  const links = lines.map((line, at2) => linkAt(line, at2, heads[at2] ?? ""));
+  const [failed] = links.flatMap(
+    (link, at2) => "why" in link ? [broken(link.why, heads[at2] ?? "")] : []
+  );
+  if (failed) return failed;
+  const entries3 = links.flatMap((link) => "entry" in link ? [link.entry] : []);
+  return checkAnchor({ ok: true, entries: entries3, head: heads.at(-1) ?? "" }, lines.length, anchor);
 };
 var reviewsOf = (entries3, match) => entries3.filter(
   (entry2) => entry2["type"] === "review" && Object.entries(match).every(([key3, value3]) => entry2[key3] === value3)
