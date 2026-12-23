@@ -2,13 +2,13 @@
 
 A phase is done when its "Done when" line is true on the running system, not when its code compiles.
 
-phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. These fifteen phases make it three things bigger, and give it a website.
+phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. These sixteen phases make it three things bigger, and give it a website.
 
 1. **Any model.** One JSON file says which AI builds and which AIs review. Phases 01 and 02.
 2. **Any tool.** The same write gate works in the Codex CLI, and in three more agents at a lower level of support. Phases 03 and 04.
 3. **Proof you can watch.** For a system that already exists, phaseproof maps the stack, runs it sealed in Docker with mocks, runs the same scenarios against the old image and the new one and shows what changed, breaks it on purpose, and hands a tester one report with screenshots and video. Phases 05 to 11.
 
-Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and 14 put the docs on a website at `speedsharmaai.github.io/phaseproof`, with a landing page designed in Pencil, the way logixia's site was done. Phase 15 rewrites phaseproof's own code in TypeScript, in small files, with nothing changed for users.
+Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and 14 put the docs on a website at `speedsharmaai.github.io/phaseproof`, with a landing page designed in Pencil, the way logixia's site was done. Phase 16 gives the docs pages the same design; it was planned after 15 and is built before it. Phase 15 rewrites phaseproof's own code in TypeScript, in small files, with nothing changed for users.
 
 ## Order
 
@@ -28,7 +28,8 @@ Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and
 | [12 docs, images, 1.0](phase-12-docs-and-release/scope.md) | 1.0.0 | Set phaseproof up from the README alone | After the features, so the docs describe what exists |
 | [13 the docs as a website](phase-13-website-docs/scope.md) | 1.0.1 | Read and search the guides at a web address, republished on every merge | Needs the guide and reference pages from 12 |
 | [14 the landing page](phase-14-website-landing/scope.md) | 1.0.2 | Send someone one link that explains phaseproof in a screen | Designed in Pencil, then built on the site from 13. The owner's launch posts wait for it |
-| [15 TypeScript](phase-15-typescript/scope.md) | 1.0.3, 1.0.4 | Open any file of phaseproof's code and understand it alone | Last, because it touches every file and the phases before it still add some |
+| [16 the docs pages, designed](phase-16-docs-design/scope.md) | 1.0.3 | Read a guide or the reference on a phone or a laptop in the landing page's design | Needs the landing page's type and colours. Before 15, so the refactor stays last |
+| [15 TypeScript](phase-15-typescript/scope.md) | 1.0.4, 1.0.5 | Open any file of phaseproof's code and understand it alone | Last, because it touches every file and the phases before it still add some |
 
 Budgets in each scope are measured the way phaseproof measures them: code and tests together, docs left out. Phase 01 showed the first guesses were low, because its acceptance test came out twice the size of its code. The budgets of later phases are re-set when each is about to start.
 

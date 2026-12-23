@@ -2,7 +2,7 @@
 
 **Goal:** phaseproof's own code is TypeScript that a new contributor can read one small file at a time, under rules a machine checks. Nobody who uses phaseproof notices a difference.
 
-**Done when:** On `main`, `src/` holds all of phaseproof's own code as `.ts` files with 0 `let`, 0 `var`, 0 `enum`, 0 `any`, 0 import cycles and 0 lint exceptions, checked in CI; the recorded outputs of 1.0.2 (every command and every hook answer in the golden test) are the same byte for byte, apart from the few values listed in section 1 of the tasks that differ on every run; a project approved with 1.0.2 passes its gate on the new version without approving again; line and branch coverage are no lower than at the start; the hook's median start-up is within 5 ms of the start on the same machine; and rebuilding the shipped files in CI changes nothing.
+**Done when:** On `main`, `src/` holds all of phaseproof's own code as `.ts` files with 0 `let`, 0 `var`, 0 `enum`, 0 `any`, 0 import cycles and 0 lint exceptions, checked in CI; the recorded outputs of 1.0.3 (every command and every hook answer in the golden test) are the same byte for byte, apart from the few values listed in section 1 of the tasks that differ on every run; a project approved with 1.0.3 passes its gate on the new version without approving again; line and branch coverage are no lower than at the start; the hook's median start-up is within 5 ms of the start on the same machine; and rebuilding the shipped files in CI changes nothing.
 
 ## Who this is for
 
@@ -34,7 +34,7 @@ Measured on 2026-12-22, during phase 11. Phases 12 to 14 will move these numbers
 | Source in `src/` | One folder per feature, one public `index.ts` per folder, and a fixed order in which folders may import each other |
 | Shipped files stay where they are | `scripts/hook.mjs`, `post.mjs`, `stop.mjs`, `session.mjs`, `phaseproof.mjs`, `scripts/lib/run-check.mjs` and `bin/phaseproof.mjs` keep their paths, and so does the data file `scripts/lib/empty.order`. They are built from `src/`, readable, not minified, and committed. See ADR 0010 |
 | Tools in `tooling/` | TypeScript, the linter, the formatter and the bundler, with their own package file and lockfile. The root keeps no dependencies |
-| A golden test | Runs the shipped files the way Claude Code and a terminal run them, and compares the answers with those recorded from 1.0.2 |
+| A golden test | Runs the shipped files the way Claude Code and a terminal run them, and compares the answers with those recorded from 1.0.3 |
 | All code converted | Folder by folder, with the strict rules on for a folder from its first commit |
 | Tests in TypeScript | Last, after the code has stopped moving |
 | CI | Type check, lint, import order and "the build matches the commit" on Linux; tests on all three systems, still including Node 20 |
@@ -63,7 +63,7 @@ Measured on 2026-12-22, during phase 11. Phases 12 to 14 will move these numbers
 ## Decisions
 
 - **Several pull requests, in order.** A 45,000 line diff cannot be reviewed. Each pull request holds at most 1,000 new lines of source, not counting files that only moved or files the build wrote. Every one leaves `main` in a state that can be installed, because people install from `main`. `phases/README.md` says one pull request per phase; this phase is the named exception.
-- **Two releases.** 1.0.3 goes out once the shipped files come from a build and no logic has changed. 1.0.4 goes out at the end. If building the files breaks someone's install, we want to hear it while there is only one possible cause.
+- **Two releases.** 1.0.4 goes out once the shipped files come from a build and no logic has changed. 1.0.5 goes out at the end. If building the files breaks someone's install, we want to hear it while there is only one possible cause.
 - **Moving and changing are separate commits.** A pull request that moves code does not touch a test's expectations. A pull request that touches a test's expectations does not move code.
 - **Tests get one doorway first.** The 50 files under `tests/` that import from `scripts/` are pointed at `tests/internals/` before anything moves. After that, moving a function means editing the doorway, and the test files stay as they were.
 - **What may change in a test, and when.** Section 2: import lines, and the few places that name a source folder or start a helper program, which ask the doorway instead. A release: the pinned version and changelog lines, wherever a search for the old version finds them (today `sim-release` and `sim-drift`), in the release's own pull request. Section 10: file names, types, `let`, fixed waits, and how a fake Docker is handed over.
