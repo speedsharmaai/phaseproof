@@ -31,8 +31,26 @@ export const testSources = (names: readonly string[]): readonly string[] => [
   ...TEST_PROGRAMS,
 ];
 
-export const strays = (found: readonly string[]): readonly string[] =>
-  found.filter((file) => !Object.hasOwn(SHIPPED_ENTRIES, file) && !KEPT_FILES.includes(file));
+type GitFiles = { readonly tracked: readonly string[]; readonly ignored: readonly string[] };
+
+const isOwnMap = (file: string): boolean =>
+  file.endsWith('.map') && Object.hasOwn(SHIPPED_ENTRIES, file.slice(0, -'.map'.length));
+
+// Files in the shipped folders that no entry builds. Only what git tracks, or a map left by a
+// coverage run, may be removed. Anything else is someone's work, unless git ignores it.
+export const strays = (
+  found: readonly string[],
+  { tracked, ignored }: GitFiles,
+): { readonly remove: readonly string[]; readonly refuse: readonly string[] } => {
+  const unbuilt = found.filter(
+    (file) => !Object.hasOwn(SHIPPED_ENTRIES, file) && !KEPT_FILES.includes(file),
+  );
+  const remove = unbuilt.filter((file) => tracked.includes(file) || isOwnMap(file));
+  return {
+    remove,
+    refuse: unbuilt.filter((file) => !remove.includes(file) && !ignored.includes(file)),
+  };
+};
 
 // A test finds its fixtures from its own location, so the bundle keeps the source file's.
 export const sourceLocation = (file: string): Readonly<Record<string, string>> => ({

@@ -4,13 +4,18 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
-import { build, transform, type BuildOptions, type Plugin } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import type { BuildOptions, Plugin } from 'esbuild';
+import { requireTools } from './installed.ts';
 import { banner, repoRoot, SHIPPED_ENTRIES, SHIPPED_FOLDERS } from './plan.ts';
 import { sourceLocation, strays, testSources } from './plan.ts';
 
 const ROOT = repoRoot(import.meta.url);
 const TESTS = join(ROOT, 'tests');
 const TEST_OUT = join(ROOT, '.build', 'tests');
+
+requireTools(ROOT);
+const { build, transform } = await import('esbuild');
 
 const SHARED = {
   absWorkingDir: ROOT,
@@ -53,15 +58,36 @@ const filesIn = (folder: string): readonly string[] =>
     .filter((entry) => !entry.isDirectory())
     .map((entry) => join(entry.parentPath, entry.name).slice(ROOT.length).replaceAll(sep, '/'));
 
+// Without git, or outside a checkout, the list is empty and no stray is removed.
+const gitFiles = (...which: readonly string[]): readonly string[] => {
+  const args = ['ls-files', '-z', ...which, '--', ...SHIPPED_FOLDERS];
+  const { stdout } = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+  return (stdout ?? '').split('\0').filter(Boolean);
+};
+
+// Asked before anything is written, so that a refusal leaves the folders as they were.
+const straysToRemove = (): readonly string[] => {
+  const { remove, refuse } = strays(SHIPPED_FOLDERS.flatMap(filesIn), {
+    tracked: gitFiles(),
+    ignored: gitFiles('--others', '--ignored', '--exclude-standard'),
+  });
+  if (refuse.length === 0) return remove;
+  process.stderr.write(
+    `${refuse.join(', ')}: no entry builds this and git does not track it. ` +
+      'Move it out of the shipped folders, then build again.\n',
+  );
+  process.exit(1);
+};
+
 const buildShipped = async (forCoverage: boolean): Promise<void> => {
+  const unbuilt = straysToRemove();
   const entries = Object.entries(SHIPPED_ENTRIES);
   const built = await Promise.all(
     entries.map(([output, source]) => bundleShipped(output, source, forCoverage)),
   );
   for (const [path, text] of built.flat()) save(path, text);
   chmodSync(join(ROOT, 'bin/phaseproof.mjs'), 0o755);
-  const strayFiles = forCoverage ? [] : strays(SHIPPED_FOLDERS.flatMap(filesIn));
-  for (const file of strayFiles) {
+  for (const file of forCoverage ? [] : unbuilt) {
     process.stderr.write(`removed ${file}: no entry builds it\n`);
     rmSync(join(ROOT, file));
   }

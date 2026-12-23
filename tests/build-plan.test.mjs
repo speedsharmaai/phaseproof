@@ -39,8 +39,12 @@ test('every test file but the golden one is bundled, and the programs they start
   assert.ok(!sources.includes('shipped.test.mjs') && !sources.includes('helpers.mjs'));
 });
 
-test('a file in a shipped folder that no entry builds is a stray', () => {
-  assert.deepEqual(strays(['scripts/hook.mjs', 'scripts/lib/empty.order', 'scripts/lib/old.mjs']), ['scripts/lib/old.mjs']);
+test('a file no entry builds is removed only if git tracks it or coverage left it there', () => {
+  const found = ['scripts/hook.mjs', 'scripts/lib/empty.order', 'scripts/lib/old.mjs', 'scripts/hook.mjs.map', 'scripts/mine.mjs', 'scripts/.DS_Store'];
+  assert.deepEqual(strays(found, { tracked: ['scripts/lib/old.mjs'], ignored: ['scripts/.DS_Store'] }), {
+    remove: ['scripts/lib/old.mjs', 'scripts/hook.mjs.map'],
+    refuse: ['scripts/mine.mjs'],
+  });
 });
 
 test('a bundled test keeps the location of its source file', () => {
