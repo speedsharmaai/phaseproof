@@ -10,3 +10,4 @@ export { ONLINE_ONLY, onlineSim, OWNER_ONLY, ownerAction, ownerSkill } from './o
 export type { OwnerEntry } from './owner';
 export type { Pipelines } from './shell/collector';
 export { MAX_READ, ownerWord } from './shell/owner-word';
+export { describeViolation, ownerNotice, type Changes } from './violation';

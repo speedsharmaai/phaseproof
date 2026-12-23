@@ -7,3 +7,6 @@ export { hiddenFromDiff, reviewDrift, type Review } from './review-drift';
 export { docsRecordFile, recordDocsReview, recordReview } from './review-records';
 export { reviewRecordFile } from './review-records';
 export { testTampering } from './tampering';
+export { dirtyCodeFiles } from './repo';
+export { snapshot, storeDir } from './snapshot';
+export { verify } from './verify';
