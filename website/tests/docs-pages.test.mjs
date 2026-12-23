@@ -150,3 +150,8 @@ test('a path may break after a slash; a command and an address stay whole', () =
   assert.equal(pieces('https://github.com/x ~/a 1/3'), 'https://github.com/<wbr>x ~/<wbr>a 1/3');
   assert.equal(pieces(''), '');
 });
+
+// A <wbr> breaks even where `white-space: pre` keeps every other line whole.
+test('on a wide screen the path breaks are switched off, so code keeps its own lines', () => {
+  assert.match(readFileSync(join(STYLES, 'code.css'), 'utf8'), /@media \(min-width: 640px\) \{[^}]*\bwbr \{\s*display: none;/);
+});

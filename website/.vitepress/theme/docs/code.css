@@ -80,6 +80,12 @@
   color: var(--pp-muted);
 }
 
+@media (min-width: 640px) {
+  #VPContent .vp-doc div[class*='language-'] wbr {
+    display: none;
+  }
+}
+
 @media (max-width: 639px) {
   #VPContent .vp-doc div[class*='language-'] pre {
     padding: 16px 0;

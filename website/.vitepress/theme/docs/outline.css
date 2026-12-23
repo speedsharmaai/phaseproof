@@ -20,11 +20,12 @@
 }
 
 #VPContent .VPDocAsideOutline .VPDocOutlineItem.nested {
+  padding-right: 0;
   padding-left: 14px;
 }
 
 #VPContent .VPDocAsideOutline .outline-link {
-  margin-left: -1px;
+  margin: 0 -4px 0 -1px;
   padding: 5px 0 5px 16px;
   border-left: 2px solid transparent;
   font-size: 15px;
