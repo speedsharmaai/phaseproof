@@ -56,7 +56,7 @@ The outside world is files, git, Docker, the network, the environment, the clock
 | Rule | Why | Checked by |
 |---|---|---|
 | Only files in an `io/` folder, and the entry files, touch the outside world. Everything else takes values and returns values | The logic can be tested without a disk | Lint. Elsewhere only `node:path`, `node:url`, `node:util`, `node:zlib` and hashing from `node:crypto` may be imported, and `process`, `Date.now`, `new Date()`, `Math.random` and random ids are refused |
-| Data from outside is read by a parser once, where it enters. It arrives as `unknown` and leaves as a type | Nothing further in has to check again | Lint for `JSON.parse`, review for the rest |
+| Data from outside is read by a parser once, where it enters. It arrives as `unknown` and leaves as a type | Nothing further in has to check again | Lint for `JSON.parse`, which only `src/kernel/json.ts` calls, review for the rest |
 | A parser accepts what older versions wrote. Unknown keys are kept, not refused | ADR 0008 promises that old approvals stay valid | Tests with old records |
 
 ## Errors

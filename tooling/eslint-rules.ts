@@ -80,6 +80,10 @@ export const edgeRules = (builtins: readonly string[]): object[] => [
   },
   edgeFree(builtins),
   {
+    files: ['src/kernel/json.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...syntaxRules({}), ...OUTSIDE] },
+  },
+  {
     files: ['src/entries/**/*.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...syntaxRules({ exitCode: true }), PARSE],

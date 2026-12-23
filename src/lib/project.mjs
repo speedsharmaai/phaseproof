@@ -1,8 +1,11 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { foldName as fold, sha256, toLf as lf, visibleText } from '../kernel/index.ts';
+import { isDirectory as isDir, readJson, readText, toProjectPath } from '../kernel/io/index.ts';
 import { loadRoles, signedRoles } from './roles.mjs';
+
+export { samePath, sha256, visibleText, foldName as fold } from '../kernel/index.ts';
+export { ensureLine, exactCase, gitHead, linkedPath, readJson, readText, toProjectPath, writeJson, writeTarget } from '../kernel/io/index.ts';
 
 export const DIR = '.phaseproof';
 
@@ -31,72 +34,12 @@ export function padPhase(id) {
 
 export const ppPath = (root, ...parts) => join(root, DIR, ...parts);
 
-function onDisk(path) {
-  const rest = [];
-  for (let cur = resolve(path); ; cur = dirname(cur)) {
-    try {
-      return join(realpathSync.native(cur), ...rest.reverse());
-    } catch {
-      if (dirname(cur) === cur) return resolve(path);
-      rest.push(basename(cur));
-    }
-  }
-}
-
-const inside = (rel) => Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
-
-export function writeTarget(root, file) {
-  let abs = resolve(root, file);
-  for (let hop = 0; hop < 40; hop++) {
-    try {
-      if (!lstatSync(abs).isSymbolicLink()) break;
-      abs = resolve(onDisk(dirname(abs)), readlinkSync(abs));
-    } catch {
-      break;
-    }
-  }
-  return join(onDisk(dirname(abs)), basename(abs));
-}
-
-export function toProjectPath(root, file) {
-  let rel = relative(resolve(root), resolve(root, file));
-  if (!inside(rel)) rel = relative(onDisk(root), onDisk(resolve(root, file)));
-  return inside(rel) ? rel.split(sep).join('/') : null;
-}
-
-const nfc = (s) => s.normalize('NFC');
-export const fold = (s) => nfc(s).toUpperCase().toLowerCase();
-export const samePath = (a, b) => fold(a) === fold(b);
-
 const stateDirName = (segment) => {
   const name = fold(segment).split(':')[0].replace(/[. ]+$/, '');
   return name === DIR || /^phasep~\d+$/.test(name);
 };
 export const inStateDir = (rel) => stateDirName(rel.split('/')[0]);
 
-export function linkedPath(root, rel) {
-  const parts = rel.split('/');
-  for (let i = 1; i <= parts.length; i++) {
-    try {
-      if (lstatSync(join(root, ...parts.slice(0, i))).isSymbolicLink()) return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-export function exactCase(root, rel) {
-  const parts = rel.split('/');
-  for (let i = 0; i < parts.length; i++) {
-    try {
-      if (!readdirSync(join(root, ...parts.slice(0, i))).some((name) => nfc(name) === nfc(parts[i]))) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
 export const isActive = (root) => Boolean(root) && existsSync(ppPath(root, 'state.json'));
 
 export function findRoot(start) {
@@ -104,39 +47,6 @@ export function findRoot(start) {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
     if (isActive(dir)) return dir;
     if (dirname(dir) === dir) return start;
-  }
-}
-
-export function readJson(file, fallback) {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-export function ensureLine(file, line) {
-  try {
-    if (!lstatSync(file).isFile()) return;
-  } catch (e) {
-    if (e.code !== 'ENOENT') return;
-  }
-  const text = readText(file) ?? '';
-  if (text.split(/\r?\n/).some((l) => l.trim() === line)) return;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`);
-}
-
-export function writeJson(file, data) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
-}
-
-export function readText(file) {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return null;
   }
 }
 
@@ -154,14 +64,6 @@ export function currentPhase(root) {
   return typeof phase === 'string' && /^\d{1,3}$/.test(phase) ? phase : null;
 }
 
-const isDir = (path) => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 export function phaseDirs(root, phase) {
   const base = join(root, 'phases');
   if (!isDir(base)) return [];
@@ -174,16 +76,6 @@ export function phaseDirs(root, phase) {
 
 export function phaseDir(root, phase) {
   return phaseDirs(root, phase)[0] ?? null;
-}
-
-export function visibleText(md) {
-  let text = md.replace(/\r/g, '').replace(/```[\s\S]*?(```|$)/g, '');
-  let before;
-  do {
-    before = text;
-    text = text.replace(/<!--[\s\S]*?(-->|$)/g, '');
-  } while (text !== before);
-  return text;
 }
 
 const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
@@ -241,8 +133,6 @@ export const reviewFile = (root, phase, kind) => ppPath(root, 'reviews', `phase-
 export const runFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-checks.json`);
 export const blockFile = (root, phase) => ppPath(root, 'blocks', `phase-${phase}.json`);
 
-export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-
 const SCOPE_FILES = ['scope.md', 'tasks.md', 'screens.md'];
 
 export function scopeText(root, phase) {
@@ -287,7 +177,6 @@ export function changedLocked(root, phase) {
     .sort();
 }
 
-const lf = (text) => text.replace(/\r\n/g, '\n');
 export const SIM_DIR = 'sim';
 const SIM_MAX_FILES = 1000;
 const SIM_MAX_BYTES = 16 * 1024 * 1024;
@@ -393,9 +282,4 @@ export function scopeMatches(root, phase, hash) {
 export function scopeChanged(root, phase) {
   const approval = readJson(approvalFile(root, phase), null);
   return Boolean(approval?.scopeHash) && !scopeMatches(root, phase, approval.scopeHash);
-}
-
-export function gitHead(root) {
-  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 20000 });
-  return r.status === 0 ? r.stdout.trim() : null;
 }

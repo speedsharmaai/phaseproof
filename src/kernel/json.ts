@@ -1,0 +1,16 @@
+// The one place JSON is parsed. The answer is unknown until a parser has read it.
+export const parseJson = (text: string): unknown => JSON.parse(text);
+
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+// Keys in one fixed order, so two equal values give the same text. Signed hashes are made from it,
+// so what JSON cannot write stays as it was: undefined, which `join` leaves out of a list.
+export const canonicalJson = (value: unknown): string | undefined => {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (!isRecord(value)) return JSON.stringify(value);
+  const pairs = Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+  return `{${pairs.join(',')}}`;
+};
