@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4 - 2026-12-24
+
+- phaseproof's own code now lives in `src/` and is built into the files you install. Nothing changes in how you install or use it: the built files are in the repository, and there are still no dependencies. The download grows from 218 KB to 424 KB, and the hook starts slightly sooner
+- On Node 24 and later, a simulation's realtime step said "the WebSocket did not open" when the app had opened the connection and then dropped it. It now says that the connection closed
+- To change phaseproof itself, see [CONTRIBUTING.md](CONTRIBUTING.md) for how to build it. Its tests now also run on Node 24
+
+Changes to earlier tests: the version pins moved to 1.0.4. Two tests that stop a program wait a moment for it to disappear. Tests import the source through `tests/internals/`
+
 ## 1.0.3 - 2026-12-23
 
 - The guides and the reference pages of the [website](https://speedsharmaai.github.io/phaseproof/guide/start-a-project) have the type, colours and spacing of the home page, in both themes. No words changed
