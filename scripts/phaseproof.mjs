@@ -6065,6 +6065,7 @@ function browserDiagnostics(root2, { node = process.versions.node } = {}) {
 // src/lib/sim/steps.mjs
 var MAX_BODY = 256 * 1024;
 var ABORT_WAIT_MS = 300;
+var TIMER_SLACK_MS = 50;
 var sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
 var StepFail = class extends Error {
   constructor(why, detail) {
@@ -6376,7 +6377,7 @@ async function wait(ctx, step2, caps) {
       last = e;
     }
     await settle();
-    if (Date.now() >= deadline) throw new StepFail("timeout", `the condition did not hold within ${step2.within} seconds (last: ${last.message})`);
+    if (Date.now() >= deadline - TIMER_SLACK_MS) throw new StepFail("timeout", `the condition did not hold within ${step2.within} seconds (last: ${last.message})`);
     await settle(sleep3((step2.every ?? 1) * 1e3));
   }
 }
