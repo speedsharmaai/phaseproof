@@ -1,0 +1,19 @@
+{
+  "providers": {
+    "ollama": {
+      "settings": {
+        "maxChars": 16000,
+        "timeoutMs": 300000,
+        "kind": "http",
+        "baseUrl": "http://localhost:11434/v1",
+        "keyEnv": null
+      },
+      "hash": "310e59cdc36bf2986301957812be12078f848be0e371c747d3754a18c4db6f45",
+      "allowedAt": "2026-12-23T18:06:19.648Z"
+    }
+  },
+  "ledger": {
+    "count": 1,
+    "head": "1ae132655276eced47fbc1962603cf0d153447c585b6e751face9cbdb5b37c87"
+  }
+}

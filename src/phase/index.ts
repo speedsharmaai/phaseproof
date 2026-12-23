@@ -13,3 +13,15 @@ export {
   type Config,
 } from './parsers';
 export { budgetOf, scopeCommands, scopeField, scopeList, type Budget } from './scope';
+export { hostOf, isLocalHost, sees, settingsHash, where } from './providers/describe';
+export {
+  lastAsked,
+  reviewsOf,
+  roundsUsed,
+  type Ledger,
+  type LedgerEntry,
+  type ReviewKey,
+} from './providers/ledger';
+export { resolveProviders, type Providers } from './providers/resolve';
+export { BUILTIN, PROVIDER_FIELDS, type Provider, type Settings } from './providers/settings';
+export type { Problem } from './providers/validate';

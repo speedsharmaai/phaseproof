@@ -202,7 +202,7 @@ export async function runReviews(root, { phase, kind, only = null, outsideOnly =
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key, settingsHash(p));
         const settings = settingsHash(p);
-        if ((last && last.fingerprint === fingerprint) || gitAsked(root, key, fingerprint, settings)) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ''}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind}.md` : `.phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`}`);
+        if ((last && last.fingerprint === fingerprint) || gitAsked(root, key, { fingerprint, settings })) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ''}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind}.md` : `.phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`}`);
         const seen = r.first && kind === 'code' ? codeFingerprint(root, base) : null;
         const brief = buildBrief(root, { kind, phase, provider: p, base });
         checkSize(brief, p.maxChars, r.provider);
