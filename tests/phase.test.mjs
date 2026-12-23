@@ -154,3 +154,10 @@ test('every tool has a place for its hook config', () => {
   assert.deepEqual(Object.keys(HOST_PLACES), [...HOST_NAMES]);
   assert.equal(HOST_PLACES.copilot.base.version, 1);
 });
+
+test('each heading takes only the bullets under it, however often it is repeated', () => {
+  const block = '**Locked tests:**\n\n\n- a.js\n- b.js\n\ntext\n- not this\n';
+  assert.deepEqual(scopeList(block.repeat(3), 'Locked tests'), Array(3).fill(['a.js', 'b.js']).flat());
+  assert.deepEqual(scopeList('**Locked tests:**\n**Locked tests:**\n- c.js', 'Locked tests'), ['c.js']);
+  assert.deepEqual(scopeList('**Locked tests:**\n\n', 'Locked tests'), []);
+});

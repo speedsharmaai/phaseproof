@@ -189,23 +189,24 @@ var signedSimOf = (approval) => {
 // src/phase/scope.ts
 var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
 var heading = (name6) => `^\\*\\*${name6}:\\*\\*[ \\t]*(.*)$`;
-var bulletsFrom = (lines, first) => {
-  const items = [];
-  for (const offset of Array(lines.length - first).keys()) {
-    const line = lines[first + offset] ?? "";
-    if (items.length === 0 && !line.trim()) continue;
-    if (!BULLET.test(line)) break;
-    items.push(line.replace(BULLET, ""));
-  }
-  return items;
+var bulletsIn = (region) => {
+  const first = region.findIndex((line) => line.trim());
+  if (first === -1) return [];
+  const list3 = region.slice(first);
+  const end = list3.findIndex((line) => !BULLET.test(line));
+  return list3.slice(0, end === -1 ? list3.length : end).map((line) => line.replace(BULLET, ""));
 };
 var entries = (text, name6) => {
   const lines = visibleText(text ?? "").split("\n");
   const head = new RegExp(heading(name6));
-  return lines.flatMap((line, at) => {
+  const found = lines.flatMap((line, at) => {
     const match = head.exec(line);
-    return match ? [{ value: match[1] ?? "", bullets: () => bulletsFrom(lines, at + 1) }] : [];
+    return match ? [{ at, value: match[1] ?? "" }] : [];
   });
+  return found.map(({ at, value }, index) => ({
+    value,
+    bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
+  }));
 };
 var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
@@ -270,17 +271,17 @@ var readAll = async (stream) => {
 
 // src/phase/io/records.ts
 import { existsSync } from "node:fs";
-import { dirname as dirname3, resolve as resolve2 } from "node:path";
+import { resolve as resolve2 } from "node:path";
 var loadConfig = (root) => parseConfig(readJson(ppPath(root, "config.json"), {}));
 var loadState = (root) => readJson(ppPath(root, "state.json"), null);
 var currentPhase = (root) => phaseOfState(loadState(root));
 var loadApproval = (root, phase) => parseApproval(readJson(approvalFile(root, phase), null));
 var isActive = (root) => root ? existsSync(ppPath(root, "state.json")) : false;
-var activeAbove = (folder) => {
-  if (isActive(folder)) return folder;
-  return dirname3(folder) === folder ? null : activeAbove(dirname3(folder));
+var findRoot = (start) => {
+  if (!start) return start;
+  const full = resolve2(start);
+  return [...foldersAbove(full), full].findLast(isActive) ?? start;
 };
-var findRoot = (start) => start ? activeAbove(resolve2(start)) ?? start : start;
 
 // src/phase/io/locks.ts
 var lockedDigest = (root, path) => {
@@ -297,17 +298,17 @@ var changedLocked = (root, phase) => {
 
 // src/phase/io/plugin-files.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { dirname as dirname4, join as join4, sep as sep2 } from "node:path";
+import { dirname as dirname3, join as join4, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_MARK = ".claude-plugin";
 var foldersUp = (dir) => {
-  const parent = dirname4(dir);
+  const parent = dirname3(dir);
   return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
 };
 var findPluginRoot = (file) => {
-  const up = foldersUp(dirname4(file));
+  const up = foldersUp(dirname3(file));
   const marked = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
-  return join4(marked ?? up[1] ?? dirname4(file), sep2);
+  return join4(marked ?? up[1] ?? dirname3(file), sep2);
 };
 var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
 var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
@@ -414,7 +415,7 @@ var simZone = (root, relativePath, phase = currentPhase(root)) => {
 
 // src/lib/roles.mjs
 import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
-import { dirname as dirname5, join as join7 } from "node:path";
+import { dirname as dirname4, join as join7 } from "node:path";
 
 // src/lib/providers.mjs
 var http = (baseUrl, keyEnv, maxChars) => ({ kind: "http", baseUrl, keyEnv, maxChars, timeoutMs: 3e5 });
@@ -857,11 +858,11 @@ function closedReason(root) {
 
 // src/lib/edits.mjs
 import { lstatSync as lstatSync7, statSync as statSync3 } from "node:fs";
-import { dirname as dirname6, join as join9 } from "node:path";
+import { dirname as dirname5, join as join9 } from "node:path";
 var editFile = (root) => ppPath(root, "cache", "last-edit.json");
 function writable(file) {
   try {
-    if (lstatSync7(dirname6(file)).isSymbolicLink()) return false;
+    if (lstatSync7(dirname5(file)).isSymbolicLink()) return false;
   } catch {
   }
   try {
@@ -889,7 +890,7 @@ function recordEdit(root, file, now = /* @__PURE__ */ new Date()) {
 
 // src/lib/history.mjs
 import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync4 } from "node:fs";
-import { dirname as dirname7 } from "node:path";
+import { dirname as dirname6 } from "node:path";
 
 // src/lib/verdict.mjs
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
@@ -936,7 +937,7 @@ function recordHistory(root, file) {
   if (readHistory(root).some((e) => e.review === review && e.phase === phase && e.kind === kind)) return false;
   const v = parseVerdict(text);
   const entry = { phase, kind, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root, REVIEWER[kind], phase) };
-  mkdirSync4(dirname7(historyFile(root)), { recursive: true });
+  mkdirSync4(dirname6(historyFile(root)), { recursive: true });
   const existing = readText(historyFile(root)) ?? "";
   appendFileSync2(historyFile(root), `${existing && !existing.endsWith("\n") ? "\n" : ""}${JSON.stringify(entry)}
 `);

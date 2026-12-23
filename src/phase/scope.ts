@@ -5,16 +5,13 @@ const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
 
 const heading = (name: string): string => `^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`;
 
-// The bulleted list under a heading line, after any blank lines.
-const bulletsFrom = (lines: readonly string[], first: number): readonly string[] => {
-  const items: string[] = [];
-  for (const offset of Array(lines.length - first).keys()) {
-    const line = lines[first + offset] ?? '';
-    if (items.length === 0 && !line.trim()) continue;
-    if (!BULLET.test(line)) break;
-    items.push(line.replace(BULLET, ''));
-  }
-  return items;
+// The bulleted list at the start of a region, after any blank lines.
+const bulletsIn = (region: readonly string[]): readonly string[] => {
+  const first = region.findIndex((line) => line.trim());
+  if (first === -1) return [];
+  const list = region.slice(first);
+  const end = list.findIndex((line) => !BULLET.test(line));
+  return list.slice(0, end === -1 ? list.length : end).map((line) => line.replace(BULLET, ''));
 };
 
 type Entry = { readonly value: string; readonly bullets: () => readonly string[] };
@@ -23,10 +20,16 @@ type Entry = { readonly value: string; readonly bullets: () => readonly string[]
 const entries = (text: string | null | undefined, name: string): readonly Entry[] => {
   const lines = visibleText(text ?? '').split('\n');
   const head = new RegExp(heading(name));
-  return lines.flatMap((line, at) => {
+  const found = lines.flatMap((line, at) => {
     const match = head.exec(line);
-    return match ? [{ value: match[1] ?? '', bullets: () => bulletsFrom(lines, at + 1) }] : [];
+    return match ? [{ at, value: match[1] ?? '' }] : [];
   });
+  // What is under a heading ends before the next one, so each line is read once however many
+  // headings there are.
+  return found.map(({ at, value }, index) => ({
+    value,
+    bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at)),
+  }));
 };
 
 const cleanPath = (value: string): string =>

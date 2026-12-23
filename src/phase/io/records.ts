@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { foldersAbove } from '../../kernel';
 import { readJson } from '../../kernel/io';
 import { approvalFile, ppPath } from '../files';
 import { parseApproval, parseConfig, phaseOfState, type Approval, type Config } from '../parsers';
@@ -18,11 +19,9 @@ export const loadApproval = (root: string, phase: string): Approval | null =>
 export const isActive = (root: string | null | undefined): boolean =>
   root ? existsSync(ppPath(root, 'state.json')) : false;
 
-const activeAbove = (folder: string): string | null => {
-  if (isActive(folder)) return folder;
-  return dirname(folder) === folder ? null : activeAbove(dirname(folder));
-};
-
 // The nearest folder at or above `start` that phaseproof is on in, else `start` itself.
-export const findRoot = <T extends string | null | undefined>(start: T): T | string =>
-  start ? (activeAbove(resolve(start)) ?? start) : start;
+export const findRoot = <T extends string | null | undefined>(start: T): T | string => {
+  if (!start) return start;
+  const full = resolve(start);
+  return [...foldersAbove(full), full].findLast(isActive) ?? start;
+};

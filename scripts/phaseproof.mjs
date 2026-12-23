@@ -425,23 +425,24 @@ var signedSimOf = (approval) => {
 // src/phase/scope.ts
 var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
 var heading = (name) => `^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`;
-var bulletsFrom = (lines, first2) => {
-  const items2 = [];
-  for (const offset of Array(lines.length - first2).keys()) {
-    const line = lines[first2 + offset] ?? "";
-    if (items2.length === 0 && !line.trim()) continue;
-    if (!BULLET.test(line)) break;
-    items2.push(line.replace(BULLET, ""));
-  }
-  return items2;
+var bulletsIn = (region) => {
+  const first2 = region.findIndex((line) => line.trim());
+  if (first2 === -1) return [];
+  const list5 = region.slice(first2);
+  const end = list5.findIndex((line) => !BULLET.test(line));
+  return list5.slice(0, end === -1 ? list5.length : end).map((line) => line.replace(BULLET, ""));
 };
 var entries = (text2, name) => {
   const lines = visibleText(text2 ?? "").split("\n");
   const head = new RegExp(heading(name));
-  return lines.flatMap((line, at2) => {
+  const found = lines.flatMap((line, at2) => {
     const match = head.exec(line);
-    return match ? [{ value: match[1] ?? "", bullets: () => bulletsFrom(lines, at2 + 1) }] : [];
+    return match ? [{ at: at2, value: match[1] ?? "" }] : [];
   });
+  return found.map(({ at: at2, value: value3 }, index) => ({
+    value: value3,
+    bullets: () => bulletsIn(lines.slice(at2 + 1, found[index + 1]?.at))
+  }));
 };
 var cleanPath = (value3) => value3.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value3) => Boolean(value3) && value3.toLowerCase() !== "none";
@@ -551,17 +552,17 @@ var exactCase = (root2, relativePath) => {
 
 // src/phase/io/records.ts
 import { existsSync } from "node:fs";
-import { dirname as dirname3, resolve as resolve2 } from "node:path";
+import { resolve as resolve2 } from "node:path";
 var loadConfig = (root2) => parseConfig(readJson(ppPath(root2, "config.json"), {}));
 var loadState = (root2) => readJson(ppPath(root2, "state.json"), null);
 var currentPhase = (root2) => phaseOfState(loadState(root2));
 var loadApproval = (root2, phase) => parseApproval(readJson(approvalFile(root2, phase), null));
 var isActive = (root2) => root2 ? existsSync(ppPath(root2, "state.json")) : false;
-var activeAbove = (folder) => {
-  if (isActive(folder)) return folder;
-  return dirname3(folder) === folder ? null : activeAbove(dirname3(folder));
+var findRoot = (start2) => {
+  if (!start2) return start2;
+  const full = resolve2(start2);
+  return [...foldersAbove(full), full].findLast(isActive) ?? start2;
 };
-var findRoot = (start2) => start2 ? activeAbove(resolve2(start2)) ?? start2 : start2;
 
 // src/phase/io/locks.ts
 var lockedDigest = (root2, path) => {
@@ -578,17 +579,17 @@ var changedLocked = (root2, phase) => {
 
 // src/phase/io/plugin-files.ts
 import { existsSync as existsSync2 } from "node:fs";
-import { dirname as dirname4, join as join4, sep as sep2 } from "node:path";
+import { dirname as dirname3, join as join4, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_MARK = ".claude-plugin";
 var foldersUp = (dir) => {
-  const parent = dirname4(dir);
+  const parent = dirname3(dir);
   return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
 };
 var findPluginRoot = (file) => {
-  const up = foldersUp(dirname4(file));
+  const up = foldersUp(dirname3(file));
   const marked2 = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
-  return join4(marked2 ?? up[1] ?? dirname4(file), sep2);
+  return join4(marked2 ?? up[1] ?? dirname3(file), sep2);
 };
 var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
 var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
@@ -687,11 +688,11 @@ var scopeChanged = (root2, phase) => {
 
 // src/lib/roles.mjs
 import { appendFileSync as appendFileSync2, existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4 } from "node:fs";
-import { dirname as dirname6, join as join8 } from "node:path";
+import { dirname as dirname5, join as join8 } from "node:path";
 
 // src/lib/providers.mjs
 import { accessSync, appendFileSync, constants, existsSync as existsSync3, mkdirSync as mkdirSync2, realpathSync as realpathSync2, renameSync, statSync as statSync2 } from "node:fs";
-import { delimiter, dirname as dirname5, isAbsolute as isAbsolute2, join as join7, resolve as resolve3 } from "node:path";
+import { delimiter, dirname as dirname4, isAbsolute as isAbsolute2, join as join7, resolve as resolve3 } from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
 var http = (baseUrl, keyEnv, maxChars) => ({ kind: "http", baseUrl, keyEnv, maxChars, timeoutMs: 3e5 });
 var BUILTIN = {
@@ -823,7 +824,7 @@ function appendLedger(root2, entry2) {
   const ledger = readLedger(root2);
   if (!ledger.ok) throw new Error(ledger.why);
   const line = JSON.stringify({ ...entry2, prev: ledger.head });
-  mkdirSync2(dirname5(ledgerFile(root2)), { recursive: true });
+  mkdirSync2(dirname4(ledgerFile(root2)), { recursive: true });
   appendFileSync(ledgerFile(root2), `${line}
 `);
   writeJson(allowFile(root2), { ...readAllowed(root2), ledger: { count: ledger.entries.length + 1, head: sha256(line) } });
@@ -850,13 +851,13 @@ var gitAsked = (root2, key3, fingerprint, settings) => Boolean(readCounts(root2)
 var lockFile = (root2) => ppPath(root2, "runs", "outside-reviews.lock");
 var reasonOf = (e) => ({ EACCES: "is read-only for this user", EPERM: "is read-only for this user", EROFS: "is on a read-only disk", EISDIR: "is a folder where a file should be", ENOTDIR: "has a file where a folder should be" })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
 function creatable(file) {
-  for (let dir = dirname5(file); ; dir = dirname5(dir)) {
+  for (let dir = dirname4(file); ; dir = dirname4(dir)) {
     try {
       if (!statSync2(dir).isDirectory()) return "cannot be created: a file is in the way";
       accessSync(dir, constants.W_OK | constants.X_OK);
       return null;
     } catch (e) {
-      if (e.code !== "ENOENT" || dirname5(dir) === dir) return reasonOf(e);
+      if (e.code !== "ENOENT" || dirname4(dir) === dir) return reasonOf(e);
     }
   }
 }
@@ -1183,7 +1184,7 @@ import { spawnSync as spawnSync3 } from "node:child_process";
 
 // src/lib/install.mjs
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync5, lstatSync as lstatSync4, mkdirSync as mkdirSync4, readdirSync as readdirSync4, rmSync, rmdirSync, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname7, join as join9 } from "node:path";
+import { dirname as dirname6, join as join9 } from "node:path";
 var hostsFile = (root2) => ppPath(root2, "approvals", "hosts.json");
 var NO_SKILL = /* @__PURE__ */ new Set(["approve", "allow", "install", "uninstall", "stack", "simulate", "proof"]);
 var BEGIN = "<!-- phaseproof:begin -->";
@@ -1289,7 +1290,7 @@ function problemWith(root2, rel) {
       st = lstatSync4(at2);
     } catch (e) {
       if (e.code !== "ENOENT") return reason(e);
-      return writableDir(dirname7(at2)) ?? null;
+      return writableDir(dirname6(at2)) ?? null;
     }
     if (st.isSymbolicLink()) return `${parts.slice(0, i + 1).join("/")} is a link`;
     if (i < parts.length - 1 && !st.isDirectory()) return `${parts.slice(0, i + 1).join("/")} is a file where a folder should be`;
@@ -1305,12 +1306,12 @@ function problemWith(root2, rel) {
   return null;
 }
 function writableDir(dir) {
-  for (let d = dir; ; d = dirname7(d)) {
+  for (let d = dir; ; d = dirname6(d)) {
     try {
       accessSync2(d, constants2.W_OK | constants2.X_OK);
       return statSync3(d).isDirectory() ? null : "has a file where a folder should be";
     } catch (e) {
-      if (e.code !== "ENOENT" || dirname7(d) === d) return reason(e);
+      if (e.code !== "ENOENT" || dirname6(d) === d) return reason(e);
     }
   }
 }
@@ -3691,7 +3692,7 @@ import { spawnSync as spawnSync8 } from "node:child_process";
 
 // src/lib/facts.mjs
 import { lstatSync as lstatSync11, readdirSync as readdirSync7, rmSync as rmSync3, statSync as statSync6 } from "node:fs";
-import { dirname as dirname8, join as join16 } from "node:path";
+import { dirname as dirname7, join as join16 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var MAX_PATTERN = 200;
 var TEXT_MAX = 250;
@@ -3946,7 +3947,7 @@ function checkSize(brief, limit, name) {
 
 // src/lib/history.mjs
 import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync5 } from "node:fs";
-import { dirname as dirname9 } from "node:path";
+import { dirname as dirname8 } from "node:path";
 
 // src/lib/verdict.mjs
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
@@ -3993,7 +3994,7 @@ function recordHistory(root2, file) {
   if (readHistory(root2).some((e) => e.review === review && e.phase === phase && e.kind === kind2)) return false;
   const v = parseVerdict(text2);
   const entry2 = { phase, kind: kind2, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root2, REVIEWER[kind2], phase) };
-  mkdirSync5(dirname9(historyFile(root2)), { recursive: true });
+  mkdirSync5(dirname8(historyFile(root2)), { recursive: true });
   const existing = readText(historyFile(root2)) ?? "";
   appendFileSync3(historyFile(root2), `${existing && !existing.endsWith("\n") ? "\n" : ""}${JSON.stringify(entry2)}
 `);
@@ -4462,7 +4463,7 @@ function report(root2) {
 
 // src/lib/sim/init.mjs
 import { existsSync as existsSync10, mkdirSync as mkdirSync8, readFileSync as readFileSync12, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename3, dirname as dirname10, join as join23 } from "node:path";
+import { basename as basename3, dirname as dirname9, join as join23 } from "node:path";
 
 // src/lib/sim/docker.mjs
 import { spawn as spawn2, spawnSync as spawnSync10 } from "node:child_process";
@@ -5048,7 +5049,7 @@ function simInit(root2, args, out) {
   const name = basename3(root2).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sim";
   const manifest = { version: 1, name, ...file ? { compose: [file] } : {}, overlay: OVERLAY, services, door, ...Object.keys(mockEntries).length ? { mocks: mockEntries } : {} };
   const head = "# Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.\n# phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.\n";
-  mkdirSync8(dirname10(join23(root2, OVERLAY)), { recursive: true });
+  mkdirSync8(dirname9(join23(root2, OVERLAY)), { recursive: true });
   writeFileSync5(join23(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
   writeFileSync5(join23(root2, MANIFEST), prettyManifest(manifest));
   out(`wrote ${MANIFEST}, ${OVERLAY}${mocks.length ? ` and stubs under sim/mocks/${mocks.map((m) => m.api).join(", sim/mocks/")}` : ""}`);
@@ -5061,7 +5062,7 @@ sim up refuses until these are fixed.`);
 
 // src/lib/sim/run.mjs
 import { existsSync as existsSync12, mkdirSync as mkdirSync9, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
-import { dirname as dirname11 } from "node:path";
+import { dirname as dirname10 } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // src/lib/sim/seal.mjs
@@ -5477,7 +5478,7 @@ ${tail(model.stderr, 10)}`);
     for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
     const file = composeFile(root2);
     ensureLine(ppPath(root2, ".gitignore"), "cache/");
-    mkdirSync9(dirname11(file), { recursive: true });
+    mkdirSync9(dirname10(file), { recursive: true });
     rmSync5(file, { force: true });
     writeFileSync6(file, `${JSON.stringify(rendered)}
 `, { mode: 384 });
@@ -8349,7 +8350,7 @@ var templateText = (name) => readFileSync19(pluginFile("templates", "proof", nam
 
 // src/lib/proof/output.mjs
 import { copyFileSync as copyFileSync2, existsSync as existsSync16, lstatSync as lstatSync18, mkdirSync as mkdirSync15, mkdtempSync as mkdtempSync4, readFileSync as readFileSync20, readdirSync as readdirSync14, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync9, writeFileSync as writeFileSync11 } from "node:fs";
-import { dirname as dirname12, isAbsolute as isAbsolute7, join as join37, relative as relative4, resolve as resolve5, sep as sep4 } from "node:path";
+import { dirname as dirname11, isAbsolute as isAbsolute7, join as join37, relative as relative4, resolve as resolve5, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync12 } from "node:child_process";
 
 // src/lib/proof/render.mjs
@@ -8696,7 +8697,7 @@ function writeOut(root2, wanted, report2, cwd) {
   writeFileSync11(join37(dir, MARKER), `${JSON.stringify({ files: report2.files })}
 `);
   for (const f of report2.files) {
-    mkdirSync15(dirname12(join37(dir, f)), { recursive: true });
+    mkdirSync15(dirname11(join37(dir, f)), { recursive: true });
     copyFileSync2(join37(report2.dir, f), join37(dir, f));
   }
   try {

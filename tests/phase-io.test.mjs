@@ -48,6 +48,8 @@ test('a project is active where it has a state, and is found from any folder bel
   assert.equal(findRoot(undefined), undefined);
   const elsewhere = project({});
   assert.equal(findRoot(elsewhere), elsewhere);
+  const deep = join(root, 'a/'.repeat(50_000));
+  assert.equal(findRoot(deep), root);
   assert.equal(currentPhase(root), '01');
   assert.deepEqual(loadState(root), { phase: '01', x: 1 });
 });
