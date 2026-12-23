@@ -30,15 +30,16 @@ const shown = (html) =>
 // The words of a Markdown page: without its header, its link addresses, the alt text of pictures, the
 // names of code languages and the numbers of ordered lists, which the browser draws itself.
 const written = (markdown) => {
-  let fence = null;
+  const fences = [];
   const lines = readHeader(markdown).body.split('\n').map((line) => {
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence) {
-      if (mark?.startsWith(fence)) fence = null;
-      return mark && !fence ? '' : line;
+    if (fences.length) {
+      if (!mark?.startsWith(fences[0])) return line;
+      fences.pop();
+      return '';
     }
     if (mark) {
-      fence = mark;
+      fences.push(mark);
       return '';
     }
     return line
@@ -54,7 +55,7 @@ test('the sixteen docs pages are built', () => {
 });
 
 test('every body cell has its column name, and every table its roles', () => {
-  let cells = 0;
+  const counts = [];
   for (const { page } of PAGES) {
     for (const [table] of article(read(page)).matchAll(/<table\b[\s\S]*?<\/table>/g)) {
       const list = tags(table);
@@ -65,9 +66,10 @@ test('every body cell has its column name, and every table its roles', () => {
         for (const { attrs } of list.filter((t) => t.name === name)) assert.equal(attrs.role, role, `${page}: ${name}`);
       }
       list.filter((t) => t.name === 'td').forEach(({ attrs }, index) => assert.equal(decode(attrs['data-label']), head[index % head.length], `${page}: cell ${index}`));
-      cells += list.filter((t) => t.name === 'td').length;
+      counts.push(list.filter((t) => t.name === 'td').length);
     }
   }
+  const cells = counts.reduce((sum, count) => sum + count, 0);
   assert.ok(cells > 200, `${cells} cells`);
 });
 

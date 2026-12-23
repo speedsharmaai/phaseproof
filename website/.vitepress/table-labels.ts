@@ -25,13 +25,13 @@ const plain = (inline: Token): string =>
 
 export function labelTables(tokens: Token[]): void {
   const heads: string[] = [];
-  let column = 0;
+  const row: Token[] = [];
   tokens.forEach((token, index) => {
     const role = ROLES[token.type];
     if (role) token.attrSet('role', role);
     if (token.type === 'table_open') heads.length = 0;
-    if (token.type === 'tr_open') column = 0;
+    if (token.type === 'tr_open') row.length = 0;
     if (token.type === 'th_open') heads.push(plain(tokens[index + 1]!));
-    if (token.type === 'td_open') token.attrSet('data-label', heads[column++] ?? '');
+    if (token.type === 'td_open') token.attrSet('data-label', heads[row.push(token) - 1] ?? '');
   });
 }

@@ -1,8 +1,4 @@
 /* The top bar of a page with a sidebar: one flat strip, its line across the whole width. */
-.VPNavBar.VPNavBar.has-sidebar .VPNavBarTitle .title {
-  font-weight: 400;
-}
-
 .VPNavBar.VPNavBar.has-sidebar .VPNavBarAppearance {
   margin-right: -7px;
 }

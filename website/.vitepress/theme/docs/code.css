@@ -62,9 +62,9 @@
   background-color: var(--pp-accent-soft);
 }
 
+/* The tick alone says it copied: VitePress's "Copied" label would sit over the code. */
 #VPContent .vp-doc div[class*='language-'] > button.copy.copied::before {
-  height: 44px;
-  border-radius: 8px 0 0 8px;
+  content: none;
 }
 
 /* Three colours in code: ink, the accent for names and numbers, muted for comments. */

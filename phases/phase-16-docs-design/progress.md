@@ -108,16 +108,16 @@ The three trials, each made and undone: without the markdown rule the cell test 
 - Search shows every result and scrolls; the export was drawn with seven. Their order follows today's words.
 - The "x" in the search box empties the field, as VitePress's button does. It does not close the box. "Esc" and a click outside do.
 - The search box has no green edge when the field has focus; the text cursor marks it.
-- Text is drawn by Chromium, not Pencil, so a few lines break elsewhere: some outline entries, and in one phone code block the export leaves a "/" at the end of a line.
+- Text is drawn by Chromium, not Pencil, so a line can break elsewhere: in one phone code block the export leaves a "/" at the end of a line. The laptop outline wraps as drawn on `models-and-reviewers` and `commands`.
 - Page ends are up to 14 pixels taller (`what-it-runs-and-sends` at 390; `hosts` at 1440 is 8).
 - On a phone the menu and search icons are a shade lighter or heavier than drawn.
-- On docs pages the phone's logo is 32 and the wordmark is regular weight, as the exports have them. The landing page keeps 36 and medium.
-- The "Copied" label, hover and focus are not drawn; they use the same colours.
+- On docs pages the phone's logo is 32, as the exports have it; the landing page keeps 36. The wordmark is medium weight on both: its ink in the export (473) is the ink of weight 500 (476), not of 400 (408).
+- Hover, focus and the tick after copying are not drawn; they use the same colours. VitePress's "Copied" label is off, since it sat over the code.
 - The changelog export is older than the 1.0.2 and 1.0.3 entries, and "Use another tool" has the newer "Without Claude" section.
 
 ## Size
 
-Over the line budget: 1,174 lines in 21 files, against 1,100 and 35, counted as the gate counts (added plus deleted against `main`, documents left out). About 870 are CSS and 170 the new test file. The gate reports it as a warning. The owner can raise the budget; nothing was squeezed to fit.
+Over the line budget: 1,172 lines in 21 files, against 1,100 and 35, counted as the gate counts (added plus deleted against `main`, documents left out). About 870 are CSS and 170 the new test file. The gate reports it as a warning. The owner can raise the budget; nothing was squeezed to fit.
 
 An earlier `npm test` run had one failure, the second release pin in `tests/sim-drift.test.mjs`. It is moved, and the run above is after that.
 
@@ -126,3 +126,4 @@ An earlier `npm test` run had one failure, the second release pin in `tests/sim-
 - Design review, code review, pull request, CI, merge, tag, GitHub release, the live checks and the fresh install.
 - Safari, Firefox, a real phone and a screen reader. Chromium only. The slash breaks and the switch that turns them off on a wide screen are the part to try in Safari.
 - Dark pictures were compared with exports for the four drawn pages only.
+- A refused clipboard on a docs page. VitePress shows nothing when the browser rejects the write; only the allowed case was tried.
