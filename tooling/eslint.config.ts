@@ -4,9 +4,10 @@ import type { Linter } from 'eslint';
 import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 import { edgeRules, syntaxRules } from './eslint-rules.ts';
+import { JAVASCRIPT_FOLDERS } from './graph.ts';
 
-// Source that is still JavaScript. A section that converts a folder takes its line out.
-const STILL_JAVASCRIPT = ['src/cli/**/*.mjs', 'src/hosts/**/*.mjs', 'src/lib/**/*.mjs'];
+// Source that is still JavaScript, from the list the graph check uses.
+const STILL_JAVASCRIPT = JAVASCRIPT_FOLDERS.map((folder) => `src/${folder}/**/*.mjs`);
 
 const SIZE: Linter.RulesRecord = {
   'max-lines': ['error', 200],

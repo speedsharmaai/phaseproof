@@ -12,14 +12,17 @@ const forward = (file: string): string => file.replaceAll(sep, '/');
 
 const sources = (): readonly string[] =>
   readdirSync(join(ROOT, 'src'), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.(ts|mjs|json)$/.test(entry.name))
+    .filter((entry) => !entry.isDirectory() && entry.name !== '.DS_Store')
     .map((entry) => forward(relative(ROOT, join(entry.parentPath, entry.name))));
 
 // Every source file is an entry point, so a file nothing ships is checked as well.
+const READABLE = /\.([cm]?[jt]s|[jt]sx|json)$/;
+const CODE = /\.([cm]?[jt]s|[jt]sx)$/;
+
 const bundled = async (files: readonly string[]): Promise<ReadonlyMap<string, string[]>> => {
   const { metafile } = await build({
     absWorkingDir: ROOT,
-    entryPoints: [...files],
+    entryPoints: files.filter((file) => READABLE.test(file)),
     outdir: join(ROOT, '.build', 'graph'),
     bundle: true,
     format: 'esm',
@@ -43,9 +46,9 @@ const resolveImport = (from: string, path: string): string | undefined => {
   return found && forward(relative(ROOT, found));
 };
 
-// The bundler leaves out imports of types only, so TypeScript files are read as well.
+// The bundler leaves out imports of types only, so the code is read as well.
 const written = (file: string): readonly string[] => {
-  if (!file.endsWith('.ts')) return [];
+  if (!CODE.test(file)) return [];
   const { importedFiles } = ts.preProcessFile(readFileSync(join(ROOT, file), 'utf8'), true, true);
   return importedFiles
     .filter(({ fileName }) => fileName.startsWith('.'))

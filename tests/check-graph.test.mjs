@@ -112,3 +112,40 @@ test('the command reports 0 problems and exits 0 for a tree that keeps the rules
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0 problem/);
 });
+
+test('a .mjs file in a converted folder is reported, and so is what it imports upwards', () => {
+  const found = problems({ 'src/kernel/a.mjs': ['src/phase/index.ts'], 'src/phase/index.ts': [] });
+  assert.deepEqual(found, [
+    'src/kernel/a.mjs: a converted folder holds only .ts and .json files',
+    'src/kernel/a.mjs -> src/phase/index.ts: goes up to a folder above it',
+  ]);
+});
+
+test('other kinds of file are reported wherever they are', () => {
+  const kinds = ['src/lib/a.js', 'src/lib/b.mts', 'src/kernel/c.cjs', 'src/entries/d.tsx'];
+  const found = problems(Object.fromEntries(kinds.map((file) => [file, []])));
+  assert.equal(found.length, kinds.length);
+});
+
+test('JSON of another folder skips its index like any other file', () => {
+  const found = problems({ 'src/lib/a.mjs': ['src/phase/table.json'], 'src/phase/table.json': [] });
+  assert.deepEqual(found, ["src/lib/a.mjs -> src/phase/table.json: skips that folder's index.ts"]);
+});
+
+test('an import that leaves src/ is reported', () => {
+  const found = problems({ 'src/lib/a.mjs': ['package.json'] });
+  assert.deepEqual(found, ['src/lib/a.mjs -> package.json: leaves src/']);
+});
+
+test('the command reads .js and .mts files, and sees imports that leave src/', { skip }, () => {
+  const result = run({
+    'package.json': '{}',
+    'src/kernel/index.ts': "export { default } from '../../package.json';\n",
+    'src/lib/a.js': "import '../kernel/index.ts';\n",
+    'src/lib/b.mts': 'export const two = 2;\n',
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /src\/kernel\/index\.ts -> package\.json: leaves src/);
+  assert.match(result.stderr, /src\/lib\/a\.js: a converted folder holds only/);
+  assert.match(result.stderr, /src\/lib\/b\.mts: a converted folder holds only/);
+});

@@ -19,6 +19,10 @@ export const LAYERS: readonly string[] = [
   'entries',
 ];
 
+// Not converted yet: the lint config leaves these out, and they may import upwards and in circles
+// among themselves. A section that converts a folder takes it off the list.
+export const JAVASCRIPT_FOLDERS: readonly string[] = ['cli', 'hosts', 'lib'];
+
 const FORBIDDEN_FOLDERS: readonly string[] = ['utils', 'helpers', 'common', 'misc'];
 
 export type Graph = ReadonlyMap<string, ReadonlySet<string>>;
@@ -27,7 +31,8 @@ type Edge = readonly [from: string, to: string];
 
 const folderOf = (file: string): string => file.split('/')[1] ?? '';
 
-const isConverted = (file: string): boolean => file.endsWith('.ts');
+const isConverted = (file: string): boolean =>
+  file.endsWith('.ts') || !JAVASCRIPT_FOLDERS.includes(folderOf(file));
 
 const isPublic = (file: string): boolean => /^src\/[^/]+\/(io\/)?index\.ts$/.test(file);
 
@@ -39,13 +44,16 @@ const goesUp = ([from, to]: Edge): boolean =>
   folderOf(from) !== folderOf(to) &&
   LAYERS.indexOf(folderOf(to)) > LAYERS.indexOf(folderOf(from));
 
+const leavesSource = ([, to]: Edge): boolean => !to.startsWith('src/');
+
 const skipsIndex = ([from, to]: Edge): boolean =>
-  isConverted(to) && folderOf(from) !== folderOf(to) && !isPublic(to);
+  !leavesSource([from, to]) && isConverted(to) && folderOf(from) !== folderOf(to) && !isPublic(to);
 
 const reachesOutside = ([from, to]: Edge): boolean =>
   isConverted(from) && !isAtTheEdge(from) && to.includes('/io/');
 
 const EDGE_RULES: readonly (readonly [(edge: Edge) => boolean, string])[] = [
+  [leavesSource, 'leaves src/'],
   [goesUp, 'goes up to a folder above it'],
   [skipsIndex, "skips that folder's index.ts"],
   [reachesOutside, 'reaches io/ from a file that is not at an edge'],
@@ -96,7 +104,16 @@ const folderProblems = (files: readonly string[]): readonly string[] => {
   });
 };
 
+// Any other kind of file would be neither linted nor read for its imports.
+const kindProblems = (files: readonly string[]): readonly string[] =>
+  files.flatMap((file) => {
+    if (/\.(ts|json)$/.test(file)) return [];
+    const isOldSource = file.endsWith('.mjs') && JAVASCRIPT_FOLDERS.includes(folderOf(file));
+    return isOldSource ? [] : [`${file}: a converted folder holds only .ts and .json files`];
+  });
+
 export const graphProblems = (graph: Graph): readonly string[] => [
+  ...kindProblems([...graph.keys()]),
   ...folderProblems([...graph.keys()]),
   ...edgeProblems(graph),
   ...cycleProblems(graph),
