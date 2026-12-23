@@ -28,20 +28,26 @@ const hook = (root, host, file) => {
   return spawnSync(process.execPath, [HOOK, '--host', host], { input, env, encoding: 'utf8' });
 };
 
+// Both hosts are answered in the same shape. Anything else on stdout, or nothing, is not a denial.
+const denial = (result) => {
+  const answer = JSON.parse(result.stdout).hookSpecificOutput;
+  assert.equal(answer.permissionDecision, 'deny');
+  return answer.permissionDecisionReason;
+};
+
 for (const host of Object.keys(CALLS)) {
   test(`${host}: a very deep locked test path in scope.md leaves the gate shut`, (t) => {
     const root = approvedProject(t);
     const line = `\n**Locked tests:** /${DEEP}t.test.js\n`;
     appendFileSync(join(root, 'phases/phase-01-auth/scope.md'), line);
     const result = hook(root, host, 'src/a.js');
-    assert.match(result.stdout + result.stderr, /scope/i);
-    assert.match(result.stdout + result.stderr, /deny|changed/i);
+    assert.match(denial(result), /scope/i);
   });
 
   test(`${host}: a write to a very deep path inside a closed project is denied`, (t) => {
     const root = tempProject(t);
     cli(root, 'init', '--check', 'node -e 0');
     const result = hook(root, host, `${DEEP}x.js`);
-    assert.match(result.stdout + result.stderr, /phaseproof|phase/i);
+    assert.match(denial(result), /^phaseproof: /);
   });
 }
