@@ -6,4 +6,4 @@
 - `tests/internals/paths.mjs` answers where the source is and which file starts a helper program.
 - `tests/doorway.test.mjs` fails when a test reaches into `scripts/` again. It reads quoted relative paths, so a path put together with `join` gets past it.
 - 56 files imported from `scripts/`, not the 50 in the plan, which was counted before phases 12 to 14.
-- For section 3: the `sim.json` keys test in `tests/docs.test.mjs` also reads every source file under `scripts/lib`. The plan does not list it, so it is unchanged here.
+- A fourth test reads the source: the `sim.json` keys test in `tests/docs.test.mjs`. The plan does not list it; it asks the doorway for the folder too.

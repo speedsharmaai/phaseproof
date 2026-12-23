@@ -19,10 +19,10 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 ## 2 · One doorway for the tests
 
 - [x] `tests/internals/`: one small file per module the tests use today, each passing on what that module exports. When a later section changes how a function is called, the doorway keeps the old call working, so the tests do not notice
-- [x] Point the 50 files under `tests/` that import from `scripts/` at the doorway
-- [x] Two things the doorway also answers: where the source folder is, for the three tests that read source files (`sim-faults`, `stack`, `owner-only`); and which file to start for a helper program such as `tests/fixtures/cli-child.mjs` or `tests/e2e/prepare-example.mjs`
+- [x] Point the 56 files under `tests/` that import from `scripts/` at the doorway
+- [x] Two things the doorway also answers: where the source folder is, for the four tests that read source files (`sim-faults`, `stack`, `owner-only`, `docs`); and which file to start for a helper program such as `tests/fixtures/cli-child.mjs` or `tests/e2e/prepare-example.mjs`
 
-**Check:** `git diff --stat` for this pull request shows changes only under `tests/`. Outside `tests/internals/`, the only changed lines are imports, the source folder in those three tests, and the places that start a helper program. Searching `tests/` for imports from `scripts/` finds them only in `tests/internals/`. The number of passing tests is the same as before.
+**Check:** `git diff --stat` for this pull request shows changes only under `tests/`. Outside `tests/internals/`, the only changed lines are imports, the source folder in those four tests, and the places that start a helper program. Searching `tests/` for imports from `scripts/` finds them only in `tests/internals/`. The number of passing tests is the same as before.
 
 ## 3 · The build, with no change in logic
 

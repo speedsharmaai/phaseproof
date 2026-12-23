@@ -14,6 +14,7 @@ import { PROVIDER_FIELDS } from './internals/lib/providers.mjs';
 import { DEFAULTS, ENTRY_KEYS } from './internals/lib/roles.mjs';
 import { MOCK_ACTIONS, SERVICE_ACTIONS } from './internals/lib/sim/faults.mjs';
 import { SCENARIO_KEYS, STEP_KINDS } from './internals/lib/sim/scenario.mjs';
+import { LIB_DIR } from './internals/paths.mjs';
 import { docPages } from './helpers.mjs';
 import { composeSecrets, leaks, reportFiles, unzip } from './leaks.mjs';
 import { anchors, commandsNamed, links, localTarget, skillsNamed } from './markdown.mjs';
@@ -101,7 +102,7 @@ test('the commands page holds the script\'s own help, so no option is missing fr
 });
 
 test('every sim.json key the code reads is documented', () => {
-  const code = readdirSync(at('scripts/lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => read(`scripts/lib/${f.replaceAll('\\', '/')}`)).join('\n');
+  const code = readdirSync(at(LIB_DIR), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => read(`${LIB_DIR}/${f.replaceAll('\\', '/')}`)).join('\n');
   const keys = [...new Set([...code.matchAll(/\bmanifest\??\.([a-zA-Z]+)/g)].map((m) => m[1]))].filter((k) => k !== 'mjs');
   assert.ok(keys.includes('mocks') && keys.includes('redact'), 'the reader finds the keys');
   documented('scenarios', 'sim.json', [...keys, 'version', 'name']);
