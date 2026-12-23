@@ -9,7 +9,7 @@ const LISTS: readonly string[] = ['doc-reviewer', 'code-reviewer'];
 
 type Head = { readonly row: Row; readonly problems: readonly Problem[] };
 
-const firstReviewer = (row: Row, entry: Entry, at: Listed): Head => {
+const firstReviewer = (row: Row, entry: Entry, at: Position): Head => {
   if (!LISTS.includes(row.role)) {
     const message = 'is only for doc-reviewer and code-reviewer';
     return { row, problems: [{ key: `${at.prefix}.provider`, message }] };
@@ -59,10 +59,10 @@ const tierChoice = (row: Row, entry: Entry, prefix: string): Head => {
   return { row: effort.row, problems: [...fields, ...model.problems, ...effort.problems] };
 };
 
-type Listed = { readonly prefix: string; readonly context: Context };
+type Position = { readonly prefix: string; readonly context: Context };
 
 // The entry for the tool's own reviewer, or for any other role.
-const headOf = (row: Row, entry: unknown, at: Listed): Head => {
+const headOf = (row: Row, entry: unknown, at: Position): Head => {
   if (!isRecord(entry)) {
     const message = 'must be an object like {"model": "sonnet", "effort": "high"}';
     return { row, problems: [{ key: at.prefix, message }] };

@@ -738,21 +738,21 @@ var entryProblems = (key, entry, known) => {
   }
   return problems;
 };
-var oneOutside = (listed, extra, isRepeat) => {
+var oneOutside = (seat, extra, isRepeat) => {
   if (!isRecord(extra)) {
     const message = 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}';
-    return { problems: [{ key: listed.key, message }], outside: [] };
+    return { problems: [{ key: seat.key, message }], outside: [] };
   }
   const { provider, model, required } = extra;
-  const problems = [...entryProblems(listed.key, extra, listed.context.known)];
+  const problems = [...entryProblems(seat.key, extra, seat.context.known)];
   if (typeof provider !== "string") return { problems, outside: [] };
   if (isRepeat) {
-    const message = `${provider} is listed twice for ${listed.role}`;
-    problems.push({ key: `${listed.key}.provider`, message });
+    const message = `${provider} is seat twice for ${seat.role}`;
+    problems.push({ key: `${seat.key}.provider`, message });
   }
-  const keys = [...listed.context.refused, ...problems.map(({ key }) => key)];
-  if (typeof model !== "string" || isRefused(listed.key, keys)) return { problems, outside: [] };
-  const found = { role: listed.role, provider, model, required: required === true };
+  const keys = [...seat.context.refused, ...problems.map(({ key }) => key)];
+  if (typeof model !== "string" || isRefused(seat.key, keys)) return { problems, outside: [] };
+  const found = { role: seat.role, provider, model, required: required === true };
   return { problems, outside: [found] };
 };
 var outsideOf = (role2, extras, context) => {
@@ -760,8 +760,8 @@ var outsideOf = (role2, extras, context) => {
   const results = [];
   for (const [at, extra] of extras.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
-    const listed = { role: role2, key: `roles.${role2}.${at + 1}`, context };
-    results.push(oneOutside(listed, extra, typeof provider === "string" && seen.has(provider)));
+    const seat = { role: role2, key: `roles.${role2}.${at + 1}`, context };
+    results.push(oneOutside(seat, extra, typeof provider === "string" && seen.has(provider)));
     if (typeof provider === "string") seen.add(provider);
   }
   return {
@@ -1119,47 +1119,36 @@ var appendOrSkip = (root, entry) => {
 `);
   });
 };
-var noteUnphased = (root, started, toolUseId) => {
-  if (!readRolesSection(root).present && !existsSync3(appliedFile(root))) return;
-  const { role: role2, input, at } = started;
-  appendOrSkip(root, {
-    at,
-    phase: null,
-    role: role2,
-    agent: input["subagent_type"],
-    model: input["model"] ?? null,
-    effort: input["effort"] ?? null,
-    applied: false,
-    toolUseId
-  });
-};
 var phaseOrNull = (phase) => {
   const padded = attempt(() => padPhase(phase));
   return padded.ok ? padded.value : null;
 };
-var signedCall = (root, call) => {
-  const { role: role2, input, at, phase, toolUseId } = call;
-  const row = runningRow(root, role2, phase);
+var noteUnphased = (root, start, { input, toolUseId }) => {
+  if (!readRolesSection(root).present && !existsSync3(appliedFile(root))) return null;
+  const ran = { model: input["model"] ?? null, effort: input["effort"] ?? null };
+  appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
+  return null;
+};
+var applyRow = (root, start, { input, toolUseId }) => {
+  const row = runningRow(root, start.role, start.phase);
   if (!row) return null;
   const { model, effort } = row;
-  const agent = input["subagent_type"];
-  appendOrSkip(root, { at, phase, role: role2, agent, model, effort, toolUseId });
+  appendOrSkip(root, { ...start, model, effort, toolUseId });
   return { ...input, model, effort };
 };
-var askedBy = (input) => {
+var agentOf = (input) => {
   const role2 = roleForAgent(input?.["subagent_type"]);
   return role2 && input ? { role: role2, input } : null;
 };
 var roleCall = (root, toolInput, { phase = null, toolUseId = null, now = /* @__PURE__ */ new Date() } = {}) => {
-  const asked = askedBy(toolInput);
-  if (!asked) return null;
+  const agent = agentOf(toolInput);
+  if (!agent) return null;
+  const { role: role2, input } = agent;
   const current = phaseOrNull(phase);
-  const started = { ...asked, at: now.toISOString() };
-  if (!current && !BEFORE_SIGNATURE.includes(asked.role)) {
-    noteUnphased(root, started, toolUseId);
-    return null;
-  }
-  return signedCall(root, { ...started, phase: current, toolUseId });
+  const start = { at: now.toISOString(), phase: current, role: role2, agent: input["subagent_type"] };
+  const asked = { input, toolUseId };
+  if (!current && !BEFORE_SIGNATURE.includes(role2)) return noteUnphased(root, start, asked);
+  return applyRow(root, start, asked);
 };
 
 // src/lib/owner.mjs

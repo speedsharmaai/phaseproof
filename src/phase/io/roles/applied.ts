@@ -12,6 +12,8 @@ import { readRolesSection } from './load';
 
 export const appliedFile = (root: string): string => ppPath(root, 'runs', 'roles-applied.jsonl');
 
+// Not loadApproval: that reads a file holding a list, or anything else that is not an approval, as no
+// approval, and the config would then apply. Here such a file leaves the call as it came.
 export const readApproval = (root: string, phase: string | null): unknown =>
   phase ? readJson(approvalFile(root, phase), null) : null;
 
@@ -36,50 +38,46 @@ const appendOrSkip = (root: string, entry: Readonly<Record<string, unknown>>): v
   });
 };
 
-type ToolInput = Readonly<Record<string, unknown>>;
-
-type Call = { readonly phase?: unknown; readonly toolUseId?: unknown; readonly now?: Date };
-
-type Started = { readonly role: string; readonly input: ToolInput; readonly at: string };
-
-// An agent that needs a signature, started with no phase.
-const noteUnphased = (root: string, started: Started, toolUseId: unknown): void => {
-  if (!readRolesSection(root).present && !existsSync(appliedFile(root))) return;
-  const { role, input, at } = started;
-  appendOrSkip(root, {
-    at,
-    phase: null,
-    role,
-    agent: input['subagent_type'],
-    model: input['model'] ?? null,
-    effort: input['effort'] ?? null,
-    applied: false,
-    toolUseId,
-  });
-};
-
 const phaseOrNull = (phase: unknown): string | null => {
   const padded = attempt(() => padPhase(phase));
   return padded.ok ? padded.value : null;
 };
 
-type Unsigned = Started & { readonly phase: string | null; readonly toolUseId: unknown };
+type ToolInput = Readonly<Record<string, unknown>>;
 
-// The call with what was signed for its role, or null where nothing says what that is.
-const signedCall = (root: string, call: Unsigned): ToolInput | null => {
-  const { role, input, at, phase, toolUseId } = call;
-  const row = runningRow(root, role, phase);
+type Call = { readonly phase?: unknown; readonly toolUseId?: unknown; readonly now?: Date };
+
+// An agent start as it is written down, without what it ran with. The keys keep this order.
+type Start = {
+  readonly at: string;
+  readonly phase: string | null;
+  readonly role: string;
+  readonly agent: unknown;
+};
+
+type Asked = { readonly input: ToolInput; readonly toolUseId: unknown };
+
+// An agent that needs a signature, started with no phase. Nothing is written in a project that
+// uses no roles.
+const noteUnphased = (root: string, start: Start, { input, toolUseId }: Asked): null => {
+  if (!readRolesSection(root).present && !existsSync(appliedFile(root))) return null;
+  const ran = { model: input['model'] ?? null, effort: input['effort'] ?? null };
+  appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
+  return null;
+};
+
+// The call with what was signed for its role, or else what the config chose; null where neither
+// says anything.
+const applyRow = (root: string, start: Start, { input, toolUseId }: Asked): ToolInput | null => {
+  const row = runningRow(root, start.role, start.phase);
   if (!row) return null;
   const { model, effort } = row;
-  const agent = input['subagent_type'];
-  appendOrSkip(root, { at, phase, role, agent, model, effort, toolUseId });
+  appendOrSkip(root, { ...start, model, effort, toolUseId });
   return { ...input, model, effort };
 };
 
-type Asked = { readonly role: string; readonly input: ToolInput };
-
 // Only phaseproof's own agents have a role.
-const askedBy = (input: ToolInput | null | undefined): Asked | null => {
+const agentOf = (input: ToolInput | null | undefined) => {
   const role = roleForAgent(input?.['subagent_type']);
   return role && input ? { role, input } : null;
 };
@@ -90,15 +88,14 @@ export const roleCall = (
   toolInput: ToolInput | null | undefined,
   { phase = null, toolUseId = null, now = new Date() }: Call = {},
 ): ToolInput | null => {
-  const asked = askedBy(toolInput);
-  if (!asked) return null;
+  const agent = agentOf(toolInput);
+  if (!agent) return null;
+  const { role, input } = agent;
   const current = phaseOrNull(phase);
-  const started = { ...asked, at: now.toISOString() };
-  if (!current && !BEFORE_SIGNATURE.includes(asked.role)) {
-    noteUnphased(root, started, toolUseId);
-    return null;
-  }
-  return signedCall(root, { ...started, phase: current, toolUseId });
+  const start = { at: now.toISOString(), phase: current, role, agent: input['subagent_type'] };
+  const asked = { input, toolUseId };
+  if (!current && !BEFORE_SIGNATURE.includes(role)) return noteUnphased(root, start, asked);
+  return applyRow(root, start, asked);
 };
 
 const recordLines = (root: string): string[] =>
