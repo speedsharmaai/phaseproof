@@ -95,12 +95,34 @@ const classes = (css) => {
   return new Set([...selectors.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]));
 };
 
+// A plain word such as `title` is all over the script, so it counts only where a class is set. A name with
+// a hyphen counts anywhere: VitePress builds some of those lists away from the element.
+const CLASS_SET = /\bclass="([^"]*)"|\bclass:(?:\w+\()?(\[[^\]]*\]|"[^"]*"|'[^']*'|`[^`]*`)/g;
+
 test('every class the docs stylesheet names is in the built pages or the built script', () => {
   const named = classes(readdirSync(STYLES).map((f) => readFileSync(join(STYLES, f), 'utf8')).join('\n'));
   const built = readdirSync(DIST, { recursive: true }).filter((f) => /\.(html|js)$/.test(f) && !f.startsWith('sample-proof')).map(read).join('\n');
+  const set = new Set([...built.matchAll(CLASS_SET)].flatMap((m) => (m[1] ?? m[2]).match(/[\w-]+/g) ?? []));
   assert.ok(named.size > 30, `${named.size} classes`);
-  const missing = [...named].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(built));
+  const missing = [...named].filter((name) => !set.has(name) && !(name.includes('-') && new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(built)));
   assert.deepEqual(missing, []);
+});
+
+test('the search box shows headings only, and names its keys in words', () => {
+  const settings = read('index.html').replaceAll('\\"', '"');
+  assert.match(settings, /"disableDetailedView":true/);
+  for (const words of ['"navigateText":"to move"', '"selectText":"to open"', '"closeText":"to close"']) assert.ok(settings.includes(words), words);
+});
+
+test('a chosen search result and a heading link show where the keyboard is', () => {
+  assert.match(readFileSync(join(STYLES, 'search.css'), 'utf8'), /\.result:focus-visible \{\s*outline: 2px solid/);
+  assert.match(readFileSync(join(STYLES, 'page.css'), 'utf8'), /\.vp-doc h2 \.header-anchor \{\s*top: 0;/);
+});
+
+test('on a phone the rows of a table stack, and a value carries its column name', () => {
+  const [, phone] = readFileSync(join(STYLES, 'table.css'), 'utf8').split('@media (max-width: 639px)');
+  assert.match(phone, /:is\(table, tbody, tr, td\) \{\s*display: block;/);
+  assert.match(phone, /content: attr\(data-label\);/);
 });
 
 test('nothing on a docs page or in its stylesheet is loaded from another host', () => {
@@ -151,6 +173,7 @@ test('a path may break after a slash; a command and an address stay whole', () =
   assert.equal(pieces('run /phaseproof:approve 01'), 'run /phaseproof:approve 01');
   assert.equal(pieces('https://github.com/x ~/a 1/3'), 'https://github.com/<wbr>x ~/<wbr>a 1/3');
   assert.equal(pieces(''), '');
+  assert.match(read('reference/files.html'), /\/<wbr>/);
 });
 
 // A <wbr> breaks even where `white-space: pre` keeps every other line whole.

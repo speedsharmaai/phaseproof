@@ -95,7 +95,7 @@ The export on the left, the built page on the right. Dark pictures of the built 
 |---|---|
 | `pnpm --dir website install --frozen-lockfile --ignore-scripts` | exit 0 |
 | `pnpm --dir website build` | exit 0 |
-| `node --test website/tests/built.test.mjs website/tests/landing.test.mjs website/tests/docs-pages.test.mjs` | 47 pass, 0 fail |
+| `node --test website/tests/built.test.mjs website/tests/landing.test.mjs website/tests/docs-pages.test.mjs` | 50 pass, 0 fail |
 | `npm test` | 1045 tests, 1041 pass, 0 fail, 4 skipped |
 | `git diff --exit-code v1.0.2 -- docs/guide docs/reference` | prints nothing |
 | `git diff v1.0.2 -- CHANGELOG.md` | the 1.0.3 entry only |
@@ -108,22 +108,36 @@ The three trials, each made and undone: without the markdown rule the cell test 
 - Search shows every result and scrolls; the export was drawn with seven. Their order follows today's words.
 - The "x" in the search box empties the field, as VitePress's button does. It does not close the box. "Esc" and a click outside do.
 - The search box has no green edge when the field has focus; the text cursor marks it.
-- Text is drawn by Chromium, not Pencil, so a line can break elsewhere: in one phone code block the export leaves a "/" at the end of a line. The laptop outline wraps as drawn on `models-and-reviewers` and `commands`.
-- Page ends are up to 14 pixels taller (`what-it-runs-and-sends` at 390; `hosts` at 1440 is 8).
+- Text is drawn by Chromium, not Pencil, so a line can break elsewhere. In phone code blocks it does on `start-a-project`, `scope-lines`, `files` and `commands`. The laptop outline wraps as drawn on `models-and-reviewers` and `commands`.
+- Page ends are up to 8 pixels taller or shorter; `config` is 108 shorter at 1440, since its table of models no longer breaks words.
+- The folder trees on `files` have thin lines, and the words beside them are up to 6 pixels off. Our font files hold no line-drawing characters, so another font on the reader's computer draws them.
+- Two headings in the outline of `what-the-gate-cannot-stop` take two lines at 1440 where the export has one.
+- "Default models" in `config`: the export breaks "medium" and "sonnet" inside the word. The site keeps them whole.
 - On a phone the menu and search icons are a shade lighter or heavier than drawn.
 - On docs pages the phone's logo is 32, as the exports have it; the landing page keeps 36. The wordmark is medium weight on both: its ink in the export (473) is the ink of weight 500 (476), not of 400 (408).
-- Hover, focus and the tick after copying are not drawn; they use the same colours. VitePress's "Copied" label is off, since it sat over the code.
+- Hover, focus and the green tick after copying are not drawn; they use the same colours. VitePress's "Copied" label is off, since it sat over the code.
 - The changelog export is older than the 1.0.2 and 1.0.3 entries, and "Use another tool" has the newer "Without Claude" section.
+
+## After the reviews
+
+Design review: PASS with eight minor points (`design-review.md`). Code review, first round: FAIL with two majors and four minors. Both majors were real, and the pictures could not show them.
+
+- Search results had no focus ring, since VitePress turns it off and our style had taken away its border. They have one now: 2 pixels in the accent colour, seen by tabbing through an open search box at 1440 and 390 in both themes.
+- The "#" beside a second-level heading sat 24 pixels low. It is now level with its heading, measured in the same run.
+- From the minor points: more tests for the built pages, a stricter class test, the changelog names the excerpt button that is gone, the tick after copying is green, `>=` in code stays two characters, no gap for a missing previous page on a phone, and no "Last changed" label without a date when scripts are off.
+- Left as they are: the folder trees and the outline (above), and an option such as `--online` that can split at its hyphens in a narrow table, as the export does.
+
+All pages were measured and photographed again after these changes. The heading table above came out the same, and nothing scrolls sideways from 320 to 1440.
 
 ## Size
 
-Over the line budget: 1,172 lines in 21 files, against 1,100 and 35, counted as the gate counts (added plus deleted against `main`, documents left out). About 870 are CSS and 170 the new test file. The gate reports it as a warning. The owner can raise the budget; nothing was squeezed to fit.
+Over the line budget: 1,223 lines in 21 files, against 1,100 and 35, counted as the gate counts (added plus deleted against `main`, documents left out). Most are CSS, and about 200 are the new test file. The gate reports it as a warning. The owner can raise the budget; nothing was squeezed to fit.
 
 An earlier `npm test` run had one failure, the second release pin in `tests/sim-drift.test.mjs`. It is moved, and the run above is after that.
 
 ## Not done, not verified
 
-- Design review, code review, pull request, CI, merge, tag, GitHub release, the live checks and the fresh install.
+- Pull request, CI, merge, tag, GitHub release, the live checks and the fresh install.
 - Safari, Firefox, a real phone and a screen reader. Chromium only. The slash breaks and the switch that turns them off on a wide screen are the part to try in Safari.
 - Dark pictures were compared with exports for the four drawn pages only.
 - A refused clipboard on a docs page. VitePress shows nothing when the browser rejects the write; only the allowed case was tried.

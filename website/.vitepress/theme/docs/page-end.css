@@ -71,7 +71,16 @@
   color: var(--pp-accent);
 }
 
+/* The browser writes the date, in the reader's own form. Without a script the label would stand alone. */
+#VPContent .VPDocFooter .VPLastUpdated:has(time:empty) {
+  visibility: hidden;
+}
+
 @media (max-width: 639px) {
+  #VPContent .VPDocFooter .pager:empty {
+    display: none;
+  }
+
   #VPContent .pp-docs-foot {
     flex-direction: column;
   }

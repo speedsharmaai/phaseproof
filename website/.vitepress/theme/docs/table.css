@@ -41,7 +41,8 @@
 }
 
 @media (min-width: 640px) {
-  #VPContent .vp-doc td:first-child > code:only-child {
+  /* The first column, and the two short ones in the middle of a table of four. */
+  #VPContent .vp-doc td:is(:first-child, :nth-child(2):nth-last-child(3), :nth-child(3):nth-last-child(2)) > code:only-child {
     white-space: nowrap;
   }
 }

@@ -4,7 +4,7 @@
 
 - The guides and the reference pages of the [website](https://speedsharmaai.github.io/phaseproof/guide/start-a-project) have the type, colours and spacing of the home page, in both themes. No words changed
 - On a phone each row of a table is a small stack, so nothing has to be swiped. In tables of three or more columns, each value after the first has its column's name over it
-- A copy button that is always there, cards for the previous and next page, a closing line on every page, and a search box in the same style, which the home page's search uses too
+- A copy button that is always there, cards for the previous and next page, a closing line on every page, and a search box in the same style, which the home page's search uses too. The button that showed an excerpt under each search result is gone
 
 Changes to earlier tests: the version pins moved to 1.0.3
 

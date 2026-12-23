@@ -19,6 +19,11 @@
   letter-spacing: 0;
 }
 
+/* VitePress lowers this link by the padding its own h2 has. */
+#VPContent .vp-doc h2 .header-anchor {
+  top: 0;
+}
+
 #VPContent .vp-doc h3 {
   margin: 40px 0 0;
   font-size: 23px;
