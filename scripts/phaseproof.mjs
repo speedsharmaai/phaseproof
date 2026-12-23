@@ -4054,6 +4054,8 @@ var LIMITS = {
     "Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review."
   ]
 };
+
+// src/lib/host-diagnostics.mjs
 function hostDiagnostics(root2) {
   const hosts = installedHosts(root2);
   if (!hosts.length) return [];
