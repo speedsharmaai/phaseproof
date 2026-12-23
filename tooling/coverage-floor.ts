@@ -13,10 +13,11 @@ const percent = (counts: readonly Count[]): number => {
   return total === 0 ? 0 : Math.floor((covered / total) * 10000) / 100;
 };
 
-// Keys of the summary are absolute paths. The bundles also carry tests, which do not count.
+// Keys of the summary are absolute paths. The bundles also carry tests and data tables, which do
+// not count.
 export const sourceFigures = (summary: Summary, sourceFolder: string): Figures => {
   const files = Object.entries(summary)
-    .filter(([file]) => file.startsWith(sourceFolder))
+    .filter(([file]) => file.startsWith(sourceFolder) && !file.endsWith('.json'))
     .map(([, measures]) => measures);
   return {
     lines: percent(files.map((file) => file.lines)),

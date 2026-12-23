@@ -1,5 +1,6 @@
-// node tooling/build.ts [--shipped [--maps] | --tests]. With no flag it builds both.
-// --maps is for coverage.ts: what is committed has none.
+// node tooling/build.ts [--shipped [--for-coverage] | --tests]. With no flag it builds both.
+// --for-coverage is for coverage.ts and is never committed: it keeps unused code and adds maps.
+// With unused code left out, c8 counts those source lines as covered.
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
@@ -30,13 +31,18 @@ const save = (file: string, text: string): void => {
 
 type Built = readonly (readonly [string, string])[];
 
-const bundleShipped = async (output: string, source: string, maps: boolean): Promise<Built> => {
+const bundleShipped = async (
+  output: string,
+  source: string,
+  forCoverage: boolean,
+): Promise<Built> => {
   const result = await build({
     ...SHARED,
     entryPoints: [source],
     outfile: output,
     banner: { js: banner(source) },
-    sourcemap: maps ? 'linked' : false,
+    treeShaking: !forCoverage,
+    sourcemap: forCoverage ? 'linked' : false,
     sourcesContent: false,
   });
   return result.outputFiles.map(({ path, text }) => [path, text.replaceAll('\r\n', '\n')]);
@@ -47,14 +53,14 @@ const filesIn = (folder: string): readonly string[] =>
     .filter((entry) => !entry.isDirectory())
     .map((entry) => join(entry.parentPath, entry.name).slice(ROOT.length).replaceAll(sep, '/'));
 
-const buildShipped = async (maps: boolean): Promise<void> => {
+const buildShipped = async (forCoverage: boolean): Promise<void> => {
   const entries = Object.entries(SHIPPED_ENTRIES);
   const built = await Promise.all(
-    entries.map(([output, source]) => bundleShipped(output, source, maps)),
+    entries.map(([output, source]) => bundleShipped(output, source, forCoverage)),
   );
   for (const [path, text] of built.flat()) save(path, text);
   chmodSync(join(ROOT, 'bin/phaseproof.mjs'), 0o755);
-  const strayFiles = maps ? [] : strays(SHIPPED_FOLDERS.flatMap(filesIn));
+  const strayFiles = forCoverage ? [] : strays(SHIPPED_FOLDERS.flatMap(filesIn));
   for (const file of strayFiles) {
     process.stderr.write(`removed ${file}: no entry builds it\n`);
     rmSync(join(ROOT, file));
@@ -82,6 +88,7 @@ const buildTests = async (): Promise<void> => {
     outdir: TEST_OUT,
     outExtension: { '.js': '.mjs' },
     plugins: [keepLocation],
+    treeShaking: false,
     sourcemap: 'inline',
     sourcesContent: false,
     // One test file writes a key twice, and editing tests is not this section's work.
@@ -94,17 +101,17 @@ const buildTests = async (): Promise<void> => {
 const MODES = {
   '': [true, false, true],
   '--shipped': [true, false, false],
-  '--shipped --maps': [true, true, false],
+  '--shipped --for-coverage': [true, true, false],
   '--tests': [false, false, true],
 } as const;
 
 const asked = process.argv.slice(2).join(' ');
 const mode = Object.entries(MODES).find(([flags]) => flags === asked)?.[1];
 if (!mode) {
-  process.stderr.write('usage: node tooling/build.ts [--shipped [--maps] | --tests]\n');
+  process.stderr.write('usage: node tooling/build.ts [--shipped [--for-coverage] | --tests]\n');
   process.exitCode = 2;
 } else {
-  const [shipped, maps, tests] = mode;
-  if (shipped) await buildShipped(maps);
+  const [shipped, forCoverage, tests] = mode;
+  if (shipped) await buildShipped(forCoverage);
   if (tests) await buildTests();
 }

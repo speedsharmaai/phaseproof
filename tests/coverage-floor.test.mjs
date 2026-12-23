@@ -13,6 +13,7 @@ test('only files of the source folder are added up, and a figure is never rounde
     '/r/src/a.ts': file([1, 1], [2, 3]),
     '/r/src/b.ts': file([1, 2], [0, 0]),
     '/r/tests/a.test.mjs': file([0, 100], [0, 100]),
+    '/r/src/table.json': file([100, 100], [0, 0]),
   };
   assert.deepEqual(sourceFigures(summary, '/r/src/'), { lines: 66.66, branches: 66.66 });
 });
