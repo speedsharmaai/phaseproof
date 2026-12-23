@@ -34,14 +34,14 @@ Design and built top in pixels, after the fixes from the design reviewer's repor
 | First screen | 80 | 80 | 0 | 64 | 64 | 0 |
 | Flow | 740 | 740 | 0 | 1134 | 1137 | +3 |
 | Three things | 1527 | 1523 | -4 | 2397 | 2400 | +3 |
-| Proof report | 2209 | 2203 | -6 | 3960 | 3969 | +9 |
-| Which tools | 3508 | 3502 | -6 | 4937 | 4946 | +9 |
-| Limits | 4022 | 4019 | -3 | 5826 | 5833 | +7 |
-| Start | 4628 | 4629 | +1 | 6493 | 6501 | +8 |
-| Footer | 5611 | 5612 | +1 | 8137 | 8147 | +10 |
-| Page end | 5702 | 5704 | +2 | 8296 | 8307 | +11 |
+| Proof report | 2209 | 2203 | -6 | 3960 | 3963 | +3 |
+| Which tools | 3508 | 3502 | -6 | 4937 | 4940 | +3 |
+| Limits | 4022 | 4019 | -3 | 5826 | 5827 | +1 |
+| Start | 4628 | 4629 | +1 | 6493 | 6495 | +2 |
+| Footer | 5611 | 5612 | +1 | 8137 | 8141 | +4 |
+| Page end | 5702 | 5704 | +2 | 8296 | 8301 | +5 |
 
-Desktop is within the 8 pixels aimed for. Four tops on the phone are 1 to 3 pixels over it. The difference adds up from line heights and was not forced with odd margins.
+Every top is within the 8 pixels aimed for.
 
 ## Where the page differs from the exports
 
@@ -49,6 +49,7 @@ Desktop is within the 8 pixels aimed for. Four tops on the phone are 1 to 3 pixe
 - The top bar keeps VitePress's search button, on desktop and on the phone. The new bar applies to the docs pages too.
 - Between 768 and 1279 pixels VitePress puts the theme switch in its "..." menu. No size there is drawn, and this is left as it was.
 - Below 390 pixels the headline gets smaller so it stays on two lines. At 320 the tool chips need four rows and the label "Order total" wraps; the numbers stay on one line.
+- The headline at 72 pixels, the size given from the Pencil file, is about 2% wider than in the export.
 - The two numbers in the changed row sit closer together than drawn below 1380 pixels, so they fit beside the label down to 1200.
 - Besides Inter 500, JetBrains Mono 500 is loaded, because the wordmark is drawn in it. That makes seven font files on the home page.
 - The phone's "Return to top" bar is hidden on the home page.
