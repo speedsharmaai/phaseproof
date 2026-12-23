@@ -1,7 +1,7 @@
 import { accessSync, constants, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pluginFile } from '../phase/io/plugin-files.ts';
+import { pluginFile } from '../phase/io/index.ts';
 
 const TEST_FILE = [
   /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,

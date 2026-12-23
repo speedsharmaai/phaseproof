@@ -9,7 +9,7 @@ import { CACHE, RUNS } from '../sim/session.mjs';
 import { scanStack } from '../stack.mjs';
 import { judgeProof, sealedFacts } from './record.mjs';
 import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
-import { pluginFile } from '../../phase/io/plugin-files.ts';
+import { pluginFile } from '../../phase/io/index.ts';
 
 export class ReportRefusal extends Error {}
 

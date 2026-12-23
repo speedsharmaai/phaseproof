@@ -27,6 +27,7 @@ jobs:
         working-directory: tooling
       - run: pnpm run format:check
         working-directory: tooling
+      - run: node tooling/check-graph.ts
       # Before coverage, which builds the shipped files itself and would hide a difference.
       - name: Build again and compare
         run: |

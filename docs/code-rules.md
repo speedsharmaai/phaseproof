@@ -92,6 +92,7 @@ src/
 | Rule | Why | Checked by |
 |---|---|---|
 | A folder may import only from folders below it in this list, and only through their `index.ts` | You can read the project from the bottom up | Graph check |
+| A folder's public files are `index.ts`, for what takes values, and `io/index.ts`, for what touches the outside world. Only a file in `io/` or an entry file imports from `io/` | A file that looks pure is pure | Graph check |
 | No import cycles | Two files in a cycle are one file in two places | Graph check |
 | At most 200 lines in a file, 40 in a function, complexity 8, 3 levels deep, 3 parameters | When something passes the limit, ask what second job it has. Data tables are exempt | Lint |
 | No `utils`, `helpers`, `common` or `misc` | A name that fits everything helps nobody find anything | Graph check |

@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { PLUGIN_ROOT } from '../phase/io/plugin-files.ts';
+import { PLUGIN_ROOT } from '../phase/io/index.ts';
 import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
