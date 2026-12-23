@@ -292,3 +292,26 @@ test('a skill checked out with Windows line endings is still turned into a Codex
   assert.equal(b.name, a.name);
   assert.equal(b.text, a.text);
 });
+
+test('an install that fails at its last write puts everything back, with the person\'s own files as they were', canChmod, (t) => {
+  const root = gitProject(t);
+  put(root, 'AGENTS.md', 'My own notes.\n');
+  commitAll(root);
+  const before = status(root);
+  const approvals = join(root, '.phaseproof/approvals');
+  mkdirSync(approvals, { recursive: true });
+  chmodSync(approvals, 0o555);
+  const install = () => {
+    try {
+      return cli(root, 'install', 'codex');
+    } finally {
+      chmodSync(approvals, 0o755);
+    }
+  };
+  const r = install();
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Everything written so far was put back/);
+  assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8'), 'My own notes.\n');
+  assert.ok(!existsSync(hooksFile(root)) && !existsSync(join(root, '.agents')) && !existsSync(join(root, '.codex')));
+  assert.equal(status(root), before);
+});

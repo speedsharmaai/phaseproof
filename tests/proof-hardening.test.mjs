@@ -895,3 +895,11 @@ test('defaults, what is not understood and where the next assignment begins', ()
   assert.ok(!values('A=1 TITLE=Orders service').includes('Orders'));
   for (const line of ['env T=abc123def456 node x', 'A=1 && env T=abc123def456 node x', 'case x in x) T=abc123def456 y;; esac']) assert.ok(values(line).includes('abc123def456'), line);
 });
+
+test('an env file too large to search is named, not passed over in silence', (t) => {
+  const root = tempProject(t);
+  put(root, '.env', `API_KEY=abcdefgh12345678\n${'#'.repeat(3 * 1024 * 1024)}\n`);
+  const found = redact.collectSecrets(root);
+  assert.deepEqual(found.unread, ['.env']);
+  assert.ok(!found.secrets.includes('abcdefgh12345678'));
+});
