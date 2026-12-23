@@ -126,6 +126,10 @@
     margin-top: 14px;
   }
 
+}
+
+/* Where the clone command wraps by itself, its written line break would be a second one. */
+@media (max-width: 639px), (min-width: 900px) and (max-width: 1259px) {
   .pp-command .wide {
     display: none;
   }

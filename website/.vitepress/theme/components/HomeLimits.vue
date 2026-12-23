@@ -25,7 +25,11 @@ const LIMITS = [
 
 <style scoped>
 ul {
-  margin: 36px 0 30px !important;
+  margin: 45px 0 30px !important;
+}
+
+.pp-arrow {
+  margin-bottom: -10px;
 }
 
 li {
@@ -66,10 +70,6 @@ li p {
   li p {
     font-size: 17px;
     line-height: 1.55;
-  }
-
-  .pp-arrow {
-    margin-bottom: -10px;
   }
 }
 </style>

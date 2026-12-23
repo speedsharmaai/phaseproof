@@ -105,6 +105,7 @@ h3 {
 }
 
 .note a {
+  padding: 12px 0;
   text-decoration: underline;
 }
 

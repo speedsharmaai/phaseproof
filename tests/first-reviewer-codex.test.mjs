@@ -23,7 +23,7 @@ test('with the Codex host and only codex allowed, the first review still asks fo
   assert.match(r.out + r.err, /claude is not allowed/);
 });
 
-test('with the guide\'s roles block, both first reviews are fetched from codex', async (t) => {
+test('the guide\'s roles block names codex for both reviews, and the docs review is fetched from it', async (t) => {
   const root = codexOnly(t);
   writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), ...block() });
   assert.deepEqual(Object.keys(block().roles), ['doc-reviewer', 'code-reviewer']);

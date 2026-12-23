@@ -22,6 +22,10 @@ footer.pp-section {
   padding-bottom: 24px;
 }
 
+.pp-wrap p {
+  font-size: 16px;
+}
+
 .pp-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -58,7 +62,6 @@ a:hover {
   }
 
   .pp-wrap p {
-    font-size: 16px;
     line-height: 1.5;
   }
 }

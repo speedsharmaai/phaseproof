@@ -37,9 +37,9 @@ Design and built top in pixels, after the fixes from the design reviewer's repor
 | Proof report | 2209 | 2203 | -6 | 3960 | 3963 | +3 |
 | Which tools | 3508 | 3502 | -6 | 4937 | 4940 | +3 |
 | Limits | 4022 | 4019 | -3 | 5826 | 5827 | +1 |
-| Start | 4628 | 4629 | +1 | 6493 | 6495 | +2 |
-| Footer | 5611 | 5612 | +1 | 8137 | 8141 | +4 |
-| Page end | 5702 | 5704 | +2 | 8296 | 8301 | +5 |
+| Start | 4628 | 4628 | 0 | 6493 | 6495 | +2 |
+| Footer | 5611 | 5611 | 0 | 8137 | 8141 | +4 |
+| Page end | 5702 | 5703 | +1 | 8296 | 8301 | +5 |
 
 Every top is within the 8 pixels aimed for.
 
@@ -53,6 +53,7 @@ Every top is within the 8 pixels aimed for.
 - The two numbers in the changed row sit closer together than drawn below 1380 pixels, so they fit beside the label down to 1200.
 - Besides Inter 500, JetBrains Mono 500 is loaded, because the wordmark is drawn in it. That makes seven font files on the home page.
 - The phone's "Return to top" bar is hidden on the home page.
+- Below about 1430 pixels the first install command takes two lines. Text small enough to fit would be hard to read. What the button copies does not change.
 
 ## Numbers
 
@@ -96,6 +97,8 @@ It was over in lines before the animation: 1,902 at the release commit `9fd8e60`
 
 ## Not done, not verified
 
-- The design reviewer's second report, everything that needs the live site, the GitHub settings, the pull request, merge, tag and release.
+- Everything that needs the live site, the GitHub settings, the pull request, merge, tag and release.
 - Safari, Firefox and a screen reader. The moving dot and the dashed outlines were checked in Chromium only.
 - `vue` cannot be imported from the tests under pnpm, so the decisions are in plain modules with tests (`controls.ts`, `player.ts`, `copier.ts`). The two thin Vue wrappers, and the real click on a copy button, are checked in the browser only.
+- `approve` says "all seven at their defaults" when `roles` names another company's reviewer first, because it looks at Claude's models only. Found by the code reviewer, older than this phase, not changed here.
+- `&&` between the two Claude commands does not work in Windows PowerShell 5.1. It does in PowerShell 7, bash and zsh.

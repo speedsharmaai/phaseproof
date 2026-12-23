@@ -52,15 +52,15 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 
 ## 4 · Match the design
 
-- [ ] Screenshot the built page at 1440 and 390, light and dark, and put the four next to the four Pencil exports in `phases/phase-14-website-landing/progress.md`
-- [ ] The design reviewer compares them and lists what differs. Fix what is a real difference; note what is the browser's rendering
+- [x] Screenshot the built page at 1440 and 390, light and dark, and put the four next to the four Pencil exports in `phases/phase-14-website-landing/progress.md`
+- [x] The design reviewer compares them and lists what differs. Fix what is a real difference; note what is the browser's rendering
 
 **Check:** The design reviewer's second report, saved next to the first, passes the built page against the exports.
 
 ## 5 · The preview image and the 404 page
 
-- [ ] `link-preview.png` from the exports, scaled down from 2400 by 1260, as `website/public/og.png`, 1200 by 630, under 300 KB, replacing phase 13's stand-in
-- [ ] Restyle the 404 page to the design
+- [x] `link-preview.png` from the exports, scaled down from 2400 by 1260, as `website/public/og.png`, 1200 by 630, under 300 KB, replacing phase 13's stand-in
+- [x] Restyle the 404 page to the design
 
 **Check:** On the live site, `/phaseproof/og.png` answers 200 and is the new picture, and a wrong address shows the restyled 404 page with a link home.
 
@@ -74,10 +74,10 @@ Asked for by the owner on 2026-12-22, after seeing the design.
 
 ## 7 · Point everything at the site
 
-- [ ] `.claude-plugin/plugin.json`: `homepage` and `documentationUrl` to the site
-- [ ] README: its first-screen link now opens the finished landing page; nothing else in it changes
+- [x] `.claude-plugin/plugin.json`: `homepage` and `documentationUrl` to the site
+- [x] README: its first-screen link now opens the finished landing page; nothing else in it changes
 - [ ] The repository's own description and website field on GitHub, set by the planner
-- [ ] `_launch/posts-1.0.md`: every draft links to the site, and a note to the owner that the posts are ready to go out
+- [x] `_launch/posts-1.0.md`: every draft links to the site, and a note to the owner that the posts are ready to go out
 - [ ] Version 1.0.2 in `.claude-plugin/plugin.json` and `package.json`, the release pins in rule 2 of `phases/README.md`, CHANGELOG entry, pull request, merge, tag `v1.0.2`, GitHub release
 
 **Check:** `gh repo view speedsharmaai/phaseproof --json homepageUrl` shows the site's address, every address on the site or on GitHub in `_launch/posts-1.0.md` answers 200 (the file is kept out of git and lives only in the main checkout), and a fresh install of the plugin reports 1.0.2.

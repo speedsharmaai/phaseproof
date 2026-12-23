@@ -85,6 +85,11 @@ const CHIPS = [...hosts['tested live'].map((name) => ({ name, live: true })), ..
   background: var(--pp-card);
 }
 
+/* The three links line up whatever the texts above them need. */
+.cards > li > a {
+  margin-top: auto;
+}
+
 h3 {
   margin-bottom: 16px !important;
 }

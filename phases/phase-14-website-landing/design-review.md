@@ -228,3 +228,94 @@ None.
 - **Browser pictures:** 404-desktop-light, 404-desktop-dark, 404-phone-light, 404-phone-dark, menu-light, menu-dark, copied-desktop, copied-phone, refused, w320, w768, w1024, phone-flow-plan-light, phone-flow-plan-dark, phone-flow-approve-light, phone-flow-approve-dark
 - **Site pictures:** og.png, report-light.png, report-phone-case-light.png
 - **Files:** scope.md, screens.md, tasks.md, design-review.md, progress.md, the theme's CSS, the home page components except `ArrowLink.vue`, `commands.ts`, `flow/story.ts`, `hosts.json`, `scripts/lib/hosts.mjs`
+
+## Round 4, the built page again
+
+The page as built at `bb970db`, against the exports. After this report the small findings were fixed: the limits spacing, the footer size, the Pause icon, the links in the top bar, where "Play" ends, the touch height of the Codex guide link, the three links that did not line up, the doubled line break in the Codex block, and the flow heading below 1200. Left as they are: below about 1430 pixels the first install command takes two lines, and at 320 a long path breaks inside a word.
+
+VERDICT: PASS
+
+No blockers and no majors; 9 minors. At 1440 and 390, light and dark, the built page looks like the Pencil design on a normal look. All four round 3 majors are fixed. Of the 13 round 3 minors, 12 are fixed and one (the Pause icon) is partly fixed.
+
+Picture names are relative to `_launch/phase14-images/`. Code names are relative to `website/.vitepress/theme/`. Sizes marked "about" are measured from the pictures; the others are read from the code.
+
+### Findings
+
+**At 1440 and 390**
+
+- [minor] pairs/desktop-light-3.png, pairs/desktop-dark-3.png - "What it will not do". The first line sits about 9 px closer to the heading than drawn. The rows and "Read the full list of limits" then run about 10 px higher. The table in `progress.md` hides this because it lists only section tops. Fix: `margin-top` of about 45 px instead of 36 on the list in `components/HomeLimits.vue`.
+- [minor] pairs/desktop-light-4.png, pairs/desktop-dark-4.png - the footer sentence is 17 px and about 6% wider than drawn, which fits 16. Round 3 fixed this on the phone only. Fix: 16 px on desktop too, in `components/HomeFooter.vue`.
+- [minor] pairs/desktop-light-1.png, pairs/phone-light-1.png (both themes) - the Pause icon now has two outlined bars, but they are slightly narrower than drawn. `components/PpIcon.vue` draws them 4 by 16; the drawing looks nearer 5 by 18. Fix: use the current lucide "pause" shape the brief names.
+- [minor] pairs/desktop-light-1.png, pairs/desktop-dark-1.png - the four top bar links sit about 8 to 10 px further right than drawn, so GitHub is closer to the theme icon. Fix: about 8 px more space before the icon.
+- [minor] built/play-desktop-light.png, built/play-desktop-dark.png - "Play" stops about 16 px short of the right margin that "Pause" lines up with. This comes from keeping the button's width the same. Fix: align the icon and word to the right on desktop and keep the width.
+- [minor] pairs/phone-light-4.png, pairs/phone-dark-4.png - "The Codex guide" is an inline link with a line height of about 24 px. `screens.md` asks for 44 for anything a finger uses. "The same phase in Codex" below it opens the same page at full size, so nobody is stuck. Fix: add vertical padding, or note the exception in `screens.md`.
+
+**At other widths**
+
+- [minor] built/w1200.png, built/w1280.png - the first install command wraps, so the box has three lines instead of two. 1280 is a common laptop width. Also, the three "Any model / Any tool / Proof" links do not line up, because one text is a line longer or shorter. Fix: slightly smaller command text there, and push the links to the bottom of their columns.
+- [minor] built/w1199.png, built/w1200.png, built/w320.png - code lines break badly in the Codex block. A lone "\" sits on its own line, and at 320 `phaseproof.mjs` looks split before its last letter. The Copy button is unaffected, because it copies the original text. Fix: hide the written "\" wherever the clone line wraps, as the phone already does.
+- [minor] built/w1024.png, built/w1199.png - the first three sections use a 640 px column with the right side empty, while later sections use the full width. "Play" sits far to the right of the list it controls. This follows from the decision to stack until 1200, so I am not reopening it. Cheap fix: end the flow heading row at the same 640 px.
+
+### Round 3 findings, one by one
+
+**Majors**
+
+| Finding | Now |
+|---|---|
+| Phone text smaller than the design | Fixed. 34, 18 and 23 px; headings break at the drawn words |
+| Phone top bar and open menu out of line | Fixed. Logo and links start at 20, rows are 56, links 18 medium, close icon in ink, theme icon under it |
+| "Order total" row | Fixed. Drawn arrow, numbers on one line at every width shown; at 320 only the label wraps |
+| Desktop layout starting too early | Fixed. The full drawing starts at 1200, and the "GitHub Copilot CLI" chip stays on one line |
+
+**Minors**
+
+| Finding | Now |
+|---|---|
+| Sentence too close to the main headline | Fixed |
+| Phone terminal, refusal too close to the write | Fixed |
+| "Plan review" near its box edge | Fixed, about 12 px on both sides |
+| Pause icon | Partly fixed, see above |
+| "Pause" and "Open the sample report" too high | Fixed |
+| Report picture spacing and outline | Fixed. The outline is there in both themes |
+| Theme icon short of the right margin | Fixed |
+| Closed padlock beside "Code open" | Fixed as decided. The whole title is dimmed until approval |
+| First screen centred at 768 and 1024 | Fixed, starts at the left margin |
+| Report pictures stacked at 768 | Fixed, side by side |
+| Phone spacing drift | Fixed for cards, steps and footer |
+| Phone dashed outlines too fine | Fixed, they match the drawing |
+| Headline jumping on a refused copy | Fixed. Headline and commands stay; only what is below moves |
+
+Two gaps from round 3 are also closed: the report pictures now show at 320, 768 and 1024, and the Play state has pictures.
+
+### Differences listed in progress.md
+
+All eight are acceptable:
+- **The flow moves:** the owner asked for it, and at rest it matches the drawing.
+- **Search button kept:** already decided, and it looks quiet.
+- **Theme switch in the "..." menu from 768 to 1279:** acceptable, no size there is drawn.
+- **Smaller headline below 390, and the wraps at 320:** acceptable, the headline stays on two lines and stays readable.
+- **Headline about 2% wider:** acceptable, it uses the 72 px from the Pencil file.
+- **Closer numbers below 1380:** acceptable, it keeps the row on one line.
+- **JetBrains Mono 500 loaded:** acceptable, it makes the wordmark match.
+- **"Return to top" hidden:** acceptable, it is not in the design.
+
+Add these to that list if they are not fixed: the limits spacing, footer size, Pause icon size, top bar link position and the underlined Codex guide link.
+
+### Words
+I found no false claim. The new "No Claude?" note matches `docs/guide/other-tools.md`, which shows how to name another first reviewer. Tool names and levels match `scripts/lib/hosts.mjs`.
+
+### Could not verify
+- **"Copied" state:** no built picture this round. The code keeps the fixed width, soft fill and accent text as drawn, and round 3 saw it match.
+- **Page not found:** no built picture this round. It shares the changed top bar, so take one new picture before release.
+- **Other widths up close:** I saw 320 to 1920 scaled down to about 30 to 45%. I can vouch for layout and wrapping there, not for fine clipping.
+- **Contrast:** nothing looks unreadable. My rough sums put the dimmed "Code open" title above 4.5 to 1 in both themes, but I ran no contrast tool.
+- **Behaviour:** the motion itself, keyboard focus order, Safari, Firefox and a screen reader. I saw stills and ran nothing.
+- **The commit:** I read the files on disk and did not confirm they are at `bb970db`.
+
+### Checked
+- **pairs/:** all 16
+- **exports/:** landing-desktop-light, landing-desktop-dark, landing-phone-light, landing-phone-dark, not-found-light
+- **docs/design/exports/website/:** states-light, states-dark
+- **built/:** all 24: desktop, phone, menu, play and plan-phone in both themes; refused-desktop, refused-phone; still-plan, still-approve, still-fail, still-go-live; w320, w360, w768, w1024, w1199, w1200, w1280, w1920
+- **Not opened:** link-preview.png, which I did not re-check this round
+- **Files:** the five documents you named, `docs/guide/other-tools.md`, `scripts/lib/hosts.mjs`, and in the theme `landing.css`, `nav.css`, `custom.css`, `commands.ts`, `copier.ts` and the components CopyButton, CommandBlock, HomeHero, HomeFlow, HomeThree, HomeProof, HomeLimits, HomeStart, HomeFooter, NotFound, PpIcon

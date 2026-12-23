@@ -23,10 +23,7 @@ const LABEL =
         <!-- Kept unseen until scripts run: without them there is nothing to play. -->
         <button type="button" class="pp-arrow play" :class="{ waiting: !mounted }" :aria-label="wanted ? 'Pause the animation' : 'Play the animation'" @click="toggle">
           <PpIcon :name="wanted ? 'pause' : 'play'" />
-          <span class="words">
-            <span :class="{ unseen: !wanted }">Pause</span>
-            <span :class="{ unseen: wanted }">Play</span>
-          </span>
+          {{ wanted ? 'Pause' : 'Play' }}
         </button>
       </div>
       <div class="picture">
@@ -69,20 +66,6 @@ h2 {
   visibility: hidden;
 }
 
-/* Both words share one place, so the button is as wide with either. */
-.words {
-  display: grid;
-  text-align: left;
-}
-
-.words span {
-  grid-area: 1 / 1;
-}
-
-.unseen {
-  visibility: hidden;
-}
-
 .picture {
   margin-top: 44px;
 }
@@ -103,6 +86,10 @@ h2 {
 }
 
 @media (max-width: 1199px) {
+  .head {
+    max-width: 640px;
+  }
+
   .picture {
     display: none;
   }
