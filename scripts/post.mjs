@@ -361,6 +361,7 @@ var providerProblems = (name6, entry) => {
   }));
   return [...unusable, ...fields];
 };
+var isSettings = (entry, name6) => providerProblems(name6, entry).length === 0;
 
 // src/phase/providers/resolve.ts
 var merged = (name6, entry) => {
@@ -369,14 +370,13 @@ var merged = (name6, entry) => {
   const isSameKind = entry["kind"] === void 0 || entry["kind"] === base?.kind;
   return isSameKind ? { ...base, ...entry } : { ...entry };
 };
-var isSettings = (entry, problems) => problems.length === 0;
+var refused = (problems) => ({ state: "refused", problems });
 var resolveOne = (name6, entry) => {
   if (entry !== void 0 && !isRecord(entry)) {
-    return { problems: [{ key: `providers.${name6}`, message: "must be an object" }] };
+    return refused([{ key: `providers.${name6}`, message: "must be an object" }]);
   }
   const settings = merged(name6, entry);
-  const problems = providerProblems(name6, settings);
-  return isSettings(settings, problems) ? { problems, provider: withLimits(settings) } : { problems };
+  return isSettings(settings, name6) ? { state: "sound", provider: withLimits(settings) } : refused(providerProblems(name6, settings));
 };
 var resolveProviders = (raw2) => {
   const given = isRecord(raw2) ? raw2 : {};
@@ -385,9 +385,12 @@ var resolveProviders = (raw2) => {
   const resolved = names.map((name6) => [name6, resolveOne(name6, given[name6])]);
   return {
     providers: Object.fromEntries(
-      resolved.flatMap(([name6, one]) => one.provider ? [[name6, one.provider]] : [])
+      resolved.flatMap(([name6, one]) => one.state === "sound" ? [[name6, one.provider]] : [])
     ),
-    problems: [...notObject, ...resolved.flatMap(([, one]) => one.problems)]
+    problems: [
+      ...notObject,
+      ...resolved.flatMap(([, one]) => one.state === "refused" ? one.problems : [])
+    ]
   };
 };
 

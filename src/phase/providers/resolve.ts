@@ -1,7 +1,7 @@
 // The parser of the "providers" section of the config.
 import { isRecord } from '../../kernel';
-import { BUILTIN, withLimits, type Provider, type Settings } from './settings';
-import { providerProblems, type Problem } from './validate';
+import { BUILTIN, withLimits, type Provider } from './settings';
+import { isSettings, providerProblems, type Problem } from './validate';
 
 type Entry = Readonly<Record<string, unknown>>;
 
@@ -18,21 +18,20 @@ const merged = (name: string, entry: Entry | undefined): Entry => {
   return isSameKind ? { ...base, ...entry } : { ...entry };
 };
 
-// The checks above are what make an entry settings.
-const isSettings = (entry: Entry, problems: readonly Problem[]): entry is Settings =>
-  problems.length === 0;
+type One =
+  | { readonly state: 'sound'; readonly provider: Provider }
+  | { readonly state: 'refused'; readonly problems: readonly Problem[] };
 
-type One = { readonly problems: readonly Problem[]; readonly provider?: Provider };
+const refused = (problems: readonly Problem[]): One => ({ state: 'refused', problems });
 
 const resolveOne = (name: string, entry: unknown): One => {
   if (entry !== undefined && !isRecord(entry)) {
-    return { problems: [{ key: `providers.${name}`, message: 'must be an object' }] };
+    return refused([{ key: `providers.${name}`, message: 'must be an object' }]);
   }
   const settings = merged(name, entry);
-  const problems = providerProblems(name, settings);
-  return isSettings(settings, problems)
-    ? { problems, provider: withLimits(settings) }
-    : { problems };
+  return isSettings(settings, name)
+    ? { state: 'sound', provider: withLimits(settings) }
+    : refused(providerProblems(name, settings));
 };
 
 export const resolveProviders = (raw: unknown): Providers => {
@@ -45,8 +44,11 @@ export const resolveProviders = (raw: unknown): Providers => {
   const resolved = names.map((name) => [name, resolveOne(name, given[name])] as const);
   return {
     providers: Object.fromEntries(
-      resolved.flatMap(([name, one]) => (one.provider ? [[name, one.provider]] : [])),
+      resolved.flatMap(([name, one]) => (one.state === 'sound' ? [[name, one.provider]] : [])),
     ),
-    problems: [...notObject, ...resolved.flatMap(([, one]) => one.problems)],
+    problems: [
+      ...notObject,
+      ...resolved.flatMap(([, one]) => (one.state === 'refused' ? one.problems : [])),
+    ],
   };
 };

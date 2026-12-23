@@ -1,5 +1,5 @@
 import { isRecord, readOrDefault } from '../../kernel';
-import { PROVIDER_FIELDS } from './settings';
+import { PROVIDER_FIELDS, type Settings } from './settings';
 
 export type Problem = { readonly key: string; readonly message: string };
 
@@ -108,3 +108,7 @@ export const providerProblems = (name: string, entry: Entry): readonly Problem[]
   }));
   return [...unusable, ...fields];
 };
+
+// The checks are the guard: an entry that passes them all is settings, as it was written.
+export const isSettings = (entry: Entry, name: string): entry is Settings =>
+  providerProblems(name, entry).length === 0;

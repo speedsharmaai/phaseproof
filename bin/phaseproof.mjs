@@ -671,6 +671,7 @@ var providerProblems = (name, entry2) => {
   }));
   return [...unusable, ...fields2];
 };
+var isSettings = (entry2, name) => providerProblems(name, entry2).length === 0;
 
 // src/phase/providers/resolve.ts
 var merged = (name, entry2) => {
@@ -679,14 +680,13 @@ var merged = (name, entry2) => {
   const isSameKind = entry2["kind"] === void 0 || entry2["kind"] === base?.kind;
   return isSameKind ? { ...base, ...entry2 } : { ...entry2 };
 };
-var isSettings = (entry2, problems) => problems.length === 0;
+var refused = (problems) => ({ state: "refused", problems });
 var resolveOne = (name, entry2) => {
   if (entry2 !== void 0 && !isRecord(entry2)) {
-    return { problems: [{ key: `providers.${name}`, message: "must be an object" }] };
+    return refused([{ key: `providers.${name}`, message: "must be an object" }]);
   }
   const settings = merged(name, entry2);
-  const problems = providerProblems(name, settings);
-  return isSettings(settings, problems) ? { problems, provider: withLimits(settings) } : { problems };
+  return isSettings(settings, name) ? { state: "sound", provider: withLimits(settings) } : refused(providerProblems(name, settings));
 };
 var resolveProviders = (raw) => {
   const given = isRecord(raw) ? raw : {};
@@ -695,9 +695,12 @@ var resolveProviders = (raw) => {
   const resolved = names.map((name) => [name, resolveOne(name, given[name])]);
   return {
     providers: Object.fromEntries(
-      resolved.flatMap(([name, one]) => one.provider ? [[name, one.provider]] : [])
+      resolved.flatMap(([name, one]) => one.state === "sound" ? [[name, one.provider]] : [])
     ),
-    problems: [...notObject, ...resolved.flatMap(([, one]) => one.problems)]
+    problems: [
+      ...notObject,
+      ...resolved.flatMap(([, one]) => one.state === "refused" ? one.problems : [])
+    ]
   };
 };
 
@@ -9226,8 +9229,8 @@ var commands = {
     const roles = loadRoles(root2);
     if (roles.problems.length) refuse5(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
     const outside = roles.outside;
-    const refused = outside.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
-    if (refused) refuse5(`required outside reviewer ${refused.provider} is not allowed. The owner runs /phaseproof:allow ${refused.provider} first`);
+    const refused2 = outside.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
+    if (refused2) refuse5(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
     const docsOutside = outside.filter((o) => o.role === "doc-reviewer");
     if (!quick && docsOutside.length) {
       const judged = judgeOutside(root2, phase, "docs", docsOutside, scopeHash(root2, phase));
