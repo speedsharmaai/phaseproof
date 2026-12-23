@@ -26,7 +26,6 @@ else if (args[0] === 'ps' && process.env.FAKE_LATE_OUT) {
 else if (args[0] === 'rm') later('FAKE_RM_MS', () => args.forEach((id) => rmSync(`${dir}/containers/${id}`, { force: true })));
 else if (args[0] === 'compose' && args.includes('config')) process.stdout.write(JSON.stringify({ services: { app: { ports: [{ target: 3000, published: '3000' }] }, door: { ports: [{ target: 3000 }] } } }));
 else if (args[0] === 'compose' && args.includes('create')) {
-  log('create started');
   if (process.env.FAKE_GRANDCHILD) {
     // A launcher with a worker that ignores TERM and INT and holds our stdout, as Docker Desktop's docker does with its compose plugin.
     spawn(process.execPath, ['-e', `process.on('SIGTERM', () => {}); process.on('SIGINT', () => {}); require('fs').writeFileSync(${JSON.stringify(`${dir}/worker.pid`)}, String(process.pid)); setInterval(() => {}, 1000)`], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();
@@ -39,4 +38,6 @@ else if (args[0] === 'compose' && args.includes('create')) {
     setTimeout(() => made(143), 1000);
   });
   setTimeout(() => made(0), Number(process.env.FAKE_CREATE_MS ?? 4000));
+  // Last: a test sends its signal as soon as it reads this line, so every handler has to be in place.
+  log('create started');
 }
