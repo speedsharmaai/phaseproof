@@ -379,7 +379,7 @@ for (const [name, argv, marker, when] of CASES) {
   }
 }
 
-test('no file in scripts/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
+test('no file in src/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
   const dir = fileURLToPath(new URL(`../${SIM_DIR}/`, import.meta.url));
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'signals.mjs')) assert.doesNotMatch(readFileSync(join(dir, file), 'utf8'), /process\.(on|once)\(|SIGINT|SIGHUP/, file);
 });
