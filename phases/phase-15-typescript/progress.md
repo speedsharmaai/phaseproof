@@ -27,7 +27,7 @@ Choices made, where the plan did not fit:
 - **Coverage and the shipped files.** Many tests start `scripts/*.mjs`, so `coverage.ts` rebuilds them with source maps for the report and without them again at the end. If it is killed in between, `node tooling/build.ts` puts them right. It skips the "hostile 1 MB inputs" test, which measures a time.
 - **No start file for `prepare-example.mjs`.** The programs under `tests/` ask `tests/is-main.mjs` and load nothing from `src/`, so they start under plain Node as before, Node 20 included. `compare-timing.mjs` needs one function from the source and takes it from `.build/`, so build before running it.
 - **The source still loads under plain Node 22.18 and later,** because the old files import the new `.ts` files with their extension. The website build depends on that through `src/lib/hosts.mjs`.
-- **The changelog is unchanged,** and `scripts/phaseproof.mjs` still runs `approve` and `allow` without a terminal, as 1.0.3 does: the plugin's skills run it that way, and the hook is what stops the agent. The terminal rule is the short command's.
+- **Owner actions are as before.** `scripts/phaseproof.mjs` still runs `approve` and `allow` without a terminal, as 1.0.3 does: the plugin's skills run it that way, and the hook is what stops the agent. The terminal rule is the short command's.
 - **Sizes.** `scripts/` and `bin/` were 71 files, 593 KB, and are 8 files, 1.2 MB: each file carries what it needs, and `bin/` and `scripts/phaseproof.mjs` hold the whole command line each. The hook's median start went from 49 ms to 44 ms (60 alternating runs each, on a loaded machine).
 
 Noticed and left alone:
