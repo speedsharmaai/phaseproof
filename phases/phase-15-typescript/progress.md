@@ -56,3 +56,19 @@ Noticed and left alone:
 
 - A provider in the config whose `kind` is the name of a built in object property (`"toString"`, `"constructor"`) crashes the check with a TypeError instead of being reported as a problem (`src/phase/providers/validate.ts`, `fieldFindings`).
 - `canonicalJson` recurses on JSON it did not write, as 1.0.3 did. It overflows past about 2,500 levels.
+
+## Section 5: `gate/` and `hosts/`
+
+Five stacked branches, to merge in this order: `refactor/gate`, `refactor/gate-drift`, `refactor/shell-reader`, `refactor/shell-report`, `refactor/hosts`. No logic changed.
+
+- `src/gate/` decides and returns data (`refusal.ts`). The words are in `src/hosts/wording.ts` and `closed-words.ts`. Reading files and git is under `gate/io/`.
+- The shell reader is `src/gate/shell/`: one regular expression cuts a command into lexemes, and small functions walk them. `tests/fixtures/gate/commands.json` holds 276 commands with the verdict 1.0.3 gave each on all five tools.
+- The hook's promise is `allowWhenBroken` and `silentWhenBroken` in `src/hosts/promise.ts`.
+- `cli/hook.mjs`, `post.mjs`, `stop.mjs` and `session.mjs` stay JavaScript until section 9.
+- `sim init` words the gate's reason itself (`closedWords` in `lib/sim/init.mjs`) until section 7.
+
+Noticed and left alone, all as in 1.0.3:
+
+- A lone backslash at the end of an unfinished double quote adds the word `undefined` to the command.
+- A `<<<` with nothing after it marks the next word, even one in a later command.
+- An approval whose `base` is not text or a list makes the after-shell report throw, and the hook then says nothing.
