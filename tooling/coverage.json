@@ -1,5 +1,5 @@
 {
-  "measured": "c8 12.0.0 on the code at the start of phase 15 (4e0560a). Node's own coverage gives 97.83 and 91.75 for the same code, but cannot follow the maps of bundled files.",
+  "measured": "c8 12.0.0 on the code at the start of phase 15 (4e0560a). Node's own coverage gives 97.83 and 91.75 for the same code. With --enable-source-maps it follows the maps of bundled files, but marks their import lines as uncovered. A source file that no test loads counts as 0%; none was missing at 4e0560a, so that left the line floor unchanged. The branch floor was raised from 90.22 to 90.65, about 0.2 under what the code reached on macOS with that measure (90.87), because the old one let about 58 covered branches be lost unnoticed.",
   "lines": 97.52,
-  "branches": 90.22
+  "branches": 90.65
 }
