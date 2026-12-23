@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3 - 2026-12-23
+
+- The guides and the reference pages of the [website](https://speedsharmaai.github.io/phaseproof/guide/start-a-project) have the type, colours and spacing of the home page, in both themes. No words changed
+- On a phone each row of a table is a small stack with the column's name over each value, so nothing has to be swiped
+- A copy button that is always there, cards for the previous and next page, a closing line on every page, and a search box in the same style
+
+Changes to earlier tests: the version pins moved to 1.0.3
+
 ## 1.0.2 - 2026-12-22
 
 - The website has a [home page](https://speedsharmaai.github.io/phaseproof/) that shows the refused write, how a phase flows (animated, with a button to pause it), a sample proof report, which tools it runs in, what it will not do and how to start, with buttons that copy the install commands
