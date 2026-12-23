@@ -12,6 +12,8 @@ import { sha256 } from '../project.mjs';
 
 const MAX_BODY = 256 * 1024;
 const ABORT_WAIT_MS = 300;
+// A timer can fire a moment before the clock reaches its time. An attempt that ends this close to the limit has reached it.
+const TIMER_SLACK_MS = 50;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class StepFail extends Error {
@@ -357,7 +359,7 @@ async function wait(ctx, step, caps) {
       last = e;
     }
     await settle();
-    if (Date.now() >= deadline) throw new StepFail('timeout', `the condition did not hold within ${step.within} seconds (last: ${last.message})`);
+    if (Date.now() >= deadline - TIMER_SLACK_MS) throw new StepFail('timeout', `the condition did not hold within ${step.within} seconds (last: ${last.message})`);
     await settle(sleep((step.every ?? 1) * 1000));
   }
 }

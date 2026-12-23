@@ -307,6 +307,25 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
   assert.ok(Date.now() - started < 2500, `${Date.now() - started} ms`);
 });
 
+test('a wait makes no further attempt when the timer of its last attempt fires a moment before the clock gets there', async (t) => {
+  const asked = [];
+  const server = createServer((req) => asked.push(req.url));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.closeAllConnections() || server.close());
+  const poll = { kind: 'request', method: 'GET', path: '/x', expect: { status: 200 } };
+  const clock = Date.now;
+  const reads = [];
+  // The first read sets the limit. When the attempt has run out of time, the clock stands 20 ms before it.
+  t.mock.method(Date, 'now', () => {
+    reads.push(clock());
+    const passed = reads.at(-1) - reads[0];
+    return reads[0] + (passed < 900 ? 0 : Math.max(980, passed - 1000));
+  });
+  const r = await runScenario({ root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  assert.equal(r.steps[0].why, 'timeout');
+  assert.equal(asked.length, 1);
+});
+
 const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
 const RECIPES = ['replica-down', 'primary-down', 'broker-restart', 'api-slow', 'api-error', 'connection-dropped'];
 const FAILURES = ['mongo-secondary-down', 'mongo-primary-down', 'broker-restart', 'payments-500', 'payments-slow'];
