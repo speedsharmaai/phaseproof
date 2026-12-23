@@ -9,7 +9,7 @@ import { doctor } from './internals/lib/doctor.mjs';
 import { approvalFile, findRoot, readJson, scopeHash, sha256, writeJson } from './internals/lib/project.mjs';
 import { parseVerdict } from './internals/lib/verdict.mjs';
 import { respond as hook } from './internals/hook.mjs';
-import { approvedProject, cli, PASS, put, tempProject } from './helpers.mjs';
+import { approvedProject, cli, isGone, PASS, put, tempProject } from './helpers.mjs';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
 const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
@@ -144,14 +144,14 @@ test('a passing check stays one line', (t) => {
   assert.doesNotMatch(out, /lots of noise/);
 });
 
-test('a check that hangs is stopped and reported, with what it started', (t) => {
+test('a check that hangs is stopped and reported, with what it started', async (t) => {
   const root = tempProject(t);
   const pidFile = join(root, 'pid');
   const [r] = runChecks(root, [`node -e "require('fs').writeFileSync('pid', String(process.pid)); setTimeout(() => {}, 60000)"; echo done`], 1500);
   assert.notEqual(r.code, 0);
   assert.match(r.tail, /timed out after/);
   const pid = Number(readFileSync(pidFile, 'utf8'));
-  assert.throws(() => process.kill(pid, 0), /ESRCH/);
+  assert.ok(await isGone(pid), 'the program the check started is still there');
 });
 
 test('an unreadable state.json is a clear refusal that points at doctor', (t) => {
