@@ -65,4 +65,8 @@ How to measure again:
 What the golden test taught:
 
 - A hash made from a file that holds a temporary path or a time differs on every run. The test hides a hash only when it can make the same hash from a file that holds such a value, so a hash of fixed content is still compared. (applies to: tests/fixtures/shipped/lib/mask.mjs)
+- `sim up` starts the containers and looks at them at the same moment. A fake that answers at once can lose that race, and then a line about waiting and two more calls appear on some runs only. The fake holds the look until the start has happened. (applies to: tests/fixtures/shipped/fakes/docker.cjs)
+- Calls that phaseproof makes side by side arrive in any order, so the recording sorts them. (applies to: tests/fixtures/shipped/lib/record.mjs)
+- A hidden hash is named after the form and the file it was made from. A plain number would let a hash of the wrong file pass. (applies to: tests/fixtures/shipped/lib/mask.mjs)
+- On Windows only the backslashes after a hidden folder are turned into `/`. Inside JSON a path has two or four of them, so a single one there is an escape such as a new line. (applies to: tests/fixtures/shipped/lib/mask.mjs)
 - A test that gives a process only git and Node on `PATH` must add `System32` on Windows, because a timed out check is stopped with `taskkill`, which Node finds only through `PATH`. (applies to: scripts/lib/run-check.mjs, tests/fixtures/shipped/lib/sandbox.mjs)
