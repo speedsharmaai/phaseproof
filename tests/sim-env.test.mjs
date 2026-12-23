@@ -158,3 +158,20 @@ test('doctor says when docker is missing, the daemon is down, compose is old, or
   assert.match(arch.map((d) => d.text).join('\n'), /curlimages\/curl:8\.24\.0@sha256:[0-9a-f]+ is built for amd64, this machine runs arm64/);
   assert.ok(arch.some((d) => d.level === 'ok' && /docker compose 2\.18\.1/.test(d.text)));
 });
+
+test('doctor takes the oldest compose it knows as new enough, and names a missing plugin and a manifest it cannot read', (t) => {
+  const root = approvedProject(t);
+  put(root, 'sim/sim.json', '{ not json');
+  const run = (compose) => {
+    const restore = useDocker((args) => (args[0] === 'compose' && args[1] === 'version' ? compose : { status: 0, stdout: '24', stderr: '' }));
+    try {
+      return dockerDiagnostics(root).map((d) => `${d.level} ${d.text}`).join('\n');
+    } finally {
+      restore();
+    }
+  };
+  const oldest = run({ status: 0, stdout: 'v2.18.0\n', stderr: '' });
+  assert.match(oldest, /^ok docker compose 2\.18\.0$/m);
+  assert.match(oldest, /^warn sim\/sim\.json has problems; sim up will say which$/m);
+  assert.match(run({ status: 1, stdout: '', stderr: 'no such command' }), /the docker compose plugin was not found/);
+});

@@ -190,3 +190,11 @@ test('approve refuses a provider problem, and a first entry that names a provide
   setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'ollama', model: 'm' }] } });
   assert.match(cli(root, 'approve', '01').err, /not fetched by phaseproof/);
 });
+
+test('a providers list, or an entry of it, that is not an object is named, and the built-in ones stay', () => {
+  const list = resolveProviders([]);
+  assert.deepEqual(list.problems, [{ key: 'providers', message: 'must be an object with one entry per provider' }]);
+  assert.deepEqual(Object.keys(list.providers).sort(), Object.keys(BUILTIN).sort());
+  const entry = resolveProviders({ ollama: 'llama3' });
+  assert.deepEqual(entry.problems, [{ key: 'providers.ollama', message: 'must be an object' }]);
+});

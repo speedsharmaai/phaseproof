@@ -1,14 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { banner, repoRoot, SHIPPED_ENTRIES, sourceLocation, strays, testSources } from '../tooling/plan.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-test('every shipped entry has a source, and no entry file imports another', () => {
+test('every shipped entry has a source', () => {
   for (const source of Object.values(SHIPPED_ENTRIES)) assert.ok(existsSync(join(ROOT, source)), source);
+});
+
+// Inside one bundle an imported entry file runs too: the command would run twice, the second time
+// without the rule that `approve` needs a terminal.
+test('no file of the source imports an entry file, another entry file included', () => {
+  const src = pathToFileURL(join(ROOT, 'src/')).href;
+  const entries = Object.values(SHIPPED_ENTRIES).map((source) => new URL(source.replace(/\.[^.]+$/, ''), pathToFileURL(ROOT)).href);
+  const files = readdirSync(join(ROOT, 'src'), { recursive: true }).filter((name) => /\.(ts|mjs)$/.test(name));
+  assert.ok(files.filter((name) => name.startsWith('entries')).length >= 6, 'the entry files were read');
+  const found = files.flatMap((name) => {
+    const file = pathToFileURL(join(ROOT, 'src', name));
+    const text = readFileSync(file, 'utf8');
+    return [...text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]*)['"]/g)]
+      .map(([, path]) => new URL(path, file).href.replace(/\.(ts|mjs|js)$/, ''))
+      .filter((target) => entries.includes(target) || target.startsWith(`${src}entries/`))
+      .map((target) => `src/${name}: ${target.slice(src.length)}`);
+  });
+  assert.deepEqual(found, []);
 });
 
 test('the opening comment names the source and the build command', () => {
