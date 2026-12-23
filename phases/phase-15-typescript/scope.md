@@ -58,7 +58,7 @@ Measured on 2026-12-22, during phase 11. Phases 12 to 14 will move these numbers
 
 **Gate runs:** node --test tests/shipped.test.mjs
 
-**Budget:** 45,000 lines, 450 files (as phaseproof counts them, so it includes the old files going away, the new ones, and the built files; re-set after section 1)
+**Budget:** 80,000 lines, 500 files (as phaseproof counts them: added plus deleted lines outside the documents, so the old files going away, the new ones and the built files all count. Re-set after section 1: the golden test is about 9,700 lines, the old source 11,500 going and about the same again coming as source and twice as built files, and the rest is tests, the doorway and tooling)
 
 ## Decisions
 
