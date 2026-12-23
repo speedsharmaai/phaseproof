@@ -469,7 +469,11 @@ var budgetOf = (value3) => {
 };
 
 // src/phase/providers/describe.ts
-var settingsHash = (settings) => sha256(canonicalJson(settings) ?? "");
+var settingsHash = (settings) => {
+  const written = canonicalJson(settings);
+  if (written === void 0) throw new TypeError("these are not the settings of a provider");
+  return sha256(written);
+};
 var where = (settings) => settings.kind === "http" ? settings.baseUrl.replace(/\/+$/, "") : settings.command.join(" ");
 var hostOf = (settings) => settings.kind === "http" ? new URL(settings.baseUrl).host : settings.command[0];
 var LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
@@ -1137,11 +1141,11 @@ var report = (name, { provider, program, phase }) => {
   ];
 };
 var record = (root2, name, granted) => {
-  const { provider, program, phase } = granted;
+  const { provider, hash: hash2, program, phase } = granted;
   const allowed2 = readAllowed(root2);
   const entry2 = {
     settings: provider,
-    hash: settingsHash(provider),
+    hash: hash2,
     ...program,
     allowedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
@@ -1153,7 +1157,8 @@ var allowProvider = (root2, name, env2 = process.env) => {
   assertWritable(root2);
   const provider = chosen(root2, name);
   const program = programOf(root2, name, { provider, env: env2 });
-  const granted = { provider, program, phase: padPhase(currentPhase(root2)) };
+  const hash2 = settingsHash(provider);
+  const granted = { provider, hash: hash2, program, phase: padPhase(currentPhase(root2)) };
   repairLedger(root2);
   record(root2, name, granted);
   return report(name, granted);

@@ -2,7 +2,12 @@ import { canonicalJson, sha256 } from '../../kernel';
 import type { Settings } from './settings';
 
 // What `allow` signs: any change to the settings needs the owner again.
-export const settingsHash = (settings: Settings): string => sha256(canonicalJson(settings) ?? '');
+export const settingsHash = (settings: Settings): string => {
+  const written = canonicalJson(settings);
+  // A name such as "constructor" finds a function and not settings. Nothing may be signed for it.
+  if (written === undefined) throw new TypeError('these are not the settings of a provider');
+  return sha256(written);
+};
 
 export const where = (settings: Settings): string =>
   settings.kind === 'http' ? settings.baseUrl.replace(/\/+$/, '') : settings.command.join(' ');

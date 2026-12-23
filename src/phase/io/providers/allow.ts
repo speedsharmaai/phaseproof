@@ -73,6 +73,7 @@ const warnings = (provider: Provider): readonly string[] => {
 
 type Granted = {
   readonly provider: Provider;
+  readonly hash: string;
   readonly program: Program | null;
   readonly phase: string;
 };
@@ -92,11 +93,11 @@ const report = (name: string, { provider, program, phase }: Granted): string[] =
 };
 
 const record = (root: string, name: string, granted: Granted): void => {
-  const { provider, program, phase } = granted;
+  const { provider, hash, program, phase } = granted;
   const allowed = readAllowed(root);
   const entry = {
     settings: provider,
-    hash: settingsHash(provider),
+    hash,
     ...program,
     allowedAt: new Date().toISOString(),
   };
@@ -113,7 +114,9 @@ export const allowProvider = (
   assertWritable(root);
   const provider = chosen(root, name);
   const program = programOf(root, name, { provider, env });
-  const granted = { provider, program, phase: padPhase(currentPhase(root)) };
+  // Hashed before anything is written, so settings that cannot be signed change no file.
+  const hash = settingsHash(provider);
+  const granted = { provider, hash, program, phase: padPhase(currentPhase(root)) };
   repairLedger(root);
   record(root, name, granted);
   return report(name, granted);

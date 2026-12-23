@@ -201,7 +201,11 @@ var scopeField = (text, name) => {
 };
 
 // src/phase/providers/describe.ts
-var settingsHash = (settings) => sha256(canonicalJson(settings) ?? "");
+var settingsHash = (settings) => {
+  const written = canonicalJson(settings);
+  if (written === void 0) throw new TypeError("these are not the settings of a provider");
+  return sha256(written);
+};
 
 // src/phase/providers/settings.ts
 var HTTP_TIMEOUT_MS = 3e5;

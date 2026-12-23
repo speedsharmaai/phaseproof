@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   BUILTIN,
   hostOf,
@@ -17,6 +17,7 @@ import {
   where,
 } from './internals/phase/index.mjs';
 import {
+  allowProvider,
   appendLedger,
   assertWritable,
   bumpCount,
@@ -161,4 +162,19 @@ test('a program is found on PATH by its bare name, or from the project', () => {
   assert.equal(resolveProgram(root, './tool', {}), join(root, 'tool'));
   assert.equal(resolveProgram(root, 'tool', { PATH: root }), join(root, 'tool'));
   assert.equal(resolveProgram(root, 'tool', { PATH: '' }), null);
+});
+
+test('a name that every object has cannot be allowed, and writes nothing', () => {
+  for (const name of ['constructor', 'toString', 'valueOf']) {
+    const root = folder();
+    mkdirSync(join(root, '.phaseproof'));
+    writeFileSync(join(root, '.phaseproof/state.json'), '{"phase":"01"}');
+    assert.throws(() => allowProvider(root, name, {}), /not the settings of a provider/);
+    assert.deepEqual(readdirSync(join(root, '.phaseproof')), ['state.json']);
+    // A damaged record of reviews is not set aside for it either.
+    mkdirSync(dirname(ledgerFile(root)), { recursive: true });
+    writeFileSync(ledgerFile(root), 'x\n');
+    assert.throws(() => allowProvider(root, name, {}), /not the settings of a provider/);
+    assert.equal(existsSync(ledgerFile(root)), true);
+  }
 });
