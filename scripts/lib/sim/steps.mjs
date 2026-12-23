@@ -310,9 +310,14 @@ async function realtime(ctx, step, caps) {
     } catch {
       return end(reject, new StepFail('unreachable', 'the WebSocket address was refused'));
     }
+    const closed = () => end(reject, new StepFail('closed', `the connection closed before a message matched (${frames} seen)`));
     socket.onerror = () => end(reject, new StepFail('unreachable', 'the WebSocket did not open'));
-    socket.onclose = () => end(reject, new StepFail('closed', `the connection closed before a message matched (${frames} seen)`));
-    socket.onopen = () => socket.send(text);
+    socket.onclose = closed;
+    socket.onopen = () => {
+      // Node 24 reports an error, not only a close, when the app drops an open connection.
+      socket.onerror = closed;
+      socket.send(text);
+    };
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string' || event.data.length > MAX_BODY) return;
       if (++frames > MAX_FRAMES) return end(reject, new StepFail('too-many', `more than ${MAX_FRAMES} messages arrived and none matched`));
