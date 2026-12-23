@@ -13,8 +13,8 @@ const OUT = join(ROOT, '.build', 'coverage');
 const RAW = join(OUT, 'v8');
 const C8 = join(ROOT, 'tooling', 'node_modules', 'c8', 'bin', 'c8.js');
 
-// It measures a time, which coverage slows down. The ordinary test run still holds it.
-const TIMED = 'hostile 1 MB inputs';
+// These measure a time, which coverage slows down. The ordinary test run still holds them.
+const TIMED = ['hostile 1 MB inputs', 'and a long one stays quick'];
 
 const node = (args: readonly string[], env: NodeJS.ProcessEnv = process.env): number =>
   spawnSync(process.execPath, args, { cwd: ROOT, env, stdio: 'inherit' }).status ?? 1;
@@ -28,7 +28,8 @@ const runTests = (): number => {
     .filter((name) => name.endsWith('.test.mjs'))
     .map((name) => `.build/tests/${name}`);
   const env = { ...process.env, NODE_V8_COVERAGE: RAW };
-  return node(['--test', `--test-skip-pattern=${TIMED}`, ...tests], env);
+  const skipped = TIMED.map((name) => `--test-skip-pattern=${name}`);
+  return node(['--test', ...skipped, ...tests], env);
 };
 
 const report = (): void => {
