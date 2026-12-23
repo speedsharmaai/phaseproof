@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { main } from './internals/phaseproof.mjs';
 
 export function tempProject(t) {
@@ -117,3 +118,19 @@ export function fakeTool(t, reply = PASS) {
 export const readAll = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n');
 
 export const docPages = () => ['docs/guide', 'docs/reference'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`));
+
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+};
+
+// A stopped program can still be listed for a moment, until the system clears it away.
+export async function isGone(pid, withinMs = 5000) {
+  const deadline = Date.now() + withinMs;
+  while (isAlive(pid) && Date.now() < deadline) await sleep(20);
+  return !isAlive(pid);
+}

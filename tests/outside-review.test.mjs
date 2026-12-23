@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { respond } from './internals/hook.mjs';
 import { allowFile, ledgerFile, readLedger } from './internals/lib/providers.mjs';
 import { ppPath, readJson, writeJson } from './internals/lib/project.mjs';
-import { cli, cliAsync, commitAll, FAIL, fakeTool, git, gitProject, PASS, put, readAll, replyServer, tempProject } from './helpers.mjs';
+import { cli, cliAsync, commitAll, FAIL, fakeTool, git, gitProject, isGone, PASS, put, readAll, replyServer, tempProject } from './helpers.mjs';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
 const roles = (required, model = 'llama3.1:8b') => ({ 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model, required }] });
@@ -171,8 +171,7 @@ test('a command reviewer runs, is read in full, and a hung one is stopped with e
   assert.match(hung.err, /fake did not finish within 1 second and was stopped/);
   assert.ok(Date.now() - started < 8000);
   const pid = Number(readFileSync(`${tool.replyFile}.pid`, 'utf8'));
-  await new Promise((done) => setTimeout(done, 300));
-  if (process.platform !== 'win32') assert.throws(() => process.kill(pid, 0), /ESRCH/);
+  if (process.platform !== 'win32') assert.ok(await isGone(pid), 'what the reviewer started is still there');
 });
 
 test('the program that runs is the one recorded by allow, not a same-named tool first on PATH', posix, async (t) => {
