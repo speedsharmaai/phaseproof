@@ -34,13 +34,13 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [x] Tests are bundled too, one file each, into `.build/tests/`, which git ignores, and so are the helper programs they start. The doorway now names the built copy of those. `npm test` builds them, runs them with `node --test`, and says how to install `tooling/` when it is missing. `npm run test:built` only runs what is already built, so it works on Node 20. A test's own location still points at its source file, because about 30 test files find their fixtures that way
 - [x] `npm run coverage`: coverage of the bundled tests, mapped back to `src/` through source maps, with the numbers from section 1 in `tooling/coverage.json` as the floor. If Node's own coverage cannot follow the maps, use c8, in `tooling/`
 - [x] `tooling/tsconfig.json` with the strict options from `docs/code-rules.md`, and `allowJs` on until section 9
-- [ ] CI: one Linux job for types, lint, coverage and "build again and compare". Import order joins it in section 4. The Docker job builds first and runs the two built test files. The test matrix keeps Node 20 and 22 and gains 24. Each leg builds the tests with Node 24, switches to the version under test, and runs `npm run test:built`. `ci-ok` waits for all of it
+- [x] CI: one Linux job for types, lint, coverage and "build again and compare". Import order joins it in section 4. The Docker job builds first and runs the two built test files. The test matrix keeps Node 20 and 22 and gains 24. Each leg builds the tests with Node 24, switches to the version under test, and runs `npm run test:built`. `ci-ok` waits for all of it
 - [x] `.gitattributes`: built files are `text eol=lf` and marked as generated
-- [ ] CodeQL keeps reading the source and leaves out the built files, so nothing is reported twice. Confirm that it still reports a problem planted in `src/`
+- [x] CodeQL keeps reading the source and leaves out the built files, so nothing is reported twice. Confirm that it still reports a problem planted in `src/`
 - [x] The lines in `docs/learnings.md` and the ADRs that are bound to files under `scripts/` are bound to the new paths. Later sections do the same for what they move
-- [ ] `phases/README.md` rule 1, CONTRIBUTING.md and the changelog say how to build
+- [x] `phases/README.md` rule 1, CONTRIBUTING.md and the changelog say how to build
 - [x] The test in `owner-only` that reads every source file looks in `src/`, and still finds the names it looks for
-- [ ] Release 1.0.4, as a pull request of its own
+- [x] Release 1.0.4, as a pull request of its own
 
 **Check:** The golden test passes unchanged. With an empty npm cache on Node 20, `npx --yes github:speedsharmaai/phaseproof gate` passes in a copy of the approved project from section 1 and does not say that tests "were not compared", and the cache holds none of the packages in `tooling/`. `bin/phaseproof.mjs approve` and `allow`, started without a terminal, are refused, print their answer once and write nothing. A fresh install of the plugin in Claude Code refuses a write in a project whose phase is not approved. The hook's median start-up is within 5 ms of the number from section 1. Editing a built file by hand makes CI fail.
 
