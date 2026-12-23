@@ -1,0 +1,70 @@
+// npm run coverage: what the bundled tests reach, mapped back to src/, against coverage.json.
+//
+// Many tests start the shipped files, which carry no source map. A map only adds a last line, so
+// the files are rebuilt with one for the report, after the run, and without it again at the end.
+import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { belowFloor, sourceFigures } from './coverage-floor.ts';
+import { repoRoot } from './plan.ts';
+
+const ROOT = repoRoot(import.meta.url);
+const OUT = join(ROOT, '.build', 'coverage');
+const RAW = join(OUT, 'v8');
+const C8 = join(ROOT, 'tooling', 'node_modules', 'c8', 'bin', 'c8.js');
+
+// It measures a time, which coverage slows down. The ordinary test run still holds it.
+const TIMED = 'hostile 1 MB inputs';
+
+const node = (args: readonly string[], env: NodeJS.ProcessEnv = process.env): number =>
+  spawnSync(process.execPath, args, { cwd: ROOT, env, stdio: 'inherit' }).status ?? 1;
+
+const build = (flags: readonly string[]): void => {
+  if (node(['tooling/build.ts', ...flags])) throw new Error('the build failed');
+};
+
+const runTests = (): number => {
+  const tests = readdirSync(join(ROOT, '.build', 'tests'))
+    .filter((name) => name.endsWith('.test.mjs'))
+    .map((name) => `.build/tests/${name}`);
+  const env = { ...process.env, NODE_V8_COVERAGE: RAW };
+  return node(['--test', `--test-skip-pattern=${TIMED}`, ...tests], env);
+};
+
+const report = (): void => {
+  build(['--shipped', '--maps']);
+  const included = ['.build/**', 'scripts/**', 'bin/**'].flatMap((glob) => ['-n', glob]);
+  const code = node([
+    C8,
+    'report',
+    '--temp-directory',
+    RAW,
+    '--report-dir',
+    OUT,
+    '--exclude=',
+    '--reporter=json-summary',
+    '--reporter=lcovonly',
+    ...included,
+  ]);
+  if (code) throw new Error('c8 could not write the report');
+};
+
+const judge = (testsFailed: boolean): number => {
+  const summary = JSON.parse(readFileSync(join(OUT, 'coverage-summary.json'), 'utf8'));
+  const floor = JSON.parse(readFileSync(join(ROOT, 'tooling', 'coverage.json'), 'utf8'));
+  const figures = sourceFigures(summary, join(ROOT, 'src') + sep);
+  process.stdout.write(`src/: lines ${figures.lines}%, branches ${figures.branches}%\n`);
+  const low = belowFloor(figures, floor);
+  for (const line of low) process.stderr.write(`${line}\n`);
+  return testsFailed || low.length > 0 ? 1 : 0;
+};
+
+rmSync(OUT, { recursive: true, force: true });
+build([]);
+const testsFailed = runTests() !== 0;
+try {
+  report();
+} finally {
+  build(['--shipped']);
+}
+process.exitCode = judge(testsFailed);

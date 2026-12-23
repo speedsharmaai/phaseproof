@@ -31,6 +31,7 @@
   "packageManager": "pnpm@11.22.0",
   "scripts": {
     "test": "node tests/run.mjs",
-    "test:built": "node tests/run.mjs --built"
+    "test:built": "node tests/run.mjs --built",
+    "coverage": "node tooling/coverage.ts"
   }
 }
