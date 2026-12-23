@@ -1,7 +1,9 @@
 // Turns a case into the text that is stored, and reads stored files back.
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { changes, snapshot } from './snapshot.mjs';
 
-const LARGE = 40000;
+const LARGE = 200000;
 const REPEATED = 2000;
 // Spaces and tabs at the end of a line would not be seen in a review, so they are spelled out. The lookbehind keeps it linear.
 const marked = (line) => line.replaceAll('\r', '\\r').replace(/(?<![ \t])[ \t]+$/, (end) => end.replaceAll(' ', '\\s').replaceAll('\t', '\\t'));
@@ -25,7 +27,43 @@ function filesText(found, masker, seen) {
   return entries.length ? `files\n${entries.join('')}` : '';
 }
 
-async function runStep(box, step, masker, seen) {
+// An argument or an input too long to repeat is shown the first time only.
+const LONG = 200;
+
+function argument(value, masker, seen) {
+  const text = masker.mask(value);
+  if (text.length <= LONG) return /^[^\s"']+$/.test(text) ? text : JSON.stringify(text);
+  const known = seen.get(text);
+  if (known) return `(long text ${known})`;
+  seen.set(text, seen.size + 1);
+  return `(long text ${seen.size}:\n${text}\n)`;
+}
+
+// Numbers are left out of the key: a port or an id must not decide the order.
+const callKey = ({ program, args, stdin }, masker) => masker.sortKey(JSON.stringify([program, args, stdin])).replace(/\d+/g, '#');
+
+// What the fake programs were given during one step. phaseproof asks docker some things while another call still runs,
+// so the order of arrival differs from run to run and the calls are sorted.
+export function callsText(log, masker, seen) {
+  const calls = log.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const sorted = calls.map((call) => [callKey(call, masker), call]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const lines = sorted.map(([, { program, args, stdin }]) => {
+    const given = stdin ? `\n< ${argument(stdin, masker, seen)}` : '';
+    // Once more over the joined line, for a value that is known by the words around it.
+    return masker.mask(`${program} ${args.map((a) => argument(a, masker, seen)).join(' ')}${given}`);
+  });
+  return lines.length ? `calls\n${block(lines.join('\n'))}\n` : '';
+}
+
+function takeCalls(box) {
+  const file = join(box.calls, 'log.jsonl');
+  if (!existsSync(file)) return '';
+  const log = readFileSync(file, 'utf8');
+  rmSync(file);
+  return log;
+}
+
+async function runStep(box, step, masker, seen, long) {
   if (step.change) {
     await step.change(box);
     return `> ${step.says}\n`;
@@ -36,6 +74,7 @@ async function runStep(box, step, masker, seen) {
   masker.learn(before);
   masker.learn(after);
   const found = changes(before, after);
+  const calls = takeCalls(box);
   const command = [step.script, ...(step.args ?? [])].join(' ');
   const where = step.cwd ? ` (in ${step.cwd})` : '';
   const env = Object.entries(step.env ?? {}).map(([k, v]) => `${k}=${v} `).join('');
@@ -46,13 +85,15 @@ async function runStep(box, step, masker, seen) {
     shown('stdout', masker.mask(result.stdout)),
     shown('stderr', masker.mask(result.stderr)),
     filesText(found, masker, seen),
+    callsText(calls, masker, long),
   ].join('');
 }
 
 export async function recordSteps(box, steps, masker) {
   const parts = [];
   const seen = new Map();
-  for (const step of steps) parts.push(await runStep(box, step, masker, seen));
+  const long = new Map();
+  for (const step of steps) parts.push(await runStep(box, step, masker, seen, long));
   return parts.join('\n');
 }
 

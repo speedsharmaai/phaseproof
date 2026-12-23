@@ -31,6 +31,8 @@ const NUMBERED = {
   'run-id': [/(?<=\b(?:up|compare|phase-(?:\d\d|none)-(?:after|before|online))-)[0-9a-f]{8}\b/g],
   'sim-project': [/(?<=\bpp-sim-)[0-9a-f]{8}/g],
   'project-key': [/(?<=\.git\/phaseproof\/)[0-9a-f]{12}(?=-)/g],
+  'probe-port': [/(?<= sh )\d{4,5}(?= )/g, /(?<= sh <probe-port-\d> )\d{4,5}\b/g],
+  'out-dir': [/(?<=phaseproof-out-)\w{6}/g],
   'door-port': [/(?<=127\.0\.0\.1:|"HostPort": ?")\d{4,5}/g],
 };
 
@@ -115,8 +117,11 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
           .replace(/\.phaseproof(?:\\{1,4}[\w.-]+)+/g, (rel) => rel.replace(/\\+/g, '/'))
       : text;
 
+  // Only a full disk makes `doctor` print this, so the line goes, and the list may name it without it ever matching.
+  const disk = (text) => (allowed.includes('low-disk') ? text.replace(/^.*less than 5 GB of disk is free in .*\n/gm, () => note('low-disk', '')) : text);
+
   const mask = (input) => {
-    const replaced = paths.reduce((text, [name, pattern]) => text.replace(pattern, () => note(name, `<${name}>`)), input);
+    const replaced = paths.reduce((text, [name, pattern]) => text.replace(pattern, () => note(name, `<${name}>`)), disk(input));
     const timed = allowed.includes('time')
       ? replaced
           .replace(ISO, (found) => (current(Date.parse(found.replace(' UTC', 'Z').replace(' ', 'T'))) ? note('time', '<time>') : found))

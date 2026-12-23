@@ -43,7 +43,8 @@ export function makeShared() {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'phaseproof-shipped-')));
   const plugin = join(base, 'plugin');
   for (const entry of SHIPPED) cpSync(join(REPO, entry), join(plugin, entry), { recursive: true });
-  cpSync(join(FIXTURES, 'skills'), join(plugin, 'skills'), { recursive: true });
+  // Stand-ins for the skills and the reviewer instructions too: the brief a reviewer is sent holds them.
+  for (const stand of ['skills', 'agents']) cpSync(join(FIXTURES, stand), join(plugin, stand), { recursive: true });
   const bin = join(base, 'bin');
   mkdirSync(bin);
   const git = findOnPath(WINDOWS ? 'git.exe' : 'git');
@@ -80,6 +81,8 @@ function environment(box, extra) {
     GIT_COMMITTER_NAME: 'Owner',
     GIT_COMMITTER_EMAIL: 'owner@example.com',
     GIT_COMMITTER_DATE: FIXED_DATE,
+    // Where the fake programs note what they were given.
+    FAKE_CALLS: join(box.calls, 'log.jsonl'),
     ...box.env,
     ...extra,
   };
@@ -87,7 +90,7 @@ function environment(box, extra) {
 
 export function makeBox(shared) {
   const root = realpathSync.native(mkdtempSync(join(shared.base, 'case-')));
-  const dirs = Object.fromEntries(['project', 'home', 'temp', 'fakes', 'state'].map((name) => [name, join(root, name)]));
+  const dirs = Object.fromEntries(['project', 'home', 'temp', 'fakes', 'state', 'calls'].map((name) => [name, join(root, name)]));
   for (const dir of Object.values(dirs)) mkdirSync(dir);
   const box = { shared, root, ...dirs, env: {}, closers: [] };
 

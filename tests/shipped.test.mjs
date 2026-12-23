@@ -4,17 +4,19 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
 import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
-import { block, joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
+import { zipNames } from './fixtures/shipped/lib/snapshot.mjs';
+import { block, callsText, joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
 import hooks from './fixtures/shipped/cases/hooks.mjs';
 import commands from './fixtures/shipped/cases/commands.mjs';
 import outside from './fixtures/shipped/cases/outside.mjs';
 import sim from './fixtures/shipped/cases/sim.mjs';
 
+const { reviews } = outside;
 const GROUPS = { ...hooks, ...commands, ...outside, ...sim };
 // Windows cannot start the fake docker: phaseproof refuses a .cmd there, and a script has no first line it reads.
 const NEEDS_FAKE_DOCKER = ['sim', 'proof'];
@@ -30,12 +32,15 @@ const MASKS = {
   commands: ['duration', 'node-version', 'project', 'time'],
   gate: ['duration', 'time'],
   'run-check': [],
-  reviews: ['derived-hash', 'duration', 'node-program', 'time'],
+  reviews: ['derived-hash', 'duration', 'node-program', 'out-dir', 'temp', 'time'],
   hosts: ['derived-hash', 'node-version', 'plugin', 'project', 'time'],
   owner: ['derived-hash', 'plugin', 'time'],
-  sim: ['door-port', 'duration', 'node-version', 'project', 'run-id', 'sim-project', 'time'],
-  proof: ['derived-hash', 'duration', 'project', 'run-id', 'sim-project', 'temp', 'time'],
+  sim: ['door-port', 'duration', 'low-disk', 'node-version', 'probe-port', 'project', 'run-id', 'sim-project', 'time'],
+  proof: ['derived-hash', 'duration', 'probe-port', 'project', 'run-id', 'sim-project', 'temp', 'time'],
 };
+
+// These hide what only some machines print, so a run where they match nothing is not a fault. Each has a test of its own.
+const OPTIONAL = ['low-disk'];
 
 const RECORD = process.env.PHASEPROOF_RECORD === '1';
 const recordingFile = (group) => join(FIXTURES, 'recordings', `${group}.txt`);
@@ -108,7 +113,8 @@ test('every case has a name of its own and every recording a case', () => {
 
 test('each recording uses exactly the masks listed for it', () => {
   for (const group of Object.keys(GROUPS).filter((g) => !skipped(g))) {
-    assert.deepEqual([...used.get(group)].sort(), [...MASKS[group]].sort(), `masks of ${group}`);
+    const needed = (masks) => masks.filter((mask) => !OPTIONAL.includes(mask)).sort();
+    assert.deepEqual(needed([...used.get(group)]), needed(MASKS[group]), `masks of ${group}`);
   }
 });
 
@@ -192,6 +198,55 @@ test('Windows paths are hidden with single, doubled and quadrupled backslashes, 
     [String.raw`C:\stub\bin\node.exe x`, '<node-program> x'],
   ];
   for (const [input, expected] of cases) assert.equal(mask(input), expected, input);
+});
+
+test('the line a full disk adds to doctor is taken out, and only when listed', () => {
+  const line = 'warn less than 5 GB of disk is free in /stub/case/project; images and volumes need room\n';
+  assert.equal(makeMasker(STUB, ['low-disk'], Date.now()).mask(`ok   one\n${line}ok   two\n`), 'ok   one\nok   two\n');
+  assert.equal(makeMasker(STUB, [], Date.now()).mask(line), line);
+});
+
+test('the names in a zip are read from its index', () => {
+  const entry = (name) => {
+    const header = Buffer.alloc(46);
+    header.writeUInt32LE(0x02014b50, 0);
+    header.writeUInt16LE(name.length, 28);
+    return Buffer.concat([header, Buffer.from(name)]);
+  };
+  const index = Buffer.concat([entry('b.png'), entry('a.html')]);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(2, 10);
+  end.writeUInt32LE(index.length, 12);
+  assert.deepEqual(zipNames(Buffer.concat([index, end])), ['a.html', 'b.png']);
+});
+
+test('a long argument a fake program was given is written out once', () => {
+  const long = 'x'.repeat(300);
+  const log = [1, 2].map(() => JSON.stringify({ program: 'docker', args: ['run', long, 'a b'], stdin: '' })).join('\n');
+  const text = callsText(log, { mask: (value) => value, sortKey: (value) => value }, new Map());
+  assert.equal(text, `calls\n| docker run (long text 1:\n| ${long}\n| ) "a b"\n| docker run (long text 1) "a b"\n`);
+});
+
+// Node is a hard link in the case folder on Windows, where the two paths are then one.
+test('a command reviewer is allowed with the path found on PATH and the file it leads to', { skip: WINDOWS }, async () => {
+  const box = makeBox(shared);
+  try {
+    await reviews.find((c) => c.name === 'review by a program, docs then code').prepare(box);
+    const run = await box.run('scripts/phaseproof.mjs', { args: ['allow', 'local'] });
+    const record = JSON.parse(box.read('.phaseproof/approvals/providers.json')).providers.local;
+    assert.equal(record.path, join(shared.bin, 'node'));
+    assert.equal(record.resolved, realpathSync(process.execPath));
+    assert.ok(run.stdout.includes(`: ${record.path} tools/reviewer.cjs`), run.stdout);
+  } finally {
+    box.close();
+  }
+});
+
+test('calls are sorted, so two that overlapped read the same in either order', () => {
+  const plain = { mask: (value) => value, sortKey: (value) => value };
+  const call = (word) => JSON.stringify({ program: 'docker', args: [word], stdin: '' });
+  assert.equal(callsText(`${call('start')}\n${call('ps')}`, plain, new Map()), callsText(`${call('ps')}\n${call('start')}`, plain, new Map()));
 });
 
 test('spaces and tabs at the end of a line are spelled out, and an empty line is a bare bar', () => {

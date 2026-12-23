@@ -2,6 +2,25 @@
 import { lstatSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
+const END = 0x06054b50;
+const ENTRY = 0x02014b50;
+
+// A zip holds times, so only the names it lists are compared.
+export function zipNames(zip) {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (end < 0 || zip.readUInt32LE(end) !== END) return ['not a zip'];
+  const names = [];
+  const next = (at, left) => {
+    if (!left || zip.readUInt32LE(at) !== ENTRY) return names.sort();
+    const [name, extra, comment] = [28, 30, 32].map((offset) => zip.readUInt16LE(at + offset));
+    names.push(zip.toString('utf8', at + 46, at + 46 + name));
+    return next(at + 46 + name + extra + comment, left - 1);
+  };
+  return next(zip.readUInt32LE(end + 16), zip.readUInt16LE(end + 10));
+}
+
+const contents = (path) => (path.endsWith('.zip') ? `a zip of:\n${zipNames(readFileSync(path)).join('\n')}` : readFileSync(path, 'utf8'));
+
 function walk(dir, rel, out) {
   for (const name of readdirSync(dir).sort()) {
     const path = join(dir, name);
@@ -20,7 +39,7 @@ function walk(dir, rel, out) {
     else if (stat.isDirectory()) {
       out.set(`${at}/`, { text: null, time: stat.mtimeMs });
       walk(path, at, out);
-    } else out.set(at, { text: readFileSync(path, 'utf8'), time: stat.mtimeMs });
+    } else out.set(at, { text: contents(path), time: stat.mtimeMs });
   }
 }
 

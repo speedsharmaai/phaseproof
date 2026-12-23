@@ -4,6 +4,16 @@
 const fs = require('node:fs');
 
 const args = process.argv.slice(2);
+const input = () => {
+  try {
+    return fs.readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+};
+fs.appendFileSync(process.env.FAKE_CALLS, `${JSON.stringify({ program: 'docker', args, stdin: input() })}\n`);
+// FAKE_SERVICE gives the app service another name: a browser is refused one that it opens over https.
+const SERVICE = process.env.FAKE_SERVICE ?? 'app';
 const stateFile = `${process.env.FAKE_DOCKER_DIR}/docker.json`;
 const load = () => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : { containers: [], network: null });
 const save = (state) => fs.writeFileSync(stateFile, JSON.stringify(state));
@@ -14,10 +24,13 @@ const service = (c) => c.Config.Labels['com.docker.compose.service'];
 const DOOR_DIGEST = 'sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682';
 
 function create() {
-  const text = fs.readFileSync(process.env.FAKE_DOCKER_INSPECT, 'utf8').replaceAll('pp-sim-0281ab21', after('-p'));
+  const text = fs.readFileSync(process.env.FAKE_DOCKER_INSPECT, 'utf8')
+    .replaceAll('pp-sim-0281ab21', after('-p'))
+    .replaceAll('"com.docker.compose.service":"app"', `"com.docker.compose.service":"${SERVICE}"`)
+    .replaceAll('app:3000', `${SERVICE}:3000`);
   const { containers, network } = JSON.parse(text);
   for (const c of containers) c.Id = `id-${service(c)}`;
-  save({ containers, network });
+  save({ containers, network: process.env.FAKE_NOT_INTERNAL ? { ...network, Internal: false } : network });
 }
 
 function start() {
@@ -37,7 +50,7 @@ function config() {
   if (!has('-p')) {
     return say(JSON.stringify({ services: { app: { build, depends_on: { db: {} }, healthcheck: { test: ['CMD', 'true'] }, ports: [{ target: 3000, published: '3000' }] }, db: { healthcheck: { test: ['CMD', 'true'] } } } }));
   }
-  return say(JSON.stringify({ services: { app: { build, ports: [{ target: 3000, published: '3000' }] }, door } }));
+  return say(JSON.stringify({ services: { [SERVICE]: { build, ports: [{ target: 3000, published: '3000' }] }, door } }));
 }
 
 function compose() {

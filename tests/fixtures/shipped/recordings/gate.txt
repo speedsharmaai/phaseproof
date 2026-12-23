@@ -229,7 +229,101 @@ stderr
 | phaseproof: phase 01 was never approved
 |
 
-=== gate warns about deleted and skipped tests
+=== gate warns about a deleted test
+$ node scripts/phaseproof.mjs approve 01
+exit 0
+stdout
+| phase 01 approved. Code is open for this phase. The gate will run: node tools/check.cjs.
+|
+files
++ project/.phaseproof/.gitattributes
+| runs/reviews.jsonl merge=union
+| runs/roles-applied.jsonl -text
+|
++ project/.phaseproof/.gitignore
+| cache/
+| proof/
+|
++ project/.phaseproof/approvals/
++ project/.phaseproof/approvals/phase-01.json
+| {
+|   "phase": "01",
+|   "approvedAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "base": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "size": "full",
+|   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
+|   "docsReview": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|   "configHash": "604ff2e1599d3685170314dd555310456e33020541e5d915a8602725ffb3b129",
+|   "locked": {}
+| }
+|
+
+> delete tests/login.test.cjs, which is committed and not locked
+
+> write .phaseproof/reviews/phase-01-code.md
+
+$ node scripts/phaseproof.mjs gate
+exit 0
+stdout
+|   ok   node tools/check.cjs (<duration> ms)
+| check before trusting this gate (warnings, the gate does not block on them):
+|   code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none
+|   possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)
+| phase 01 gate: PASS
+|
+files
++ project/.phaseproof/gates/
++ project/.phaseproof/gates/phase-01.json
+| {
+|   "phase": "01",
+|   "passedAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "checks": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>
+|     }
+|   ],
+|   "reviews": {
+|     "docs": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb",
+|     "code": "87050e72ad94affe1c46b08fa98f0e18eb840d2670da7307dc35476009e150bb"
+|   },
+|   "warnings": [
+|     "code changes made after the code review were not compared: there is no record of the code it saw. The record is made when the review is saved with the Write or Edit tool; a review saved another way, or a git call that timed out, leaves none",
+|     "possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)"
+|   ],
+|   "testWarnings": [
+|     "possible deleted test: tests/login.test.cjs (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)"
+|   ]
+| }
+|
++ project/.phaseproof/runs/
++ project/.phaseproof/runs/phase-01-checks.json
+| {
+|   "phase": "01",
+|   "ranAt": "<time>",
+|   "head": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "results": [
+|     {
+|       "cmd": "node tools/check.cjs",
+|       "code": 0,
+|       "ms": <duration>,
+|       "tail": "check passed"
+|     }
+|   ],
+|   "base": "f5496df2d9196cd5c251bff1bde7c82754dc623b",
+|   "fingerprint": {
+|     "tracked": {
+|       "tests/login.test.cjs": "deleted"
+|     },
+|     "untracked": {}
+|   }
+| }
+|
+
+=== gate warns about skipped tests
 > write tests/logout.test.cjs
 
 > write tests/login.test.cjs

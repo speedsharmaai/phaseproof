@@ -1,4 +1,5 @@
 // The everyday commands: each with a normal case and a refused one.
+import { rmSync } from 'node:fs';
 import { CHECK, FAIL, PASS, approved, bin, change, cli, empty, gitRepo, planned, write } from '../lib/projects.mjs';
 
 const one = (name, prepare, steps) => ({ name, prepare, steps: () => steps });
@@ -7,6 +8,12 @@ const passingReview = [write('.phaseproof/reviews/phase-02-code.md', PASS), chan
   const file = box.path('.phaseproof/reviews/phase-02-code.md');
   await box.must('scripts/post.mjs', { stdin: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Write', cwd: box.project, tool_use_id: 'call-9', tool_input: { file_path: file } }) });
 })];
+
+function withTest(box) {
+  planned(box);
+  box.put('tests/login.test.cjs', "const { test } = require('node:test');\n\ntest('a user can log in', () => {});\n");
+  box.commit('test');
+}
 
 const unfinished = (box) => planned(box, { config: { checks: [] } });
 
@@ -51,7 +58,13 @@ const gate = [
   one('gate refused when the scope changed', approved, [write('phases/phase-02-logout/scope.md', '# Phase 02\n'), cli('status'), cli('gate')]),
   one('gate refused by a failing check', approved, [write('src/broken.js', 'broken\n'), ...passingReview, cli('gate')]),
   one('gate refused for a phase never approved', planned, [cli('gate')]),
-  one('gate warns about deleted and skipped tests', approved, [
+  one('gate warns about a deleted test', withTest, [
+    cli('approve', '01'),
+    change('delete tests/login.test.cjs, which is committed and not locked', (box) => rmSync(box.path('tests/login.test.cjs'))),
+    write('.phaseproof/reviews/phase-01-code.md', PASS),
+    cli('gate'),
+  ]),
+  one('gate warns about skipped tests', approved, [
     write('tests/logout.test.cjs', "const { test } = require('node:test');\n\ntest('signing out ends the session', () => {});\n"),
     write('tests/login.test.cjs', "const { test } = require('node:test');\n\ntest.skip('later', () => {});\n"),
     ...passingReview,

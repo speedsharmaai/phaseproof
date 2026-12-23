@@ -145,6 +145,8 @@ files
 |   }
 | }
 |
+calls
+| docker compose --project-directory <project> -f <project>/docker-compose.yml config --format json
 
 $ node scripts/phaseproof.mjs sim init
 exit 1
@@ -331,6 +333,8 @@ files
 |   }
 | }
 |
+calls
+| docker compose --project-directory <project> -f <project>/docker-compose.yml config --format json
 
 === sim init refused
 $ node scripts/phaseproof.mjs sim init
@@ -448,6 +452,8 @@ exit 1
 stderr
 | phaseproof: the spec missing.json for payments is not a file inside the project
 |
+calls
+| docker compose --project-directory <project> -f <project>/docker-compose.yml config --format json
 
 === sim up, status and down
 $ node scripts/phaseproof.mjs sim up
@@ -505,6 +511,38 @@ files
 |   }
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1:
+| t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+| t https curl -sS --max-time 5 https://example.com
+| t dns timeout 5 nslookup example.com
+| t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+| t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
+| t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
+| ) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
 
 $ node scripts/phaseproof.mjs sim status
 exit 0
@@ -515,12 +553,23 @@ stdout
 | network: sealed (checked <time>, probe passed)
 | faults: none active
 |
+calls
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 $ node scripts/phaseproof.mjs sim up
 exit 1
 stderr
 | phaseproof: a simulation of this project already exists (compose project pp-sim-<sim-project-1>). Run phaseproof sim down first
 |
+calls
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker version --format {{.Server.Version}}
 
 $ node scripts/phaseproof.mjs sim down
 exit 0
@@ -529,12 +578,26 @@ stdout
 |
 files
 - project/.phaseproof/cache/phase-01-sim.compose.json
+calls
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 $ node scripts/phaseproof.mjs sim down
 exit 0
 stdout
 | sim down: removed 0 containers, 0 networks and 0 volumes of pp-sim-<sim-project-1>
 |
+calls
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 $ node scripts/phaseproof.mjs sim status
 exit 0
@@ -542,6 +605,8 @@ stdout
 | no simulation is running (compose project pp-sim-<sim-project-1>)
 | last run: sealed at <time>
 |
+calls
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 === sim up refused without an answering daemon
 $ node scripts/phaseproof.mjs sim up
@@ -549,6 +614,8 @@ exit 1
 stderr
 | phaseproof: Docker is installed but the daemon is not answering. Start Docker Desktop or the docker service, then run this again
 |
+calls
+| docker version --format {{.Server.Version}}
 
 $ node scripts/phaseproof.mjs sim down now
 exit 1
@@ -726,6 +793,52 @@ files
 |   "why": []
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1:
+| t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+| t https curl -sS --max-time 5 https://example.com
+| t dns timeout 5 nslookup example.com
+| t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+| t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
+| t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
+| ) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 $ node scripts/phaseproof.mjs sim run --ref base health
 exit 0
@@ -880,6 +993,45 @@ files
 |   "why": []
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 $ node scripts/phaseproof.mjs sim status
 exit 0
@@ -888,6 +1040,8 @@ stdout
 | last run: sealed at <time>
 | at the end of the last run: 2 services, all healthy; no active faults
 |
+calls
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 === sim run refused
 $ node scripts/phaseproof.mjs sim run nothing
@@ -1063,6 +1217,52 @@ files
 |   "why": []
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1:
+| t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+| t https curl -sS --max-time 5 https://example.com
+| t dns timeout 5 nslookup example.com
+| t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+| t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
+| t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
+| ) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 === sim compare
 > write src/a.js
@@ -1443,6 +1643,128 @@ files
 |   "why": []
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker info --format {{.Architecture}}
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker network rm net
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v id-app id-door
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1:
+| t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+| t https curl -sS --max-time 5 https://example.com
+| t dns timeout 5 nslookup example.com
+| t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+| t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
+| t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
+| ) sh <probe-port-1> <probe-port-2>
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
+| docker version --format {{.Server.Version}}
+| docker version --format {{.Server.Version}}
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 === sim compare refused before approval
 $ node scripts/phaseproof.mjs sim compare
@@ -1617,6 +1939,55 @@ files
 |   "why": []
 | }
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json create --build
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json exec -T app curl -s -f -X DELETE http://localhost:8080/__admin/requests
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json exec -T app curl -s -o /dev/null -w %{time_total} --max-time 5 http://localhost:8080/
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json exec -T app curl -s http://localhost:8080/__admin/requests
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/.phaseproof/cache/phase-01-sim.compose.json start
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --format json
+| docker image inspect --format {{.Architecture}} nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+| docker image inspect --format {{.Architecture}} pp-sim-<sim-project-1>-app
+| docker image inspect curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:appimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker image inspect sha256:doorimg
+| docker info --format {{.Architecture}}
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker inspect id-app id-door
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network inspect pp-sim-<sim-project-1>_sealed
+| docker network ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker network rm net
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker ps -a -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
+| docker rm -f -v id-app id-door
+| docker rm -f -v pp-sim-<sim-project-1>-probe
+| docker run --rm --name pp-sim-<sim-project-1>-probe --network pp-sim-<sim-project-1>_sealed --add-host host.docker.internal:host-gateway --entrypoint sh curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c -c (long text 1:
+| t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+| t https curl -sS --max-time 5 https://example.com
+| t dns timeout 5 nslookup example.com
+| t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+| t door sh -c "curl -s --max-time 5 --proxy http://door:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://door:$2 https://example.com"
+| t control curl -s -o /dev/null --max-time 5 "http://door:$2/"
+| ) sh <probe-port-1> <probe-port-2>
+| docker version --format {{.Server.Version}}
+| docker volume ls -q --filter label=com.docker.compose.project=pp-sim-<sim-project-1>
 
 > keep the answer of the sealed run, and the record of an online run that got another one
 
@@ -1643,6 +2014,8 @@ stdout
 | size: about 1 GB to download and about 3.6 GB on disk
 | state: present on this machine
 |
+calls
+| docker image inspect --format {{.Id}} mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 $ node scripts/phaseproof.mjs sim pull-browser
 exit 0
@@ -1651,6 +2024,8 @@ stdout
 | size: about 1 GB to download and about 3.6 GB on disk
 | state: present on this machine
 |
+calls
+| docker image inspect --format {{.Id}} mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 === sim pull-browser refused
 $ node scripts/phaseproof.mjs sim pull-browser --check
@@ -1671,3 +2046,10 @@ stdout
 | ok   Docker daemon 24.0.2
 | ok   docker compose 2.29.0
 |
+calls
+| docker compose -p pp-sim-<sim-project-1> --project-directory <project> -f <project>/docker-compose.yml -f <project>/sim/compose.sim.yml config --images
+| docker compose version --short
+| docker image inspect --format {{.Architecture}} curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+| docker image inspect --format {{.Architecture}} nginx:test
+| docker info --format {{.Architecture}}
+| docker version --format {{.Server.Version}}

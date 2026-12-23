@@ -244,6 +244,33 @@ files
 + project/.phaseproof/runs/reviews.jsonl
 | {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
 |
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-1>/reply.md
+| < (long text 1:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, docs review.
+|
+| ===== reviewer instructions =====
+| Stand-in for the docs review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
 
 $ node scripts/phaseproof.mjs approve 01
 exit 0
@@ -255,8 +282,8 @@ files
 | {
 |   "phase": "01",
 |   "approvedAt": "<time>",
-|   "head": "5423ec397bbd29b8005d7d0a710bad50ce94f483",
-|   "base": "5423ec397bbd29b8005d7d0a710bad50ce94f483",
+|   "head": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
+|   "base": "0d5277b2f8b55ffd9616bf2bee2074d493517f9a",
 |   "size": "full",
 |   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
 |   "docsReview": "<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>",
@@ -369,6 +396,43 @@ files
 | {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
 | {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5: file text of project/.phaseproof/reviews/phase-01-code.local.md>","fingerprint":"5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"}
 |
+calls
+| reviewer <temp>/phaseproof-out-<out-dir-2>/reply.md
+| < (long text 2:
+| You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.
+|
+| Phase 01, code review. Base commit: 0d5277b2f8b55ffd9616bf2bee2074d493517f9a.
+|
+| ===== reviewer instructions =====
+| Stand-in for the code review instructions.
+|
+| ===== scope.md =====
+| # Phase 01 - auth
+|
+| **Goal:** log in
+|
+| **Done when:** a user can log in
+|
+|
+|
+| ===== tasks.md =====
+| # Tasks
+|
+| - [ ] log in
+|
+|
+| ===== diff: src/a.js =====
+| diff --git a/src/a.js b/src/a.js
+| index cc798ff..66d48fc 100644
+| --- a/src/a.js
+| +++ b/src/a.js
+| @@ -1 +1 @@
+| -export const a = 1;
+| +export const a = 2;
+|
+|
+| Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it.
+| )
 
 $ node scripts/phaseproof.mjs report
 exit 0
