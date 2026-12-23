@@ -1,8 +1,8 @@
 import { closedReason } from '../lib/decide.mjs';
-import { recordDocsReview, recordEdit, recordReview } from '../gate/io/index.ts';
+import { recordDocsReview, recordEdit, recordReview, verify } from '../gate/io/index.ts';
 import { recordHistory } from '../lib/history.mjs';
 import { hostsOther } from '../phase/io/index.ts';
-import { describeViolation, ownerNotice, verify } from '../lib/shell.mjs';
+import { describeViolation, ownerNotice } from '../gate/index.ts';
 import { findRoot, isActive } from '../lib/project.mjs';
 import { HOSTS, hostArg } from '../hosts/index.mjs';
 

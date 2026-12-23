@@ -1,8 +1,2 @@
-export {
-  describeViolation,
-  dirtyCodeFiles,
-  ownerNotice,
-  snapshot,
-  storeDir,
-  verify,
-} from '../../../src/lib/shell.mjs';
+export { describeViolation, ownerNotice } from '../../../src/gate/index.ts';
+export { dirtyCodeFiles, snapshot, storeDir, verify } from '../../../src/gate/io/index.ts';

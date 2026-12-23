@@ -55,3 +55,15 @@ export const numstat = (output: string): Numstat[] => {
   }
   return entries;
 };
+
+// `status --porcelain=v1 -z`: two letters, a space and the path. A rename or a copy is followed by
+// the path it came from.
+export const statusPaths = (output: string): string[] => {
+  const records = nulList(output).values();
+  const paths: string[] = [];
+  for (const record of records) {
+    paths.push(record.slice(3));
+    if (/[RC]/.test(record.slice(0, 2))) paths.push(records.next().value ?? '');
+  }
+  return paths;
+};

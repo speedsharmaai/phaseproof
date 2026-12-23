@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // src/kernel/json.ts
-var parseJson = (text) => JSON.parse(text);
+var parseJson = (text2) => JSON.parse(text2);
 var isRecord = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 var canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -24,15 +24,15 @@ var canonicalJson = (value) => {
 var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
-var stripComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
-var strip = (text, reach) => {
-  if (reach === 0) return stripComments(text);
-  const half = strip(text, reach - 1);
-  return half === text ? half : strip(half, reach - 1);
+var stripComments = (text2) => text2.replace(/<!--[\s\S]*?(-->|$)/g, "");
+var strip = (text2, reach) => {
+  if (reach === 0) return stripComments(text2);
+  const half = strip(text2, reach - 1);
+  return half === text2 ? half : strip(half, reach - 1);
 };
-var stripUntilStable = (text, reach) => {
-  const next = strip(text, reach);
-  return next === text ? text : stripUntilStable(next, reach + 1);
+var stripUntilStable = (text2, reach) => {
+  const next = strip(text2, reach);
+  return next === text2 ? text2 : stripUntilStable(next, reach + 1);
 };
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
@@ -53,7 +53,7 @@ var readOrDefault = (read6, fallback) => {
 };
 
 // src/kernel/paths.ts
-var nfc = (text) => text.normalize("NFC");
+var nfc = (text2) => text2.normalize("NFC");
 var foldName = (name6) => nfc(name6).toUpperCase().toLowerCase();
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
 var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
@@ -83,18 +83,18 @@ var deepestResolved = (folders, realOf2) => {
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
 // src/kernel/text.ts
-var toLf = (text) => text.replace(/\r\n/g, "\n");
-var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
-` : text;
+var toLf = (text2) => text2.replace(/\r\n/g, "\n");
+var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
+` : text2;
 
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
 var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
-var writeText = (file, text) => {
+var writeText = (file, text2) => {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  writeFileSync(file, text2);
 };
 var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
 `);
@@ -106,9 +106,9 @@ var canTakeLine = (file) => {
 };
 var ensureLine = (file, line) => {
   if (!canTakeLine(file)) return;
-  const text = readText(file) ?? "";
-  if (text.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
-  writeText(file, `${endWithNewline(text)}${line}
+  const text2 = readText(file) ?? "";
+  if (text2.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
+  writeText(file, `${endWithNewline(text2)}${line}
 `);
 };
 
@@ -184,11 +184,11 @@ var reviewFile = (root, phase, kind) => ppPath(root, "reviews", `phase-${phase}-
 var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
 
 // src/phase/hashes.ts
-var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+var unticked = (text2) => toLf(text2).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
 var hashOf = (signed, normalize) => {
   const parts = [
-    ...signed.docs.map(({ name: name6, text }) => `${name6}
-${normalize(name6, text)}`),
+    ...signed.docs.map(({ name: name6, text: text2 }) => `${name6}
+${normalize(name6, text2)}`),
     ...signed.locked.map(({ path, digest }) => `locked ${path}
 ${digest}`),
     ...signed.sim ? [`sim
@@ -197,8 +197,8 @@ ${JSON.stringify(Object.entries(signed.sim))}`] : []
   return sha256(parts.join("\n---\n"));
 };
 var scopeHashesOf = (signed) => ({
-  folded: hashOf(signed, (name6, text) => name6 === "tasks.md" ? unticked(text) : toLf(text)),
-  raw: hashOf(signed, (_name, text) => text)
+  folded: hashOf(signed, (name6, text2) => name6 === "tasks.md" ? unticked(text2) : toLf(text2)),
+  raw: hashOf(signed, (_name, text2) => text2)
 });
 
 // src/phase/parsers.ts
@@ -237,8 +237,8 @@ var bulletsIn = (region) => {
   const end = list2.findIndex((line) => !BULLET.test(line));
   return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
 };
-var entries = (text, name6) => {
-  const lines = visibleText(text ?? "").split("\n");
+var entries = (text2, name6) => {
+  const lines = visibleText(text2 ?? "").split("\n");
   const head = new RegExp(heading(name6));
   const found = lines.flatMap((line, at) => {
     const match = head.exec(line);
@@ -251,9 +251,9 @@ var entries = (text, name6) => {
 };
 var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
-var scopeList = (text, name6) => entries(text, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
-var scopeField = (text, name6) => {
-  const match = new RegExp(heading(name6), "m").exec(visibleText(text ?? ""));
+var scopeList = (text2, name6) => entries(text2, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var scopeField = (text2, name6) => {
+  const match = new RegExp(heading(name6), "m").exec(visibleText(text2 ?? ""));
   return match ? (match[1] ?? "").trim() : null;
 };
 
@@ -874,8 +874,8 @@ var startIn = (line) => {
   return isRecord(entry) ? entry : null;
 };
 var WORKING = ROLES.filter((role2) => !BEFORE_SIGNATURE.includes(role2));
-var lastStartOf = (text, role2, phase) => {
-  const starts = text.split("\n").map(startIn);
+var lastStartOf = (text2, role2, phase) => {
+  const starts = text2.split("\n").map(startIn);
   const found = starts.findLast(
     (entry) => entry?.["role"] === role2 && entry["phase"] === phase && isChoice(entry)
   );
@@ -885,8 +885,8 @@ var lastStartOf = (text, role2, phase) => {
 // src/phase/io/roles/applied.ts
 var appliedFile = (root) => ppPath(root, "runs", "roles-applied.jsonl");
 var appliedFor = (root, role2, phase) => {
-  const text = readText(appliedFile(root));
-  return text === null ? null : lastStartOf(text, role2, phase);
+  const text2 = readText(appliedFile(root));
+  return text2 === null ? null : lastStartOf(text2, role2, phase);
 };
 
 // src/hosts/codex.mjs
@@ -903,10 +903,10 @@ var name = "codex";
 var EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
 var HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 var FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
-function patchPaths(text) {
-  if (typeof text !== "string") return null;
+function patchPaths(text2) {
+  if (typeof text2 !== "string") return null;
   const paths = [];
-  for (const raw2 of text.split(/\r?\n/)) {
+  for (const raw2 of text2.split(/\r?\n/)) {
     const line = raw2.replace(EDGE, "");
     if (FRAME.test(line)) continue;
     const m = HEADER.exec(line);
@@ -914,7 +914,7 @@ function patchPaths(text) {
     const path = (m[2] ?? "").replace(EDGE, "");
     if (path) paths.push(path);
   }
-  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text) ? paths : null;
+  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text2) ? paths : null;
 }
 function read(raw2) {
   const input = JSON.parse(raw2);
@@ -927,8 +927,8 @@ function read(raw2) {
   if (input.tool_name === "Bash") return { ...base, tool: "shell", command: String(toolInput.command ?? ""), background: false };
   return { ...base, tool: null };
 }
-var say = (text) => ({ text, code: 0 });
-var phrase = (text) => String(text).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
+var say = (text2) => ({ text: text2, code: 0 });
+var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
 function answer(d) {
   if (!d) return say("");
   if (d.kind === "deny") return say(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: phrase(d.reason) } }));
@@ -941,6 +941,7 @@ var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
 // src/gate/fingerprint.ts
 var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
+var firstFew = (paths, shown) => `${paths.slice(0, shown).join(", ")}${paths.length > shown ? ` and ${paths.length - shown} more` : ""}`;
 
 // src/gate/owner.ts
 var OWNER_ONLY = [
@@ -1071,6 +1072,46 @@ var BY_QUOTE = {
 // src/gate/shell/owner-word.ts
 var MAX_READ = 64 * 1024;
 
+// src/gate/violation.ts
+var SHOWN = 10;
+var list = (files) => firstFew(files, SHOWN);
+var sentence = (files, say4) => files?.length ? [say4(list(files))] : [];
+var shortened = (reason) => {
+  const [first = ""] = reason.replace(/^phaseproof: /, "").split(/\.\s/);
+  return `${first.replace(/\.$/, "")}.`;
+};
+var describeViolation = (phaseReason, { changed, committed, discarded, overwritten }, what = "shell command") => [
+  ...sentence(
+    changed,
+    (names) => `phaseproof: code changed during that ${what} while code is closed: ${names}.`
+  ),
+  ...sentence(
+    overwritten,
+    (names) => `phaseproof: these files already had the owner's uncommitted changes, and the command overwrote them: ${names}.`
+  ),
+  ...sentence(
+    discarded,
+    (names) => `phaseproof: uncommitted changes that existed before the command are gone now: ${names}.`
+  ),
+  ...sentence(
+    committed,
+    (names) => `phaseproof: HEAD moved during that command (commit, reset or checkout), and the code it points to differs from before: ${names}.`
+  ),
+  'phaseproof did not touch any file. Do not modify, restore, move or delete these files, and do not run git checkout, restore, reset, stash or clean to "fix" this.',
+  "Stop, tell the owner exactly what you ran, and wait for their decision.",
+  `Code is closed because ${shortened(phaseReason)}`
+].join(" ");
+var ownerNotice = ({ changed, committed, discarded, overwritten = [] }, what = "shell command") => {
+  const plain2 = changed.filter((path) => !overwritten.includes(path));
+  const parts = [
+    ...sentence(plain2, (names) => `changed ${names}`),
+    ...sentence(overwritten, (names) => `overwrote your uncommitted changes in ${names}`),
+    ...sentence(discarded, (names) => `wiped your uncommitted changes in ${names}`),
+    ...sentence(committed, (names) => `moved HEAD, so the committed code in ${names} is different`)
+  ];
+  return `phaseproof: while the phase is closed, a ${what} ${parts.join("; ")}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
+};
+
 // src/lib/decide.mjs
 function closedReason(root) {
   const phase = currentPhase(root);
@@ -1099,6 +1140,15 @@ function closedReason(root) {
 
 // src/gate/git-output.ts
 var nulList = (output) => output.split("\0").filter(Boolean);
+var statusPaths = (output) => {
+  const records = nulList(output).values();
+  const paths = [];
+  for (const record of records) {
+    paths.push(record.slice(3));
+    if (/[RC]/.test(record.slice(0, 2))) paths.push(records.next().value ?? "");
+  }
+  return paths;
+};
 
 // src/gate/tampering.ts
 var isCommitId = (base) => typeof base === "string" && /^[0-9a-f]{7,64}$/.test(base);
@@ -1218,23 +1268,23 @@ var savedReview = (root, file, pattern) => {
   const phase = path ? pattern.exec(path)?.[1] : void 0;
   return phase !== void 0 && isActive(root) ? phase : null;
 };
-var shortened = (base) => {
+var shortened2 = (base) => {
   if (typeof base === "string" || Array.isArray(base)) return `${base.slice(0, 12)}`;
   throw new TypeError("the approval base is not text");
 };
 var recordReview = (root, file, seen = null) => {
   const phase = savedReview(root, file, CODE_REVIEW);
   if (phase === null) return false;
-  const text = readText(reviewFile(root, phase, "code"));
+  const text2 = readText(reviewFile(root, phase, "code"));
   const base = baseOf(loadApproval(root, phase));
-  if (!text || !base) return false;
-  const review = sha256(text);
+  if (!text2 || !base) return false;
+  const review = sha256(text2);
   rmSync(reviewRecordFile(root, phase), { force: true });
   const fingerprint = seen ?? codeFingerprint(root, base);
   const record = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base, review };
   const written = fingerprint ? { ...record, fingerprint } : {
     ...record,
-    error: `git could not list the code that differs from the approval's base ${shortened(base)}`
+    error: `git could not list the code that differs from the approval's base ${shortened2(base)}`
   };
   writeJson(reviewRecordFile(root, phase), written);
   return Boolean(fingerprint);
@@ -1242,10 +1292,10 @@ var recordReview = (root, file, seen = null) => {
 var recordDocsReview = (root, file) => {
   const phase = savedReview(root, file, DOCS_REVIEW);
   if (phase === null) return false;
-  const text = readText(reviewFile(root, phase, "docs"));
+  const text2 = readText(reviewFile(root, phase, "docs"));
   const fingerprint = scopeHash(root, phase);
-  if (!text || !fingerprint) return false;
-  const record = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), review: sha256(text), fingerprint };
+  if (!text2 || !fingerprint) return false;
+  const record = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), review: sha256(text2), fingerprint };
   writeJson(docsRecordFile(root, phase), record);
   return true;
 };
@@ -1254,8 +1304,225 @@ var recordDocsReview = (root, file) => {
 var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
 var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 
+// src/gate/io/repo.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+
+// src/gate/blobs.ts
+var blobHashes = (output, paths) => {
+  const found = /* @__PURE__ */ new Map();
+  paths.reduce((at, path) => {
+    const lineEnd = output.indexOf(10, at);
+    if (lineEnd < 0) return output.length;
+    const [, type, size] = output.subarray(at, lineEnd).toString("utf8").split(" ");
+    const start = lineEnd + 1;
+    if (type !== "blob") return start;
+    found.set(path, sha256(output.subarray(start, start + Number(size))));
+    return start + Number(size) + 1;
+  }, 0);
+  return found;
+};
+
+// src/gate/snapshot.ts
+var isSame = (before, now) => {
+  if (before["kind"] !== now["kind"]) return false;
+  if (before["kind"] === "link") return before["target"] === now["target"];
+  if (before["kind"] !== "file") return true;
+  if (before["hash"] !== void 0 && now["hash"] !== void 0) {
+    return before["hash"] === now["hash"];
+  }
+  return before["size"] === now["size"] && before["mtime"] === now["mtime"];
+};
+var recordedEntry = (entry) => {
+  const path = isRecord(entry) ? entry["rel"] : void 0;
+  if (!isRecord(entry) || typeof path !== "string") {
+    throw new TypeError("a snapshot entry names no file");
+  }
+  return [path, entry];
+};
+var codePaths = ({ prefix }, docPaths, topPaths) => {
+  const inProject = topPaths.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length).replace(/\/$/, ""));
+  return [...new Set(inProject)].filter(
+    (path) => path && !inStateDir(path) && !isDoc(path, docPaths)
+  );
+};
+var MAX_HASHED_BYTES = 1024 * 1024;
+var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
+var withinBudget = (files, total) => {
+  const chosen = /* @__PURE__ */ new Set();
+  files.reduce((left, { path, size }) => {
+    if (size > MAX_HASHED_BYTES || left < size) return left;
+    chosen.add(path);
+    return left - size;
+  }, total);
+  return chosen;
+};
+var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
+var snapshotName = (projectHash, id) => `${projectHash.slice(0, 12)}-${String(id).replace(/[^\w.-]/g, "_")}.json`;
+
+// src/gate/io/repo.ts
+var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
+var git2 = (cwd, args, input) => spawnSync2("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
+  cwd,
+  input,
+  encoding: "buffer",
+  maxBuffer: MAX_OUTPUT_BYTES3
+});
+var text = (result) => result.stdout.toString("utf8");
+var gitPath = (root) => {
+  const result = git2(root, ["rev-parse", "--git-path", "phaseproof"]);
+  return result.status === 0 ? text(result).trim() : null;
+};
+var readRepo = (root) => {
+  const result = git2(root, ["rev-parse", "--show-toplevel", "--show-prefix"]);
+  if (result.status !== 0) return null;
+  const [top = "", prefix = ""] = text(result).split("\n");
+  const head = git2(root, ["rev-parse", "-q", "--verify", "HEAD"]);
+  return { top, prefix, head: head.status === 0 ? text(head).trim() : null };
+};
+var changedPaths = (root, repo, docPaths) => {
+  const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."];
+  const result = git2(root, args);
+  if (result.status !== 0) return null;
+  const paths = codePaths(repo, docPaths, statusPaths(text(result)));
+  return paths.filter((path) => simZone(root, path) !== "open");
+};
+var emptyTree = (root) => {
+  const result = git2(root, ["hash-object", "-t", "tree", "--stdin"], Buffer.alloc(0));
+  return result.status === 0 ? text(result).trim() : null;
+};
+var committedCode = (root, repo, { docPaths, from }) => {
+  if (!repo.head) return [];
+  const base = from === null || from === void 0 ? emptyTree(root) : String(from);
+  if (!base) return [];
+  const args = ["diff", "--name-only", "--no-renames", "-z", base, repo.head];
+  const result = git2(repo.top, args);
+  return result.status === 0 ? codePaths(repo, docPaths, nulList(text(result))) : [];
+};
+var headHashes = (repo, paths) => {
+  if (!repo.head || !paths.length) return /* @__PURE__ */ new Map();
+  const names = paths.map((path) => `${repo.head}:${repo.prefix}${path}`);
+  const result = git2(repo.top, ["cat-file", "--batch"], Buffer.from(`${names.join("\n")}
+`));
+  return result.status === 0 ? blobHashes(result.stdout, paths) : /* @__PURE__ */ new Map();
+};
+
+// src/gate/io/snapshot.ts
+import { existsSync as existsSync5, lstatSync as lstatSync8, mkdirSync as mkdirSync2, readdirSync as readdirSync4, renameSync, rmSync as rmSync2 } from "node:fs";
+import { join as join10, resolve as resolve4 } from "node:path";
+
+// src/gate/io/describe.ts
+import { lstatSync as lstatSync7, readFileSync as readFileSync4, readlinkSync as readlinkSync4 } from "node:fs";
+import { join as join9 } from "node:path";
+var look = (root, path) => {
+  const file = join9(root, path);
+  const found = attempt(() => lstatSync7(file));
+  if (!found.ok) return { path, entry: { rel: path, kind: "gone" } };
+  const stats = found.value;
+  if (stats.isSymbolicLink()) {
+    return { path, entry: { rel: path, kind: "link", target: readlinkSync4(file) } };
+  }
+  if (!stats.isFile()) return { path, entry: { rel: path, kind: "other" } };
+  const { size, mtimeMs: mtime } = stats;
+  return { path, entry: { rel: path, kind: "file", size, mtime } };
+};
+var hashed = (root, entry) => {
+  const read6 = attempt(() => sha256(readFileSync4(join9(root, entry.rel))));
+  return read6.ok ? { rel: entry.rel, kind: "file", hash: read6.value } : entry;
+};
+var describeFiles = (root, paths, { total, wantsHash }) => {
+  const looked = paths.map((path) => look(root, path));
+  const candidates = looked.flatMap(
+    ({ path, entry }) => entry.kind === "file" && "size" in entry && wantsHash(path) ? [{ path, size: entry.size }] : []
+  );
+  const chosen = total === null ? /* @__PURE__ */ new Set() : withinBudget(candidates, total);
+  return looked.map(({ path, entry }) => chosen.has(path) ? hashed(root, entry) : entry);
+};
+
+// src/gate/io/snapshot.ts
+var isRealFolder = (path) => readOrDefault(() => {
+  const stats = lstatSync8(path);
+  return stats.isDirectory() && !stats.isSymbolicLink();
+}, false);
+var isLink = (path) => readOrDefault(() => lstatSync8(path).isSymbolicLink(), false);
+var storeDir = (root) => {
+  const path = gitPath(root);
+  if (path === null) return null;
+  const folder = resolve4(root, path);
+  if (existsSync5(folder) || isLink(folder)) return isRealFolder(folder) ? folder : null;
+  return folder;
+};
+var snapshotFile = (folder, root, id) => join10(folder, snapshotName(sha256(resolve4(root)), id));
+
+// src/gate/io/verify.ts
+import { rmSync as rmSync3 } from "node:fs";
+var hasHash = (entry) => entry?.["hash"] !== void 0;
+var differs = (before, path, now) => {
+  const recorded = before.get(path);
+  return !recorded || !isSame(recorded, now);
+};
+var changedSince = (root, before, after) => {
+  const paths = [...after.paths].sort();
+  const known = paths.filter((path) => before.has(path));
+  const wantsHash = (path) => hasHash(before.get(path));
+  const now = describeFiles(root, known, { total: after.total, wantsHash });
+  const byPath = new Map(now.map((entry) => [entry.rel, entry]));
+  return paths.filter((path) => {
+    const entry = byPath.get(path);
+    return !entry || differs(before, path, entry);
+  });
+};
+var goneSince = (root, before, paths) => {
+  const now = new Set(paths);
+  return [...before.keys()].filter((path) => {
+    if (now.has(path)) return false;
+    const wantsHash = () => hasHash(before.get(path));
+    const [entry] = describeFiles(root, [path], { total: MAX_HASHED_TOTAL, wantsHash });
+    return entry !== void 0 && differs(before, path, entry);
+  });
+};
+var discardedSince = (repo, before, gone) => {
+  const inHead = headHashes(
+    repo,
+    gone.filter((path) => hasHash(before.get(path)))
+  );
+  return gone.filter((path) => inHead.get(path) !== before.get(path)?.["hash"]).sort();
+};
+var docPathsOf = (root, { docPaths }) => Array.isArray(docPaths) ? docPaths : loadConfig(root).docPaths;
+var reported = (changes) => {
+  const { changed, committed, discarded } = changes;
+  return changed.length || committed.length || discarded.length ? changes : null;
+};
+var compare = (root, record, entries2) => {
+  const repo = readRepo(root);
+  if (!repo) return null;
+  const { head, hash } = record;
+  const docPaths = docPathsOf(root, record);
+  const isMoved = head !== repo.head;
+  const committed = isMoved ? committedCode(root, repo, { docPaths, from: head }) : [];
+  const paths = changedPaths(root, repo, docPaths) ?? [];
+  const before = new Map(entries2.map(recordedEntry));
+  const total = hash !== false ? MAX_HASHED_TOTAL : null;
+  const changed = changedSince(root, before, { paths, total });
+  const discarded = discardedSince(repo, before, goneSince(root, before, paths));
+  const overwritten = changed.filter((path) => before.has(path));
+  return reported({ changed, committed, discarded, overwritten });
+};
+var verify = (root, id) => {
+  const folder = storeDir(root);
+  if (!folder) return null;
+  const file = snapshotFile(folder, root, id);
+  if (isLink(file)) return null;
+  const record = readJson(file, null);
+  try {
+    const entries2 = isRecord(record) ? record["entries"] : null;
+    return isRecord(record) && Array.isArray(entries2) ? compare(root, record, entries2) : null;
+  } finally {
+    rmSync3(file, { force: true });
+  }
+};
+
 // src/lib/history.mjs
-import { appendFileSync, mkdirSync as mkdirSync2 } from "node:fs";
+import { appendFileSync, mkdirSync as mkdirSync3 } from "node:fs";
 import { dirname as dirname5 } from "node:path";
 
 // src/lib/verdict.mjs
@@ -1263,9 +1530,9 @@ var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
 var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
 var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
 var plain = (line) => line.replace(/\*\*|__|`/g, "");
-function parseVerdict(text) {
-  if (typeof text !== "string" || !text.trim()) return { pass: false, reason: "no review report", blockers: [] };
-  const lines = text.split(/\r?\n/);
+function parseVerdict(text2) {
+  if (typeof text2 !== "string" || !text2.trim()) return { pass: false, reason: "no review report", blockers: [] };
+  const lines = text2.split(/\r?\n/);
   const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
   const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
   if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
@@ -1279,9 +1546,9 @@ var REVIEWER = { docs: "doc-reviewer", code: "code-reviewer", design: "design-re
 var REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-(docs|code|design)\.md$/;
 var historyFile = (root) => ppPath(root, "runs", "reviews.jsonl");
 function readHistory(root) {
-  const text = readText(historyFile(root)) ?? "";
+  const text2 = readText(historyFile(root)) ?? "";
   const out = [];
-  for (const line of text.split("\n")) {
+  for (const line of text2.split("\n")) {
     try {
       const e = JSON.parse(line);
       if (e && typeof e.phase === "string" && ["docs", "code", "design"].includes(e.kind) && ["PASS", "FAIL"].includes(e.verdict)) {
@@ -1297,192 +1564,17 @@ function recordHistory(root, file) {
   const m = rel ? REVIEW.exec(rel) : null;
   if (!m || !isActive(root) || padPhase(m[1]) !== m[1]) return false;
   const [, phase, kind] = m;
-  const text = readText(ppPath(root, "reviews", `phase-${phase}-${kind}.md`));
-  if (!text || !text.trim()) return false;
-  const review = sha256(text);
+  const text2 = readText(ppPath(root, "reviews", `phase-${phase}-${kind}.md`));
+  if (!text2 || !text2.trim()) return false;
+  const review = sha256(text2);
   if (readHistory(root).some((e) => e.review === review && e.phase === phase && e.kind === kind)) return false;
-  const v = parseVerdict(text);
+  const v = parseVerdict(text2);
   const entry = { phase, kind, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root, REVIEWER[kind], phase) };
-  mkdirSync2(dirname5(historyFile(root)), { recursive: true });
+  mkdirSync3(dirname5(historyFile(root)), { recursive: true });
   const existing = readText(historyFile(root)) ?? "";
   appendFileSync(historyFile(root), `${existing && !existing.endsWith("\n") ? "\n" : ""}${JSON.stringify(entry)}
 `);
   return true;
-}
-
-// src/lib/shell.mjs
-import { existsSync as existsSync5, lstatSync as lstatSync7, mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync as readdirSync4, readlinkSync as readlinkSync4, renameSync, rmSync as rmSync2, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join9, resolve as resolve4 } from "node:path";
-import { spawnSync as spawnSync2 } from "node:child_process";
-var MAX_HASHED_BYTES = 1024 * 1024;
-var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
-var git2 = (cwd, args, input) => spawnSync2("git", ["--no-optional-locks", "--literal-pathspecs", ...args], { cwd, input, encoding: "buffer", maxBuffer: 256 * 1024 * 1024 });
-var isRealDir = (path) => {
-  try {
-    const st = lstatSync7(path);
-    return st.isDirectory() && !st.isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-var isLink = (path) => {
-  try {
-    return lstatSync7(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-function storeDir(root) {
-  const r = git2(root, ["rev-parse", "--git-path", "phaseproof"]);
-  if (r.status !== 0) return null;
-  const dir = resolve4(root, r.stdout.toString("utf8").trim());
-  if (existsSync5(dir) || isLink(dir)) return isRealDir(dir) ? dir : null;
-  return dir;
-}
-var projectKey = (root) => sha256(resolve4(root)).slice(0, 12);
-var snapshotFile = (dir, root, id) => join9(dir, `${projectKey(root)}-${String(id).replace(/[^\w.-]/g, "_")}.json`);
-function repoState(root) {
-  const r = git2(root, ["rev-parse", "--show-toplevel", "--show-prefix"]);
-  if (r.status !== 0) return null;
-  const [top, prefix = ""] = r.stdout.toString("utf8").split("\n");
-  const head = git2(root, ["rev-parse", "-q", "--verify", "HEAD"]);
-  return { top, prefix, head: head.status === 0 ? head.stdout.toString("utf8").trim() : null };
-}
-function toCode(state, docPaths, topPaths) {
-  const out = /* @__PURE__ */ new Set();
-  for (const p of topPaths) {
-    if (!p.startsWith(state.prefix)) continue;
-    const rel = p.slice(state.prefix.length).replace(/\/$/, "");
-    if (rel && !inStateDir(rel) && !isDoc(rel, docPaths)) out.add(rel);
-  }
-  return [...out];
-}
-function changedPaths(root, state, docPaths) {
-  const r = git2(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]);
-  if (r.status !== 0) return null;
-  const parts = r.stdout.toString("utf8").split("\0").filter(Boolean);
-  const paths = [];
-  for (let i = 0; i < parts.length; i++) {
-    const code = parts[i].slice(0, 2);
-    paths.push(parts[i].slice(3));
-    if (code.includes("R") || code.includes("C")) paths.push(parts[++i]);
-  }
-  return toCode(state, docPaths, paths).filter((rel) => simZone(root, rel) !== "open");
-}
-function describe(root, rel, budget) {
-  let st;
-  try {
-    st = lstatSync7(join9(root, rel));
-  } catch {
-    return { rel, kind: "gone" };
-  }
-  if (st.isSymbolicLink()) return { rel, kind: "link", target: readlinkSync4(join9(root, rel)) };
-  if (!st.isFile()) return { rel, kind: "other" };
-  if (!budget || st.size > MAX_HASHED_BYTES || budget.left < st.size) return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
-  try {
-    budget.left -= st.size;
-    return { rel, kind: "file", hash: sha256(readFileSync4(join9(root, rel))) };
-  } catch {
-    return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
-  }
-}
-var same = (a, b) => {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "link") return a.target === b.target;
-  if (a.kind !== "file") return true;
-  if (a.hash !== void 0 && b.hash !== void 0) return a.hash === b.hash;
-  return a.size === b.size && a.mtime === b.mtime;
-};
-function emptyTree(root) {
-  const r = git2(root, ["hash-object", "-t", "tree", "--stdin"], Buffer.alloc(0));
-  return r.status === 0 ? r.stdout.toString("utf8").trim() : null;
-}
-function headBlobHashes(state, rels) {
-  const out = /* @__PURE__ */ new Map();
-  if (!state.head || !rels.length) return out;
-  const input = rels.map((rel) => `${state.head}:${state.prefix}${rel}`).join("\n") + "\n";
-  const r = git2(state.top, ["cat-file", "--batch"], Buffer.from(input));
-  if (r.status !== 0) return out;
-  const buf = r.stdout;
-  let at = 0;
-  for (const rel of rels) {
-    const nl = buf.indexOf(10, at);
-    if (nl < 0) break;
-    const header = buf.subarray(at, nl).toString("utf8").split(" ");
-    at = nl + 1;
-    if (header[1] !== "blob") continue;
-    const size = Number(header[2]);
-    out.set(rel, sha256(buf.subarray(at, at + size)));
-    at += size + 1;
-  }
-  return out;
-}
-function committedCode(root, state, docPaths, from) {
-  if (!state.head) return [];
-  const base = from ?? emptyTree(root);
-  if (!base) return [];
-  const r = git2(state.top, ["diff", "--name-only", "--no-renames", "-z", base, state.head]);
-  if (r.status !== 0) return [];
-  return toCode(state, docPaths, r.stdout.toString("utf8").split("\0").filter(Boolean));
-}
-function verify(root, id) {
-  const dir = storeDir(root);
-  if (!dir) return null;
-  const file = snapshotFile(dir, root, id);
-  if (isLink(file)) return null;
-  const snap = readJson(file, null);
-  try {
-    return snap && Array.isArray(snap.entries) ? compare(root, snap) : null;
-  } finally {
-    rmSync2(file, { force: true });
-  }
-}
-function compare(root, snap) {
-  const state = repoState(root);
-  if (!state) return null;
-  const docPaths = Array.isArray(snap.docPaths) ? snap.docPaths : loadConfig(root).docPaths;
-  const committed = snap.head !== state.head ? committedCode(root, state, docPaths, snap.head) : [];
-  const paths = changedPaths(root, state, docPaths) ?? [];
-  const before = new Map(snap.entries.map((e) => [e.rel, e]));
-  const budget = snap.hash !== false ? { left: MAX_HASHED_TOTAL } : null;
-  const changed = [...paths].sort().filter((rel) => {
-    const prev = before.get(rel);
-    return !prev || !same(prev, describe(root, rel, prev?.hash !== void 0 ? budget : null));
-  });
-  const now = new Set(paths);
-  const gone = [...before.keys()].filter((rel) => {
-    const prev = before.get(rel);
-    return !now.has(rel) && !same(prev, describe(root, rel, prev.hash !== void 0 ? { left: MAX_HASHED_TOTAL } : null));
-  });
-  const inHead = headBlobHashes(state, gone.filter((rel) => before.get(rel).hash !== void 0));
-  const discarded = gone.filter((rel) => inHead.get(rel) !== before.get(rel).hash).sort();
-  const overwritten = changed.filter((rel) => before.has(rel));
-  if (!changed.length && !committed.length && !discarded.length) return null;
-  return { changed, committed, discarded, overwritten };
-}
-var list = (files) => files.slice(0, 10).join(", ") + (files.length > 10 ? ` and ${files.length - 10} more` : "");
-var shortReason = (reason) => `${reason.replace(/^phaseproof: /, "").split(/\.\s/)[0].replace(/\.$/, "")}.`;
-function describeViolation(phaseReason, result, what = "shell command") {
-  const lines = [];
-  if (result.changed.length) lines.push(`phaseproof: code changed during that ${what} while code is closed: ${list(result.changed)}.`);
-  if (result.overwritten?.length) lines.push(`phaseproof: these files already had the owner's uncommitted changes, and the command overwrote them: ${list(result.overwritten)}.`);
-  if (result.discarded?.length) lines.push(`phaseproof: uncommitted changes that existed before the command are gone now: ${list(result.discarded)}.`);
-  if (result.committed.length) lines.push(`phaseproof: HEAD moved during that command (commit, reset or checkout), and the code it points to differs from before: ${list(result.committed)}.`);
-  lines.push('phaseproof did not touch any file. Do not modify, restore, move or delete these files, and do not run git checkout, restore, reset, stash or clean to "fix" this.');
-  lines.push("Stop, tell the owner exactly what you ran, and wait for their decision.");
-  lines.push(`Code is closed because ${shortReason(phaseReason)}`);
-  return lines.join(" ");
-}
-function ownerNotice(result, what = "shell command") {
-  const parts = [];
-  const overwritten = result.overwritten ?? [];
-  const plain2 = result.changed.filter((rel) => !overwritten.includes(rel));
-  if (plain2.length) parts.push(`changed ${list(plain2)}`);
-  if (overwritten.length) parts.push(`overwrote your uncommitted changes in ${list(overwritten)}`);
-  if (result.discarded?.length) parts.push(`wiped your uncommitted changes in ${list(result.discarded)}`);
-  if (result.committed.length) parts.push(`moved HEAD, so the committed code in ${list(result.committed)} is different`);
-  return `phaseproof: while the phase is closed, a ${what} ${parts.join("; ")}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
 }
 
 // src/hosts/antigravity.mjs
@@ -1495,7 +1587,7 @@ __export(antigravity_exports, {
 
 // src/hosts/common.mjs
 import { resolve as resolve5 } from "node:path";
-var say2 = (text, code = 0, err = "") => ({ text, code, err });
+var say2 = (text2, code = 0, err = "") => ({ text: text2, code, err });
 function parseArgs(value) {
   if (typeof value !== "string") return { args: value && typeof value === "object" && !Array.isArray(value) ? value : {}, text: null };
   try {
@@ -1509,10 +1601,10 @@ var strings = (values) => values.flat().filter((v) => typeof v === "string" && v
 var headerPaths = (t) => [...new Set([t, t.replaceAll("\\n", "\n")].flatMap((x) => patchPaths(`*** Begin Patch
 ${x}`) ?? []))];
 var isStrings = (v) => typeof v === "string" || Array.isArray(v) && v.every((x) => typeof x === "string");
-function patchCall(args, text, { paths, patchKeys }) {
+function patchCall(args, text2, { paths, patchKeys }) {
   const known = [...patchKeys, ...paths];
   const odd = Object.entries(args).some(([k, v]) => !known.includes(k) || !isStrings(v));
-  const patches = [...patchKeys.map((k) => args[k]), text].filter((v) => typeof v === "string" && v.trim());
+  const patches = [...patchKeys.map((k) => args[k]), text2].filter((v) => typeof v === "string" && v.trim());
   const found = [...patches.flatMap(headerPaths), ...strings(paths.map((k) => args[k]))];
   const framed = patches.some((t) => /\*\*\* Begin Patch/.test(t) && !headerPaths(t).length);
   return { found, unreadable: odd || framed || !found.length };
@@ -1522,12 +1614,12 @@ function fileCall(args, { paths }) {
   return { found, unreadable: !found.length || Object.values(args).some((v) => v && typeof v === "object" && !isStrings(v)) };
 }
 function neutral(input, toolName, rawArgs, { files, patches = [], shells, paths, commands, patchKeys = ["input", "patch", "command"], careful = [] }) {
-  const { args, text } = parseArgs(rawArgs);
+  const { args, text: text2 } = parseArgs(rawArgs);
   const base = { event: input.hook_event_name ?? input.hookEventName, cwd: input.cwd, toolName, toolInput: args, input };
   const at = (p) => resolve5(input.cwd ?? ".", p);
   if (shells.includes(toolName)) return { ...base, tool: "shell", command: strings(commands.map((k) => args[k]))[0] ?? "", background: false };
   if (patches.includes(toolName)) {
-    const { found: found2, unreadable } = patchCall(args, text, { paths, patchKeys });
+    const { found: found2, unreadable } = patchCall(args, text2, { paths, patchKeys });
     return { ...base, tool: "write", paths: found2.map(at), unreadable };
   }
   if (careful.includes(toolName)) {
@@ -1570,7 +1662,7 @@ function read3(raw2) {
   }
   return { ...base, tool: null };
 }
-var say3 = (text) => ({ text, code: 0 });
+var say3 = (text2) => ({ text: text2, code: 0 });
 function answer3(d) {
   if (!d) return say3("");
   if (d.kind === "deny") return say3(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: d.reason } }));
