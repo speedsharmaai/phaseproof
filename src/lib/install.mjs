@@ -1,12 +1,13 @@
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { canonicalJson } from '../kernel/index.ts';
+import { HOST_NAMES, HOST_PLACES } from '../phase/index.ts';
 import { PLUGIN_ROOT } from '../phase/io/index.ts';
 import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
 export { PLUGIN_ROOT };
-export const HOST_NAMES = ['codex', 'copilot', 'gemini', 'antigravity'];
+export { HOST_NAMES };
 
 const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall', 'stack', 'simulate', 'proof']);
 const BEGIN = '<!-- phaseproof:begin -->';
@@ -40,12 +41,14 @@ function hookCommand(file, host = 'codex', pluginRoot = PLUGIN_ROOT) {
 const plain = (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: 'command', command: cmd, timeout: 30 }] });
 const SHELL_AND_FILES = { copilot: 'create|edit|str_replace_editor|apply_patch|bash|powershell', gemini: '^(write_file|replace|run_shell_command)$', antigravity: '^(write_file|edit_file|run_command)$' };
 
-// Where each tool keeps its project hook config, and the shape of one entry. `at` is the path to the object that maps event names to lists.
+const gemini = (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ name: 'phaseproof', type: 'command', command: cmd, timeout: 30000 }] });
+const copilot = (cmd, matcher) => ({ type: 'command', ...(matcher === undefined ? {} : { matcher }), bash: cmd, powershell: cmd, timeoutSec: 30 });
+
 export const HOST_CONFIG = {
-  codex: { path: '.codex/hooks.json', at: ['hooks'], event: 'PreToolUse', entry: plain },
-  copilot: { path: '.github/hooks/phaseproof.json', at: ['hooks'], base: { version: 1 }, event: 'preToolUse', entry: (cmd, matcher) => ({ type: 'command', ...(matcher === undefined ? {} : { matcher }), bash: cmd, powershell: cmd, timeoutSec: 30 }) },
-  gemini: { path: '.gemini/settings.json', at: ['hooks'], event: 'BeforeTool', entry: (cmd, matcher) => ({ ...(matcher === undefined ? {} : { matcher }), hooks: [{ name: 'phaseproof', type: 'command', command: cmd, timeout: 30000 }] }) },
-  antigravity: { path: '.agents/hooks.json', at: ['phaseproof'], event: 'PreToolUse', entry: plain },
+  codex: { ...HOST_PLACES.codex, entry: plain },
+  copilot: { ...HOST_PLACES.copilot, entry: copilot },
+  gemini: { ...HOST_PLACES.gemini, entry: gemini },
+  antigravity: { ...HOST_PLACES.antigravity, entry: plain },
 };
 
 export const installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].event]: HOST_CONFIG[host].entry(hookCommand('hook.mjs', host, pluginRoot), SHELL_AND_FILES[host]) });
