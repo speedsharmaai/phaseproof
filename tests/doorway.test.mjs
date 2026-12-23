@@ -1,23 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { SOURCE_ROOT } from './internals/paths.mjs';
 
 const TESTS = new URL('./', import.meta.url);
-const SCRIPTS = new URL('../scripts/', import.meta.url).href;
+const DOORWAY = new URL('./internals/', import.meta.url);
+const SOURCE = new URL(`../${SOURCE_ROOT}/`, import.meta.url).href;
 const QUOTED = /(\bfrom\s*|\bimport\s*\(?\s*)?(['"`])(\.{1,2}\/[^'"`\n]*)\2/g;
 
-// An import of anything in scripts/, or any path into its two source folders: a code string handed to
-// a child process has no `from` in front of it. Starting a shipped program by its path is neither.
+// An import of anything in the source folder, or any path into its two inner folders: a code
+// string handed to a child process has no `from` in front of it. Starting a program is neither.
 const reaches = (text, file) =>
   [...text.matchAll(QUOTED)].flatMap(([, isImport, , path]) => {
     const { href } = new URL(path, file);
-    if (!href.startsWith(SCRIPTS)) return [];
-    return isImport || /^(lib|hosts)(\/|$)/.test(href.slice(SCRIPTS.length)) ? [path] : [];
+    if (!href.startsWith(SOURCE)) return [];
+    return isImport || /^(lib|hosts)(\/|$)/.test(href.slice(SOURCE.length)) ? [path] : [];
   });
 
-test('the finder sees every form of import from scripts/ and leaves programs alone', () => {
+test('the finder sees the usual forms of import from the source and leaves programs alone', () => {
   const at = new URL('./a.test.mjs', TESTS);
-  const dir = '../scripts';
+  const dir = `../${SOURCE_ROOT}`;
   const found = [
     `import { a } from '${dir}/lib/a.mjs';`,
     `} from "${dir}/hook.mjs";`,
@@ -36,14 +38,27 @@ test('the finder sees every form of import from scripts/ and leaves programs alo
   for (const text of left) assert.deepEqual(reaches(text, at), [], text);
 });
 
-test('only tests/internals/ reaches into scripts/, so moving a function is one edit', () => {
-  const files = readdirSync(TESTS, { recursive: true })
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true })
     .map((name) => name.replaceAll('\\', '/'))
-    .filter((name) => /\.[cm]?js$/.test(name) && !name.startsWith('internals/'));
+    .filter((name) => /\.[cm]?js$/.test(name));
+
+const reachedFrom = (dir, name) => {
+  const file = new URL(name, dir);
+  return reaches(readFileSync(file, 'utf8'), file);
+};
+
+test('only tests/internals/ reaches into the source, so moving a function is one edit', () => {
+  const files = filesIn(TESTS).filter((name) => !name.startsWith('internals/'));
   assert.ok(files.includes('helpers.mjs') && files.includes('fixtures/cli-child.mjs'));
-  const found = files.flatMap((name) => {
-    const file = new URL(name, TESTS);
-    return reaches(readFileSync(file, 'utf8'), file).map((path) => `tests/${name}: ${path}`);
-  });
+  const found = files.flatMap((name) =>
+    reachedFrom(TESTS, name).map((path) => `tests/${name}: ${path}`),
+  );
   assert.deepEqual(found, [], 'import it from tests/internals/ instead');
+});
+
+test('every doorway file leads to the source folder this guard watches', () => {
+  const doors = filesIn(DOORWAY).filter((name) => name !== 'paths.mjs');
+  assert.ok(doors.includes('lib/project.mjs'));
+  assert.deepEqual(doors.filter((name) => reachedFrom(DOORWAY, name).length === 0), []);
 });

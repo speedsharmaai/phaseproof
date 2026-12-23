@@ -2,6 +2,7 @@
 // except the helper programs, which are ready to hand to Node.
 import { fileURLToPath } from 'node:url';
 
+export const SOURCE_ROOT = 'scripts';
 export const SOURCE_DIRS = ['scripts', 'scripts/lib'];
 export const LIB_DIR = 'scripts/lib';
 export const SIM_DIR = 'scripts/lib/sim';
