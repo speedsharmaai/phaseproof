@@ -3,4 +3,4 @@ export {
   proofFile,
   sealedFacts,
   writeProof,
-} from '../../../../scripts/lib/proof/record.mjs';
+} from '../../../../src/lib/proof/record.mjs';

@@ -2,3 +2,9 @@
 examples/** text eol=lf
 # The golden test compares these byte for byte and hashes some of them.
 tests/fixtures/shipped/** -text
+# Built by tooling/build.ts, and CI compares them byte for byte.
+bin/phaseproof.mjs text eol=lf linguist-generated
+scripts/**/*.mjs text eol=lf linguist-generated
+# What they are built from.
+src/** text eol=lf
+tooling/** text eol=lf

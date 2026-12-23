@@ -14,4 +14,4 @@ export {
   roleForAgent,
   signedRoles,
   weakReviewerNote,
-} from '../../../scripts/lib/roles.mjs';
+} from '../../../src/lib/roles.mjs';

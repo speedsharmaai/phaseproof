@@ -5,4 +5,4 @@ export {
   pythonImports,
   scanStack,
   staleStack,
-} from '../../../scripts/lib/stack.mjs';
+} from '../../../src/lib/stack.mjs';

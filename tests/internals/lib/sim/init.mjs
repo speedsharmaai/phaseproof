@@ -1,1 +1,1 @@
-export { yamlOf } from '../../../../scripts/lib/sim/init.mjs';
+export { yamlOf } from '../../../../src/lib/sim/init.mjs';

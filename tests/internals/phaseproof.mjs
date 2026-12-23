@@ -1,1 +1,1 @@
-export { COMMAND_NAMES, main } from '../../scripts/phaseproof.mjs';
+export { COMMAND_NAMES, main } from '../../src/cli/main.mjs';

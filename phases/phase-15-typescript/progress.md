@@ -12,3 +12,28 @@ For section 3, from the review:
 
 - `sim-faults` (the test near line 382) and `owner-only` (near line 89) pass on an existing folder with nothing to read. When the source moves, make sure they read it.
 - `tests/run.mjs` and three programs in `tests/e2e/` are started with plain `node` and load source through the doorway. That stops working once the source is TypeScript.
+
+## Section 3: the build
+
+The source is in `src/` (`cli/`, `entries/`, `hosts/`, `lib/`, `kernel/io/`, `phase/io/`), still JavaScript apart from the new files. `node tooling/build.ts` writes `scripts/` and `bin/`. No logic changed.
+
+Waiting on the push: the CI and CodeQL boxes, and the parts of the Check that need GitHub or a live Claude Code.
+
+Waiting on the release pull request: the 1.0.4 changelog entry. `sim-release` and `sim-drift` require the newest entry to be the released version, so it cannot be added before. Suggested line: "phaseproof is now built from `src/`. To change it, see CONTRIBUTING.md. No change for users."
+
+Choices made, where the plan did not fit:
+
+- **Coverage floor.** The floor in `tooling/coverage.json` is 97.52% lines and 90.65% branches, not 97.83 and 91.75. The line floor is the same code at the same commit (4e0560a), measured with c8, which counts differently from Node's own coverage, and Node's cannot follow the maps of bundled files. Today's figures are 97.56 and 90.87, with a source file that no test loads counted as 0% (today `src/entries/stop.ts`, which costs 0.04 and 0.01). The branch floor started at 90.22 and was raised to just under today's figure; the margin was set from macOS, and the Linux check job at d794424 gave 97.62 and 90.88 by the old measure. A few lines of the difference from the old line figure are closing braces that the maps do not reach, so five tests were added for answers nothing had tested.
+- **Coverage and the shipped files.** Many tests start `scripts/*.mjs`, so `coverage.ts` rebuilds them for the run with source maps and with unused code kept, then as committed again. Without the unused code, c8 counts the lines left out as covered. If it is killed in between, `node tooling/build.ts` puts them right. It skips the three tests that measure a time.
+- **No start file for `prepare-example.mjs`.** The programs under `tests/` ask `tests/is-main.mjs` and load nothing from `src/`, so they start under plain Node as before, Node 20 included. `compare-timing.mjs` needs one function from the source and takes it from `.build/`, so build before running it.
+- **The source still loads under plain Node 22.18 and later,** because the old files import the new `.ts` files with their extension. The website build depends on that through `src/lib/hosts.mjs`.
+- **Owner actions are as before.** `scripts/phaseproof.mjs` still runs `approve` and `allow` without a terminal, as 1.0.3 does: the plugin's skills run it that way, and the hook is what stops the agent. The terminal rule is the short command's.
+- **Sizes.** `scripts/` and `bin/` were 71 files, 593 KB, and are 8 files, 1.2 MB: each file carries what it needs, and `bin/` and `scripts/phaseproof.mjs` hold the whole command line each. The hook's median start went from 49 ms to 44 ms (60 alternating runs each, on a loaded machine).
+
+Noticed and left alone:
+
+- `tests/proof-hardening.test.mjs` line 295 writes the key `outcome` twice. The test build hides that one warning.
+- On Node 20.9, 8 tests fail before and after this section (13 before; the other 5 used `import.meta.dirname`, which the test build now fills in). On 20.19 all pass.
+- Node's own coverage, run on the bundles, marks whole import blocks as not covered.
+
+- **On Node 24 one test fails, before and after this section,** so the new Node 24 leg in CI will be red until it is fixed in its own pull request. A `realtime` step whose server closes the socket at once reports `unreachable`, where Node 22 reports `closed` (`tests/sim-browser.test.mjs`, "realtime: no match within the limit"; `src/lib/sim/steps.mjs`, `realtime`). Seen on macOS with Node 24.24.

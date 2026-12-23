@@ -7,7 +7,7 @@ on:
       - 'website/**'
       - '.github/assets/**'
       - 'CHANGELOG.md'
-      - 'scripts/lib/hosts.mjs'
+      - 'src/**'
       - '.github/workflows/docs-check.yml'
 
 permissions: {}

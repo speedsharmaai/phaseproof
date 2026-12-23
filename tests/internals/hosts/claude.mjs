@@ -1,1 +1,1 @@
-export { answer, read } from '../../../scripts/hosts/claude.mjs';
+export { answer, read } from '../../../src/hosts/claude.mjs';

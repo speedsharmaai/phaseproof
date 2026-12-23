@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { pluginFile } from '../phase/io/plugin-files.ts';
 
 export const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
-const RUNNER = fileURLToPath(new URL('./run-check.mjs', import.meta.url));
+const RUNNER = pluginFile('scripts', 'lib', 'run-check.mjs');
 
 export function runChecks(root, commands, timeoutMs = CHECK_TIMEOUT_MS) {
   return commands.map((cmd) => {

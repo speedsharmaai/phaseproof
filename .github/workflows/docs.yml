@@ -8,7 +8,7 @@ on:
       - 'website/**'
       - '.github/assets/**'
       - 'CHANGELOG.md'
-      - 'scripts/lib/hosts.mjs'
+      - 'src/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 

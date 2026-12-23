@@ -1,1 +1,1 @@
-export { answer, patchPaths, phrase, read } from '../../../scripts/hosts/codex.mjs';
+export { answer, patchPaths, phrase, read } from '../../../src/hosts/codex.mjs';

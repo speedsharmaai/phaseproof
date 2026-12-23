@@ -1,1 +1,1 @@
-export { measure, overBudget } from '../../../scripts/lib/budget.mjs';
+export { measure, overBudget } from '../../../src/lib/budget.mjs';

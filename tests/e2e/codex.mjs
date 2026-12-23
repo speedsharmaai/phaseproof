@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
-import { isMain } from '../internals/lib/main.mjs';
+import { isMain } from '../is-main.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const REPLY = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:1 fine\n';

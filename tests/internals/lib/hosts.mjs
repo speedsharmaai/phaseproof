@@ -1,1 +1,1 @@
-export { LIMITS, formatHosts, hostsTable } from '../../../scripts/lib/hosts.mjs';
+export { LIMITS, formatHosts, hostsTable } from '../../../src/lib/hosts.mjs';

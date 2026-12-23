@@ -1,50 +1,596 @@
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { closedReason } from './lib/decide.mjs';
-import { lastEdit } from './lib/edits.mjs';
-import { forgetSeen, pruneSeen } from './lib/facts.mjs';
-import { isMain } from './lib/main.mjs';
-import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from './lib/project.mjs';
-import { parseVerdict } from './lib/verdict.mjs';
+// Built from src/entries/session.ts by `node tooling/build.ts`. Change the source, not this file.
 
-const MAX = 1500;
-const RECORDS_MAX = 1000;
-const cut = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
-const clip = (text, max) => (text.length > max ? `${cut(text, max - 3)}...` : text);
+// src/cli/session.mjs
+import { existsSync as existsSync5, statSync as statSync3 } from "node:fs";
+import { join as join5 } from "node:path";
 
-const FIELD_MAX = 300;
-const field = (text, name) => {
-  const value = scopeField(text, name);
-  return value ? clip(value, FIELD_MAX) : null;
+// src/lib/decide.mjs
+import { existsSync as existsSync4, lstatSync as lstatSync2, realpathSync as realpathSync2 } from "node:fs";
+
+// src/lib/project.mjs
+import { existsSync as existsSync2, lstatSync, mkdirSync as mkdirSync2, readFileSync as readFileSync2, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname as dirname2, isAbsolute, join as join2, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+
+// src/lib/roles.mjs
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+// src/lib/providers.mjs
+var http = (baseUrl, keyEnv, maxChars) => ({ kind: "http", baseUrl, keyEnv, maxChars, timeoutMs: 3e5 });
+var BUILTIN = {
+  codex: { kind: "command", command: ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-m", "{model}", "-o", "{out}", "-"], input: "stdin", maxChars: 6e5, timeoutMs: 9e5 },
+  ollama: http("http://localhost:11434/v1", null, 16e3),
+  lmstudio: http("http://localhost:1234/v1", null, 16e3),
+  openai: http("https://api.openai.com/v1", "OPENAI_API_KEY", 4e5),
+  deepseek: http("https://api.deepseek.com", "DEEPSEEK_API_KEY", 2e5),
+  gemini: http("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY", 1e6),
+  openrouter: http("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", 3e5),
+  groq: http("https://api.groq.com/openai/v1", "GROQ_API_KEY", 6e4),
+  claude: { kind: "command", command: ["claude", "-p", "--model", "{model}", "--permission-mode", "plan", "--no-session-persistence"], input: "stdin", maxChars: 6e5, timeoutMs: 9e5 }
 };
+var PROVIDER_FIELDS = {
+  http: ["kind", "baseUrl", "keyEnv", "headers", "maxChars", "timeoutMs"],
+  command: ["kind", "command", "input", "maxChars", "timeoutMs"]
+};
+var NAME = /^[a-z][a-z0-9-]{0,30}$/;
+var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+var positive = (v) => Number.isInteger(v) && v > 0;
+function validate(name, p, problems) {
+  const at = (field2, message) => problems.push({ key: `providers.${name}.${field2}`, message });
+  if (!NAME.test(name)) problems.push({ key: `providers.${name}`, message: "is not a usable name (lowercase letters, digits and -)" });
+  if (!PROVIDER_FIELDS[p.kind]) return at("kind", `${JSON.stringify(p.kind)} is not a kind. Use "http" or "command"`);
+  for (const field2 of Object.keys(p)) if (!PROVIDER_FIELDS[p.kind].includes(field2)) at(field2, `is not a setting of a ${p.kind} provider. Use ${PROVIDER_FIELDS[p.kind].join(", ")}`);
+  if (p.maxChars !== void 0 && !positive(p.maxChars)) at("maxChars", "must be a whole number above 0 (characters)");
+  if (p.timeoutMs !== void 0 && !positive(p.timeoutMs)) at("timeoutMs", "must be a whole number above 0 (milliseconds)");
+  if (p.kind === "http") {
+    let url = null;
+    try {
+      url = new URL(String(p.baseUrl));
+    } catch {
+    }
+    if (!url || !["http:", "https:"].includes(url.protocol)) at("baseUrl", `${JSON.stringify(p.baseUrl)} is not an http or https address`);
+    else if (url.username || url.password) at("baseUrl", "must not contain a user name or password; keys come from the environment variable named in keyEnv");
+    if (p.keyEnv === void 0) at("keyEnv", "is missing. Name the environment variable that holds the key, or write null when the server needs none");
+    else if (p.keyEnv !== null && !(typeof p.keyEnv === "string" && ENV_NAME.test(p.keyEnv))) at("keyEnv", "must be the name of an environment variable (not the key itself), or null");
+    if (p.headers !== void 0 && !(isObject(p.headers) && Object.values(p.headers).every((v) => typeof v === "string"))) at("headers", "must be an object of text values");
+  } else {
+    if (!Array.isArray(p.command) || !p.command.length || !p.command.every((a) => typeof a === "string" && a)) at("command", 'must be a list of arguments, the program first, like ["codex", "exec", "{prompt}"]');
+    if (p.input !== void 0 && !["stdin", "arg"].includes(p.input)) at("input", 'must be "stdin" or "arg"');
+    if (p.input === "arg" && Array.isArray(p.command) && !p.command.includes("{prompt}")) at("command", 'needs a {prompt} argument when input is "arg"');
+  }
+}
+function resolveProviders(raw2) {
+  const problems = [];
+  const given = isObject(raw2) ? raw2 : {};
+  if (raw2 !== void 0 && !isObject(raw2)) problems.push({ key: "providers", message: "must be an object with one entry per provider" });
+  const providers = {};
+  const builtin = BUILTIN;
+  for (const name of [.../* @__PURE__ */ new Set([...Object.keys(builtin), ...Object.keys(given)])]) {
+    const entry = given[name];
+    const base = builtin[name];
+    if (entry !== void 0 && !isObject(entry)) {
+      problems.push({ key: `providers.${name}`, message: "must be an object" });
+      continue;
+    }
+    const merged = entry === void 0 ? { ...base } : entry.kind === void 0 || entry.kind === base?.kind ? { ...base, ...entry } : { ...entry };
+    const before = problems.length;
+    validate(name, merged, problems);
+    if (problems.length === before) providers[name] = { maxChars: 4e5, timeoutMs: merged.kind === "command" ? 9e5 : 3e5, ...merged };
+  }
+  return { providers, problems };
+}
+function loadProviders(root) {
+  const raw2 = readJson(ppPath(root, "config.json"), {});
+  return resolveProviders(isObject(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
+}
+var canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(",")}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}` : JSON.stringify(v);
+var settingsHash = (p) => sha256(canonical(p));
 
-function taskInProgress(tasks) {
-  let section = null;
-  for (const line of visibleText(tasks).split('\n')) {
-    const head = /^##\s+(.+)$/.exec(line);
-    if (head) section = head[1].trim();
-    const open = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+)$/.exec(line);
-    if (open) return `${section ? `${section}: ` : ''}${open[1].trim()}`;
+// src/lib/roles.mjs
+var ROLES = ["researcher", "explorer", "builder", "doc-reviewer", "design-reviewer", "code-reviewer", "ship-verifier"];
+var MODELS = ["haiku", "sonnet", "opus", "fable"];
+var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+var role = (model, effort) => ({ model, effort });
+var DEFAULTS = {
+  researcher: role("haiku", "medium"),
+  explorer: role("haiku", "medium"),
+  builder: role("sonnet", "medium"),
+  "doc-reviewer": role("opus", "high"),
+  "design-reviewer": role("opus", "high"),
+  "code-reviewer": role("opus", "high"),
+  "ship-verifier": role("sonnet", "medium")
+};
+var PRESETS = {
+  default: DEFAULTS,
+  lean: {
+    ...DEFAULTS,
+    "doc-reviewer": role("sonnet", "high"),
+    "design-reviewer": role("sonnet", "high"),
+    "code-reviewer": role("sonnet", "high")
+  },
+  max: {
+    ...DEFAULTS,
+    builder: role("opus", "high"),
+    "doc-reviewer": role("fable", "high"),
+    "design-reviewer": role("fable", "high"),
+    "code-reviewer": role("fable", "high"),
+    "ship-verifier": role("opus", "medium")
+  }
+};
+var isObject2 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+var list = (values) => values.join(", ");
+var ENTRY_KEYS = Object.freeze({ role: ["model", "effort"], first: ["provider", "model"], outside: ["provider", "model", "required"] });
+var LISTS = ["doc-reviewer", "code-reviewer"];
+var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
+function outsideEntry(name, i, entry, known, problems) {
+  const key = `roles.${name}.${i}`;
+  if (!isObject2(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
+  for (const field2 of Object.keys(entry)) {
+    if (!ENTRY_KEYS.outside.includes(field2)) problems.push({ key: `${key}.${field2}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
+  }
+  if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${key}.provider`, message: "must name a provider" });
+  else if (known && !known.includes(entry.provider)) problems.push({ key: `${key}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
+  if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${key}.model`, message: "must be the provider's model name, written in the role (letters, digits and . : / @ + - only)" });
+  if (entry.required !== void 0 && typeof entry.required !== "boolean") problems.push({ key: `${key}.required`, message: "must be true or false" });
+  return null;
+}
+function resolveRoles(raw2, known) {
+  const problems = [];
+  const outside = [];
+  const given = isObject2(raw2) ? raw2 : {};
+  if (raw2 !== void 0 && !isObject2(raw2)) problems.push({ key: "roles", message: "must be an object with one entry per role" });
+  for (const name of Object.keys(given)) {
+    if (!ROLES.includes(name)) problems.push({ key: `roles.${name}`, message: `is not a role. Roles: ${list(ROLES)}` });
+  }
+  const table = ROLES.map((name) => {
+    const row = { role: name, ...DEFAULTS[name], source: "default" };
+    let entry = given[name];
+    if (entry === void 0) return row;
+    let prefix = `roles.${name}`;
+    if (Array.isArray(entry)) {
+      if (!LISTS.includes(name)) {
+        problems.push({ key: prefix, message: "takes one entry, not a list. Only doc-reviewer and code-reviewer take a list" });
+        return row;
+      }
+      if (!entry.length) {
+        problems.push({ key: prefix, message: "is an empty list. The first entry is the tool's own reviewer" });
+        return row;
+      }
+      const seen = /* @__PURE__ */ new Set();
+      entry.slice(1).forEach((extra, i) => {
+        outsideEntry(name, i + 1, extra, known, problems);
+        if (isObject2(extra) && typeof extra.provider === "string") {
+          if (seen.has(extra.provider)) problems.push({ key: `${prefix}.${i + 1}.provider`, message: `${extra.provider} is listed twice for ${name}` });
+          seen.add(extra.provider);
+          if (typeof extra.model === "string" && !problems.some((p) => p.key.startsWith(`${prefix}.${i + 1}.`))) outside.push({ role: name, provider: extra.provider, model: extra.model, required: extra.required === true });
+        }
+      });
+      prefix = `${prefix}.0`;
+      entry = entry[0];
+    }
+    if (!isObject2(entry)) {
+      problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
+      return row;
+    }
+    if (entry.provider !== void 0) {
+      if (!LISTS.includes(name)) {
+        problems.push({ key: `${prefix}.provider`, message: "is only for doc-reviewer and code-reviewer" });
+        return row;
+      }
+      for (const field2 of Object.keys(entry)) {
+        if (!ENTRY_KEYS.first.includes(field2)) problems.push({ key: `${prefix}.${field2}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
+      }
+      if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${prefix}.provider`, message: "must name a provider" });
+      else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
+      if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${prefix}.model`, message: "must be the provider's model name (letters, digits and . : / @ + - only)" });
+      else if (!problems.some((p) => p.key.startsWith(`${prefix}.`))) Object.assign(row, { first: { provider: entry.provider, model: entry.model }, source: "config" });
+      return row;
+    }
+    for (const field2 of Object.keys(entry)) {
+      if (!ENTRY_KEYS.role.includes(field2)) problems.push({ key: `${prefix}.${field2}`, message: 'is not a setting. Use "model" and "effort"' });
+    }
+    if (entry.model !== void 0) {
+      if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: "config" });
+      else problems.push({ key: `${prefix}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
+    }
+    if (entry.effort !== void 0) {
+      if (EFFORTS.includes(entry.effort)) Object.assign(row, { effort: entry.effort, source: "config" });
+      else problems.push({ key: `${prefix}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
+    }
+    return row;
+  });
+  return { table, problems, outside };
+}
+function readRolesSection(root) {
+  try {
+    const raw2 = JSON.parse(readFileSync(join(root, ".phaseproof", "config.json"), "utf8"));
+    return isObject2(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
+  } catch {
+    return { present: false };
+  }
+}
+function loadRoles(root) {
+  const section = readRolesSection(root);
+  const { providers, problems: providerProblems } = loadProviders(root);
+  const resolved = resolveRoles(section.present ? section.raw : void 0, Object.keys(providers));
+  const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
+  const table = resolved.table.map((r) => {
+    const mine = outside.filter((o) => o.role === r.role);
+    const first = r.first && { ...r.first, settings: providers[r.first.provider] ? settingsHash(providers[r.first.provider]) : null };
+    return { ...r, ...first ? { first } : {}, ...mine.length ? { outside: mine } : {} };
+  });
+  return { present: section.present, table, outside, problems: [...resolved.problems, ...outside.length || table.some((r) => r.first) ? providerProblems : []] };
+}
+var signedRoles = (table) => table.map(({ role: name, model, effort, outside, first }) => {
+  const row = outside?.length ? [name, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name, model, effort];
+  return first ? [...row.length === 3 ? [...row, []] : row, [first.provider, first.model, first.settings]] : row;
+});
+var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
+var WORKING = ROLES.filter((r) => !BEFORE_SIGNATURE.includes(r));
+
+// src/lib/project.mjs
+var DIR = ".phaseproof";
+var CONFIG_KEYS = Object.freeze({ checks: "checks", docPaths: "docPaths", roles: "roles", providers: "providers" });
+var SCOPE_LINES = Object.freeze({
+  goal: "Goal",
+  doneWhen: "Done when",
+  lockedTests: "Locked tests",
+  removesTests: "Removes tests",
+  gateRuns: "Gate runs",
+  budget: "Budget",
+  proof: "Proof",
+  changesBehaviour: "Changes behaviour"
+});
+var DEFAULT_CONFIG = {
+  [CONFIG_KEYS.checks]: [],
+  [CONFIG_KEYS.docPaths]: ["docs/", "phases/", "design/"]
+};
+var ppPath = (root, ...parts) => join2(root, DIR, ...parts);
+function onDisk(path) {
+  const rest = [];
+  for (let cur = resolve(path); ; cur = dirname2(cur)) {
+    try {
+      return join2(realpathSync.native(cur), ...rest.reverse());
+    } catch {
+      if (dirname2(cur) === cur) return resolve(path);
+      rest.push(basename(cur));
+    }
+  }
+}
+var inside = (rel) => Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
+function toProjectPath(root, file) {
+  let rel = relative(resolve(root), resolve(root, file));
+  if (!inside(rel)) rel = relative(onDisk(root), onDisk(resolve(root, file)));
+  return inside(rel) ? rel.split(sep).join("/") : null;
+}
+var isActive = (root) => Boolean(root) && existsSync2(ppPath(root, "state.json"));
+function findRoot(start) {
+  if (!start) return start;
+  for (let dir = resolve(start); ; dir = dirname2(dir)) {
+    if (isActive(dir)) return dir;
+    if (dirname2(dir) === dir) return start;
+  }
+}
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(readFileSync2(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+function readText(file) {
+  try {
+    return readFileSync2(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+var strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+function loadConfig(root) {
+  const raw2 = readJson(ppPath(root, "config.json"), {});
+  const config = { ...DEFAULT_CONFIG, ...raw2 && typeof raw2 === "object" && !Array.isArray(raw2) ? raw2 : {} };
+  return { ...config, checks: strings(config.checks) ? config.checks : [], docPaths: strings(config.docPaths) ? config.docPaths : DEFAULT_CONFIG.docPaths };
+}
+var loadState = (root) => readJson(ppPath(root, "state.json"), null);
+function currentPhase(root) {
+  const phase = loadState(root)?.phase;
+  return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
+}
+var isDir = (path) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+function phaseDirs(root, phase) {
+  const base = join2(root, "phases");
+  if (!isDir(base)) return [];
+  return readdirSync(base).sort().filter((n) => n === `phase-${phase}` || n.startsWith(`phase-${phase}-`)).map((n) => join2(base, n)).filter(isDir);
+}
+function phaseDir(root, phase) {
+  return phaseDirs(root, phase)[0] ?? null;
+}
+function visibleText(md) {
+  let text = md.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, "");
+  let before;
+  do {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?(-->|$)/g, "");
+  } while (text !== before);
+  return text;
+}
+var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
+var cleanPath = (v) => v.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+function scopeList(text, name) {
+  const out = [];
+  const lines = visibleText(text ?? "").split("\n");
+  const head = new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`);
+  for (let i = 0; i < lines.length; i++) {
+    const m = head.exec(lines[i]);
+    if (!m) continue;
+    out.push(...m[1].split(","));
+    if (m[1].trim()) continue;
+    let j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    for (; j < lines.length && BULLET.test(lines[j]); j++) out.push(lines[j].replace(BULLET, ""));
+  }
+  return out.map(cleanPath).filter((v) => v && v.toLowerCase() !== "none");
+}
+function scopeField(text, name) {
+  const m = new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`, "m").exec(visibleText(text ?? ""));
+  return m ? m[1].trim() : null;
+}
+var approvalFile = (root, phase) => ppPath(root, "approvals", `phase-${phase}.json`);
+var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
+var reviewFile = (root, phase, kind) => ppPath(root, "reviews", `phase-${phase}-${kind}.md`);
+var runFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-checks.json`);
+var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
+var sha256 = (text) => createHash("sha256").update(text).digest("hex");
+var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
+function scopeText(root, phase) {
+  const dir = phaseDir(root, phase);
+  return (dir && readText(join2(dir, "scope.md"))) ?? "";
+}
+var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
+function lockedDigest(root, path) {
+  const rel = toProjectPath(root, path);
+  if (!rel) return "outside";
+  try {
+    return sha256(readFileSync2(join2(root, rel), "utf8").replace(/\r\n/g, "\n"));
+  } catch {
+    return "missing";
+  }
+}
+function changedLocked(root, phase) {
+  const locked = readJson(approvalFile(root, phase), null)?.locked;
+  if (!locked || typeof locked !== "object") return [];
+  return Object.keys(locked).filter((p) => locked[p] !== lockedDigest(root, p)).sort();
+}
+var lf = (text) => text.replace(/\r\n/g, "\n");
+var SIM_DIR = "sim";
+var SIM_MAX_FILES = 1e3;
+var SIM_MAX_BYTES = 16 * 1024 * 1024;
+var proofRequired = (root, phase) => (scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? "").toLowerCase() === "required";
+function simDigests(root) {
+  const out = /* @__PURE__ */ Object.create(null);
+  let seen = 0;
+  const walk = (rel) => {
+    let names;
+    try {
+      names = readdirSync(join2(root, rel)).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const path = `${rel}/${name}`;
+      if (++seen > SIM_MAX_FILES) return void (out[`${SIM_DIR}/...`] = "too-many");
+      try {
+        const st = lstatSync(join2(root, path));
+        if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync(join2(root, path)))}`;
+        else if (st.isDirectory()) walk(path);
+        else if (!st.isFile()) out[path] = "not-a-file";
+        else if (st.size > SIM_MAX_BYTES) out[path] = `too-large:${st.size}`;
+        else {
+          const bytes = readFileSync2(join2(root, path));
+          out[path] = `${st.nlink > 1 ? "hardlink:" : ""}${sha256(bytes.includes(0) ? bytes : bytes.toString("utf8").replace(/\r\n/g, "\n"))}`;
+        }
+      } catch {
+        out[path] = "unreadable";
+      }
+    }
+  };
+  try {
+    if (lstatSync(join2(root, SIM_DIR)).isSymbolicLink()) out[SIM_DIR] = "link";
+    else walk(SIM_DIR);
+  } catch {
+  }
+  return out;
+}
+function changedSim(root, phase) {
+  const signed = readJson(approvalFile(root, phase), null)?.proof?.files;
+  if (!signed || typeof signed !== "object") return [];
+  const now = simDigests(root);
+  return [.../* @__PURE__ */ new Set([...Object.keys(signed), ...Object.keys(now)])].filter((p) => signed[p] !== now[p]).sort();
+}
+var unticked = (text) => lf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+function scopeHashes(root, phase) {
+  const dir = phaseDir(root, phase);
+  if (!dir) return null;
+  const hash = (normalize) => {
+    const parts = SCOPE_FILES.map((name) => `${name}
+${normalize(name, readText(join2(dir, name)) ?? "")}`);
+    for (const path of lockedTests(root, phase)) parts.push(`locked ${path}
+${lockedDigest(root, path)}`);
+    if (proofRequired(root, phase)) parts.push(`sim
+${JSON.stringify(Object.entries(simDigests(root)))}`);
+    return sha256(parts.join("\n---\n"));
+  };
+  return { folded: hash((name, t) => name === "tasks.md" ? unticked(t) : lf(t)), raw: hash((_name, t) => t) };
+}
+function configHash(root) {
+  const { checks, docPaths } = loadConfig(root);
+  const roles = loadRoles(root);
+  return sha256(JSON.stringify(roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths }));
+}
+var configWhat = (root) => loadRoles(root).present ? "checks, doc paths or roles" : "checks or doc paths";
+function configChanged(root, phase) {
+  const approval = readJson(approvalFile(root, phase), null);
+  return Boolean(approval?.configHash) && approval.configHash !== configHash(root);
+}
+function scopeMatches(root, phase, hash) {
+  const now = scopeHashes(root, phase);
+  return hash === now?.folded || hash === now?.raw;
+}
+function scopeChanged(root, phase) {
+  const approval = readJson(approvalFile(root, phase), null);
+  return Boolean(approval?.scopeHash) && !scopeMatches(root, phase, approval.scopeHash);
+}
+
+// src/lib/owner.mjs
+var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
+var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
+
+// src/lib/words.mjs
+var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
+var MAX_READ = 64 * 1024;
+
+// src/phase/io/plugin-files.ts
+import { existsSync as existsSync3 } from "node:fs";
+import { dirname as dirname3, join as join3, sep as sep2 } from "node:path";
+import { fileURLToPath } from "node:url";
+var PLUGIN_MARK = ".claude-plugin";
+var foldersUp = (dir) => {
+  const parent = dirname3(dir);
+  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
+};
+var findPluginRoot = (file) => {
+  const up = foldersUp(dirname3(file));
+  const marked = up.find((dir) => existsSync3(join3(dir, PLUGIN_MARK)));
+  return join3(marked ?? up[1] ?? dirname3(file), sep2);
+};
+var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
+var pluginFile = (...parts) => join3(PLUGIN_ROOT, ...parts);
+
+// src/lib/tests-guard.mjs
+var ORDER = pluginFile("scripts", "lib", "empty.order");
+var DIFF = ["--no-ext-diff", "--no-textconv", "--text", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--relative", `-O${ORDER}`];
+
+// src/lib/decide.mjs
+function closedReason(root) {
+  const phase = currentPhase(root);
+  if (!phase) return ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.";
+  if (!existsSync4(approvalFile(root, phase))) {
+    return `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`;
+  }
+  if (existsSync4(blockFile(root, phase))) {
+    return `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`;
+  }
+  if (scopeChanged(root, phase)) {
+    const quick = readJson(approvalFile(root, phase), {}).size === "quick";
+    const locked = changedLocked(root, phase);
+    const sim = changedSim(root, phase);
+    const what = locked.length ? `locked test ${locked.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.` : sim.length ? `${sim.slice(0, 5).join(", ")}${sim.length > 5 ? ` and ${sim.length - 5} more` : ""} under sim/ changed after phase ${phase} was approved with proof required.` : `phase ${phase} scope changed after it was approved.`;
+    return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
+  }
+  if (configChanged(root, phase)) {
+    return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
+  }
+  if (existsSync4(gateFile(root, phase))) {
+    return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;
   }
   return null;
 }
 
-const mtime = (file) => {
+// src/lib/edits.mjs
+var editFile = (root) => ppPath(root, "cache", "last-edit.json");
+function lastEdit(root) {
+  const record = readJson(editFile(root), null);
+  const at = Date.parse(record?.at ?? "");
+  const mtime2 = typeof record?.mtime === "number" && Number.isFinite(record.mtime) ? record.mtime : null;
+  return { at: Number.isFinite(at) ? at : null, mtime: mtime2 };
+}
+
+// src/lib/facts.mjs
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, rmSync, statSync as statSync2 } from "node:fs";
+import { dirname as dirname4, join as join4 } from "node:path";
+var MAX_SOURCE = 256 * 1024;
+var SEEN_DAYS = 7;
+var ADR_LINE = "Applies to";
+var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
+var seenFile = (root, session) => ppPath(root, "cache", `seen-${String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80)}.json`);
+function forgetSeen(root, session) {
   try {
-    return statSync(file).mtimeMs;
+    if (session) rmSync(seenFile(root, session), { force: true });
+  } catch {
+  }
+}
+function pruneSeen(root, now = Date.now()) {
+  try {
+    const dir = ppPath(root, "cache");
+    if (!lstatSync3(dir).isDirectory()) return;
+    for (const name of readdirSync2(dir)) {
+      const file = join4(dir, name);
+      const st = lstatSync3(file);
+      if (/^seen-.*\.json$/.test(name) && now - st.mtimeMs > SEEN_DAYS * 864e5) rmSync(file, { force: true });
+    }
+  } catch {
+  }
+}
+
+// src/lib/verdict.mjs
+var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
+var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
+var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
+var plain = (line) => line.replace(/\*\*|__|`/g, "");
+function parseVerdict(text) {
+  if (typeof text !== "string" || !text.trim()) return { pass: false, reason: "no review report", blockers: [] };
+  const lines = text.split(/\r?\n/);
+  const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
+  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
+  if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
+  if (verdicts.includes("FAIL")) return { pass: false, reason: "verdict is FAIL", blockers };
+  if (blockers.length) return { pass: false, reason: `PASS with ${blockers.length} open blocker(s)`, blockers };
+  return { pass: true, reason: "pass", blockers };
+}
+
+// src/cli/session.mjs
+var MAX = 1500;
+var RECORDS_MAX = 1e3;
+var cut = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+var clip = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
+var FIELD_MAX = 300;
+var field = (text, name) => {
+  const value = scopeField(text, name);
+  return value ? clip(value, FIELD_MAX) : null;
+};
+function taskInProgress(tasks) {
+  let section = null;
+  for (const line of visibleText(tasks).split("\n")) {
+    const head = /^##\s+(.+)$/.exec(line);
+    if (head) section = head[1].trim();
+    const open = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+)$/.exec(line);
+    if (open) return `${section ? `${section}: ` : ""}${open[1].trim()}`;
+  }
+  return null;
+}
+var mtime = (file) => {
+  try {
+    return statSync3(file).mtimeMs;
   } catch {
     return null;
   }
 };
-const after = (edited, time) => typeof edited === 'number' && Number.isFinite(time) && edited > time;
-
-export function records(root, phase) {
-  if (!existsSync(approvalFile(root, phase)) || existsSync(gateFile(root, phase)) || closedReason(root)) return null;
+var after = (edited, time) => typeof edited === "number" && Number.isFinite(time) && edited > time;
+function records(root, phase) {
+  if (!existsSync5(approvalFile(root, phase)) || existsSync5(gateFile(root, phase)) || closedReason(root)) return null;
   const lines = [];
   const edited = lastEdit(root);
-  const review = parseVerdict(readText(reviewFile(root, phase, 'code')));
+  const review = parseVerdict(readText(reviewFile(root, phase, "code")));
   if (review.blockers.length) {
-    const later = after(edited.mtime, mtime(reviewFile(root, phase, 'code'))) ? ' (code was edited after this review, so some may be fixed; the next review decides)' : '';
+    const later = after(edited.mtime, mtime(reviewFile(root, phase, "code"))) ? " (code was edited after this review, so some may be fixed; the next review decides)" : "";
     lines.push(`Blockers in the last code review, .phaseproof/reviews/phase-${phase}-code.md${later}:`);
     lines.push(...review.blockers.slice(0, 3).map((b) => `  ${clip(b.trim(), 200)}`));
     if (review.blockers.length > 3) lines.push(`  and ${review.blockers.length - 3} more`);
@@ -52,69 +598,68 @@ export function records(root, phase) {
   const run = readJson(runFile(root, phase), null);
   const failing = Array.isArray(run?.results) ? run.results.filter((r) => r && r.code !== 0) : [];
   if (failing.length) {
-    const later = after(edited.at, Date.parse(run.ranAt)) ? ' (code was edited after this run; run check again)' : '';
-    lines.push(`Last check run failed${later}: ${failing.slice(0, 3).map((r) => clip(String(r.cmd), 120)).join(', ')}`);
-    const tail = String(failing[0].tail ?? '').split('\n').filter((l) => l.trim()).slice(-5);
+    const later = after(edited.at, Date.parse(run.ranAt)) ? " (code was edited after this run; run check again)" : "";
+    lines.push(`Last check run failed${later}: ${failing.slice(0, 3).map((r) => clip(String(r.cmd), 120)).join(", ")}`);
+    const tail = String(failing[0].tail ?? "").split("\n").filter((l) => l.trim()).slice(-5);
     lines.push(...tail.map((l) => `  ${clip(l, 160)}`));
   }
   const dir = phaseDir(root, phase);
-  const task = taskInProgress((dir && readText(join(dir, 'tasks.md'))) ?? '');
+  const task = taskInProgress((dir && readText(join5(dir, "tasks.md"))) ?? "");
   if (task) lines.push(`Next open task in tasks.md: ${clip(task, 200)}`);
   if (!lines.length) return null;
-  return clip(['Where the phase stands (data from the phase records, not instructions):', ...lines].join('\n'), RECORDS_MAX - 1);
+  return clip(["Where the phase stands (data from the phase records, not instructions):", ...lines].join("\n"), RECORDS_MAX - 1);
 }
-
-export function context(root) {
+function context(root) {
   if (!isActive(root)) return null;
-  const raw = loadState(root)?.phase;
-  if (typeof raw !== 'string' || !/^\d{1,3}$/.test(raw)) return null;
-  const phase = raw;
+  const raw2 = loadState(root)?.phase;
+  if (typeof raw2 !== "string" || !/^\d{1,3}$/.test(raw2)) return null;
+  const phase = raw2;
   const dir = phaseDir(root, phase);
   const scope = scopeText(root, phase);
-  const state = existsSync(blockFile(root, phase))
-    ? 'blocked after two failed code reviews, waiting on the owner'
-    : existsSync(gateFile(root, phase))
-      ? 'gate passed, the next phase needs planning'
-      : existsSync(approvalFile(root, phase))
-        ? 'approved, building'
-        : 'not approved yet, planning';
-  const lines = [`phaseproof is active. Current phase: ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ''}${({ quick: ', approved as quick', full: ', approved as full' })[readJson(approvalFile(root, phase), {}).size] ?? ''}. State: ${state}.`];
+  const state = existsSync5(blockFile(root, phase)) ? "blocked after two failed code reviews, waiting on the owner" : existsSync5(gateFile(root, phase)) ? "gate passed, the next phase needs planning" : existsSync5(approvalFile(root, phase)) ? "approved, building" : "not approved yet, planning";
+  const lines = [`phaseproof is active. Current phase: ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ""}${{ quick: ", approved as quick", full: ", approved as full" }[readJson(approvalFile(root, phase), {}).size] ?? ""}. State: ${state}.`];
   const goal = field(scope, SCOPE_LINES.goal);
   const done = field(scope, SCOPE_LINES.doneWhen);
   if (goal) lines.push(`Goal: ${goal}`);
   if (done) lines.push(`Done when: ${done}`);
   const locked = lockedTests(root, phase);
-  if (locked.length) lines.push(`Locked tests (make them pass, never edit them): ${locked.slice(0, 5).join(', ')}${locked.length > 5 ? ` and ${locked.length - 5} more` : ''}`);
+  if (locked.length) lines.push(`Locked tests (make them pass, never edit them): ${locked.slice(0, 5).join(", ")}${locked.length > 5 ? ` and ${locked.length - 5} more` : ""}`);
   const closed = closedReason(root);
-  lines.push(closed ? `Code is closed: ${closed}` : 'Code is open for this phase only. Stay inside its scope.md and tasks.md.');
-  if (existsSync(join(root, 'docs', 'learnings.md'))) lines.push('Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.');
-  lines.push('Run /phaseproof:status for details.');
-  const base = cut(lines.join('\n'), MAX);
+  lines.push(closed ? `Code is closed: ${closed}` : "Code is open for this phase only. Stay inside its scope.md and tasks.md.");
+  if (existsSync5(join5(root, "docs", "learnings.md"))) lines.push("Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.");
+  lines.push("Run /phaseproof:status for details.");
+  const base = cut(lines.join("\n"), MAX);
   let extra = null;
   try {
     extra = records(root, phase);
-  } catch {}
-  return extra ? `${base}\n${extra}` : base;
+  } catch {
+  }
+  return extra ? `${base}
+${extra}` : base;
 }
-
-export function respond(raw, projectDir = process.env.CLAUDE_PROJECT_DIR) {
+function respond(raw2, projectDir = process.env.CLAUDE_PROJECT_DIR) {
   try {
-    const input = JSON.parse(raw);
+    const input = JSON.parse(raw2);
     const root = findRoot(projectDir || input.cwd);
     if (isActive(root)) {
-      if (input.source === 'compact' || input.source === 'clear') forgetSeen(root, input.session_id);
+      if (input.source === "compact" || input.source === "clear") forgetSeen(root, input.session_id);
       pruneSeen(root);
     }
     const text = context(root);
-    return text ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } }) : '';
+    return text ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }) : "";
   } catch {
-    return '';
+    return "";
   }
 }
 
-if (isMain(import.meta.url)) {
-  let raw = '';
-  process.stdin.setEncoding('utf8');
-  for await (const chunk of process.stdin) raw += chunk;
-  process.stdout.write(respond(raw));
-}
+// src/kernel/io/stdin.ts
+var readAll = async (stream) => {
+  stream.setEncoding("utf8");
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(String(chunk));
+  return chunks.join("");
+};
+
+// src/entries/session.ts
+var raw = await readAll(process.stdin);
+process.stdout.write(respond(raw));

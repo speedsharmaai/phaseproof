@@ -16,4 +16,4 @@ export {
   urlPasswords,
   variants,
   withDefaults,
-} from '../../../../scripts/lib/proof/redact.mjs';
+} from '../../../../src/lib/proof/redact.mjs';

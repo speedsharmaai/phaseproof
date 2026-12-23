@@ -8,13 +8,16 @@ const DOORWAY = new URL('./internals/', import.meta.url);
 const SOURCE = new URL(`../${SOURCE_ROOT}/`, import.meta.url).href;
 const QUOTED = /(\bfrom\s*|\bimport\s*\(?\s*)?(['"`])(\.{1,2}\/[^'"`\n]*)\2/g;
 
-// An import of anything in the source folder, or any path into its two inner folders: a code
-// string handed to a child process has no `from` in front of it. Starting a program is neither.
+// A file directly in the source folder may be started as a program, so only importing it counts.
+const PROGRAM = /^([^/]+\.[cm]?[jt]s)?$/;
+
+// An import of anything in the source folder, or any path into one of its folders: a code
+// string handed to a child process has no `from` in front of it.
 const reaches = (text, file) =>
   [...text.matchAll(QUOTED)].flatMap(([, isImport, , path]) => {
     const { href } = new URL(path, file);
     if (!href.startsWith(SOURCE)) return [];
-    return isImport || /^(lib|hosts)(\/|$)/.test(href.slice(SOURCE.length)) ? [path] : [];
+    return isImport || !PROGRAM.test(href.slice(SOURCE.length)) ? [path] : [];
   });
 
 test('the finder sees the usual forms of import from the source and leaves programs alone', () => {
@@ -27,6 +30,9 @@ test('the finder sees the usual forms of import from the source and leaves progr
     `import '${dir}/stop.mjs';`,
     `await import(\`${dir}/session.mjs\`);`,
     `new URL('${dir}/lib/sim/', import.meta.url)`,
+    `new URL('${dir}/gate', import.meta.url)`,
+    `require('${dir}/kernel/paths.cjs')`,
+    `"readFileSync('${dir}/sim/run.ts')"`,
   ];
   for (const text of found) assert.equal(reaches(text, at).length, 1, text);
   const left = [

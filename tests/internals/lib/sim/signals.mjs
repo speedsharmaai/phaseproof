@@ -1,1 +1,1 @@
-export { abortSignal, on } from '../../../../scripts/lib/sim/signals.mjs';
+export { abortSignal, on } from '../../../../src/lib/sim/signals.mjs';

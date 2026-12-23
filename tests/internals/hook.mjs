@@ -1,1 +1,1 @@
-export { respond, run } from '../../scripts/hook.mjs';
+export { respond, run } from '../../src/cli/hook.mjs';

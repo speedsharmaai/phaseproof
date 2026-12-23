@@ -1,1 +1,1 @@
-export { respond } from '../../scripts/stop.mjs';
+export { respond } from '../../src/cli/stop.mjs';

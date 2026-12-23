@@ -4,4 +4,4 @@ export {
   checkManifest,
   formatProblems,
   loadManifest,
-} from '../../../../scripts/lib/sim/manifest.mjs';
+} from '../../../../src/lib/sim/manifest.mjs';

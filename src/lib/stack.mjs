@@ -3,8 +3,7 @@ import { join, posix } from 'node:path';
 import { Unreadable } from './stack-yaml.mjs';
 import { esc, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from './stack-read.mjs';
 import { readJson, ppPath } from './project.mjs';
-
-const TABLE = JSON.parse(readFileSync(new URL('./stack-packages.json', import.meta.url), 'utf8'));
+import TABLE from './stack-packages.json' with { type: 'json' };
 
 export const MAX_BYTES = 1024 * 1024;
 export const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', '.phaseproof', 'dist', 'build', 'out', 'target', '.next', '.nuxt', 'coverage', '__pycache__', '.venv', 'venv', '.gradle', '.idea', '.terraform', '.cache']);

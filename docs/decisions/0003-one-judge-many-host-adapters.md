@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** scripts/hook.mjs, scripts/hosts/, scripts/lib/decide.mjs
+**Applies to:** src/cli/hook.mjs, src/hosts/, src/lib/decide.mjs
 
 ## Context
 

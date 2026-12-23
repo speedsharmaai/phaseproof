@@ -16,3 +16,4 @@ website/public/pictures/
 website/public/sample-proof/
 # written by website/scripts/hosts-data.mjs
 website/.vitepress/theme/hosts.json
+.build/

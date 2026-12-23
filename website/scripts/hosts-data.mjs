@@ -2,7 +2,7 @@
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hostsTable } from '../../scripts/lib/hosts.mjs';
+import { hostsTable } from '../../src/lib/hosts.mjs';
 
 const SHOWN = ['tested live', 'built from the docs', 'advisory'];
 const HIDDEN = 'not supported yet';

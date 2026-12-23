@@ -9,12 +9,43 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: tooling
+      - run: pnpm run types
+        working-directory: tooling
+      - run: pnpm run lint
+        working-directory: tooling
+      - run: pnpm run format:check
+        working-directory: tooling
+      # Before coverage, which builds the shipped files itself and would hide a difference.
+      - name: Build again and compare
+        run: |
+          node tooling/build.ts --shipped
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            git status --short
+            echo '::error::The built files differ from the commit. Run: node tooling/build.ts'
+            exit 1
+          fi
+      - run: npm run coverage
+
+  # The tests are built once with Node 24, because Node 20 cannot run the build, and then run with
+  # the version under test against the committed files.
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [20, 22]
+        node: [20, 22, 24]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,8 +53,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: tooling
+      - run: node tooling/build.ts --tests
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
           node-version: ${{ matrix.node }}
-      - run: npm test
+      - run: npm run test:built
 
   docker:
     runs-on: ubuntu-latest
@@ -34,13 +72,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node --test tests/sim-docker.test.mjs tests/sim-docker-run.test.mjs
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: tooling
+      - run: node tooling/build.ts --tests
+      - run: node --enable-source-maps --test .build/tests/sim-docker.test.mjs .build/tests/sim-docker-run.test.mjs
         env:
           PHASEPROOF_DOCKER_TESTS: '1'
 
   ci-ok:
     if: always()
-    needs: [test, docker]
+    needs: [check, test, docker]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

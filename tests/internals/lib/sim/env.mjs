@@ -1,1 +1,1 @@
-export { dockerDiagnostics } from '../../../../scripts/lib/sim/env.mjs';
+export { dockerDiagnostics } from '../../../../src/lib/sim/env.mjs';
