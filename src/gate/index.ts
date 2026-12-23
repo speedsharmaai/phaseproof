@@ -11,3 +11,6 @@ export type { OwnerEntry } from './owner';
 export type { Pipelines } from './shell/collector';
 export { MAX_READ, ownerWord } from './shell/owner-word';
 export { describeViolation, ownerNotice, type Changes } from './violation';
+export { judgeCommand } from './command';
+export { ALLOW } from './refusal';
+export type { Closed, ClosedFacts, Refusal, RefusalFacts, Verdict } from './refusal';

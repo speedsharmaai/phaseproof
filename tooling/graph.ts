@@ -21,7 +21,7 @@ export const LAYERS: readonly string[] = [
 
 // Not converted yet: the lint config leaves these out, and they may import upwards and in circles
 // among themselves. A section that converts a folder takes it off the list.
-export const JAVASCRIPT_FOLDERS: readonly string[] = ['cli', 'hosts', 'lib'];
+export const JAVASCRIPT_FOLDERS: readonly string[] = ['cli', 'lib'];
 
 const FORBIDDEN_FOLDERS: readonly string[] = ['utils', 'helpers', 'common', 'misc'];
 
