@@ -44,8 +44,15 @@ Four stacked branches, to merge in this order, because together they pass the 1,
 - `src/lib/hosts.mjs` now imports nothing, because the website build loads it with plain Node. The rest of `src/` no longer loads without a build: the new files import each other without extensions.
 - `lib/project.mjs`, `roles.mjs` and `providers.mjs` are now lists of re-exports. The list of JavaScript folders in the lint config is as long as before, since `lib/` empties over sections 4 to 9.
 - 0.4 and 0.9 had no roles or providers, so their records only show that such a project still has neither.
-- `scripts/hook.mjs` grew from 69,843 to 80,326 bytes (minified: 42,916 to 45,887), so most of it is layout and longer names. The other 3 KB was not broken down. Its median start on a write was 55 and 61 ms before, 56 and 57 ms after (two rounds of 30 alternating runs on a loaded machine, taken before the last role fix). That does not settle section 5's 5 ms limit against section 1's quiet-machine 50 to 53 ms.
+- `scripts/hook.mjs` grew from 69,843 to 81,037 bytes (minified: 42,916 to 46,393), so most of it is layout and longer names. The other 3.5 KB was not broken down. Its median start on a write was 55 and 61 ms before, 56 and 57 ms after (two rounds of 30 alternating runs on a loaded machine, taken before the review fixes). That does not settle section 5's 5 ms limit against section 1's quiet-machine 50 to 53 ms.
+
+Found by the review, and fixed:
+
+- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.mjs` runs the built hook on it.
+- `.js` and `.mts` files in `src/` were neither linted nor checked for imports. The graph check now refuses them.
+- A running total has no other shape under the rules than a list: the redactor keeps one entry for each stretch it hid.
 
 Noticed and left alone:
 
 - A provider in the config whose `kind` is the name of a built in object property (`"toString"`, `"constructor"`) crashes the check with a TypeError instead of being reported as a problem (`src/phase/providers/validate.ts`, `fieldFindings`).
+- `canonicalJson` recurses on JSON it did not write, as 1.0.3 did. It overflows past about 2,500 levels.
