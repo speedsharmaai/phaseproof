@@ -1,4 +1,7 @@
 // Outside reviewers and the other tools' hooks: allow, review, install, uninstall, and what only the owner may type.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FIXTURES } from '../lib/sandbox.mjs';
 import { PASS, approved, bin, change, cli, gitRepo, planned, write } from '../lib/projects.mjs';
 
 const one = (name, prepare, steps) => ({ name, prepare, steps: () => steps });
@@ -8,7 +11,8 @@ const roles = { 'doc-reviewer': { provider: 'local', model: 'test-model' }, 'cod
 
 function reviewable(box) {
   planned(box, { config: { roles, providers: { local: LOCAL } } });
-  box.fake('../project/tools/reviewer.cjs', 'reviewer.cjs');
+  // Written without the executable bit: Windows has none, and a commit id would differ by it.
+  box.put('tools/reviewer.cjs', readFileSync(join(FIXTURES, 'fakes', 'reviewer.cjs'), 'utf8'));
   box.commit('reviewer');
 }
 

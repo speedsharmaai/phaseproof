@@ -3,7 +3,9 @@ import { changes, snapshot } from './snapshot.mjs';
 
 const LARGE = 40000;
 const REPEATED = 2000;
-const block = (text) => text.split('\n').map((line) => `| ${line.replaceAll('\r', '\\r')}`.trimEnd()).join('\n');
+// Spaces and tabs at the end of a line would not be seen in a review, so they are spelled out. The lookbehind keeps it linear.
+const marked = (line) => line.replaceAll('\r', '\\r').replace(/(?<![ \t])[ \t]+$/, (end) => end.replaceAll(' ', '\\s').replaceAll('\t', '\\t'));
+export const block = (text) => text.split('\n').map((line) => (line ? `| ${marked(line)}` : '|')).join('\n');
 const shown = (title, text) => (text ? `${title}\n${block(text)}\n` : '');
 
 // A report is written in more than one place. The second copy only says which file it repeats.

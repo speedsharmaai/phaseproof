@@ -226,7 +226,7 @@ files
 |   },
 |   "ledger": {
 |     "count": 2,
-|     "head": "<derived-hash-1>"
+|     "head": "<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"
 |   }
 | }
 |
@@ -239,10 +239,10 @@ files
 |
 ~ project/.phaseproof/runs/outside-reviews.jsonl
 | {"type":"reset","provider":"local","phase":"01","prev":""}
-| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3>"}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
 |
 + project/.phaseproof/runs/reviews.jsonl
-| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2>"}
+| {"phase":"01","kind":"docs","verdict":"PASS","blockers":0,"at":"<time>","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>"}
 |
 
 $ node scripts/phaseproof.mjs approve 01
@@ -255,11 +255,11 @@ files
 | {
 |   "phase": "01",
 |   "approvedAt": "<time>",
-|   "head": "b06bdeea531190b3f8ee6969e6c227bacdbae7c5",
-|   "base": "b06bdeea531190b3f8ee6969e6c227bacdbae7c5",
+|   "head": "5423ec397bbd29b8005d7d0a710bad50ce94f483",
+|   "base": "5423ec397bbd29b8005d7d0a710bad50ce94f483",
 |   "size": "full",
 |   "scopeHash": "eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311",
-|   "docsReview": "<derived-hash-2>",
+|   "docsReview": "<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>",
 |   "configHash": "e8cf178198544c2d9355d17ded0e96b872774e6ef7acd676b71743080bb029ca",
 |   "roles": [
 |     {
@@ -353,7 +353,7 @@ files
 |   },
 |   "ledger": {
 |     "count": 3,
-|     "head": "<derived-hash-4>"
+|     "head": "<derived-hash-4: line 3 of project/.phaseproof/runs/outside-reviews.jsonl>"
 |   }
 | }
 |
@@ -366,8 +366,8 @@ files
 |
 ~ project/.phaseproof/runs/outside-reviews.jsonl
 | {"type":"reset","provider":"local","phase":"01","prev":""}
-| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3>"}
-| {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5>","fingerprint":"5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1>"}
+| {"type":"review","phase":"01","kind":"docs","provider":"first:local","slot":"first","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-2: file text of project/.phaseproof/reviews/phase-01-docs.md>","fingerprint":"eef5232a5edf0d59051488cc674fecee8bb18645cfa13473a07fa1c55b4a6311","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-3: line 1 of project/.phaseproof/runs/outside-reviews.jsonl>"}
+| {"type":"review","phase":"01","kind":"code","provider":"local","model":"test-model","round":1,"verdict":"PASS","review":"<derived-hash-5: file text of project/.phaseproof/reviews/phase-01-code.local.md>","fingerprint":"5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290","settings":"fc156eefc5f9ce76e40cb6c1c8be62e46806f978c28c771516b0f58766518c14","address":"node tools/reviewer.cjs {out}","at":"<time>","prev":"<derived-hash-1: line 2 of project/.phaseproof/runs/outside-reviews.jsonl>"}
 |
 
 $ node scripts/phaseproof.mjs report

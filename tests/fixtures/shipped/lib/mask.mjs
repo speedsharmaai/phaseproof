@@ -10,13 +10,13 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // `sandbox` is never listed by a recording: it is here so that a hash of anything under it counts as differing.
 // The same folder as printed by Node, by git (forward slashes), inside JSON (once or twice) and as a file URL.
-function pathPattern(path) {
+function pathPattern(path, windows) {
   const parts = path.split(/[\\/]/).map(escape).join('(?:\\\\{1,4}|/)');
-  return new RegExp(`(?:${escape(pathToFileURL(path).href)}|${parts})`, WINDOWS ? 'gi' : 'g');
+  return new RegExp(`(?:${escape(pathToFileURL(path).href)}|${parts})`, windows ? 'gi' : 'g');
 }
 
-function pathsOf(box) {
-  const node = [join(box.shared.bin, WINDOWS ? 'node.exe' : 'node'), realpathSync.native(process.execPath), process.execPath];
+function pathsOf(box, windows) {
+  const node = [join(box.shared.bin, windows ? 'node.exe' : 'node'), realpathSync.native(process.execPath), process.execPath];
   return [
     ...node.map((path) => ['node-program', path]),
     ['plugin', box.shared.plugin],
@@ -47,21 +47,23 @@ const parsed = (text) => {
   }
 };
 
-// Every way phaseproof makes a hash out of a file: the whole file, one line of a log, the value written compactly,
-// the hook entry an install recorded, and the id of a report.
+// Every way phaseproof makes a hash out of a file: the whole file, the value written compactly, one line of a log,
+// the hook entry an install recorded, and the id of a report. The order here is the order of choice when two give one hash.
 function hashesOf(text) {
   const value = parsed(text);
-  const whole = value === null ? [] : [JSON.stringify(value)];
-  const groups = Object.values(value?.hosts ?? {}).flatMap((h) => h.files.flatMap((f) => (f.groups ? [sorted(f.groups)] : [])));
-  const full = [text, ...text.split('\n').filter(Boolean), ...whole, ...groups].map(sha256);
-  const report = Array.isArray(value?.runs) && value.phase ? [sha256(JSON.stringify([value.runs, value.phase])).slice(0, 16)] : [];
-  return [...full, ...report];
+  const compact = value === null ? [] : [['compact JSON', sha256(JSON.stringify(value))]];
+  const lines = text.split('\n').flatMap((line, i) => (line ? [[`line ${i + 1}`, sha256(line)]] : []));
+  const groups = Object.values(value?.hosts ?? {}).flatMap((h) => h.files.flatMap((f) => (f.groups ? [['hook entry', sha256(sorted(f.groups))]] : [])));
+  const report = Array.isArray(value?.runs) && value.phase ? [['report id', sha256(JSON.stringify([value.runs, value.phase])).slice(0, 16)]] : [];
+  return [['file text', sha256(text)], ...compact, ...lines, ...groups, ...report];
 }
+const RANKS = ['file text', 'compact JSON', 'line', 'hook entry', 'report id'];
+const rank = (form) => RANKS.findIndex((known) => form.startsWith(known));
 
 const ISO = /\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d+)?Z| \d\d:\d\d UTC)/g;
 const MTIME = /(?<="mtime": ?)\d{13}(?:\.\d+)?/g;
 
-export function makeMasker(box, allowed, since) {
+export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
   const used = new Set();
   const numbers = new Map();
   const note = (name, value) => {
@@ -75,21 +77,43 @@ export function makeMasker(box, allowed, since) {
     if (!seen.has(value)) seen.set(value, seen.size + 1);
     return note(name, `<${name}-${seen.get(value)}>`);
   };
-  const all = pathsOf(box).map(([name, path]) => [name, pathPattern(path)]);
+  const all = pathsOf(box, windows).map(([name, path]) => [name, pathPattern(path, windows)]);
   const paths = all.filter(([name]) => allowed.includes(name));
   // A hash is hidden only when what it was made from holds a value that differs between runs.
-  const derived = new Set();
+  const derived = new Map();
+  const labels = new Map();
   const differs = (text) =>
     all.some(([, pattern]) => text.search(pattern) !== -1) ||
     (text.match(ISO) ?? []).some((found) => current(Date.parse(found.replace(' UTC', 'Z').replace(' ', 'T')))) ||
     NUMBERED['run-id'].some((pattern) => text.search(pattern) !== -1);
+  const better = (a, b) => rank(a.form) - rank(b.form) || (sortKey(a.path) < sortKey(b.path) ? -1 : sortKey(a.path) > sortKey(b.path) ? 1 : 0);
   const learn = (files) => {
-    for (const { text } of files.values()) if (text !== null && differs(text)) for (const hash of hashesOf(text)) derived.add(hash);
+    for (const [path, { text }] of files) {
+      if (text === null || !differs(text)) continue;
+      for (const [form, hash] of hashesOf(text)) {
+        const origin = { form, path };
+        if (!derived.has(hash) || better(origin, derived.get(hash)) < 0) derived.set(hash, origin);
+      }
+    }
+  };
+  // The first origin a hash was shown with stays its name for the whole case.
+  const origin = (hash) => {
+    if (!labels.has(hash)) {
+      const { form, path } = derived.get(hash);
+      labels.set(hash, `<derived-hash-${labels.size + 1}: ${form} of ${mask(path)}>`);
+    }
+    return note('derived-hash', labels.get(hash));
   };
 
   // On Windows the separators that follow a hidden folder are turned around, and nowhere else.
+  // A folder's own path can end in a separator. Before a quote, an odd run of backslashes is the quote's escape and stays.
+  const separator = (run, quoted) => (run === '' || (quoted && run !== '/' && run.length % 2 === 1) ? run : '/');
   const tidy = (text) =>
-    WINDOWS ? text.replace(/(<(?:plugin|project|temp)>)((?:(?:\\{1,4}|\/)[\w.@-]+)+)/g, (_, mask, rest) => `${mask}${rest.replace(/\\+/g, '/')}`).replace(/\.phaseproof(?:\\{1,4}[\w.-]+)+/g, (rel) => rel.replace(/\\+/g, '/')) : text;
+    windows
+      ? text
+          .replace(/(<(?:plugin|project|temp)>)((?:(?:\\{1,4}|\/)[\w.@-]+)*)(\\*|\/)(?=(")?)/g, (_, mask, rest, end, quote) => `${mask}${rest.replace(/\\+/g, '/')}${separator(end, quote !== undefined)}`)
+          .replace(/\.phaseproof(?:\\{1,4}[\w.-]+)+/g, (rel) => rel.replace(/\\+/g, '/'))
+      : text;
 
   const mask = (input) => {
     const replaced = paths.reduce((text, [name, pattern]) => text.replace(pattern, () => note(name, `<${name}>`)), input);
@@ -103,7 +127,7 @@ export function makeMasker(box, allowed, since) {
       .filter(([name]) => allowed.includes(name))
       .reduce((text, [name, patterns]) => patterns.reduce((now, pattern) => now.replace(pattern, (found) => numbered(name, found)), text), lasted);
     const version = allowed.includes('node-version') ? counted.replaceAll(`Node ${process.versions.node}`, () => `Node ${note('node-version', '<node-version>')}`) : counted;
-    const hashed = allowed.includes('derived-hash') ? version.replace(HASH, (found) => (derived.has(found) ? numbered('derived-hash', found) : found)) : version;
+    const hashed = allowed.includes('derived-hash') ? version.replace(HASH, (found) => (derived.has(found) ? origin(found) : found)) : version;
     return tidy(hashed);
   };
   // For putting files in an order that does not depend on the values being hidden.

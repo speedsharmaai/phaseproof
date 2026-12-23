@@ -117,14 +117,14 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.codex/hooks.json>"
 |         },
 |         {
 |           "path": ".agents/skills/phaseproof-build/SKILL.md",
 |           "kind": "skill",
 |           "existed": false,
-|           "after": "<derived-hash-3>"
+|           "after": "<derived-hash-3: file text of project/.agents/skills/phaseproof-build/SKILL.md>"
 |         },
 |         {
 |           "path": ".agents/skills/phaseproof-status/SKILL.md",
@@ -334,8 +334,8 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.github/hooks/phaseproof.json>"
 |         }
 |       ],
 |       "dirs": [
@@ -518,8 +518,8 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.gemini/settings.json>"
 |         }
 |       ],
 |       "dirs": [
@@ -695,8 +695,8 @@ files
 |           "at": [
 |             "phaseproof"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.agents/hooks.json>"
 |         }
 |       ],
 |       "dirs": [
@@ -929,14 +929,14 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.codex/hooks.json>"
 |         },
 |         {
 |           "path": ".agents/skills/phaseproof-build/SKILL.md",
 |           "kind": "skill",
 |           "existed": false,
-|           "after": "<derived-hash-3>"
+|           "after": "<derived-hash-3: file text of project/.agents/skills/phaseproof-build/SKILL.md>"
 |         },
 |         {
 |           "path": ".agents/skills/phaseproof-status/SKILL.md",
@@ -1081,8 +1081,8 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.gemini/settings.json>"
 |         }
 |       ],
 |       "dirs": [

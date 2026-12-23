@@ -156,8 +156,8 @@ files
 |           "at": [
 |             "hooks"
 |           ],
-|           "part": "<derived-hash-1>",
-|           "after": "<derived-hash-2>"
+|           "part": "<derived-hash-1: hook entry of project/.phaseproof/approvals/hosts.json>",
+|           "after": "<derived-hash-2: file text of project/.github/hooks/phaseproof.json>"
 |         }
 |       ],
 |       "dirs": [

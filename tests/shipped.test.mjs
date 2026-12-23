@@ -9,7 +9,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { FIXTURES, WINDOWS, makeBox, makeShared } from './fixtures/shipped/lib/sandbox.mjs';
 import { makeMasker } from './fixtures/shipped/lib/mask.mjs';
-import { joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
+import { block, joinRecording, recordSteps, splitRecording } from './fixtures/shipped/lib/record.mjs';
 import hooks from './fixtures/shipped/cases/hooks.mjs';
 import commands from './fixtures/shipped/cases/commands.mjs';
 import outside from './fixtures/shipped/cases/outside.mjs';
@@ -116,7 +116,7 @@ test('every command in the help has a case that works and one that is refused', 
   const help = splitRecording(readFileSync(recordingFile('commands'), 'utf8')).get('no command prints the help');
   const names = new Set([...help.matchAll(/(?:^\| {3}|<host> \| )([a-z]+)(?=[ \n])/gm)].map((m) => m[1]));
   const all = Object.keys(GROUPS).filter((g) => existsSync(recordingFile(g))).map((g) => readFileSync(recordingFile(g), 'utf8')).join('\n');
-  const runs = [...all.matchAll(/^\$ (?:\S+=\S+ )*node (?:scripts|bin)\/phaseproof\.mjs (\S+).*\n(?:stdin\n(?:\|.*\n)*)?exit (\d+)/gm)];
+  const runs = [...all.matchAll(/^\$ (?:\w+=\S+ )*node (?:scripts|bin)\/phaseproof\.mjs (\S+).*\n(?:stdin\n(?:\|.*\n)*)?exit (\d+)/gm)];
   assert.ok(names.size >= 20, 'the help was read');
   for (const name of names) {
     const codes = runs.filter((m) => m[1] === name).map((m) => m[2]);
@@ -153,5 +153,47 @@ test('a hash is hidden only when what it was made from differs between runs', ()
   const fixed = '{"at":"src"}';
   masker.learn(textFile(moving));
   masker.learn(textFile(fixed));
-  assert.equal(masker.mask(`${hashOf(moving)} ${hashOf(fixed)}`), `<derived-hash-1> ${hashOf(fixed)}`);
+  assert.equal(masker.mask(`${hashOf(moving)} ${hashOf(fixed)}`), `<derived-hash-1: file text of file> ${hashOf(fixed)}`);
+});
+
+test('two forms of one file get different masks', () => {
+  const masker = makeMasker(STUB, ['derived-hash'], Date.now());
+  const text = `{\n  "at": "/stub/case/project"\n}\n`;
+  masker.learn(textFile(text));
+  assert.equal(
+    masker.mask(`${hashOf(text)} ${hashOf(JSON.stringify(JSON.parse(text)))}`),
+    '<derived-hash-1: file text of file> <derived-hash-2: compact JSON of file>',
+  );
+});
+
+test('the same hash from two files is named after the same one of them', () => {
+  const masker = makeMasker(STUB, ['derived-hash'], Date.now());
+  const text = '{"at":"/stub/case/project"}';
+  masker.learn(new Map([['b', { text }]]));
+  masker.learn(new Map([['a', { text }], ['c', { text }]]));
+  assert.equal(masker.mask(hashOf(text)), '<derived-hash-1: file text of a>');
+});
+
+const WINDOWS_STUB = { shared: { bin: 'C:\\stub\\bin', plugin: 'C:\\stub\\plugin' }, project: 'C:\\stub\\case\\project', temp: 'C:\\stub\\case\\temp', root: 'C:\\stub\\case' };
+
+test('Windows paths are hidden with single, doubled and quadrupled backslashes, and a trailing separator', () => {
+  const { mask } = makeMasker(WINDOWS_STUB, ['plugin', 'project', 'node-program'], Date.now(), { windows: true });
+  const cases = [
+    [String.raw`C:\stub\plugin\scripts\hook.mjs`, '<plugin>/scripts/hook.mjs'],
+    [String.raw`c:\stub\case\project`, '<project>'],
+    [String.raw`"plugin": "C:\\stub\\plugin\\",`, '"plugin": "<plugin>/",'],
+    [String.raw`C:\stub\plugin` + '\\', '<plugin>/'],
+    [String.raw`"node \\\"C:\\\\stub\\\\plugin\\\\scripts\\\\stop.mjs\\\""`, String.raw`"node \\\"<plugin>/scripts/stop.mjs\\\""`],
+    [String.raw`"plugin": "C:\\\\stub\\\\plugin\\\\"`, '"plugin": "<plugin>/"'],
+    [String.raw`\"C:\stub\case\project\\"`, String.raw`\"<project>/"`],
+    [String.raw`\"C:\\stub\\case\\project\"`, String.raw`\"<project>\"`],
+    [String.raw`C:/stub/case/project/src/a.js`, '<project>/src/a.js'],
+    [String.raw`at .phaseproof\approvals\hosts.json`, 'at .phaseproof/approvals/hosts.json'],
+    [String.raw`C:\stub\bin\node.exe x`, '<node-program> x'],
+  ];
+  for (const [input, expected] of cases) assert.equal(mask(input), expected, input);
+});
+
+test('spaces and tabs at the end of a line are spelled out, and an empty line is a bare bar', () => {
+  assert.equal(block('a  \n\n \t\nb c\r'), '| a\\s\\s\n|\n| \\s\\t\n| b c\\r');
 });

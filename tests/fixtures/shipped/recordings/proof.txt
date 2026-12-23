@@ -199,7 +199,7 @@ files
 | @media screen { .printed { display: none; } }
 | </style>
 | </head>
-| <body data-report="<derived-hash-1>" data-phase="01">
+| <body data-report="<derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>" data-phase="01">
 | <main>
 | <p class="eyebrow">phaseproof report &middot; phase 01</p>
 | <h1>auth</h1>
@@ -276,7 +276,7 @@ files
 | <p>0 replacements made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 | <p>Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.</p>
 | <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
-| <p>Report <derived-hash-1>. Made by phaseproof. Nothing here is loaded from the internet.</p>
+| <p>Report <derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>. Made by phaseproof. Nothing here is loaded from the internet.</p>
 | </footer>
 | </main>
 | <script>
@@ -386,7 +386,7 @@ files
 |   },
 |   "fingerprint": "5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290",
 |   "sim": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
-|   "approval": "<derived-hash-2>",
+|   "approval": "<derived-hash-2: compact JSON of project/.phaseproof/approvals/phase-01.json>",
 |   "images": {
 |     "before": {
 |       "app": {
@@ -963,7 +963,7 @@ files
 | @media screen { .printed { display: none; } }
 | </style>
 | </head>
-| <body data-report="<derived-hash-1>" data-phase="01">
+| <body data-report="<derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>" data-phase="01">
 | <main>
 | <p class="eyebrow">phaseproof report &middot; phase 01</p>
 | <h1>auth</h1>
@@ -1030,7 +1030,7 @@ files
 | <p>0 replacements made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 | <p>Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.</p>
 | <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
-| <p>Report <derived-hash-1>. Made by phaseproof. Nothing here is loaded from the internet.</p>
+| <p>Report <derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>. Made by phaseproof. Nothing here is loaded from the internet.</p>
 | </footer>
 | </main>
 | <script>
@@ -1144,7 +1144,7 @@ files
 |   },
 |   "fingerprint": "5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290",
 |   "sim": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
-|   "approval": "<derived-hash-2>",
+|   "approval": "<derived-hash-2: compact JSON of project/.phaseproof/approvals/phase-01.json>",
 |   "images": {
 |     "before": {
 |       "app": {
@@ -1688,7 +1688,7 @@ files
 | @media screen { .printed { display: none; } }
 | </style>
 | </head>
-| <body data-report="<derived-hash-1>" data-phase="01">
+| <body data-report="<derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>" data-phase="01">
 | <main>
 | <p class="eyebrow">phaseproof report &middot; phase 01</p>
 | <h1>auth</h1>
@@ -1765,7 +1765,7 @@ files
 | <p>0 replacements made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 | <p>Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.</p>
 | <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
-| <p>Report <derived-hash-1>. Made by phaseproof. Nothing here is loaded from the internet.</p>
+| <p>Report <derived-hash-1: report id of project/.phaseproof/runs/phase-01-compare.json>. Made by phaseproof. Nothing here is loaded from the internet.</p>
 | </footer>
 | </main>
 | <script>
@@ -1875,7 +1875,7 @@ files
 |   },
 |   "fingerprint": "5d753911958bfa329f47cf38d1193dabff20aedfb15f31aac4313bb5c8cd0290",
 |   "sim": "7f52e8524af8492962622eed3d3e752ddbdec0f045db8b64557a267baaafe1ab",
-|   "approval": "<derived-hash-2>",
+|   "approval": "<derived-hash-2: compact JSON of project/.phaseproof/approvals/phase-01.json>",
 |   "images": {
 |     "before": {
 |       "app": {
