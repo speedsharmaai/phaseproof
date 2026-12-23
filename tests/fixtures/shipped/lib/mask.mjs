@@ -108,13 +108,34 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
     return note('derived-hash', labels.get(hash));
   };
 
-  // On Windows the separators that follow a hidden folder are turned around, and nowhere else.
-  // A folder's own path can end in a separator. Before a quote, an odd run of backslashes is the quote's escape and stays.
-  const separator = (run, quoted) => (run === '' || (quoted && run !== '/' && run.length % 2 === 1) ? run : '/');
+  // On Windows the separators that follow a hidden folder are turned around, and nowhere else. `NUL` and a number mark
+  // a folder just hidden: the backslashes of its separators, or 0 for a forward slash. JSON writes a path with two or four,
+  // so there a single backslash starts an escape, such as a new line, and is not a separator.
+  // A folder's own path can end in a separator. An odd run of backslashes also holds an escape: before a quote the whole
+  // run is left alone, and before a letter the last one is.
+  const separator = (run, next) => {
+    if (run === '/') return run;
+    const odd = run.length % 2 === 1;
+    if (!run || (odd && next === '"')) return run;
+    if (odd && /[bfnrtu]/.test(next ?? '')) return run.length === 1 ? run : '/\\';
+    return '/';
+  };
+  const depth = (found) => {
+    const first = found.match(/\\+|\//)?.[0];
+    return !first || first === '/' ? 0 : first.length;
+  };
+  const followed = (backslashes) => {
+    const step = backslashes ? `(?:\\\\{${backslashes}}|/)` : '/';
+    // A name may hold a value hidden before this, as the folder a review is written to does.
+    const name = '(?:[\\w.@-]|<[a-z-]+-\\d+>)+';
+    return new RegExp(`(<(?:plugin|project|temp)>)\0${backslashes}((?:${step}${name})*)(\\\\*|/)(?=(["bfnrtu])?)`, 'g');
+  };
+  const turned = (_, mask, rest, end, next) => `${mask}${rest.replace(/\\+/g, '/')}${separator(end, next)}`;
   const tidy = (text) =>
     windows
-      ? text
-          .replace(/(<(?:plugin|project|temp)>)((?:(?:\\{1,4}|\/)[\w.@-]+)*)(\\*|\/)(?=(")?)/g, (_, mask, rest, end, quote) => `${mask}${rest.replace(/\\+/g, '/')}${separator(end, quote !== undefined)}`)
+      ? [0, 1, 2, 4]
+          .reduce((now, backslashes) => now.replace(followed(backslashes), turned), text)
+          .replaceAll(/\0\d/g, '')
           .replace(/\.phaseproof(?:\\{1,4}[\w.-]+)+/g, (rel) => rel.replace(/\\+/g, '/'))
       : text;
 
@@ -122,7 +143,8 @@ export function makeMasker(box, allowed, since, { windows = WINDOWS } = {}) {
   const disk = (text) => (allowed.includes('low-disk') ? text.replace(/^.*less than 5 GB of disk is free in .*\n/gm, () => note('low-disk', '')) : text);
 
   const mask = (input) => {
-    const replaced = paths.reduce((text, [name, pattern]) => text.replace(pattern, () => note(name, `<${name}>`)), disk(input));
+    const hidden = (name) => (found) => note(name, windows ? `<${name}>\0${depth(found)}` : `<${name}>`);
+    const replaced = paths.reduce((text, [name, pattern]) => text.replace(pattern, hidden(name)), disk(input));
     const timed = allowed.includes('time')
       ? replaced
           .replace(ISO, (found) => (current(Date.parse(found.replace(' UTC', 'Z').replace(' ', 'T'))) ? note('time', '<time>') : found))

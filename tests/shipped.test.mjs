@@ -195,7 +195,7 @@ test('the same hash from two files is named after the same one of them', () => {
 const WINDOWS_STUB = { shared: { bin: 'C:\\stub\\bin', plugin: 'C:\\stub\\plugin' }, project: 'C:\\stub\\case\\project', temp: 'C:\\stub\\case\\temp', root: 'C:\\stub\\case' };
 
 test('Windows paths are hidden with single, doubled and quadrupled backslashes, and a trailing separator', () => {
-  const { mask } = makeMasker(WINDOWS_STUB, ['plugin', 'project', 'node-program'], Date.now(), { windows: true });
+  const { mask } = makeMasker(WINDOWS_STUB, ['plugin', 'project', 'temp', 'node-program', 'out-dir'], Date.now(), { windows: true });
   const cases = [
     [String.raw`C:\stub\plugin\scripts\hook.mjs`, '<plugin>/scripts/hook.mjs'],
     [String.raw`c:\stub\case\project`, '<project>'],
@@ -204,8 +204,14 @@ test('Windows paths are hidden with single, doubled and quadrupled backslashes, 
     [String.raw`"node \\\"C:\\\\stub\\\\plugin\\\\scripts\\\\stop.mjs\\\""`, String.raw`"node \\\"<plugin>/scripts/stop.mjs\\\""`],
     [String.raw`"plugin": "C:\\\\stub\\\\plugin\\\\"`, '"plugin": "<plugin>/"'],
     [String.raw`\"C:\stub\case\project\\"`, String.raw`\"<project>/"`],
+    [String.raw`"in C:\\stub\\case\\project\nnext"`, String.raw`"in <project>\nnext"`],
+    [String.raw`"in C:\\stub\\case\\project\\\nnext"`, String.raw`"in <project>/\nnext"`],
     [String.raw`\"C:\\stub\\case\\project\"`, String.raw`\"<project>\"`],
     [String.raw`C:/stub/case/project/src/a.js`, '<project>/src/a.js'],
+    [String.raw`C:\stub\case\temp\phaseproof-out-Ab3_9z\reply.md`, '<temp>/phaseproof-out-<out-dir-1>/reply.md'],
+    [String.raw`C:\stub\case\project\node_modules\x\t.js`, '<project>/node_modules/x/t.js'],
+    [String.raw`"C:\\stub\\case\\project\\node_modules\nnext"`, String.raw`"<project>/node_modules\nnext"`],
+    [String.raw`"C:/stub/case/project\nnext"`, String.raw`"<project>\nnext"`],
     [String.raw`at .phaseproof\approvals\hosts.json`, 'at .phaseproof/approvals/hosts.json'],
     [String.raw`C:\stub\bin\node.exe x`, '<node-program> x'],
   ];
