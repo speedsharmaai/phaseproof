@@ -1,0 +1,59 @@
+/* The sidebar, and on a phone the page menu. The active page is marked in green. */
+.VPSidebar.VPSidebar {
+  border-right: 1px solid var(--pp-line);
+  background: var(--pp-paper);
+}
+
+.VPSidebar.VPSidebar .curtain {
+  background: none;
+}
+
+.VPSidebar.VPSidebar .group + .group {
+  padding-top: 16px;
+  border-top: 0;
+}
+
+.VPSidebar .VPSidebarItem.level-0 {
+  padding-bottom: 12px;
+}
+
+.VPSidebar .VPSidebarItem.level-0 > .item .text {
+  padding: 6px 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.VPSidebar .VPSidebarItem.level-1 .link {
+  margin: 0 -12px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.VPSidebar .VPSidebarItem.level-1 .link .text {
+  padding: 7px 0;
+  color: var(--pp-ink);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+}
+
+.VPSidebar .VPSidebarItem.level-1.is-active > .item > .link {
+  background: var(--pp-accent-soft);
+}
+
+.VPSidebar .VPSidebarItem.level-1.is-active > .item > .link .text {
+  color: var(--pp-accent);
+  font-weight: 600;
+}
+
+@media (max-width: 959px) {
+  .VPSidebar.VPSidebar {
+    padding-top: 17px;
+  }
+
+  .VPSidebar .VPSidebarItem.level-1 .link .text {
+    padding: 10px 0;
+  }
+}

@@ -1,0 +1,152 @@
+// Checks on the sixteen docs pages and on what draws them. Run after `pnpm build`; the plugin's own test run never does.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { sources } from '../scripts/sync-docs.mjs';
+import { readHeader } from '../scripts/pages.mjs';
+import { breakAfterSlashes } from '../.vitepress/code-breaks.ts';
+import { labelTables } from '../.vitepress/table-labels.ts';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const DIST = join(ROOT, 'website/.vitepress/dist');
+const STYLES = join(ROOT, 'website/.vitepress/theme/docs');
+const read = (rel) => readFileSync(join(DIST, rel), 'utf8');
+const PAGES = sources(ROOT).map(({ from, to }) => ({ from, page: to.replace(/\.md$/, '.html') }));
+const article = (html) => /<main class="main"[^>]*>([\s\S]*?)<\/main>/.exec(html)[1];
+
+// Each start tag's name and its quoted attributes, which is how the build writes every one that matters here.
+const tags = (html) =>
+  [...html.matchAll(/<([a-z][\w-]*)((?:[^>"]|"[^"]*")*)>/g)].map(([, name, rest]) => ({ name, attrs: Object.fromEntries([...rest.matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]])) }));
+const elsewhere = (address) => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(address);
+const decode = (text) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(39|x27);/g, "'").replace(/&amp;/g, '&');
+const words = (text) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+// A tag that starts or ends a block parts two words; any other, such as a colour inside code, does not.
+const BLOCKS = /<\/?(?:address|blockquote|br|div|h\d|li|ol|p|pre|table|tbody|td|th|thead|tr|ul)\b[^>]*>/g;
+const shown = (html) =>
+  words(decode(html.replace(/<(button|span class="lang")[^>]*>[\s\S]*?<\/(button|span)>/g, '').replace(BLOCKS, ' ').replace(/<[^>]*>/g, '')));
+// The words of a Markdown page: without its header, its link addresses, the alt text of pictures, the
+// names of code languages and the numbers of ordered lists, which the browser draws itself.
+const written = (markdown) => {
+  let fence = null;
+  const lines = readHeader(markdown).body.split('\n').map((line) => {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence)) fence = null;
+      return mark && !fence ? '' : line;
+    }
+    if (mark) {
+      fence = mark;
+      return '';
+    }
+    return line
+      .replace(/^(\s*)\d+\.\s/, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\]\([^)]*\)/g, ']');
+  });
+  return words(lines.join('\n'));
+};
+
+test('the sixteen docs pages are built', () => {
+  assert.equal(PAGES.length, 16);
+});
+
+test('every body cell has its column name, and every table its roles', () => {
+  let cells = 0;
+  for (const { page } of PAGES) {
+    for (const [table] of article(read(page)).matchAll(/<table\b[\s\S]*?<\/table>/g)) {
+      const list = tags(table);
+      const head = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => decode(m[1].replace(/<[^>]*>/g, '')).trim());
+      assert.equal(list[0].attrs.role, 'table', page);
+      assert.equal(list[0].attrs.tabindex, '0', page);
+      for (const [name, role] of [['thead', 'rowgroup'], ['tbody', 'rowgroup'], ['tr', 'row'], ['th', 'columnheader'], ['td', 'cell']]) {
+        for (const { attrs } of list.filter((t) => t.name === name)) assert.equal(attrs.role, role, `${page}: ${name}`);
+      }
+      list.filter((t) => t.name === 'td').forEach(({ attrs }, index) => assert.equal(decode(attrs['data-label']), head[index % head.length], `${page}: cell ${index}`));
+      cells += list.filter((t) => t.name === 'td').length;
+    }
+  }
+  assert.ok(cells > 200, `${cells} cells`);
+});
+
+test('the closing line is once on each docs page, and on no other', () => {
+  const closing = (html) => tags(html).filter((t) => t.attrs.class?.split(' ').includes('pp-docs-foot')).length;
+  for (const { page } of PAGES) {
+    const html = read(page);
+    assert.equal(closing(html), 1, page);
+    assert.match(html, /MIT licence\. A guardrail against drift, not a sandbox\./, page);
+  }
+  for (const page of ['index.html', '404.html']) assert.equal(closing(read(page)), 0, page);
+});
+
+test('the words of each built page are those of its source', () => {
+  for (const { from, page } of PAGES) {
+    assert.deepEqual(shown(article(read(page))), written(readFileSync(join(ROOT, from), 'utf8')), from);
+  }
+});
+
+// Class names in selectors only: rules' bodies, strings and attribute tests hold dots that are not classes.
+const classes = (css) => {
+  const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"]*"|'[^']*'/g, '').replace(/\[[^\]]*\]/g, '').replace(/\{[^{}]*\}/g, '{}');
+  return new Set([...selectors.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]));
+};
+
+test('every class the docs stylesheet names is in the built pages or the built script', () => {
+  const named = classes(readdirSync(STYLES).map((f) => readFileSync(join(STYLES, f), 'utf8')).join('\n'));
+  const built = readdirSync(DIST, { recursive: true }).filter((f) => /\.(html|js)$/.test(f) && !f.startsWith('sample-proof')).map(read).join('\n');
+  assert.ok(named.size > 30, `${named.size} classes`);
+  const missing = [...named].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(built));
+  assert.deepEqual(missing, []);
+});
+
+test('nothing on a docs page or in its stylesheet is loaded from another host', () => {
+  for (const { page } of PAGES) {
+    const loaded = tags(read(page)).flatMap(({ name, attrs }) => [attrs.src, ...(name === 'link' && /stylesheet|preload|icon|preconnect/.test(attrs.rel) ? [attrs.href] : [])]);
+    assert.deepEqual(loaded.filter((address) => address && elsewhere(address)), [], page);
+  }
+  for (const file of readdirSync(STYLES)) {
+    const addresses = [...readFileSync(join(STYLES, file), 'utf8').matchAll(/(?:url\(\s*|@import\s+)["']?([^"')\s;]+)/g)].map((m) => m[1]);
+    for (const address of addresses) assert.ok(address.startsWith('data:'), `${file}: ${address}`);
+  }
+});
+
+const token = (type, children = null, content = '') => ({ type, children, content, attrs: {}, attrSet(name, value) { this.attrs[name] = value; } });
+const text = (content) => token('text', null, content);
+const inline = (...children) => token('inline', children);
+const row = (cell, ...values) => [token('tr_open'), ...values.flatMap((value) => [token(cell), value, token(cell.replace('open', 'close'))]), token('tr_close')];
+const table = (head, ...rows) => [
+  token('table_open'), token('thead_open'), ...row('th_open', ...head), token('thead_close'),
+  token('tbody_open'), ...rows.flatMap((values) => row('td_open', ...values)), token('tbody_close'), token('table_close'),
+];
+
+test('labelTables names each cell after its column, code and all, and starts again at the next table', () => {
+  const first = table([inline(text('Tool')), inline(text('What '), token('code_inline', null, 'install'), text(' writes'))], [inline(text('a')), inline(text('b'))], [inline(), inline(text('d'))]);
+  const second = table([inline(token('strong_open'), text('Key'), token('strong_close'))], [inline(text('k'))]);
+  const tokens = [...first, ...second];
+  labelTables(tokens);
+  const cells = tokens.filter((t) => t.type === 'td_open');
+  assert.deepEqual(cells.map((t) => t.attrs['data-label']), ['Tool', 'What install writes', 'Tool', 'What install writes', 'Key']);
+  assert.deepEqual(tokens.filter((t) => t.attrs.role).slice(0, 4).map((t) => t.attrs.role), ['table', 'rowgroup', 'row', 'columnheader']);
+  assert.equal(cells[0].attrs.role, 'cell');
+});
+
+test('labelTables leaves a page without tables alone', () => {
+  const tokens = [token('paragraph_open'), inline(text('words')), token('paragraph_close')];
+  labelTables(tokens);
+  assert.ok(tokens.every((t) => Object.keys(t.attrs).length === 0));
+  labelTables([]);
+});
+
+test('a path may break after a slash; a command and an address stay whole', () => {
+  const pieces = (value) => {
+    const line = { type: 'element', children: [{ type: 'element', tagName: 'span', children: [{ type: 'text', value }] }] };
+    breakAfterSlashes(line);
+    return line.children[0].children.map((n) => n.value ?? `<${n.tagName}>`).join('');
+  };
+  assert.equal(pieces('phases/phase-01/tasks.md'), 'phases/<wbr>phase-01/<wbr>tasks.md');
+  assert.equal(pieces('run /phaseproof:approve 01'), 'run /phaseproof:approve 01');
+  assert.equal(pieces('https://github.com/x ~/a 1/3'), 'https://github.com/<wbr>x ~/<wbr>a 1/3');
+  assert.equal(pieces(''), '');
+});

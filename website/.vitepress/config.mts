@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type HeadConfig } from 'vitepress';
 import { BASE, SECTIONS, readHeader, sectionPages, sidebar, slugify } from '../scripts/pages.mjs';
+import { breakAfterSlashes, type Node } from './code-breaks';
+import { labelTables } from './table-labels';
 
 const SITE = `https://speedsharmaai.github.io${BASE}`;
 const REPO = 'https://github.com/speedsharmaai/phaseproof';
@@ -36,6 +38,14 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${BASE}icon.svg` }],
   ],
   markdown: {
+    codeTransformers: [
+      {
+        name: 'pp-code-breaks',
+        line(node) {
+          if (['txt', 'text', 'plaintext'].includes(this.options.lang)) breakAfterSlashes(node as Node);
+        },
+      },
+    ],
     anchor: { slugify },
     headers: { slugify },
     toc: { slugify },
@@ -46,6 +56,9 @@ export default defineConfig({
         tokens[index]!.attrSet('v-pre', '');
         return inline(tokens, index, options, env, self);
       };
+      md.core.ruler.push('pp_table_labels', (state) => labelTables(state.tokens));
+      // VitePress writes this tag whole, so what the rule set on it would be lost.
+      md.renderer.rules.table_open = (tokens, index, _options, _env, self) => `<table tabindex="0"${self.renderAttrs(tokens[index]!)}>\n`;
     },
   },
   themeConfig: {
@@ -57,7 +70,13 @@ export default defineConfig({
     ],
     sidebar: sidebar(site),
     outline: { level: [2, 3] },
-    search: { provider: 'local' },
+    search: {
+      provider: 'local',
+      options: {
+        disableDetailedView: true,
+        translations: { modal: { footer: { navigateText: 'to move', selectText: 'to open', closeText: 'to close' } } },
+      },
+    },
     editLink: {
       // Sent to the browser as text, so it cannot use anything from outside itself.
       pattern: ({ filePath }) => {

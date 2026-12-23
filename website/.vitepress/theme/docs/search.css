@@ -1,0 +1,233 @@
+/* VitePress's search box, on every page. It sits outside the page; body outranks its scoped rules. */
+body .VPLocalSearchBox .shell {
+  width: min(100vw - 60px, 800px);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-card);
+}
+
+body .VPLocalSearchBox .search-bar {
+  flex-shrink: 0;
+  height: 63px;
+  padding: 0 12px 0 20px;
+  border: 0;
+  border-bottom: 1px solid var(--pp-line);
+  border-radius: 0;
+}
+
+body .VPLocalSearchBox .search-bar:focus-within {
+  border-color: var(--pp-line);
+}
+
+body .VPLocalSearchBox .search-icon {
+  margin: 0;
+  color: var(--pp-muted);
+  font-size: 20px;
+}
+
+body .VPLocalSearchBox .search-input {
+  padding: 6px 0 6px 14px;
+  font-family: var(--vp-font-family-base);
+  font-size: 17px;
+}
+
+/* The box has its own clear button. */
+body .VPLocalSearchBox .search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+body .VPLocalSearchBox .search-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--pp-muted);
+}
+
+body .VPLocalSearchBox .clear-button .local-search-icon {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-linecap='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+  width: 20px;
+  height: 20px;
+}
+
+body .VPLocalSearchBox .results {
+  gap: 1px;
+}
+
+/* A margin, not padding: VitePress scrolls the chosen result into view, past any padding. */
+body .VPLocalSearchBox .results[id] {
+  margin: 8px;
+}
+
+body .VPLocalSearchBox .result {
+  border: 0;
+  border-radius: 8px;
+}
+
+body .VPLocalSearchBox .result.selected {
+  background: var(--pp-accent-soft);
+}
+
+body .VPLocalSearchBox .result > div {
+  margin: 12px 20px;
+}
+
+/* The heading on its own line, the page it is on under it. */
+body .VPLocalSearchBox .titles {
+  gap: 0 4px;
+  padding: 0;
+  color: var(--pp-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+body .VPLocalSearchBox .title-icon {
+  display: none;
+}
+
+body .VPLocalSearchBox .title.main {
+  order: -1;
+  flex-basis: 100%;
+  color: var(--pp-ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+body .VPLocalSearchBox .title:nth-last-child(2) .local-search-icon {
+  display: none;
+}
+
+body .VPLocalSearchBox .result.selected .titles {
+  color: var(--pp-muted) !important; /* VitePress marks this one important. */
+}
+
+body .VPLocalSearchBox .result.selected .title.main {
+  color: var(--pp-ink);
+}
+
+body .VPLocalSearchBox .titles mark {
+  padding: 0;
+  background: none;
+  color: var(--pp-accent);
+}
+
+body .VPLocalSearchBox .no-results {
+  padding: 41px 20px 37px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+body .VPLocalSearchBox .no-results strong {
+  font-weight: 600;
+}
+
+body .VPLocalSearchBox .no-results::after {
+  display: block;
+  margin-top: 6px;
+  content: 'Try one word, or a command such as approve.';
+  color: var(--pp-muted);
+  font-family: var(--vp-font-family-base);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts {
+  gap: 24px;
+  padding: 12px 19px;
+  border-top: 1px solid var(--pp-line);
+  color: var(--pp-muted);
+  font-size: 14px;
+  line-height: 22px;
+  opacity: 1;
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts span {
+  gap: 8px;
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts kbd {
+  padding: 0 6px;
+  border: 1px solid var(--pp-line);
+  background: none;
+  box-shadow: none;
+  color: var(--pp-ink);
+  font-family: var(--vp-font-family-base);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts span:last-child kbd {
+  text-transform: capitalize;
+}
+
+/* The arrows as words. The keys keep their names for a screen reader. */
+body .VPLocalSearchBox .search-keyboard-shortcuts .navigate-icon {
+  display: none;
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts span:first-child kbd:first-child::after {
+  content: 'Up and down';
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts span:first-child kbd + kbd {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body .VPLocalSearchBox .search-keyboard-shortcuts span:nth-child(2) kbd::after {
+  content: 'Enter';
+}
+
+@media (max-width: 767px) {
+  body .VPLocalSearchBox .shell {
+    width: 100vw;
+    border: 0;
+    border-radius: 0;
+    background: var(--pp-paper);
+  }
+
+  body .VPLocalSearchBox .search-bar {
+    padding: 0 4px;
+  }
+
+  body .VPLocalSearchBox .search-input {
+    padding-left: 4px;
+  }
+
+  body .VPLocalSearchBox .results[id] {
+    margin: 8px 4px;
+  }
+
+  body .VPLocalSearchBox .search-actions.before button {
+    color: var(--pp-ink);
+  }
+
+  body .VPLocalSearchBox .title.main {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  body .VPLocalSearchBox .titles {
+    line-height: 20px;
+  }
+
+  body .VPLocalSearchBox .result > div {
+    margin: 10px 16px;
+  }
+
+  body .VPLocalSearchBox .search-keyboard-shortcuts {
+    display: none;
+  }
+}

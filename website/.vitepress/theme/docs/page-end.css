@@ -1,0 +1,78 @@
+/* Previous and next as cards, then the closing line. */
+#VPContent .VPDocFooter {
+  margin-top: 72px;
+}
+
+#VPContent .VPDocFooter .edit-info {
+  padding-bottom: 20px;
+}
+
+#VPContent .VPDocFooter :is(.edit-link-button, .VPLastUpdated) {
+  font-size: 16px;
+}
+
+#VPContent .VPDocFooter .VPLastUpdated {
+  font-weight: 400;
+}
+
+#VPContent .VPDocFooter .prev-next {
+  padding-top: 28px;
+  border-top: 1px solid var(--pp-line);
+  grid-row-gap: 16px;
+}
+
+#VPContent .VPDocFooter .pager-link {
+  padding: 18px 20px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-card);
+}
+
+#VPContent .VPDocFooter .pager-link:hover {
+  border-color: var(--pp-accent);
+}
+
+#VPContent .VPDocFooter .pager-link .desc {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+#VPContent .VPDocFooter .pager-link .title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+#VPContent .pp-docs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-top: 56px;
+  padding-top: 24px;
+  border-top: 1px solid var(--pp-line);
+  color: var(--pp-muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+#VPContent .pp-docs-foot nav {
+  display: flex;
+  gap: 28px;
+}
+
+#VPContent .pp-docs-foot a {
+  color: var(--pp-ink);
+}
+
+#VPContent .pp-docs-foot a:hover {
+  color: var(--pp-accent);
+}
+
+@media (max-width: 639px) {
+  #VPContent .pp-docs-foot {
+    flex-direction: column;
+  }
+}

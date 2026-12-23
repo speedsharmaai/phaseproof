@@ -1,0 +1,95 @@
+/* Inline code as a small label, blocks as cards with the copy button in its own column. */
+#VPContent .vp-doc :not(pre) > code {
+  padding: 2px 6px;
+  border: 1px solid var(--pp-line);
+  border-radius: 6px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background: var(--pp-card);
+  color: var(--pp-ink);
+  font-size: 0.88em;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+#VPContent .vp-doc a > code {
+  color: var(--pp-accent);
+}
+
+#VPContent .vp-doc :is(table, blockquote) :not(pre) > code {
+  background: var(--pp-paper);
+}
+
+#VPContent .vp-doc div[class*='language-'] {
+  --vp-icon-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%236a6358' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect width='8' height='4' x='8' y='2' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3C/svg%3E");
+  margin: 20px 0 0;
+  padding-right: 52px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: var(--pp-card);
+}
+
+.dark #VPContent .vp-doc div[class*='language-'] {
+  --vp-icon-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23a39b8e' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect width='8' height='4' x='8' y='2' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3C/svg%3E");
+}
+
+#VPContent .vp-doc div[class*='language-'] pre {
+  padding: 18px 0;
+}
+
+#VPContent .vp-doc div[class*='language-'] code {
+  padding: 0 12px 0 20px;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+#VPContent .vp-doc div[class*='language-'] span.lang {
+  display: none;
+}
+
+#VPContent .vp-doc div[class*='language-'] > button.copy {
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  opacity: 1;
+}
+
+#VPContent .vp-doc div[class*='language-'] > button.copy:hover {
+  background-color: var(--pp-accent-soft);
+}
+
+#VPContent .vp-doc div[class*='language-'] > button.copy.copied::before {
+  height: 44px;
+  border-radius: 8px 0 0 8px;
+}
+
+/* Three colours in code: ink, the accent for names and numbers, muted for comments. */
+#VPContent .vp-doc .vp-code span {
+  color: var(--pp-ink);
+}
+
+#VPContent .vp-doc .vp-code span[style*='#005CC5'] {
+  color: var(--pp-accent);
+}
+
+#VPContent .vp-doc .vp-code span[style*='#6A737D'] {
+  color: var(--pp-muted);
+}
+
+@media (max-width: 639px) {
+  #VPContent .vp-doc div[class*='language-'] pre {
+    padding: 16px 0;
+  }
+
+  #VPContent .vp-doc div[class*='language-'] code {
+    width: auto;
+    padding: 0 0 0 16px;
+    font-size: 13.5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
