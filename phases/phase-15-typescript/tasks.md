@@ -49,10 +49,10 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 - [ ] `kernel/`: results, text, tokens, paths, hashing, redaction of a text given a list of secrets; and under `kernel/io/` files, git, processes, the clock and the environment
 - [x] `tooling/check-graph.ts`: reads the bundler's list of imports and runs in CI, and fails on a cycle, an import that goes up, an import that skips a folder's `index.ts`, or a forbidden folder name. The bundler does not list type-only imports, so those are read from the source
 - [x] Strict lint for every converted folder from its first commit. Folders that are still JavaScript are listed in one array in the lint config, and the list only gets shorter
-- [ ] `project.mjs` is split into scope, approval, config, state and locks. The old file stays as a list of re-exports while its 38 users move over, and goes away with the last one
-- [ ] Roles and providers move in. The first import cycle ends here: both take the values they need instead of importing the project
-- [ ] The list of supported tools and where each keeps its config moves here from `install.mjs`, because the gate, the drift check and the installer all need it
-- [ ] Parsers for config, state, approval, roles and providers. Each has a test with a record from 0.4, 0.9 and 1.0.2, taken from the fixtures and the git history
+- [x] `project.mjs` is split into scope, approval, config, state and locks. The old file stays as a list of re-exports while its 38 users move over, and goes away with the last one
+- [x] Roles and providers move in. The first import cycle ends here: both take the values they need instead of importing the project
+- [x] The list of supported tools and where each keeps its config moves here from `install.mjs`, because the gate, the drift check and the installer all need it
+- [x] Parsers for config, state, approval, roles and providers. Each has a test with a record from 0.4, 0.9 and 1.0.2, taken from the fixtures and the git history
 
 **Check:** The golden test passes. `node tooling/check-graph.ts` reports 0 problems for the converted folders, and reports one when a file in `kernel/` is made to import from `phase/`.
 
