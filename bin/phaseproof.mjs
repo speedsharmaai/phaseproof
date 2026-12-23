@@ -216,23 +216,34 @@ var knownSpans = (text2, index) => {
   }
   return spans;
 };
-var asPattern = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var firstFit = (text2, head, fits) => {
+  const first2 = text2.indexOf(head);
+  if (first2 === -1 || fits(first2)) return first2;
+  const second = text2.indexOf(head, first2 + 1);
+  if (second === -1) return second;
+  const places = /* @__PURE__ */ new Set([second]);
+  for (const at2 of places) {
+    if (at2 === -1 || fits(at2)) return at2;
+    places.add(text2.indexOf(head, at2 + 1));
+  }
+  return -1;
+};
 var cutStart = (text2, secret, services) => {
   const from = Math.max(0, text2.length - secret.length + 1);
   const tail2 = text2.slice(from);
-  const head = secret.slice(0, MIN_CUT);
-  if (!tail2.includes(head)) return null;
-  for (const { index } of tail2.matchAll(new RegExp(`(?=${asPattern(head)})`, "g"))) {
-    const begun = tail2.slice(index);
-    if (!secret.startsWith(begun)) continue;
-    if (!begun.includes("://") || !ordinary("", begun, services)) return from + index;
-  }
-  return null;
+  const at2 = firstFit(tail2, secret.slice(0, MIN_CUT), (place) => {
+    const begun = tail2.slice(place);
+    if (!secret.startsWith(begun)) return false;
+    return !begun.includes("://") || !ordinary("", begun, services);
+  });
+  return at2 === -1 ? null : from + at2;
 };
 var withCutOff = (spans, text2, cut) => {
-  const starts = cut.secrets.flatMap((secret) => cutStart(text2, secret, cut.services) ?? []);
-  if (starts.length === 0) return spans;
-  const start2 = Math.min(...starts);
+  const start2 = cut.secrets.reduce(
+    (least, secret) => Math.min(least, cutStart(text2, secret, cut.services) ?? text2.length),
+    text2.length
+  );
+  if (start2 === text2.length) return spans;
   const before = spans.filter((span) => span[0] < start2);
   const last = before.at(-1);
   if (!last || last[1] <= start2) return [...before, [start2, text2.length]];

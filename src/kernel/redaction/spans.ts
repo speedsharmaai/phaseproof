@@ -73,22 +73,33 @@ export const knownSpans = (text: string, index: Index): readonly Span[] => {
   return spans;
 };
 
-const asPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The first place of `head` in a text that `fits`, or -1. Most texts hold it once at most, and
+// nothing is made for those.
+const firstFit = (text: string, head: string, fits: (at: number) => boolean): number => {
+  const first = text.indexOf(head);
+  if (first === -1 || fits(first)) return first;
+  const second = text.indexOf(head, first + 1);
+  if (second === -1) return second;
+  // A Set is visited in the order things were added, so each place found leads to the next one.
+  const places = new Set([second]);
+  for (const at of places) {
+    if (at === -1 || fits(at)) return at;
+    places.add(text.indexOf(head, at + 1));
+  }
+  return -1;
+};
 
 // Where the text ends with the beginning of this secret: an earlier length limit cut it there.
 const cutStart = (text: string, secret: string, services: readonly string[]): number | null => {
   const from = Math.max(0, text.length - secret.length + 1);
   const tail = text.slice(from);
-  const head = secret.slice(0, MIN_CUT);
-  // Nearly every secret stops here, before anything is made for it.
-  if (!tail.includes(head)) return null;
-  for (const { index } of tail.matchAll(new RegExp(`(?=${asPattern(head)})`, 'g'))) {
-    const begun = tail.slice(index);
-    if (!secret.startsWith(begun)) continue;
+  const at = firstFit(tail, secret.slice(0, MIN_CUT), (place) => {
+    const begun = tail.slice(place);
+    if (!secret.startsWith(begun)) return false;
     // http://localhost:3000 is an address of its own, though a secret one may start with it.
-    if (!begun.includes('://') || !ordinary('', begun, services)) return from + index;
-  }
-  return null;
+    return !begun.includes('://') || !ordinary('', begun, services);
+  });
+  return at === -1 ? null : from + at;
 };
 
 export const withCutOff = (
@@ -96,9 +107,12 @@ export const withCutOff = (
   text: string,
   cut: { readonly secrets: readonly string[]; readonly services: readonly string[] },
 ): readonly Span[] => {
-  const starts = cut.secrets.flatMap((secret) => cutStart(text, secret, cut.services) ?? []);
-  if (starts.length === 0) return spans;
-  const start = Math.min(...starts);
+  // Runs for every secret and every text, so it builds no list on the way to the least.
+  const start = cut.secrets.reduce(
+    (least, secret) => Math.min(least, cutStart(text, secret, cut.services) ?? text.length),
+    text.length,
+  );
+  if (start === text.length) return spans;
   const before = spans.filter((span) => span[0] < start);
   const last = before.at(-1);
   if (!last || last[1] <= start) return [...before, [start, text.length]];

@@ -77,8 +77,12 @@ test('of two cut beginnings at the end of a text, the earlier one decides where 
 });
 
 test('a cut beginning is found where an earlier look alike does not fit', () => {
-  const redactor = makeRedactor(['abababababab-end']);
-  assert.equal(redactor.text('x abababab!ababababab'), `x abababab!${HIDDEN}`);
+  const redactor = makeRedactor(['abababab-the-rest-of-a-long-value']);
+  assert.equal(redactor.text('x abababab! abababab-the-re'), `x abababab! ${HIDDEN}`);
+  // Two places that overlap: the first does not fit, the one two characters on does.
+  const repeated = makeRedactor(['abababababab-end']);
+  assert.equal(repeated.text('x !ababababab!ababababab'), `x !ababababab!${HIDDEN}`);
+  assert.equal(repeated.text('x ab!abababababab-e'), `x ab!${HIDDEN}`);
   assert.equal(redactor.text('(a.b)*c+ and (a.b)*c+d'), '(a.b)*c+ and (a.b)*c+d');
   assert.equal(makeRedactor(['(a.b)*c+d[e]']).text('got (a.b)*c+d'), `got ${HIDDEN}`);
 });
