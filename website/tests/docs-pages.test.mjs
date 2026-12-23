@@ -24,9 +24,10 @@ const elsewhere = (address) => /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(address);
 const decode = (text) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(39|x27);/g, "'").replace(/&amp;/g, '&');
 const words = (text) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 // A tag that starts or ends a block parts two words; any other, such as a colour inside code, does not.
-const BLOCKS = /<\/?(?:address|blockquote|br|div|h\d|li|ol|p|pre|table|tbody|td|th|thead|tr|ul)\b[^>]*>/g;
-const shown = (html) =>
-  words(decode(html.replace(/<(button|span class="lang")[^>]*>[\s\S]*?<\/(button|span)>/g, '').replace(BLOCKS, ' ').replace(/<[^>]*>/g, '')));
+const BLOCKS = /<\/?(?:address|blockquote|br|div|h\d|li|ol|p|pre|table|tbody|td|th|thead|tr|ul)\b[^>]*>/;
+const LABELS = /<(?:button|span class="lang")[^>]*>[\s\S]*?<\/(?:button|span)>/;
+const textOf = (html) => decode(html.split(/<[^>]*>/).join(''));
+const shown = (html) => words(textOf(html.split(LABELS).join('').split(BLOCKS).join(' ')));
 // The words of a Markdown page: without its header, its link addresses, the alt text of pictures, the
 // names of code languages and the numbers of ordered lists, which the browser draws itself.
 const written = (markdown) => {
@@ -59,7 +60,7 @@ test('every body cell has its column name, and every table its roles', () => {
   for (const { page } of PAGES) {
     for (const [table] of article(read(page)).matchAll(/<table\b[\s\S]*?<\/table>/g)) {
       const list = tags(table);
-      const head = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => decode(m[1].replace(/<[^>]*>/g, '')).trim());
+      const head = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => textOf(m[1]).trim());
       assert.equal(list[0].attrs.role, 'table', page);
       assert.equal(list[0].attrs.tabindex, '0', page);
       for (const [name, role] of [['thead', 'rowgroup'], ['tbody', 'rowgroup'], ['tr', 'row'], ['th', 'columnheader'], ['td', 'cell']]) {
