@@ -36,3 +36,4 @@ Noticed and left alone:
 - On Node 20.9, 8 tests fail before and after this section (13 before; the other 5 used `import.meta.dirname`, which the test build now fills in). On 20.19 all pass.
 - Node's own coverage, run on the bundles, marks whole import blocks as not covered.
 
+- **On Node 24 one test fails, before and after this section,** so the new Node 24 leg in CI will be red until it is fixed in its own pull request. A `realtime` step whose server closes the socket at once reports `unreachable`, where Node 22 reports `closed` (`tests/sim-browser.test.mjs`, "realtime: no match within the limit"; `src/lib/sim/steps.mjs`, `realtime`). Seen on macOS with Node 24.24.
