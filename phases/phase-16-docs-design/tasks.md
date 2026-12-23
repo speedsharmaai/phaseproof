@@ -55,7 +55,7 @@
 ## 6. Close
 
 - [x] Design review: PASS
-- [ ] Code review: PASS
+- [x] Code review: PASS
 - [x] `phases/README.md`: this phase in the table before 15 as 1.0.3, 15's releases as 1.0.4 and 1.0.5, "sixteen phases" in the opening, and one sentence on this phase after the one on 13 and 14
 - [x] `phases/phase-15-typescript/`: its releases move up by one. 1.0.3 becomes 1.0.4 in `scope.md` "Two releases" and in `tasks.md` sections 3, 6, 7 and 8. 1.0.4 becomes 1.0.5 in `scope.md` "Two releases" and in `tasks.md` section 11. Its starting point moves from 1.0.2 to 1.0.3 in `scope.md` "Done when" and "A golden test", and in `tasks.md` section 1 (the branch and the approved project) and the Check of section 11
 - [ ] Version 1.0.3 in `.claude-plugin/plugin.json` and `package.json`, the release pins that rule 2 of `phases/README.md` allows (today `tests/sim-release.test.mjs`), changelog entry, pull request, green CI, merge, tag `v1.0.3`, GitHub release

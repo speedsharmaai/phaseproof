@@ -1,6 +1,6 @@
 # Phase 16 progress
 
-Built on 2026-12-23, on branch `feat/docs-pages-design`. Not yet pushed, reviewed, merged or released.
+Built on 2026-12-23, on branch `feat/docs-pages-design`. Reviewed the same day. Not yet merged or released.
 
 ## Built
 
@@ -120,7 +120,7 @@ The three trials, each made and undone: without the markdown rule the cell test 
 
 ## After the reviews
 
-Design review: PASS with eight minor points (`design-review.md`). Code review, first round: FAIL with two majors and four minors. Both majors were real, and the pictures could not show them.
+Design review: PASS with eight minor points (`design-review.md`). Code review, first round: FAIL with two majors and four minors. Second round: PASS. Both majors were real, and the pictures could not show them.
 
 - Search results had no focus ring, since VitePress turns it off and our style had taken away its border. They have one now: 2 pixels in the accent colour, seen by tabbing through an open search box at 1440 and 390 in both themes.
 - The "#" beside a second-level heading sat 24 pixels low. It is now level with its heading, measured in the same run.
