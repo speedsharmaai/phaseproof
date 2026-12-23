@@ -146,3 +146,10 @@ test('a key inside a reviewer\'s own that is not a role still counts against tha
   assert.deepEqual(extra.outside, []);
   assert.deepEqual(keys(extra), ['roles.doc-reviewer.1.x']);
 });
+
+test('a provider listed twice for one role is said in these words', () => {
+  const chosen = { provider: 'ollama', model: 'm1' };
+  const listed = [{ model: 'opus' }, chosen, chosen];
+  const [problem] = resolveRoles({ 'code-reviewer': listed }, ['ollama']).problems;
+  assert.equal(problem.message, 'ollama is listed twice for code-reviewer');
+});

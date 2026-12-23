@@ -518,21 +518,21 @@ var entryProblems = (key, entry, known) => {
   }
   return problems;
 };
-var oneOutside = (seat, extra, isRepeat) => {
+var oneOutside = (slot, extra, isRepeat) => {
   if (!isRecord(extra)) {
     const message = 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}';
-    return { problems: [{ key: seat.key, message }], outside: [] };
+    return { problems: [{ key: slot.key, message }], outside: [] };
   }
   const { provider, model, required } = extra;
-  const problems = [...entryProblems(seat.key, extra, seat.context.known)];
+  const problems = [...entryProblems(slot.key, extra, slot.context.known)];
   if (typeof provider !== "string") return { problems, outside: [] };
   if (isRepeat) {
-    const message = `${provider} is seat twice for ${seat.role}`;
-    problems.push({ key: `${seat.key}.provider`, message });
+    const message = `${provider} is listed twice for ${slot.role}`;
+    problems.push({ key: `${slot.key}.provider`, message });
   }
-  const keys = [...seat.context.refused, ...problems.map(({ key }) => key)];
-  if (typeof model !== "string" || isRefused(seat.key, keys)) return { problems, outside: [] };
-  const found = { role: seat.role, provider, model, required: required === true };
+  const keys = [...slot.context.refused, ...problems.map(({ key }) => key)];
+  if (typeof model !== "string" || isRefused(slot.key, keys)) return { problems, outside: [] };
+  const found = { role: slot.role, provider, model, required: required === true };
   return { problems, outside: [found] };
 };
 var outsideOf = (role2, extras, context) => {
@@ -540,8 +540,8 @@ var outsideOf = (role2, extras, context) => {
   const results = [];
   for (const [at, extra] of extras.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
-    const seat = { role: role2, key: `roles.${role2}.${at + 1}`, context };
-    results.push(oneOutside(seat, extra, typeof provider === "string" && seen.has(provider)));
+    const slot = { role: role2, key: `roles.${role2}.${at + 1}`, context };
+    results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
     if (typeof provider === "string") seen.add(provider);
   }
   return {
