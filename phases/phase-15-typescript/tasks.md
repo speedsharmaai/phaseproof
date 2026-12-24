@@ -91,7 +91,7 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 - [x] Reading the run record, choosing what to show, redacting, drawing the page and writing it are five steps, each a folder or file of its own. Only the first and the last touch the disk
 - [x] The page is drawn through one function that escapes everything. Page text has its own type, and only that function can make it
-- [ ] `closing/`: the rules for approving a phase and for closing it, which are inside `phaseproof.mjs` today. They need the reviews and the proof record, so they sit above both
+- [x] `closing/`: the rules for approving a phase and for closing it, which are inside `phaseproof.mjs` today. They need the reviews and the proof record, so they sit above both
 
 **Check:** The golden test passes. For a recorded run of each example, the report folder is the same byte for byte as the one 1.0.4 writes, with the masks from section 1. The planted secret appears 0 times.
 
