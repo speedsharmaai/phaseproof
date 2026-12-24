@@ -26,4 +26,6 @@ export { simStatus } from './environment/status';
 export { simDown, teardown, type Removed } from './environment/teardown';
 export { simUp, type Simulation } from './environment/up';
 export type { UpOptions } from './environment/up-context';
+export { initSim } from './environment/init';
+export { askYes, onlineSetup, type Online, type OnlineIo } from './environment/online';
 export { writeStubs } from './scenarios/stubs';

@@ -51,6 +51,9 @@ export {
 } from './environment/seal';
 export { SimRefusal, WARNING } from './environment/refusal';
 export { journalRequests, parseJournal, type Seen } from './scenarios/journal';
+export { InitRefusal } from './environment/init-args';
+export { prettyManifest, yamlOf } from './environment/init-text';
+export { addressesFrom, onlineModel, type Addresses } from './environment/online';
 export { MAX_DEPTH, REDACTED, redact, SECRET_KEY } from './scenarios/redact';
 export { parseSpec } from './scenarios/spec';
 export { SpecError } from './scenarios/spec-value';
