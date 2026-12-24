@@ -83,6 +83,9 @@ test('a cut beginning is found where an earlier look alike does not fit', () => 
   const repeated = makeRedactor(['abababababab-end']);
   assert.equal(repeated.text('x !ababababab!ababababab'), `x !ababababab!${HIDDEN}`);
   assert.equal(repeated.text('x ab!abababababab-e'), `x ab!${HIDDEN}`);
+  // The third place is the first that fits.
+  const twice = makeRedactor(['abababababab-end-of-the-value']);
+  assert.equal(twice.text(`x ${'ab'.repeat(9)}-end`), `x ababab${HIDDEN}`);
   assert.equal(redactor.text('(a.b)*c+ and (a.b)*c+d'), '(a.b)*c+ and (a.b)*c+d');
   assert.equal(makeRedactor(['(a.b)*c+d[e]']).text('got (a.b)*c+d'), `got ${HIDDEN}`);
 });

@@ -265,7 +265,13 @@ var foldersAbove = (full) => {
   const cuts = [...full.slice(root.length).matchAll(SEPARATORS)];
   return [root, ...cuts.map(({ index }) => full.slice(0, root.length + index))];
 };
-var ENDS = ["ENOENT", "ENOTDIR", "ELOOP", "ENAMETOOLONG"];
+var ENDS = [
+  "ENOENT",
+  "ENOTDIR",
+  "ELOOP",
+  "ENAMETOOLONG",
+  "ERR_INVALID_ARG_VALUE"
+];
 var endsTheWalk = (error) => error instanceof Error && "code" in error && ENDS.includes(String(error.code));
 var deepestResolved = (folders, realOf) => {
   const found = [];

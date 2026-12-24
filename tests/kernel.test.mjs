@@ -111,7 +111,7 @@ test('a folder that may not be opened does not hide the ones below that resolve'
 });
 
 test('the walk down ends where nothing below can resolve', () => {
-  for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG']) {
+  for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE']) {
     const asked = [];
     const fail = resolver({ '/a': code });
     const found = deepestResolved(['/', '/a', '/a/b'], (folder) => (asked.push(folder), fail(folder)));

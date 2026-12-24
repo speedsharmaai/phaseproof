@@ -44,6 +44,16 @@ for (const host of Object.keys(CALLS)) {
     assert.match(denial(result), /scope/i);
   });
 
+  test(`${host}: the same path with a NUL in it is given up at the NUL, not asked about part by part`, (t) => {
+    const root = approvedProject(t);
+    const line = `\n**Locked tests:** /x\0y/${'a/'.repeat(200_000)}t.test.js\n`;
+    appendFileSync(join(root, 'phases/phase-01-auth/scope.md'), line);
+    const started = process.hrtime.bigint();
+    assert.match(denial(hook(root, host, 'src/a.js')), /scope/i);
+    // A host waits 10 seconds for the hook, and then lets the write through.
+    assert.ok(process.hrtime.bigint() - started < 5_000_000_000n);
+  });
+
   test(`${host}: a write to a very deep path inside a closed project is denied`, (t) => {
     const root = tempProject(t);
     cli(root, 'init', '--check', 'node -e 0');

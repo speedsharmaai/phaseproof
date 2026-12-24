@@ -25,7 +25,14 @@ export const foldersAbove = (full: string): readonly string[] => {
 
 // After one of these nothing below can resolve. Any other failure says nothing about what is below:
 // on Windows a share root may refuse to be opened while the folders in it resolve.
-const ENDS: readonly string[] = ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG'];
+// ERR_INVALID_ARG_VALUE is Node's answer to a path with a NUL in it.
+const ENDS: readonly string[] = [
+  'ENOENT',
+  'ENOTDIR',
+  'ELOOP',
+  'ENAMETOOLONG',
+  'ERR_INVALID_ARG_VALUE',
+];
 
 const endsTheWalk = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && ENDS.includes(String(error.code));
