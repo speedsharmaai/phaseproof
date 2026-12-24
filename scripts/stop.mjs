@@ -4,7 +4,7 @@
 import { existsSync as existsSync4 } from "node:fs";
 
 // src/lib/decide.mjs
-import { existsSync as existsSync3, lstatSync as lstatSync5, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync3, lstatSync as lstatSync4, realpathSync as realpathSync2 } from "node:fs";
 
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
@@ -120,6 +120,10 @@ var readAll = async (stream) => {
   return chunks.join("");
 };
 
+// src/phase/documents.ts
+var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
+var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
+
 // src/phase/files.ts
 import { join as join2 } from "node:path";
 
@@ -174,19 +178,6 @@ var scopeHashesOf = (signed) => ({
   folded: hashOf(signed, (name, text) => name === "tasks.md" ? unticked(text) : toLf(text)),
   raw: hashOf(signed, (_name, text) => text)
 });
-
-// src/phase/hosts.ts
-var HOST_PLACES = {
-  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
-  copilot: {
-    path: ".github/hooks/phaseproof.json",
-    at: ["hooks"],
-    base: { version: 1 },
-    event: "preToolUse"
-  },
-  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
-  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
-};
 
 // src/phase/parsers.ts
 var DEFAULT_CONFIG = {
@@ -680,7 +671,6 @@ var findPluginRoot = (file) => {
   return join4(marked ?? up[1] ?? dirname3(file), sep2);
 };
 var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
 
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
@@ -838,23 +828,39 @@ var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "s
 var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
 var MAX_READ = 64 * 1024;
 
+// src/gate/checks.ts
+var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
+
+// src/lib/decide.mjs
+function closedReason(root) {
+  const phase = currentPhase(root);
+  if (!phase) return ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.";
+  if (!existsSync3(approvalFile(root, phase))) {
+    return `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`;
+  }
+  if (existsSync3(blockFile(root, phase))) {
+    return `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`;
+  }
+  if (scopeChanged(root, phase)) {
+    const quick = readJson(approvalFile(root, phase), {}).size === "quick";
+    const locked = changedLocked(root, phase);
+    const sim = changedSim(root, phase);
+    const what = locked.length ? `locked test ${locked.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.` : sim.length ? `${sim.slice(0, 5).join(", ")}${sim.length > 5 ? ` and ${sim.length - 5} more` : ""} under sim/ changed after phase ${phase} was approved with proof required.` : `phase ${phase} scope changed after it was approved.`;
+    return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
+  }
+  if (configChanged(root, phase)) {
+    return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
+  }
+  if (existsSync3(gateFile(root, phase))) {
+    return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;
+  }
+  return null;
+}
+
 // src/lib/drift.mjs
-import { lstatSync as lstatSync4, readlinkSync as readlinkSync3, rmSync } from "node:fs";
+import { lstatSync as lstatSync5, readlinkSync as readlinkSync3, rmSync } from "node:fs";
 import { join as join7 } from "node:path";
 import { spawnSync } from "node:child_process";
-
-// src/lib/install.mjs
-var plain = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ type: "command", command: cmd, timeout: 30 }] });
-var gemini = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ name: "phaseproof", type: "command", command: cmd, timeout: 3e4 }] });
-var copilot = (cmd, matcher) => ({ type: "command", ...matcher === void 0 ? {} : { matcher }, bash: cmd, powershell: cmd, timeoutSec: 30 });
-var HOST_CONFIG = {
-  codex: { ...HOST_PLACES.codex, entry: plain },
-  copilot: { ...HOST_PLACES.copilot, entry: copilot },
-  gemini: { ...HOST_PLACES.gemini, entry: gemini },
-  antigravity: { ...HOST_PLACES.antigravity, entry: plain }
-};
-
-// src/lib/drift.mjs
 var TIMEOUT_MS = 2e4;
 var git = (root, args, input) => spawnSync("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], {
   cwd: root,
@@ -871,7 +877,7 @@ function contentHashes(root, paths, why) {
   const regular = [];
   for (const path of paths) {
     try {
-      const st = lstatSync4(join7(root, path));
+      const st = lstatSync5(join7(root, path));
       if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync3(join7(root, path)))}`;
       else if (st.isFile()) regular.push(path);
       else out[path] = "not-a-file";
@@ -919,38 +925,6 @@ function driftSince(before, now) {
     (was || is === "tracked" ? changed : fresh).push(p);
   }
   return { changed, fresh };
-}
-
-// src/lib/tests-guard.mjs
-var ORDER = pluginFile("scripts", "lib", "empty.order");
-var DIFF = ["--no-ext-diff", "--no-textconv", "--text", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--relative", `-O${ORDER}`];
-
-// src/lib/decide.mjs
-var usableDocPath = (p) => typeof p === "string" && p.replace(/^[./\\\s]+$/, "") !== "";
-var isDoc = (rel, docPaths) => rel.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((p) => rel === p.replace(/\/$/, "") || rel.startsWith(p));
-function closedReason(root) {
-  const phase = currentPhase(root);
-  if (!phase) return ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.";
-  if (!existsSync3(approvalFile(root, phase))) {
-    return `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`;
-  }
-  if (existsSync3(blockFile(root, phase))) {
-    return `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`;
-  }
-  if (scopeChanged(root, phase)) {
-    const quick = readJson(approvalFile(root, phase), {}).size === "quick";
-    const locked = changedLocked(root, phase);
-    const sim = changedSim(root, phase);
-    const what = locked.length ? `locked test ${locked.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.` : sim.length ? `${sim.slice(0, 5).join(", ")}${sim.length > 5 ? ` and ${sim.length - 5} more` : ""} under sim/ changed after phase ${phase} was approved with proof required.` : `phase ${phase} scope changed after it was approved.`;
-    return `${what} ${quick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`}`;
-  }
-  if (configChanged(root, phase)) {
-    return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
-  }
-  if (existsSync3(gateFile(root, phase))) {
-    return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;
-  }
-  return null;
 }
 
 // src/cli/stop.mjs

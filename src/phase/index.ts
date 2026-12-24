@@ -1,3 +1,4 @@
+export { isDoc, usableDocPath } from './documents';
 export { approvalFile, blockFile, gateFile, ppPath, reviewFile, runFile } from './files';
 export { scopeHashesOf, simHash, type ScopeHashes, type Signed } from './hashes';
 export { HOST_NAMES, HOST_PLACES } from './hosts';

@@ -1,8 +1,8 @@
 import { lstatSync, readlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isDoc } from './decide.mjs';
-import { hostsOther } from './install.mjs';
+import { isDoc } from '../phase/index.ts';
+import { hostsOther } from '../phase/io/index.ts';
 import { approvalFile, inStateDir, isActive, loadConfig, ppPath, readJson, readText, reviewFile, scopeHash, sha256, toProjectPath, writeJson } from './project.mjs';
 
 const TIMEOUT_MS = 20000;

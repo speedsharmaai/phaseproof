@@ -1,28 +1,16 @@
 import { fingerprintOf, docsRecordFile, reviewRecordFile } from './drift.mjs';
-import { hostsOther } from './install.mjs';
+import { firstEntry, hostsOther, reviewRole } from '../phase/io/index.ts';
 import { readLedger } from './providers.mjs';
 import { readJson, sha256 } from './project.mjs';
-import { loadRoles } from './roles.mjs';
 
-const ROLE = { docs: 'doc-reviewer', code: 'code-reviewer' };
 const baseOf = (approval) => approval?.base ?? approval?.head ?? null;
 
-export function firstEntry(root, kind) {
-  const role = ROLE[kind];
-  return role ? (loadRoles(root).table.find((r) => r.role === role)?.first ?? null) : null;
-}
-
 export function firstReviewer(root, kind) {
-  const row = loadRoles(root).table.find((r) => r.role === ROLE[kind]);
+  const row = reviewRole(root, kind);
   if (!row) return null;
   if (row.first) return { role: row.role, ...row.first, required: true, first: true };
   return hostsOther(root) ? { role: row.role, provider: 'claude', model: row.model, required: true, first: true } : null;
 }
-
-export const firstClosed = (root, rel) => {
-  const m = /^\.phaseproof\/reviews\/phase-\d+-(docs|code)\.md$/.exec(rel);
-  return Boolean(m && firstEntry(root, m[1]));
-};
 
 export const strictFirst = (root, kind) => hostsOther(root) || Boolean(firstEntry(root, kind));
 

@@ -26,11 +26,11 @@ import {
 import { ownerAction, ownerSkill } from './owner.mjs';
 import { ownerWord } from './words.mjs';
 import { phrase } from '../hosts/codex.mjs';
-import { firstClosed } from './first.mjs';
-import { hookConfigFiles, hostsOther } from './install.mjs';
-import { isTestFile } from './tests-guard.mjs';
+import { isTestFile } from '../gate/index.ts';
+import { isDoc } from '../phase/index.ts';
+import { firstClosed, hookConfigFiles } from '../phase/io/index.ts';
 
-export { toProjectPath };
+export { isDoc, toProjectPath };
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|proof\b|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|proof|state\.json)\b/iu;
@@ -42,11 +42,6 @@ const writableState = (rel) => WRITABLE_STATE.some((p) => p.test(rel)) && !OUTSI
 
 const allow = { allow: true };
 const deny = (reason) => ({ allow: false, reason: `phaseproof: ${reason}` });
-
-export const usableDocPath = (p) => typeof p === 'string' && p.replace(/^[./\\\s]+$/, '') !== '';
-
-export const isDoc = (rel, docPaths) =>
-  rel.toLowerCase().endsWith('.md') || docPaths.filter(usableDocPath).some((p) => rel === p.replace(/\/$/, '') || rel.startsWith(p));
 
 export function decide({ root, toolName, toolInput = {} }) {
   if (toolName === 'Bash') return judge({ root, command: String(toolInput.command ?? '') });

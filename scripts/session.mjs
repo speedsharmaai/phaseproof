@@ -162,19 +162,6 @@ var scopeHashesOf = (signed) => ({
   raw: hashOf(signed, (_name, text) => text)
 });
 
-// src/phase/hosts.ts
-var HOST_PLACES = {
-  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
-  copilot: {
-    path: ".github/hooks/phaseproof.json",
-    at: ["hooks"],
-    base: { version: 1 },
-    event: "preToolUse"
-  },
-  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
-  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
-};
-
 // src/phase/parsers.ts
 var DEFAULT_CONFIG = {
   checks: [],
@@ -667,7 +654,6 @@ var findPluginRoot = (file) => {
   return join4(marked ?? up[1] ?? dirname2(file), sep2);
 };
 var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
 
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
@@ -825,20 +811,8 @@ var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "s
 var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
 var MAX_READ = 64 * 1024;
 
-// src/lib/install.mjs
-var plain = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ type: "command", command: cmd, timeout: 30 }] });
-var gemini = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ name: "phaseproof", type: "command", command: cmd, timeout: 3e4 }] });
-var copilot = (cmd, matcher) => ({ type: "command", ...matcher === void 0 ? {} : { matcher }, bash: cmd, powershell: cmd, timeoutSec: 30 });
-var HOST_CONFIG = {
-  codex: { ...HOST_PLACES.codex, entry: plain },
-  copilot: { ...HOST_PLACES.copilot, entry: copilot },
-  gemini: { ...HOST_PLACES.gemini, entry: gemini },
-  antigravity: { ...HOST_PLACES.antigravity, entry: plain }
-};
-
-// src/lib/tests-guard.mjs
-var ORDER = pluginFile("scripts", "lib", "empty.order");
-var DIFF = ["--no-ext-diff", "--no-textconv", "--text", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--relative", `-O${ORDER}`];
+// src/gate/checks.ts
+var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
 // src/lib/decide.mjs
 function closedReason(root) {
@@ -866,14 +840,33 @@ function closedReason(root) {
   return null;
 }
 
-// src/lib/edits.mjs
+// src/gate/io/git.ts
+var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+// src/gate/io/budget.ts
+var MAX_COUNTED_BYTES = 1024 * 1024;
+
+// src/gate/io/checks.ts
+var MAX_OUTPUT_BYTES2 = 64 * 1024 * 1024;
+
+// src/gate/edit-record.ts
+var parseEditRecord = (raw2) => {
+  const record = isRecord(raw2) ? raw2 : {};
+  const at = Date.parse(String(record["at"] ?? ""));
+  const mtime2 = record["mtime"];
+  return {
+    at: Number.isFinite(at) ? at : null,
+    mtime: typeof mtime2 === "number" && Number.isFinite(mtime2) ? mtime2 : null
+  };
+};
+
+// src/gate/io/edits.ts
 var editFile = (root) => ppPath(root, "cache", "last-edit.json");
-function lastEdit(root) {
-  const record = readJson(editFile(root), null);
-  const at = Date.parse(record?.at ?? "");
-  const mtime2 = typeof record?.mtime === "number" && Number.isFinite(record.mtime) ? record.mtime : null;
-  return { at: Number.isFinite(at) ? at : null, mtime: mtime2 };
-}
+var lastEdit = (root) => parseEditRecord(readJson(editFile(root), null));
+
+// src/gate/io/tampering.ts
+var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
+var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 
 // src/lib/facts.mjs
 import { lstatSync as lstatSync5, readdirSync as readdirSync4, rmSync, statSync as statSync2 } from "node:fs";
@@ -906,12 +899,12 @@ function pruneSeen(root, now = Date.now()) {
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
 var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
 var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
-var plain2 = (line) => line.replace(/\*\*|__|`/g, "");
+var plain = (line) => line.replace(/\*\*|__|`/g, "");
 function parseVerdict(text) {
   if (typeof text !== "string" || !text.trim()) return { pass: false, reason: "no review report", blockers: [] };
   const lines = text.split(/\r?\n/);
-  const blockers = lines.filter((line) => BLOCKER.test(plain2(line)));
-  const verdicts = lines.map(plain2).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
+  const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
+  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
   if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
   if (verdicts.includes("FAIL")) return { pass: false, reason: "verdict is FAIL", blockers };
   if (blockers.length) return { pass: false, reason: `PASS with ${blockers.length} open blocker(s)`, blockers };

@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { measure, overBudget } from '../lib/budget.mjs';
-import { allPassed, runChecks } from '../lib/checks.mjs';
+import { allPassed, overBudget } from '../gate/index.ts';
+import { lockIssues, measure, runChecks, testTampering } from '../gate/io/index.ts';
 import { codeFingerprint, reviewDrift } from '../lib/drift.mjs';
-import { lockIssues } from '../lib/locks.mjs';
+import { usableDocPath } from '../phase/index.ts';
 import { doctor } from '../lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
 import { phrase } from '../hosts/codex.mjs';
@@ -86,8 +86,6 @@ import {
   writeJson,
 } from '../lib/project.mjs';
 import { parseVerdict } from '../lib/verdict.mjs';
-import { usableDocPath } from '../lib/decide.mjs';
-import { testTampering } from '../lib/tests-guard.mjs';
 
 const USAGE = `usage: phaseproof <command>
 

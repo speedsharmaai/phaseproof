@@ -202,7 +202,7 @@ var hostArg = (argv) => {
 };
 
 // src/lib/decide.mjs
-import { existsSync as existsSync5, lstatSync as lstatSync5, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync5, lstatSync as lstatSync4, realpathSync as realpathSync2 } from "node:fs";
 import { join as join7 } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -357,6 +357,10 @@ var readAll = async (stream) => {
   return chunks.join("");
 };
 
+// src/phase/documents.ts
+var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
+var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
+
 // src/phase/files.ts
 import { join as join2 } from "node:path";
 
@@ -416,19 +420,6 @@ var scopeHashesOf = (signed) => ({
   folded: hashOf(signed, (name6, text2) => name6 === "tasks.md" ? unticked(text2) : toLf(text2)),
   raw: hashOf(signed, (_name, text2) => text2)
 });
-
-// src/phase/hosts.ts
-var HOST_PLACES = {
-  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
-  copilot: {
-    path: ".github/hooks/phaseproof.json",
-    at: ["hooks"],
-    base: { version: 1 },
-    event: "preToolUse"
-  },
-  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
-  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
-};
 
 // src/phase/parsers.ts
 var DEFAULT_CONFIG = {
@@ -888,18 +879,38 @@ var roleForAgent = (agent) => {
 };
 var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
 
+// src/phase/io/host-record.ts
+import { existsSync } from "node:fs";
+var hostsFile = (root) => ppPath(root, "approvals", "hosts.json");
+var readHosts = (root) => {
+  if (readText(hostsFile(root)) === null) {
+    return { hosts: {}, damaged: existsSync(hostsFile(root)) };
+  }
+  const raw2 = readJson(hostsFile(root), null);
+  const hosts = isRecord(raw2) ? raw2["hosts"] : null;
+  return isRecord(hosts) ? { hosts, damaged: false } : { hosts: {}, damaged: true };
+};
+var isInstalledFile = (file) => isRecord(file) && typeof file["path"] === "string";
+var installedFiles = (record) => {
+  const files = isRecord(record) ? record["files"] : null;
+  return Array.isArray(files) ? files.filter(isInstalledFile) : [];
+};
+var hookConfigFiles = (root) => Object.values(readHosts(root).hosts).flatMap(
+  (host) => installedFiles(host).filter((file) => file["kind"] === "hooks").map((file) => file.path)
+);
+
 // src/phase/io/locks.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join3 } from "node:path";
 
 // src/phase/io/records.ts
-import { existsSync } from "node:fs";
+import { existsSync as existsSync2 } from "node:fs";
 import { resolve as resolve4 } from "node:path";
 var loadConfig = (root) => parseConfig(readJson(ppPath(root, "config.json"), {}));
 var loadState = (root) => readJson(ppPath(root, "state.json"), null);
 var currentPhase = (root) => phaseOfState(loadState(root));
 var loadApproval = (root, phase) => parseApproval(readJson(approvalFile(root, phase), null));
-var isActive = (root) => root ? existsSync(ppPath(root, "state.json")) : false;
+var isActive = (root) => root ? existsSync2(ppPath(root, "state.json")) : false;
 var findRoot = (start) => {
   if (!start) return start;
   const full = resolve4(start);
@@ -920,7 +931,7 @@ var changedLocked = (root, phase) => {
 };
 
 // src/phase/io/plugin-files.ts
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync3 } from "node:fs";
 import { dirname as dirname3, join as join4, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 var PLUGIN_MARK = ".claude-plugin";
@@ -930,11 +941,10 @@ var foldersUp = (dir) => {
 };
 var findPluginRoot = (file) => {
   const up = foldersUp(dirname3(file));
-  const marked = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
+  const marked = up.find((dir) => existsSync3(join4(dir, PLUGIN_MARK)));
   return join4(marked ?? up[1] ?? dirname3(file), sep2);
 };
 var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
 
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
@@ -1093,7 +1103,7 @@ var configChanged = (root, phase) => {
 };
 
 // src/phase/io/roles/applied.ts
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2 } from "node:fs";
+import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync2 } from "node:fs";
 import { dirname as dirname4 } from "node:path";
 
 // src/phase/roles/applied.ts
@@ -1126,7 +1136,7 @@ var phaseOrNull = (phase) => {
 var applyRow = (root, { at, phase, role: role2, input, toolUseId }) => {
   const start = { at, phase, role: role2, agent: input["subagent_type"] };
   if (!phase && !BEFORE_SIGNATURE.includes(role2)) {
-    if (readRolesSection(root).present || existsSync3(appliedFile(root))) {
+    if (readRolesSection(root).present || existsSync4(appliedFile(root))) {
       const ran = { model: input["model"] ?? null, effort: input["effort"] ?? null };
       appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
     }
@@ -1144,6 +1154,19 @@ var roleCall = (root, toolInput, { phase = null, toolUseId = null, now = /* @__P
   const at = now.toISOString();
   const input = { ...toolInput };
   return applyRow(root, { at, phase: phaseOrNull(phase), role: role2, input, toolUseId });
+};
+
+// src/phase/io/roles/first.ts
+var REVIEW_ROLES = { docs: "doc-reviewer", code: "code-reviewer" };
+var REVIEW_FILE = /^\.phaseproof\/reviews\/phase-\d+-(docs|code)\.md$/;
+var reviewRole = (root, kind) => {
+  const role2 = Object.entries(REVIEW_ROLES).find(([name6]) => name6 === kind)?.[1];
+  return role2 ? loadRoles(root).table.find((row) => row.role === role2) : void 0;
+};
+var firstEntry = (root, kind) => reviewRole(root, kind)?.first ?? null;
+var firstClosed = (root, relativePath) => {
+  const kind = REVIEW_FILE.exec(relativePath)?.[1];
+  return Boolean(kind && firstEntry(root, kind));
 };
 
 // src/lib/owner.mjs
@@ -1382,42 +1405,10 @@ function ownerWord(command2, actions = OWNER_WORDS, depth = 0) {
   }
 }
 
-// src/lib/install.mjs
-import { accessSync, constants, existsSync as existsSync4, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readdirSync as readdirSync4, rmSync, rmdirSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
-var hostsFile = (root) => ppPath(root, "approvals", "hosts.json");
-var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-function readHosts(root) {
-  const text2 = readText(hostsFile(root));
-  if (text2 === null) return { hosts: {}, damaged: existsSync4(hostsFile(root)) };
-  const raw2 = readJson(hostsFile(root), null);
-  return isObject(raw2) && isObject(raw2.hosts) ? { hosts: raw2.hosts, damaged: false } : { hosts: {}, damaged: true };
-}
-var entriesOf = (record) => Array.isArray(record?.files) ? record.files.filter((f) => isObject(f) && typeof f.path === "string") : [];
-function hookConfigFiles(root) {
-  return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === "hooks").map((f) => f.path));
-}
-var plain = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ type: "command", command: cmd, timeout: 30 }] });
-var gemini = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ name: "phaseproof", type: "command", command: cmd, timeout: 3e4 }] });
-var copilot = (cmd, matcher) => ({ type: "command", ...matcher === void 0 ? {} : { matcher }, bash: cmd, powershell: cmd, timeoutSec: 30 });
-var HOST_CONFIG = {
-  codex: { ...HOST_PLACES.codex, entry: plain },
-  copilot: { ...HOST_PLACES.copilot, entry: copilot },
-  gemini: { ...HOST_PLACES.gemini, entry: gemini },
-  antigravity: { ...HOST_PLACES.antigravity, entry: plain }
-};
+// src/gate/checks.ts
+var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
-// src/lib/first.mjs
-var ROLE = { docs: "doc-reviewer", code: "code-reviewer" };
-function firstEntry(root, kind) {
-  const role2 = ROLE[kind];
-  return role2 ? loadRoles(root).table.find((r) => r.role === role2)?.first ?? null : null;
-}
-var firstClosed = (root, rel) => {
-  const m = /^\.phaseproof\/reviews\/phase-\d+-(docs|code)\.md$/.exec(rel);
-  return Boolean(m && firstEntry(root, m[1]));
-};
-
-// src/lib/tests-guard.mjs
+// src/gate/test-files.ts
 var TEST_FILE = [
   /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,
   /\.(test|spec|cy)\.(c|m)?[jt]sx?$/,
@@ -1429,9 +1420,7 @@ var TEST_FILE = [
   /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$|(^|\/)src\/test\/.+\.(java|kt)$/
 ];
 var NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
-var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((re) => re.test(path));
-var ORDER = pluginFile("scripts", "lib", "empty.order");
-var DIFF = ["--no-ext-diff", "--no-textconv", "--text", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--relative", `-O${ORDER}`];
+var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
 
 // src/lib/decide.mjs
 var PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|proof\b|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|proof|state\.json)\b/iu;
@@ -1442,8 +1431,6 @@ var WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/c
 var writableState = (rel) => WRITABLE_STATE.some((p) => p.test(rel)) && !OUTSIDE_REVIEW.test(rel.split("/").pop());
 var allow = { allow: true };
 var deny = (reason) => ({ allow: false, reason: `phaseproof: ${reason}` });
-var usableDocPath = (p) => typeof p === "string" && p.replace(/^[./\\\s]+$/, "") !== "";
-var isDoc = (rel, docPaths) => rel.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((p) => rel === p.replace(/\/$/, "") || rel.startsWith(p));
 function judge(call) {
   const d = judgeAll(call);
   return d.allow || (call.host ?? "claude") === "claude" ? d : { ...d, reason: phrase(d.reason) };
@@ -1494,7 +1481,7 @@ function judgeFile(root, host, file) {
 }
 function hardLinked(path) {
   try {
-    const st = lstatSync5(path);
+    const st = lstatSync4(path);
     return st.isFile() && st.nlink > 1;
   } catch {
     return false;
@@ -1560,7 +1547,7 @@ function closedReason(root) {
 }
 
 // src/lib/facts.mjs
-import { lstatSync as lstatSync6, readdirSync as readdirSync5, rmSync as rmSync2, statSync as statSync3 } from "node:fs";
+import { lstatSync as lstatSync5, readdirSync as readdirSync4, rmSync, statSync as statSync2 } from "node:fs";
 import { dirname as dirname5, join as join8 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var MAX_PATTERN = 200;
@@ -1628,7 +1615,7 @@ function learning(line) {
 }
 function readSource(root, rel) {
   try {
-    if (statSync3(join8(root, rel)).size > MAX_SOURCE) return null;
+    if (statSync2(join8(root, rel)).size > MAX_SOURCE) return null;
   } catch {
     return null;
   }
@@ -1637,7 +1624,7 @@ function readSource(root, rel) {
 function sources(root) {
   let adrs = [];
   try {
-    adrs = readdirSync5(join8(root, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
+    adrs = readdirSync4(join8(root, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
   } catch {
   }
   return ["docs/learnings.md", ...adrs];
@@ -1679,11 +1666,11 @@ function checkedAt(root, fact) {
 var describeFact = (root, f) => `- [${f.id}] ${f.source}:${f.line} ${clip(f.text, TEXT_MAX)} (${checkedAt(root, f)})`;
 function ownFile(file) {
   try {
-    if (lstatSync6(dirname5(file)).isSymbolicLink()) return false;
+    if (lstatSync5(dirname5(file)).isSymbolicLink()) return false;
   } catch {
   }
   try {
-    return lstatSync6(file).isFile();
+    return lstatSync5(file).isFile();
   } catch (e) {
     return e.code === "ENOENT";
   }
@@ -1714,7 +1701,7 @@ function boundNote(root, input) {
 }
 
 // src/lib/shell.mjs
-import { existsSync as existsSync6, lstatSync as lstatSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync4, readdirSync as readdirSync6, readlinkSync as readlinkSync3, renameSync, rmSync as rmSync3, statSync as statSync4, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync6, lstatSync as lstatSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync as readdirSync5, readlinkSync as readlinkSync3, renameSync, rmSync as rmSync2, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join9, resolve as resolve5 } from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
 var MAX_HASHED_BYTES = 1024 * 1024;
@@ -1725,7 +1712,7 @@ var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
 var git2 = (cwd, args, input) => spawnSync2("git", ["--no-optional-locks", "--literal-pathspecs", ...args], { cwd, input, encoding: "buffer", maxBuffer: 256 * 1024 * 1024 });
 var isRealDir = (path) => {
   try {
-    const st = lstatSync7(path);
+    const st = lstatSync6(path);
     return st.isDirectory() && !st.isSymbolicLink();
   } catch {
     return false;
@@ -1733,7 +1720,7 @@ var isRealDir = (path) => {
 };
 var isLink = (path) => {
   try {
-    return lstatSync7(path).isSymbolicLink();
+    return lstatSync6(path).isSymbolicLink();
   } catch {
     return false;
   }
@@ -1778,7 +1765,7 @@ function changedPaths(root, state, docPaths) {
 function describe(root, rel, budget) {
   let st;
   try {
-    st = lstatSync7(join9(root, rel));
+    st = lstatSync6(join9(root, rel));
   } catch {
     return { rel, kind: "gone" };
   }
@@ -1794,11 +1781,11 @@ function describe(root, rel, budget) {
 }
 function prune(dir) {
   if (!isRealDir(dir)) return;
-  for (const name6 of readdirSync6(dir)) {
+  for (const name6 of readdirSync5(dir)) {
     if (!OWN_FILE.test(name6)) continue;
     try {
-      const st = lstatSync7(join9(dir, name6));
-      if (st.isFile() && Date.now() - st.mtimeMs > SNAPSHOT_TTL_MS) rmSync3(join9(dir, name6), { force: true });
+      const st = lstatSync6(join9(dir, name6));
+      if (st.isFile() && Date.now() - st.mtimeMs > SNAPSHOT_TTL_MS) rmSync2(join9(dir, name6), { force: true });
     } catch {
     }
   }
@@ -1812,15 +1799,15 @@ function snapshot(root, id, { background = false } = {}) {
   const { docPaths } = loadConfig(root);
   const paths = changedPaths(root, state, docPaths);
   if (!paths) return false;
-  mkdirSync4(dir, { recursive: true });
+  mkdirSync3(dir, { recursive: true });
   if (!isRealDir(dir)) return false;
   prune(dir);
   const hash = paths.length <= MAX_HASHED_FILES;
   const budget = hash ? { left: MAX_HASHED_TOTAL } : null;
   const entries2 = paths.map((rel) => describe(root, rel, budget));
   const file = snapshotFile(dir, root, id);
-  rmSync3(`${file}.tmp`, { force: true });
-  writeFileSync3(`${file}.tmp`, JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), head: state.head, docPaths, hash, entries: entries2 }), { flag: "wx" });
+  rmSync2(`${file}.tmp`, { force: true });
+  writeFileSync2(`${file}.tmp`, JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), head: state.head, docPaths, hash, entries: entries2 }), { flag: "wx" });
   renameSync(`${file}.tmp`, file);
   return true;
 }

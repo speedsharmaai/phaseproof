@@ -2,38 +2,18 @@ import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, r
 import { dirname, join } from 'node:path';
 import { canonicalJson } from '../kernel/index.ts';
 import { HOST_NAMES, HOST_PLACES } from '../phase/index.ts';
-import { PLUGIN_ROOT } from '../phase/io/index.ts';
+import { hostsFile, installedFiles, PLUGIN_ROOT, readHosts } from '../phase/io/index.ts';
 import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
-export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
 export { PLUGIN_ROOT };
 export { HOST_NAMES };
+export { hookConfigFiles, hostsFile, hostsOther, installedHosts, readHosts } from '../phase/io/index.ts';
 
 const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall', 'stack', 'simulate', 'proof']);
 const BEGIN = '<!-- phaseproof:begin -->';
 const END = '<!-- phaseproof:end -->';
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-export function readHosts(root) {
-  const text = readText(hostsFile(root));
-  if (text === null) return { hosts: {}, damaged: existsSync(hostsFile(root)) };
-  const raw = readJson(hostsFile(root), null);
-  return isObject(raw) && isObject(raw.hosts) ? { hosts: raw.hosts, damaged: false } : { hosts: {}, damaged: true };
-}
-
-export const installedHosts = (root) => Object.keys(readHosts(root).hosts);
-
-export function hostsOther(root) {
-  const { hosts, damaged } = readHosts(root);
-  return damaged || Object.keys(hosts).length > 0;
-}
-
-const entriesOf = (record) => (Array.isArray(record?.files) ? record.files.filter((f) => isObject(f) && typeof f.path === 'string') : []);
-
-export function hookConfigFiles(root) {
-  return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === 'hooks').map((f) => f.path));
-}
-
 function hookCommand(file, host = 'codex', pluginRoot = PLUGIN_ROOT) {
   return `node ${JSON.stringify(join(pluginRoot, 'scripts', file))} --host ${host}`;
 }
@@ -70,7 +50,7 @@ export function hostProblems(root) {
   const { hosts, damaged } = readHosts(root);
   if (damaged) out.push(`${ppPath(root, 'approvals', 'hosts.json').slice(root.length + 1)} cannot be read, so the installed hosts are not known. The owner restores it from git. If that is not possible, the owner deletes it, takes phaseproof's hook entries (the commands with --host <name>) out of each tool's config by hand, and runs phaseproof install <host> again`);
   for (const [name, record] of Object.entries(hosts)) {
-    for (const f of entriesOf(record).filter((e) => e.kind === 'hooks')) {
+    for (const f of installedFiles(record).filter((e) => e.kind === 'hooks')) {
       const config = readJson(join(root, f.path), null);
       if (!config) {
         out.push(`${f.path} is missing or cannot be read, so the ${name} hook is not in place. The owner runs phaseproof uninstall ${name}, then install ${name}`);
@@ -380,7 +360,7 @@ export function uninstallHost(root, host, { out = () => {} } = {}) {
   const record = hosts[host];
   if (!record) throw new Error(`${host} is not installed in this project`);
   const notes = [];
-  for (const f of entriesOf(record)) {
+  for (const f of installedFiles(record)) {
     const note = removeOne(root, f);
     if (note) notes.push(note);
   }
