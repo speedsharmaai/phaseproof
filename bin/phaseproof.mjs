@@ -4460,7 +4460,11 @@ var pipName = (text2) => REQUIREMENT.exec(text2)?.[1] ?? null;
 
 // src/stack/readers/toml.ts
 var STRING2 = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
-var contentOf = (quoted3) => quoted3.startsWith('"') ? quoted3.slice(1, -1).replace(/\\([\s\S])/g, "$1") : quoted3.slice(1, -1);
+var contentOf = (quoted3) => {
+  const inner = quoted3.slice(1, -1);
+  const isEscaped = quoted3.startsWith('"') && inner.includes("\\");
+  return isEscaped ? inner.replace(/\\([\s\S])/g, "$1") : inner;
+};
 var quotedStrings = (line) => {
   const found2 = [];
   for (const [quoted3] of line.matchAll(STRING2)) {
@@ -4479,7 +4483,10 @@ var tableHead = (line) => {
 };
 var BRACKET = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|'[^']*'?|[[\]]/g;
 var STEPS = { "[": 1, "]": -1 };
-var bracketDepth = (line) => (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
+var bracketDepth = (line) => {
+  if (!line.includes("[") && !line.includes("]")) return 0;
+  return (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
+};
 
 // src/stack/readers/pyproject.ts
 var listed3 = (found2, text2, line) => {
@@ -4530,14 +4537,16 @@ var nameOf = ({ table: table2, name }, text2) => {
 var step4 = (found2, place, current) => {
   if (place.depth > 0) {
     listed3(found2, current.text, current.line);
-    return { ...place, depth: place.depth + bracketDepth(current.text) };
+    const delta = bracketDepth(current.text);
+    return delta ? { ...place, depth: place.depth + delta } : place;
   }
   const next = inTable(found2, place, current);
   return { ...next, name: nameOf(next, current.text) };
 };
+var uncommented = (line) => line.includes("#") ? line.replace(/(^|\s)#.*$/, "") : line;
 var readPyproject = (text2) => {
   const found2 = { deps: [], problems: [] };
-  const lines = text2.split("\n").map((raw, index) => ({ text: raw.replace(/(^|\s)#.*$/, "").trim(), line: index + 1 }));
+  const lines = text2.split("\n").map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
   const start3 = { table: "", depth: 0, name: null };
   const { name } = lines.reduce((place, line) => step4(found2, place, line), start3);
   return { value: { name, deps: found2.deps }, problems: found2.problems };

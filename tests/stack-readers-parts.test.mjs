@@ -188,3 +188,9 @@ test('gems of groups the app does not load are development ones', () => {
     ['a', true, false], ['b', false, false], ['c', true, false], ['d', false, true], ['e', false, false],
   ]);
 });
+
+test('a string keeps its backslashes unless it is double quoted', () => {
+  assert.deepEqual(quotedStrings(`"a\\"b" 'c\\d' "e" "`), ['a"b', 'c\\d', 'e']);
+  assert.deepEqual([bracketDepth('plain'), bracketDepth('x = [ "]"'), bracketDepth(']')], [0, 1, -1]);
+});
+

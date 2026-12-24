@@ -2,8 +2,11 @@
 // A quoted string, or a quote that is never closed.
 const STRING = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
 
-const contentOf = (quoted: string): string =>
-  quoted.startsWith('"') ? quoted.slice(1, -1).replace(/\\([\s\S])/g, '$1') : quoted.slice(1, -1);
+const contentOf = (quoted: string): string => {
+  const inner = quoted.slice(1, -1);
+  const isEscaped = quoted.startsWith('"') && inner.includes('\\');
+  return isEscaped ? inner.replace(/\\([\s\S])/g, '$1') : inner;
+};
 
 // The strings on a line, up to the first one that is never closed.
 export const quotedStrings = (line: string): readonly string[] => {
@@ -30,5 +33,8 @@ const BRACKET = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|'[^']*'?|[[\]]/g;
 
 const STEPS: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
 
-export const bracketDepth = (line: string): number =>
-  (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
+export const bracketDepth = (line: string): number => {
+  // Most lines have none, and need no cutting.
+  if (!line.includes('[') && !line.includes(']')) return 0;
+  return (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
+};
