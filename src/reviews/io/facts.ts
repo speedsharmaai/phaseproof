@@ -71,7 +71,11 @@ export const confirmFacts = (root: string, phase: string, facts: readonly Fact[]
   // A record that is a single value cannot take an entry, and the gate stops on it.
   if (typeof record !== 'object') throw new TypeError(`${recordFile(root)} holds no record`);
   const at = new Date().toISOString();
-  for (const { id, source, line } of facts) Reflect.set(record, id, { phase, at, source, line });
-  writeJson(recordFile(root), record);
+  const entries = facts.map(({ id, source, line }) => [id, { phase, at, source, line }] as const);
+  // A list is written back as it was: an entry put on it would not be saved.
+  writeJson(
+    recordFile(root),
+    Array.isArray(record) ? record : { ...record, ...Object.fromEntries(entries) },
+  );
   return facts.length;
 };

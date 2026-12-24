@@ -5430,8 +5430,11 @@ var confirmFacts = (root2, phase, facts) => {
   const record2 = recorded(root2) ?? {};
   if (typeof record2 !== "object") throw new TypeError(`${recordFile(root2)} holds no record`);
   const at2 = (/* @__PURE__ */ new Date()).toISOString();
-  for (const { id, source, line } of facts) Reflect.set(record2, id, { phase, at: at2, source, line });
-  writeJson(recordFile(root2), record2);
+  const entries3 = facts.map(({ id, source, line }) => [id, { phase, at: at2, source, line }]);
+  writeJson(
+    recordFile(root2),
+    Array.isArray(record2) ? record2 : { ...record2, ...Object.fromEntries(entries3) }
+  );
   return facts.length;
 };
 
@@ -6128,14 +6131,15 @@ var sendTwice = async (provider, sending, question) => {
   await sleep(Math.min(60, Math.max(0, Number(first2.retryAfter) || 2)) * 1e3);
   return send(provider, sending, question);
 };
-var member = (value2, name) => value2 === null || value2 === void 0 ? void 0 : Reflect.get(Object(value2), name);
+var member = (value2, name) => isRecord(value2) ? value2[name] : void 0;
+var firstOf = (value2) => Array.isArray(value2) ? value2[0] : member(value2, "0");
 var textIn = (provider, body, shown3) => {
   const host = hostOf(provider);
   const parsed = attempt(() => parseJson(body));
   if (!parsed.ok) {
     throw new Error(`${host} answered with something that is not JSON: ${shown3.slice(0, 100)}`);
   }
-  const choice = member(member(parsed.value, "choices"), "0");
+  const choice = firstOf(member(parsed.value, "choices"));
   const text2 = member(member(choice, "message"), "content");
   if (typeof text2 !== "string" || !text2.trim()) {
     throw new Error(`${host} answered without any text`);

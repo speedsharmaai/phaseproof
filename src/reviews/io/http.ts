@@ -71,7 +71,10 @@ const sendTwice = async (provider: HttpProvider, sending: Sending, question: Que
 };
 
 const member = (value: unknown, name: string): unknown =>
-  value === null || value === undefined ? undefined : Reflect.get(Object(value), name);
+  isRecord(value) ? value[name] : undefined;
+
+// `choices` is read as a list, or as an object with a "0".
+const firstOf = (value: unknown): unknown => (Array.isArray(value) ? value[0] : member(value, '0'));
 
 const textIn = (provider: HttpProvider, body: string, shown: string): string => {
   const host = hostOf(provider);
@@ -79,7 +82,7 @@ const textIn = (provider: HttpProvider, body: string, shown: string): string => 
   if (!parsed.ok) {
     throw new Error(`${host} answered with something that is not JSON: ${shown.slice(0, 100)}`);
   }
-  const choice = member(member(parsed.value, 'choices'), '0');
+  const choice = firstOf(member(parsed.value, 'choices'));
   const text = member(member(choice, 'message'), 'content');
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error(`${host} answered without any text`);
