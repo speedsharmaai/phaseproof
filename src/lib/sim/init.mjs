@@ -47,15 +47,10 @@ function composeModel(root, file) {
 const entries = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`);
 export const prettyManifest = (m) => `{\n${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v === 'object' && !Array.isArray(v) ? `{\n    ${entries(v).join(',\n    ')}\n  }` : JSON.stringify(v)}`).join(',\n')}\n}\n`;
 
-// The words are hosts/' job. They move to the command with sim init in section 7.
-const closedWords = (root) => {
+// Answers the gate's reason when code is closed, and writes nothing then.
+export function initSim(root, args, out) {
   const closed = closedState(root);
-  return closed ? sentence(closed) : null;
-};
-
-export function simInit(root, args, out) {
-  const closed = closedWords(root);
-  if (closed) refuse(closed);
+  if (closed) return closed;
   if (existsSync(join(root, 'sim'))) refuse('sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start');
   const stack = readJson(ppPath(root, 'stack.json'), null);
   if (!stack || !Array.isArray(stack.entries)) refuse('.phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to');
@@ -134,4 +129,11 @@ export function simInit(root, args, out) {
   const problems = checkManifest(manifest);
   if (problems.length) out(`${formatProblems(problems)}\nsim up refuses until these are fixed.`);
   else out('next: read sim/, then run phaseproof sim up');
+  return null;
+}
+
+// Keeps the old call until section 7, when the command words the reason itself.
+export function simInit(root, args, out) {
+  const closed = initSim(root, args, out);
+  if (closed) refuse(sentence(closed));
 }

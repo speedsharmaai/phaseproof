@@ -11,6 +11,7 @@ import { neutral, parseArgs, say } from './internals/hosts/neutral.mjs';
 import { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken } from './internals/hosts/promise.mjs';
 import { reasonFor, sentence } from './internals/hosts/wording.mjs';
 import { run } from './internals/hook.mjs';
+import { initSim, simInit } from './internals/lib/sim/init.mjs';
 import { cli, put, tempProject } from './helpers.mjs';
 
 const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'];
@@ -150,4 +151,11 @@ test('judge, decide and closedReason answer in words', (t) => {
   assert.deepEqual(decide({ root, toolName: 'Read', toolInput: {} }), ALLOWED);
   assert.deepEqual(decide({ root, toolName: 'Write' }), ALLOWED);
   assert.equal(decide({ root, toolName: 'Bash', toolInput: { command: 'phaseproof allow x' } }).allow, false);
+});
+
+test('sim init answers the reason as data, and words it for the old call', (t) => {
+  const root = project(t);
+  const reason = { kind: 'not-approved', facts: { phase: '01' } };
+  assert.deepEqual(initSim(root, [], assert.fail), reason);
+  assert.throws(() => simInit(root, [], assert.fail), { message: sentence(reason) });
 });
