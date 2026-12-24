@@ -4,12 +4,11 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
 import { codeFingerprint, fingerprintOf, recordReview } from '../gate/io/index.ts';
-import { firstReviewer } from './first.mjs';
-import { recordHistory } from './history.mjs';
+import { firstReviewer, recordHistory } from '../reviews/io/index.ts';
 import { realOf, allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
-import { parseVerdict } from './verdict.mjs';
+import { parseVerdict } from '../reviews/index.ts';
 
 export const MAX_ROUNDS = 3;
 export const outsideFile = (root, phase, kind, provider) => ppPath(root, 'reviews', `phase-${phase}-${kind}.${provider}.md`);

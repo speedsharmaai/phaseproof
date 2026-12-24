@@ -1,6 +1,6 @@
 import { closedReason } from '../hosts/io/index.ts';
 import { recordDocsReview, recordEdit, recordReview, verify } from '../gate/io/index.ts';
-import { recordHistory } from '../lib/history.mjs';
+import { recordHistory } from '../reviews/io/index.ts';
 import { hostsOther } from '../phase/io/index.ts';
 import { findRoot, isActive } from '../lib/project.mjs';
 import { describeViolation, HOSTS, hostArg, ownerNotice } from '../hosts/index.ts';

@@ -1,1 +1,1 @@
-export { historyFile, readHistory, recordHistory } from '../../../src/lib/history.mjs';
+export { historyFile, readHistory, recordHistory } from '../../../src/reviews/io/index.ts';

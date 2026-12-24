@@ -8,12 +8,11 @@ import { doctor } from '../lib/doctor.mjs';
 import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
 import { phrase } from '../hosts/index.ts';
 import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
-import { firstReview, firstReviewer, strictFirst } from '../lib/first.mjs';
 import { hostsTable, formatHosts, LIMITS } from '../lib/hosts.mjs';
 import { hostDiagnostics } from '../lib/host-diagnostics.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from '../lib/providers.mjs';
-import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from '../lib/facts.mjs';
-import { report } from '../lib/report.mjs';
+import { brokenRulings } from '../reviews/index.ts';
+import { confirmFacts, describeFact, factsCovering, factsFor, firstReview, firstReviewer, judgeFacts, loadFacts, report, strictFirst } from '../reviews/io/index.ts';
 import { RootUnreadable, scanStack } from '../stack/io/index.ts';
 import { formatStack } from '../stack/index.ts';
 import { InitRefusal, simInit } from '../lib/sim/init.mjs';
@@ -85,7 +84,7 @@ import {
   sha256,
   writeJson,
 } from '../lib/project.mjs';
-import { parseVerdict } from '../lib/verdict.mjs';
+import { parseVerdict } from '../reviews/index.ts';
 
 const USAGE = `usage: phaseproof <command>
 
@@ -229,7 +228,7 @@ function requireReview(root, phase, kind) {
 
 function requireFirst(root, phase, kind, text, approval = null) {
   if (!strictFirst(root, kind)) return null;
-  const found = firstReview(root, phase, kind, text, approval);
+  const found = firstReview(root, { phase, kind }, { text, approval });
   if (!found.ok) refuse(`${kind} review for phase ${phase}: ${found.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
   return found;
 }
