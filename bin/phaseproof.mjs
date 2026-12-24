@@ -3677,6 +3677,19 @@ var finish = (frame, after) => {
   return mapNode(frame.line, withMerged(frame));
 };
 
+// src/stack/yaml/quoted.ts
+var QUOTED = /^(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^']*(?:''[^']*)*)'(?!'))/;
+var ESCAPES = { n: "\n", t: "	" };
+var escaped3 = (character) => ESCAPES[character] ?? character;
+var decode2 = (double, single) => double === void 0 ? (single ?? "").replaceAll("''", "'") : double.replace(/\\([\s\S])/g, (_, character) => escaped3(character));
+var unquote = (text2, line) => {
+  const found2 = QUOTED.exec(text2);
+  if (!found2) return bad(line, "a quote that is never closed");
+  const [whole2, double, single] = found2;
+  if (text2.slice(whole2.length).trim()) bad(line, "text after a closing quote");
+  return decode2(double, single);
+};
+
 // src/stack/yaml/flow-state.ts
 var MAX_DEPTH = 8;
 var KIND2 = { list: "list", map: "map" };
@@ -3719,21 +3732,6 @@ var closeCollection = (flow2) => {
 var addKey = (flow2, key3) => void flow2.open.at(-1)?.keys.push(key3);
 var attachScalar = (flow2, scalar3) => attach2(flow2, { line: flow2.line, scalar: scalar3 });
 var attachAlias = (flow2, name) => attach2(flow2, useAlias(flow2.anchors, { name, line: flow2.line, isQuiet: false }));
-
-// src/stack/yaml/quoted.ts
-var QUOTED = /^(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^']*(?:''[^']*)*)'(?!'))/;
-var ESCAPES = { n: "\n", t: "	" };
-var escaped3 = (character) => ESCAPES[character] ?? character;
-var decode2 = (double, single) => double === void 0 ? (single ?? "").replaceAll("''", "'") : double.replace(/\\([\s\S])/g, (_, character) => escaped3(character));
-var unquote = (text2, line) => {
-  const found2 = QUOTED.exec(text2);
-  if (!found2) return bad(line, "a quote that is never closed");
-  const [whole2, double, single] = found2;
-  if (text2.slice(whole2.length).trim()) bad(line, "text after a closing quote");
-  return decode2(double, single);
-};
-
-// src/stack/yaml/flow-quoted.ts
 var openQuote = (quote, role2) => ({
   at: "quoted",
   quote,
@@ -3762,8 +3760,6 @@ var readQuotedPiece = (flow2, state, handed) => {
   if (state.quote === '"') return closeQuote(flow2, state.role, state.parts);
   return { at: "closing", role: state.role, parts: state.parts };
 };
-
-// src/stack/yaml/flow-keys.ts
 var NOT_A_PAIR = 'a { } entry that is not "key: value"';
 var NOT_UNDERSTOOD = "a key this reader does not understand";
 var ENDS_A_KEY = ["", ",", "[", "]", "{", "}"];
@@ -3789,7 +3785,10 @@ var readKey = (flow2, state, piece) => {
   return state;
 };
 
-// src/stack/yaml/flow-values.ts
+// src/stack/yaml/flow.ts
+var COLON = /:(?![^ \t,}])/;
+var PIECE2 = /[[\]{},"'\\]|[ \t]+|[^[\]{},"'\\ \t]+/g;
+var pieces = (text2) => text2.split(COLON).flatMap((part, index) => [...index ? [SEPARATOR] : [], ...part.match(PIECE2) ?? []]);
 var startValue = (flow2, piece) => {
   if (piece === "[" || piece === "{") return openCollection(flow2, piece);
   if (piece === '"' || piece === "'") return openQuote(piece, "value");
@@ -3844,11 +3843,6 @@ var readAlias = (flow2, state, piece) => {
   state.parts.push(piece);
   return state;
 };
-
-// src/stack/yaml/flow.ts
-var COLON = /:(?![^ \t,}])/;
-var PIECE2 = /[[\]{},"'\\]|[ \t]+|[^[\]{},"'\\ \t]+/g;
-var pieces = (text2) => text2.split(COLON).flatMap((part, index) => [...index ? [SEPARATOR] : [], ...part.match(PIECE2) ?? []]);
 var readColon = (flow2, state, piece) => {
   if (isBlank(piece)) return state;
   if (piece === SEPARATOR) return { at: "value" };
