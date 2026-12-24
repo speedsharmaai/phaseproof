@@ -1,5 +1,5 @@
-import { HOSTS, hostArg } from '../hosts/index.mjs';
-import { closedReason, judge } from '../lib/decide.mjs';
+import { allowWhenBroken, ALLOWED, HOSTS, SILENT, silentWhenBroken } from '../hosts/index.ts';
+import { closedReason, judge } from '../hosts/io/index.ts';
 import { boundNote } from '../lib/facts.mjs';
 import { currentPhase, findRoot, isActive } from '../lib/project.mjs';
 import { roleCall } from '../lib/roles.mjs';
@@ -15,29 +15,26 @@ function agentStart(root, call) {
 const REPORTED = new Set(['claude', 'codex']);
 // Hosts whose message may carry no cwd; they are judged in the folder the hook runs in. Claude Code and Codex are read as before.
 const FROM_FOLDER = new Set(['copilot', 'gemini', 'antigravity']);
-const NOTHING = { text: '', code: 0, err: '' };
+function gateAnswer(root, host, call) {
+  if (call.tool === 'write') return judge({ root, host, write: call.paths, unreadable: call.unreadable, tool: call.toolName });
+  return call.tool === 'shell' ? judge({ root, host, command: call.command }) : ALLOWED;
+}
+
+function answerCall(adapter, raw, projectDir, host) {
+  const call = adapter.read(raw);
+  const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : undefined));
+  if (call.tool === 'agent') return adapter.answer(agentStart(root, call));
+  const d = allowWhenBroken(() => gateAnswer(root, host, call));
+  if (!d.allow) return adapter.answer({ kind: 'deny', reason: d.reason });
+  if (REPORTED.has(host) && (call.tool === 'shell' || (call.tool === 'write' && host === 'codex')) && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
+  const note = host === 'claude' && isActive(root) ? boundNote(root, call.input) : null;
+  return adapter.answer(note ? { kind: 'context', text: note } : null);
+}
 
 export function run(raw, projectDir = undefined, host = 'claude') {
   const adapter = HOSTS[host];
-  if (!adapter) return NOTHING;
-  try {
-    const call = adapter.read(raw);
-    const root = findRoot((host === 'claude' ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : undefined));
-    if (call.tool === 'agent') return adapter.answer(agentStart(root, call));
-    let d = { allow: true };
-    try {
-      if (call.tool === 'write') d = judge({ root, host, write: call.paths, unreadable: call.unreadable, tool: call.toolName });
-      else if (call.tool === 'shell') d = judge({ root, host, command: call.command });
-    } catch {
-      d = { allow: true };
-    }
-    if (!d.allow) return adapter.answer({ kind: 'deny', reason: d.reason });
-    if (REPORTED.has(host) && (call.tool === 'shell' || (call.tool === 'write' && host === 'codex')) && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
-    const note = host === 'claude' && isActive(root) ? boundNote(root, call.input) : null;
-    return adapter.answer(note ? { kind: 'context', text: note } : null);
-  } catch {
-    return NOTHING;
-  }
+  if (!adapter) return SILENT;
+  return silentWhenBroken(() => answerCall(adapter, raw, projectDir, host));
 }
 
 export const respond = (raw, projectDir, host) => run(raw, projectDir, host).text;

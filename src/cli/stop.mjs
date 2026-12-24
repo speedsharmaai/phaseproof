@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { closedReason } from '../lib/decide.mjs';
+import { closedReason } from '../hosts/io/index.ts';
 import { driftSince, isFingerprint } from '../gate/index.ts';
 import { codeFingerprint } from '../gate/io/index.ts';
 import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, ppPath, readJson, runFile, writeJson } from '../lib/project.mjs';

@@ -58,12 +58,12 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 5 · The gate and the hooks: `gate/` and `hosts/`
 
-- [ ] `gate/`: may this write happen, what drifted since approval, locks, edits, the shell reader, the test guard, checks, the budget
-- [ ] The second import cycle ends: "is this file a document" moves to `phase/`, so the drift check no longer needs the gate
-- [ ] The gate returns a reason as data. How a tool words it is the job of `hosts/`; today the gate imports Codex's wording
-- [ ] The shell reader becomes a tokeniser and functions over tokens. Before changing it, collect every command in the tests and in the golden recordings into one table of command and verdict, and run old and new against it
-- [ ] The hook's promise gets a name and a test each: a broken config, a missing folder, unreadable input and an exception inside the gate all give the same answer they give today
-- [ ] `sim init` prints the gate's reason, and `sim/` sits below `hosts/`. It returns the reason, and the command prints it with the wording from `hosts/`. Until section 7 the old call is kept working by a small function next to `sim init`
+- [x] `gate/`: may this write happen, what drifted since approval, locks, edits, the shell reader, the test guard, checks, the budget
+- [x] The second import cycle ends: "is this file a document" moves to `phase/`, so the drift check no longer needs the gate
+- [x] The gate returns a reason as data. How a tool words it is the job of `hosts/`; today the gate imports Codex's wording
+- [x] The shell reader becomes a tokeniser and functions over tokens. Before changing it, collect every command in the tests and in the golden recordings into one table of command and verdict, and run old and new against it
+- [x] The hook's promise gets a name and a test each: a broken config, a missing folder, unreadable input and an exception inside the gate all give the same answer they give today
+- [x] `sim init` prints the gate's reason, and `sim/` sits below `hosts/`. It returns the reason, and the command prints it with the wording from `hosts/`. Until section 7 the old call is kept working by a small function next to `sim init`
 
 **Check:** The golden test passes. Old and new shell readers agree on every row of the table and on 10,000 generated commands. The hook's median start-up is still within 5 ms of section 1.
 

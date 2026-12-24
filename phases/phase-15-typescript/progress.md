@@ -56,3 +56,22 @@ Noticed and left alone:
 
 - A provider in the config whose `kind` is the name of a built in object property (`"toString"`, `"constructor"`) crashes the check with a TypeError instead of being reported as a problem (`src/phase/providers/validate.ts`, `fieldFindings`).
 - `canonicalJson` recurses on JSON it did not write, as 1.0.3 did. It overflows past about 2,500 levels.
+
+## Section 5: `gate/` and `hosts/`
+
+Five stacked branches, to merge in this order: `refactor/gate`, `refactor/gate-drift`, `refactor/shell-reader`, `refactor/shell-report`, `refactor/hosts`. No logic changed.
+
+- `src/gate/` decides and returns data (`refusal.ts`). The words are in `src/hosts/wording.ts`, `closed-words.ts` and `report-words.ts`. Reading files and git is under `gate/io/`.
+- Some sentences for people are still in `gate/`: the warnings of a review's drift (`review-drift.ts`, `io/review-drift.ts`), why the tests could not be checked (`io/tampering.ts`), why a test cannot be locked (`io/locks.ts`), why a review was not recorded (`io/review-records.ts`), and the two "git took longer" lines (`io/fingerprint.ts`). Each is handed to a command or a check that is still JavaScript, so it moves when that code is converted.
+- The shell reader is `src/gate/shell/`: one regular expression cuts a command into lexemes, and small functions walk them. `tests/fixtures/gate/commands.json` holds 276 commands with the verdict 1.0.3 gave each on all five tools.
+- The hook's promise is `allowWhenBroken` and `silentWhenBroken` in `src/hosts/promise.ts`.
+- `cli/hook.mjs`, `post.mjs`, `stop.mjs` and `session.mjs` stay JavaScript until section 9.
+- `initSim` answers the gate's reason as data. `simInit` beside it words it, until section 7 moves that to the command.
+- Old and new were compared on 31,662 commands, 20,910 writes, 158,310 verdicts, 83,000 hook messages and 96 shell commands run for real in a project. The one difference was a file path inside a stack trace. The review then found one the comparisons had missed, because none of them damaged a stored record: a snapshot with a bad entry silenced the after-command report. It is fixed, and 150 damaged records now give the answers 1.0.3 gave.
+- `scripts/hook.mjs` grew from 81,129 to 92,805 bytes. Its median start was 66 and 62 ms on a write and 146 and 169 ms on a shell command, against 83 and 74 ms and 152 and 186 ms for 1.0.3 run turn by turn (two rounds of 30, load average above 20). No quiet machine was to be had.
+
+Noticed and left alone, all as in 1.0.3:
+
+- A lone backslash at the end of an unfinished double quote adds the word `undefined` to the command.
+- A `<<<` with nothing after it marks the next word, even one in a later command.
+- An approval whose `base` is not text or a list makes recording a review throw. The post hook then says nothing and skips the history and last-edit records that follow.

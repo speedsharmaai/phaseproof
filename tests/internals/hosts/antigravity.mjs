@@ -1,1 +1,1 @@
-export { answer, read } from '../../../src/hosts/antigravity.mjs';
+export { answer, read } from '../../../src/hosts/antigravity.ts';
