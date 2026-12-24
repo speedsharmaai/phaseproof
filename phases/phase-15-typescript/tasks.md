@@ -78,11 +78,11 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 7 · `sim/`
 
-- [ ] Four folders inside it: environment, scenarios, compare, browser
-- [ ] Finding the project's secrets (`collectSecrets`) moves here from `proof/`, because a run needs it before there is a report
-- [ ] `runOnce`, `createFaults` and `simUp` are split so that each step of a run is a function with a name
+- [x] Four folders inside it: environment, scenarios, compare, browser
+- [x] Finding the project's secrets (`collectSecrets`) moves here from `proof/`, because a run needs it before there is a report
+- [x] `runOnce`, `createFaults` and `simUp` are split so that each step of a run is a function with a name
 - [ ] The Docker client is handed to the functions that use it. Today 12 files under `tests/` swap it by setting a variable inside the module (`useDocker`). The doorway keeps `useDocker` for them and passes the client on
-- [ ] The test in `sim-faults` that reads every `.mjs` file under `sim/` reads `.ts` files instead. Left alone it would find none and pass
+- [x] The test in `sim-faults` that reads every `.mjs` file under `sim/` reads `.ts` files instead. Left alone it would find none and pass
 - [ ] Stopping: one function creates what is needed to stop a run, and hands it on. The variables at the top of `signals.mjs` go
 
 **Check:** The golden test and the two Docker test files pass. In a prepared copy of `examples/orders`, `sim compare` gives the same verdict for every scenario as 1.0.4. Pressing Ctrl-C in the middle of a run leaves 0 containers and 0 networks behind, three times out of three.
