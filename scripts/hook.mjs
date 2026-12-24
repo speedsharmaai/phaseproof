@@ -1169,242 +1169,6 @@ var firstClosed = (root, relativePath) => {
   return Boolean(kind && firstEntry(root, kind));
 };
 
-// src/lib/owner.mjs
-var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
-var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
-var label = (entry) => [entry.action, entry.sub, entry.flag].filter(Boolean).join(" ");
-function ownerAction(command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) {
-  const raw2 = String(command2 ?? "");
-  for (const e of list) {
-    if (!e.sub && !e.flag && raw2.split(/;|&&|\|\||\n/u).some((piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && new RegExp(`\\b${e.action}\\b`, "iu").test(piece))) return label(e);
-    for (const m of raw2.matchAll(new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${e.action}\\b`, "giu"))) {
-      const rest = raw2.slice(m.index + m[0].length).split(/[;|&\n]/u)[0].split(/\s+/u).filter(Boolean);
-      if ((!e.sub || rest[0] === e.sub) && (!e.flag || rest.includes(e.flag))) return label(e);
-    }
-  }
-  return null;
-}
-var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
-
-// src/lib/words.mjs
-var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
-var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh"]);
-var MAX_DEPTH = 3;
-var MAX_READ = 64 * 1024;
-var MAX_NEST = 200;
-var HERE = "";
-function withoutHeredocs(text2) {
-  const lines = String(text2 ?? "").split("\n");
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    out.push(lines[i]);
-    const m = /(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/.exec(lines[i]);
-    if (!m) continue;
-    let end = i + 1;
-    while (end < lines.length && (m[1] ? lines[end].trim() : lines[end]) !== m[3]) end++;
-    i = end < lines.length ? end : lines.length;
-    if (end < lines.length) out.push(lines[end].slice(lines[end].indexOf(m[3]) + m[3].length));
-  }
-  return out.join("\n");
-}
-function words(text2) {
-  const segments = [];
-  const stack = [];
-  let segment = [];
-  let own = [];
-  let overflow = false;
-  let herestring = false;
-  let pipeline = 0;
-  let value = "";
-  let started = false;
-  let quote = "";
-  let depth = 0;
-  const endWord = () => {
-    if (started) {
-      const word = herestring ? HERE + value : value;
-      segment.push(word);
-      own.push(word);
-      herestring = false;
-    }
-    value = "";
-    started = false;
-  };
-  const endSegment = (newPipeline) => {
-    endWord();
-    if (segment.length) segments.push({ words: segment, pipeline });
-    segment = [];
-    own = [];
-    if (newPipeline) pipeline++;
-  };
-  const open = (kind) => {
-    stack.push({ segment, own, value, started, quote, depth, kind });
-    segment = [];
-    own = [];
-    value = "";
-    started = false;
-    quote = "";
-    depth = 0;
-  };
-  const close = () => {
-    endWord();
-    const inner = segment;
-    if (inner.length) segments.push({ words: inner, pipeline });
-    const mine = own;
-    ({ segment, own, value, started, quote, depth } = stack.pop());
-    for (const w of mine) {
-      segment.push(w);
-      own.push(w);
-    }
-  };
-  const chars = [...withoutHeredocs(text2)];
-  for (let i = 0; i < chars.length; i++) {
-    const c = chars[i];
-    const top = stack.at(-1);
-    if (quote === "'") {
-      if (c === "'") quote = "";
-      else value += c;
-    } else if (quote === "$") {
-      if (c === "\\" && i + 1 < chars.length) value += chars[++i];
-      else if (c === "'") quote = "";
-      else value += c;
-    } else if (c === "$" && chars[i + 1] === "(") {
-      if (stack.length >= MAX_NEST) overflow = true;
-      else open("paren");
-      i++;
-    } else if (c === "`") {
-      if (top?.kind === "tick") close();
-      else if (stack.length >= MAX_NEST) overflow = true;
-      else open("tick");
-    } else if (quote === '"') {
-      if (c === '"') quote = "";
-      else if (c === "\\" && '"\\$`'.includes(chars[i + 1] ?? "")) value += chars[++i];
-      else value += c;
-    } else if (c === "$" && chars[i + 1] === "'") {
-      quote = "$";
-      started = true;
-      i++;
-    } else if (c === "'" || c === '"') {
-      quote = c;
-      started = true;
-    } else if (c === "\\") {
-      if (chars[i + 1] === "\n") i++;
-      else if (i + 1 < chars.length) {
-        value += chars[++i];
-        started = true;
-      }
-    } else if (c === "<" && chars[i + 1] === "<" && chars[i + 2] === "<") {
-      endWord();
-      herestring = true;
-      i += 2;
-    } else if (c === " " || c === "	" || c === "<" || c === ">") endWord();
-    else if (c === "&" || c === "|") {
-      const double = chars[i + 1] === c;
-      if (double) i++;
-      endSegment(c === "&" || double);
-    } else if (c === ";" || c === "\n") endSegment(true);
-    else if (c === "(") {
-      depth++;
-      endSegment(false);
-    } else if (c === ")") {
-      if (depth === 0 && top?.kind === "paren") close();
-      else {
-        depth = Math.max(0, depth - 1);
-        endSegment(false);
-      }
-    } else {
-      value += c;
-      started = true;
-    }
-  }
-  while (stack.length) close();
-  endSegment(false);
-  segments.overflow = overflow;
-  return segments;
-}
-var nameOf = (word) => word.replace(/#.*$/, "").replace(/@[^/]*$/, "").split("/").pop().replace(/\.(mjs|js|cmd|exe|git)$/i, "").toLowerCase();
-var isPhaseproof = (word) => nameOf(word) === "phaseproof";
-var lastPart = (word) => word.split("/").pop().toLowerCase();
-var DASH_C = /^-[a-z]*c[a-z]*$/i;
-function inSegment(list, actions, depth) {
-  const at = list.findIndex(isPhaseproof);
-  if (at !== -1) {
-    const hit = list.slice(at + 1).find((w) => actions.includes(w.toLowerCase()));
-    if (hit) return hit.toLowerCase();
-  }
-  if (depth >= MAX_DEPTH) return null;
-  let sawShell = false;
-  let sawEval = false;
-  for (let i = 0; i < list.length; i++) {
-    if (SHELLS.has(lastPart(list[i]))) sawShell = true;
-    else if (sawShell && list[i].startsWith(HERE)) {
-      const found = read6(list[i].slice(1), actions, depth + 1);
-      if (found) return found;
-    } else if (sawShell && DASH_C.test(list[i])) {
-      sawShell = false;
-      const script = list[i + 1] === "--" ? list[i + 2] : list[i + 1];
-      const found = script === void 0 ? null : read6(script, actions, depth + 1);
-      if (found) return found;
-    } else if (!sawEval && list[i] === "eval") {
-      sawEval = true;
-      const found = read6(list.slice(i + 1).join(" "), actions, depth + 1);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-var PREFIXES = /* @__PURE__ */ new Set(["sudo", "doas", "env", "command", "exec", "nohup", "time", "nice"]);
-function readsStdin(list) {
-  let i = 0;
-  while (i < list.length && !SHELLS.has(lastPart(list[i]))) {
-    if (!(PREFIXES.has(lastPart(list[i])) || list[i].startsWith("-") || /^\w+=/.test(list[i]))) return false;
-    i++;
-  }
-  if (i >= list.length) return false;
-  const rest = list.slice(i + 1);
-  if (rest.some((w) => DASH_C.test(w))) return false;
-  return rest.includes("-s") || rest.every((w) => w.startsWith("-"));
-}
-function oversized(command2, actions) {
-  if (!/phaseproof/i.test(command2)) return null;
-  return actions.find((a) => new RegExp(`(?<!\\w)${a}(?!\\w)`, "i").test(command2)) ?? null;
-}
-function read6(command2, actions, depth) {
-  const text2 = String(command2 ?? "");
-  if (text2.length > MAX_READ) return oversized(text2, actions);
-  const segments = words(text2);
-  if (segments.overflow) return oversized(text2, actions);
-  for (const s of segments) {
-    const found = inSegment(s.words, actions, depth);
-    if (found) return found;
-  }
-  const byPipeline = /* @__PURE__ */ new Map();
-  for (const s of segments) {
-    if (!byPipeline.has(s.pipeline)) byPipeline.set(s.pipeline, []);
-    byPipeline.get(s.pipeline).push(s);
-  }
-  for (const stages of byPipeline.values()) {
-    if (depth < MAX_DEPTH) {
-      for (let k = 1; k < stages.length; k++) {
-        if (!readsStdin(stages[k].words)) continue;
-        const fed = read6(stages[k - 1].words.join(" ").replace(/\\[nt]/g, " "), actions, depth + 1);
-        if (fed) return fed;
-      }
-    }
-    const all = stages.flatMap((s) => s.words);
-    if (!all.some((w) => lastPart(w) === "xargs") || !all.some(isPhaseproof)) continue;
-    const hit = all.flatMap((w) => w.split(/\s+/)).find((w) => actions.includes(w.toLowerCase()));
-    if (hit) return hit.toLowerCase();
-  }
-  return null;
-}
-function ownerWord(command2, actions = OWNER_WORDS, depth = 0) {
-  try {
-    return read6(command2, actions, depth);
-  } catch {
-    return oversized(String(command2 ?? ""), actions);
-  }
-}
-
 // src/gate/checks.ts
 var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
@@ -1421,6 +1185,344 @@ var TEST_FILE = [
 ];
 var NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
 var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
+
+// src/gate/owner.ts
+var OWNER_ONLY = [
+  { action: "approve" },
+  { action: "allow" },
+  { action: "install" },
+  { action: "uninstall" }
+];
+var ONLINE_ONLY = [
+  { action: "sim", sub: "run", flag: "--online" },
+  { action: "sim", sub: "up", flag: "--online" }
+];
+var OWNER_WORDS = [
+  ...OWNER_ONLY.map((entry) => entry.action),
+  ...new Set(ONLINE_ONLY.map((entry) => entry.flag))
+];
+var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
+var label = ({ action, sub, flag }) => [action, sub, flag].filter(Boolean).join(" ");
+var arrivesByXargs = (command2, { action, sub, flag }) => {
+  if (sub || flag) return false;
+  const named = new RegExp(`\\b${action}\\b`, "iu");
+  return command2.split(/;|&&|\|\||\n/u).some(
+    (piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && named.test(piece)
+  );
+};
+var isRunBy = (command2, { action, sub, flag }) => {
+  const pattern = new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${action}\\b`, "giu");
+  for (const match of command2.matchAll(pattern)) {
+    const after = command2.slice(match.index + match[0].length);
+    const [ownPart = ""] = after.split(/[;|&\n]/u);
+    const rest = ownPart.split(/\s+/u).filter(Boolean);
+    if ((!sub || rest[0] === sub) && (!flag || rest.includes(flag))) return true;
+  }
+  return false;
+};
+var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
+  const text2 = String(command2 ?? "");
+  const found = list.find((entry) => arrivesByXargs(text2, entry) || isRunBy(text2, entry));
+  return found ? label(found) : null;
+};
+
+// src/gate/shell/collector.ts
+var HERE = "";
+var completeWord = ({ pieces, words }, { completed, fed }) => {
+  if (!pieces.length) return;
+  const word = pieces.splice(0).join("");
+  words.push(fed.has(completed.length) ? HERE + word : word);
+  completed.push(word);
+};
+var completeCommand = ({ words }, pipelines) => {
+  const command2 = words.splice(0);
+  if (command2.length) pipelines.at(-1)?.push(command2);
+  return command2;
+};
+var createCollector = () => {
+  const outer = { pieces: [], words: [] };
+  const frames = [outer];
+  const pipelines = [[]];
+  const order = { completed: [], fed: /* @__PURE__ */ new Set() };
+  const current = () => frames.at(-1) ?? outer;
+  const endWord2 = () => completeWord(current(), order);
+  const endCommand2 = (endsPipeline) => {
+    endWord2();
+    completeCommand(current(), pipelines);
+    if (endsPipeline) pipelines.push([]);
+  };
+  const close2 = () => {
+    endWord2();
+    const words = completeCommand(current(), pipelines);
+    frames.pop();
+    for (const word of words) current().words.push(word);
+  };
+  return {
+    add: (text2) => void current().pieces.push(text2),
+    endWord: endWord2,
+    feedNextWord: () => void order.fed.add(order.completed.length),
+    endCommand: endCommand2,
+    open: () => void frames.push({ pieces: [], words: [] }),
+    close: close2,
+    // Closes what was left open and answers every pipeline.
+    finish: () => {
+      while (frames.length > 1) close2();
+      endCommand2(false);
+      return pipelines;
+    }
+  };
+};
+
+// src/gate/shell/programs.ts
+var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+var PREFIXES = /* @__PURE__ */ new Set(["sudo", "doas", "env", "command", "exec", "nohup", "time", "nice"]);
+var DASH_C = /^-[a-z]*c[a-z]*$/i;
+var nameOf = (word) => (word.replace(/#.*$/, "").replace(/@[^/]*$/, "").split("/").pop() ?? "").replace(/\.(mjs|js|cmd|exe|git)$/i, "").toLowerCase();
+var isPhaseproof = (word) => nameOf(word) === "phaseproof";
+var lastPart = (word) => (word.split("/").pop() ?? "").toLowerCase();
+var otherwise = (words, at, seen) => {
+  if (seen.hasEval || words[at] !== "eval") return { seen };
+  return { seen: { ...seen, hasEval: true }, script: words.slice(at + 1).join(" ") };
+};
+var look = (words, at, seen) => {
+  const word = words[at] ?? "";
+  if (SHELLS.has(lastPart(word))) return { seen: { ...seen, hasShell: true } };
+  if (!seen.hasShell) return otherwise(words, at, seen);
+  if (word.startsWith(HERE)) return { seen, script: word.slice(1) };
+  if (!DASH_C.test(word)) return otherwise(words, at, seen);
+  const script = words[at + 1] === "--" ? words[at + 2] : words[at + 1];
+  return { seen: { ...seen, hasShell: false }, script };
+};
+var walkOn = (words, at, { seen, scripts }) => {
+  const looked = look(words, at, seen);
+  if (looked.script !== void 0) scripts.push(looked.script);
+  return { seen: looked.seen, scripts };
+};
+var nestedScripts = (words) => {
+  const start = { seen: { hasShell: false, hasEval: false }, scripts: [] };
+  return words.reduce((walk2, _word, at) => walkOn(words, at, walk2), start).scripts;
+};
+var isBeforeShell = (word) => PREFIXES.has(lastPart(word)) || word.startsWith("-") || /^\w+=/.test(word);
+var readsStdin = (words) => {
+  const at = words.findIndex((word) => SHELLS.has(lastPart(word)));
+  if (at === -1 || !words.slice(0, at).every(isBeforeShell)) return false;
+  const rest = words.slice(at + 1);
+  if (rest.some((word) => DASH_C.test(word))) return false;
+  return rest.includes("-s") || rest.every((word) => word.startsWith("-"));
+};
+
+// src/gate/shell/heredocs.ts
+var HEREDOC = /(?<!<)<<(?!<)(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/;
+var afterBody = (lines, [, dash, , delimiter = ""]) => {
+  for (const line of lines) {
+    if ((dash ? line.trim() : line) === delimiter) {
+      return line.slice(line.indexOf(delimiter) + delimiter.length);
+    }
+  }
+  return null;
+};
+var withoutHeredocs = (text2) => {
+  const lines = text2.split("\n").values();
+  const kept = [];
+  for (const line of lines) {
+    kept.push(line);
+    const opening = HEREDOC.exec(line);
+    const rest = opening ? afterBody(lines, opening) : null;
+    if (rest !== null) kept.push(rest);
+  }
+  return kept.join("\n");
+};
+
+// src/gate/shell/lexemes.ts
+var LEXEME = new RegExp(
+  [
+    /\\[\s\S]?/,
+    // a backslash and what it stands before
+    /\$\(/,
+    /\$'/,
+    /<<<|&&?|\|\|?/,
+    /[^\\$'"`<>&|;() \t\n]+/,
+    // a run of ordinary characters
+    /[\s\S]/
+  ].map((part) => part.source).join("|"),
+  "gu"
+);
+var lexemes = (text2) => text2.match(LEXEME) ?? [];
+
+// src/gate/shell/words.ts
+var MAX_NEST = 200;
+var QUOTE = { none: "", single: "'", double: '"', ansi: "$'" };
+var START = { quote: QUOTE.none, parentheses: 0, around: null, hasOverflowed: false };
+var open = (mode, by, into) => {
+  const level = (mode.around?.level ?? 0) + 1;
+  if (level > MAX_NEST) return { ...mode, hasOverflowed: true };
+  into.open();
+  const { quote, parentheses, around: outer } = mode;
+  const around = { by, quote, parentheses, outer, level };
+  return { ...mode, quote: QUOTE.none, parentheses: 0, around };
+};
+var close = (mode, into) => {
+  if (!mode.around) return mode;
+  into.close();
+  const { quote, parentheses, outer } = mode.around;
+  return { ...mode, quote, parentheses, around: outer };
+};
+var quoted = (mode, quote, into) => {
+  into.add("");
+  return { ...mode, quote };
+};
+var inSingle = (mode, lexeme, into) => {
+  const isClosing = lexeme.endsWith("'") && lexeme.length <= 2;
+  into.add(isClosing ? lexeme.slice(0, -1) : lexeme);
+  return isClosing ? { ...mode, quote: QUOTE.none } : mode;
+};
+var inAnsi = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) {
+    into.add(lexeme.slice(1) || lexeme);
+    return mode;
+  }
+  return inSingle(mode, lexeme, into);
+};
+var escapedInDouble = (lexeme) => {
+  if (lexeme === "\\") return "undefined";
+  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
+};
+var inDouble = (mode, lexeme, into) => {
+  if (lexeme === '"') return { ...mode, quote: QUOTE.none };
+  into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
+  return mode;
+};
+var escaped = (mode, lexeme, into) => {
+  const next = lexeme.slice(1);
+  if (next && next !== "\n") into.add(next);
+  return mode;
+};
+var endCommand = (endsPipeline) => (mode, _lexeme, into) => {
+  into.endCommand(endsPipeline);
+  return mode;
+};
+var endWord = (mode, _lexeme, into) => {
+  into.endWord();
+  return mode;
+};
+var openParenthesis = (mode, _lexeme, into) => {
+  into.endCommand(false);
+  return { ...mode, parentheses: mode.parentheses + 1 };
+};
+var closeParenthesis = (mode, _lexeme, into) => {
+  if (mode.parentheses === 0 && mode.around?.by === "$(") return close(mode, into);
+  into.endCommand(false);
+  return { ...mode, parentheses: Math.max(0, mode.parentheses - 1) };
+};
+var UNQUOTED = /* @__PURE__ */ new Map([
+  ["$'", (mode, _lexeme, into) => quoted(mode, QUOTE.ansi, into)],
+  ["'", (mode, _lexeme, into) => quoted(mode, QUOTE.single, into)],
+  ['"', (mode, _lexeme, into) => quoted(mode, QUOTE.double, into)],
+  [
+    "<<<",
+    (mode, _lexeme, into) => {
+      into.endWord();
+      into.feedNextWord();
+      return mode;
+    }
+  ],
+  [" ", endWord],
+  ["	", endWord],
+  ["<", endWord],
+  [">", endWord],
+  ["&", endCommand(true)],
+  ["&&", endCommand(true)],
+  ["||", endCommand(true)],
+  ["|", endCommand(false)],
+  [";", endCommand(true)],
+  ["\n", endCommand(true)],
+  ["(", openParenthesis],
+  [")", closeParenthesis]
+]);
+var unquoted = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
+  const step2 = UNQUOTED.get(lexeme);
+  if (step2) return step2(mode, lexeme, into);
+  into.add(lexeme);
+  return mode;
+};
+var BY_QUOTE = {
+  [QUOTE.none]: unquoted,
+  [QUOTE.single]: inSingle,
+  [QUOTE.double]: inDouble,
+  [QUOTE.ansi]: inAnsi
+};
+var step = (mode, lexeme, into) => {
+  const isLive = mode.quote === QUOTE.none || mode.quote === QUOTE.double;
+  if (isLive && lexeme === "$(") return open(mode, "$(", into);
+  if (isLive && lexeme === "`") {
+    return mode.around?.by === "`" ? close(mode, into) : open(mode, "`", into);
+  }
+  return BY_QUOTE[mode.quote](mode, lexeme, into);
+};
+var readWords = (text2) => {
+  const into = createCollector();
+  const last = lexemes(withoutHeredocs(text2)).reduce(
+    (mode, lexeme) => step(mode, lexeme, into),
+    START
+  );
+  return { pipelines: into.finish(), hasOverflowed: last.hasOverflowed };
+};
+
+// src/gate/shell/owner-word.ts
+var MAX_READ = 64 * 1024;
+var MAX_DEPTH = 3;
+var oversized = (command2, actions) => {
+  if (!/phaseproof/i.test(command2)) return null;
+  const isNamed = (action) => new RegExp(`(?<!\\w)${action}(?!\\w)`, "i").test(command2);
+  return actions.find(isNamed) ?? null;
+};
+var firstFound = (items, find) => {
+  for (const item of items) {
+    const found = find(item);
+    if (found) return found;
+  }
+  return null;
+};
+var afterPhaseproof = (words, actions) => {
+  const at = words.findIndex(isPhaseproof);
+  if (at === -1) return null;
+  const hit = words.slice(at + 1).find((word) => actions.includes(word.toLowerCase()));
+  return hit?.toLowerCase() ?? null;
+};
+var inCommand = (words, { actions, depth }) => {
+  const direct = afterPhaseproof(words, actions);
+  if (direct || depth >= MAX_DEPTH) return direct;
+  const deeper = { actions, depth: depth + 1 };
+  return firstFound(nestedScripts(words), (script) => read6(script, deeper));
+};
+var fedToShell = (stages, { actions, depth }) => {
+  if (depth >= MAX_DEPTH) return null;
+  const feeding = stages.filter((_stage, at) => {
+    const next = stages[at + 1];
+    return next !== void 0 && readsStdin(next);
+  });
+  const deeper = { actions, depth: depth + 1 };
+  return firstFound(feeding, (stage) => read6(stage.join(" ").replace(/\\[nt]/g, " "), deeper));
+};
+var throughXargs = (stages, actions) => {
+  const words = stages.flat();
+  if (!words.some((word) => lastPart(word) === "xargs") || !words.some(isPhaseproof)) return null;
+  const parts = words.flatMap((word) => word.split(/\s+/));
+  return parts.find((part) => actions.includes(part.toLowerCase()))?.toLowerCase() ?? null;
+};
+var read6 = (command2, search) => {
+  const { actions } = search;
+  if (command2.length > MAX_READ) return oversized(command2, actions);
+  const { pipelines, hasOverflowed } = readWords(command2);
+  if (hasOverflowed) return oversized(command2, actions);
+  return firstFound(pipelines.flat(), (words) => inCommand(words, search)) ?? firstFound(pipelines, (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions));
+};
+var ownerWord = (command2, actions = OWNER_WORDS) => {
+  const text2 = String(command2 ?? "");
+  const found = attempt(() => read6(text2, { actions, depth: 0 }));
+  return found.ok ? found.value : oversized(text2, actions);
+};
 
 // src/lib/decide.mjs
 var PROTECTED_IN_BASH = /\.phaseproof[. ]*[\\/]+(gates|approvals|runs|blocks|proof\b|state\.json|reviews[\\/]+phase-\d+-[a-z]+\.[^.\s]+\.)|roles-applied\.jsonl|outside-reviews\.jsonl|phasep~\d+[\\/]+(gates|approvals|runs|blocks|proof|state\.json)\b/iu;

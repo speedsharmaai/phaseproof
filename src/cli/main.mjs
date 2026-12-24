@@ -20,7 +20,7 @@ import { SimRefusal, simDown, simStatus, simUp } from '../lib/sim/run.mjs';
 import { simRun } from '../lib/sim/session.mjs';
 import { simDrift } from '../lib/sim/drift.mjs';
 import { onlineSetup } from '../lib/sim/online.mjs';
-import { onlineSim } from '../lib/owner.mjs';
+import { onlineSim } from '../gate/index.ts';
 import { simCompare } from '../lib/sim/compare.mjs';
 import { browserDiagnostics, simPullBrowser } from '../lib/sim/browser.mjs';
 import { ProofRefusal, signProof } from '../lib/sim/proof.mjs';

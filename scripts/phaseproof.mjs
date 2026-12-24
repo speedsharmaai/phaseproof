@@ -1087,6 +1087,136 @@ var isSkipLine = (path, line) => {
 };
 var isWatched = (path) => isTestFile(path) || languageOf(path) === "rs";
 
+// src/gate/owner.ts
+var OWNER_ONLY = [
+  { action: "approve" },
+  { action: "allow" },
+  { action: "install" },
+  { action: "uninstall" }
+];
+var ONLINE_ONLY = [
+  { action: "sim", sub: "run", flag: "--online" },
+  { action: "sim", sub: "up", flag: "--online" }
+];
+var OWNER_WORDS = [
+  ...OWNER_ONLY.map((entry2) => entry2.action),
+  ...new Set(ONLINE_ONLY.map((entry2) => entry2.flag))
+];
+var onlineSim = (name, args) => name === "sim" && ONLINE_ONLY.some((entry2) => entry2.sub === args[0]) && args.includes("--online");
+
+// src/gate/shell/lexemes.ts
+var LEXEME = new RegExp(
+  [
+    /\\[\s\S]?/,
+    // a backslash and what it stands before
+    /\$\(/,
+    /\$'/,
+    /<<<|&&?|\|\|?/,
+    /[^\\$'"`<>&|;() \t\n]+/,
+    // a run of ordinary characters
+    /[\s\S]/
+  ].map((part) => part.source).join("|"),
+  "gu"
+);
+
+// src/gate/shell/words.ts
+var QUOTE = { none: "", single: "'", double: '"', ansi: "$'" };
+var START = { quote: QUOTE.none, parentheses: 0, around: null, hasOverflowed: false };
+var close = (mode, into) => {
+  if (!mode.around) return mode;
+  into.close();
+  const { quote, parentheses, outer } = mode.around;
+  return { ...mode, quote, parentheses, around: outer };
+};
+var quoted = (mode, quote, into) => {
+  into.add("");
+  return { ...mode, quote };
+};
+var inSingle = (mode, lexeme, into) => {
+  const isClosing = lexeme.endsWith("'") && lexeme.length <= 2;
+  into.add(isClosing ? lexeme.slice(0, -1) : lexeme);
+  return isClosing ? { ...mode, quote: QUOTE.none } : mode;
+};
+var inAnsi = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) {
+    into.add(lexeme.slice(1) || lexeme);
+    return mode;
+  }
+  return inSingle(mode, lexeme, into);
+};
+var escapedInDouble = (lexeme) => {
+  if (lexeme === "\\") return "undefined";
+  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
+};
+var inDouble = (mode, lexeme, into) => {
+  if (lexeme === '"') return { ...mode, quote: QUOTE.none };
+  into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
+  return mode;
+};
+var escaped = (mode, lexeme, into) => {
+  const next = lexeme.slice(1);
+  if (next && next !== "\n") into.add(next);
+  return mode;
+};
+var endCommand = (endsPipeline) => (mode, _lexeme, into) => {
+  into.endCommand(endsPipeline);
+  return mode;
+};
+var endWord = (mode, _lexeme, into) => {
+  into.endWord();
+  return mode;
+};
+var openParenthesis = (mode, _lexeme, into) => {
+  into.endCommand(false);
+  return { ...mode, parentheses: mode.parentheses + 1 };
+};
+var closeParenthesis = (mode, _lexeme, into) => {
+  if (mode.parentheses === 0 && mode.around?.by === "$(") return close(mode, into);
+  into.endCommand(false);
+  return { ...mode, parentheses: Math.max(0, mode.parentheses - 1) };
+};
+var UNQUOTED = /* @__PURE__ */ new Map([
+  ["$'", (mode, _lexeme, into) => quoted(mode, QUOTE.ansi, into)],
+  ["'", (mode, _lexeme, into) => quoted(mode, QUOTE.single, into)],
+  ['"', (mode, _lexeme, into) => quoted(mode, QUOTE.double, into)],
+  [
+    "<<<",
+    (mode, _lexeme, into) => {
+      into.endWord();
+      into.feedNextWord();
+      return mode;
+    }
+  ],
+  [" ", endWord],
+  ["	", endWord],
+  ["<", endWord],
+  [">", endWord],
+  ["&", endCommand(true)],
+  ["&&", endCommand(true)],
+  ["||", endCommand(true)],
+  ["|", endCommand(false)],
+  [";", endCommand(true)],
+  ["\n", endCommand(true)],
+  ["(", openParenthesis],
+  [")", closeParenthesis]
+]);
+var unquoted = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
+  const step2 = UNQUOTED.get(lexeme);
+  if (step2) return step2(mode, lexeme, into);
+  into.add(lexeme);
+  return mode;
+};
+var BY_QUOTE = {
+  [QUOTE.none]: unquoted,
+  [QUOTE.single]: inSingle,
+  [QUOTE.double]: inDouble,
+  [QUOTE.ansi]: inAnsi
+};
+
+// src/gate/shell/owner-word.ts
+var MAX_READ = 64 * 1024;
+
 // src/gate/io/budget.ts
 import { lstatSync as lstatSync4, readFileSync as readFileSync4 } from "node:fs";
 import { join as join9 } from "node:path";
@@ -1728,8 +1858,8 @@ var treeEntries = (output) => nulList(output).map((entry2) => {
 var plusPath = (line) => {
   const written = line.slice(4);
   if (!written.startsWith('"')) return sideB(written.replace(/\t$/, ""));
-  const unquoted = attempt(() => parseJson(written.replace(/\t.*$/, "")));
-  return unquoted.ok && typeof unquoted.value === "string" ? sideB(unquoted.value) : null;
+  const unquoted2 = attempt(() => parseJson(written.replace(/\t.*$/, "")));
+  return unquoted2.ok && typeof unquoted2.value === "string" ? sideB(unquoted2.value) : null;
 };
 var sideB = (path) => path.startsWith("b/") ? path.slice(2) : null;
 var numstat = (output) => {
@@ -2488,7 +2618,7 @@ var QUIET_KEYS = /* @__PURE__ */ new Map([
   ["test", "check"],
   ["healthcheck", "check"]
 ]);
-var isQuiet = (key3, quoted2) => !quoted2 && (QUIET_KEYS.has(key3) || key3.startsWith("x-"));
+var isQuiet = (key3, quoted3) => !quoted3 && (QUIET_KEYS.has(key3) || key3.startsWith("x-"));
 var bad = (line, why) => {
   throw new Unreadable(`line ${line}: ${why}`);
 };
@@ -2537,10 +2667,10 @@ function splitKey(text2, no) {
   const at2 = text2.search(/:(\s|$)/);
   if (at2 < 0) bad(no, 'expected "key: value"');
   let key3 = text2.slice(0, at2).trim();
-  const quoted2 = /^["']/.test(key3);
-  if (quoted2) key3 = unquote(key3, no);
+  const quoted3 = /^["']/.test(key3);
+  if (quoted3) key3 = unquote(key3, no);
   else if (/^[?[{&*!|>%@`]/.test(key3) || /["']/.test(key3)) bad(no, "a key this reader does not understand");
-  return { key: key3, quoted: quoted2, rest: text2.slice(at2 + 1).trim() };
+  return { key: key3, quoted: quoted3, rest: text2.slice(at2 + 1).trim() };
 }
 function useAlias(name, no, ctx, quiet = false) {
   if (!NAME2.test(name)) bad(no, "an alias name this reader does not understand");
@@ -2637,8 +2767,8 @@ function flowMap(st, no, depth, ctx) {
       st.i++;
       break;
     }
-    const { key: key3, quoted: quoted2 } = flowKey(st, no);
-    if (!quoted2 && key3 === "<<") bad(no, "a merge key inside a { } map");
+    const { key: key3, quoted: quoted3 } = flowKey(st, no);
+    if (!quoted3 && key3 === "<<") bad(no, "a merge key inside a { } map");
     skipSpace(st);
     const next = st.s[st.i];
     const value2 = next === "," || next === "}" ? { line: no, scalar: "" } : flowNode(st, no, depth + 1, ctx);
@@ -2727,10 +2857,10 @@ function map(rows3, pos) {
   while (pos.i < rows3.length && rows3[pos.i].indent === indent2) {
     const row2 = rows3[pos.i];
     if (isItem(row2.text)) bad(row2.no, "a list item where a key was expected");
-    const { key: key3, quoted: quoted2, rest: rest2 } = splitKey(row2.text, row2.no);
+    const { key: key3, quoted: quoted3, rest: rest2 } = splitKey(row2.text, row2.no);
     pos.i++;
-    const value2 = valueOf(rest2, row2, indent2, rows3, pos, false, isQuiet(key3, quoted2));
-    if (key3 === "<<" && !quoted2) {
+    const value2 = valueOf(rest2, row2, indent2, rows3, pos, false, isQuiet(key3, quoted3));
+    if (key3 === "<<" && !quoted3) {
       if (merges.length) bad(row2.no, "two merge keys in one map");
       merges.push({ no: row2.no, parts: merged2(value2, row2.no) });
       continue;
@@ -2968,9 +3098,9 @@ function pipName(s) {
   const pkg = s.slice(0, i);
   while (isBlank(s[i])) i++;
   if (s[i] === "[") {
-    const close = s.indexOf("]", i);
-    if (close < 0) return null;
-    i = close + 1;
+    const close2 = s.indexOf("]", i);
+    if (close2 < 0) return null;
+    i = close2 + 1;
     while (isBlank(s[i])) i++;
   }
   return i >= s.length || s[i] === ";" || s[i] === "@" || s[i] === "(" || "<>=!~".includes(s[i]) ? pkg : null;
@@ -3046,7 +3176,7 @@ function readPyproject(text2, problems) {
   let table2 = "";
   let open2 = false;
   let depth = 0;
-  const quoted2 = (s, i) => {
+  const quoted3 = (s, i) => {
     for (const text3 of quotedStrings(s)) {
       const pkg = pipName(text3.trim());
       if (/extra\s*==/.test(text3)) continue;
@@ -3057,7 +3187,7 @@ function readPyproject(text2, problems) {
   text2.split("\n").forEach((raw, i) => {
     const line = raw.replace(/(^|\s)#.*$/, "").trim();
     if (open2) {
-      quoted2(line, i);
+      quoted3(line, i);
       depth += bracketDepth(line);
       open2 = depth > 0;
       return;
@@ -3068,7 +3198,7 @@ function readPyproject(text2, problems) {
       if (/^tool\.poetry\.dependencies\./.test(table2)) note(problems, i + 1, "a dependency written as its own table, which this reader does not read");
     } else if (table2 === "project" && /^dependencies\s*=/.test(line)) {
       if (!line.includes("[")) throw new Unreadable(`line ${i + 1}: dependencies that are not a list`);
-      quoted2(line.slice(line.indexOf("[")), i);
+      quoted3(line.slice(line.indexOf("[")), i);
       depth = bracketDepth(line.slice(line.indexOf("[")));
       open2 = depth > 0;
     } else if (table2 === "tool.poetry.dependencies" && line) {
@@ -4954,17 +5084,6 @@ import { basename as basename3, dirname as dirname9, join as join23 } from "node
 
 // src/lib/decide.mjs
 import { existsSync as existsSync9, lstatSync as lstatSync11, realpathSync as realpathSync3 } from "node:fs";
-
-// src/lib/owner.mjs
-var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
-var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
-var onlineSim = (name, args) => name === "sim" && ONLINE_ONLY.some((e) => e.sub === args[0]) && args.includes("--online");
-
-// src/lib/words.mjs
-var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
-var MAX_READ = 64 * 1024;
-
-// src/lib/decide.mjs
 function closedReason(root2) {
   const phase = currentPhase(root2);
   if (!phase) return ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.";
@@ -7602,7 +7721,7 @@ ${following[n]}`;
   }
   return out;
 }
-function quoted(line) {
+function quoted2(line) {
   const found = [];
   let quote = null;
   let from = 0;
@@ -7728,7 +7847,7 @@ function parseEnv(text2, { shell = false, crowded = () => {
     const inside2 = i <= open2.until;
     const closes = inside2 && i === open2.until ? open2.at : -1;
     if (!inside2 && line.trimStart().startsWith("#")) continue;
-    const pairs = quoted(line);
+    const pairs = quoted2(line);
     const cut = commentAt(line, pairs, closes + 1);
     const runsOn = inside2 && closes === -1 || opensUnclosed(line, pairs, closes + 1, cut);
     written(runsOn ? line : line.slice(0, cut), ASSIGNMENT.exec(line)?.[1] ?? "");

@@ -889,14 +889,6 @@ var appliedFor = (root, role2, phase) => {
   return text === null ? null : lastStartOf(text, role2, phase);
 };
 
-// src/lib/owner.mjs
-var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
-var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
-
-// src/lib/words.mjs
-var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
-var MAX_READ = 64 * 1024;
-
 // src/hosts/codex.mjs
 var codex_exports = {};
 __export(codex_exports, {
@@ -949,6 +941,135 @@ var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
 // src/gate/fingerprint.ts
 var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
+
+// src/gate/owner.ts
+var OWNER_ONLY = [
+  { action: "approve" },
+  { action: "allow" },
+  { action: "install" },
+  { action: "uninstall" }
+];
+var ONLINE_ONLY = [
+  { action: "sim", sub: "run", flag: "--online" },
+  { action: "sim", sub: "up", flag: "--online" }
+];
+var OWNER_WORDS = [
+  ...OWNER_ONLY.map((entry) => entry.action),
+  ...new Set(ONLINE_ONLY.map((entry) => entry.flag))
+];
+
+// src/gate/shell/lexemes.ts
+var LEXEME = new RegExp(
+  [
+    /\\[\s\S]?/,
+    // a backslash and what it stands before
+    /\$\(/,
+    /\$'/,
+    /<<<|&&?|\|\|?/,
+    /[^\\$'"`<>&|;() \t\n]+/,
+    // a run of ordinary characters
+    /[\s\S]/
+  ].map((part) => part.source).join("|"),
+  "gu"
+);
+
+// src/gate/shell/words.ts
+var QUOTE = { none: "", single: "'", double: '"', ansi: "$'" };
+var START = { quote: QUOTE.none, parentheses: 0, around: null, hasOverflowed: false };
+var close = (mode, into) => {
+  if (!mode.around) return mode;
+  into.close();
+  const { quote, parentheses, outer } = mode.around;
+  return { ...mode, quote, parentheses, around: outer };
+};
+var quoted = (mode, quote, into) => {
+  into.add("");
+  return { ...mode, quote };
+};
+var inSingle = (mode, lexeme, into) => {
+  const isClosing = lexeme.endsWith("'") && lexeme.length <= 2;
+  into.add(isClosing ? lexeme.slice(0, -1) : lexeme);
+  return isClosing ? { ...mode, quote: QUOTE.none } : mode;
+};
+var inAnsi = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) {
+    into.add(lexeme.slice(1) || lexeme);
+    return mode;
+  }
+  return inSingle(mode, lexeme, into);
+};
+var escapedInDouble = (lexeme) => {
+  if (lexeme === "\\") return "undefined";
+  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
+};
+var inDouble = (mode, lexeme, into) => {
+  if (lexeme === '"') return { ...mode, quote: QUOTE.none };
+  into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
+  return mode;
+};
+var escaped = (mode, lexeme, into) => {
+  const next = lexeme.slice(1);
+  if (next && next !== "\n") into.add(next);
+  return mode;
+};
+var endCommand = (endsPipeline) => (mode, _lexeme, into) => {
+  into.endCommand(endsPipeline);
+  return mode;
+};
+var endWord = (mode, _lexeme, into) => {
+  into.endWord();
+  return mode;
+};
+var openParenthesis = (mode, _lexeme, into) => {
+  into.endCommand(false);
+  return { ...mode, parentheses: mode.parentheses + 1 };
+};
+var closeParenthesis = (mode, _lexeme, into) => {
+  if (mode.parentheses === 0 && mode.around?.by === "$(") return close(mode, into);
+  into.endCommand(false);
+  return { ...mode, parentheses: Math.max(0, mode.parentheses - 1) };
+};
+var UNQUOTED = /* @__PURE__ */ new Map([
+  ["$'", (mode, _lexeme, into) => quoted(mode, QUOTE.ansi, into)],
+  ["'", (mode, _lexeme, into) => quoted(mode, QUOTE.single, into)],
+  ['"', (mode, _lexeme, into) => quoted(mode, QUOTE.double, into)],
+  [
+    "<<<",
+    (mode, _lexeme, into) => {
+      into.endWord();
+      into.feedNextWord();
+      return mode;
+    }
+  ],
+  [" ", endWord],
+  ["	", endWord],
+  ["<", endWord],
+  [">", endWord],
+  ["&", endCommand(true)],
+  ["&&", endCommand(true)],
+  ["||", endCommand(true)],
+  ["|", endCommand(false)],
+  [";", endCommand(true)],
+  ["\n", endCommand(true)],
+  ["(", openParenthesis],
+  [")", closeParenthesis]
+]);
+var unquoted = (mode, lexeme, into) => {
+  if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
+  const step = UNQUOTED.get(lexeme);
+  if (step) return step(mode, lexeme, into);
+  into.add(lexeme);
+  return mode;
+};
+var BY_QUOTE = {
+  [QUOTE.none]: unquoted,
+  [QUOTE.single]: inSingle,
+  [QUOTE.double]: inDouble,
+  [QUOTE.ansi]: inAnsi
+};
+
+// src/gate/shell/owner-word.ts
+var MAX_READ = 64 * 1024;
 
 // src/lib/decide.mjs
 function closedReason(root) {
