@@ -11,7 +11,7 @@ import { attach, raise, RANK } from './internals/stack/join/attach.mjs';
 import { joinCompose, joinWorkloads, ownerFolders } from './internals/stack/join/deploy.mjs';
 import { candidateOf, joinKeys, keyEvidence } from './internals/stack/join/env.mjs';
 import { join as joinSources } from './internals/stack/join/join.mjs';
-import { byFileAndLine, listEntries, listNotChecked, listUnused } from './internals/stack/join/listed.mjs';
+import { byFileAndLine, listEntries, listFound, listNotChecked, listUnused } from './internals/stack/join/listed.mjs';
 import { joinOpenApi } from './internals/stack/join/openapi.mjs';
 import { joinPackages } from './internals/stack/join/packages.mjs';
 import { createRegistry } from './internals/stack/join/registry.mjs';
@@ -217,3 +217,18 @@ test('a scan, and whether its saved map is out of date', (t) => {
     assert.equal(staleStack(root).damaged, true, saved);
   }
 });
+
+test('the unimported packages are put on their entries before the entries are listed', () => {
+  const steps = [];
+  const slot = { canon: 'redis', folder: '.', evidence: new Map() };
+  const registry = {
+    find: () => [slot],
+    add: () => steps.push('add'),
+    all: () => (steps.push('list'), []),
+    factsOf: () => ({}),
+  };
+  const unused = [{ package: 'ioredis', kind: 'cache', key: 'redis', folder: '.', file: 'package.json', line: 1 }];
+  assert.deepEqual(listFound(registry, { unused }), { entries: [], unused: [] });
+  assert.deepEqual(steps, ['add', 'list']);
+});
+

@@ -2731,11 +2731,50 @@ var attach = (registry, wanted) => {
   return targets;
 };
 
+// src/stack/join/registry.ts
+var DEPLOYMENT = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
+var NO_FACTS = { kind: KIND.outsideApi, rank: 0 };
+var addEvidence = (slot, evidence2) => {
+  const { type, file = "", line, root: root2 } = evidence2;
+  const isHere = isWithin(slot.folder, file) || (root2 ? isWithin(slot.folder, root2) : false);
+  if (!DEPLOYMENT.has(type) && !isHere) return false;
+  const id = `${type}\0${evidence2.file}\0${line}`;
+  if (!slot.evidence.has(id)) slot.evidence.set(id, evidence2);
+  return true;
+};
+var createRegistry = () => {
+  const slots = /* @__PURE__ */ new Map();
+  const byName2 = /* @__PURE__ */ new Map();
+  const facts = /* @__PURE__ */ new Map();
+  const make = (name, folder) => {
+    const key3 = `${name}@${folder}`;
+    const known = slots.get(key3);
+    if (known) return known;
+    const slot = { canon: name, folder, evidence: /* @__PURE__ */ new Map() };
+    slots.set(key3, slot);
+    const named = byName2.get(name) ?? [];
+    named.push(slot);
+    byName2.set(name, named);
+    return slot;
+  };
+  const factsOf = (slot) => facts.get(slot) ?? NO_FACTS;
+  return {
+    make,
+    factsOf,
+    find: (name, folder) => (byName2.get(name) ?? []).filter((slot) => isRelated(slot.folder, folder)),
+    add: addEvidence,
+    learn: (slot, more) => {
+      facts.set(slot, { ...factsOf(slot), ...more });
+    },
+    has: (name) => byName2.has(name),
+    all: () => [...slots.values()]
+  };
+};
+
 // src/stack/join/asyncapi.ts
-var DEPLOYED = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
 var addChannel = (registry, { broker, file }, channel) => {
   const evidence2 = [...broker.evidence.values()];
-  const running = evidence2.find((each) => DEPLOYED.has(each.type)) ?? evidence2[0];
+  const running = evidence2.find((each) => DEPLOYMENT.has(each.type)) ?? evidence2[0];
   const slot = registry.make(`channel:${channel.name}`, broker.folder);
   const via = registry.factsOf(broker).display ?? broker.canon;
   registry.learn(slot, { kind: KIND.queue, rank: RANK.own, display: channel.name, via });
@@ -2938,6 +2977,10 @@ var listUnused = (registry, { unused }) => unused.flatMap((each) => {
   return targets.length ? [] : [rowOf(each)];
 }).sort(byFileAndLine);
 var listNotChecked = ({ notChecked }) => notChecked.map(rowOf);
+var listFound = (registry, packages) => {
+  const unused = listUnused(registry, packages);
+  return { entries: listEntries(registry), unused };
+};
 
 // src/stack/join/openapi.ts
 var fromKeys = ({ registry, seen, keysByName, confirmed }, { name, file, evidence: evidence2 }) => {
@@ -3074,46 +3117,6 @@ var joinPackages = (registry, declaring2, seen) => {
   return lists;
 };
 
-// src/stack/join/registry.ts
-var DEPLOYMENT = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
-var NO_FACTS = { kind: KIND.outsideApi, rank: 0 };
-var addEvidence = (slot, evidence2) => {
-  const { type, file = "", line, root: root2 } = evidence2;
-  const isHere = isWithin(slot.folder, file) || (root2 ? isWithin(slot.folder, root2) : false);
-  if (!DEPLOYMENT.has(type) && !isHere) return false;
-  const id = `${type}\0${evidence2.file}\0${line}`;
-  if (!slot.evidence.has(id)) slot.evidence.set(id, evidence2);
-  return true;
-};
-var createRegistry = () => {
-  const slots = /* @__PURE__ */ new Map();
-  const byName2 = /* @__PURE__ */ new Map();
-  const facts = /* @__PURE__ */ new Map();
-  const make = (name, folder) => {
-    const key3 = `${name}@${folder}`;
-    const known = slots.get(key3);
-    if (known) return known;
-    const slot = { canon: name, folder, evidence: /* @__PURE__ */ new Map() };
-    slots.set(key3, slot);
-    const named = byName2.get(name) ?? [];
-    named.push(slot);
-    byName2.set(name, named);
-    return slot;
-  };
-  const factsOf = (slot) => facts.get(slot) ?? NO_FACTS;
-  return {
-    make,
-    factsOf,
-    find: (name, folder) => (byName2.get(name) ?? []).filter((slot) => isRelated(slot.folder, folder)),
-    add: addEvidence,
-    learn: (slot, more) => {
-      facts.set(slot, { ...factsOf(slot), ...more });
-    },
-    has: (name) => byName2.has(name),
-    all: () => [...slots.values()]
-  };
-};
-
 // src/stack/join/join.ts
 var appsOf = ({ declaring: declaring2, appNames: appNames2, keys }) => {
   const manifests = declaring2.map((each) => each.manifest);
@@ -3148,9 +3151,9 @@ var join14 = (joining) => {
   const describing = { registry, seen, keysByName: byName(keys), confirmed };
   const unmatched = joinSpecs(describing, specs);
   const candidates = keys.filter((key3) => !confirmed.has(key3)).map((key3) => candidateOf(key3, seen.uses.get(key3))).sort(byFileAndLine);
-  const unused = listUnused(registry, packages);
+  const { entries: entries3, unused } = listFound(registry, packages);
   return {
-    entries: listEntries(registry),
+    entries: entries3,
     candidates,
     unused,
     notChecked: listNotChecked(packages),

@@ -10,7 +10,7 @@ export type Slot = {
 };
 
 // These say where a service runs, and count wherever the file is.
-const DEPLOYMENT: ReadonlySet<string> = new Set(['compose', 'kubernetes', 'helm', 'broker']);
+export const DEPLOYMENT: ReadonlySet<string> = new Set(['compose', 'kubernetes', 'helm', 'broker']);
 
 const NO_FACTS: EntryFacts = { kind: KIND.outsideApi, rank: 0 };
 

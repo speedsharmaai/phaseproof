@@ -5,17 +5,15 @@ import type { Channel, Spec } from '../readers/spec';
 import { ALIASES, KIND } from '../table';
 import { RANK } from './attach';
 import type { Evidence, UnmatchedSpec } from './entry';
-import type { Registry, Slot } from './registry';
+import { DEPLOYMENT, type Registry, type Slot } from './registry';
 
 type AsyncApi = Extract<Spec, { readonly type: 'asyncapi' }>;
-
-const DEPLOYED: ReadonlySet<string> = new Set(['compose', 'kubernetes', 'helm', 'broker']);
 
 type Carried = { readonly broker: Slot; readonly file: string };
 
 const addChannel = (registry: Registry, { broker, file }: Carried, channel: Channel): void => {
   const evidence = [...broker.evidence.values()];
-  const running = evidence.find((each) => DEPLOYED.has(each.type)) ?? evidence[0];
+  const running = evidence.find((each) => DEPLOYMENT.has(each.type)) ?? evidence[0];
   const slot = registry.make(`channel:${channel.name}`, broker.folder);
   const via = registry.factsOf(broker).display ?? broker.canon;
   registry.learn(slot, { kind: KIND.queue, rank: RANK.own, display: channel.name, via });

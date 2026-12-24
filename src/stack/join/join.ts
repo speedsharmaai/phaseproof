@@ -7,7 +7,7 @@ import { joinAsyncApi } from './asyncapi';
 import { joinCompose, joinWorkloads, ownerFolders, type Apps } from './deploy';
 import type { Built, Candidate, Entry, UnmatchedSpec, Unused } from './entry';
 import { candidateOf, joinKeys } from './env';
-import { byFileAndLine, listEntries, listNotChecked, listUnused } from './listed';
+import { byFileAndLine, listFound, listNotChecked } from './listed';
 import { joinOpenApi, type Describing } from './openapi';
 import { joinPackages } from './packages';
 import { createRegistry } from './registry';
@@ -74,10 +74,9 @@ export const join = (joining: Joining): Joined => {
     .filter((key) => !confirmed.has(key))
     .map((key) => candidateOf(key, seen.uses.get(key)))
     .sort(byFileAndLine);
-  // Listed first: a package with no import adds to the entries.
-  const unused = listUnused(registry, packages);
+  const { entries, unused } = listFound(registry, packages);
   return {
-    entries: listEntries(registry),
+    entries,
     candidates,
     unused,
     notChecked: listNotChecked(packages),
