@@ -20,13 +20,14 @@ export type Collector = {
 
 type Frame = { readonly pieces: string[]; readonly words: string[] };
 
-// Holds the mark from a `<<<` until a word takes it.
-type Waiting = Set<typeof HERE>;
+// Every word in the order it was completed, and the places in that order that follow a `<<<`.
+type Order = { readonly completed: string[]; readonly fed: Set<number> };
 
-const completeWord = ({ pieces, words }: Frame, waiting: Waiting): void => {
+const completeWord = ({ pieces, words }: Frame, { completed, fed }: Order): void => {
   if (!pieces.length) return;
-  const mark = waiting.delete(HERE) ? HERE : '';
-  words.push(mark + pieces.splice(0).join(''));
+  const word = pieces.splice(0).join('');
+  words.push(fed.has(completed.length) ? HERE + word : word);
+  completed.push(word);
 };
 
 // Files the words gathered so far as one command, and answers them.
@@ -40,9 +41,9 @@ export const createCollector = (): Collector => {
   const outer: Frame = { pieces: [], words: [] };
   const frames: Frame[] = [outer];
   const pipelines: string[][][] = [[]];
-  const waiting: Waiting = new Set();
+  const order: Order = { completed: [], fed: new Set() };
   const current = (): Frame => frames.at(-1) ?? outer;
-  const endWord = (): void => completeWord(current(), waiting);
+  const endWord = (): void => completeWord(current(), order);
   const endCommand = (endsPipeline: boolean): void => {
     endWord();
     completeCommand(current(), pipelines);
@@ -58,7 +59,7 @@ export const createCollector = (): Collector => {
   return {
     add: (text) => void current().pieces.push(text),
     endWord,
-    feedNextWord: () => void waiting.add(HERE),
+    feedNextWord: () => void order.fed.add(order.completed.length),
     endCommand,
     open: () => void frames.push({ pieces: [], words: [] }),
     close,
