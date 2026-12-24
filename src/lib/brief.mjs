@@ -1,7 +1,7 @@
 import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { describeFact, factsCovering } from './facts.mjs';
+import { describeFact, factsCovering } from '../reviews/io/index.ts';
 import { inStateDir, phaseDir, readText } from './project.mjs';
 import { pluginFile } from '../phase/io/index.ts';
 

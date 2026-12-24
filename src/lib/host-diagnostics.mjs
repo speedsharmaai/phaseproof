@@ -1,5 +1,5 @@
 import { allowState, loadProviders } from './providers.mjs';
-import { firstReviewer } from './first.mjs';
+import { firstReviewer } from '../reviews/io/index.ts';
 import { hostProblems, installedHosts } from './install.mjs';
 
 export function hostDiagnostics(root) {

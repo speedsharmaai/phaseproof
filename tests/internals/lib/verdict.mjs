@@ -1,1 +1,1 @@
-export { parseVerdict } from '../../../src/lib/verdict.mjs';
+export { parseVerdict } from '../../../src/reviews/index.ts';

@@ -2,9 +2,9 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { closedReason } from '../hosts/io/index.ts';
 import { lastEdit } from '../gate/io/index.ts';
-import { forgetSeen, pruneSeen } from '../lib/facts.mjs';
+import { forgetSeen, pruneSeen } from '../reviews/io/index.ts';
 import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, lockedTests, phaseDir, readJson, readText, reviewFile, runFile, SCOPE_LINES, scopeField, scopeText, visibleText } from '../lib/project.mjs';
-import { parseVerdict } from '../lib/verdict.mjs';
+import { parseVerdict } from '../reviews/index.ts';
 
 const MAX = 1500;
 const RECORDS_MAX = 1000;

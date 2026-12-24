@@ -1,8 +1,2 @@
-export {
-  ADR_LINE,
-  boundNote,
-  factsFor,
-  globMatches,
-  loadFacts,
-  rulings,
-} from '../../../src/lib/facts.mjs';
+export { ADR_LINE, globMatches, rulings } from '../../../src/reviews/index.ts';
+export { boundNote, factsFor, loadFacts } from '../../../src/reviews/io/index.ts';
