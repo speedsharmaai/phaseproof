@@ -72,3 +72,15 @@ export { captureOf } from './scenarios/references';
 export { checkScenario, formatScenarioProblems, ScenarioError } from './scenarios/scenario';
 export { EvidenceError, EVIDENCE_LIMITS, KEEP_RUNS, LARGE_VIDEO } from './browser/evidence';
 export { FaultError, type Fault, type FaultEntry } from './scenarios/fault-types';
+export { mountProblem } from './browser/mount';
+export {
+  BROWSER_DIR,
+  BrowserFail,
+  browserSpec,
+  DEFAULT_SECONDS,
+  imageRef,
+  lastChars,
+  PINNED,
+  usesBrowser,
+  type BrowserSpec,
+} from './browser/spec';

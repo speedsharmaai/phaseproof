@@ -34,3 +34,8 @@ export { collect, readShots, type Entry } from './browser/collect';
 export { copyHashed, hashFile, walk } from './browser/files';
 export { keepNewest } from './browser/keep';
 export { createFaults, type FaultContext, type Faults, type FaultStep } from './scenarios/faults';
+export { browserDiagnostics, simPullBrowser } from './browser/command';
+export { buildImage, freeGigabytes, pullBrowser, type BuiltImage } from './browser/image';
+export { referencesFor, type References } from './browser/references';
+export { runBrowser, type BrowserContext, type BrowserStep } from './browser/step';
+export { checkFiles } from './browser/test-files';
