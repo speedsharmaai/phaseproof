@@ -7,7 +7,7 @@ import { captures, compareScenario } from '../sim/compare.mjs';
 import { loadManifest } from '../sim/manifest.mjs';
 import { loadScenarios } from '../sim/scenario.mjs';
 import { CACHE, RUNS } from '../sim/session.mjs';
-import { scanStack } from '../stack.mjs';
+import { scanStack } from '../../stack/io/index.ts';
 import { judgeProof, sealedFacts } from './record.mjs';
 import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
 import { pluginFile } from '../../phase/io/index.ts';
