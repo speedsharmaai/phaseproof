@@ -11,6 +11,11 @@ import { isTestFile, TEST_GLOBS } from './internals/gate/test-files.mjs';
 import { isDoc, usableDocPath } from './internals/phase/documents.mjs';
 import * as gate from './internals/gate/index.mjs';
 
+import { driftSince, firstFew, foldedFingerprint, isCodeFile, isFingerprint } from './internals/gate/fingerprint.mjs';
+import { cannotRead, hiddenEntries, noBase, notCompared, readReviewRecord, withHidden } from './internals/gate/review-drift.mjs';
+import { createHash } from 'node:crypto';
+
+const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 test('a document is Markdown or sits in a doc path, and a path of dots names none', () => {
   assert.ok(isDoc('a/README.MD', []));
@@ -105,6 +110,42 @@ test('a check keeps the last 20 lines and why it could not run', () => {
   assert.ok(allPassed([{ code: 0 }]));
   assert.ok(!allPassed([]));
   assert.ok(!allPassed([{ code: 0 }, { code: 1 }]));
+});
+
+test('two fingerprints differ by path, content or presence; a new file git does not know is fresh', () => {
+  const before = { tracked: { a: '1', gone: '2' }, untracked: { u: '3', same: '4' } };
+  const now = { tracked: { a: '9', added: '5' }, untracked: { fresh: '6', same: '4' } };
+  assert.deepEqual(driftSince(before, now), { changed: ['a', 'added', 'gone', 'u'], fresh: ['fresh'] });
+  assert.ok(isFingerprint(before));
+  for (const bad of [null, {}, { tracked: {}, untracked: [] }, { tracked: { a: 1 }, untracked: {} }]) assert.ok(!isFingerprint(bad));
+  assert.equal(foldedFingerprint({ tracked: { b: '2' }, untracked: { a: '1' } }), sha('[[["a","1"],["b","2"]],[]]'));
+  assert.ok(isCodeFile('src/a.js', ['docs/']));
+  assert.ok(!isCodeFile('.PhaseProof/x', []));
+  assert.equal(firstFew(['a', 'b', 'c'], 2), 'a, b and 1 more');
+  assert.equal(firstFew(['a'], 2), 'a');
+});
+
+test('a recorded review is used only when it is this review and holds a fingerprint', () => {
+  const fingerprint = { tracked: {}, untracked: {} };
+  const read = (record) => readReviewRecord({ record, reviewText: 'PASS', tool: 'the tool' });
+  assert.match(read(null).why, /there is no record .* saved with the tool;/);
+  assert.match(read('text').why, /is not the one that was recorded/);
+  assert.match(read({ review: 'x' }).why, /some other way than the tool/);
+  assert.equal(read({ review: sha('PASS'), error: 'because' }).why, 'because');
+  assert.equal(read({ review: sha('PASS'), error: 5 }).why, 'the record is damaged');
+  assert.deepEqual(read({ review: sha('PASS'), base: 'b', fingerprint }), { isUsable: true, base: 'b', fingerprint });
+});
+
+test('what cannot be compared says so, and hidden files are named', () => {
+  assert.equal(notCompared('why').warning, 'code changes made after the code review were not compared: why');
+  assert.equal(noBase(true).skipped, true);
+  assert.deepEqual(noBase(false), { changed: [], fresh: [] });
+  assert.equal(cannotRead('slow').unknown, 'slow; run the gate again');
+  assert.match(cannotRead(undefined).unknown, /^git could not list or read/);
+  const drift = { changed: ['a'], fresh: [] };
+  assert.equal(withHidden(drift, []), drift);
+  assert.match(withHidden(drift, ['1', '2', '3', '4', '5', '6']).warning, /1, 2, 3, 4, 5 and 1 more$/);
+  assert.deepEqual(hiddenEntries('H a\0h b\0S c\0'), ['b', 'c']);
 });
 
 test('the last edit is read from a record of any shape', () => {

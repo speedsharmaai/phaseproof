@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { closedReason } from '../lib/decide.mjs';
-import { codeFingerprint, driftSince, isFingerprint } from '../lib/drift.mjs';
+import { driftSince, isFingerprint } from '../gate/index.ts';
+import { codeFingerprint } from '../gate/io/index.ts';
 import { approvalFile, blockFile, findRoot, gateFile, isActive, loadState, ppPath, readJson, runFile, writeJson } from '../lib/project.mjs';
 
 const nudgeFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-stop.json`);

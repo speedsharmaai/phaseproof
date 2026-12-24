@@ -17,7 +17,7 @@ import { onlineSetup } from './online.mjs';
 import { collectSecrets, makeRedactor } from '../proof/redact.mjs';
 import { SECRET_KEY } from './mocks.mjs';
 import { dockerIdentity } from './proof.mjs';
-import { fingerprintOf } from '../drift.mjs';
+import { fingerprintOf } from '../../gate/io/index.ts';
 import { approvalFile, changedSim, currentPhase, gitHead, ppPath, proofRequired, readJson, simDigests, simHash, sha256, writeJson } from '../project.mjs';
 
 export const RUNS = (root) => ppPath(root, 'runs', 'sim');
@@ -180,7 +180,7 @@ export async function runOnce(root, o, out) {
       if (!o.worktree) own = addWorktree(root, base);
       tree = (o.worktree ?? own).tree;
     }
-    const fp = () => fingerprintOf(tree ?? root, phase ?? '00', 'code', tree ? base : (base ?? gitHead(root)));
+    const fp = () => fingerprintOf(tree ?? root, phase ?? '00', { kind: 'code', base: tree ? base : (base ?? gitHead(root)) });
     const simNow = () => simHash(simDigests(root));
     const before = { code: fp(), sim: simNow() };
     const built = {};

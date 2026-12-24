@@ -1,6 +1,6 @@
 // The proof record: what the script writes after `phaseproof proof`, and the one judgement the gate and status make of it.
 import { rmSync } from 'node:fs';
-import { fingerprintOf } from '../drift.mjs';
+import { fingerprintOf } from '../../gate/io/index.ts';
 import { approvalFile, gitHead, ppPath, readJson, readText, sha256, simHash, writeJson } from '../project.mjs';
 
 export const proofFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-proof.json`);
@@ -58,7 +58,7 @@ export function judgeProof(root, phase) {
   if (record.sim !== simHash(approval.proof?.files ?? {})) return say('stale', `the proof run used a different sim/ from the one the owner signed. ${again}`, record);
   if (record.approval !== approvalId(approval)) return say('stale', `the phase was approved again after the proof run, and what should change may differ now. ${again}`, record);
   if (record.fingerprint !== null) {
-    const now = fingerprintOf(root, phase, 'code', approval.base ?? approval.head ?? gitHead(root));
+    const now = fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? gitHead(root) });
     if (now === null) return say('stale', 'the code could not be compared with the proof run: git could not list it', record);
     if (now !== record.fingerprint) return say('stale', `code changed after the proof run. ${again} again`, record);
   }

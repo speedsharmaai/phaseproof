@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { buildBrief, checkSize } from './brief.mjs';
-import { codeFingerprint, fingerprintOf, recordReview } from './drift.mjs';
+import { codeFingerprint, fingerprintOf, recordReview } from '../gate/io/index.ts';
 import { firstReviewer } from './first.mjs';
 import { recordHistory } from './history.mjs';
 import { realOf, allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
@@ -198,7 +198,7 @@ export async function runReviews(root, { phase, kind, only = null, outsideOnly =
         const key = { phase, kind, provider: r.first ? `first:${r.provider}` : r.provider };
         const used = Math.max(roundsUsed(ledger.entries, key), gitCount(root, key));
         if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
-        const fingerprint = fingerprintOf(root, phase, kind, base);
+        const fingerprint = fingerprintOf(root, phase, { kind, base });
         if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
         const last = lastAsked(ledger.entries, key, settingsHash(p));
         const settings = settingsHash(p);

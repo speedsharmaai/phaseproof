@@ -12,14 +12,14 @@ var sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // src/kernel/json.ts
 var parseJson = (text) => JSON.parse(text);
-var isRecord = (value2) => Boolean(value2) && typeof value2 === "object" && !Array.isArray(value2);
-var canonicalJson = (value2) => {
-  if (Array.isArray(value2)) return `[${value2.map(canonicalJson).join(",")}]`;
-  if (!isRecord(value2)) return JSON.stringify(value2);
-  const pairs = Object.keys(value2).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value2[key])}`);
+var isRecord = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+var canonicalJson = (value) => {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (!isRecord(value)) return JSON.stringify(value);
+  const pairs = Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(",")}}`;
 };
-var isOneOf = (values, value2) => values.some((known) => known === value2);
+var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
 var stripComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
@@ -184,7 +184,7 @@ var DEFAULT_CONFIG = {
   checks: [],
   docPaths: ["docs/", "phases/", "design/"]
 };
-var isTexts = (value2) => Array.isArray(value2) && value2.every((item) => typeof item === "string");
+var isTexts = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 var parseConfig = (raw2) => {
   const config = { ...DEFAULT_CONFIG, ...isRecord(raw2) ? raw2 : {} };
   return {
@@ -198,7 +198,7 @@ var phaseOfState = (raw2) => {
   return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
 };
 var parseApproval = (raw2) => isRecord(raw2) ? raw2 : null;
-var asKeyed = (value2) => value2 && typeof value2 === "object" ? Object.fromEntries(Object.entries(value2)) : null;
+var asKeyed = (value) => value && typeof value === "object" ? Object.fromEntries(Object.entries(value)) : null;
 var lockedOf = (approval) => asKeyed(approval?.locked);
 var signedSimOf = (approval) => {
   const proof = asKeyed(approval?.proof);
@@ -222,14 +222,14 @@ var entries = (text, name) => {
     const match = head.exec(line);
     return match ? [{ at, value: match[1] ?? "" }] : [];
   });
-  return found.map(({ at, value: value2 }, index) => ({
-    value: value2,
+  return found.map(({ at, value }, index) => ({
+    value,
     bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
   }));
 };
-var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
-var isSomething = (value2) => Boolean(value2) && value2.toLowerCase() !== "none";
-var scopeList = (text, name) => entries(text, name).flatMap(({ value: value2, bullets }) => [...value2.split(","), ...value2.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
+var scopeList = (text, name) => entries(text, name).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text, name) => {
   const match = new RegExp(heading(name), "m").exec(visibleText(text ?? ""));
   return match ? (match[1] ?? "").trim() : null;
@@ -308,7 +308,7 @@ var withLimits = (settings) => ({
 // src/phase/providers/validate.ts
 var NAME = /^[a-z][a-z0-9-]{0,30}$/;
 var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-var isWholeAboveZero = (value2) => typeof value2 === "number" && Number.isInteger(value2) && value2 > 0;
+var isWholeAboveZero = (value) => typeof value === "number" && Number.isInteger(value) && value > 0;
 var limitFindings = (entry) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
@@ -331,7 +331,7 @@ var keyFinding = (keyEnv) => {
   return [["keyEnv", "must be the name of an environment variable (not the key itself), or null"]];
 };
 var headerFinding = (headers) => {
-  const isTextObject = isRecord(headers) && Object.values(headers).every((value2) => typeof value2 === "string");
+  const isTextObject = isRecord(headers) && Object.values(headers).every((value) => typeof value === "string");
   return headers === void 0 || isTextObject ? [] : [["headers", "must be an object of text values"]];
 };
 var argumentsFinding = (command2) => {
@@ -358,8 +358,8 @@ var kindFindings = (entry) => {
 var fieldFindings = (entry) => {
   const fields = PROVIDER_FIELDS[String(entry["kind"])];
   if (!fields) {
-    const kind2 = JSON.stringify(entry["kind"]);
-    return [["kind", `${kind2} is not a kind. Use "http" or "command"`]];
+    const kind = JSON.stringify(entry["kind"]);
+    return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
   const unknown = Object.keys(entry).filter((field) => !fields.includes(field)).map((field) => {
     const known = fields.join(", ");
@@ -735,8 +735,8 @@ var scopeText = (root, phase) => {
 };
 var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
 var proofRequired = (root, phase) => {
-  const value2 = scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? "";
-  return value2.toLowerCase() === "required";
+  const value = scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? "";
+  return value.toLowerCase() === "required";
 };
 var signedParts = (root, phase) => {
   const folder = phaseDir(root, phase);
@@ -831,6 +831,29 @@ var MAX_READ = 64 * 1024;
 // src/gate/checks.ts
 var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 
+// src/gate/fingerprint.ts
+var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
+var isHashes = (value) => isRecord(value) && Object.values(value).every((hash) => typeof hash === "string");
+var isFingerprint = (value) => isRecord(value) && isHashes(value["tracked"]) && isHashes(value["untracked"]);
+var sideOf = (fingerprint, path) => {
+  if (Object.hasOwn(fingerprint.tracked, path)) return "tracked";
+  return Object.hasOwn(fingerprint.untracked, path) ? "untracked" : null;
+};
+var hashOf2 = (fingerprint, path) => Object.hasOwn(fingerprint.tracked, path) ? fingerprint.tracked[path] : fingerprint.untracked[path];
+var pathsOf = ({ tracked, untracked }) => [
+  ...Object.keys(tracked),
+  ...Object.keys(untracked)
+];
+var driftSince = (before, now) => {
+  const paths = [.../* @__PURE__ */ new Set([...pathsOf(before), ...pathsOf(now)])].sort();
+  const moved = paths.filter((path) => {
+    const isKept = sideOf(before, path) !== null && sideOf(now, path) !== null;
+    return !isKept || hashOf2(before, path) !== hashOf2(now, path);
+  });
+  const isKnown = (path) => sideOf(before, path) !== null || sideOf(now, path) === "tracked";
+  return { changed: moved.filter(isKnown), fresh: moved.filter((path) => !isKnown(path)) };
+};
+
 // src/lib/decide.mjs
 function closedReason(root) {
   const phase = currentPhase(root);
@@ -857,75 +880,92 @@ function closedReason(root) {
   return null;
 }
 
-// src/lib/drift.mjs
-import { lstatSync as lstatSync5, readlinkSync as readlinkSync3, rmSync } from "node:fs";
-import { join as join7 } from "node:path";
+// src/gate/git-output.ts
+var nulList = (output) => output.split("\0").filter(Boolean);
+
+// src/gate/tampering.ts
+var isCommitId = (base) => typeof base === "string" && /^[0-9a-f]{7,64}$/.test(base);
+
+// src/gate/io/git.ts
 import { spawnSync } from "node:child_process";
-var TIMEOUT_MS = 2e4;
-var git = (root, args, input) => spawnSync("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args], {
-  cwd: root,
+var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+var GIT_TIMEOUT_MS = 2e4;
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
+  cwd,
   input,
   encoding: "utf8",
-  maxBuffer: 256 * 1024 * 1024,
-  timeout: TIMEOUT_MS
+  maxBuffer: MAX_OUTPUT_BYTES,
+  timeout: timeoutMs
 });
-var zlist = (r) => r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
-var isCode = (rel, docPaths) => !inStateDir(rel) && !isDoc(rel, docPaths);
-var timedOut = (r) => Boolean(r.error || r.signal);
-function contentHashes(root, paths, why) {
-  const out = /* @__PURE__ */ Object.create(null);
-  const regular = [];
-  for (const path of paths) {
-    try {
-      const st = lstatSync5(join7(root, path));
-      if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync3(join7(root, path)))}`;
-      else if (st.isFile()) regular.push(path);
-      else out[path] = "not-a-file";
-    } catch {
-      out[path] = "deleted";
-    }
-  }
-  if (!regular.length) return out;
-  if (regular.some((p) => p.includes("\n"))) return null;
-  const r = git(root, ["hash-object", "--no-filters", "--stdin-paths"], `${regular.map((p) => join7(root, p)).join("\n")}
-`);
-  if (timedOut(r)) why.reason = "git took longer than 20 seconds to hash the changed files";
-  const oids = r.status === 0 ? r.stdout.trim().split("\n") : [];
-  if (oids.length !== regular.length) return null;
-  regular.forEach((p, i) => {
-    out[p] = oids[i];
-  });
-  return out;
-}
-function codeFingerprint(root, base, why = {}) {
-  if (typeof base !== "string" || !/^[0-9a-f]{7,64}$/.test(base)) return null;
+var LITERAL = ["--literal-pathspecs", "-c", "core.quotePath=false"];
+
+// src/gate/io/budget.ts
+var MAX_COUNTED_BYTES = 1024 * 1024;
+
+// src/gate/io/checks.ts
+var MAX_OUTPUT_BYTES2 = 64 * 1024 * 1024;
+
+// src/gate/io/fingerprint.ts
+import { lstatSync as lstatSync5, readlinkSync as readlinkSync3 } from "node:fs";
+import { join as join7 } from "node:path";
+var git = (root, args, input) => spawnGit(root, [...LITERAL, ...args], input === void 0 ? {} : { input });
+var hasTimedOut = (result) => Boolean(result.error || result.signal);
+var standIn = (file) => readOrDefault(() => {
+  const found = lstatSync5(file);
+  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync3(file))}`;
+  return found.isFile() ? null : "not-a-file";
+}, "deleted");
+var objectIds = (root, paths) => {
+  if (!paths.length) return { hashes: {}, hasTimedOut: false };
+  if (paths.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
+  const input = `${paths.map((path) => join7(root, path)).join("\n")}
+`;
+  const result = git(root, ["hash-object", "--no-filters", "--stdin-paths"], input);
+  const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
+  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at) => [path, oids[at] ?? ""])) : null;
+  return { hashes, hasTimedOut: hasTimedOut(result) };
+};
+var contentHashes = (root, paths) => {
+  const looked = paths.map((path) => [path, standIn(join7(root, path))]);
+  const others = looked.flatMap(
+    ([path, found]) => found === null ? [] : [[path, found]]
+  );
+  const plain = looked.filter(([, found]) => found === null).map(([path]) => path);
+  const read = objectIds(root, plain);
+  const hashes = read.hashes && { ...Object.fromEntries(others), ...read.hashes };
+  return { hashes, hasTimedOut: read.hasTimedOut };
+};
+var failed = (reason) => ({ fingerprint: null, reason });
+var LATE_LISTING = "git took longer than 20 seconds to list the changed files";
+var LATE_HASHING = "git took longer than 20 seconds to hash the changed files";
+var changedCode = (root, base) => {
   const { docPaths } = loadConfig(root);
-  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only", "-z", base, "--", "."]);
+  const flags = ["--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--name-only"];
+  const diff = git(root, ["diff", ...flags, "-z", base, "--", "."]);
   const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
-  if (timedOut(diff) || timedOut(others)) why.reason = "git took longer than 20 seconds to list the changed files";
-  const tracked = zlist(diff);
-  const untracked = zlist(others);
-  if (!tracked || !untracked) return null;
-  const t = contentHashes(root, tracked.filter((p) => isCode(p, docPaths)), why);
-  const u = contentHashes(root, untracked.filter((p) => isCode(p, docPaths)), why);
-  return t && u ? { tracked: t, untracked: u } : null;
-}
-var isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string");
-var isFingerprint = (fp) => fp !== null && typeof fp === "object" && isMap(fp.tracked) && isMap(fp.untracked);
-var kind = (fp, p) => Object.hasOwn(fp.tracked, p) ? "tracked" : Object.hasOwn(fp.untracked, p) ? "untracked" : null;
-var value = (fp, p) => Object.hasOwn(fp.tracked, p) ? fp.tracked[p] : fp.untracked[p];
-function driftSince(before, now) {
-  const changed = [];
-  const fresh = [];
-  const paths = new Set([before, now].flatMap((fp) => [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)]));
-  for (const p of [...paths].sort()) {
-    const was = kind(before, p);
-    const is = kind(now, p);
-    if (was && is && value(before, p) === value(now, p)) continue;
-    (was || is === "tracked" ? changed : fresh).push(p);
+  const isLate = hasTimedOut(diff) || hasTimedOut(others);
+  const codeOf = (result) => nulList(result.stdout).filter((path) => isCodeFile(path, docPaths));
+  const isListed = diff.status === 0 && others.status === 0;
+  const files = isListed ? { tracked: codeOf(diff), untracked: codeOf(others) } : null;
+  return { files, reason: isLate ? LATE_LISTING : void 0 };
+};
+var readFingerprint = (root, base) => {
+  if (!isCommitId(base)) return failed();
+  const { files, reason } = changedCode(root, base);
+  if (!files) return failed(reason);
+  const tracked = contentHashes(root, files.tracked);
+  const untracked = contentHashes(root, files.untracked);
+  if (tracked.hashes && untracked.hashes) {
+    return { fingerprint: { tracked: tracked.hashes, untracked: untracked.hashes } };
   }
-  return { changed, fresh };
-}
+  const isSlow = tracked.hasTimedOut || untracked.hasTimedOut;
+  return failed(isSlow ? LATE_HASHING : reason);
+};
+var codeFingerprint = (root, base) => readFingerprint(root, base).fingerprint;
+
+// src/gate/io/tampering.ts
+var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
+var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 
 // src/cli/stop.mjs
 var nudgeFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-stop.json`);
