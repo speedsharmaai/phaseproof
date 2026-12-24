@@ -20,7 +20,8 @@ import {
 } from './internals/kernel/io/index.mjs';
 import { git } from './helpers.mjs';
 
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), 'pp-kernel-')));
+// The native form, as the code uses: on Windows only that one writes out a short name such as RUNNER~1.
+const folder = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'pp-kernel-')));
 const canLink = process.platform !== 'win32';
 
 test('files are read, or a fallback or null stands in for one that cannot be', () => {
