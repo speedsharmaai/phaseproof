@@ -39,3 +39,5 @@ export { buildImage, freeGigabytes, pullBrowser, type BuiltImage } from './brows
 export { referencesFor, type References } from './browser/references';
 export { runBrowser, type BrowserContext, type BrowserStep } from './browser/step';
 export { checkFiles } from './browser/test-files';
+export type { Step, StepContext } from './scenarios/context';
+export { runScenario, type Played, type Scenario } from './scenarios/play';

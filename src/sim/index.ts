@@ -84,3 +84,6 @@ export {
   usesBrowser,
   type BrowserSpec,
 } from './browser/spec';
+export { fill, getPath, pick, type Captures } from './scenarios/fill';
+export { cutTo, NODE_22, StepFail } from './scenarios/step-fail';
+export { scrub } from './scenarios/scrub';
