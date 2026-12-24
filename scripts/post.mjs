@@ -1308,19 +1308,16 @@ var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", s
 import { spawnSync as spawnSync2 } from "node:child_process";
 
 // src/gate/blobs.ts
-var blobHashes = (output, paths) => {
-  const found = /* @__PURE__ */ new Map();
-  paths.reduce((at, path) => {
-    const lineEnd = output.indexOf(10, at);
-    if (lineEnd < 0) return output.length;
-    const [, type, size] = output.subarray(at, lineEnd).toString("utf8").split(" ");
-    const start = lineEnd + 1;
-    if (type !== "blob") return start;
-    found.set(path, sha256(output.subarray(start, start + Number(size))));
-    return start + Number(size) + 1;
-  }, 0);
-  return found;
+var readOne = (output, { next, hashes }, path) => {
+  const lineEnd = output.indexOf(10, next);
+  if (lineEnd < 0) return { next: output.length, hashes };
+  const [, type, size] = output.subarray(next, lineEnd).toString("utf8").split(" ");
+  const start = lineEnd + 1;
+  if (type !== "blob") return { next: start, hashes };
+  hashes.set(path, sha256(output.subarray(start, start + Number(size))));
+  return { next: start + Number(size) + 1, hashes };
 };
+var blobHashes = (output, paths) => paths.reduce((read6, path) => readOne(output, read6, path), { next: 0, hashes: /* @__PURE__ */ new Map() }).hashes;
 
 // src/gate/snapshot.ts
 var isSame = (before, now) => {
@@ -1333,11 +1330,9 @@ var isSame = (before, now) => {
   return before["size"] === now["size"] && before["mtime"] === now["mtime"];
 };
 var recordedEntry = (entry) => {
-  const path = isRecord(entry) ? entry["rel"] : void 0;
-  if (!isRecord(entry) || typeof path !== "string") {
-    throw new TypeError("a snapshot entry names no file");
-  }
-  return [path, entry];
+  if (entry === null || entry === void 0) throw new TypeError("a snapshot entry is empty");
+  const fields = isRecord(entry) ? entry : {};
+  return [fields["rel"], fields];
 };
 var codePaths = ({ prefix }, docPaths, topPaths) => {
   const inProject = topPaths.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length).replace(/\/$/, ""));
@@ -1347,15 +1342,12 @@ var codePaths = ({ prefix }, docPaths, topPaths) => {
 };
 var MAX_HASHED_BYTES = 1024 * 1024;
 var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var withinBudget = (files, total) => {
-  const chosen = /* @__PURE__ */ new Set();
-  files.reduce((left, { path, size }) => {
-    if (size > MAX_HASHED_BYTES || left < size) return left;
-    chosen.add(path);
-    return left - size;
-  }, total);
-  return chosen;
+var spend = ({ left, chosen }, { path, size }) => {
+  if (size > MAX_HASHED_BYTES || left < size) return { left, chosen };
+  chosen.add(path);
+  return { left: left - size, chosen };
 };
+var withinBudget = (files, total) => files.reduce(spend, { left: total, chosen: /* @__PURE__ */ new Set() }).chosen;
 var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
 var snapshotName = (projectHash, id) => `${projectHash.slice(0, 12)}-${String(id).replace(/[^\w.-]/g, "_")}.json`;
 
@@ -1392,15 +1384,15 @@ var emptyTree = (root) => {
 };
 var committedCode = (root, repo, { docPaths, from }) => {
   if (!repo.head) return [];
-  const base = from === null || from === void 0 ? emptyTree(root) : String(from);
+  const base = from ?? emptyTree(root);
   if (!base) return [];
-  const args = ["diff", "--name-only", "--no-renames", "-z", base, repo.head];
+  const args = ["diff", "--name-only", "--no-renames", "-z", String(base), repo.head];
   const result = git2(repo.top, args);
   return result.status === 0 ? codePaths(repo, docPaths, nulList(text(result))) : [];
 };
 var headHashes = (repo, paths) => {
   if (!repo.head || !paths.length) return /* @__PURE__ */ new Map();
-  const names = paths.map((path) => `${repo.head}:${repo.prefix}${path}`);
+  const names = paths.map((path) => `${repo.head}:${repo.prefix}${String(path)}`);
   const result = git2(repo.top, ["cat-file", "--batch"], Buffer.from(`${names.join("\n")}
 `));
   return result.status === 0 ? blobHashes(result.stdout, paths) : /* @__PURE__ */ new Map();
@@ -1414,6 +1406,7 @@ import { join as join10, resolve as resolve4 } from "node:path";
 import { lstatSync as lstatSync7, readFileSync as readFileSync4, readlinkSync as readlinkSync4 } from "node:fs";
 import { join as join9 } from "node:path";
 var look = (root, path) => {
+  if (typeof path !== "string") return { path, entry: { rel: path, kind: "gone" } };
   const file = join9(root, path);
   const found = attempt(() => lstatSync7(file));
   if (!found.ok) return { path, entry: { rel: path, kind: "gone" } };
@@ -1432,10 +1425,12 @@ var hashed = (root, entry) => {
 var describeFiles = (root, paths, { total, wantsHash }) => {
   const looked = paths.map((path) => look(root, path));
   const candidates = looked.flatMap(
-    ({ path, entry }) => entry.kind === "file" && "size" in entry && wantsHash(path) ? [{ path, size: entry.size }] : []
+    ({ entry }) => entry.kind === "file" && "size" in entry && wantsHash(entry.rel) ? [{ path: entry.rel, size: entry.size }] : []
   );
   const chosen = total === null ? /* @__PURE__ */ new Set() : withinBudget(candidates, total);
-  return looked.map(({ path, entry }) => chosen.has(path) ? hashed(root, entry) : entry);
+  return looked.map(
+    ({ entry }) => entry.kind === "file" && chosen.has(entry.rel) ? hashed(root, entry) : entry
+  );
 };
 
 // src/gate/io/snapshot.ts

@@ -60,16 +60,17 @@ export const committedCode = (
   { docPaths, from }: { readonly docPaths: readonly unknown[]; readonly from: unknown },
 ): string[] => {
   if (!repo.head) return [];
-  const base = from === null || from === undefined ? emptyTree(root) : String(from);
+  // As the record has it: one that is empty, 0 or false names no commit to compare with.
+  const base = from ?? emptyTree(root);
   if (!base) return [];
-  const args = ['diff', '--name-only', '--no-renames', '-z', base, repo.head];
+  const args = ['diff', '--name-only', '--no-renames', '-z', String(base), repo.head];
   const result = git(repo.top, args);
   return result.status === 0 ? codePaths(repo, docPaths, nulList(text(result))) : [];
 };
 
-export const headHashes = (repo: Repo, paths: readonly string[]): Map<string, string> => {
+export const headHashes = (repo: Repo, paths: readonly unknown[]): Map<unknown, string> => {
   if (!repo.head || !paths.length) return new Map();
-  const names = paths.map((path) => `${repo.head}:${repo.prefix}${path}`);
+  const names = paths.map((path) => `${repo.head}:${repo.prefix}${String(path)}`);
   const result = git(repo.top, ['cat-file', '--batch'], Buffer.from(`${names.join('\n')}\n`));
   return result.status === 0 ? blobHashes(result.stdout, paths) : new Map();
 };

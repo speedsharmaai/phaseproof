@@ -4,9 +4,12 @@ import { join } from 'node:path';
 import { attempt, sha256 } from '../../kernel';
 import { withinBudget, type Entry } from '../snapshot';
 
-type Looked = { readonly path: string; readonly entry: Entry };
+type Looked = { readonly path: unknown; readonly entry: Entry };
 
-const look = (root: string, path: string): Looked => {
+type FileEntry = Extract<Entry, { kind: 'file' }>;
+
+const look = (root: string, path: unknown): Looked => {
+  if (typeof path !== 'string') return { path, entry: { rel: path, kind: 'gone' } };
   const file = join(root, path);
   const found = attempt(() => lstatSync(file));
   if (!found.ok) return { path, entry: { rel: path, kind: 'gone' } };
@@ -20,7 +23,7 @@ const look = (root: string, path: string): Looked => {
 };
 
 // A file that cannot be read stays known by its size and time.
-const hashed = (root: string, entry: Entry): Entry => {
+const hashed = (root: string, entry: FileEntry): FileEntry => {
   const read = attempt(() => sha256(readFileSync(join(root, entry.rel))));
   return read.ok ? { rel: entry.rel, kind: 'file', hash: read.value } : entry;
 };
@@ -28,18 +31,22 @@ const hashed = (root: string, entry: Entry): Entry => {
 export type Wanted = {
   // Null when no file is to be hashed.
   readonly total: number | null;
-  readonly wantsHash: (path: string) => boolean;
+  readonly wantsHash: (path: unknown) => boolean;
 };
 
 export const describeFiles = (
   root: string,
-  paths: readonly string[],
+  paths: readonly unknown[],
   { total, wantsHash }: Wanted,
 ): Entry[] => {
   const looked = paths.map((path) => look(root, path));
-  const candidates = looked.flatMap(({ path, entry }) =>
-    entry.kind === 'file' && 'size' in entry && wantsHash(path) ? [{ path, size: entry.size }] : [],
+  const candidates = looked.flatMap(({ entry }) =>
+    entry.kind === 'file' && 'size' in entry && wantsHash(entry.rel)
+      ? [{ path: entry.rel, size: entry.size }]
+      : [],
   );
   const chosen = total === null ? new Set<string>() : withinBudget(candidates, total);
-  return looked.map(({ path, entry }) => (chosen.has(path) ? hashed(root, entry) : entry));
+  return looked.map(({ entry }) =>
+    entry.kind === 'file' && chosen.has(entry.rel) ? hashed(root, entry) : entry,
+  );
 };
