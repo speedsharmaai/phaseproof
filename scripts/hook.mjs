@@ -30,10 +30,10 @@ var name = "codex";
 var EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
 var HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 var FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
-function patchPaths(text2) {
-  if (typeof text2 !== "string") return null;
+function patchPaths(text3) {
+  if (typeof text3 !== "string") return null;
   const paths = [];
-  for (const raw2 of text2.split(/\r?\n/)) {
+  for (const raw2 of text3.split(/\r?\n/)) {
     const line = raw2.replace(EDGE, "");
     if (FRAME.test(line)) continue;
     const m = HEADER.exec(line);
@@ -41,7 +41,7 @@ function patchPaths(text2) {
     const path = (m[2] ?? "").replace(EDGE, "");
     if (path) paths.push(path);
   }
-  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text2) ? paths : null;
+  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text3) ? paths : null;
 }
 function read(raw2) {
   const input = JSON.parse(raw2);
@@ -54,8 +54,8 @@ function read(raw2) {
   if (input.tool_name === "Bash") return { ...base, tool: "shell", command: String(toolInput.command ?? ""), background: false };
   return { ...base, tool: null };
 }
-var say = (text2) => ({ text: text2, code: 0 });
-var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
+var say = (text3) => ({ text: text3, code: 0 });
+var phrase = (text3) => String(text3).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
 function answer(d) {
   if (!d) return say("");
   if (d.kind === "deny") return say(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: phrase(d.reason) } }));
@@ -64,7 +64,7 @@ function answer(d) {
 }
 
 // src/hosts/common.mjs
-var say2 = (text2, code2 = 0, err2 = "") => ({ text: text2, code: code2, err: err2 });
+var say2 = (text3, code2 = 0, err2 = "") => ({ text: text3, code: code2, err: err2 });
 function parseArgs(value) {
   if (typeof value !== "string") return { args: value && typeof value === "object" && !Array.isArray(value) ? value : {}, text: null };
   try {
@@ -78,10 +78,10 @@ var strings = (values) => values.flat().filter((v) => typeof v === "string" && v
 var headerPaths = (t) => [...new Set([t, t.replaceAll("\\n", "\n")].flatMap((x) => patchPaths(`*** Begin Patch
 ${x}`) ?? []))];
 var isStrings = (v) => typeof v === "string" || Array.isArray(v) && v.every((x) => typeof x === "string");
-function patchCall(args, text2, { paths, patchKeys }) {
+function patchCall(args, text3, { paths, patchKeys }) {
   const known = [...patchKeys, ...paths];
   const odd = Object.entries(args).some(([k, v]) => !known.includes(k) || !isStrings(v));
-  const patches = [...patchKeys.map((k) => args[k]), text2].filter((v) => typeof v === "string" && v.trim());
+  const patches = [...patchKeys.map((k) => args[k]), text3].filter((v) => typeof v === "string" && v.trim());
   const found = [...patches.flatMap(headerPaths), ...strings(paths.map((k) => args[k]))];
   const framed = patches.some((t) => /\*\*\* Begin Patch/.test(t) && !headerPaths(t).length);
   return { found, unreadable: odd || framed || !found.length };
@@ -91,12 +91,12 @@ function fileCall(args, { paths }) {
   return { found, unreadable: !found.length || Object.values(args).some((v) => v && typeof v === "object" && !isStrings(v)) };
 }
 function neutral(input, toolName, rawArgs, { files, patches = [], shells, paths, commands, patchKeys = ["input", "patch", "command"], careful = [] }) {
-  const { args, text: text2 } = parseArgs(rawArgs);
+  const { args, text: text3 } = parseArgs(rawArgs);
   const base = { event: input.hook_event_name ?? input.hookEventName, cwd: input.cwd, toolName, toolInput: args, input };
   const at = (p) => resolve2(input.cwd ?? ".", p);
   if (shells.includes(toolName)) return { ...base, tool: "shell", command: strings(commands.map((k) => args[k]))[0] ?? "", background: false };
   if (patches.includes(toolName)) {
-    const { found: found2, unreadable } = patchCall(args, text2, { paths, patchKeys });
+    const { found: found2, unreadable } = patchCall(args, text3, { paths, patchKeys });
     return { ...base, tool: "write", paths: found2.map(at), unreadable };
   }
   if (careful.includes(toolName)) {
@@ -139,7 +139,7 @@ function read3(raw2) {
   }
   return { ...base, tool: null };
 }
-var say3 = (text2) => ({ text: text2, code: 0 });
+var say3 = (text3) => ({ text: text3, code: 0 });
 function answer3(d) {
   if (!d) return say3("");
   if (d.kind === "deny") return say3(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: d.reason } }));
@@ -211,7 +211,7 @@ import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // src/kernel/json.ts
-var parseJson = (text2) => JSON.parse(text2);
+var parseJson = (text3) => JSON.parse(text3);
 var isRecord = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 var canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -222,15 +222,15 @@ var canonicalJson = (value) => {
 var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
-var stripComments = (text2) => text2.replace(/<!--[\s\S]*?(-->|$)/g, "");
-var strip = (text2, reach) => {
-  if (reach === 0) return stripComments(text2);
-  const half = strip(text2, reach - 1);
-  return half === text2 ? half : strip(half, reach - 1);
+var stripComments = (text3) => text3.replace(/<!--[\s\S]*?(-->|$)/g, "");
+var strip = (text3, reach) => {
+  if (reach === 0) return stripComments(text3);
+  const half = strip(text3, reach - 1);
+  return half === text3 ? half : strip(half, reach - 1);
 };
-var stripUntilStable = (text2, reach) => {
-  const next = strip(text2, reach);
-  return next === text2 ? text2 : stripUntilStable(next, reach + 1);
+var stripUntilStable = (text3, reach) => {
+  const next = strip(text3, reach);
+  return next === text3 ? text3 : stripUntilStable(next, reach + 1);
 };
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
@@ -251,7 +251,7 @@ var readOrDefault = (read7, fallback) => {
 };
 
 // src/kernel/paths.ts
-var nfc = (text2) => text2.normalize("NFC");
+var nfc = (text3) => text3.normalize("NFC");
 var foldName = (name6) => nfc(name6).toUpperCase().toLowerCase();
 var samePath = (first, second) => foldName(first) === foldName(second);
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
@@ -282,18 +282,18 @@ var deepestResolved = (folders, realOf2) => {
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
 // src/kernel/text.ts
-var toLf = (text2) => text2.replace(/\r\n/g, "\n");
-var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
-` : text2;
+var toLf = (text3) => text3.replace(/\r\n/g, "\n");
+var endWithNewline = (text3) => text3 && !text3.endsWith("\n") ? `${text3}
+` : text3;
 
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
 var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
-var writeText = (file, text2) => {
+var writeText = (file, text3) => {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text2);
+  writeFileSync(file, text3);
 };
 var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
 `);
@@ -305,9 +305,9 @@ var canTakeLine = (file) => {
 };
 var ensureLine = (file, line) => {
   if (!canTakeLine(file)) return;
-  const text2 = readText(file) ?? "";
-  if (text2.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
-  writeText(file, `${endWithNewline(text2)}${line}
+  const text3 = readText(file) ?? "";
+  if (text3.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
+  writeText(file, `${endWithNewline(text3)}${line}
 `);
 };
 
@@ -404,11 +404,11 @@ var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
 var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
 
 // src/phase/hashes.ts
-var unticked = (text2) => toLf(text2).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+var unticked = (text3) => toLf(text3).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
 var hashOf = (signed, normalize) => {
   const parts = [
-    ...signed.docs.map(({ name: name6, text: text2 }) => `${name6}
-${normalize(name6, text2)}`),
+    ...signed.docs.map(({ name: name6, text: text3 }) => `${name6}
+${normalize(name6, text3)}`),
     ...signed.locked.map(({ path, digest }) => `locked ${path}
 ${digest}`),
     ...signed.sim ? [`sim
@@ -417,8 +417,8 @@ ${JSON.stringify(Object.entries(signed.sim))}`] : []
   return sha256(parts.join("\n---\n"));
 };
 var scopeHashesOf = (signed) => ({
-  folded: hashOf(signed, (name6, text2) => name6 === "tasks.md" ? unticked(text2) : toLf(text2)),
-  raw: hashOf(signed, (_name, text2) => text2)
+  folded: hashOf(signed, (name6, text3) => name6 === "tasks.md" ? unticked(text3) : toLf(text3)),
+  raw: hashOf(signed, (_name, text3) => text3)
 });
 
 // src/phase/parsers.ts
@@ -457,8 +457,8 @@ var bulletsIn = (region) => {
   const end = list.findIndex((line) => !BULLET.test(line));
   return list.slice(0, end === -1 ? list.length : end).map((line) => line.replace(BULLET, ""));
 };
-var entries = (text2, name6) => {
-  const lines = visibleText(text2 ?? "").split("\n");
+var entries = (text3, name6) => {
+  const lines = visibleText(text3 ?? "").split("\n");
   const head = new RegExp(heading(name6));
   const found = lines.flatMap((line, at) => {
     const match = head.exec(line);
@@ -471,9 +471,9 @@ var entries = (text2, name6) => {
 };
 var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
-var scopeList = (text2, name6) => entries(text2, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
-var scopeField = (text2, name6) => {
-  const match = new RegExp(heading(name6), "m").exec(visibleText(text2 ?? ""));
+var scopeList = (text3, name6) => entries(text3, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var scopeField = (text3, name6) => {
+  const match = new RegExp(heading(name6), "m").exec(visibleText(text3 ?? ""));
   return match ? (match[1] ?? "").trim() : null;
 };
 
@@ -1221,8 +1221,8 @@ var isRunBy = (command2, { action, sub, flag }) => {
   return false;
 };
 var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
-  const text2 = String(command2 ?? "");
-  const found = list.find((entry) => arrivesByXargs(text2, entry) || isRunBy(text2, entry));
+  const text3 = String(command2 ?? "");
+  const found = list.find((entry) => arrivesByXargs(text3, entry) || isRunBy(text3, entry));
   return found ? label(found) : null;
 };
 
@@ -1258,7 +1258,7 @@ var createCollector = () => {
     for (const word of words) current().words.push(word);
   };
   return {
-    add: (text2) => void current().pieces.push(text2),
+    add: (text3) => void current().pieces.push(text3),
     endWord: endWord2,
     feedNextWord: () => void order.fed.add(order.completed.length),
     endCommand: endCommand2,
@@ -1321,8 +1321,8 @@ var afterBody = (lines, [, dash, , delimiter = ""]) => {
   }
   return null;
 };
-var withoutHeredocs = (text2) => {
-  const lines = text2.split("\n").values();
+var withoutHeredocs = (text3) => {
+  const lines = text3.split("\n").values();
   const kept = [];
   for (const line of lines) {
     kept.push(line);
@@ -1347,7 +1347,7 @@ var LEXEME = new RegExp(
   ].map((part) => part.source).join("|"),
   "gu"
 );
-var lexemes = (text2) => text2.match(LEXEME) ?? [];
+var lexemes = (text3) => text3.match(LEXEME) ?? [];
 
 // src/gate/shell/words.ts
 var MAX_NEST = 200;
@@ -1460,9 +1460,9 @@ var step = (mode, lexeme, into) => {
   }
   return BY_QUOTE[mode.quote](mode, lexeme, into);
 };
-var readWords = (text2) => {
+var readWords = (text3) => {
   const into = createCollector();
-  const last = lexemes(withoutHeredocs(text2)).reduce(
+  const last = lexemes(withoutHeredocs(text3)).reduce(
     (mode, lexeme) => step(mode, lexeme, into),
     START
   );
@@ -1519,9 +1519,9 @@ var read6 = (command2, search) => {
   return firstFound(pipelines.flat(), (words) => inCommand(words, search)) ?? firstFound(pipelines, (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions));
 };
 var ownerWord = (command2, actions = OWNER_WORDS) => {
-  const text2 = String(command2 ?? "");
-  const found = attempt(() => read6(text2, { actions, depth: 0 }));
-  return found.ok ? found.value : oversized(text2, actions);
+  const text3 = String(command2 ?? "");
+  const found = attempt(() => read6(text3, { actions, depth: 0 }));
+  return found.ok ? found.value : oversized(text3, actions);
 };
 
 // src/lib/decide.mjs
@@ -1663,7 +1663,7 @@ var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
 var FILE_TOOLS2 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 var factsRecord = (root) => ppPath(root, "runs", "facts.json");
 var seenFile = (root, session) => ppPath(root, "cache", `seen-${String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80)}.json`);
-var clip = (text2, max) => text2.length > max ? `${text2.slice(0, max - 3)}...` : text2;
+var clip = (text3, max) => text3.length > max ? `${text3.slice(0, max - 3)}...` : text3;
 var patternsOf = (list) => list.split(",").map((p) => p.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter((p) => p && p.length <= MAX_PATTERN && p.toLowerCase() !== "none");
 function partMatches(p, s) {
   let pi = 0;
@@ -1712,8 +1712,8 @@ function learning(line) {
   for (const m of end.matchAll(/\(applies to:/gi)) at = m.index;
   const head = at === -1 ? null : BULLET2.exec(end.slice(0, at));
   if (!head) return null;
-  const text2 = end.slice(head[0].length, at).trim();
-  return text2 ? { text: text2, list: end.slice(at + APPLIES.length, -1) } : null;
+  const text3 = end.slice(head[0].length, at).trim();
+  return text3 ? { text: text3, list: end.slice(at + APPLIES.length, -1) } : null;
 }
 function readSource(root, rel) {
   try {
@@ -1737,9 +1737,9 @@ ${f.patterns.join(",")}`).slice(0, 10);
 function loadFacts(root) {
   const facts = [];
   for (const source of sources(root)) {
-    const text2 = readSource(root, source);
-    if (!text2) continue;
-    const lines = text2.replace(/\r/g, "").split("\n");
+    const text3 = readSource(root, source);
+    if (!text3) continue;
+    const lines = text3.replace(/\r/g, "").split("\n");
     if (source === "docs/learnings.md") {
       lines.forEach((line, i) => {
         const m = learning(line);
@@ -1802,117 +1802,181 @@ function boundNote(root, input) {
   }
 }
 
-// src/lib/shell.mjs
-import { existsSync as existsSync6, lstatSync as lstatSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync as readdirSync5, readlinkSync as readlinkSync3, renameSync, rmSync as rmSync2, statSync as statSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join9, resolve as resolve5 } from "node:path";
-import { spawnSync as spawnSync2 } from "node:child_process";
-var MAX_HASHED_BYTES = 1024 * 1024;
-var MAX_HASHED_FILES = 2e3;
-var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var OWN_FILE = /^[0-9a-f]{12}-[\w.-]+\.json(\.tmp)?$/;
-var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
-var git2 = (cwd, args, input) => spawnSync2("git", ["--no-optional-locks", "--literal-pathspecs", ...args], { cwd, input, encoding: "buffer", maxBuffer: 256 * 1024 * 1024 });
-var isRealDir = (path) => {
-  try {
-    const st = lstatSync6(path);
-    return st.isDirectory() && !st.isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-var isLink = (path) => {
-  try {
-    return lstatSync6(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-function storeDir(root) {
-  const r = git2(root, ["rev-parse", "--git-path", "phaseproof"]);
-  if (r.status !== 0) return null;
-  const dir = resolve5(root, r.stdout.toString("utf8").trim());
-  if (existsSync6(dir) || isLink(dir)) return isRealDir(dir) ? dir : null;
-  return dir;
-}
-var projectKey = (root) => sha256(resolve5(root)).slice(0, 12);
-var snapshotFile = (dir, root, id) => join9(dir, `${projectKey(root)}-${String(id).replace(/[^\w.-]/g, "_")}.json`);
-function repoState(root) {
-  const r = git2(root, ["rev-parse", "--show-toplevel", "--show-prefix"]);
-  if (r.status !== 0) return null;
-  const [top, prefix = ""] = r.stdout.toString("utf8").split("\n");
-  const head = git2(root, ["rev-parse", "-q", "--verify", "HEAD"]);
-  return { top, prefix, head: head.status === 0 ? head.stdout.toString("utf8").trim() : null };
-}
-function toCode(state, docPaths, topPaths) {
-  const out = /* @__PURE__ */ new Set();
-  for (const p of topPaths) {
-    if (!p.startsWith(state.prefix)) continue;
-    const rel = p.slice(state.prefix.length).replace(/\/$/, "");
-    if (rel && !inStateDir(rel) && !isDoc(rel, docPaths)) out.add(rel);
-  }
-  return [...out];
-}
-function changedPaths(root, state, docPaths) {
-  const r = git2(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]);
-  if (r.status !== 0) return null;
-  const parts = r.stdout.toString("utf8").split("\0").filter(Boolean);
+// src/gate/git-output.ts
+var nulList = (output) => output.split("\0").filter(Boolean);
+var statusPaths = (output) => {
+  const records = nulList(output).values();
   const paths = [];
-  for (let i = 0; i < parts.length; i++) {
-    const code2 = parts[i].slice(0, 2);
-    paths.push(parts[i].slice(3));
-    if (code2.includes("R") || code2.includes("C")) paths.push(parts[++i]);
+  for (const record of records) {
+    paths.push(record.slice(3));
+    if (/[RC]/.test(record.slice(0, 2))) paths.push(records.next().value ?? "");
   }
-  return toCode(state, docPaths, paths).filter((rel) => simZone(root, rel) !== "open");
-}
-function describe(root, rel, budget) {
-  let st;
-  try {
-    st = lstatSync6(join9(root, rel));
-  } catch {
-    return { rel, kind: "gone" };
+  return paths;
+};
+
+// src/gate/io/git.ts
+var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+// src/gate/io/budget.ts
+var MAX_COUNTED_BYTES = 1024 * 1024;
+
+// src/gate/io/checks.ts
+var MAX_OUTPUT_BYTES2 = 64 * 1024 * 1024;
+
+// src/gate/io/tampering.ts
+var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
+var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
+
+// src/gate/io/repo.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+
+// src/gate/snapshot.ts
+var codePaths = ({ prefix }, docPaths, topPaths) => {
+  const inProject = topPaths.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length).replace(/\/$/, ""));
+  return [...new Set(inProject)].filter(
+    (path) => path && !inStateDir(path) && !isDoc(path, docPaths)
+  );
+};
+var MAX_HASHED_BYTES = 1024 * 1024;
+var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
+var spend = ({ left, chosen }, { path, size }) => {
+  if (size > MAX_HASHED_BYTES || left < size) return { left, chosen };
+  chosen.add(path);
+  return { left: left - size, chosen };
+};
+var withinBudget = (files, total) => files.reduce(spend, { left: total, chosen: /* @__PURE__ */ new Set() }).chosen;
+var SNAPSHOT_FILE = /^[0-9a-f]{12}-[\w.-]+\.json(\.tmp)?$/;
+var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
+var isSnapshotName = (name6) => SNAPSHOT_FILE.test(name6);
+var isExpired = (modifiedMs, nowMs) => nowMs - modifiedMs > SNAPSHOT_TTL_MS;
+var snapshotName = (projectHash, id) => `${projectHash.slice(0, 12)}-${String(id).replace(/[^\w.-]/g, "_")}.json`;
+
+// src/gate/io/repo.ts
+var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
+var git2 = (cwd, args, input) => spawnSync2("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
+  cwd,
+  input,
+  encoding: "buffer",
+  maxBuffer: MAX_OUTPUT_BYTES3
+});
+var text = (result) => result.stdout.toString("utf8");
+var gitPath = (root) => {
+  const result = git2(root, ["rev-parse", "--git-path", "phaseproof"]);
+  return result.status === 0 ? text(result).trim() : null;
+};
+var readRepo = (root) => {
+  const result = git2(root, ["rev-parse", "--show-toplevel", "--show-prefix"]);
+  if (result.status !== 0) return null;
+  const [top = "", prefix = ""] = text(result).split("\n");
+  const head = git2(root, ["rev-parse", "-q", "--verify", "HEAD"]);
+  return { top, prefix, head: head.status === 0 ? text(head).trim() : null };
+};
+var changedPaths = (root, repo, docPaths) => {
+  const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."];
+  const result = git2(root, args);
+  if (result.status !== 0) return null;
+  const paths = codePaths(repo, docPaths, statusPaths(text(result)));
+  return paths.filter((path) => simZone(root, path) !== "open");
+};
+
+// src/gate/io/snapshot.ts
+import {
+  existsSync as existsSync6,
+  lstatSync as lstatSync7,
+  mkdirSync as mkdirSync3,
+  readdirSync as readdirSync5,
+  renameSync,
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
+import { join as join10, resolve as resolve5 } from "node:path";
+
+// src/gate/io/describe.ts
+import { lstatSync as lstatSync6, readFileSync as readFileSync4, readlinkSync as readlinkSync3 } from "node:fs";
+import { join as join9 } from "node:path";
+var look2 = (root, path) => {
+  if (typeof path !== "string") return { path, entry: { rel: path, kind: "gone" } };
+  const file = join9(root, path);
+  const found = attempt(() => lstatSync6(file));
+  if (!found.ok) return { path, entry: { rel: path, kind: "gone" } };
+  const stats = found.value;
+  if (stats.isSymbolicLink()) {
+    return { path, entry: { rel: path, kind: "link", target: readlinkSync3(file) } };
   }
-  if (st.isSymbolicLink()) return { rel, kind: "link", target: readlinkSync3(join9(root, rel)) };
-  if (!st.isFile()) return { rel, kind: "other" };
-  if (!budget || st.size > MAX_HASHED_BYTES || budget.left < st.size) return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
-  try {
-    budget.left -= st.size;
-    return { rel, kind: "file", hash: sha256(readFileSync4(join9(root, rel))) };
-  } catch {
-    return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
+  if (!stats.isFile()) return { path, entry: { rel: path, kind: "other" } };
+  const { size, mtimeMs: mtime } = stats;
+  return { path, entry: { rel: path, kind: "file", size, mtime } };
+};
+var hashed = (root, entry) => {
+  const read7 = attempt(() => sha256(readFileSync4(join9(root, entry.rel))));
+  return read7.ok ? { rel: entry.rel, kind: "file", hash: read7.value } : entry;
+};
+var describeFiles = (root, paths, { total, wantsHash }) => {
+  const looked = paths.map((path) => look2(root, path));
+  const candidates = looked.flatMap(
+    ({ entry }) => entry.kind === "file" && "size" in entry && wantsHash(entry.rel) ? [{ path: entry.rel, size: entry.size }] : []
+  );
+  const chosen = total === null ? /* @__PURE__ */ new Set() : withinBudget(candidates, total);
+  return looked.map(
+    ({ entry }) => entry.kind === "file" && chosen.has(entry.rel) ? hashed(root, entry) : entry
+  );
+};
+
+// src/gate/io/snapshot.ts
+var MAX_HASHED_FILES = 2e3;
+var isRealFolder = (path) => readOrDefault(() => {
+  const stats = lstatSync7(path);
+  return stats.isDirectory() && !stats.isSymbolicLink();
+}, false);
+var isLink = (path) => readOrDefault(() => lstatSync7(path).isSymbolicLink(), false);
+var storeDir = (root) => {
+  const path = gitPath(root);
+  if (path === null) return null;
+  const folder = resolve5(root, path);
+  if (existsSync6(folder) || isLink(folder)) return isRealFolder(folder) ? folder : null;
+  return folder;
+};
+var snapshotFile = (folder, root, id) => join10(folder, snapshotName(sha256(resolve5(root)), id));
+var prune = (folder) => {
+  if (!isRealFolder(folder)) return;
+  for (const name6 of readdirSync5(folder).filter(isSnapshotName)) {
+    attempt(() => {
+      const stats = lstatSync7(join10(folder, name6));
+      if (stats.isFile() && isExpired(stats.mtimeMs, Date.now())) {
+        rmSync2(join10(folder, name6), { force: true });
+      }
+    });
   }
-}
-function prune(dir) {
-  if (!isRealDir(dir)) return;
-  for (const name6 of readdirSync5(dir)) {
-    if (!OWN_FILE.test(name6)) continue;
-    try {
-      const st = lstatSync6(join9(dir, name6));
-      if (st.isFile() && Date.now() - st.mtimeMs > SNAPSHOT_TTL_MS) rmSync2(join9(dir, name6), { force: true });
-    } catch {
-    }
-  }
-}
-function snapshot(root, id, { background = false } = {}) {
-  if (!id || background) return false;
-  const dir = storeDir(root);
-  if (!dir) return false;
-  const state = repoState(root);
-  if (!state) return false;
-  const { docPaths } = loadConfig(root);
-  const paths = changedPaths(root, state, docPaths);
-  if (!paths) return false;
-  mkdirSync3(dir, { recursive: true });
-  if (!isRealDir(dir)) return false;
-  prune(dir);
-  const hash = paths.length <= MAX_HASHED_FILES;
-  const budget = hash ? { left: MAX_HASHED_TOTAL } : null;
-  const entries2 = paths.map((rel) => describe(root, rel, budget));
-  const file = snapshotFile(dir, root, id);
+};
+var writeFresh = (file, content) => {
   rmSync2(`${file}.tmp`, { force: true });
-  writeFileSync2(`${file}.tmp`, JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), head: state.head, docPaths, hash, entries: entries2 }), { flag: "wx" });
+  writeFileSync2(`${file}.tmp`, content, { flag: "wx" });
   renameSync(`${file}.tmp`, file);
+};
+var readBefore = (root) => {
+  const folder = storeDir(root);
+  if (!folder) return null;
+  const repo = readRepo(root);
+  if (!repo) return null;
+  const { docPaths } = loadConfig(root);
+  const paths = changedPaths(root, repo, docPaths);
+  return paths && { folder, head: repo.head, docPaths, paths };
+};
+var snapshot = (root, id, { background = false } = {}) => {
+  if (!id || background) return false;
+  const before = readBefore(root);
+  if (!before) return false;
+  const { folder, head, docPaths, paths } = before;
+  mkdirSync3(folder, { recursive: true });
+  if (!isRealFolder(folder)) return false;
+  prune(folder);
+  const hash = paths.length <= MAX_HASHED_FILES;
+  const total = hash ? MAX_HASHED_TOTAL : null;
+  const entries2 = describeFiles(root, paths, { total, wantsHash: () => true });
+  const record = { at: (/* @__PURE__ */ new Date()).toISOString(), head, docPaths, hash, entries: entries2 };
+  writeFresh(snapshotFile(folder, root, id), JSON.stringify(record));
   return true;
-}
+};
 
 // src/cli/hook.mjs
 function agentStart(root, call) {
@@ -1948,7 +2012,7 @@ function run(raw2, projectDir = void 0, host = "claude") {
 
 // src/entries/hook.ts
 var raw = await readAll(process.stdin);
-var { text, code, err } = run(raw, void 0, hostArg(process.argv.slice(2)));
-process.stdout.write(text);
+var { text: text2, code, err } = run(raw, void 0, hostArg(process.argv.slice(2)));
+process.stdout.write(text2);
 if (err) process.stderr.write(err);
 process.exitCode = code;

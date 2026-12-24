@@ -29,6 +29,66 @@ const changedBy = (root, id, act) => {
   return verify(root, id);
 };
 
+const editRecord = (root, id, edit) => {
+  const dir = storeDir(root);
+  const file = join(dir, readdirSync(dir).find((name) => name.endsWith(`-${id}.json`)));
+  writeFileSync(file, JSON.stringify(edit(JSON.parse(readFileSync(file, 'utf8')))));
+};
+
+// The answers are those of 1.0.3: a bad entry is passed over, and only an empty one stops the report.
+test('one bad entry in a stored snapshot does what it always did', (t) => {
+  const cases = [
+    [{}, []],
+    [5, []],
+    ['x', []],
+    [['a'], []],
+    [0, []],
+    [false, []],
+    [{ rel: 5 }, []],
+    [{ rel: null }, []],
+    [{ hash: 'x' }, [undefined]],
+    [{ rel: 5, hash: 'x' }, [5]],
+    [{ rel: null, hash: 'x' }, [null]],
+  ];
+  const root = closedRepo(t);
+  for (const [bad, discarded] of cases) {
+    put(root, 'src/a.js', 'original\n');
+    assert.equal(snapshot(root, 'bad'), true);
+    editRecord(root, 'bad', (record) => ({ ...record, entries: [...record.entries, bad] }));
+    put(root, 'src/a.js', 'changed\n');
+    const expected = { changed: ['src/a.js'], committed: [], discarded, overwritten: [] };
+    assert.deepEqual(verify(root, 'bad'), expected, JSON.stringify(bad));
+  }
+  put(root, 'src/a.js', 'original\n');
+  snapshot(root, 'bad');
+  editRecord(root, 'bad', (record) => ({ ...record, entries: [null] }));
+  put(root, 'src/a.js', 'changed\n');
+  assert.throws(() => verify(root, 'bad'), TypeError);
+});
+
+test('a stored starting commit that is not one reports no committed code', (t) => {
+  const root = closedRepo(t);
+  git(root, 'branch', '0');
+  git(root, 'branch', 'false');
+  for (const head of [0, false, '']) {
+    assert.equal(snapshot(root, 'head'), true);
+    editRecord(root, 'head', (record) => ({ ...record, head }));
+    put(root, `src/${String(head) || 'empty'}.js`, 'x\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'more');
+    assert.equal(verify(root, 'head'), null, String(head));
+  }
+});
+
+test('the doc paths are those from when the command started, which it cannot widen', (t) => {
+  const root = closedRepo(t);
+  const result = changedBy(root, 'widen', () => {
+    put(root, '.phaseproof/config.json', JSON.stringify({ checks: [], docPaths: ['src/'] }));
+    put(root, 'src/a.js', 'changed\n');
+  });
+  assert.deepEqual(result?.changed, ['src/a.js']);
+});
+
 test('dirtyCodeFiles skips docs, markdown and phaseproof records, and parses renames', (t) => {
   const root = closedRepo(t);
   put(root, 'src/new.js', 'new\n');

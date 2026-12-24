@@ -3,7 +3,7 @@ import { closedReason, judge } from '../lib/decide.mjs';
 import { boundNote } from '../lib/facts.mjs';
 import { currentPhase, findRoot, isActive } from '../lib/project.mjs';
 import { roleCall } from '../lib/roles.mjs';
-import { snapshot } from '../lib/shell.mjs';
+import { snapshot } from '../gate/io/index.ts';
 
 function agentStart(root, call) {
   if (!isActive(root)) return null;

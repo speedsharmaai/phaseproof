@@ -1291,8 +1291,8 @@ var linkedPath = (root2, relativePath) => {
   const parts = relativePath.split("/");
   for (const depth of parts.keys()) {
     const upTo = join2(root2, ...parts.slice(0, depth + 1));
-    const isLink = readOrDefault(() => lstatSync2(upTo).isSymbolicLink(), null);
-    if (isLink !== false) return isLink === true;
+    const isLink2 = readOrDefault(() => lstatSync2(upTo).isSymbolicLink(), null);
+    if (isLink2 !== false) return isLink2 === true;
   }
   return false;
 };
@@ -1435,9 +1435,9 @@ var walk = (state, folder) => {
 };
 var simDigests = (root2) => {
   const state = { root: root2, digests: /* @__PURE__ */ new Map(), seen: [] };
-  const isLink = readOrDefault(() => lstatSync3(join6(root2, SIM_DIR)).isSymbolicLink(), null);
-  if (isLink) state.digests.set(SIM_DIR, "link");
-  if (isLink === false) walk(state, SIM_DIR);
+  const isLink2 = readOrDefault(() => lstatSync3(join6(root2, SIM_DIR)).isSymbolicLink(), null);
+  if (isLink2) state.digests.set(SIM_DIR, "link");
+  if (isLink2 === false) walk(state, SIM_DIR);
   return Object.fromEntries(state.digests);
 };
 var changedSim = (root2, phase) => {
@@ -2264,6 +2264,14 @@ var testTampering = (root2, base, allowList = "") => {
   if (!isCommitId(base)) return { unchecked: NO_BASE };
   return whyNot(root2, base) ?? compared(root2, base, allowList);
 };
+
+// src/gate/snapshot.ts
+var MAX_HASHED_BYTES = 1024 * 1024;
+var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
+var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
+
+// src/gate/io/repo.ts
+var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
 
 // src/lib/doctor.mjs
 import { existsSync as existsSync6, readFileSync as readFileSync7, readdirSync as readdirSync6, statSync as statSync6 } from "node:fs";
