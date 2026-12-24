@@ -24,7 +24,7 @@ const total = files.reduce((sum, file) => sum + file.lines, 0);
 
 Use `map`, `filter`, `find` and `flatMap` when they say what you mean. A plain `for (const item of items)` is fine when each step has an effect or stops early. If a `reduce` needs a comment, write a named function instead.
 
-Text scanners are the hard case. Do not walk a string by index. Cut it into tokens with one regular expression and `matchAll`, then write small functions over the list of tokens. Do not use recursion over the characters or lines of a file: JavaScript has a limited stack, and people have long files. Recursion is fine for things that are shallow by nature, such as parent folders.
+Text scanners are the hard case. Do not walk a string by index. Cut it into tokens with one regular expression and `matchAll`, then write small functions over the list of tokens. Do not use recursion over the characters or lines of a file: JavaScript has a limited stack, and people have long files. Recursion is only for things with a limited depth: one we set, such as links followed at most 40 times, or one the disk sets, such as the folders above a file that is there. The depth of a path, a document or JSON that someone else wrote is not ours to limit: a path in `scope.md` can have any number of parts, so the folders above it are walked as a list. A hook that runs out of stack lets the write through.
 
 ## Types
 
@@ -56,7 +56,7 @@ The outside world is files, git, Docker, the network, the environment, the clock
 | Rule | Why | Checked by |
 |---|---|---|
 | Only files in an `io/` folder, and the entry files, touch the outside world. Everything else takes values and returns values | The logic can be tested without a disk | Lint. Elsewhere only `node:path`, `node:url`, `node:util`, `node:zlib` and hashing from `node:crypto` may be imported, and `process`, `Date.now`, `new Date()`, `Math.random` and random ids are refused |
-| Data from outside is read by a parser once, where it enters. It arrives as `unknown` and leaves as a type | Nothing further in has to check again | Lint for `JSON.parse`, review for the rest |
+| Data from outside is read by a parser once, where it enters. It arrives as `unknown` and leaves as a type | Nothing further in has to check again | Lint for `JSON.parse`, which only `src/kernel/json.ts` calls, review for the rest |
 | A parser accepts what older versions wrote. Unknown keys are kept, not refused | ADR 0008 promises that old approvals stay valid | Tests with old records |
 
 ## Errors
@@ -92,6 +92,7 @@ src/
 | Rule | Why | Checked by |
 |---|---|---|
 | A folder may import only from folders below it in this list, and only through their `index.ts` | You can read the project from the bottom up | Graph check |
+| A folder's public files are `index.ts`, for what takes values, and `io/index.ts`, for what touches the outside world. Only a file in `io/` or an entry file imports from `io/` | A file that looks pure is pure | Graph check |
 | No import cycles | Two files in a cycle are one file in two places | Graph check |
 | At most 200 lines in a file, 40 in a function, complexity 8, 3 levels deep, 3 parameters | When something passes the limit, ask what second job it has. Data tables are exempt | Lint |
 | No `utils`, `helpers`, `common` or `misc` | A name that fits everything helps nobody find anything | Graph check |

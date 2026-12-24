@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { pluginFile } from '../phase/io/plugin-files.ts';
+import { pluginFile } from '../phase/io/index.ts';
 
 export const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const RUNNER = pluginFile('scripts', 'lib', 'run-check.mjs');

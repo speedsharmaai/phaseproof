@@ -1,6 +1,7 @@
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { canonicalJson } from '../kernel/index.ts';
 import { CONFIG_KEYS, currentPhase, padPhase, ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 const http = (baseUrl, keyEnv, maxChars) => ({ kind: 'http', baseUrl, keyEnv, maxChars, timeoutMs: 300000 });
@@ -78,8 +79,7 @@ export function loadProviders(root) {
   return resolveProviders(isObject(raw) ? raw[CONFIG_KEYS.providers] : undefined);
 }
 
-const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
-export const settingsHash = (p) => sha256(canonical(p));
+export const settingsHash = (p) => sha256(canonicalJson(p));
 export const where = (p) => (p.kind === 'http' ? p.baseUrl.replace(/\/+$/, '') : p.command.join(' '));
 export const hostOf = (p) => (p.kind === 'http' ? new URL(p.baseUrl).host : p.command[0]);
 export const isLocalHost = (p) => p.kind === 'http' && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(p.baseUrl).hostname);

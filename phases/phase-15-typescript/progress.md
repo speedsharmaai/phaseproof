@@ -33,3 +33,12 @@ Noticed and left alone:
 - `tests/proof-hardening.test.mjs` line 295 writes the key `outcome` twice. The test build hides that one warning.
 - On Node 20.9, 8 tests fail before and after this section (13 before; the other 5 used `import.meta.dirname`, which the test build now fills in). On 20.19 all pass.
 - Node's own coverage, run on the bundles, marks whole import blocks as not covered.
+
+## Section 4, part 1: `kernel/` and the graph check
+
+- `src/kernel/` holds what takes values (hashing, JSON, paths, markdown, redaction); `src/kernel/io/` holds files, links and git. `tokens` is not there yet: nothing needs them before section 5. The clock and the environment come with their first users, in the next part.
+- `node tooling/check-graph.ts` runs in CI. A folder's public files are `index.ts` and `io/index.ts`, and only a file in `io/` or an entry may import from `io/`.
+- `lib/` counts as above every converted folder, so a converted folder cannot use it.
+- `src/lib/hosts.mjs` now imports nothing, because the website build loads it with plain Node. The rest of `src/` no longer loads without a build: the new files import each other without extensions.
+- The list of folders that are still JavaScript in the lint config is as long as before. `lib/` empties over sections 4 to 9.
+

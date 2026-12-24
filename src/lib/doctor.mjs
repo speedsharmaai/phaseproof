@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLUGIN_ROOT as OWN_ROOT } from '../phase/io/plugin-files.ts';
+import { PLUGIN_ROOT as OWN_ROOT } from '../phase/io/index.ts';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from './locks.mjs';
 import { hostsOther } from './install.mjs';

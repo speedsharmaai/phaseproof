@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describeFact, factsCovering } from './facts.mjs';
 import { inStateDir, phaseDir, readText } from './project.mjs';
-import { pluginFile } from '../phase/io/plugin-files.ts';
+import { pluginFile } from '../phase/io/index.ts';
 
 const MAX_NEW_FILE = 8 * 1024 * 1024;
 const AGENT = { code: 'code-reviewer', docs: 'doc-reviewer' };

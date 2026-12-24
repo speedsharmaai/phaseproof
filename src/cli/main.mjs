@@ -10,7 +10,8 @@ import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUs
 import { phrase } from '../hosts/codex.mjs';
 import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
 import { firstReview, firstReviewer, strictFirst } from '../lib/first.mjs';
-import { hostsTable, formatHosts, hostDiagnostics, LIMITS } from '../lib/hosts.mjs';
+import { hostsTable, formatHosts, LIMITS } from '../lib/hosts.mjs';
+import { hostDiagnostics } from '../lib/host-diagnostics.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from '../lib/providers.mjs';
 import { brokenRulings, confirmFacts, describeFact, factsCovering, factsFor, judgeFacts, loadFacts } from '../lib/facts.mjs';
 import { report } from '../lib/report.mjs';

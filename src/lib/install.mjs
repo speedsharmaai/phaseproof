@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { PLUGIN_ROOT } from '../phase/io/plugin-files.ts';
+import { canonicalJson } from '../kernel/index.ts';
+import { PLUGIN_ROOT } from '../phase/io/index.ts';
 import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
 
 export const hostsFile = (root) => ppPath(root, 'approvals', 'hosts.json');
@@ -12,8 +13,6 @@ const BEGIN = '<!-- phaseproof:begin -->';
 const END = '<!-- phaseproof:end -->';
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-export const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : isObject(v) ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
-
 export function readHosts(root) {
   const text = readText(hostsFile(root));
   if (text === null) return { hosts: {}, damaged: existsSync(hostsFile(root)) };
@@ -61,7 +60,7 @@ export function codexGroups() {
   };
 }
 
-const hasGroup = (list, group) => Array.isArray(list) && list.some((g) => canonical(g) === canonical(group));
+const hasGroup = (list, group) => Array.isArray(list) && list.some((g) => canonicalJson(g) === canonicalJson(group));
 
 export function hostProblems(root) {
   const out = [];
@@ -284,7 +283,7 @@ export function installHost(root, host, { out = () => {}, pluginRoot = PLUGIN_RO
       let entry;
       if (f.kind === 'hooks') {
         text = mergeHooks(before, groups, f.path, spec);
-        entry = { kind: 'hooks', existed: before !== null, before, added: addedKeys(before, spec), groups, at: spec.at, part: sha256(canonical(groups)) };
+        entry = { kind: 'hooks', existed: before !== null, before, added: addedKeys(before, spec), groups, at: spec.at, part: sha256(canonicalJson(groups)) };
       } else if (f.skill) {
         text = f.skill.text;
         entry = { kind: 'skill', existed: false };
@@ -319,7 +318,7 @@ function removeBy(config, at, drop) {
   return rest;
 }
 
-const removeGroups = (config, groups, at = ['hooks']) => removeBy(config, at, (event, g) => groups?.[event] !== undefined && canonical(g) === canonical(groups[event]));
+const removeGroups = (config, groups, at = ['hooks']) => removeBy(config, at, (event, g) => groups?.[event] !== undefined && canonicalJson(g) === canonicalJson(groups[event]));
 
 // Whether the config is what it was before, ignoring an empty hooks object that removing the last entry takes out with it.
 function sameJson(text, value, at) {
@@ -328,7 +327,7 @@ function sameJson(text, value, at) {
     if (at.length && isObject(getIn(was, at)) && !Object.keys(getIn(was, at)).length) delete was[at[0]];
     const now = { ...value };
     if (at.length && isObject(getIn(now, at)) && !Object.keys(getIn(now, at)).length) delete now[at[0]];
-    return canonical(was) === canonical(now);
+    return canonicalJson(was) === canonicalJson(now);
   } catch {
     return false;
   }

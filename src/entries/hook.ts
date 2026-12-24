@@ -1,6 +1,6 @@
 import { run } from '../cli/hook.mjs';
 import { hostArg } from '../hosts/index.mjs';
-import { readAll } from '../kernel/io/stdin';
+import { readAll } from '../kernel/io';
 
 const raw = await readAll(process.stdin);
 const { text, code, err } = run(raw, undefined, hostArg(process.argv.slice(2)));
