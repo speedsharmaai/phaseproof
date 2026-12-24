@@ -69,10 +69,10 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 6 · `stack/` and `reviews/`
 
-- [ ] `scanStack`, 416 lines, becomes one function per source: compose files, package manifests, env key names, API descriptions, code. Each returns findings; one function joins them
-- [ ] The YAML reader and the source reader work on tokens and lines, not on an index. Both are timed on the largest fixture and on a 2 MB file, before and after
-- [ ] The test in `stack` that searches for a line of source is replaced by one that checks the same thing: `related` has one caller
-- [ ] `reviews/`: briefs, verdicts, outside reviewers, facts, history
+- [x] `scanStack`, 416 lines, becomes one function per source: compose files, package manifests, env key names, API descriptions, code. Each returns findings; one function joins them
+- [x] The YAML reader and the source reader work on tokens and lines, not on an index. Both are timed on the largest fixture and on a 2 MB file, before and after
+- [x] The test in `stack` that searches for a line of source is replaced by one that checks the same thing: `related` has one caller
+- [x] `reviews/`: briefs, verdicts, outside reviewers, facts, history
 
 **Check:** The golden test passes. The stack map for each project in `tests/fixtures/stacks`, for both examples and for this repository is the same as the one 1.0.4 writes. The 2 MB file takes no more than twice as long as before, and does not run out of stack.
 
