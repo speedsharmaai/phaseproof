@@ -63,7 +63,9 @@ import {
   writeJson,
 } from '../lib/project.mjs';
 import { parseVerdict } from '../reviews/index.ts';
-import { Refusal, refuse, listed, addUnionMerge, checkResults, describe, approvePhase, gatePhase } from '../lib/closing.mjs';
+import { Refusal, refuse, listed, describe } from '../closing/index.ts';
+import { addUnionMerge, approvePhase, checkResults, gatePhase } from '../closing/io/index.ts';
+import { signProof } from '../lib/sim/proof.mjs';
 
 const USAGE = `usage: phaseproof <command>
 
@@ -181,7 +183,7 @@ const commands = {
   },
 
   approve(root, args, out) {
-    approvePhase(root, requireActive(root).phase, args, out);
+    approvePhase({ root, current: requireActive(root).phase }, args, { hostProblems, signProof, out });
   },
 
   check(root, args, out) {
@@ -193,7 +195,7 @@ const commands = {
   },
 
   gate(root, args, out) {
-    gatePhase(root, requireActive(root).phase, args, out);
+    gatePhase({ root, current: requireActive(root).phase }, args, { hostProblems, signProof, out });
   },
 
   facts(root, args, out) {

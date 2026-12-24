@@ -2,8 +2,8 @@
 // Built from src/entries/bin.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/main.mjs
-import { existsSync as existsSync21, mkdirSync as mkdirSync19 } from "node:fs";
-import { spawnSync as spawnSync13 } from "node:child_process";
+import { existsSync as existsSync24, mkdirSync as mkdirSync19 } from "node:fs";
+import { spawnSync as spawnSync12 } from "node:child_process";
 
 // src/phase/documents.ts
 var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
@@ -529,10 +529,10 @@ var linkAt = (line, at4, previous) => {
   }
   return { entry: entry2 };
 };
-var checkAnchor = (chain, count2, anchor) => {
+var checkAnchor = (chain, count3, anchor) => {
   const expected3 = isRecord(anchor) ? anchor : {};
-  if (count2 === expected3["count"] && chain.head === expected3["head"]) return chain;
-  return broken(`${count2} lines found, ${expected3["count"]} expected`, chain.head);
+  if (count3 === expected3["count"] && chain.head === expected3["head"]) return chain;
+  return broken(`${count3} lines found, ${expected3["count"]} expected`, chain.head);
 };
 var readChain = (lines3, anchor) => {
   const heads = ["", ...lines3.map((line) => sha256(line))];
@@ -827,7 +827,7 @@ var providerProblem = (key, provider, known) => {
   const message2 = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at4, message: message2 }];
 };
-var unknownFields = (key, entry2, allowed) => Object.keys(entry2).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
+var unknownFields = (key, entry2, allowed2) => Object.keys(entry2).filter((field2) => !allowed2.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed2.message }));
 var entryProblems = (key, entry2, known) => {
   const { provider, model, required } = entry2;
   const message2 = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -1375,8 +1375,8 @@ var hostsOther = (root2) => {
   return damaged || Object.keys(hosts).length > 0;
 };
 var isInstalledFile = (file) => isRecord(file) && typeof file["path"] === "string";
-var installedFiles = (record2) => {
-  const files = isRecord(record2) ? record2["files"] : null;
+var installedFiles = (record3) => {
+  const files = isRecord(record3) ? record3["files"] : null;
   return Array.isArray(files) ? files.filter(isInstalledFile) : [];
 };
 
@@ -1534,11 +1534,11 @@ var readAllowed = (root2) => {
   const raw = readJson(allowFile(root2), null);
   return isAllowed(raw) ? raw : { providers: {} };
 };
-var writeAllowed = (root2, record2) => writeJson(allowFile(root2), record2);
+var writeAllowed = (root2, record3) => writeJson(allowFile(root2), record3);
 var allowState = (root2, settings, name = settings.name) => {
-  const record2 = readAllowed(root2).providers[String(name)];
-  if (!record2) return "not allowed";
-  const hash2 = isRecord(record2) ? record2["hash"] : void 0;
+  const record3 = readAllowed(root2).providers[String(name)];
+  if (!record3) return "not allowed";
+  const hash2 = isRecord(record3) ? record3["hash"] : void 0;
   return hash2 === settingsHash(settings) ? "allowed" : "changed since allowed";
 };
 
@@ -1562,8 +1562,8 @@ var bumpCount = (root2, key, asked2 = null) => {
   const { file, counts } = readCounts(root2);
   if (!file) return true;
   return attempt(() => {
-    const count2 = (Number(counts[countKey(key)]) || 0) + 1;
-    const next = { ...counts, [countKey(key)]: count2 };
+    const count3 = (Number(counts[countKey(key)]) || 0) + 1;
+    const next = { ...counts, [countKey(key)]: count3 };
     const known = asked2 && { asked: { ...askedIn(counts), [askedKey(key, asked2)]: true } };
     writeJson(file, { ...next, ...known });
   }).ok;
@@ -1718,14 +1718,14 @@ var report = (name, { provider, program: program2, phase }) => {
 };
 var record = (root2, name, granted) => {
   const { provider, hash: hash2, program: program2, phase } = granted;
-  const allowed = readAllowed(root2);
+  const allowed2 = readAllowed(root2);
   const entry2 = {
     settings: provider,
     hash: hash2,
     ...program2,
     allowedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
-  writeAllowed(root2, { ...allowed, providers: { ...allowed.providers, [name]: entry2 } });
+  writeAllowed(root2, { ...allowed2, providers: { ...allowed2.providers, [name]: entry2 } });
   appendLedger(root2, { type: "reset", provider: name, phase });
   resetCounts(root2, { phase, provider: name });
 };
@@ -1740,10 +1740,10 @@ var allowProvider = (root2, name, env2 = process.env) => {
   return report(name, granted);
 };
 var removeProvider = (root2, name) => {
-  const allowed = readAllowed(root2);
-  if (!allowed.providers[name]) throw new Error(`${name} is not allowed`);
-  const rest2 = Object.entries(allowed.providers).filter(([other]) => other !== name);
-  writeAllowed(root2, { ...allowed, providers: Object.fromEntries(rest2) });
+  const allowed2 = readAllowed(root2);
+  if (!allowed2.providers[name]) throw new Error(`${name} is not allowed`);
+  const rest2 = Object.entries(allowed2.providers).filter(([other]) => other !== name);
+  writeAllowed(root2, { ...allowed2, providers: Object.fromEntries(rest2) });
   return `${name} is no longer allowed`;
 };
 
@@ -1823,9 +1823,9 @@ var mismatch = (line, approval, phase) => {
 };
 var seenBy = (approval) => {
   if (!isRecord(approval) || !Array.isArray(approval["roles"])) return null;
-  const count2 = approval["appliedCount"];
-  if (typeof count2 !== "number" || !Number.isInteger(count2)) return null;
-  return { count: count2, digest: approval["appliedDigest"] };
+  const count3 = approval["appliedCount"];
+  if (typeof count3 !== "number" || !Number.isInteger(count3)) return null;
+  return { count: count3, digest: approval["appliedDigest"] };
 };
 var unsignedStartIn = (lines3, approval, phase) => {
   const seen = seenBy(approval);
@@ -1897,9 +1897,9 @@ var sideB = (path) => path.startsWith("b/") ? path.slice(2) : null;
 var numstat = (output2) => {
   const records = output2.split("\0").values();
   const entries2 = [];
-  for (const record2 of records) {
-    if (!record2) continue;
-    const [added, deleted, ...rest2] = record2.split("	");
+  for (const record3 of records) {
+    if (!record3) continue;
+    const [added, deleted, ...rest2] = record3.split("	");
     const inline2 = rest2.join("	");
     if (!inline2) records.next();
     const path = inline2 || (records.next().value ?? "");
@@ -2119,13 +2119,13 @@ var notCompared = (why) => ({
 });
 var noBase = (isInGit2) => isInGit2 ? notCompared("the phase was approved before the repository had a commit") : NOTHING;
 var unusable = (why) => ({ isUsable: false, why });
-var readReviewRecord = ({ record: record2, reviewText, tool }) => {
-  if (!record2) {
+var readReviewRecord = ({ record: record3, reviewText, tool }) => {
+  if (!record3) {
     return unusable(
       `there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`
     );
   }
-  const written3 = isRecord(record2) ? record2 : {};
+  const written3 = isRecord(record3) ? record3 : {};
   if (written3["review"] !== sha256(reviewText)) {
     return unusable(
       `the review file is not the one that was recorded. It was changed some other way than ${tool}`
@@ -2173,9 +2173,9 @@ var recordReview = (root2, file, seen = null) => {
   const review = sha256(text);
   rmSync(reviewRecordFile(root2, phase), { force: true });
   const fingerprint = seen ?? codeFingerprint(root2, base2);
-  const record2 = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base: base2, review };
-  const written3 = fingerprint ? { ...record2, fingerprint } : {
-    ...record2,
+  const record3 = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base: base2, review };
+  const written3 = fingerprint ? { ...record3, fingerprint } : {
+    ...record3,
     error: `git could not list the code that differs from the approval's base ${shortened(base2)}`
   };
   writeJson(reviewRecordFile(root2, phase), written3);
@@ -2191,8 +2191,8 @@ var hiddenFromDiff = (root2) => {
 var reviewDrift = (root2, phase, { approval, reviewText }) => {
   if (!baseOf(approval)) return noBase(isInGit(root2));
   const tool = hostsOther(root2) ? "the file tool of the session" : "the Write or Edit tool";
-  const record2 = readJson(reviewRecordFile(root2, phase), null);
-  const recorded2 = readReviewRecord({ record: record2, reviewText, tool });
+  const record3 = readJson(reviewRecordFile(root2, phase), null);
+  const recorded2 = readReviewRecord({ record: record3, reviewText, tool });
   if (!recorded2.isUsable) return notCompared(recorded2.why);
   const now2 = readFingerprint(root2, recorded2.base);
   if (now2.fingerprint === null) return cannotRead(now2.reason);
@@ -2284,8 +2284,8 @@ var whyNot = (root2, base2) => {
 var compared = (root2, base2, allowList) => {
   const gone = removedSince(root2, base2);
   if (!gone) return { unchecked: "git could not list the test files that changed since approval" };
-  const isAllowed2 = allowedRemovals(allowList);
-  const removed = gone.filter((path) => !isAllowed2(path)).sort();
+  const isAllowed3 = allowedRemovals(allowList);
+  const removed = gone.filter((path) => !isAllowed3(path)).sort();
   const { skipped, isIncomplete } = skipsSince(root2, base2);
   const isClean = !removed.length && !skipped.length && !isIncomplete;
   return isClean ? null : { removed, skipped, incomplete: isIncomplete };
@@ -2308,13 +2308,13 @@ var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
 import { existsSync as existsSync5 } from "node:fs";
 var staleScope = (root2, phase) => {
   const approval = readJson(approvalFile(root2, phase), {});
-  const facts2 = {
+  const facts3 = {
     phase,
     isQuick: isRecord(approval) && approval["size"] === "quick",
     lockedTests: changedLocked(root2, phase),
     simFiles: changedSim(root2, phase)
   };
-  return { kind: "scope-changed", facts: facts2 };
+  return { kind: "scope-changed", facts: facts3 };
 };
 var sinceApproval = (root2, phase) => {
   if (scopeChanged(root2, phase)) return staleScope(root2, phase);
@@ -2371,8 +2371,8 @@ function hostProblems(root2) {
   const out = [];
   const { hosts, damaged } = readHosts(root2);
   if (damaged) out.push(`${ppPath(root2, "approvals", "hosts.json").slice(root2.length + 1)} cannot be read, so the installed hosts are not known. The owner restores it from git. If that is not possible, the owner deletes it, takes phaseproof's hook entries (the commands with --host <name>) out of each tool's config by hand, and runs phaseproof install <host> again`);
-  for (const [name, record2] of Object.entries(hosts)) {
-    for (const f of installedFiles(record2).filter((e) => e.kind === "hooks")) {
+  for (const [name, record3] of Object.entries(hosts)) {
+    for (const f of installedFiles(record3).filter((e) => e.kind === "hooks")) {
       const config = readJson(join13(root2, f.path), null);
       if (!config) {
         out.push(`${f.path} is missing or cannot be read, so the ${name} hook is not in place. The owner runs phaseproof uninstall ${name}, then install ${name}`);
@@ -2538,7 +2538,7 @@ It writes nothing in your home folder.`);
   const groups = host === "codex" ? codexGroups() : installGroups(host, pluginRoot);
   const written3 = [];
   const dirs = [];
-  const record2 = { installedAt: (/* @__PURE__ */ new Date()).toISOString(), plugin: pluginRoot, files: [] };
+  const record3 = { installedAt: (/* @__PURE__ */ new Date()).toISOString(), plugin: pluginRoot, files: [] };
   const undo = () => {
     for (const w of written3.reverse()) {
       if (w.before === null) rmSync2(join13(root2, w.path), { force: true });
@@ -2577,10 +2577,10 @@ It writes nothing in your home folder.`);
       }
       writeFileSync2(abs, text);
       written3.push({ path: f.path, before });
-      record2.files.push({ path: f.path, ...entry2, after: sha256(text) });
+      record3.files.push({ path: f.path, ...entry2, after: sha256(text) });
     }
-    record2.dirs = dirs;
-    writeJson(hostsFile(root2), { hosts: { ...known.hosts, [host]: record2 } });
+    record3.dirs = dirs;
+    writeJson(hostsFile(root2), { hosts: { ...known.hosts, [host]: record3 } });
   } catch (e) {
     undo();
     throw new Error(`${e.message}. Everything written so far was put back`);
@@ -2610,14 +2610,14 @@ function removeOne(root2, f) {
   const abs = join13(root2, f.path);
   const now2 = readText(abs);
   if (now2 === null) return `${f.path} was already gone`;
-  const unchanged = sha256(now2) === f.after;
+  const unchanged2 = sha256(now2) === f.after;
   if (f.kind === "skill") {
-    if (!unchanged) return `${f.path} was edited, so it was left in place`;
+    if (!unchanged2) return `${f.path} was edited, so it was left in place`;
     rmSync2(abs);
     return null;
   }
   if (f.kind === "hooks") {
-    if (unchanged) {
+    if (unchanged2) {
       if (f.existed) writeFileSync2(abs, f.before);
       else rmSync2(abs);
       return null;
@@ -2639,20 +2639,20 @@ function removeOne(root2, f) {
   const rest2 = now2.slice(0, at4) + now2.slice(at4 + whole.length);
   if (!f.existed && !rest2.trim()) rmSync2(abs);
   else writeFileSync2(abs, rest2);
-  return unchanged ? null : `${f.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
+  return unchanged2 ? null : `${f.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
 }
 function uninstallHost(root2, host, { out = () => {
 } } = {}) {
   const { hosts, damaged } = readHosts(root2);
   if (damaged) throw new Error(".phaseproof/approvals/hosts.json cannot be read, so the files install wrote are not known. Restore it from git");
-  const record2 = hosts[host];
-  if (!record2) throw new Error(`${host} is not installed in this project`);
+  const record3 = hosts[host];
+  if (!record3) throw new Error(`${host} is not installed in this project`);
   const notes = [];
-  for (const f of installedFiles(record2)) {
+  for (const f of installedFiles(record3)) {
     const note2 = removeOne(root2, f);
     if (note2) notes.push(note2);
   }
-  for (const d of [...Array.isArray(record2.dirs) ? record2.dirs : []].reverse()) {
+  for (const d of [...Array.isArray(record3.dirs) ? record3.dirs : []].reverse()) {
     try {
       rmdirSync(join13(root2, d));
     } catch {
@@ -2775,7 +2775,7 @@ var addEvidence = (slot, evidence2) => {
 var createRegistry = () => {
   const slots = /* @__PURE__ */ new Map();
   const byName2 = /* @__PURE__ */ new Map();
-  const facts2 = /* @__PURE__ */ new Map();
+  const facts3 = /* @__PURE__ */ new Map();
   const make = (name, folder) => {
     const key = `${name}@${folder}`;
     const known = slots.get(key);
@@ -2787,14 +2787,14 @@ var createRegistry = () => {
     byName2.set(name, named2);
     return slot;
   };
-  const factsOf = (slot) => facts2.get(slot) ?? NO_FACTS;
+  const factsOf = (slot) => facts3.get(slot) ?? NO_FACTS;
   return {
     make,
     factsOf,
     find: (name, folder) => (byName2.get(name) ?? []).filter((slot) => isRelated(slot.folder, folder)),
     add: addEvidence,
     learn: (slot, more) => {
-      facts2.set(slot, { ...factsOf(slot), ...more });
+      facts3.set(slot, { ...factsOf(slot), ...more });
     },
     has: (name) => byName2.has(name),
     all: () => [...slots.values()]
@@ -2966,25 +2966,25 @@ var contractOf = ({ contract, sdk }) => {
   if (contract) return contract;
   return sdk ? { source: "sdk", package: sdk } : { source: "calls" };
 };
-var extras = (facts2) => {
-  const { kind, via, service, operations } = facts2;
+var extras = (facts3) => {
+  const { kind, via, service, operations } = facts3;
   return {
     ...via ? { via } : {},
     ...service ? { service } : {},
     ...operations ? { operations } : {},
-    ...kind === KIND.outsideApi ? { contract: contractOf(facts2) } : {}
+    ...kind === KIND.outsideApi ? { contract: contractOf(facts3) } : {}
   };
 };
-var entryOf = (slot, facts2) => {
+var entryOf = (slot, facts3) => {
   const evidence2 = [...slot.evidence.values()];
   const groups = new Set(evidence2.map((each) => GROUP[each.type]));
   return {
-    kind: facts2.kind,
-    name: facts2.display ?? slot.canon,
+    kind: facts3.kind,
+    name: facts3.display ?? slot.canon,
     folder: slot.folder,
     strength: groups.size >= 2 ? "strong" : "weak",
     evidence: evidence2,
-    ...extras(facts2)
+    ...extras(facts3)
   };
 };
 var byKindAndName = (first2, second) => KIND_ORDER.indexOf(first2.kind) - KIND_ORDER.indexOf(second.kind) || first2.name.localeCompare(second.name) || first2.folder.localeCompare(second.folder);
@@ -4164,9 +4164,9 @@ var gemOf = (line) => {
   const text = line.trimStart();
   const head = /^gem(?![A-Za-z0-9_])[ \t\r\n]*(?:\([ \t\r\n]*)?(["'])/.exec(text);
   if (!head) return null;
-  const [opening2, quote = ""] = head;
-  const end = text.indexOf(quote, opening2.length);
-  const pkg = end < 0 ? "" : text.slice(opening2.length, end);
+  const [opening3, quote = ""] = head;
+  const end = text.indexOf(quote, opening3.length);
+  const pkg = end < 0 ? "" : text.slice(opening3.length, end);
   return pkg && !/["']/.test(pkg) ? { pkg, rest: text.slice(end + 1) } : null;
 };
 var isEnd = (line) => /^\s*end(?![A-Za-z0-9_])/.test(line);
@@ -4773,9 +4773,9 @@ var attempted = (file, name, text) => {
 };
 var configFinding = (file, text) => {
   const name = file.slice(file.lastIndexOf("/") + 1);
-  const capped = isReadWhole(manifestKind(name)) ? { text, isLong: false } : capText(text);
-  const finding = attempted(file, name, capped.text);
-  if (!capped.isLong) return finding;
+  const capped2 = isReadWhole(manifestKind(name)) ? { text, isLong: false } : capText(text);
+  const finding = attempted(file, name, capped2.text);
+  if (!capped2.isLong) return finding;
   return { ...finding, unread: [{ file, reason: LONG_LINES }, ...finding.unread] };
 };
 
@@ -5128,8 +5128,8 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   if (inGit) {
     if (git3(root2, ["check-ignore", "-q", "--no-index", ".phaseproof/approvals/phase-00.json"]).status === 0) warn3(".phaseproof/ is gitignored. Commit it: approvals and gates are the audit trail");
     const others = git3(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
-    const count2 = others.status === 0 ? others.stdout.split("\0").filter(Boolean).length : 0;
-    if (count2 > MANY_UNTRACKED) warn3(`${count2} untracked files are not gitignored. Ignore build and test output; it slows the review record and shows up as gate warnings`);
+    const count3 = others.status === 0 ? others.stdout.split("\0").filter(Boolean).length : 0;
+    if (count3 > MANY_UNTRACKED) warn3(`${count3} untracked files are not gitignored. Ignore build and test output; it slows the review record and shows up as gate warnings`);
   }
   const phasesDir = join18(root2, "phases");
   let isFolder2 = false;
@@ -5159,10 +5159,10 @@ var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
   }
   return `phase ${phase} scope changed after it was approved.`;
 };
-var scopeChanged2 = (facts2) => {
-  const { phase, isQuick: isQuick2 } = facts2;
+var scopeChanged2 = (facts3) => {
+  const { phase, isQuick: isQuick2 } = facts3;
   const next = isQuick2 ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`;
-  return `${whatChanged(facts2)} ${next}`;
+  return `${whatChanged(facts3)} ${next}`;
 };
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
@@ -5191,14 +5191,14 @@ var CALL_WORDS = {
   "signed-file": ({ path, phase }) => `${path} is signed with phase ${phase}, which needs proof: the simulation was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they approve again after the change.`
 };
 var WORDS = { ...CLOSED_WORDS, ...CALL_WORDS };
-var sentence = ({ kind, facts: facts2 }, host = "claude") => WORDS[kind](facts2, host);
+var sentence = ({ kind, facts: facts3 }, host = "claude") => WORDS[kind](facts3, host);
 
 // src/lib/hosts.mjs
 var CHECKED = "2026-12-12";
 var READ = "2026-12-13";
 var CODEX_LEVEL = "tested live";
 var DOCS = "built from the docs";
-var row = (name, level, blocks, ported, cautions, checked = CHECKED) => ({ name, level, blocks, ported, cautions, checked });
+var row = (name, level, blocks, ported, cautions, checked2 = CHECKED) => ({ name, level, blocks, ported, cautions, checked: checked2 });
 var NOT_YET = "not supported yet";
 var GATE = "a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen";
 var GATE_PORTED = "write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note";
@@ -5299,13 +5299,13 @@ var partMatches = (pattern, part) => {
 };
 var step5 = (parts, reached, pattern) => {
   if (pattern !== "**") {
-    return reached.map((_, count2) => {
-      const part = parts[count2 - 1];
-      return Boolean(reached[count2 - 1]) && part !== void 0 && partMatches(pattern, part);
+    return reached.map((_, count3) => {
+      const part = parts[count3 - 1];
+      return Boolean(reached[count3 - 1]) && part !== void 0 && partMatches(pattern, part);
     });
   }
   const first2 = reached.indexOf(true);
-  return reached.map((_, count2) => first2 >= 0 && count2 >= first2);
+  return reached.map((_, count3) => first2 >= 0 && count3 >= first2);
 };
 var globMatches = (pattern, path) => {
   const wanted = foldName(pattern);
@@ -5366,9 +5366,9 @@ var factsIn = (source, text) => {
 };
 var isAbout = (fact, path) => fact.patterns.some((pattern) => globMatches(pattern, path));
 var specificity = (fact, path) => fact.patterns.filter((pattern) => globMatches(pattern, path)).map((pattern) => (pattern.split("*")[0] ?? "").length).reduce((longest, length) => Math.max(longest, length), 0);
-var about = (facts2, path) => facts2.filter((fact) => isAbout(fact, path)).sort((first2, second) => specificity(second, path) - specificity(first2, path));
-var covering = (facts2, paths2) => facts2.filter((fact) => paths2.some((path) => isAbout(fact, path)));
-var describe = (fact, checked) => `- [${fact.id}] ${fact.source}:${fact.line} ${clip(fact.text, TEXT_MAX)} (${checked})`;
+var about = (facts3, path) => facts3.filter((fact) => isAbout(fact, path)).sort((first2, second) => specificity(second, path) - specificity(first2, path));
+var covering = (facts3, paths2) => facts3.filter((fact) => paths2.some((path) => isAbout(fact, path)));
+var describe = (fact, checked2) => `- [${fact.id}] ${fact.source}:${fact.line} ${clip(fact.text, TEXT_MAX)} (${checked2})`;
 
 // src/reviews/rulings.ts
 var RULING = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[^\s:]+:\d+[ \t]*[-–—:]+[ \t]*|(?:[-–—:][ \t]*)*)(holds|broken|outdated)\b(?![ \t]*\|)/i;
@@ -5412,11 +5412,11 @@ var rulings = (review) => {
   return worst;
 };
 var brokenRulings = (review) => [...rulings(review)].filter(([, said]) => said === "broken").map(([id]) => id);
-var judge = (facts2, bound, review) => {
+var judge = (facts3, bound, review) => {
   const said = rulings(review);
   return {
     holds: bound.filter((fact) => said.get(fact.id) === "holds"),
-    broken: facts2.filter((fact) => said.get(fact.id) === "broken"),
+    broken: facts3.filter((fact) => said.get(fact.id) === "broken"),
     outdated: bound.filter((fact) => said.get(fact.id) === "outdated"),
     unruled: bound.filter((fact) => !said.has(fact.id))
   };
@@ -5438,31 +5438,31 @@ var loadFacts = (root2) => [LEARNINGS, ...decisions(root2)].flatMap((source) => 
   const text = readSource(root2, source);
   return text ? factsIn(source, text) : [];
 });
-var factsFor = (root2, path, facts2 = loadFacts(root2)) => about(facts2, path);
-var factsCovering = (root2, paths2, facts2 = loadFacts(root2)) => covering(facts2, paths2);
+var factsFor = (root2, path, facts3 = loadFacts(root2)) => about(facts3, path);
+var factsCovering = (root2, paths2, facts3 = loadFacts(root2)) => covering(facts3, paths2);
 var recorded = (root2) => readJson(recordFile(root2), {});
 var checkedAt = (root2, fact) => {
-  const record2 = recorded(root2);
-  const entry2 = isRecord(record2) ? record2[fact.id] : void 0;
+  const record3 = recorded(root2);
+  const entry2 = isRecord(record3) ? record3[fact.id] : void 0;
   const phase = isRecord(entry2) ? entry2["phase"] : void 0;
   return typeof phase === "string" ? `checked at the phase ${phase} gate` : "not checked by a gate yet";
 };
 var describeFact = (root2, fact) => describe(fact, checkedAt(root2, fact));
 var judgeFacts = (root2, paths2, review) => {
-  const facts2 = loadFacts(root2);
-  return judge(facts2, covering(facts2, paths2), review);
+  const facts3 = loadFacts(root2);
+  return judge(facts3, covering(facts3, paths2), review);
 };
-var confirmFacts = (root2, phase, facts2) => {
-  if (!facts2.length) return 0;
-  const record2 = recorded(root2) ?? {};
-  if (typeof record2 !== "object") throw new TypeError(`${recordFile(root2)} holds no record`);
+var confirmFacts = (root2, phase, facts3) => {
+  if (!facts3.length) return 0;
+  const record3 = recorded(root2) ?? {};
+  if (typeof record3 !== "object") throw new TypeError(`${recordFile(root2)} holds no record`);
   const at4 = (/* @__PURE__ */ new Date()).toISOString();
-  const entries2 = facts2.map(({ id, source, line }) => [id, { phase, at: at4, source, line }]);
+  const entries2 = facts3.map(({ id, source, line }) => [id, { phase, at: at4, source, line }]);
   writeJson(
     recordFile(root2),
-    Array.isArray(record2) ? record2 : { ...record2, ...Object.fromEntries(entries2) }
+    Array.isArray(record3) ? record3 : { ...record3, ...Object.fromEntries(entries2) }
   );
-  return facts2.length;
+  return facts3.length;
 };
 
 // src/reviews/first.ts
@@ -5490,10 +5490,10 @@ var fetched2 = (kind, entry2, now2) => {
 };
 var saved = (root2, { phase, kind, review, now: now2 }) => {
   const file = kind === "docs" ? docsRecordFile(root2, phase) : reviewRecordFile(root2, phase);
-  const record2 = readJson(file, null);
-  if (!isRecord(record2) || record2["review"] !== review) return null;
+  const record3 = readJson(file, null);
+  if (!isRecord(record3) || record3["review"] !== review) return null;
   if (kind === "code") return { ok: true, via: "session" };
-  return record2["fingerprint"] === now2() ? { ok: true, via: "session" } : { ok: false, why: stale(kind) };
+  return record3["fingerprint"] === now2() ? { ok: true, via: "session" } : { ok: false, why: stale(kind) };
 };
 var lookUp = (root2, entries2, asked2) => {
   const { kind } = asked2;
@@ -5605,7 +5605,7 @@ import { join as join20 } from "node:path";
 var MAX_ROUNDS = 3;
 var outsideName = (phase, kind, provider) => `phase-${phase}-${kind}.${provider}.md`;
 var outsideFile = (root2, { phase, kind }, provider) => ppPath(root2, "reviews", outsideName(phase, kind, provider));
-var plural = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
+var plural = (count3, unit) => `${count3} ${unit}${count3 === 1 ? "" : "s"}`;
 var duration = (ms) => ms >= 6e4 ? plural(Math.round(ms / 6e4), "minute") : plural(Math.max(1, Math.round(ms / 1e3)), "second");
 var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
 var messageOf = (error) => String(typeof error === "object" && error && "message" in error ? error.message : void 0);
@@ -5615,10 +5615,10 @@ var programGone = (written3, name) => `${String(written3)}, where ${name} was al
 var failedIn = (entries2) => entries2.filter((entry2) => entry2.verdict === "FAIL").length;
 var blockersIn = (entries2) => entries2.reduce((total, entry2) => total + entry2.blockers, 0);
 var reviewed = (code) => code.length ? `${plural(code.length, "review")}, ${failedIn(code)} failed, ${plural(blockersIn(code), "blocker finding")}` : "-";
-var row2 = ({ phase, name, status: status2, gateWarnings }, history) => {
+var row2 = ({ phase, name, status: status2, gateWarnings: gateWarnings2 }, history) => {
   const code = history.filter((entry2) => entry2.phase === phase && entry2.kind === "code");
   const named2 = (name || "-").slice(0, 24).padEnd(25);
-  const gate = gateWarnings === null ? "" : `; ${plural(gateWarnings, "gate warning")}`;
+  const gate = gateWarnings2 === null ? "" : `; ${plural(gateWarnings2, "gate warning")}`;
   return `${phase.padEnd(6)} ${named2} ${status2.padEnd(12)} ${reviewed(code)}${gate}`;
 };
 var note = (history) => {
@@ -5669,8 +5669,8 @@ var statusOf = (root2, phase, current) => {
   return phase === current ? "planning" : "not started";
 };
 var warningsIn = (gate) => {
-  const record2 = isRecord(gate) ? gate : {};
-  const { warnings: warnings2, testWarnings: testWarnings2 } = record2;
+  const record3 = isRecord(gate) ? gate : {};
+  const { warnings: warnings2, testWarnings: testWarnings2 } = record3;
   if (Array.isArray(warnings2)) return warnings2.length;
   return Array.isArray(testWarnings2) ? testWarnings2.length : 0;
 };
@@ -5694,8 +5694,8 @@ import { spawnSync as spawnSync5 } from "node:child_process";
 import { existsSync as existsSync9 } from "node:fs";
 
 // src/reviews/recorded.ts
-var recordedPath = (record2) => {
-  const written3 = isRecord(record2) ? record2["path"] : void 0;
+var recordedPath = (record3) => {
+  const written3 = isRecord(record3) ? record3["path"] : void 0;
   return typeof written3 === "string" ? { kind: "path", path: written3 } : { kind: "unusable", written: written3 };
 };
 
@@ -5709,17 +5709,17 @@ var probe = (name, provider) => {
   const tried2 = spawnSync5(process.execPath, ["-e", PROBE, host, port || "80"], { timeout: 4e3 });
   return tried2.status === 0 ? ok(`${name} is allowed and answering on ${hostname}:${port}`) : warn(`${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server`);
 };
-var updatedSince = (path, record2) => {
-  const resolved = isRecord(record2) ? record2["resolved"] : void 0;
+var updatedSince = (path, record3) => {
+  const resolved = isRecord(record3) ? record3["resolved"] : void 0;
   if (!resolved) return "";
   const now2 = realOf(path);
   if (now2 === resolved) return "";
   return `. The program behind ${path} changed since it was allowed (it was ${resolved}, it is now ${now2}), usually an update of the tool; it is run from the same path as before`;
 };
 var program = (root2, name) => {
-  const record2 = readAllowed(root2).providers[name];
-  const recorded2 = recordedPath(record2);
-  return recorded2.kind === "path" && existsSync9(recorded2.path) ? ok(`${name} is allowed, program found${updatedSince(recorded2.path, record2)}`) : warn(
+  const record3 = readAllowed(root2).providers[name];
+  const recorded2 = recordedPath(record3);
+  return recorded2.kind === "path" && existsSync9(recorded2.path) ? ok(`${name} is allowed, program found${updatedSince(recorded2.path, record3)}`) : warn(
     `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}`
   );
 };
@@ -5756,11 +5756,11 @@ var askedProblem = ({
   kind,
   last,
   provider,
-  isAllowed: isAllowed2
+  isAllowed: isAllowed3
 }) => {
   const { provider: name, model, settings } = reviewer;
   if (!last) return `has not reviewed this ${kind}. Run: phaseproof review ${kind}`;
-  if (!provider || !isAllowed2()) {
+  if (!provider || !isAllowed3()) {
     return `is not allowed now, or its settings changed. The owner runs: /phaseproof:allow ${name}`;
   }
   const again = `Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${name} first`;
@@ -5810,8 +5810,8 @@ var findingOn = (records, judging, reviewer) => {
   const { phase, kind, fingerprint } = judging;
   const last = reviewsOf(ledger.entries, { phase, kind, provider: reviewer.provider }).at(-1);
   const provider = providers[reviewer.provider];
-  const isAllowed2 = () => provider !== void 0 && allowState(root2, provider, reviewer.provider) === "allowed";
-  const problem3 = askedProblem({ reviewer, kind, last, provider, isAllowed: isAllowed2 });
+  const isAllowed3 = () => provider !== void 0 && allowState(root2, provider, reviewer.provider) === "allowed";
+  const problem3 = askedProblem({ reviewer, kind, last, provider, isAllowed: isAllowed3 });
   if (problem3 !== null || !last) return { why: problem3, warning: null };
   const text = readText(outsideFile(root2, judging, reviewer.provider));
   return savedFinding({ reviewer, kind, last, text, fingerprint });
@@ -5881,8 +5881,8 @@ var AGENT_OF = {
   code: "code-reviewer",
   docs: "doc-reviewer"
 };
-var changedIn = (numstat2) => numstat2.split("\0").filter(Boolean).map((record2) => {
-  const [added, , ...rest2] = record2.split("	");
+var changedIn = (numstat2) => numstat2.split("\0").filter(Boolean).map((record3) => {
+  const [added, , ...rest2] = record3.split("	");
   return { path: rest2.join("	"), isBinary: added === "-" };
 });
 var preface = (kind) => kind === "http" ? "You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more." : "You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.";
@@ -5977,12 +5977,12 @@ var changed = (root2, base2) => {
   const parts = codeParts(root2, String(base2));
   const diff = parts.flatMap((part) => "why" in part ? [] : [part]);
   const left = parts.flatMap((part) => "why" in part ? [part] : []);
-  const facts2 = factsCovering(
+  const facts3 = factsCovering(
     root2,
     diff.map((part) => part.path)
   );
-  const bound = facts2.map((fact) => describeFact(root2, fact)).join("\n");
-  const sections = facts2.length ? [{ path: "bound facts", text: bound }, ...diff] : diff;
+  const bound = facts3.map((fact) => describeFact(root2, fact)).join("\n");
+  const sections = facts3.length ? [{ path: "bound facts", text: bound }, ...diff] : diff;
   return { sections, left };
 };
 var documents = (root2, { kind, phase }) => {
@@ -6333,8 +6333,8 @@ var reviewersFor = (root2, role2) => {
   if (problem3) throw new Error(`${problem3.key} ${problem3.message} (.phaseproof/config.json)`);
   return roles.outside.filter((entry2) => entry2.role === role2);
 };
-var tell = (out, told3) => {
-  const { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged } = told3;
+var tell = (out, told4) => {
+  const { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged } = told4;
   const { verdict, blockers } = saved2.outcome;
   const left = leftOut ? `, ${plural(leftOut, "file")} left out of the brief` : "";
   out(
@@ -6653,8 +6653,8 @@ var isSize = (size) => isWholeFrom(size, 200, 4e3);
 var isViewport = (name, view) => VIEW.test(name) && isRecord(view) && Object.keys(view).sort().join() === "height,width" && [view["width"], view["height"]].every(isSize);
 var viewportProblems = ({ viewports }) => {
   if (viewports === void 0) return [];
-  const count2 = isRecord(viewports) ? Object.keys(viewports).length : 0;
-  if (!isRecord(viewports) || count2 === 0 || count2 > 8) {
+  const count3 = isRecord(viewports) ? Object.keys(viewports).length : 0;
+  if (!isRecord(viewports) || count3 === 0 || count3 > 8) {
     const message2 = 'must list 1 to 8 named sizes, like {"desktop": {"width": 1280, "height": 720}}: the first is the default (1280 by 720 when not set)';
     return [problem2("browser.viewports", message2)];
   }
@@ -7139,10 +7139,10 @@ var securityReasons = (host) => {
   if (isNone(options) || Array.isArray(options) && options.every(isNoNewPrivileges)) return [];
   return [`changes its security options to ${namesOf(options)} (field SecurityOpt)`];
 };
-var namespaceReasons = (host) => NAMESPACES.flatMap(([field2, allowed]) => {
+var namespaceReasons = (host) => NAMESPACES.flatMap(([field2, allowed2]) => {
   const value2 = at(host, field2);
-  const isAllowed2 = allowed.some((mode) => mode === value2);
-  if (value2 === null || value2 === void 0 || isAllowed2) return [];
+  const isAllowed3 = allowed2.some((mode) => mode === value2);
+  if (value2 === null || value2 === void 0 || isAllowed3) return [];
   return [`shares a namespace with the host or another container (field ${field2} is "${value2}")`];
 });
 var hostReasons = (host) => [
@@ -7208,8 +7208,8 @@ var networkReasons = (inspected) => {
 var modeReasons = (host, project, isDoor) => {
   const sealed = sealedNetwork(project);
   const mode = host["NetworkMode"] ?? "";
-  const allowed = isDoor ? [sealed, `${project}_front`] : [sealed];
-  if (allowed.some((name) => name === mode)) return [];
+  const allowed2 = isDoor ? [sealed, `${project}_front`] : [sealed];
+  if (allowed2.some((name) => name === mode)) return [];
   const wanted = isDoor ? "the sealed or front network" : "the sealed network";
   return [`has network mode "${mode}", not ${wanted} (field NetworkMode)`];
 };
@@ -7904,9 +7904,9 @@ var MOCK_KEYS = {
   drop: ["api", "method", "path"],
   restore: ["api"]
 };
-var missingBroken = (step7, allowed) => {
+var missingBroken = (step7, allowed2) => {
   const optional = ["method", "json", ...step7["action"] === "slow" ? ["status"] : []];
-  return allowed.filter((key) => !optional.includes(key) && step7[key] === void 0).map((key) => [key, "is missing"]);
+  return allowed2.filter((key) => !optional.includes(key) && step7[key] === void 0).map((key) => [key, "is missing"]);
 };
 var valueBroken = ({ action, ms, status: status2, json }) => [
   ...when(
@@ -7932,12 +7932,12 @@ var faultBroken = (step7) => {
   if (!forService && !MOCK_ACTIONS.includes(action)) {
     return [["action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`]];
   }
-  const allowed = forService ? ["service"] : MOCK_KEYS[action] ?? [];
+  const allowed2 = forService ? ["service"] : MOCK_KEYS[action] ?? [];
   return [
-    ...KEYS4.filter((key) => step7[key] !== void 0 && !allowed.includes(key)).map(
+    ...KEYS4.filter((key) => step7[key] !== void 0 && !allowed2.includes(key)).map(
       (key) => [key, `is not used by ${action}`]
     ),
-    ...missingBroken(step7, allowed),
+    ...missingBroken(step7, allowed2),
     ...valueBroken(step7)
   ];
 };
@@ -7955,7 +7955,7 @@ var timeoutBroken = ({ kind, timeout }) => {
     `must be a whole number of seconds from 1 to ${most}`
   );
 };
-var bounds = ({ within: within3, every, count: count2 }) => [
+var bounds = ({ within: within3, every, count: count3 }) => [
   ...when(
     within3 !== void 0 && !isWhole(within3, 1, LIMITS2.within),
     "within",
@@ -7966,7 +7966,7 @@ var bounds = ({ within: within3, every, count: count2 }) => [
     "every",
     "must be a whole number of seconds from 1 to 30"
   ),
-  ...when(count2 !== void 0 && !isWhole(count2, 0, 1e4), "count", "must be a whole number")
+  ...when(count3 !== void 0 && !isWhole(count3, 0, 1e4), "count", "must be a whole number")
 ];
 var isListedService = ({ kind, service }, services) => {
   if (typeof service !== "string") return false;
@@ -8104,10 +8104,10 @@ var wantedOf2 = ({ kind }, isPoll) => {
 };
 var keyBroken = (step7, { need, may }, isPoll) => {
   const extra = isPoll ? [] : ["says", "capture", "timeout"];
-  const allowed = ["kind", ...need, ...may, ...extra];
+  const allowed2 = ["kind", ...need, ...may, ...extra];
   return [
     ...when(
-      Object.keys(step7).some((key) => !allowed.includes(key)),
+      Object.keys(step7).some((key) => !allowed2.includes(key)),
       "keys",
       "a key that is not part of this kind of step"
     ),
@@ -8295,8 +8295,8 @@ var checkShots = (list) => {
 };
 var shotFiles = (shot, { scenario, step: step7 }) => {
   const { name, file, verdict, diff } = shot;
-  const compared2 = diff ? { diff: `${scenario}.${step7}.diff.${name}.png` } : {};
-  const extra = { verdict, ...compared2 };
+  const compared3 = diff ? { diff: `${scenario}.${step7}.diff.${name}.png` } : {};
+  const extra = { verdict, ...compared3 };
   const screenshot = { kind: "screenshot", name, from: `shots/${file}`, extra };
   if (!diff) return [screenshot];
   return [screenshot, { kind: "diff", name, from: `shots/${diff}`, extra: {} }];
@@ -8718,8 +8718,8 @@ var listedWrongly = (results, name) => {
 var judge2 = (results, listed9, runs) => [
   ...results.flatMap((verdict) => unfit(verdict, listed9)),
   ...listed9.flatMap((name) => listedWrongly(results, name)),
-  ...runs.filter(({ record: record2 }) => !record2.counts).map(
-    ({ record: record2 }) => `the ${record2.role} run ${record2.run} cannot count as proof: ${record2.why.join("; ")}`
+  ...runs.filter(({ record: record3 }) => !record3.counts).map(
+    ({ record: record3 }) => `the ${record3.role} run ${record3.run} cannot count as proof: ${record3.why.join("; ")}`
   )
 ];
 
@@ -8777,7 +8777,7 @@ var parseRunArgs = (args) => {
 };
 
 // src/sim/scenarios/run-summary.ts
-var counted = (count2, word) => `${count2} ${word}${count2 === 1 ? "" : "s"}`;
+var counted = (count3, word) => `${count3} ${word}${count3 === 1 ? "" : "s"}`;
 var sealLine = ({ online, seal }) => {
   if (online) return "network: ON, not sealed. This run is never proof.";
   const start4 = seal.start.sealed ? "sealed at the start" : "not sealed at the start";
@@ -8813,22 +8813,22 @@ var recordLine = ({ online, counts, run: run3, why }) => {
   if (counts) return `${file}, code and seal unchanged during the run`;
   return `${file}, CANNOT COUNT AS PROOF: ${why.join("; ")}`;
 };
-var summary = (record2, out) => {
-  const steps = record2.scenarios.flatMap((scenario) => scenario.steps);
-  const failed2 = record2.scenarios.filter((scenario) => !scenario.ok).map(({ name }) => name);
-  const count2 = record2.scenarios.length;
+var summary = (record3, out) => {
+  const steps = record3.scenarios.flatMap((scenario) => scenario.steps);
+  const failed2 = record3.scenarios.filter((scenario) => !scenario.ok).map(({ name }) => name);
+  const count3 = record3.scenarios.length;
   out(
-    `sim run (${record2.role}): ${counted(count2, "scenario")}, ${steps.length} steps, ${failed2.length ? `FAILED: ${failed2.join(", ")}` : "all ok"}`
+    `sim run (${record3.role}): ${counted(count3, "scenario")}, ${steps.length} steps, ${failed2.length ? `FAILED: ${failed2.join(", ")}` : "all ok"}`
   );
-  out(sealLine(record2));
-  sayBrowser(record2, out);
-  sayEvidence(record2, out);
-  for (const [service, image] of Object.entries(record2.images)) {
+  out(sealLine(record3));
+  sayBrowser(record3, out);
+  sayEvidence(record3, out);
+  for (const [service, image] of Object.entries(record3.images)) {
     const ref2 = image.ref ? ` (${image.ref})` : "";
     out(`image ${service}: ${image.how}${ref2} ${String(image.id).slice(0, 19)}`);
   }
-  out(recordLine(record2));
-  return failed2.length === 0 && (record2.counts || Boolean(record2.online));
+  out(recordLine(record3));
+  return failed2.length === 0 && (record3.counts || Boolean(record3.online));
 };
 
 // src/sim/environment/env-line.ts
@@ -9722,7 +9722,7 @@ var cleanUp = async (state, signal) => {
       left.push(leftBy(await runEach(state.steps.teardown, signal)));
     }
   }
-  return left.reduce((sum, count2) => sum + count2, 0);
+  return left.reduce((sum, count3) => sum + count3, 0);
 };
 var tellWhatIsLeft = (left) => {
   const text = left ? `interrupted: ${left} container${left === 1 ? "" : "s"} of the simulation could not be removed. Run phaseproof sim down
@@ -10072,7 +10072,7 @@ var teardown = (machine3, project) => {
   const volumes = each({ list: ["volume", "ls"], remove: ["volume", "rm"] });
   return { containers, networks, volumes };
 };
-var plural2 = (count2, word) => `${count2} ${word}${count2 === 1 ? "" : "s"}`;
+var plural2 = (count3, word) => `${count3} ${word}${count3 === 1 ? "" : "s"}`;
 var simDown = (machine3, out) => {
   const project = projectName(machine3.root);
   try {
@@ -10264,12 +10264,12 @@ var openJournal = (root2, project, run3) => {
     reasons: [],
     probe: null
   };
-  const facts2 = [];
-  const record2 = () => facts2.reduce((all, more) => ({ ...all, ...more }), first2);
+  const facts3 = [];
+  const record3 = () => facts3.reduce((all, more) => ({ ...all, ...more }), first2);
   return {
-    note: (more) => void facts2.push(more),
-    record: record2,
-    save: (changes2 = {}) => writeJson(recordFile2(root2), { ...record2(), ...changes2 })
+    note: (more) => void facts3.push(more),
+    record: record3,
+    save: (changes2 = {}) => writeJson(recordFile2(root2), { ...record3(), ...changes2 })
   };
 };
 
@@ -11471,8 +11471,8 @@ var browserDiagnostics = (machine3, { node }) => {
 // src/sim/io/browser/references.ts
 import { copyFileSync as copyFileSync2, mkdirSync as mkdirSync11 } from "node:fs";
 import { join as join36 } from "node:path";
-var evidenceOf = (record2) => {
-  const list = propertyOf(record2, "evidence") ?? [];
+var evidenceOf = (record3) => {
+  const list = propertyOf(record3, "evidence") ?? [];
   if (!isIterable(list)) throw new TypeError("the record of the earlier run lists no evidence");
   return [...list];
 };
@@ -11496,8 +11496,8 @@ var copyOne = (entry2, { dir, into }, scenario) => {
   }
   copyFileSync2(from, join36(into, `${name}.png`));
 };
-var refuseOtherMode = (record2, mode) => {
-  const made = propertyOf(propertyOf(record2, "browser"), "mode");
+var refuseOtherMode = (record3, mode) => {
+  const made = propertyOf(propertyOf(record3, "browser"), "mode");
   if (made === mode) return;
   throw new BrowserFail(
     "references",
@@ -11506,10 +11506,10 @@ var refuseOtherMode = (record2, mode) => {
 };
 var referencesFor = (references, wanted, into) => {
   if (!references) return 0;
-  const { record: record2, dir } = references;
-  refuseOtherMode(record2, wanted.mode);
+  const { record: record3, dir } = references;
+  refuseOtherMode(record3, wanted.mode);
   mkdirSync11(into, { recursive: true });
-  const entries2 = evidenceOf(record2);
+  const entries2 = evidenceOf(record3);
   for (const entry2 of entries2) {
     if (isWanted(entry2, wanted)) copyOne(entry2, { dir, into }, wanted.scenario);
   }
@@ -12248,8 +12248,8 @@ var wait2 = async (context, step7, captures2) => {
 };
 
 // src/sim/io/scenarios/step-record.ts
-var store = ({ context, name }, label, record2) => {
-  const text = `${JSON.stringify(record2)}
+var store = ({ context, name }, label, record3) => {
+  const text = `${JSON.stringify(record3)}
 `;
   mkdirSync13(join40(context.dir, name), { recursive: true });
   writeFileSync8(join40(context.dir, name, `${label}.json`), text);
@@ -12303,8 +12303,8 @@ var go2 = async (scene, step7, place) => {
   await stopper2.settle(void 0);
   const { kept: kept2, captures: captures2 } = capturedBy(step7, outcome2.seen, place.captures);
   const { label, n } = place;
-  const record2 = { ...outcome2, label, kept: kept2 };
-  const hash2 = written(scene, step7, record2);
+  const record3 = { ...outcome2, label, kept: kept2 };
+  const hash2 = written(scene, step7, record3);
   const { failed: failed2 } = outcome2;
   const result = {
     n,
@@ -12318,7 +12318,7 @@ var go2 = async (scene, step7, place) => {
     ...step7["capture"] ? { capture: propertyOf(step7["capture"], "name") } : {},
     ...failed2 ? { why: failed2.why } : {}
   };
-  told2(scene, step7, record2);
+  told2(scene, step7, record3);
   return { result, captures: captures2 };
 };
 
@@ -12380,12 +12380,12 @@ var noteEnds = async (scene, steps) => {
   return Object.fromEntries(ends);
 };
 var notStarted = (scene, failed2) => {
-  const record2 = { kind: "receive", says: NOTE, ok: false };
+  const record3 = { kind: "receive", says: NOTE, ok: false };
   const detail = { why: failed2.why, detail: failed2.message, seen: null, capture: null };
-  const hash2 = store(scene, "start", { ...record2, ...detail });
+  const hash2 = store(scene, "start", { ...record3, ...detail });
   say2(scene, `  FAIL start. ${failed2.message}`);
   const at4 = (/* @__PURE__ */ new Date()).toISOString();
-  const result = { n: 0, label: "start", ...record2, ms: 0, at: at4, hash: hash2, why: failed2.why };
+  const result = { n: 0, label: "start", ...record3, ms: 0, at: at4, hash: hash2, why: failed2.why };
   return { name: scene.name, ok: false, steps: [result] };
 };
 var played = async (scene, scenario) => {
@@ -12440,10 +12440,10 @@ var runsDir = (root2) => ppPath(root2, "runs", "sim");
 var cacheDir = (root2) => ppPath(root2, "cache", "sim");
 
 // src/sim/io/compare/drift.ts
-var scenariosOf = (record2, online) => {
-  const scenarios = propertyOf(record2, "scenarios");
-  if (!record2 || !propertyOf(record2, "run") || !Array.isArray(scenarios)) return null;
-  if (Boolean(propertyOf(record2, "online")) !== online) return null;
+var scenariosOf = (record3, online) => {
+  const scenarios = propertyOf(record3, "scenarios");
+  if (!record3 || !propertyOf(record3, "run") || !Array.isArray(scenarios)) return null;
+  if (Boolean(propertyOf(record3, "online")) !== online) return null;
   return scenarios.some((scenario) => hasCalls(scenario)) ? scenarios : null;
 };
 var hasCalls = (scenario) => {
@@ -12455,21 +12455,21 @@ var hasCalls = (scenario) => {
 var recordsIn = (root2, online) => {
   const names2 = readOrDefault(() => readdirSync14(runsDir(root2)), []);
   return names2.filter((name) => name.endsWith(".json") && !name.startsWith("compare-")).flatMap((name) => {
-    const record2 = readJson(join41(runsDir(root2), name), null);
-    const scenarios = scenariosOf(record2, online);
-    return scenarios ? [{ record: record2, scenarios }] : [];
+    const record3 = readJson(join41(runsDir(root2), name), null);
+    const scenarios = scenariosOf(record3, online);
+    return scenarios ? [{ record: record3, scenarios }] : [];
   });
 };
 var lastRun = (root2, online) => {
   const taken = recordsIn(root2, online).filter(
-    ({ record: record2 }) => online || at(record2, "seal", "end", "sealed") === true
+    ({ record: record3 }) => online || at(record3, "seal", "end", "sealed") === true
   );
-  const when3 = ({ record: record2 }) => String(propertyOf(record2, "at"));
+  const when3 = ({ record: record3 }) => String(propertyOf(record3, "at"));
   return taken.toSorted((a, b) => when3(a).localeCompare(when3(b))).at(-1) ?? null;
 };
-var keptFor = (root2, { record: record2 }, asked2) => {
+var keptFor = (root2, { record: record3 }, asked2) => {
   const { scenario, api, calls } = asked2;
-  const run3 = propertyOf(record2, "run");
+  const run3 = propertyOf(record3, "run");
   if (typeof run3 !== "string") throw new TypeError("the run of a record is not a name");
   const file = join41(cacheDir(root2), run3, scenario, `calls-${api}.json`);
   const read3 = attempt(() => readFileSync16(file, "utf8"));
@@ -12495,13 +12495,13 @@ var apiLines = (both, { name, calls }, [api, mine]) => {
     return [{ same: false, text: `${name}  ${api}: not compared: ${String(why)}` }];
   }
   const { root: root2, sealed, online, manifest } = both;
-  const compared2 = {
+  const compared3 = {
     scenario: name,
     api,
     sealed: keptFor(root2, sealed, { scenario: name, api, calls: theirs }),
     online: keptFor(root2, online, { scenario: name, api, calls: mine })
   };
-  return driftLines(compared2, manifest.noise ?? []);
+  return driftLines(compared3, manifest.noise ?? []);
 };
 var scenarioLines = (both, scenario) => {
   const name = String(propertyOf(scenario, "name"));
@@ -12513,7 +12513,7 @@ var scenarioLines = (both, scenario) => {
   const made = Object.entries(fieldsOf2(propertyOf(scenario, "calls")));
   return { lines: made.flatMap((each) => apiLines(both, { name, calls }, each)), missing: [] };
 };
-var shortOf = (record2, ...path) => String(at(record2, ...path)).slice(0, path.length > 1 ? 8 : 12);
+var shortOf = (record3, ...path) => String(at(record3, ...path)).slice(0, path.length > 1 ? 8 : 12);
 var otherCode = (sealed, online) => {
   const isSame3 = propertyOf(sealed, "commit") === propertyOf(online, "commit") && at(sealed, "sim", "after") === at(online, "sim", "after");
   if (isSame3) return null;
@@ -13024,8 +13024,8 @@ var finishRun = (plan, ran2) => {
   const end = judgeNow(machine3, project, doorSpec(manifest.door));
   const after = versionsOf(plan, ran2.tree);
   const isSigned2 = Boolean(plan.isRequired && propertyOf(plan.approval, "proof")) && !options.online;
-  const record2 = recordOf(plan, ran2, { end, after, isSigned: isSigned2 });
-  writeJson(join46(runsDir(root2), `${runId}.json`), record2);
+  const record3 = recordOf(plan, ran2, { end, after, isSigned: isSigned2 });
+  writeJson(join46(runsDir(root2), `${runId}.json`), record3);
   if (ran2.playing.evidence.length) {
     const earlier = propertyOf(options.references?.record, "run");
     keepNewest(root2, {
@@ -13035,7 +13035,7 @@ var finishRun = (plan, ran2) => {
       protect: typeof earlier === "string" ? [earlier] : []
     });
   }
-  return { record: record2, dir: ran2.playing.context.dir };
+  return { record: record3, dir: ran2.playing.context.dir };
 };
 
 // src/sim/io/scenarios/run-plan.ts
@@ -13338,10 +13338,10 @@ var runOnce = async (env2, options, out) => {
 var simRun = async (env2, { args, out, io = {} }) => {
   const { online: isOnline, ...parsed2 } = parseRunArgs(args);
   const online = isOnline ? await onlineSetup(env2.root, out, io) : null;
-  const { record: record2 } = await runOnce(env2, { ...parsed2, online }, out);
-  if (summary(record2, out)) return;
+  const { record: record3 } = await runOnce(env2, { ...parsed2, online }, out);
+  if (summary(record3, out)) return;
   refuse2(
-    record2.scenarios.some((scenario) => !scenario.ok) ? "a scenario failed" : "this run cannot count as proof"
+    record3.scenarios.some((scenario) => !scenario.ok) ? "a scenario failed" : "this run cannot count as proof"
   );
 };
 
@@ -13395,9 +13395,9 @@ var sorted = ({ name, captures: captures2 }, rules) => {
   }
   return out;
 };
-var verdictOf3 = (compared2, rules) => {
-  const { name, screens } = compared2;
-  const { changed: changed3, noisy, same } = sorted(compared2, rules);
+var verdictOf3 = (compared3, rules) => {
+  const { name, screens } = compared3;
+  const { changed: changed3, noisy, same } = sorted(compared3, rules);
   const isNoisy = noisy.length > 0 || screens.some((screen) => screen.status === "noisy");
   const hasMoved = screens.some((screen) => ["changed", "new", "gone"].includes(screen.status));
   const moved2 = changed3.length > 0 || hasMoved ? "changed" : "unchanged";
@@ -13500,10 +13500,10 @@ var imagesLine = ([first2]) => Object.entries(first2.record.images).map(
   ([service, image]) => image.ref ? `${service} is ${image.ref} (${String(image.id).slice(0, 19)}), an image supplied, not built here` : `${service} ${image.how}`
 ).join("; ");
 var sayResults = (runs, { results, startedAt }, out) => {
-  const count2 = (status2) => results.filter((verdict) => verdict.status === status2).length;
+  const count3 = (status2) => results.filter((verdict) => verdict.status === status2).length;
   const seconds2 = Math.round((Date.now() - startedAt) / 1e3);
   out(
-    `${count2("changed")} changed, ${count2("unchanged")} unchanged, ${count2("noisy")} noisy, ${count2("failed")} failed, in ${seconds2} s`
+    `${count3("changed")} changed, ${count3("unchanged")} unchanged, ${count3("noisy")} noisy, ${count3("failed")} failed, in ${seconds2} s`
   );
   out(`before: ${imagesLine(runs)}`);
 };
@@ -13515,16 +13515,16 @@ var keptResult = ({ name, status: status2, changed: changed3, noisy, screens }) 
 });
 var keep2 = (root2, comparison, notRun2) => {
   const { phase, runs, results, problems, listed: listed9 } = comparison;
-  const record2 = {
+  const record3 = {
     phase,
-    runs: runs.map(({ record: record3 }) => record3.run),
+    runs: runs.map(({ record: record4 }) => record4.run),
     listed: listed9,
     ...notRun2.length ? { notRun: notRun2 } : {},
     results: results.map(keptResult),
     problems
   };
-  writeJson(join50(runsDir(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
-  writeJson(lastCompareFile(root2, phase), record2);
+  writeJson(join50(runsDir(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record3);
+  writeJson(lastCompareFile(root2, phase), record3);
 };
 var compare = async (env2, argv, out) => {
   const wanted = asked(env2.root, argv);
@@ -13761,7 +13761,7 @@ var clip2 = (value2, max) => {
 };
 var short = (value2, max = 600) => clip2(value2, max);
 var asJson = (value2) => clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", 4e3);
-var plural3 = (count2, one) => `${count2} ${one}${count2 === 1 ? "" : "s"}`;
+var plural3 = (count3, one) => `${count3} ${one}${count3 === 1 ? "" : "s"}`;
 var duration2 = (ms) => {
   if (typeof ms !== "number" || !Number.isFinite(ms)) return "";
   return ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
@@ -14113,10 +14113,10 @@ ${htmlOf(mainPart(model, page))}
 // src/proof/record.ts
 var approvalId = (approval) => sha256(JSON.stringify(approval));
 var sealedFacts = (runs) => {
-  const browsers = runs.flatMap(({ record: record2 }) => record2.browser ? [record2.browser] : []);
+  const browsers = runs.flatMap(({ record: record3 }) => record3.browser ? [record3.browser] : []);
   return {
     containers: runs.every(
-      ({ record: record2 }) => !record2.online && record2.seal.start.sealed === true && record2.seal.end.sealed === true
+      ({ record: record3 }) => !record3.online && record3.seal.start.sealed === true && record3.seal.end.sealed === true
     ),
     browser: browsers.length ? browsers.every((browser2) => browser2.sealed === true) : null
   };
@@ -14136,12 +14136,12 @@ var runAt = (runs, at4) => {
   if (!found2) throw new TypeError("a proof record needs the runs of a compare");
   return found2.record;
 };
-var proofOf = (compared2, { approval, at: at4 }) => {
-  const { phase, runs, results, problems, listed: listed9 } = compared2;
+var proofOf = (compared3, { approval, at: at4 }) => {
+  const { phase, runs, results, problems, listed: listed9 } = compared3;
   const after = runAt(runs, -1);
   const { before, after: end } = after.fingerprint;
-  const isCounted = runs.every(({ record: record3 }) => record3.counts === true);
-  const record2 = {
+  const isCounted = runs.every(({ record: record4 }) => record4.counts === true);
+  const record3 = {
     phase,
     at: at4,
     result: problems.length || !isCounted ? "fail" : "pass",
@@ -14151,12 +14151,12 @@ var proofOf = (compared2, { approval, at: at4 }) => {
     sim: after.sim.after,
     approval: approvalId(approval),
     images: { before: imagesOf3(runAt(runs, 0)), after: imagesOf3(after) },
-    runs: runs.map(({ record: record3 }) => record3.run),
+    runs: runs.map(({ record: record4 }) => record4.run),
     changed: listed9.filter(
       (name) => results.some((result) => result.name === name && result.status === "changed")
     )
   };
-  return record2;
+  return record3;
 };
 
 // src/proof/io/out.ts
@@ -14252,33 +14252,33 @@ var writeOut = (root2, report4, target) => {
 import { rmSync as rmSync14 } from "node:fs";
 var proofFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-proof.json`);
 var dropProof = (root2, phase) => rmSync14(proofFile(root2, phase), { force: true });
-var writeProof = (root2, approval, compared2) => {
-  const record2 = proofOf(compared2, { approval, at: (/* @__PURE__ */ new Date()).toISOString() });
-  writeJson(proofFile(root2, compared2.phase), record2);
-  return record2;
+var writeProof = (root2, approval, compared3) => {
+  const record3 = proofOf(compared3, { approval, at: (/* @__PURE__ */ new Date()).toISOString() });
+  writeJson(proofFile(root2, compared3.phase), record3);
+  return record3;
 };
 var AGAIN = "Run phaseproof proof";
 var notRun = (why) => ({ state: "not run", why, record: null });
 var unreadable2 = (root2, phase) => notRun(
   readText(proofFile(root2, phase)) === null ? `there is no proof run for phase ${phase}. ${AGAIN}` : `the proof record of phase ${phase} cannot be read. ${AGAIN}`
 );
-var unsealed2 = (record2) => {
-  if (record2.sealed.browser === false) {
+var unsealed2 = (record3) => {
+  if (record3.sealed.browser === false) {
     const why2 = 'browser not sealed: a browser step of the proof run ran on this machine, which can reach anything. Set browser.mode to "container" and approve again, then run phaseproof proof';
-    return { state: "not sealed", why: why2, record: record2 };
+    return { state: "not sealed", why: why2, record: record3 };
   }
-  if (record2.sealed.containers) return null;
+  if (record3.sealed.containers) return null;
   const why = `the proof run was not sealed: the simulation could reach outside its own network. ${AGAIN}`;
-  return { state: "not sealed", why, record: record2 };
+  return { state: "not sealed", why, record: record3 };
 };
-var outdated = (approval, record2) => {
+var outdated = (approval, record3) => {
   const signed = Object(
     field(field(approval, "proof"), "files") ?? {}
   );
-  if (record2.sim !== simHash(signed)) {
+  if (record3.sim !== simHash(signed)) {
     return `the proof run used a different sim/ from the one the owner signed. ${AGAIN}`;
   }
-  return record2.approval === approvalId(approval) ? null : `the phase was approved again after the proof run, and what should change may differ now. ${AGAIN}`;
+  return record3.approval === approvalId(approval) ? null : `the phase was approved again after the proof run, and what should change may differ now. ${AGAIN}`;
 };
 var codeMoved = ({ root: root2, phase, approval }, then) => {
   const base2 = field(approval, "base") ?? field(approval, "head") ?? gitHead(root2);
@@ -14287,33 +14287,33 @@ var codeMoved = ({ root: root2, phase, approval }, then) => {
     return "the code could not be compared with the proof run: git could not list it";
   return now2 === then ? null : `code changed after the proof run. ${AGAIN} again`;
 };
-var staleness = (held3, record2) => {
+var staleness = (held3, record3) => {
   const { phase, approval } = held3;
   if (!approval) {
     return `phase ${phase} is not approved. The owner approves it, then ${AGAIN.toLowerCase()}`;
   }
-  const why = outdated(approval, record2);
-  if (why !== null || record2.fingerprint === null) return why;
-  return codeMoved(held3, record2.fingerprint);
+  const why = outdated(approval, record3);
+  if (why !== null || record3.fingerprint === null) return why;
+  return codeMoved(held3, record3.fingerprint);
 };
 var judgeProof = (root2, phase) => {
-  const record2 = readJson(proofFile(root2, phase), null);
-  if (!record2) return unreadable2(root2, phase);
-  if (!isProofRecord(record2, phase)) {
+  const record3 = readJson(proofFile(root2, phase), null);
+  if (!record3) return unreadable2(root2, phase);
+  if (!isProofRecord(record3, phase)) {
     return notRun(
       `the proof record of phase ${phase} is not one phaseproof wrote for this phase. ${AGAIN}`
     );
   }
-  const open2 = unsealed2(record2);
+  const open2 = unsealed2(record3);
   if (open2) return open2;
   const approval = readJson(approvalFile(root2, phase), null);
-  const stale2 = staleness({ root: root2, phase, approval }, record2);
-  if (stale2 !== null) return { state: "stale", why: stale2, record: record2 };
-  if (record2.result !== "pass" || record2.fingerprint === null) {
-    const why = `the proof run did not pass: ${record2.problems[0] ?? "the code changed while it ran"}`;
-    return { state: "failed", why, record: record2 };
+  const stale2 = staleness({ root: root2, phase, approval }, record3);
+  if (stale2 !== null) return { state: "stale", why: stale2, record: record3 };
+  if (record3.result !== "pass" || record3.fingerprint === null) {
+    const why = `the proof run did not pass: ${record3.problems[0] ?? "the code changed while it ran"}`;
+    return { state: "failed", why, record: record3 };
   }
-  return { state: "passed", why: null, record: record2 };
+  return { state: "passed", why: null, record: record3 };
 };
 
 // src/proof/io/write.ts
@@ -14368,12 +14368,12 @@ var listing = ({ shared, label }, offset) => [
   fields2([[4, 33639248], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]),
   label
 ];
-var ending = (count2, size, offset) => fields2([
+var ending = (count3, size, offset) => fields2([
   [4, 101010256],
   [2, 0],
   [2, 0],
-  [2, count2],
-  [2, count2],
+  [2, count3],
+  [2, count3],
   [4, size],
   [4, offset],
   [2, 0]
@@ -14476,8 +14476,8 @@ var ref = (text) => text.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, "(the $1 ke
 var shownText = (value2, hide) => ref(textValue(hide.text(value2)));
 var val = (value2, hide) => typeof value2 === "string" ? `"${shownText(value2, hide)}"` : ref(JSON.stringify(hide.deep(value2)) ?? "nothing");
 var listed7 = ({ of, joiner = " is " }, hide) => entriesOf(of).map(([key, value2]) => `${hide.text(key)}${joiner}${val(value2, hide)}`).join(", ");
-var seconds = (count2) => `${count2} second${count2 === 1 ? "" : "s"}`;
-var times = (count2) => `${count2} time${count2 === 1 ? "" : "s"}`;
+var seconds = (count3) => `${count3} second${count3 === 1 ? "" : "s"}`;
+var times = (count3) => `${count3} time${count3 === 1 ? "" : "s"}`;
 var FAULTS = {
   stop: "is stopped",
   start: "is started again",
@@ -14578,8 +14578,8 @@ var RESULTS = /* @__PURE__ */ new Map([
   [
     "receive",
     ({ seen }) => {
-      const count2 = field(seen, "count");
-      return `${count2} matching message${count2 === 1 ? "" : "s"} arrived.`;
+      const count3 = field(seen, "count");
+      return `${count3} matching message${count3 === 1 ? "" : "s"} arrived.`;
     }
   ],
   ["called", ({ seen }) => `Seen ${times(field(seen, "count"))}.`],
@@ -14678,14 +14678,14 @@ var moved = (status2, listed9) => {
   const meant = "It changed, as the plan for this phase says it should.";
   return ["passed", status2 === "changed" ? meant : null];
 };
-var outcomeOf4 = ({ result, compared: compared2 }, listed9) => {
+var outcomeOf4 = ({ result, compared: compared3 }, listed9) => {
   if (!result.ok) return ["failed", "A step failed on the new code."];
-  if (compared2.status === "failed") return ["failed", compared2.note ?? "A run failed."];
-  return moved(compared2.status, listed9);
+  if (compared3.status === "failed") return ["failed", compared3.note ?? "A run failed."];
+  return moved(compared3.status, listed9);
 };
-var notesOf = ({ isAsRun, def, compared: compared2 }) => {
+var notesOf = ({ isAsRun, def, compared: compared3 }) => {
   const now2 = def ? "The scenario as it ran is no longer on disk. The title and steps below are read from sim/ as it is now." : "The scenario as it ran is no longer on disk.";
-  const noted = compared2.note && compared2.status !== "failed" ? [compared2.note] : [];
+  const noted = compared3.note && compared3.status !== "failed" ? [compared3.note] : [];
   return [...isAsRun ? [] : [now2], ...noted];
 };
 var duration3 = ({ result }) => result.steps.reduce((sum, step7) => {
@@ -14693,11 +14693,11 @@ var duration3 = ({ result }) => result.steps.reduce((sum, step7) => {
   return sum + (typeof ms === "number" && Number.isFinite(ms) ? ms : 0);
 }, 0);
 var caseOf = (read3, { runs, listed: listed9, hide }) => {
-  const { result, def, compared: compared2 } = read3;
+  const { result, def, compared: compared3 } = read3;
   const { name } = result;
   const [status2, reason2] = outcomeOf4(read3, isListed(listed9, name));
   const steps = stepsOf(read3, hide);
-  const beforeFailure = compared2.status === "failed" && result.ok ? compared2.note : null;
+  const beforeFailure = compared3.status === "failed" && result.ok ? compared3.note : null;
   return {
     name: hide.text(name),
     title: hide.whole(field(def, "title") ?? name),
@@ -14708,8 +14708,8 @@ var caseOf = (read3, { runs, listed: listed9, hide }) => {
     beforeFailure,
     ms: duration3(read3),
     steps,
-    compare: { status: compared2.status, rows: rowsOf3(compared2, hide) },
-    ...evidenceOf2(compared2.screens, { runs, name, hide }),
+    compare: { status: compared3.status, rows: rowsOf3(compared3, hide) },
+    ...evidenceOf2(compared3.screens, { runs, name, hide }),
     notes: notesOf(read3)
   };
 };
@@ -14822,11 +14822,11 @@ var headOf2 = ({ phase, scope, folder }, hide) => {
   return { name: hide.text(title), goal: hide.text(scopeField(scope, SCOPE_LINES.goal) ?? "") };
 };
 var modelOf2 = ({ read: read3, cases, hide }) => {
-  const { phase, record: record2, runs } = read3;
+  const { phase, record: record3, runs } = read3;
   const after = runs[2].record;
-  const problems = listOf(field(record2, "problems") ?? []);
-  const notRun2 = listOf(field(record2, "notRun") ?? []);
-  const listed9 = namesListed(field(record2, "listed") ?? []);
+  const problems = listOf(field(record3, "problems") ?? []);
+  const notRun2 = listOf(field(record3, "notRun") ?? []);
+  const listed9 = namesListed(field(record3, "listed") ?? []);
   return {
     phase,
     ...headOf2(read3, hide),
@@ -14856,7 +14856,7 @@ var hideWith = ({ text, whole, deep }) => ({
   whole: (value2) => whole(textValue(value2)),
   deep
 });
-var plural4 = (count2, one) => `${count2} ${one}${count2 === 1 ? "" : "s"}`;
+var plural4 = (count3, one) => `${count3} ${one}${count3 === 1 ? "" : "s"}`;
 var some = (names2, shown4) => `${names2.slice(0, shown4).join(", ")}${names2.length > shown4 ? ` and ${names2.length - shown4} more` : ""}`;
 var SHARE = "so values from there may show on this page. Read it through before you share it.";
 var fileNotes = (found2, { maxEnvFiles, hide }) => {
@@ -14940,8 +14940,8 @@ var readCase = (result, sources) => {
   const name = textValue(result.name);
   const asRun = kept(after, { scenario: name, file: "scenario.json", hash: result.def });
   const def = asRun || (sources.current.get(name) ?? null);
-  const compared2 = judged(sources, name);
-  return { result, def, isAsRun: Boolean(asRun), compared: compared2, details: detailsOf2(after, result) };
+  const compared3 = judged(sources, name);
+  return { result, def, isAsRun: Boolean(asRun), compared: compared3, details: detailsOf2(after, result) };
 };
 
 // src/proof/io/runs.ts
@@ -14950,14 +14950,14 @@ var RUN_ID2 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 var isRunRecord = (value2) => isRecord(value2) && Boolean(value2["seal"]) && Array.isArray(value2["scenarios"]) && Boolean(value2["fingerprint"]) && Boolean(value2["sim"]);
 var isRunId = (value2) => typeof value2 === "string" && RUN_ID2.test(value2);
 var runOf = (root2, id) => {
-  const record2 = readJson(join56(runsDir(root2), `${id}.json`), null);
-  if (!isRunRecord(record2)) {
+  const record3 = readJson(join56(runsDir(root2), `${id}.json`), null);
+  if (!isRunRecord(record3)) {
     throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
   }
-  return { record: record2, dir: join56(cacheDir(root2), id) };
+  return { record: record3, dir: join56(cacheDir(root2), id) };
 };
-var loadRuns = (root2, compared2) => {
-  const ids = field(compared2, "runs");
+var loadRuns = (root2, compared3) => {
+  const ids = field(compared3, "runs");
   if (!Array.isArray(ids) || ids.length !== 3 || !ids.every(isRunId)) {
     throw new ReportRefusal("the record of the last run is damaged. Run phaseproof proof");
   }
@@ -14974,18 +14974,18 @@ var simNow = (root2) => {
   const current = new Map(found2.map(({ name, scenario }) => [name, scenario]));
   return { manifest: manifest.value, current };
 };
-var casesOf = (root2, record2, runs) => {
+var casesOf = (root2, record3, runs) => {
   const { manifest, current } = simNow(root2);
   const stored = new Map(
-    listOf(field(record2, "results") ?? []).map((result) => [needed(result, "name"), result])
+    listOf(field(record3, "results") ?? []).map((result) => [needed(result, "name"), result])
   );
   const sources = { runs, current, noise: manifest.noise ?? [], stored };
   const cases = runs[2].record.scenarios.map((result) => readCase(result, sources));
   return { manifest, cases };
 };
-var isOtherProof = (root2, phase, record2) => {
+var isOtherProof = (root2, phase, record3) => {
   const proof = judgeProof(root2, phase).record;
-  return !proof || proof.runs.join() !== listOf(field(record2, "runs")).join();
+  return !proof || proof.runs.join() !== listOf(field(record3, "runs")).join();
 };
 var hasCodeMoved = (root2, phase, ran2) => {
   const approval = readJson(approvalFile(root2, phase), null);
@@ -14993,7 +14993,7 @@ var hasCodeMoved = (root2, phase, ran2) => {
   const now2 = fingerprintOf(root2, phase, { kind: "code", base: base2 });
   return ran2 !== null && now2 !== null && now2 !== ran2;
 };
-var notesOf2 = ({ root: root2, phase, record: record2, fresh }, runs) => {
+var notesOf2 = ({ root: root2, phase, record: record3, fresh }, runs) => {
   const after = runs[2].record;
   const notes = [];
   if (hasCodeMoved(root2, phase, after.fingerprint.after)) {
@@ -15002,7 +15002,7 @@ var notesOf2 = ({ root: root2, phase, record: record2, fresh }, runs) => {
   if (simHash(simDigests(root2)) !== after.sim.after) {
     notes.push("The files under sim/ have changed since this run.");
   }
-  if (!fresh && proofRequired(root2, phase) && isOtherProof(root2, phase, record2)) {
+  if (!fresh && proofRequired(root2, phase) && isOtherProof(root2, phase, record3)) {
     notes.push("This page is not from the run the gate would accept as proof.");
   }
   return notes;
@@ -15024,12 +15024,12 @@ var stackRead = (root2) => {
   return scanned.ok ? scanned.value.entries : [];
 };
 var readReport = (request2) => {
-  const { root: root2, phase, record: record2 } = request2;
-  const runs = loadRuns(root2, record2);
-  const { manifest, cases } = casesOf(root2, record2, runs);
+  const { root: root2, phase, record: record3 } = request2;
+  const runs = loadRuns(root2, record3);
+  const { manifest, cases } = casesOf(root2, record3, runs);
   return {
     phase,
-    record: record2,
+    record: record3,
     runs,
     cases,
     manifest,
@@ -15077,7 +15077,7 @@ var reportDir = (root2, phase) => join57(proofDir(root2), `phase-${phase}`);
 var zipFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.zip`);
 var singleFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.html`);
 var templateText = (name) => toLf(readFileSync20(pluginFile("templates", "proof", name), "utf8"));
-var reportId = (record2) => sha256(JSON.stringify([field(record2, "runs"), field(record2, "phase")])).slice(0, 16);
+var reportId = (record3) => sha256(JSON.stringify([field(record3, "runs"), field(record3, "phase")])).slice(0, 16);
 var ownFolder = (root2) => {
   const dir = proofDir(root2);
   mkdirSync18(dir, { recursive: true });
@@ -15123,14 +15123,14 @@ var putInPlace = ({ root: root2, phase, staging }, rename) => {
   return dir;
 };
 var writeReport = (request2, { fresh = false, rename } = {}) => {
-  const { root: root2, phase, record: record2 } = request2;
+  const { root: root2, phase, record: record3 } = request2;
   const built2 = redactedModel({ ...request2, fresh });
   const { model, skipped, replaced, assets } = built2;
   const staging = mkdtempSync4(join57(ownFolder(root2), ".building-"));
   try {
     const files = copyAssets(assets, staging);
     const look2 = { css: templateText("report.css"), js: templateText("report.js") };
-    const page = { ...look2, reportId: reportId(record2), model, skipped, replaced };
+    const page = { ...look2, reportId: reportId(record3), model, skipped, replaced };
     const src = (n) => files[n] ?? null;
     writeFileSync12(join57(staging, "index.html"), render(model, { ...page, src }));
     const dir = putInPlace({ root: root2, phase, staging }, rename);
@@ -15171,14 +15171,14 @@ var writeZip = (root2, report4) => {
 
 // src/proof/io/command.ts
 var build = (root2, phase, fresh) => {
-  const record2 = readJson(lastCompareFile(root2, phase), null);
-  if (!record2) {
+  const record3 = readJson(lastCompareFile(root2, phase), null);
+  if (!record3) {
     throw new ReportRefusal(
       `no run is recorded for phase ${phase} yet, so there is nothing to build from. Run phaseproof proof without --no-run`
     );
   }
   try {
-    return writeReport({ root: root2, phase, record: record2 }, { fresh });
+    return writeReport({ root: root2, phase, record: record3 }, { fresh });
   } catch (error) {
     if (error instanceof ReportRefusal) throw error;
     const unwritten = fresh ? ". No proof record was written" : "";
@@ -15191,14 +15191,14 @@ var build = (root2, phase, fresh) => {
 var freshRuns = async ({ env: env2, phase, approval, out }, before) => {
   const { root: root2 } = env2;
   dropProof(root2, phase);
-  const compared2 = await compare(env2, before, out);
+  const compared3 = await compare(env2, before, out);
   const now2 = readJson(approvalFile(root2, phase), null);
   if (!now2 || approvalId(now2) !== approvalId(approval)) {
     throw new ReportRefusal(
       "the phase was approved again while this ran, so no proof record was written. Run phaseproof proof again"
     );
   }
-  return compared2;
+  return compared3;
 };
 var sayVerdict = ({ page: { model, skipped } }, out) => {
   const passed2 = model.cases.filter((found2) => found2.status === "passed").length;
@@ -15237,287 +15237,644 @@ var proofCommand = async (env2, argv, out) => {
   if (args.out !== null) checkOut(root2, { wanted: args.out }, ["index.html"]);
   ensureLine(ppPath(root2, ".gitignore"), "proof/");
   const asked2 = { env: env2, phase, approval, out };
-  const compared2 = args.run ? await freshRuns(asked2, args.before) : null;
+  const compared3 = args.run ? await freshRuns(asked2, args.before) : null;
   const report4 = build(root2, phase, args.run);
-  if (compared2) writeProof(root2, approval, compared2);
+  if (compared3) writeProof(root2, approval, compared3);
   sayVerdict(report4, out);
   sayFiles(root2, report4, { args, out });
   const { verdict, sealed } = report4.page.model;
   return { passed: verdict === "PASSED" && sealed || !args.run };
 };
 
-// src/lib/closing.mjs
-import { existsSync as existsSync20, rmSync as rmSync16 } from "node:fs";
-import { join as join59 } from "node:path";
-import { spawnSync as spawnSync12 } from "node:child_process";
-
-// src/lib/sim/proof.mjs
-var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stopper: stopper() });
-
-// src/lib/closing.mjs
+// src/closing/refusal.ts
 var Refusal = class extends Error {
 };
-var refuse5 = (msg) => {
-  throw new Refusal(msg);
+var refuse5 = (message2) => {
+  throw new Refusal(message2);
 };
-function requireOneFolder(root2, phase) {
+
+// src/closing/words.ts
+var listed8 = (paths2, max = 10) => {
+  const more = paths2.length > max ? ` and ${paths2.length - max} more` : "";
+  return `${paths2.slice(0, max).join(", ")}${more}`;
+};
+var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
+var checkLine = ({ code, cmd, ms, tail: tail3 }) => {
+  const failed2 = code !== 0 && tail3 ? `
+${indent(tail3)}` : "";
+  return `  ${code === 0 ? "ok  " : "FAIL"} ${cmd} (${ms} ms)${failed2}`;
+};
+var describe3 = (results) => results.map(checkLine).join("\n");
+
+// src/closing/io/approve.ts
+import { existsSync as existsSync21, rmSync as rmSync16 } from "node:fs";
+
+// src/closing/approval-notes.ts
+var quickNote = (existingDocs) => existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.";
+var openingNotes = (opening3) => {
+  const { noGit, quick, existingDocs, allowance, locked, wasLocked } = opening3;
+  const dropped = wasLocked.filter((path) => !locked.includes(path));
+  return [
+    ...noGit ? [noGit] : [],
+    ...quick ? [quickNote(existingDocs)] : [],
+    ...allowance ? [`The scope allows removing tests: ${allowance}.`] : [],
+    ...locked.length ? [`Locked tests, closed to edits until the gate: ${listed8(locked)}.`] : [],
+    ...dropped.length ? [`No longer locked: ${listed8(dropped)}.`] : []
+  ];
+};
+var signedNote = (table2) => {
+  const changed3 = differsFromDefaults(table2);
+  return changed3.length ? `Roles signed: ${changed3.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.";
+};
+var startNote = ({ table: table2, used }) => {
+  if (!used) {
+    return "No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known.";
+  }
+  const signed = table2.find((row3) => row3.role === "doc-reviewer");
+  const last = `${used.model}/${used.effort}`;
+  return used.model === signed?.model && used.effort === signed.effort ? `The last recorded doc-reviewer start used ${last}, the one being signed.` : `Warning: the last recorded doc-reviewer start used ${last}, but doc-reviewer is being signed as ${signed?.model}/${signed?.effort}.`;
+};
+var skippedNote = (docsOutside) => {
+  const names2 = docsOutside.map((o) => `${o.provider}${o.required ? " (required)" : ""}`);
+  return `Skipped, because this is a quick approval with no docs review: ${names2.join(", ")} as outside doc reviewer.`;
+};
+var roleNotes = (signing) => {
+  const { quick, table: table2, described, docsOutside } = signing;
+  const weak = weakReviewerNote(table2);
+  return [
+    signedNote(table2),
+    ...quick ? [] : [startNote(signing)],
+    ...described.length ? [`Outside reviewers signed: ${described.join("; ")}.`] : [],
+    ...quick && docsOutside.length ? [skippedNote(docsOutside)] : [],
+    ...weak ? [`Warning: ${weak}`] : []
+  ];
+};
+var checksNote = (checks, runs) => {
+  if (checks.length) return `The gate will run: ${checks.join(" ; ")}.`;
+  return runs.length ? "No project checks are configured." : "No checks are configured, so the gate cannot pass until .phaseproof/config.json has some.";
+};
+var count2 = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+var budgetNote = ({ lines: lines3, files }) => {
+  const parts = [
+    lines3 !== null ? count2(lines3, "line") : null,
+    files !== null ? count2(files, "file") : null
+  ];
+  return `Budget: ${parts.filter(Boolean).join(", ")} of code.`;
+};
+var docsNote = (docPaths) => {
+  const usable = docPaths.filter(usableDocPath).join(", ");
+  return `Always writable as docs: ${usable || "Markdown files only"}.`;
+};
+var planNotes = ({ config, runs, budget }) => {
+  const { checks, docPaths } = config;
+  const numbered = runs.map((run3, at4) => `(${at4 + 1}) ${run3}`).join(" ");
+  const isDefault = JSON.stringify(docPaths) === JSON.stringify(DEFAULT_CONFIG.docPaths);
+  return [
+    checksNote(checks, runs),
+    ...runs.length ? [`For this phase it also runs: ${numbered}.`] : [],
+    ...budget ? [budgetNote(budget)] : [],
+    ...isDefault ? [] : [docsNote(docPaths)]
+  ];
+};
+
+// src/closing/options.ts
+var FLAGS = ["--quick", "--new-base"];
+var approveOptions = (args, current) => {
+  const unknown = args.filter((arg) => arg.startsWith("--") && !FLAGS.includes(arg));
+  if (unknown.length) {
+    refuse5(`unknown option ${unknown.join(", ")}. Options: ${FLAGS.join(", ")}`);
+  }
+  const phase = padPhase(args.find((arg) => !arg.startsWith("--")) ?? current);
+  if (phase !== current) refuse5(`current phase is ${current}, not ${phase}`);
+  return { phase, quick: args.includes("--quick"), newBase: args.includes("--new-base") };
+};
+
+// src/closing/proof-note.ts
+var dockerNote = ({ docker }) => docker ? `docker: ${docker.path}, endpoint ${docker.endpoint ?? "unknown"}, daemon ${String(docker.daemonId).slice(0, 12)}. sim run uses this program and refuses any other daemon.` : "Docker was not found or is not answering, so no docker program is recorded. sim run refuses until you approve again with Docker running.";
+var proofNote = (proof) => {
+  const signed = `Proof required. Signed ${Object.keys(proof.files).length} files under sim/. They are closed to edits now; a change by any route closes code until you approve again.`;
+  const overlay = proof.lines.length ? ["What the overlay does to each service:", ...proof.lines] : [];
+  return [signed, ...overlay, dockerNote(proof)].join("\n");
+};
+
+// src/closing/io/require.ts
+import { basename as basename4 } from "node:path";
+var oneFolder = (root2, phase) => {
   const dirs = phaseDirs(root2, phase);
-  if (dirs.length > 1) refuse5(`phase ${phase} has ${dirs.length} folders (${dirs.map((d) => d.split(/[\\/]/).pop()).join(", ")}). Keep one; a quick fix waits for the current phase or goes into its scope.`);
+  if (dirs.length > 1) {
+    const names2 = dirs.map((dir) => basename4(dir)).join(", ");
+    refuse5(
+      `phase ${phase} has ${dirs.length} folders (${names2}). Keep one; a quick fix waits for the current phase or goes into its scope.`
+    );
+  }
   return dirs[0] ?? null;
-}
+};
 var removalAllowance = (root2, phase) => scopeList(scopeText(root2, phase), SCOPE_LINES.removesTests).join(", ");
-var MAX_WARNINGS = 50;
-function proofFor(root2, phase) {
+var reviewRefusal = ({ phase, kind }, why) => refuse5(
+  `${kind} review for phase ${phase}: ${why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`
+);
+var passedReview = (root2, review) => {
+  const text = readText(reviewFile(root2, review.phase, review.kind));
+  const verdict = parseVerdict(text);
+  if (!verdict.pass || text === null) return reviewRefusal(review, verdict.reason);
+  return text;
+};
+var firstSeen = (root2, review, { text, approval = null }) => {
+  if (!strictFirst(root2, review.kind)) return null;
+  const found2 = firstReview(root2, review, { text, approval });
+  if (!found2.ok) return reviewRefusal(review, found2.why);
+  return found2;
+};
+var hostsInPlace = (root2, hostProblems2, approvedWith = null) => {
+  const [problem3] = hostProblems2(root2);
+  if (problem3 !== void 0) refuse5(problem3);
+  const installed = installedHosts(root2);
+  const signed = Array.isArray(approvedWith) ? approvedWith : [];
+  const missing3 = signed.filter((host) => !installed.some((name) => name === host));
+  if (missing3.length) {
+    refuse5(
+      `phase was approved with ${missing3.join(", ")} installed, but .phaseproof/approvals/hosts.json no longer lists it. The owner runs phaseproof install ${String(missing3[0])}, then approves again`
+    );
+  }
+};
+var rolesInOrder = (root2) => {
+  const roles = loadRoles(root2);
+  const [problem3] = roles.problems;
+  if (problem3) refuse5(`${problem3.key} ${problem3.message} (.phaseproof/config.json)`);
+  return roles;
+};
+
+// src/closing/io/signable.ts
+import { existsSync as existsSync20 } from "node:fs";
+import { join as join59 } from "node:path";
+var phaseFolder2 = (root2, phase) => {
+  const dir = oneFolder(root2, phase);
+  if (!dir || !existsSync20(join59(dir, "scope.md"))) {
+    return refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
+  }
+  return dir;
+};
+var docsOf = (root2, phase, quick) => {
+  const existing = readText(reviewFile(root2, phase, "docs"));
+  const review = { phase, kind: "docs" };
+  const text = quick ? existing : passedReview(root2, review);
+  if (!quick && text !== null) firstSeen(root2, review, { text });
+  return { existing, hash: text ? sha256(text) : null };
+};
+var lockable = (root2, phase) => {
+  const [issue] = lockIssues(root2, phase);
+  if (issue !== void 0) refuse5(issue);
+  return lockedTests(root2, phase);
+};
+var proofFor = (root2, phase, sign) => {
   const word = (scopeField(scopeText(root2, phase), SCOPE_LINES.proof) ?? "none").toLowerCase();
   if (word === "none") return null;
   if (word !== "required") refuse5('**Proof:** in scope.md must say "required" or "none"');
   try {
-    return signProof2(root2);
-  } catch (e) {
-    throw e instanceof ProofRefusal ? new Refusal(e.message) : e;
+    return sign(root2);
+  } catch (error) {
+    throw error instanceof ProofRefusal ? new Refusal(error.message) : error;
   }
-}
-function requireLockable(root2, phase) {
-  const issues = lockIssues(root2, phase);
-  if (issues.length) refuse5(issues[0]);
-  return lockedTests(root2, phase);
-}
-var listed8 = (paths2, max = 10) => `${paths2.slice(0, max).join(", ")}${paths2.length > max ? ` and ${paths2.length - max} more` : ""}`;
-function testWarnings(root2, phase, approval) {
-  try {
-    const base2 = approval.base ?? approval.head ?? null;
-    if (base2 === null) {
-      return [gitHead(root2) === null && !existsSync20(join59(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
-    }
-    const tests = testTampering(root2, base2, removalAllowance(root2, phase));
-    const all = [
-      ...tests?.unverifiable ? [`tests were not compared: the approval's base commit ${String(tests.unverifiable).slice(0, 12)} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`] : [],
-      ...tests?.unchecked ? [`tests were not compared: ${tests.unchecked}`] : [],
-      ...(tests?.removed ?? []).map((f) => `possible deleted test: ${f} (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)`),
-      ...(tests?.skipped ?? []).map((s) => `possible skip or focus added in ${s.file}: ${s.line}`),
-      ...tests?.incomplete ? ["the skip check could not read every test diff"] : []
-    ];
-    return all.length > MAX_WARNINGS ? [...all.slice(0, MAX_WARNINGS), `and ${all.length - MAX_WARNINGS} more`] : all;
-  } catch (e) {
-    return [`tests were not compared: ${e.message}`];
+};
+var isAllowed2 = (root2, name) => {
+  const provider = loadProviders(root2).providers[name];
+  return provider !== void 0 && allowState(root2, provider, name) === "allowed";
+};
+var allowed = (root2, outside2) => {
+  const refused2 = outside2.find((o) => o.required && !isAllowed2(root2, o.provider));
+  if (refused2) {
+    refuse5(
+      `required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`
+    );
   }
-}
-function gitNote(root2) {
-  if (gitHead(root2) !== null) return null;
-  const inRepo = spawnSync12("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() === "true";
-  const off = 'so the shell guard, the test comparison, the budget and the "code changed after review" check are off';
-  return inRepo ? `The repository has no commits yet, ${off}. Commit once and approve again.` : `This project is not a git repository, ${off}. Run git init, commit once and approve again.`;
-}
+};
+var docsSeen = (root2, phase, reviewers) => {
+  if (!reviewers.length) return;
+  const judging = { phase, kind: "docs", fingerprint: scopeHash(root2, phase) };
+  const [failure2] = judgeOutside(root2, judging, reviewers).failures;
+  if (failure2 !== void 0) refuse5(failure2);
+};
+var signable = ({ root: root2, phase, quick }, tools) => {
+  const dir = phaseFolder2(root2, phase);
+  hostsInPlace(root2, tools.hostProblems);
+  const docs = docsOf(root2, phase, quick);
+  if (existsSync20(join59(dir, "screens.md"))) passedReview(root2, { phase, kind: "design" });
+  const locked = lockable(root2, phase);
+  const proof = proofFor(root2, phase, tools.signProof);
+  const roles = rolesInOrder(root2);
+  allowed(root2, roles.outside);
+  const docsOutside = roles.outside.filter((o) => o.role === "doc-reviewer");
+  if (!quick) docsSeen(root2, phase, docsOutside);
+  return { docs, locked, proof, roles, docsOutside };
+};
+
+// src/closing/io/union.ts
 var UNION = "runs/reviews.jsonl merge=union";
-var NO_EOL_CHANGE = ["runs/roles-applied.jsonl -text", "runs/outside-reviews.jsonl -text", "reviews/phase-*-*.*.md -text"];
-function addUnionMerge(root2) {
-  ensureLine(ppPath(root2, ".gitattributes"), UNION);
-  ensureLine(ppPath(root2, ".gitattributes"), NO_EOL_CHANGE[0]);
-  if (outsideInUse(root2)) for (const line of NO_EOL_CHANGE.slice(1)) ensureLine(ppPath(root2, ".gitattributes"), line);
+var ROLES_AS_WRITTEN = "runs/roles-applied.jsonl -text";
+var OUTSIDE_AS_WRITTEN = ["runs/outside-reviews.jsonl -text", "reviews/phase-*-*.*.md -text"];
+var addUnionMerge = (root2) => {
+  const attributes = ppPath(root2, ".gitattributes");
+  ensureLine(attributes, UNION);
+  ensureLine(attributes, ROLES_AS_WRITTEN);
+  if (outsideInUse(root2)) {
+    for (const line of OUTSIDE_AS_WRITTEN) ensureLine(attributes, line);
+  }
   ensureLine(ppPath(root2, ".gitignore"), "cache/");
   ensureLine(ppPath(root2, ".gitignore"), "proof/");
-}
-function requireReview(root2, phase, kind) {
-  const text = readText(reviewFile(root2, phase, kind));
-  const v = parseVerdict(text);
-  if (!v.pass) refuse5(`${kind} review for phase ${phase}: ${v.reason} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
-  return text;
-}
-function requireFirst(root2, phase, kind, text, approval = null) {
-  if (!strictFirst(root2, kind)) return null;
-  const found2 = firstReview(root2, { phase, kind }, { text, approval });
-  if (!found2.ok) refuse5(`${kind} review for phase ${phase}: ${found2.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
-  return found2;
-}
-function requireHosts(root2, approval = null) {
-  const problems = hostProblems(root2);
-  if (problems.length) refuse5(problems[0]);
-  const missing3 = (Array.isArray(approval?.hosts) ? approval.hosts : []).filter((h) => !installedHosts(root2).includes(h));
-  if (missing3.length) refuse5(`phase was approved with ${missing3.join(", ")} installed, but .phaseproof/approvals/hosts.json no longer lists it. The owner runs phaseproof install ${missing3[0]}, then approves again`);
-}
-function checkResults(root2, phase) {
-  const commands2 = [...loadConfig(root2).checks, ...gateRuns(root2, phase)];
-  if (!commands2.length) refuse5('no checks configured. Add commands to "checks" in .phaseproof/config.json, or to **Gate runs:** in the phase scope');
-  const results = runChecks(root2, commands2);
-  const approval = readJson(approvalFile(root2, phase), null);
-  const base2 = approval?.base ?? approval?.head ?? null;
-  const fingerprint = base2 ? codeFingerprint(root2, base2) : null;
-  writeJson(runFile(root2, phase), { phase, ranAt: (/* @__PURE__ */ new Date()).toISOString(), head: gitHead(root2), results, ...fingerprint ? { base: base2, fingerprint } : {} });
-  return results;
-}
-var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
-var describe3 = (results) => results.map((r) => `  ${r.code === 0 ? "ok  " : "FAIL"} ${r.cmd} (${r.ms} ms)${r.code !== 0 && r.tail ? `
-${indent(r.tail)}` : ""}`).join("\n");
-function approvePhase(root2, current, args, out) {
-  const unknown = args.filter((a) => a.startsWith("--") && !["--quick", "--new-base"].includes(a));
-  if (unknown.length) refuse5(`unknown option ${unknown.join(", ")}. Options: --quick, --new-base`);
-  const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
-  if (phase !== current) refuse5(`current phase is ${current}, not ${phase}`);
-  const dir = requireOneFolder(root2, phase);
-  if (!dir || !existsSync20(join59(dir, "scope.md"))) refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
-  const previous = readJson(approvalFile(root2, phase), null);
-  const existingDocs = readText(reviewFile(root2, phase, "docs"));
-  const quick = args.includes("--quick");
-  requireHosts(root2);
-  const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
-  if (!quick) requireFirst(root2, phase, "docs", docsText);
-  const docs = docsText ? sha256(docsText) : null;
-  if (existsSync20(join59(dir, "screens.md"))) requireReview(root2, phase, "design");
-  const locked = requireLockable(root2, phase);
-  const proof = proofFor(root2, phase);
-  const roles = loadRoles(root2);
-  if (roles.problems.length) refuse5(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
-  const outside2 = roles.outside;
-  const refused2 = outside2.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
-  if (refused2) refuse5(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
-  const docsOutside = outside2.filter((o) => o.role === "doc-reviewer");
-  if (!quick && docsOutside.length) {
-    const judged2 = judgeOutside(root2, { phase, kind: "docs", fingerprint: scopeHash(root2, phase) }, docsOutside);
-    if (judged2.failures.length) refuse5(judged2.failures[0]);
-  }
-  const scope = scopeHash(root2, phase);
-  if (!quick && previous?.scopeHash && !scopeMatches(root2, phase, previous.scopeHash) && previous.docsReview === docs) {
+};
+
+// src/closing/io/approve.ts
+var changedWithoutReview = (root2, { phase, quick }, { previous, docs }) => {
+  const signed = field(previous, "scopeHash");
+  if (quick || !signed || scopeMatches(root2, phase, signed)) return;
+  if (field(previous, "docsReview") === docs) {
     refuse5(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
   }
+};
+var rolesSigned = (root2, phase, { roles }) => {
+  if (!roles.present) return {};
+  const table2 = roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort }));
+  return { roles: table2, ...appliedState(root2) };
+};
+var standing = (root2, { phase, newBase, previous }) => {
+  const scopeHashNow = scopeHash(root2, phase);
   const head = gitHead(root2);
-  const base2 = args.includes("--new-base") ? head : previous?.base ?? previous?.head ?? head;
+  const base2 = newBase ? head : field(previous, "base") ?? field(previous, "head") ?? head;
+  return { scope: scopeHashNow, head, base: base2 };
+};
+var approvalRecord = (root2, { stamp, scope, head, base: base2 }, ready2) => {
+  const { phase, quick } = stamp;
+  const hosts = installedHosts(root2);
+  const { proof, roles, docs } = ready2;
+  return {
+    phase,
+    approvedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    head,
+    base: base2,
+    size: quick ? "quick" : "full",
+    scopeHash: scope,
+    docsReview: docs.hash,
+    configHash: configHash(root2),
+    ...rolesSigned(root2, phase, ready2),
+    ...roles.outside.length ? { outside: roles.outside } : {},
+    locked: lockedDigests(root2, phase),
+    ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {},
+    ...hosts.length ? { hosts } : {}
+  };
+};
+var unblock = (root2, phase) => {
+  const isBlocked = existsSync21(blockFile(root2, phase));
+  if (isBlocked) rmSync16(blockFile(root2, phase));
+  return isBlocked;
+};
+var gitNote = (root2) => {
+  if (gitHead(root2) !== null) return null;
+  const inRepo = readGit(root2, ["rev-parse", "--is-inside-work-tree"]) === "true";
+  const off = 'so the shell guard, the test comparison, the budget and the "code changed after review" check are off';
+  return inRepo ? `The repository has no commits yet, ${off}. Commit once and approve again.` : `This project is not a git repository, ${off}. Run git init, commit once and approve again.`;
+};
+var opening2 = (root2, { phase, quick, previous }, { docs, locked }) => {
+  const before = field(previous, "locked");
+  return {
+    noGit: gitNote(root2),
+    quick,
+    existingDocs: docs.existing,
+    allowance: removalAllowance(root2, phase),
+    locked,
+    wasLocked: before && typeof before === "object" ? Object.keys(before) : []
+  };
+};
+var rolesTold = (root2, { phase, quick }, { roles, docsOutside }) => {
+  if (!roles.present) return [];
+  const signedNow = roles.outside.filter(
+    (o) => !quick || o.role !== "doc-reviewer"
+  );
+  return roleNotes({
+    quick,
+    table: roles.table,
+    used: quick ? null : appliedFor(root2, "doc-reviewer", phase),
+    described: signedNow.map((o) => describeOutside(root2, o)),
+    docsOutside
+  });
+};
+var told3 = (root2, stamp, ready2) => [
+  ...openingNotes(opening2(root2, stamp, ready2)),
+  ...rolesTold(root2, stamp, ready2),
+  ...planNotes({
+    config: loadConfig(root2),
+    runs: gateRuns(root2, stamp.phase),
+    budget: scopeBudget(root2, stamp.phase)
+  })
+];
+var approvePhase = ({ root: root2, current }, args, tools) => {
+  const options = approveOptions(args, current);
+  const { phase } = options;
+  const previous = readJson(approvalFile(root2, phase), null);
+  const stamp = { ...options, previous };
+  const ready2 = signable({ root: root2, ...options }, tools);
+  changedWithoutReview(root2, options, { previous, docs: ready2.docs.hash });
+  const before = { stamp, ...standing(root2, stamp) };
   addUnionMerge(root2);
-  writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside2.length ? { outside: outside2 } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
-  const unblocked = existsSync20(blockFile(root2, phase));
-  if (unblocked) rmSync16(blockFile(root2, phase));
-  const notes = [];
-  const noGit = gitNote(root2);
-  if (noGit) notes.push(noGit);
-  if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
-  if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-  if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed8(locked)}.`);
-  const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-  if (dropped.length) notes.push(`No longer locked: ${listed8(dropped)}.`);
-  if (roles.present) {
-    const changed3 = differsFromDefaults(roles.table);
-    notes.push(changed3.length ? `Roles signed: ${changed3.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
-    if (!quick) {
-      const used = appliedFor(root2, "doc-reviewer", phase);
-      const signed = roles.table.find((r) => r.role === "doc-reviewer");
-      if (!used) notes.push("No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known.");
-      else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
-      else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
+  writeJson(approvalFile(root2, phase), approvalRecord(root2, before, ready2));
+  const cleared = unblock(root2, phase) ? " Block cleared." : "";
+  const notes = told3(root2, stamp, ready2).map((note2) => ` ${note2}`);
+  tools.out(`phase ${phase} approved. Code is open for this phase.${cleared}${notes.join("")}`);
+  if (ready2.proof) tools.out(proofNote(ready2.proof));
+};
+
+// src/closing/io/checks.ts
+var approvedBase = (root2, phase) => {
+  const approval = readJson(approvalFile(root2, phase), null);
+  return field(approval, "base") ?? field(approval, "head") ?? null;
+};
+var checkResults = (root2, phase) => {
+  const commands2 = [...loadConfig(root2).checks, ...gateRuns(root2, phase)];
+  if (!commands2.length) {
+    refuse5(
+      'no checks configured. Add commands to "checks" in .phaseproof/config.json, or to **Gate runs:** in the phase scope'
+    );
+  }
+  const results = runChecks(root2, commands2);
+  const base2 = approvedBase(root2, phase);
+  const fingerprint = base2 ? codeFingerprint(root2, base2) : null;
+  writeJson(runFile(root2, phase), {
+    phase,
+    ranAt: (/* @__PURE__ */ new Date()).toISOString(),
+    head: gitHead(root2),
+    results,
+    ...fingerprint ? { base: base2, fingerprint } : {}
+  });
+  return results;
+};
+
+// src/closing/io/gate.ts
+import { existsSync as existsSync23 } from "node:fs";
+
+// src/closing/gate-words.ts
+var staleScope2 = (phase, { locked, sim }) => {
+  if (locked.length) {
+    return `locked test ${listed8(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again`;
+  }
+  return sim.length ? `${listed8(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`;
+};
+var facts2 = (found2) => listed8(found2.map((fact) => `${fact.source}:${fact.line}`));
+var brokenFact = (broken2, judged2) => {
+  const named2 = judged2?.broken.length ? facts2(judged2.broken) : broken2.map((id) => `[${id}]`).join(", ");
+  return `the code review says bound fact ${named2} is broken. Fix the code, or, if the scope meant to change that rule, update the fact; then get a new code review`;
+};
+var MAX_WARNINGS = 50;
+var capped = (all) => all.length > MAX_WARNINGS ? [...all.slice(0, MAX_WARNINGS), `and ${all.length - MAX_WARNINGS} more`] : all;
+var uncompared = (why) => `tests were not compared: ${why}`;
+var testLines = (tests, phase) => {
+  if (!tests) return [];
+  if ("unverifiable" in tests) {
+    const commit = tests.unverifiable.slice(0, 12);
+    return [
+      uncompared(
+        `the approval's base commit ${commit} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`
+      )
+    ];
+  }
+  if ("unchecked" in tests) return [uncompared(tests.unchecked)];
+  return capped([
+    ...tests.removed.map(
+      (file) => `possible deleted test: ${file} (restore it, stage a move with git add -A, or have the owner list it under **Removes tests:**)`
+    ),
+    ...tests.skipped.map(({ file, line }) => `possible skip or focus added in ${file}: ${line}`),
+    ...tests.incomplete ? ["the skip check could not read every test diff"] : []
+  ]);
+};
+var noBaseForTests = (isInGit2) => uncompared(
+  isInGit2 ? "this phase was approved before the repository had any history" : "this project is not a git repository"
+);
+var testsFailed = (error) => uncompared(String(error instanceof Error ? error.message : void 0));
+var SHOWN_FRESH = 10;
+var freshLines = (fresh) => {
+  const more = fresh.length - SHOWN_FRESH;
+  const shown4 = fresh.slice(0, SHOWN_FRESH).map((file) => `untracked file that appeared after the code review: ${file}`);
+  return more > 0 ? [...shown4, `and ${more} more untracked files that appeared after the code review`] : shown4;
+};
+var factLines2 = (judged2) => [
+  ...judged2?.outdated.length ? [
+    `the code review says bound fact ${facts2(judged2.outdated)} is outdated. Update it in its file`
+  ] : [],
+  ...judged2?.unruled.length ? [
+    `the code review did not rule on bound fact ${facts2(judged2.unruled)}, which covers the changed code, so it is not marked checked`
+  ] : []
+];
+var gateWarnings = (found2) => {
+  const { phase, changed: changed3, drift, outside: outside2, over, judged: judged2, tests } = found2;
+  return [
+    ...changed3.length ? [
+      `scenarios changed as listed under **Changes behaviour:** (${listed8(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`
+    ] : [],
+    ...drift.warning ? [drift.warning] : [],
+    ...outside2,
+    ...freshLines(drift.fresh),
+    ...over ? [
+      `this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`
+    ] : [],
+    ...factLines2(judged2),
+    ...tests
+  ];
+};
+
+// src/closing/signed.ts
+var isOptionalText = (value2) => value2 === void 0 || value2 === null || typeof value2 === "string";
+var isCodeReviewer = (value2) => isRecord(value2) && value2["role"] === "code-reviewer" && typeof value2["provider"] === "string" && typeof value2["model"] === "string" && typeof value2["required"] === "boolean" && isOptionalText(value2["settings"]);
+var signedCodeReviewers = (approval) => {
+  const signed = listOf(field(approval, "outside") ?? []).filter(
+    (entry2) => needed(entry2, "role") === "code-reviewer"
+  );
+  if (!signed.every(isCodeReviewer)) {
+    refuse5("the outside reviewers in the approval cannot be read. The owner approves again");
+  }
+  return signed;
+};
+
+// src/closing/io/warnings.ts
+import { existsSync as existsSync22 } from "node:fs";
+import { join as join60 } from "node:path";
+var approvedBase2 = (approval) => field(approval, "base") ?? field(approval, "head") ?? null;
+var testWarnings = ({ root: root2, phase, approval }) => {
+  try {
+    const base2 = approvedBase2(approval);
+    if (base2 === null) {
+      return [noBaseForTests(gitHead(root2) !== null || existsSync22(join60(root2, ".git")))];
     }
-    const signedNow = outside2.filter((o) => !quick || o.role !== "doc-reviewer");
-    if (signedNow.length) notes.push(`Outside reviewers signed: ${signedNow.map((o) => describeOutside(root2, o)).join("; ")}.`);
-    if (quick && docsOutside.length) notes.push(`Skipped, because this is a quick approval with no docs review: ${docsOutside.map((o) => `${o.provider}${o.required ? " (required)" : ""}`).join(", ")} as outside doc reviewer.`);
-    const weak = weakReviewerNote(roles.table);
-    if (weak) notes.push(`Warning: ${weak}`);
+    return testLines(testTampering(root2, base2, removalAllowance(root2, phase)), phase);
+  } catch (error) {
+    return [testsFailed(error)];
   }
-  const { checks, docPaths } = loadConfig(root2);
-  const runs = gateRuns(root2, phase);
-  notes.push(checks.length ? `The gate will run: ${checks.join(" ; ")}.` : runs.length ? "No project checks are configured." : "No checks are configured, so the gate cannot pass until .phaseproof/config.json has some.");
-  if (runs.length) notes.push(`For this phase it also runs: ${runs.map((c, i) => `(${i + 1}) ${c}`).join(" ")}.`);
-  const budget = scopeBudget(root2, phase);
-  const count2 = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
-  if (budget) notes.push(`Budget: ${[budget.lines !== null ? count2(budget.lines, "line") : null, budget.files !== null ? count2(budget.files, "file") : null].filter(Boolean).join(", ")} of code.`);
-  if (JSON.stringify(docPaths) !== JSON.stringify(DEFAULT_CONFIG.docPaths)) notes.push(`Always writable as docs: ${docPaths.filter(usableDocPath).join(", ") || "Markdown files only"}.`);
-  out(`phase ${phase} approved. Code is open for this phase.${unblocked ? " Block cleared." : ""}${notes.length ? ` ${notes.join(" ")}` : ""}`);
-  if (proof) {
-    const d = proof.docker;
-    out([`Proof required. Signed ${Object.keys(proof.files).length} files under sim/. They are closed to edits now; a change by any route closes code until you approve again.`, ...proof.lines.length ? ["What the overlay does to each service:", ...proof.lines] : [], d ? `docker: ${d.path}, endpoint ${d.endpoint ?? "unknown"}, daemon ${String(d.daemonId).slice(0, 12)}. sim run uses this program and refuses any other daemon.` : "Docker was not found or is not answering, so no docker program is recorded. sim run refuses until you approve again with Docker running."].join("\n"));
+};
+var factsJudged = ({ root: root2, approval }, review) => readOrDefault(() => {
+  const fingerprint = codeFingerprint(root2, approvedBase2(approval));
+  if (!fingerprint) return null;
+  const paths2 = [...Object.keys(fingerprint.tracked), ...Object.keys(fingerprint.untracked)];
+  return judgeFacts(root2, paths2, review);
+}, null);
+var factsChecked = ({ root: root2, phase }, judged2) => readOrDefault(() => confirmFacts(root2, phase, judged2?.holds ?? []), 0);
+var warningsFor = (gated, seen) => {
+  const { root: root2, phase, approval } = gated;
+  const tests = testWarnings(gated);
+  const over = overBudget(scopeBudget(root2, phase), measure(root2, approvedBase2(approval)));
+  return { warnings: gateWarnings({ phase, ...seen, over, tests }), tests };
+};
+
+// src/closing/io/reviewed.ts
+var docsReviewed = ({ root: root2, phase, approval }) => {
+  if (field(approval, "size") === "quick") return readText(reviewFile(root2, phase, "docs"));
+  const review = { phase, kind: "docs" };
+  const text = passedReview(root2, review);
+  firstSeen(root2, review, { text, approval });
+  return text;
+};
+var reviewsOnFile = (gated) => {
+  const { root: root2, phase, approval } = gated;
+  rolesInOrder(root2);
+  const unsigned = unsignedStart(root2, phase, approval);
+  if (unsigned) refuse5(`${unsigned}. The owner approves again, then the review is made again`);
+  const docs = docsReviewed(gated);
+  const review = { phase, kind: "code" };
+  const code = passedReview(root2, review);
+  const first2 = firstSeen(root2, review, { text: code, approval });
+  return { docs, code, first: first2 };
+};
+var proofNow = ({ root: root2, phase }) => {
+  const proven = proofRequired(root2, phase) ? judgeProof(root2, phase) : null;
+  if (proven && proven.state !== "passed") refuse5(String(proven.why));
+  return proven;
+};
+var compared2 = ({ root: root2, phase, approval }, reviewText) => {
+  const drift = reviewDrift(root2, phase, { approval, reviewText });
+  if (drift.unknown) refuse5(`code could not be compared with the code review: ${drift.unknown}`);
+  return drift;
+};
+var notCompared2 = (root2, phase) => {
+  const provider = firstReviewer2(root2, "code")?.provider ?? "<provider>";
+  return refuse5(
+    `code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${provider}), and then the review is run again: phaseproof review code`
+  );
+};
+var stillStands = (gated, first2, drift) => {
+  if (!first2?.ok) return;
+  if (first2.stale && !drift.changed.length && !drift.fresh.length) refuse5(first2.stale);
+  if (first2.via === "fetched" && drift.skipped) notCompared2(gated.root, gated.phase);
+};
+var codeAsReviewed = (gated, { code, first: first2 }) => {
+  const drift = compared2(gated, code);
+  stillStands(gated, first2, drift);
+  if (drift.changed.length) {
+    refuse5(
+      `code changed after the code review was saved: ${listed8(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`
+    );
   }
-}
-function gatePhase(root2, current, args, out) {
-  const phase = padPhase(args[0] ?? current);
-  requireHosts(root2);
-  if (!existsSync20(approvalFile(root2, phase))) refuse5(`phase ${phase} was never approved`);
-  requireOneFolder(root2, phase);
-  if (existsSync20(blockFile(root2, phase))) refuse5(`phase ${phase} is blocked. The owner has to approve it again first`);
+  return drift;
+};
+var judgedOutside = (gated, reviewers) => {
+  const { root: root2, phase, approval } = gated;
+  const base2 = approvedBase2(approval);
+  const fingerprint = fingerprintOf(root2, phase, { kind: "code", base: base2 });
+  return judgeOutside(root2, { phase, kind: "code", fingerprint }, reviewers);
+};
+var outsideAgreed = (gated) => {
+  const signed = signedCodeReviewers(gated.approval);
+  if (!signed.length) return { signed, warnings: [] };
+  const { failures, warnings: warnings2 } = judgedOutside(gated, signed);
+  if (failures.length) refuse5(failures.join("\n"));
+  return { signed, warnings: warnings2 };
+};
+var WROTE = "A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it";
+var judgedAgain = (gated, { code, signed }) => {
+  const after = judgeProof(gated.root, gated.phase);
+  if (after.state !== "passed") refuse5(`${String(after.why)}. ${WROTE}`);
+  const later = compared2(gated, code);
+  if (later.changed.length) {
+    refuse5(
+      `code changed after the code review was saved: ${listed8(later.changed)}. ${WROTE}, then review again`
+    );
+  }
+  if (!signed.length) return;
+  const { failures } = judgedOutside(gated, signed);
+  if (failures.length) refuse5(`${failures.join("\n")}
+${WROTE}, then review again`);
+};
+
+// src/closing/io/gate.ts
+var unchanged = (root2, phase) => {
   if (scopeChanged(root2, phase)) {
     const locked = changedLocked(root2, phase);
     const sim = changedSim(root2, phase);
-    refuse5(locked.length ? `locked test ${listed8(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed8(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+    refuse5(staleScope2(phase, { locked, sim }));
   }
-  if (configChanged(root2, phase)) refuse5(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
+  if (configChanged(root2, phase)) {
+    refuse5(
+      `the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`
+    );
+  }
+};
+var openToGate = (root2, phase, tools) => {
+  hostsInPlace(root2, tools.hostProblems);
+  if (!existsSync23(approvalFile(root2, phase))) refuse5(`phase ${phase} was never approved`);
+  oneFolder(root2, phase);
+  if (existsSync23(blockFile(root2, phase))) {
+    refuse5(`phase ${phase} is blocked. The owner has to approve it again first`);
+  }
+  unchanged(root2, phase);
   const approval = readJson(approvalFile(root2, phase), {}) ?? {};
-  requireHosts(root2, approval);
-  const rolesNow = loadRoles(root2);
-  if (rolesNow.problems.length) refuse5(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
-  const unsigned = unsignedStart(root2, phase, approval);
-  if (unsigned) refuse5(`${unsigned}. The owner approves again, then the review is made again`);
-  const docs = approval.size === "quick" ? readText(reviewFile(root2, phase, "docs")) : requireReview(root2, phase, "docs");
-  if (approval.size !== "quick") requireFirst(root2, phase, "docs", docs, approval);
-  const code = requireReview(root2, phase, "code");
-  const first2 = requireFirst(root2, phase, "code", code, approval);
-  const proven = proofRequired(root2, phase) ? judgeProof(root2, phase) : null;
-  if (proven && proven.state !== "passed") refuse5(proven.why);
-  const drift = reviewDrift(root2, phase, { approval, reviewText: code });
-  if (drift.unknown) refuse5(`code could not be compared with the code review: ${drift.unknown}`);
-  if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse5(`${first2.stale}`);
-  if (first2?.via === "fetched" && drift.skipped) refuse5(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
-  if (drift.changed.length) {
-    refuse5(`code changed after the code review was saved: ${listed8(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
-  }
-  const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
-  const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
-  if (outsideJudged.failures.length) refuse5(outsideJudged.failures.join("\n"));
-  let judged2 = null;
-  try {
-    const fp = codeFingerprint(root2, approval.base ?? approval.head ?? null);
-    if (fp) judged2 = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
-  } catch {
-  }
-  const where3 = (facts2) => listed8(facts2.map((f) => `${f.source}:${f.line}`));
+  hostsInPlace(root2, tools.hostProblems, Object(approval).hosts);
+  return { root: root2, phase, approval };
+};
+var rulingsHeld = (code, judged2) => {
   const broken2 = brokenRulings(code);
-  if (broken2.length) {
-    const named2 = judged2?.broken.length ? where3(judged2.broken) : broken2.map((id) => `[${id}]`).join(", ");
-    refuse5(`the code review says bound fact ${named2} is broken. Fix the code, or, if the scope meant to change that rule, update the fact; then get a new code review`);
-  }
-  const tests = testWarnings(root2, phase, approval);
-  const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
-  const changed3 = proven?.record.changed ?? [];
-  const warnings2 = [
-    ...changed3.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed8(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
-    ...drift.warning ? [drift.warning] : [],
-    ...outsideJudged.warnings,
-    ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
-    ...drift.fresh.length > 10 ? [`and ${drift.fresh.length - 10} more untracked files that appeared after the code review`] : [],
-    ...over ? [`this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`] : [],
-    ...judged2?.outdated.length ? [`the code review says bound fact ${where3(judged2.outdated)} is outdated. Update it in its file`] : [],
-    ...judged2?.unruled.length ? [`the code review did not rule on bound fact ${where3(judged2.unruled)}, which covers the changed code, so it is not marked checked`] : [],
-    ...tests
-  ];
+  if (broken2.length) refuse5(brokenFact(broken2, judged2));
+};
+var judgeAll = (gated) => {
+  const reviews = reviewsOnFile(gated);
+  const proven = proofNow(gated);
+  const drift = codeAsReviewed(gated, reviews);
+  const outside2 = outsideAgreed(gated);
+  const judged2 = factsJudged(gated, reviews.code);
+  rulingsHeld(reviews.code, judged2);
+  const changed3 = proven?.record?.changed ?? [];
+  const seen = { changed: changed3, drift, outside: outside2.warnings, judged: judged2 };
+  return { ...reviews, proven, signed: outside2.signed, judged: judged2, ...warningsFor(gated, seen) };
+};
+var checked = (root2, phase, { out, warnings: warnings2 }) => {
   const results = checkResults(root2, phase);
   out(describe3(results));
-  if (warnings2.length) out(`check before trusting this gate (warnings, the gate does not block on them):
-  ${warnings2.join("\n  ")}`);
+  if (warnings2.length) {
+    out(
+      `check before trusting this gate (warnings, the gate does not block on them):
+  ${warnings2.join("\n  ")}`
+    );
+  }
   if (!allPassed(results)) refuse5("checks failing, gate stays open");
-  if (proven) {
-    const wrote = "A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it";
-    const after = judgeProof(root2, phase);
-    if (after.state !== "passed") refuse5(`${after.why}. ${wrote}`);
-    const later = reviewDrift(root2, phase, { approval, reviewText: code });
-    if (later.unknown) refuse5(`code could not be compared with the code review: ${later.unknown}`);
-    if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed8(later.changed)}. ${wrote}, then review again`);
-    if (signed.length) {
-      const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
-      if (again.failures.length) refuse5(`${again.failures.join("\n")}
-${wrote}, then review again`);
-    }
-  }
-  writeJson(gateFile(root2, phase), {
-    phase,
-    passedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    head: gitHead(root2),
-    checks: results.map(({ cmd, code: c, ms }) => ({ cmd, code: c, ms })),
-    reviews: { docs: docs ? sha256(docs) : null, code: sha256(code) },
-    warnings: warnings2,
-    testWarnings: tests
-  });
-  let checked = 0;
-  try {
-    checked = confirmFacts(root2, phase, judged2?.holds ?? []);
-  } catch {
-  }
-  if (checked) out(`${checked} bound fact${checked === 1 ? "" : "s"} checked at this gate`);
-  out(`phase ${phase} gate: PASS`);
-}
+  return results;
+};
+var record2 = ({ root: root2, phase }, { docs, code, warnings: warnings2, tests, results }) => writeJson(gateFile(root2, phase), {
+  phase,
+  passedAt: (/* @__PURE__ */ new Date()).toISOString(),
+  head: gitHead(root2),
+  checks: results.map(({ cmd, code: exit, ms }) => ({ cmd, code: exit, ms })),
+  reviews: { docs: docs ? sha256(docs) : null, code: sha256(code) },
+  warnings: warnings2,
+  testWarnings: tests
+});
+var gatePhase = ({ root: root2, current }, args, tools) => {
+  const phase = padPhase(args[0] ?? current);
+  const gated = openToGate(root2, phase, tools);
+  const judged2 = judgeAll(gated);
+  const results = checked(root2, phase, { out: tools.out, warnings: judged2.warnings });
+  if (judged2.proven) judgedAgain(gated, judged2);
+  record2(gated, { ...judged2, results });
+  const count3 = factsChecked(gated, judged2.judged);
+  if (count3) tools.out(`${count3} bound fact${count3 === 1 ? "" : "s"} checked at this gate`);
+  tools.out(`phase ${phase} gate: PASS`);
+};
+
+// src/lib/sim/proof.mjs
+var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stopper: stopper() });
 
 // src/cli/main.mjs
 var USAGE5 = `usage: phaseproof <command>
@@ -15601,7 +15958,7 @@ var commands = {
     const docs = parseVerdict(readText(reviewFile(root2, phase, "docs")));
     const code = parseVerdict(readText(reviewFile(root2, phase, "code")));
     const run3 = readJson(runFile(root2, phase), null);
-    const approved = existsSync21(approvalFile(root2, phase));
+    const approved = existsSync24(approvalFile(root2, phase));
     const block = readJson(blockFile(root2, phase), null);
     const size = (readJson(approvalFile(root2, phase), {}) ?? {}).size;
     const lines3 = [
@@ -15611,7 +15968,7 @@ var commands = {
       `  checks       ${run3 ? allPassed(run3.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
-      `  gate         ${existsSync21(gateFile(root2, phase)) ? "passed" : "open"}`
+      `  gate         ${existsSync24(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
     if (locked.length) lines3.push(`  locked tests ${listed8(locked, 5)}`);
@@ -15631,7 +15988,7 @@ var commands = {
     out(lines3.join("\n"));
   },
   approve(root2, args, out) {
-    approvePhase(root2, requireActive(root2).phase, args, out);
+    approvePhase({ root: root2, current: requireActive(root2).phase }, args, { hostProblems, signProof: signProof2, out });
   },
   check(root2, args, out) {
     const { phase: current } = requireActive(root2);
@@ -15641,22 +15998,22 @@ var commands = {
     if (!allPassed(results)) refuse5("checks failing");
   },
   gate(root2, args, out) {
-    gatePhase(root2, requireActive(root2).phase, args, out);
+    gatePhase({ root: root2, current: requireActive(root2).phase }, args, { hostProblems, signProof: signProof2, out });
   },
   facts(root2, args, out) {
     const { phase } = requireActive(root2);
-    const facts2 = loadFacts(root2);
-    if (!facts2.length) return out('no bound facts. Add "(applies to: <paths>)" to a line in docs/learnings.md, or an **Applies to:** line to an ADR');
+    const facts3 = loadFacts(root2);
+    if (!facts3.length) return out('no bound facts. Add "(applies to: <paths>)" to a line in docs/learnings.md, or an **Applies to:** line to an ADR');
     const since = args.indexOf("--since");
     let paths2 = args.filter((a, i) => !a.startsWith("--") && !(since !== -1 && i === since + 1));
     if (since !== -1) {
       if (paths2.length) refuse5("give either paths or --since, not both");
       const approval = readJson(approvalFile(root2, phase), {}) ?? {};
       const ref2 = args[since + 1] && !args[since + 1].startsWith("--") ? args[since + 1] : approval.base ?? approval.head ?? null;
-      const sha = ref2 ? spawnSync13("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
+      const sha = ref2 ? spawnSync12("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
       const fp = sha ? codeFingerprint(root2, sha) : null;
       if (!fp) refuse5(`cannot list the code changed since ${ref2 ?? "the approval"}: no git commit to compare with`);
-      const bound = factsCovering(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], facts2);
+      const bound = factsCovering(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], facts3);
       if (!bound.length) return out("no bound facts");
       const shown4 = bound.slice(0, 20);
       const more = bound.length - shown4.length;
@@ -15665,16 +16022,16 @@ var commands = {
     }
     if (paths2.length) {
       const lines4 = paths2.flatMap((p) => {
-        const found2 = factsFor(root2, p, facts2);
+        const found2 = factsFor(root2, p, facts3);
         return [`${p}:`, ...found2.length ? found2.map((f) => `  ${describeFact(root2, f)}`) : ["  no bound facts"]];
       });
       return out(lines4.join("\n"));
     }
-    const tracked = spawnSync13("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
+    const tracked = spawnSync12("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
     const files = tracked.status === 0 ? tracked.stdout.split("\0").filter(Boolean) : null;
-    const lines3 = facts2.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
+    const lines3 = facts3.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
     if (files) {
-      for (const f of facts2) if (!files.some((p) => factsFor(root2, p, [f]).length)) lines3.push(`matches no file: ${f.source}:${f.line} ${f.text.slice(0, 80)}`);
+      for (const f of facts3) if (!files.some((p) => factsFor(root2, p, [f]).length)) lines3.push(`matches no file: ${f.source}:${f.line} ${f.text.slice(0, 80)}`);
     }
     out(lines3.join("\n"));
   },
@@ -15683,7 +16040,7 @@ var commands = {
     const [action, ...rest2] = args;
     if (action === void 0) return out(formatRoles(loadRoles(root2).table));
     const file = ppPath(root2, "config.json");
-    const raw = existsSync21(file) ? readJson(file, void 0) : {};
+    const raw = existsSync24(file) ? readJson(file, void 0) : {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse5(".phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor");
     const section = raw.roles && typeof raw.roles === "object" && !Array.isArray(raw.roles) ? raw.roles : {};
     if (action === "set") {
@@ -15821,7 +16178,7 @@ var commands = {
   },
   next(root2, _args, out) {
     const state = requireActive(root2);
-    if (!existsSync21(gateFile(root2, state.phase))) refuse5(`phase ${state.phase} has not passed its gate`);
+    if (!existsSync24(gateFile(root2, state.phase))) refuse5(`phase ${state.phase} has not passed its gate`);
     const phase = padPhase(Number(state.phase) + 1);
     writeJson(ppPath(root2, "state.json"), { ...state, phase });
     out(`now on phase ${phase}. Write its scope and tasks, get them reviewed, then ask the owner to approve.`);
