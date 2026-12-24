@@ -1292,17 +1292,14 @@ var look = (words, at, seen) => {
   const script = words[at + 1] === "--" ? words[at + 2] : words[at + 1];
   return { seen: { ...seen, hasShell: false }, script };
 };
+var walkOn = (words, at, { seen, scripts }) => {
+  const looked = look(words, at, seen);
+  if (looked.script !== void 0) scripts.push(looked.script);
+  return { seen: looked.seen, scripts };
+};
 var nestedScripts = (words) => {
-  const scripts = [];
-  words.reduce(
-    (seen, _word, at) => {
-      const looked = look(words, at, seen);
-      if (looked.script !== void 0) scripts.push(looked.script);
-      return looked.seen;
-    },
-    { hasShell: false, hasEval: false }
-  );
-  return scripts;
+  const start = { seen: { hasShell: false, hasEval: false }, scripts: [] };
+  return words.reduce((walk2, _word, at) => walkOn(words, at, walk2), start).scripts;
 };
 var isBeforeShell = (word) => PREFIXES.has(lastPart(word)) || word.startsWith("-") || /^\w+=/.test(word);
 var readsStdin = (words) => {
