@@ -2,17 +2,16 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { allPassed, overBudget } from '../gate/index.ts';
-import { codeFingerprint, lockIssues, measure, reviewDrift, runChecks, testTampering } from '../gate/io/index.ts';
+import { codeFingerprint, fingerprintOf, lockIssues, measure, reviewDrift, runChecks, testTampering } from '../gate/io/index.ts';
 import { usableDocPath } from '../phase/index.ts';
 import { doctor } from '../lib/doctor.mjs';
-import { describeOutside, fingerprintOf, judgeOutside, outsideLines, outsideInUse, outsideReport, providerDiagnostics, runReviews, takeLock, thirdRoundFailure } from '../lib/outside.mjs';
 import { phrase } from '../hosts/index.ts';
 import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
 import { hostsTable, formatHosts, LIMITS } from '../lib/hosts.mjs';
 import { hostDiagnostics } from '../lib/host-diagnostics.mjs';
 import { allowProvider, allowState, assertWritable, loadProviders, providerRows, removeProvider } from '../lib/providers.mjs';
 import { brokenRulings } from '../reviews/index.ts';
-import { confirmFacts, describeFact, factsCovering, factsFor, firstReview, firstReviewer, judgeFacts, loadFacts, report, strictFirst } from '../reviews/io/index.ts';
+import { confirmFacts, describeFact, describeOutside, factsCovering, factsFor, firstReview, firstReviewer, judgeFacts, judgeOutside, loadFacts, outsideInUse, outsideLines, outsideReport, providerDiagnostics, report, runReviews, strictFirst, takeLock, thirdRoundFailure } from '../reviews/io/index.ts';
 import { RootUnreadable, scanStack } from '../stack/io/index.ts';
 import { formatStack } from '../stack/index.ts';
 import { InitRefusal, simInit } from '../lib/sim/init.mjs';
@@ -334,7 +333,7 @@ const commands = {
     if (refused) refuse(`required outside reviewer ${refused.provider} is not allowed. The owner runs /phaseproof:allow ${refused.provider} first`);
     const docsOutside = outside.filter((o) => o.role === 'doc-reviewer');
     if (!quick && docsOutside.length) {
-      const judged = judgeOutside(root, phase, 'docs', docsOutside, scopeHash(root, phase));
+      const judged = judgeOutside(root, { phase, kind: 'docs', fingerprint: scopeHash(root, phase) }, docsOutside);
       if (judged.failures.length) refuse(judged.failures[0]);
     }
     const scope = scopeHash(root, phase);
@@ -428,7 +427,7 @@ const commands = {
       refuse(`code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === 'code-reviewer');
-    const outsideJudged = signed.length ? judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
+    const outsideJudged = signed.length ? judgeOutside(root, { phase, kind: 'code', fingerprint: fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
     if (outsideJudged.failures.length) refuse(outsideJudged.failures.join('\n'));
     let judged = null;
     try {
@@ -468,7 +467,7 @@ const commands = {
       if (later.unknown) refuse(`code could not be compared with the code review: ${later.unknown}`);
       if (later.changed.length) refuse(`code changed after the code review was saved: ${listed(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
-        const again = judgeOutside(root, phase, 'code', signed, fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null }));
+        const again = judgeOutside(root, { phase, kind: 'code', fingerprint: fingerprintOf(root, phase, { kind: 'code', base: approval.base ?? approval.head ?? null }) }, signed);
         if (again.failures.length) refuse(`${again.failures.join('\n')}\n${wrote}, then review again`);
       }
     }

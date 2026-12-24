@@ -2,7 +2,7 @@
 // Built from src/entries/bin.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/main.mjs
-import { existsSync as existsSync18, mkdirSync as mkdirSync15, rmSync as rmSync11 } from "node:fs";
+import { existsSync as existsSync19, mkdirSync as mkdirSync15, rmSync as rmSync11 } from "node:fs";
 import { join as join42 } from "node:path";
 import { spawnSync as spawnSync12 } from "node:child_process";
 
@@ -1576,8 +1576,8 @@ var loadProviders = (root2) => {
 };
 var missing = (root2, provider, env2) => {
   if (provider.kind === "command") {
-    const program = provider.command[0] ?? "";
-    return resolveProgram(root2, program, env2) ? null : `${program} not on PATH`;
+    const program2 = provider.command[0] ?? "";
+    return resolveProgram(root2, program2, env2) ? null : `${program2} not on PATH`;
   }
   return provider.keyEnv && !env2[provider.keyEnv] ? `${provider.keyEnv} is not set` : null;
 };
@@ -1651,9 +1651,9 @@ var chosen = (root2, name) => {
 var programOf = (root2, name, asked) => {
   const { provider, env: env2 } = asked;
   if (provider.kind !== "command") return null;
-  const program = provider.command[0] ?? "";
-  const path = resolveProgram(root2, program, env2);
-  if (!path) throw new Error(`${program} was not found on PATH, so ${name} cannot be allowed`);
+  const program2 = provider.command[0] ?? "";
+  const path = resolveProgram(root2, program2, env2);
+  if (!path) throw new Error(`${program2} was not found on PATH, so ${name} cannot be allowed`);
   if (/\.(cmd|bat)$/i.test(path)) {
     throw new Error(
       `${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`
@@ -1676,8 +1676,8 @@ var warnings = (provider) => {
   const isPlain = provider.kind === "http" && new URL(provider.baseUrl).protocol === "http:" && !isLocalHost(provider);
   return isPlain ? ["Warning: this address is not encrypted, so the phase travels in clear text."] : [];
 };
-var report = (name, { provider, program, phase }) => {
-  const runs = program && provider.kind === "command" ? `${program.path} ${provider.command.slice(1).join(" ")}` : where(provider);
+var report = (name, { provider, program: program2, phase }) => {
+  const runs = program2 && provider.kind === "command" ? `${program2.path} ${provider.command.slice(1).join(" ")}` : where(provider);
   return [
     ...warnings(provider),
     `${name} allowed (${provider.kind}): ${runs}`,
@@ -1687,12 +1687,12 @@ var report = (name, { provider, program, phase }) => {
   ];
 };
 var record = (root2, name, granted) => {
-  const { provider, hash: hash2, program, phase } = granted;
+  const { provider, hash: hash2, program: program2, phase } = granted;
   const allowed = readAllowed(root2);
   const entry2 = {
     settings: provider,
     hash: hash2,
-    ...program,
+    ...program2,
     allowedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
   writeAllowed(root2, { ...allowed, providers: { ...allowed.providers, [name]: entry2 } });
@@ -1702,9 +1702,9 @@ var record = (root2, name, granted) => {
 var allowProvider = (root2, name, env2 = process.env) => {
   assertWritable(root2);
   const provider = chosen(root2, name);
-  const program = programOf(root2, name, { provider, env: env2 });
+  const program2 = programOf(root2, name, { provider, env: env2 });
   const hash2 = settingsHash(provider);
-  const granted = { provider, hash: hash2, program, phase: padPhase(currentPhase(root2)) };
+  const granted = { provider, hash: hash2, program: program2, phase: padPhase(currentPhase(root2)) };
   repairLedger(root2);
   record(root2, name, granted);
   return report(name, granted);
@@ -5020,27 +5020,27 @@ function parses(file) {
 }
 function doctor(root2, { node = process.versions.node, pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || PLUGIN_ROOT, env: env2 = process.env } = {}) {
   const out = [];
-  const ok = (text2) => out.push({ level: "ok", text: text2 });
-  const warn = (text2) => out.push({ level: "warn", text: text2 });
+  const ok2 = (text2) => out.push({ level: "ok", text: text2 });
+  const warn2 = (text2) => out.push({ level: "warn", text: text2 });
   const fail = (text2) => out.push({ level: "FAIL", text: text2 });
   const major = Number(String(node).split(".")[0]);
-  if (major >= 20) ok(`Node ${node}`);
+  if (major >= 20) ok2(`Node ${node}`);
   else fail(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`);
-  if (existsSync7(join18(pluginRoot, "hooks", "hooks.json"))) ok("plugin hooks file found");
+  if (existsSync7(join18(pluginRoot, "hooks", "hooks.json"))) ok2("plugin hooks file found");
   else fail(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`);
   const forced = env2.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
   const forceOn = Boolean(forced) && forced !== "0" && forced.toLowerCase() !== "false";
-  if (forceOn) warn(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set, so Claude Code ignores the reviewers' model: opus and runs them on ${env2.CLAUDE_CODE_SUBAGENT_MODEL || "the session model"}. Unset it to keep reviews on a stronger model than the builder`);
-  if (env2.CLAUDE_CODE_SUBAGENT_MODEL && !forceOn) warn(`CLAUDE_CODE_SUBAGENT_MODEL is set to ${env2.CLAUDE_CODE_SUBAGENT_MODEL}, which can override the model of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers on the model you chose`);
-  if (env2.CLAUDE_CODE_SUBAGENT_EFFORT) warn(`CLAUDE_CODE_SUBAGENT_EFFORT is set to ${env2.CLAUDE_CODE_SUBAGENT_EFFORT}, which can override the effort of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers at the effort you chose`);
+  if (forceOn) warn2(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set, so Claude Code ignores the reviewers' model: opus and runs them on ${env2.CLAUDE_CODE_SUBAGENT_MODEL || "the session model"}. Unset it to keep reviews on a stronger model than the builder`);
+  if (env2.CLAUDE_CODE_SUBAGENT_MODEL && !forceOn) warn2(`CLAUDE_CODE_SUBAGENT_MODEL is set to ${env2.CLAUDE_CODE_SUBAGENT_MODEL}, which can override the model of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers on the model you chose`);
+  if (env2.CLAUDE_CODE_SUBAGENT_EFFORT) warn2(`CLAUDE_CODE_SUBAGENT_EFFORT is set to ${env2.CLAUDE_CODE_SUBAGENT_EFFORT}, which can override the effort of every agent, including the roles in .phaseproof/config.json. Unset it to run the reviewers at the effort you chose`);
   const version = git3(root2, ["--version"]);
   const inGit = version.status === 0 && git3(root2, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() === "true";
-  if (version.status !== 0) warn("git was not found. The shell guard, test guard, review record and budget need it");
-  else if (!inGit) warn("this folder is not a git repository. The shell guard, test guard, review record and budget need one");
-  else if (git3(root2, ["rev-parse", "-q", "--verify", "HEAD"]).status !== 0) warn("the repository has no commits yet. Commit once so approvals have a base to compare against");
-  else ok("git repository with history");
+  if (version.status !== 0) warn2("git was not found. The shell guard, test guard, review record and budget need it");
+  else if (!inGit) warn2("this folder is not a git repository. The shell guard, test guard, review record and budget need one");
+  else if (git3(root2, ["rev-parse", "-q", "--verify", "HEAD"]).status !== 0) warn2("the repository has no commits yet. Commit once so approvals have a base to compare against");
+  else ok2("git repository with history");
   if (!isActive(root2)) {
-    warn("this project is not tracked. Run /phaseproof:kickoff");
+    warn2("this project is not tracked. Run /phaseproof:kickoff");
     return out;
   }
   const phase = loadState(root2)?.phase;
@@ -5048,59 +5048,59 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     fail(".phaseproof/state.json has no valid phase number (open it with the Read tool; a shell command that names it is refused)");
     return out;
   }
-  ok(`tracking phase ${phase} in ${root2}`);
+  ok2(`tracking phase ${phase} in ${root2}`);
   if (!parses(ppPath(root2, "config.json"))) fail(".phaseproof/config.json cannot be read as JSON (a trailing comma, or not a file), so its checks and doc paths are ignored");
   const raw = readJson(ppPath(root2, "config.json"), {}) ?? {};
-  if (raw.checks !== void 0 && !strings(raw.checks)) warn('"checks" in .phaseproof/config.json is not a list of commands, so it is ignored');
-  if (raw.docPaths !== void 0 && !strings(raw.docPaths)) warn('"docPaths" in .phaseproof/config.json is not a list of paths, so the defaults are used');
+  if (raw.checks !== void 0 && !strings(raw.checks)) warn2('"checks" in .phaseproof/config.json is not a list of commands, so it is ignored');
+  if (raw.docPaths !== void 0 && !strings(raw.docPaths)) warn2('"docPaths" in .phaseproof/config.json is not a list of paths, so the defaults are used');
   const roles = loadRoles(root2);
-  for (const problem2 of roles.problems) warn(`${problem2.key} ${problem2.message} in .phaseproof/config.json; approve refuses it until it is fixed`);
+  for (const problem2 of roles.problems) warn2(`${problem2.key} ${problem2.message} in .phaseproof/config.json; approve refuses it until it is fixed`);
   const weak = roles.present ? weakReviewerNote(roles.table) : null;
-  if (weak) warn(weak);
+  if (weak) warn2(weak);
   if (roles.present && !roles.problems.length) {
     const changed2 = differsFromDefaults(roles.table);
-    ok(`roles in config.json${changed2.length ? `: ${changed2.map(describeRole).join(", ")}` : ", all at their defaults"}. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean`);
+    ok2(`roles in config.json${changed2.length ? `: ${changed2.map(describeRole).join(", ")}` : ", all at their defaults"}. If an agent fails with "model not available" on your plan, run phaseproof roles preset lean`);
   }
   const { checks } = loadConfig(root2);
   const runs = gateRuns(root2, phase);
   if (!checks.length && !runs.length) fail('no checks configured and no **Gate runs:** in the scope, so the gate cannot pass. Add your test commands to "checks" in .phaseproof/config.json');
-  else ok(`gate runs ${checks.length + runs.length} command${checks.length + runs.length === 1 ? "" : "s"}`);
+  else ok2(`gate runs ${checks.length + runs.length} command${checks.length + runs.length === 1 ? "" : "s"}`);
   const dirs = phaseDirs(root2, phase);
   if (dirs.length > 1) fail(`phase ${phase} has ${dirs.length} folders. Keep one`);
-  else if (!dirs.length) warn(`phase ${phase} has no folder yet. Plan it with /phaseproof:phase ${phase} <name>`);
+  else if (!dirs.length) warn2(`phase ${phase} has no folder yet. Plan it with /phaseproof:phase ${phase} <name>`);
   else {
     const scope = scopeText(root2, phase);
-    if (!scope) warn(`phase ${phase} has no scope.md yet`);
+    if (!scope) warn2(`phase ${phase} has no scope.md yet`);
     else {
       for (const field of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
         const value2 = scopeField(scope, field);
-        if (value2 === null) warn(`scope.md of phase ${phase} has no **${field}:** line`);
-        else if (!value2 && !scopeList(scope, field).length) warn(`**${field}:** in scope.md of phase ${phase} is empty`);
+        if (value2 === null) warn2(`scope.md of phase ${phase} has no **${field}:** line`);
+        else if (!value2 && !scopeList(scope, field).length) warn2(`**${field}:** in scope.md of phase ${phase} is empty`);
       }
     }
   }
   const approved = existsSync7(approvalFile(root2, phase));
-  for (const issue of lockIssues(root2, phase)) (approved ? warn : fail)(issue);
+  for (const issue of lockIssues(root2, phase)) (approved ? warn2 : fail)(issue);
   if (approved) {
-    if (scopeChanged(root2, phase)) warn(`phase ${phase} changed since approval, so code is closed until the owner approves again`);
-    if (configChanged(root2, phase)) warn(`the ${configWhat(root2)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
+    if (scopeChanged(root2, phase)) warn2(`phase ${phase} changed since approval, so code is closed until the owner approves again`);
+    if (configChanged(root2, phase)) warn2(`the ${configWhat(root2)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
     const base = approval.base ?? approval.head;
     if (inGit && typeof base === "string" && git3(root2, ["cat-file", "-e", `${base}^{commit}`]).status !== 0) {
-      warn(`the approval's base commit ${base.slice(0, 12)} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`);
+      warn2(`the approval's base commit ${base.slice(0, 12)} is gone (rebase or gc). /phaseproof:approve ${phase} --new-base records a new one`);
     }
   }
   const stale2 = staleStack(root2);
   const again = hostsOther(root2) ? "phaseproof stack" : "/phaseproof:stack";
-  if (stale2.damaged) warn(`.phaseproof/stack.json is damaged (it is not valid JSON, or its list of input files is not a list of project paths). Run ${again} to write it again`);
-  if (stale2.deleted.length) warn(`${stale2.deleted[0]}${stale2.deleted.length > 1 ? ` and ${stale2.deleted.length - 1} more` : ""} was deleted since .phaseproof/stack.json was made, so the stack map may be out of date. Run ${again} to refresh it`);
-  if (stale2.changed.length) warn(`.phaseproof/stack.json is older than ${stale2.changed[0]}${stale2.changed.length > 1 ? ` and ${stale2.changed.length - 1} more` : ""}, so the stack map may be out of date. Run ${again} to refresh it`);
-  if (existsSync7(blockFile(root2, phase))) warn(`phase ${phase} is blocked after two failed code reviews and waits on the owner`);
+  if (stale2.damaged) warn2(`.phaseproof/stack.json is damaged (it is not valid JSON, or its list of input files is not a list of project paths). Run ${again} to write it again`);
+  if (stale2.deleted.length) warn2(`${stale2.deleted[0]}${stale2.deleted.length > 1 ? ` and ${stale2.deleted.length - 1} more` : ""} was deleted since .phaseproof/stack.json was made, so the stack map may be out of date. Run ${again} to refresh it`);
+  if (stale2.changed.length) warn2(`.phaseproof/stack.json is older than ${stale2.changed[0]}${stale2.changed.length > 1 ? ` and ${stale2.changed.length - 1} more` : ""}, so the stack map may be out of date. Run ${again} to refresh it`);
+  if (existsSync7(blockFile(root2, phase))) warn2(`phase ${phase} is blocked after two failed code reviews and waits on the owner`);
   if (inGit) {
-    if (git3(root2, ["check-ignore", "-q", "--no-index", ".phaseproof/approvals/phase-00.json"]).status === 0) warn(".phaseproof/ is gitignored. Commit it: approvals and gates are the audit trail");
+    if (git3(root2, ["check-ignore", "-q", "--no-index", ".phaseproof/approvals/phase-00.json"]).status === 0) warn2(".phaseproof/ is gitignored. Commit it: approvals and gates are the audit trail");
     const others = git3(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
     const count2 = others.status === 0 ? others.stdout.split("\0").filter(Boolean).length : 0;
-    if (count2 > MANY_UNTRACKED) warn(`${count2} untracked files are not gitignored. Ignore build and test output; it slows the review record and shows up as gate warnings`);
+    if (count2 > MANY_UNTRACKED) warn2(`${count2} untracked files are not gitignored. Ignore build and test output; it slows the review record and shows up as gate warnings`);
   }
   const phasesDir = join18(root2, "phases");
   let isFolder2 = false;
@@ -5109,13 +5109,146 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   } catch {
     isFolder2 = false;
   }
-  if (!isFolder2) warn("no phases/ folder yet. /phaseproof:kickoff writes it");
+  if (!isFolder2) warn2("no phases/ folder yet. /phaseproof:kickoff writes it");
   return out;
 }
 
-// src/lib/outside.mjs
-import { existsSync as existsSync10, writeFileSync as writeFileSync3 } from "node:fs";
-import { spawnSync as spawnSync8 } from "node:child_process";
+// src/hosts/codex.ts
+var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
+
+// src/hosts/closed-words.ts
+var listOf2 = (files) => {
+  const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
+  return `${files.slice(0, 5).join(", ")}${more}`;
+};
+var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
+  if (lockedTests2.length) {
+    return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
+  }
+  if (simFiles.length) {
+    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
+  }
+  return `phase ${phase} scope changed after it was approved.`;
+};
+var scopeChanged2 = (facts) => {
+  const { phase, isQuick } = facts;
+  const next = isQuick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`;
+  return `${whatChanged(facts)} ${next}`;
+};
+var CLOSED_WORDS = {
+  "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
+  "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
+  blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
+  "scope-changed": scopeChanged2,
+  "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
+  "gate-passed": ({ phase }) => `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`
+};
+
+// src/hosts/wording.ts
+var unreadable = ({ tool }, host) => host !== "codex" && host !== "claude" ? `the path of this ${tool} call could not be read, so it is refused, open or closed. A write whose path cannot be read could be to a file phaseproof guards.` : 'this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".';
+var ownerCommand = ({ action }, host) => {
+  const how = host === "claude" ? ownerSkill(action) : `\`phaseproof ${action}\` in their own terminal`;
+  return `${action} belongs to the owner. Ask them to run ${how}.`;
+};
+var CALL_WORDS = {
+  "record-command": () => "gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.",
+  "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
+  "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
+  "owner-command": ownerCommand,
+  unreadable,
+  "record-file": ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
+  "hook-config": ({ path }) => `${path} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`,
+  "locked-test": ({ path, phase }) => `${path} is a locked test of phase ${phase}: it was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they edit it themselves and approve again.`,
+  "signed-file": ({ path, phase }) => `${path} is signed with phase ${phase}, which needs proof: the simulation was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they approve again after the change.`
+};
+var WORDS = { ...CLOSED_WORDS, ...CALL_WORDS };
+var sentence = ({ kind, facts }, host = "claude") => WORDS[kind](facts, host);
+
+// src/lib/hosts.mjs
+var CHECKED = "2026-12-12";
+var READ = "2026-12-13";
+var CODEX_LEVEL = "tested live";
+var DOCS = "built from the docs";
+var row = (name, level, blocks, ported, cautions, checked = CHECKED) => ({ name, level, blocks, ported, cautions, checked });
+var NOT_YET = "not supported yet";
+var GATE = "a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen";
+var GATE_PORTED = "write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note";
+var hostsTable = () => [
+  row("Claude Code", "tested live", "yes: a file write is refused before it happens, a shell write is reported after", "everything: write gate, shell report, stop nudge, session note, roles, skills and agents", "hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use"),
+  row("Codex CLI", CODEX_LEVEL, "yes for file edits (refused before); a shell write is reported after", "write gate, shell report, skills, first review fetched by the script", "hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook"),
+  row("GitHub Copilot CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call", READ),
+  row("Gemini CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users", READ),
+  row("Antigravity CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal", READ),
+  row("Devin CLI", NOT_YET, "would be yes (exit 2 or a block decision)", "nothing", "the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it", READ),
+  row("Mistral Vibe", NOT_YET, "unclear (a pre_tool hook can deny, per its docs)", "nothing", "its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only", READ),
+  row("Cursor", NOT_YET, "unknown", "nothing", "the hook docs redirect to other products and disagree with each other"),
+  row("Windsurf", NOT_YET, "unknown", "nothing", "the hook docs redirect to another product and are unresolved"),
+  row("Cline", NOT_YET, "unknown", "nothing", "two config formats disagree"),
+  row("Roo Code", NOT_YET, "unknown", "nothing", "two config formats disagree"),
+  row("opencode", NOT_YET, "unknown", "nothing", "an open bug in how its hooks see calls made by subagents"),
+  row("Aider", "advisory", "no: it has no hook that can refuse a write, so a gate for it is not supported yet", "nothing", "reviews and the gate run beside it; nothing stops a write")
+];
+var KEYS = { "Claude Code": "claude", "Codex CLI": "codex", "GitHub Copilot CLI": "copilot", "Gemini CLI": "gemini", "Antigravity CLI": "antigravity" };
+function formatHosts(rows3, installed = []) {
+  const width = (key3) => Math.max(...rows3.map((r) => r[key3].length));
+  const lines = [];
+  for (const r of rows3) {
+    const mark2 = installed.includes(KEYS[r.name]) ? " (installed here)" : "";
+    lines.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark2}`);
+    lines.push(`    ported: ${r.ported}`, `    watch for: ${r.cautions}`, `    checked ${r.checked}`);
+  }
+  return lines.join("\n");
+}
+var HOOK_TIME = "  - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.";
+var FROM_DOCS = `Status: built from the docs on ${READ}, not yet run on a live install.`;
+var COMMON = [
+  "  - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.",
+  "  - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.",
+  "  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.",
+  "  - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool."
+];
+var first = (name) => `Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. ${name} has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.`;
+var LIMITS = {
+  copilot: [
+    "What the Copilot CLI host cannot do:",
+    ...COMMON,
+    "  - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine's folder, so do not commit .github/hooks/phaseproof.json. Copilot's cloud agent also reads that folder.",
+    "  - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.",
+    "  - The hook reference does not list the keys inside a file tool's arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths` for file tools, and patch text from `apply_patch`'s patch values only. The arguments are parsed once. On a file tool, an unknown key holding an object is refused and one holding plain text is ignored; on `apply_patch`, any unknown key is refused. A call whose path cannot be read is refused.",
+    "  - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.",
+    "  - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin's folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.",
+    HOOK_TIME,
+    FROM_DOCS,
+    first("Copilot")
+  ],
+  gemini: [
+    "What the Gemini CLI host cannot do:",
+    ...COMMON,
+    "  - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).",
+    "  - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.",
+    "  - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.",
+    HOOK_TIME,
+    FROM_DOCS,
+    first("Gemini")
+  ],
+  antigravity: [
+    "What the Antigravity CLI host cannot do:",
+    ...COMMON,
+    "  - The page documents a JSON refusal and no exit code, and says nothing about a crash or a timeout (the hook is set to 30 s). If either lets the call through, nothing stops it.",
+    "  - Headless runs: the page says an action that needs approval it cannot get is soft-denied, the run continues and exits 0. It does not say what a hook's refusal does there.",
+    HOOK_TIME,
+    FROM_DOCS,
+    first("Antigravity")
+  ],
+  codex: [
+    "What the Codex host cannot do:",
+    "  - A file edit is refused before it happens. A shell command is reported after it ran; phaseproof does not undo it.",
+    "  - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.",
+    "  - The stop nudge and the session note stay Claude Code features.",
+    "Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof's hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.",
+    "Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review."
+  ]
+};
 
 // src/reviews/io/facts.ts
 import { readdirSync as readdirSync7, statSync as statSync7 } from "node:fs";
@@ -5213,7 +5346,7 @@ var RULING = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[^\s:]+:\d+[ \t
 var ANY_ID = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\]/i;
 var GIVEN = /\((?:not checked by a gate yet|checked at the phase \d+ gate)\)\s*$/i;
 var TEMPLATE = /\b(?:holds|broken|outdated)\s*[|/]\s*(?:holds|broken|outdated)\b/i;
-var WORDS = ["broken", "outdated", "holds"];
+var WORDS2 = ["broken", "outdated", "holds"];
 var isClosed = (level, hashes) => hashes !== void 0 && level !== null && (level === 0 || hashes <= level);
 var levelAfter = (level, line) => {
   const hashes = /^(#{1,6})\s/.exec(line)?.[1]?.length;
@@ -5234,7 +5367,7 @@ var saidOn = (line, rest2) => {
   if (TEMPLATE.test(rest2)) return void 0;
   if (/\bbroken\b/i.test(rest2)) return "broken";
   const word = RULING.exec(line)?.[2]?.toLowerCase();
-  return WORDS.find((known) => known === word);
+  return WORDS2.find((known) => known === word);
 };
 var rulingOn = (line) => {
   const found2 = ANY_ID.exec(line);
@@ -5246,7 +5379,7 @@ var rulings = (review) => {
   const worst = /* @__PURE__ */ new Map();
   for (const [id, said] of factLines(String(review ?? "").replace(/\r/g, "")).flatMap(rulingOn)) {
     const before = worst.get(id);
-    if (!before || WORDS.indexOf(said) < WORDS.indexOf(before)) worst.set(id, said);
+    if (!before || WORDS2.indexOf(said) < WORDS2.indexOf(before)) worst.set(id, said);
   }
   return worst;
 };
@@ -5388,6 +5521,15 @@ var parseVerdict = (text2) => {
   const reason2 = reasonOf2(verdicts, blockers.length);
   return { pass: reason2 === "pass", reason: reason2, blockers };
 };
+var outcomeOf = ({ pass, reason: reason2 }) => {
+  if (pass) return "PASS";
+  return /^no (VERDICT line|review report)/.test(reason2) ? "NONE" : "FAIL";
+};
+var verdictOf = (file) => {
+  const reply = typeof file === "string" ? file.slice(file.indexOf("\n") + 1) : "";
+  const verdict = parseVerdict(reply);
+  return { ...verdict, verdict: outcomeOf(verdict) };
+};
 
 // src/reviews/io/history.ts
 var REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-(docs|code|design)\.md$/;
@@ -5433,7 +5575,7 @@ var plural = (count2, word) => `${count2} ${word}${count2 === 1 ? "" : "s"}`;
 var failedIn = (entries3) => entries3.filter((entry2) => entry2.verdict === "FAIL").length;
 var blockersIn = (entries3) => entries3.reduce((total, entry2) => total + entry2.blockers, 0);
 var reviewed = (code) => code.length ? `${plural(code.length, "review")}, ${failedIn(code)} failed, ${plural(blockersIn(code), "blocker finding")}` : "-";
-var row = ({ phase, name, status: status2, gateWarnings }, history) => {
+var row2 = ({ phase, name, status: status2, gateWarnings }, history) => {
   const code = history.filter((entry2) => entry2.phase === phase && entry2.kind === "code");
   const named = (name || "-").slice(0, 24).padEnd(25);
   const gate2 = gateWarnings === null ? "" : `; ${plural(gateWarnings, "gate warning")}`;
@@ -5459,7 +5601,7 @@ var reportText = (phases, history) => {
     "phaseproof report",
     "",
     `${"phase".padEnd(6)} ${"name".padEnd(25)} ${"status".padEnd(12)} code reviews`,
-    ...phases.map((phase) => row(phase, history)),
+    ...phases.map((phase) => row2(phase, history)),
     "",
     totals,
     ...note(history)
@@ -5507,10 +5649,183 @@ var report2 = (root2) => {
   return reportText(phases, history);
 };
 
-// src/reviews/io/brief.ts
+// src/reviews/io/diagnostics.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { closeSync, lstatSync as lstatSync10, openSync, readFileSync as readFileSync8, readSync } from "node:fs";
-import { join as join21 } from "node:path";
+import { existsSync as existsSync9 } from "node:fs";
+var ok = (text2) => ({ level: "ok", text: text2 });
+var warn = (text2) => ({ level: "warn", text: text2 });
+var PROBE = 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)';
+var probe = (name, provider) => {
+  const { hostname, port } = new URL(provider.baseUrl);
+  const host = hostname.replace(/^\[|\]$/g, "");
+  const tried = spawnSync5(process.execPath, ["-e", PROBE, host, port || "80"], { timeout: 4e3 });
+  return tried.status === 0 ? ok(`${name} is allowed and answering on ${hostname}:${port}`) : warn(`${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server`);
+};
+var updatedSince = ({ path, resolved }) => {
+  if (!resolved) return "";
+  const now = realOf(String(path));
+  if (now === resolved) return "";
+  return `. The program behind ${path} changed since it was allowed (it was ${resolved}, it is now ${now}), usually an update of the tool; it is run from the same path as before`;
+};
+var program = (root2, name) => {
+  const record2 = readAllowed(root2).providers[name];
+  const allowed = isRecord(record2) ? record2 : {};
+  return existsSync9(String(allowed["path"] ?? "")) ? ok(`${name} is allowed, program found${updatedSince(allowed)}`) : warn(
+    `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}`
+  );
+};
+var diagnose = (root2, { name, provider }, env2) => {
+  const state = allowState(root2, provider, name);
+  if (state !== "allowed") {
+    return warn(
+      `${name} is set as a reviewer but is ${state}. The owner runs /phaseproof:allow ${name}; until then it is never called`
+    );
+  }
+  if (provider.kind === "command") return program(root2, name);
+  if (provider.keyEnv && !env2[provider.keyEnv]) {
+    return warn(`${name}: the environment variable ${provider.keyEnv} is not set`);
+  }
+  return isLocalHost(provider) ? probe(name, provider) : ok(`${name} is allowed, key variable set`);
+};
+var providerDiagnostics = (root2, env2 = process.env) => {
+  const { providers } = loadProviders(root2);
+  const { outside, table: table2 } = loadRoles(root2);
+  const names = /* @__PURE__ */ new Set([
+    ...outside.map((reviewer) => reviewer.provider),
+    ...table2.flatMap((row3) => row3.first?.provider ?? [])
+  ]);
+  return [...names].flatMap((name) => {
+    const provider = providers[name];
+    return provider ? [diagnose(root2, { name, provider }, env2)] : [];
+  });
+};
+
+// src/reviews/judge.ts
+var changedSettings = (last, provider) => last["address"] === where(provider) ? "was asked under other provider settings (headers, limits or key variable)" : `was asked at ${last["address"]}, but the provider points at ${where(provider)}`;
+var askedProblem = ({
+  reviewer,
+  kind,
+  last,
+  provider,
+  isAllowed: isAllowed2
+}) => {
+  const { provider: name, model, settings } = reviewer;
+  if (!last) return `has not reviewed this ${kind}. Run: phaseproof review ${kind}`;
+  if (!provider || !isAllowed2()) {
+    return `is not allowed now, or its settings changed. The owner runs: /phaseproof:allow ${name}`;
+  }
+  const again = `Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${name} first`;
+  if (last["model"] !== model) {
+    return `reviewed with model ${last["model"]}, but ${model} is signed. ${again}`;
+  }
+  if (last["settings"] !== settings) {
+    return `${changedSettings(last, provider)} than the signed ones. ${again}`;
+  }
+  return null;
+};
+var failing = (why) => ({ why, warning: null });
+var nameOf2 = ({ required, provider, model }) => `${required ? "required" : "advisory"} outside reviewer ${provider} (${model})`;
+var saidNo = (reviewer, text2) => {
+  const { verdict, blockers } = verdictOf(text2);
+  if (verdict === "PASS") return { why: null, warning: null };
+  const first2 = blockers[0] ? `: ${blockers[0].trim()}` : "";
+  const why = verdict === "NONE" ? "gave no VERDICT line" : `says FAIL${first2}`;
+  const shown3 = blockers.slice(0, 3).map((blocker) => blocker.trim());
+  const said = verdict === "NONE" ? "nothing usable" : "FAIL";
+  const list2 = shown3.length ? `: ${shown3.join(" ; ")}` : "";
+  const warning = reviewer.required ? null : `${nameOf2(reviewer)} says ${said}${list2}`;
+  return { why, warning };
+};
+var savedFinding = ({ reviewer, kind, last, text: text2, fingerprint }) => {
+  if (!text2 || sha256(text2) !== last["review"]) {
+    return failing(
+      `its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${reviewer.provider} to ask again`
+    );
+  }
+  if (last["fingerprint"] !== fingerprint) {
+    return failing(`its review is older than the ${kind}. Run: phaseproof review ${kind}`);
+  }
+  return saidNo(reviewer, text2);
+};
+
+// src/reviews/outside.ts
+var MAX_ROUNDS = 3;
+var outsideName = (phase, kind, provider) => `phase-${phase}-${kind}.${provider}.md`;
+var outsideFile = (root2, { phase, kind }, provider) => ppPath(root2, "reviews", outsideName(phase, kind, provider));
+var plural2 = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
+var duration = (ms) => ms >= 6e4 ? plural2(Math.round(ms / 6e4), "minute") : plural2(Math.max(1, Math.round(ms / 1e3)), "second");
+var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
+var messageOf = (error) => String(typeof error === "object" && error && "message" in error ? error.message : void 0);
+
+// src/reviews/io/judge.ts
+var findingOn = (records, judging, reviewer) => {
+  const { root: root2, ledger, providers } = records;
+  if (!ledger.ok) return { why: ledger.why, warning: null };
+  const { phase, kind, fingerprint } = judging;
+  const last = reviewsOf(ledger.entries, { phase, kind, provider: reviewer.provider }).at(-1);
+  const provider = providers[reviewer.provider];
+  const isAllowed2 = () => provider !== void 0 && allowState(root2, provider, reviewer.provider) === "allowed";
+  const problem2 = askedProblem({ reviewer, kind, last, provider, isAllowed: isAllowed2 });
+  if (problem2 !== null || !last) return { why: problem2, warning: null };
+  const text2 = readText(outsideFile(root2, judging, reviewer.provider));
+  return savedFinding({ reviewer, kind, last, text: text2, fingerprint });
+};
+var judgeOutside = (root2, judging, reviewers) => {
+  const ledger = readLedger(root2);
+  const { providers } = loadProviders(root2);
+  const found2 = reviewers.map((reviewer) => ({
+    reviewer,
+    ...findingOn({ root: root2, ledger, providers }, judging, reviewer)
+  }));
+  return {
+    failures: found2.flatMap(
+      ({ reviewer, why }) => reviewer.required && why ? [`${nameOf2(reviewer)}: ${why}`] : []
+    ),
+    warnings: found2.flatMap(({ warning }) => warning ?? [])
+  };
+};
+var thirdRoundFailure = (root2, phase, reviewers) => {
+  const ledger = readLedger(root2);
+  if (!ledger.ok) return null;
+  const stuck = reviewers.filter((reviewer) => reviewer.required).find(({ provider }) => {
+    const last = reviewsOf(ledger.entries, { phase, kind: "code", provider }).at(-1);
+    return last && Number(last["round"]) >= MAX_ROUNDS && last["verdict"] !== "PASS";
+  });
+  return stuck ? `outside reviewer ${stuck.provider} did not pass in its third round` : null;
+};
+
+// src/reviews/io/lock.ts
+import { closeSync, mkdirSync as mkdirSync5, openSync, rmSync as rmSync3, unlinkSync, writeSync } from "node:fs";
+var codeOf3 = (error) => isRecord(error) ? error["code"] : void 0;
+var take2 = (file) => {
+  const descriptor = openSync(file, "wx");
+  writeSync(descriptor, String(process.pid));
+  closeSync(descriptor);
+};
+var isRunning = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  const signalled = attempt(() => process.kill(pid, 0));
+  return signalled.ok || codeOf3(signalled.error) === "EPERM";
+};
+var takeLock = (root2) => {
+  const file = lockFile(root2);
+  mkdirSync5(ppPath(root2, "runs"), { recursive: true });
+  const first2 = attempt(() => take2(file));
+  if (!first2.ok) {
+    if (codeOf3(first2.error) !== "EEXIST") throw first2.error;
+    const pid = Number(readText(file));
+    if (isRunning(pid)) {
+      throw new Error(
+        `another phaseproof review or allow is already running (process ${pid}). Wait for it`
+      );
+    }
+    unlinkSync(file);
+    take2(file);
+  }
+  return () => {
+    attempt(() => rmSync3(file, { force: true }));
+  };
+};
 
 // src/reviews/brief.ts
 import { basename as basename2 } from "node:path";
@@ -5528,7 +5843,7 @@ var preface = (kind) => kind === "http" ? "You are reviewing from text only. You
 var instructionsOf = (agent) => agent.replace(/^---[\s\S]*?\n---\n/, "").trim();
 var count = (value2) => value2.toLocaleString("en-US");
 var assemble = ({ providerKind, title, sections, left }) => {
-  const headed2 = sections.map(
+  const headed3 = sections.map(
     ({ path, text: text3, isDiff }) => `===== ${isDiff ? `diff: ${path}` : path} =====
 ${text3}`
   );
@@ -5536,7 +5851,7 @@ ${text3}`
   const text2 = [
     preface(providerKind),
     title,
-    ...headed2,
+    ...headed3,
     left.length ? `===== left out of this brief (${left.length}) =====
 ${kept2}` : "",
     "Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it."
@@ -5552,20 +5867,23 @@ var checkSize = (brief, limit, name) => {
 };
 
 // src/reviews/io/brief.ts
+import { spawnSync as spawnSync6 } from "node:child_process";
+import { closeSync as closeSync2, lstatSync as lstatSync10, openSync as openSync2, readFileSync as readFileSync8, readSync } from "node:fs";
+import { join as join21 } from "node:path";
 var MAX_NEW_FILE = 8 * 1024 * 1024;
-var git4 = (root2, args) => spawnSync5(
+var git4 = (root2, args) => spawnSync6(
   "git",
   ["--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", ...args],
   { cwd: root2, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, timeout: 6e4 }
 );
 var listed4 = (result) => result.status === 0 ? result.stdout.split("\0").filter(Boolean) : null;
 var hasNul = (file) => {
-  const descriptor = openSync(file, "r");
+  const descriptor = openSync2(file, "r");
   try {
     const start3 = Buffer.alloc(8e3);
     return start3.subarray(0, readSync(descriptor, start3, 0, 8e3, 0)).includes(0);
   } finally {
-    closeSync(descriptor);
+    closeSync2(descriptor);
   }
 };
 var DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative"];
@@ -5647,18 +5965,13 @@ var buildBrief = (root2, reviewing) => {
 };
 
 // src/reviews/io/command.ts
-import { spawnSync as spawnSync7 } from "node:child_process";
-import { existsSync as existsSync9, mkdtempSync, readFileSync as readFileSync9, rmSync as rmSync3 } from "node:fs";
+import { spawnSync as spawnSync8 } from "node:child_process";
+import { existsSync as existsSync10, mkdtempSync, readFileSync as readFileSync9, rmSync as rmSync4 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join22 } from "node:path";
 
-// src/reviews/outside.ts
-var MAX_ROUNDS = 3;
-var plural2 = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
-var duration = (ms) => ms >= 6e4 ? plural2(Math.round(ms / 6e4), "minute") : plural2(Math.max(1, Math.round(ms / 1e3)), "second");
-
 // src/reviews/io/process.ts
-import { spawn, spawnSync as spawnSync6 } from "node:child_process";
+import { spawn, spawnSync as spawnSync7 } from "node:child_process";
 var KEPT_OUTPUT = 2e6;
 var KEPT_ERRORS = 2e4;
 var KILL_WAIT_MS = 1500;
@@ -5674,7 +5987,7 @@ var tail = (limit) => {
 var killTree = (child) => {
   const killed = attempt(() => {
     if (process.platform === "win32")
-      spawnSync6("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+      spawnSync7("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
     else process.kill(-Number(child.pid), "SIGKILL");
   });
   if (!killed.ok) child.kill("SIGKILL");
@@ -5713,7 +6026,7 @@ var run = (wanted) => new Promise((done, fail) => {
 
 // src/reviews/io/command.ts
 var status = (root2) => {
-  const result = spawnSync7("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
+  const result = spawnSync8("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
     cwd: root2,
     encoding: "utf8",
     timeout: 3e4,
@@ -5728,8 +6041,8 @@ var failure = ({ name, provider }, { isLate, code, stderr }) => {
   const last = stderr.trim().split("\n").slice(-3).join(" | ").slice(0, 300);
   return `${name} exited with code ${code}: ${last}`;
 };
-var answer = async (program, question, { root: root2, out }) => {
-  const { provider, path, name } = program;
+var answer = async (program2, question, { root: root2, out }) => {
+  const { provider, path, name } = program2;
   const { model, brief, env: env2 } = question;
   const args = provider.command.slice(1).map(
     (arg) => arg.replaceAll("{model}", model).replaceAll("{out}", out).replaceAll("{prompt}", brief)
@@ -5737,15 +6050,15 @@ var answer = async (program, question, { root: root2, out }) => {
   const input = provider.input === "arg" ? "" : brief;
   const { timeoutMs } = provider;
   const finished2 = await run({ path, args, cwd: root2, env: env2, input, timeoutMs });
-  const failed2 = failure(program, finished2);
+  const failed2 = failure(program2, finished2);
   if (failed2) throw new Error(failed2);
-  const reply = existsSync9(out) ? readFileSync9(out, "utf8") : finished2.stdout;
+  const reply = existsSync10(out) ? readFileSync9(out, "utf8") : finished2.stdout;
   if (!reply.trim()) throw new Error(`${name} finished without any text`);
   return reply;
 };
-var askCommand = async (root2, program, question) => {
-  const { name, path } = program;
-  if (!existsSync9(path)) {
+var askCommand = async (root2, program2, question) => {
+  const { name, path } = program2;
+  if (!existsSync10(path)) {
     throw new Error(
       `${path}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`
     );
@@ -5753,11 +6066,11 @@ var askCommand = async (root2, program, question) => {
   const folder = mkdtempSync(join22(tmpdir(), "phaseproof-out-"));
   const before = status(root2);
   try {
-    const reply = await answer(program, question, { root: root2, out: join22(folder, "reply.md") });
+    const reply = await answer(program2, question, { root: root2, out: join22(folder, "reply.md") });
     const after = status(root2);
     return { reply, changed: before !== null && after !== null && before !== after };
   } finally {
-    rmSync3(folder, { recursive: true, force: true });
+    rmSync4(folder, { recursive: true, force: true });
   }
 };
 
@@ -5845,355 +6158,277 @@ var askHttp = async (provider, question) => {
   return textIn(provider, answer2.body, shown3);
 };
 
-// src/reviews/io/lock.ts
-import { closeSync as closeSync2, mkdirSync as mkdirSync5, openSync as openSync2, rmSync as rmSync4, unlinkSync, writeSync } from "node:fs";
-var codeOf3 = (error) => isRecord(error) ? error["code"] : void 0;
-var take2 = (file) => {
-  const descriptor = openSync2(file, "wx");
-  writeSync(descriptor, String(process.pid));
-  closeSync2(descriptor);
+// src/reviews/io/ask.ts
+var allowedProvider = (root2, name) => {
+  const provider = loadProviders(root2).providers[name];
+  const state = provider ? allowState(root2, provider, name) : "not allowed";
+  if (state !== "allowed" || !provider) throw new Error(refusalFor(name, state));
+  return provider;
 };
-var isRunning = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  const signalled = attempt(() => process.kill(pid, 0));
-  return signalled.ok || codeOf3(signalled.error) === "EPERM";
+var roundOf = (review, entries3, { key: key3, name }) => {
+  const used = Math.max(roundsUsed(entries3, key3), gitCount(review.root, key3));
+  if (used < MAX_ROUNDS) return used + 1;
+  throw new Error(
+    `${name} has reviewed phase ${review.phase} ${review.kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${name}`
+  );
 };
-var takeLock = (root2) => {
-  const file = lockFile(root2);
-  mkdirSync5(ppPath(root2, "runs"), { recursive: true });
-  const first2 = attempt(() => take2(file));
-  if (!first2.ok) {
-    if (codeOf3(first2.error) !== "EEXIST") throw first2.error;
-    const pid = Number(readText(file));
-    if (isRunning(pid)) {
-      throw new Error(
-        `another phaseproof review or allow is already running (process ${pid}). Wait for it`
-      );
-    }
-    unlinkSync(file);
-    take2(file);
+var assertChanged = (review, entries3, asked) => {
+  const { root: root2, phase, kind } = review;
+  const { key: key3, reviewer, fingerprint, settings } = asked;
+  const last = lastAsked(entries3, key3, settings);
+  const isSame2 = last && last["fingerprint"] === fingerprint;
+  if (!isSame2 && !gitAsked(root2, key3, { fingerprint, settings })) return;
+  const name = reviewer.provider;
+  const round = last ? ` (round ${last["round"]}, ${last["verdict"]})` : "";
+  const file = reviewer.first ? `phase-${phase}-${kind}.md` : outsideName(phase, kind, name);
+  throw new Error(
+    `nothing changed since its last review${round}. Change the ${kind} first, or the owner runs /phaseproof:allow ${name} to ask again about the same ${kind}; the saved review is .phaseproof/reviews/${file}`
+  );
+};
+var fingerprinted = ({ root: root2, phase, kind, base }) => {
+  const fingerprint = fingerprintOf(root2, phase, { kind, base });
+  if (fingerprint) return fingerprint;
+  throw new Error(
+    `the ${kind} could not be fingerprinted (is this a git repository with a commit?)`
+  );
+};
+var prepare = (review, reviewer) => {
+  const { root: root2, phase, kind, base } = review;
+  const name = reviewer.provider;
+  const provider = allowedProvider(root2, name);
+  const ledger = readLedger(root2);
+  if (!ledger.ok) throw new Error(ledger.why);
+  const key3 = { phase, kind, provider: reviewer.first ? `first:${name}` : name };
+  const round = roundOf(review, ledger.entries, { key: key3, name });
+  const fingerprint = fingerprinted(review);
+  const settings = settingsHash(provider);
+  assertChanged(review, ledger.entries, { key: key3, reviewer, fingerprint, settings });
+  const seen = reviewer.first && kind === "code" ? codeFingerprint(root2, base) : null;
+  return { provider, key: key3, round, fingerprint, settings, seen };
+};
+var briefFor = (review, reviewer, provider) => {
+  const { root: root2, phase, kind, base } = review;
+  const brief = buildBrief(root2, { kind, phase, provider, base });
+  checkSize(brief, provider.maxChars, reviewer.provider);
+  return brief;
+};
+var programPath = (root2, name) => {
+  const record2 = readAllowed(root2).providers[name];
+  return String(isRecord(record2) ? record2["path"] : void 0);
+};
+var ask = async (review, { reviewer, provider, brief }) => {
+  const { root: root2, env: env2 } = review;
+  const question = { model: reviewer.model, brief, env: env2 };
+  if (provider.kind === "http") {
+    return { reply: await askHttp(provider, question), changed: false };
   }
-  return () => {
-    attempt(() => rmSync4(file, { force: true }));
-  };
+  const name = reviewer.provider;
+  return askCommand(root2, { name, provider, path: programPath(root2, name) }, question);
 };
 
-// src/lib/outside.mjs
-var outsideFile = (root2, phase, kind, provider) => ppPath(root2, "reviews", `phase-${phase}-${kind}.${provider}.md`);
-function verdictOf(fileText) {
-  const reply = typeof fileText === "string" ? fileText.slice(fileText.indexOf("\n") + 1) : "";
-  const v = parseVerdict(reply);
-  return { ...v, verdict: v.pass ? "PASS" : /^no (VERDICT line|review report)/.test(v.reason) ? "NONE" : "FAIL" };
-}
-var withLock = (root2, fn) => {
-  const release = takeLock(root2);
-  return fn().finally(release);
+// src/reviews/io/save.ts
+import { writeFileSync as writeFileSync3 } from "node:fs";
+var headed = ({ provider, model }, reply) => `<!-- outside review: provider=${provider} model=${model} at=${(/* @__PURE__ */ new Date()).toISOString()} -->
+${reply}`;
+var because = (error) => reasonOf(error).replace(/^is /, "");
+var appendRecord = (review, received, verdict) => {
+  const { root: root2, phase, kind } = review;
+  const { reviewer, prepared, file } = received;
+  const { key: key3, round, fingerprint, settings, provider } = prepared;
+  try {
+    appendLedger(root2, {
+      type: "review",
+      phase,
+      kind,
+      provider: key3.provider,
+      ...reviewer.first ? { slot: "first" } : {},
+      model: reviewer.model,
+      round,
+      verdict,
+      review: sha256(file),
+      fingerprint,
+      settings,
+      address: where(provider),
+      at: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return true;
+  } catch (error) {
+    review.failures.push(
+      `${reviewer.provider}: its reply arrived (${verdict}) but the record ${ledgerFile(root2)} could not be written (${because(error)}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider}`
+    );
+    return false;
+  }
 };
-var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
-function reviewersFor(root2, role2) {
+var saveFile = (review, received, verdict) => {
+  const { root: root2, phase, kind } = review;
+  const { reviewer, prepared, file } = received;
+  const target = reviewer.first ? reviewFile(root2, phase, kind) : outsideFile(root2, { phase, kind }, reviewer.provider);
+  try {
+    writeFileSync3(target, file);
+    if (!reviewer.first) return;
+    recordHistory(root2, target);
+    if (kind === "code" && prepared.seen) recordReview(root2, target, prepared.seen);
+  } catch (error) {
+    review.failures.push(
+      `${reviewer.provider}: round ${prepared.round} is recorded (${verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${target} (${because(error)}). Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider} to ask again. The reply's verdict and blockers are printed above`
+    );
+  }
+};
+var save = (review, received) => {
+  const { prepared, file } = received;
+  const { key: key3, fingerprint, settings } = prepared;
+  const outcome = verdictOf(file);
+  const isRecorded = appendRecord(review, received, outcome.verdict);
+  const isCounted = bumpCount(review.root, key3, { fingerprint, settings });
+  if (isRecorded) saveFile(review, received, outcome.verdict);
+  return { outcome, isCounted };
+};
+
+// src/reviews/io/run.ts
+var reviewersFor = (root2, role2) => {
   const roles = loadRoles(root2);
-  if (roles.problems.length) throw new Error(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
-  return roles.outside.filter((o) => o.role === role2);
-}
-async function runReviews(root2, { phase, kind, only = null, outsideOnly = false, env: env2 = process.env, out }) {
+  const [problem2] = roles.problems;
+  if (problem2) throw new Error(`${problem2.key} ${problem2.message} (.phaseproof/config.json)`);
+  return roles.outside.filter((entry2) => entry2.role === role2);
+};
+var tell = (out, told) => {
+  const { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged } = told;
+  const { verdict, blockers } = saved2.outcome;
+  const left = leftOut ? `, ${plural2(leftOut, "file")} left out of the brief` : "";
+  out(
+    `${name.padEnd(10)} ${verdict.padEnd(5)} ${plural2(blockers.length, "blocker")}, ${seconds2}s, round ${round}/${MAX_ROUNDS}${left}`
+  );
+  for (const blocker of blockers.slice(0, 3)) out(`           ${blocker.trim()}`);
+  if (!saved2.isCounted) {
+    out(
+      `           WARNING: the round count in the git directory could not be written; only the in-tree record counted this round`
+    );
+  }
+  if (isChanged) {
+    out(
+      `           WARNING: ${name} changed files in the project while it ran (git status differs). Look at git status before going on`
+    );
+  }
+};
+var reviewOne = async (review, reviewer) => {
+  const prepared = prepare(review, reviewer);
+  const { provider, round } = prepared;
+  const brief = briefFor(review, reviewer, provider);
+  const startedMs = Date.now();
+  const { reply, changed: changed2 } = await ask(review, { reviewer, provider, brief: brief.text });
+  const saved2 = save(review, { reviewer, prepared, file: headed(reviewer, reply) });
+  const seconds2 = ((Date.now() - startedMs) / 1e3).toFixed(1);
+  const leftOut = brief.left.length;
+  const name = reviewer.provider;
+  tell(review.out, { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged: changed2 });
+};
+var approvalFor = (root2, { phase, kind }) => {
   const approval = readJson(approvalFile(root2, phase), null);
   if (kind === "code") {
-    if (!approval) throw new Error(`phase ${phase} is not approved yet, so there is no base to take the diff from`);
-    if (configChanged(root2, phase)) throw new Error("the roles or providers in .phaseproof/config.json changed since the approval. The owner approves again first");
+    if (!approval) {
+      throw new Error(
+        `phase ${phase} is not approved yet, so there is no base to take the diff from`
+      );
+    }
+    if (configChanged(root2, phase)) {
+      throw new Error(
+        "the roles or providers in .phaseproof/config.json changed since the approval. The owner approves again first"
+      );
+    }
   }
-  if (!phaseDir(root2, phase)) throw new Error(`phase ${phase} has no folder under phases/, and .phaseproof/state.json says it is the current phase. Check the file with the Read tool`);
-  const base = approval?.base ?? approval?.head ?? null;
-  let reviewers = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
+  if (!phaseDir(root2, phase)) {
+    throw new Error(
+      `phase ${phase} has no folder under phases/, and .phaseproof/state.json says it is the current phase. Check the file with the Read tool`
+    );
+  }
+  return approval;
+};
+var chosen2 = (root2, wanted) => {
+  const { kind, only = null, outsideOnly = false } = wanted;
+  const listed6 = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
   const first2 = outsideOnly ? null : firstReviewer2(root2, kind);
-  if (first2) reviewers = [first2, ...reviewers];
-  if (only) {
-    reviewers = reviewers.filter((r) => r.provider === only);
-    if (!reviewers.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
-  }
-  if (!reviewers.length) return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
-  const { providers } = loadProviders(root2);
-  const failures = [];
-  const fileFor = (r) => r.first ? reviewFile(root2, phase, kind) : outsideFile(root2, phase, kind, r.provider);
-  assertWritable(root2, reviewers.map(fileFor));
-  await withLock(root2, async () => {
-    for (const r of reviewers) {
-      const p = providers[r.provider];
-      try {
-        const state = allowState(root2, p, r.provider);
-        if (state !== "allowed") throw new Error(refusalFor(r.provider, state));
-        const ledger = readLedger(root2);
-        if (!ledger.ok) throw new Error(ledger.why);
-        const key3 = { phase, kind, provider: r.first ? `first:${r.provider}` : r.provider };
-        const used = Math.max(roundsUsed(ledger.entries, key3), gitCount(root2, key3));
-        if (used >= MAX_ROUNDS) throw new Error(`${r.provider} has reviewed phase ${phase} ${kind} ${MAX_ROUNDS} times, the most there is. The owner runs: /phaseproof:allow ${r.provider}`);
-        const fingerprint = fingerprintOf(root2, phase, { kind, base });
-        if (!fingerprint) throw new Error(`the ${kind} could not be fingerprinted (is this a git repository with a commit?)`);
-        const last = lastAsked(ledger.entries, key3, settingsHash(p));
-        const settings = settingsHash(p);
-        if (last && last.fingerprint === fingerprint || gitAsked(root2, key3, { fingerprint, settings })) throw new Error(`nothing changed since its last review${last ? ` (round ${last.round}, ${last.verdict})` : ""}. Change the ${kind} first, or the owner runs /phaseproof:allow ${r.provider} to ask again about the same ${kind}; the saved review is ${r.first ? `.phaseproof/reviews/phase-${phase}-${kind}.md` : `.phaseproof/reviews/phase-${phase}-${kind}.${r.provider}.md`}`);
-        const seen = r.first && kind === "code" ? codeFingerprint(root2, base) : null;
-        const brief = buildBrief(root2, { kind, phase, provider: p, base });
-        checkSize(brief, p.maxChars, r.provider);
-        const started = Date.now();
-        const record2 = readAllowed(root2).providers[r.provider];
-        const { reply, changed: changed2 } = p.kind === "http" ? { reply: await askHttp(p, { model: r.model, brief: brief.text, env: env2 }), changed: false } : await askCommand(root2, { name: r.provider, provider: p, path: record2.path }, { model: r.model, brief: brief.text, env: env2 });
-        const file = `<!-- outside review: provider=${r.provider} model=${r.model} at=${(/* @__PURE__ */ new Date()).toISOString()} -->
-${reply}`;
-        const v = verdictOf(file);
-        const round = used + 1;
-        let recorded2 = true;
-        try {
-          appendLedger(root2, { type: "review", phase, kind, provider: key3.provider, ...r.first ? { slot: "first" } : {}, model: r.model, round, verdict: v.verdict, review: sha256(file), fingerprint, settings, address: where(p), at: (/* @__PURE__ */ new Date()).toISOString() });
-        } catch (e) {
-          recorded2 = false;
-          failures.push(`${r.provider}: its reply arrived (${v.verdict}) but the record ${ledgerFile(root2)} could not be written (${reasonOf(e).replace(/^is /, "")}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${r.provider}`);
-        }
-        const counted = bumpCount(root2, key3, { fingerprint, settings });
-        if (recorded2) {
-          try {
-            writeFileSync3(fileFor(r), file);
-            if (r.first) {
-              recordHistory(root2, fileFor(r));
-              if (kind === "code" && seen) recordReview(root2, fileFor(r), seen);
-            }
-          } catch (e) {
-            failures.push(`${r.provider}: round ${round} is recorded (${v.verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${fileFor(r)} (${reasonOf(e).replace(/^is /, "")}). Fix that path, then the owner runs /phaseproof:allow ${r.provider} to ask again. The reply's verdict and blockers are printed above`);
-          }
-        }
-        out(`${r.provider.padEnd(10)} ${v.verdict.padEnd(5)} ${v.blockers.length} blocker${v.blockers.length === 1 ? "" : "s"}, ${((Date.now() - started) / 1e3).toFixed(1)}s, round ${round}/${MAX_ROUNDS}${brief.left.length ? `, ${brief.left.length} file${brief.left.length === 1 ? "" : "s"} left out of the brief` : ""}`);
-        for (const b of v.blockers.slice(0, 3)) out(`           ${b.trim()}`);
-        if (!counted) out(`           WARNING: the round count in the git directory could not be written; only the in-tree record counted this round`);
-        if (changed2) out(`           WARNING: ${r.provider} changed files in the project while it ran (git status differs). Look at git status before going on`);
-      } catch (e) {
-        failures.push(`${r.provider}: ${e.message}`);
-      }
+  const all = first2 ? [first2, ...listed6] : listed6;
+  if (!only) return all;
+  const named = all.filter((reviewer) => reviewer.provider === only);
+  if (!named.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
+  return named;
+};
+var askEach = async (review, reviewers) => {
+  for (const reviewer of reviewers) {
+    try {
+      await reviewOne(review, reviewer);
+    } catch (error) {
+      review.failures.push(`${reviewer.provider}: ${messageOf(error)}`);
     }
-  });
+  }
+};
+var runReviews = async (root2, wanted) => {
+  const { phase, kind, env: env2 = process.env, out } = wanted;
+  const base = baseOf(approvalFor(root2, wanted));
+  const reviewers = chosen2(root2, wanted);
+  if (!reviewers.length) {
+    return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
+  }
+  assertWritable(
+    root2,
+    reviewers.map(
+      (reviewer) => reviewer.first ? reviewFile(root2, phase, kind) : outsideFile(root2, { phase, kind }, reviewer.provider)
+    )
+  );
+  const failures = [];
+  const release = takeLock(root2);
+  try {
+    await askEach({ root: root2, phase, kind, base, env: env2, out, failures }, reviewers);
+  } finally {
+    release();
+  }
   if (failures.length) throw new Error(failures.join("\n"));
-}
-function judgeOutside(root2, phase, kind, reviewers, fingerprint) {
-  const failures = [];
-  const warnings2 = [];
-  const ledger = readLedger(root2);
-  const { providers } = loadProviders(root2);
-  for (const r of reviewers) {
-    const name = `${r.required ? "required" : "advisory"} outside reviewer ${r.provider} (${r.model})`;
-    const fail = (why) => r.required ? failures.push(`${name}: ${why}`) : null;
-    if (!ledger.ok) {
-      fail(ledger.why);
-      continue;
-    }
-    const last = reviewsOf(ledger.entries, { phase, kind, provider: r.provider }).at(-1);
-    const p = providers[r.provider];
-    if (!last) fail(`has not reviewed this ${kind}. Run: phaseproof review ${kind}`);
-    else if (!p || allowState(root2, p, r.provider) !== "allowed") fail(`is not allowed now, or its settings changed. The owner runs: /phaseproof:allow ${r.provider}`);
-    else if (last.model !== r.model) fail(`reviewed with model ${last.model}, but ${r.model} is signed. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
-    else if (last.settings !== r.settings) fail(`${last.address === where(p) ? "was asked under other provider settings (headers, limits or key variable)" : `was asked at ${last.address}, but the provider points at ${where(p)}`} than the signed ones. Run: phaseproof review ${kind}; if nothing changed since, the owner runs /phaseproof:allow ${r.provider} first`);
-    else {
-      const text2 = readText(outsideFile(root2, phase, kind, r.provider));
-      if (!text2 || sha256(text2) !== last.review) fail(`its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${r.provider} to ask again`);
-      else if (last.fingerprint !== fingerprint) fail(`its review is older than the ${kind}. Run: phaseproof review ${kind}`);
-      else {
-        const v = verdictOf(text2);
-        if (v.verdict !== "PASS") fail(v.verdict === "NONE" ? "gave no VERDICT line" : `says FAIL${v.blockers[0] ? `: ${v.blockers[0].trim()}` : ""}`);
-        if (v.verdict !== "PASS" && !r.required) warnings2.push(`${name} says ${v.verdict === "NONE" ? "nothing usable" : "FAIL"}${v.blockers.length ? `: ${v.blockers.slice(0, 3).map((b) => b.trim()).join(" ; ")}` : ""}`);
-      }
-    }
-  }
-  return { failures, warnings: warnings2 };
-}
-function thirdRoundFailure(root2, phase, reviewers) {
-  const ledger = readLedger(root2);
-  if (!ledger.ok) return null;
-  const hit2 = reviewers.filter((r) => r.required).find((r) => {
-    const last = reviewsOf(ledger.entries, { phase, kind: "code", provider: r.provider }).at(-1);
-    return last && last.round >= MAX_ROUNDS && last.verdict !== "PASS";
-  });
-  return hit2 ? `outside reviewer ${hit2.provider} did not pass in its third round` : null;
-}
-function outsideLines(root2, phase) {
+};
+
+// src/reviews/io/status.ts
+import { existsSync as existsSync11 } from "node:fs";
+var lastOf = (ledger, phase, { role: role2, provider }) => {
+  if (!ledger.ok) return "record damaged";
+  const kind = role2 === "code-reviewer" ? "code" : "docs";
+  const last = reviewsOf(ledger.entries, { phase, kind, provider }).at(-1);
+  return last ? `${last["verdict"]}, round ${last["round"]}/${MAX_ROUNDS}` : "not reviewed";
+};
+var outsideLines = (root2, phase) => {
   const reviewers = loadRoles(root2).outside;
   const ledger = readLedger(root2);
-  return reviewers.map((r) => {
-    const kind = r.role === "code-reviewer" ? "code" : "docs";
-    const mine = ledger.ok ? reviewsOf(ledger.entries, { phase, kind, provider: r.provider }) : [];
-    const last = mine.at(-1);
-    return `  ${kind} review by ${r.provider} (${r.required ? "required" : "advisory"})  ${ledger.ok ? last ? `${last.verdict}, round ${last.round}/${MAX_ROUNDS}` : "not reviewed" : "record damaged"}`;
+  return reviewers.map((reviewer) => {
+    const kind = reviewer.role === "code-reviewer" ? "code" : "docs";
+    const need = reviewer.required ? "required" : "advisory";
+    return `  ${kind} review by ${reviewer.provider} (${need})  ${lastOf(ledger, phase, reviewer)}`;
   });
-}
-function outsideReport(root2) {
+};
+var outsideReport = (root2) => {
   const ledger = readLedger(root2);
   if (!ledger.ok) return [`Outside reviews: ${ledger.why}`];
   const groups = /* @__PURE__ */ new Map();
-  for (const e of reviewsOf(ledger.entries, {})) groups.set(`${e.phase} ${e.kind} ${e.provider}`, [...groups.get(`${e.phase} ${e.kind} ${e.provider}`) ?? [], e]);
-  return [...groups].map(([k, list2]) => `outside: phase ${k}: ${list2.length} review${list2.length === 1 ? "" : "s"}, last ${list2.at(-1).verdict}`);
-}
-function describeOutside(root2, o) {
-  const p = loadProviders(root2).providers[o.provider];
-  const state = p ? allowState(root2, p, o.provider) : "unknown";
-  return `${o.role} + ${o.provider} (${o.model}) at ${p ? p.kind === "http" ? hostOf(p) : `the command ${where(p)}` : "?"}, ${o.required ? "required" : "advisory"}${state === "allowed" ? "" : `, ${state.toUpperCase()}`}`;
-}
-var updatedSince = (record2) => record2.resolved && realOf(record2.path) !== record2.resolved ? `. The program behind ${record2.path} changed since it was allowed (it was ${record2.resolved}, it is now ${realOf(record2.path)}), usually an update of the tool; it is run from the same path as before` : "";
-var outsideInUse = (root2) => existsSync10(allowFile(root2)) || loadRoles(root2).outside.length > 0;
-function providerDiagnostics(root2, env2 = process.env) {
-  const out = [];
-  const { providers } = loadProviders(root2);
-  const roles = loadRoles(root2);
-  for (const name of /* @__PURE__ */ new Set([...roles.outside.map((o) => o.provider), ...roles.table.filter((r) => r.first).map((r) => r.first.provider)])) {
-    const p = providers[name];
-    if (!p) continue;
-    const state = allowState(root2, p, name);
-    if (state !== "allowed") {
-      out.push({ level: "warn", text: `${name} is set as a reviewer but is ${state}. The owner runs /phaseproof:allow ${name}; until then it is never called` });
-      continue;
-    }
-    if (p.kind === "command") out.push(existsSync10(readAllowed(root2).providers[name].path ?? "") ? { level: "ok", text: `${name} is allowed, program found${updatedSince(readAllowed(root2).providers[name])}` } : { level: "warn", text: `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}` });
-    else if (p.keyEnv && !env2[p.keyEnv]) out.push({ level: "warn", text: `${name}: the environment variable ${p.keyEnv} is not set` });
-    else if (isLocalHost(p)) {
-      const { hostname, port } = new URL(p.baseUrl);
-      const probe = spawnSync8(process.execPath, ["-e", 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)', hostname.replace(/^\[|\]$/g, ""), port || "80"], { timeout: 4e3 });
-      out.push(probe.status === 0 ? { level: "ok", text: `${name} is allowed and answering on ${hostname}:${port}` } : { level: "warn", text: `${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server` });
-    } else out.push({ level: "ok", text: `${name} is allowed, key variable set` });
+  for (const entry2 of reviewsOf(ledger.entries, {})) {
+    const key3 = `${entry2["phase"]} ${entry2["kind"]} ${entry2["provider"]}`;
+    const group2 = groups.get(key3) ?? [];
+    group2.push(entry2);
+    groups.set(key3, group2);
   }
-  return out;
-}
-
-// src/hosts/codex.ts
-var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
-
-// src/hosts/closed-words.ts
-var listOf2 = (files) => {
-  const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
-  return `${files.slice(0, 5).join(", ")}${more}`;
+  return [...groups].map(
+    ([key3, list2]) => `outside: phase ${key3}: ${plural2(list2.length, "review")}, last ${list2.at(-1)?.["verdict"]}`
+  );
 };
-var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
-  if (lockedTests2.length) {
-    return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
-  }
-  if (simFiles.length) {
-    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
-  }
-  return `phase ${phase} scope changed after it was approved.`;
+var describeOutside = (root2, reviewer) => {
+  const { role: role2, provider: name, model, required } = reviewer;
+  const provider = loadProviders(root2).providers[name];
+  const state = provider ? allowState(root2, provider, name) : "unknown";
+  const address = () => {
+    if (!provider) return "?";
+    return provider.kind === "http" ? hostOf(provider) : `the command ${where(provider)}`;
+  };
+  const need = required ? "required" : "advisory";
+  const note2 = state === "allowed" ? "" : `, ${state.toUpperCase()}`;
+  return `${role2} + ${name} (${model}) at ${address()}, ${need}${note2}`;
 };
-var scopeChanged2 = (facts) => {
-  const { phase, isQuick } = facts;
-  const next = isQuick ? `The owner runs /phaseproof:approve ${phase} --quick again, or reviews the docs first for a full approval.` : `Get the docs reviewed again, then the owner runs /phaseproof:approve ${phase}.`;
-  return `${whatChanged(facts)} ${next}`;
-};
-var CLOSED_WORDS = {
-  "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
-  "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
-  blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
-  "scope-changed": scopeChanged2,
-  "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
-  "gate-passed": ({ phase }) => `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`
-};
-
-// src/hosts/wording.ts
-var unreadable = ({ tool }, host) => host !== "codex" && host !== "claude" ? `the path of this ${tool} call could not be read, so it is refused, open or closed. A write whose path cannot be read could be to a file phaseproof guards.` : 'this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".';
-var ownerCommand = ({ action }, host) => {
-  const how = host === "claude" ? ownerSkill(action) : `\`phaseproof ${action}\` in their own terminal`;
-  return `${action} belongs to the owner. Ask them to run ${how}.`;
-};
-var CALL_WORDS = {
-  "record-command": () => "gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.",
-  "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
-  "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
-  "owner-command": ownerCommand,
-  unreadable,
-  "record-file": ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
-  "hook-config": ({ path }) => `${path} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`,
-  "locked-test": ({ path, phase }) => `${path} is a locked test of phase ${phase}: it was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they edit it themselves and approve again.`,
-  "signed-file": ({ path, phase }) => `${path} is signed with phase ${phase}, which needs proof: the simulation was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they approve again after the change.`
-};
-var WORDS2 = { ...CLOSED_WORDS, ...CALL_WORDS };
-var sentence = ({ kind, facts }, host = "claude") => WORDS2[kind](facts, host);
-
-// src/lib/hosts.mjs
-var CHECKED = "2026-12-12";
-var READ = "2026-12-13";
-var CODEX_LEVEL = "tested live";
-var DOCS = "built from the docs";
-var row2 = (name, level, blocks, ported, cautions, checked = CHECKED) => ({ name, level, blocks, ported, cautions, checked });
-var NOT_YET = "not supported yet";
-var GATE = "a file edit by the tool's own file tools is refused before it happens; a shell command that writes a file is not seen";
-var GATE_PORTED = "write gate and the owner-only guard, first review fetched by the script; no shell report, skills, stop nudge or session note";
-var hostsTable = () => [
-  row2("Claude Code", "tested live", "yes: a file write is refused before it happens, a shell write is reported after", "everything: write gate, shell report, stop nudge, session note, roles, skills and agents", "hooks run only while the plugin is enabled; a hook that errors lets the call through; the claude provider that fetches a review ran once for real (2026-12-12, a tiny docs review) and has had no wider use"),
-  row2("Codex CLI", CODEX_LEVEL, "yes for file edits (refused before); a shell write is reported after", "write gate, shell report, skills, first review fetched by the script", "hooks load only for a trusted project and after you review them with /hooks; a hook that times out or errors lets the call through; no stop nudge or session note; a file written by an MCP tool is not seen; Codex's shell has no terminal, so an owner-only action run there by the short name is refused by the terminal rule as well as by the hook"),
-  row2("GitHub Copilot CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "a hook that times out lets the call through, while one that crashes or exits non-zero refuses every call (including on a machine without phaseproof, because the config names this machine's path: do not commit it); Copilot also reads .claude/settings.json; the keys inside a file tool's arguments are not in its hook reference, `path`, `file_path`, `filePath` and `paths` are read; repository hooks need workspace admission and managed settings can block them, and then there is no gate; in a sandboxed session a hook may only read the folder its config was loaded from, so a command pointing at the plugin's folder can crash, and a crash refuses every call", READ),
-  row2("Gemini CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "any exit code but 2 is a warning and the call goes ahead; what a timeout does is not stated; a changed project hook must be accepted again by the user; replaced by Antigravity for unpaid-tier and Google One users", READ),
-  row2("Antigravity CLI", DOCS, `yes: ${GATE}`, GATE_PORTED, "the page documents the JSON answer and no exit code, and nothing about a crash or a timeout; headless runs are documented to exit 0 when an action is soft-denied for lack of approval, and the page says nothing about a hook refusal", READ),
-  row2("Devin CLI", NOT_YET, "would be yes (exit 2 or a block decision)", "nothing", "the reference prints no message for a file write and does not name the keys of its write, edit and apply_patch tools; one hook message pasted into an issue would settle it", READ),
-  row2("Mistral Vibe", NOT_YET, "unclear (a pre_tool hook can deny, per its docs)", "nothing", "its docs name the hook pre_tool and its 2.15.0 release notes call an experimental one before_tool, so which a real install reads is unclear; project hooks load for trusted folders only", READ),
-  row2("Cursor", NOT_YET, "unknown", "nothing", "the hook docs redirect to other products and disagree with each other"),
-  row2("Windsurf", NOT_YET, "unknown", "nothing", "the hook docs redirect to another product and are unresolved"),
-  row2("Cline", NOT_YET, "unknown", "nothing", "two config formats disagree"),
-  row2("Roo Code", NOT_YET, "unknown", "nothing", "two config formats disagree"),
-  row2("opencode", NOT_YET, "unknown", "nothing", "an open bug in how its hooks see calls made by subagents"),
-  row2("Aider", "advisory", "no: it has no hook that can refuse a write, so a gate for it is not supported yet", "nothing", "reviews and the gate run beside it; nothing stops a write")
-];
-var KEYS = { "Claude Code": "claude", "Codex CLI": "codex", "GitHub Copilot CLI": "copilot", "Gemini CLI": "gemini", "Antigravity CLI": "antigravity" };
-function formatHosts(rows3, installed = []) {
-  const width = (key3) => Math.max(...rows3.map((r) => r[key3].length));
-  const lines = [];
-  for (const r of rows3) {
-    const mark2 = installed.includes(KEYS[r.name]) ? " (installed here)" : "";
-    lines.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark2}`);
-    lines.push(`    ported: ${r.ported}`, `    watch for: ${r.cautions}`, `    checked ${r.checked}`);
-  }
-  return lines.join("\n");
-}
-var HOOK_TIME = "  - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.";
-var FROM_DOCS = `Status: built from the docs on ${READ}, not yet run on a live install.`;
-var COMMON = [
-  "  - A file edit by the tool's file tools is refused before it happens. A shell command that writes a file is not seen or reported on this tool.",
-  "  - The installed hook config is protected from the tool's file tools, and approve and gate refuse once phaseproof's entry is removed or changed; a shell command that deletes or rewrites the config file is not stopped.",
-  "  - A file written by an MCP tool is not seen. No skills, stop nudge or session note: run phaseproof commands in a terminal.",
-  "  - A file tool whose path phaseproof cannot read is refused, open or closed, with a message naming the tool."
-];
-var first = (name) => `Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. ${name} has had no live run, so paste one hook message into an issue ("My tool's hook messages") if something differs.`;
-var LIMITS = {
-  copilot: [
-    "What the Copilot CLI host cannot do:",
-    ...COMMON,
-    "  - A hook that times out (30 s) lets the call through. One that crashes or exits non-zero refuses the call, and so does a machine where the path in the config does not exist: the config names this machine's folder, so do not commit .github/hooks/phaseproof.json. Copilot's cloud agent also reads that folder.",
-    "  - Copilot also reads .claude/settings.json in the repository. phaseproof does not rely on it.",
-    "  - The hook reference does not list the keys inside a file tool's arguments. phaseproof reads `path`, `file_path`, `filePath` and `paths` for file tools, and patch text from `apply_patch`'s patch values only. The arguments are parsed once. On a file tool, an unknown key holding an object is refused and one holding plain text is ignored; on `apply_patch`, any unknown key is refused. A call whose path cannot be read is refused.",
-    "  - Repository hooks need workspace admission, and managed settings (`allowManagedHooksOnly`, `strictPluginOnlyCustomization`) block them. Without admission there is no gate and phaseproof cannot see that; `disableAllHooks` turns it off too.",
-    "  - In a sandboxed session a hook may read only the folder its config was loaded from. The hook command points at the plugin's folder, so it may crash there, and on Copilot a crash refuses every call. The reference says a hook can read the folder it was loaded from, so a copy of the hook scripts under .github/hooks/ would be the remedy. This release does not build that.",
-    HOOK_TIME,
-    FROM_DOCS,
-    first("Copilot")
-  ],
-  gemini: [
-    "What the Gemini CLI host cannot do:",
-    ...COMMON,
-    "  - Only exit code 2 refuses. Any other failure is a warning and the call goes ahead. The page does not say what a timeout does (the hook is set to 30 s).",
-    "  - A project hook that changes is untrusted until you accept it in Gemini; phaseproof cannot do that for you.",
-    "  - Gemini CLI is being replaced by Antigravity for unpaid-tier and Google One users.",
-    HOOK_TIME,
-    FROM_DOCS,
-    first("Gemini")
-  ],
-  antigravity: [
-    "What the Antigravity CLI host cannot do:",
-    ...COMMON,
-    "  - The page documents a JSON refusal and no exit code, and says nothing about a crash or a timeout (the hook is set to 30 s). If either lets the call through, nothing stops it.",
-    "  - Headless runs: the page says an action that needs approval it cannot get is soft-denied, the run continues and exits 0. It does not say what a hook's refusal does there.",
-    HOOK_TIME,
-    FROM_DOCS,
-    first("Antigravity")
-  ],
-  codex: [
-    "What the Codex host cannot do:",
-    "  - A file edit is refused before it happens. A shell command is reported after it ran; phaseproof does not undo it.",
-    "  - A hook that times out, errors or cannot start lets the call through. A file written by an MCP tool is not seen.",
-    "  - The stop nudge and the session note stay Claude Code features.",
-    "Codex loads project hooks only for a trusted project, and only after you review them: open Codex in this folder, trust the project, then trust phaseproof's hooks with /hooks. phaseproof cannot do that for you, and never writes in ~/.codex; when you trust the project Codex itself records it in ~/.codex/config.toml, with the hook trust.",
-    "Reviews are fetched by the script. Before the first one the owner runs phaseproof allow claude, or names another first reviewer in roles and allows that one. The claude provider ran once for real, on 2026-12-12, on a tiny docs review."
-  ]
-};
+var outsideInUse = (root2) => existsSync11(allowFile(root2)) || loadRoles(root2).outside.length > 0;
 
 // src/lib/host-diagnostics.mjs
 function hostDiagnostics(root2) {
@@ -6224,11 +6459,11 @@ var rows = (list2, format) => {
   if (more <= 0) return shown3;
   return [...shown3, `  and ${more} more (all of them are in .phaseproof/stack.json)`];
 };
-var headed = (heading2, list2, format) => list2.length ? [heading2, ...rows(list2, format)] : [];
+var headed2 = (heading2, list2, format) => list2.length ? [heading2, ...rows(list2, format)] : [];
 var entriesOfKind = (all, kind) => {
   const list2 = all.filter((entry2) => entry2.kind === kind);
   const width = Math.max(0, ...list2.slice(0, MAX_ROWS).map((entry2) => entry2.name.length));
-  return headed(kind, list2, (entry2) => {
+  return headed2(kind, list2, (entry2) => {
     const strength = entry2.strength === "strong" ? "agreed" : "one source only";
     return `  ${entry2.name.padEnd(width)}  ${entry2.folder}  ${strength}  ${where2(entry2)}`;
   });
@@ -6236,18 +6471,18 @@ var entriesOfKind = (all, kind) => {
 var packageRow = ({ package: name, kind, name: key3, folder, file, line }) => `  ${name}  ${kind}: ${key3}  ${folder}  ${file}:${line}`;
 var problem = (unread2) => "more" in unread2 && unread2.more ? `and ${unread2.more} more problems in ${unread2.file}` : `could not read ${unread2.file}: ${"reason" in unread2 ? unread2.reason : void 0}`;
 var listsOf = (map) => [
-  ...headed(
+  ...headed2(
     "possible, from env key names only (not dependencies until something else agrees)",
     map.candidates,
     (each) => `  ${each.name}  ${each.folder}  ${each.file}:${each.line}`
   ),
-  ...headed("installed, not used (no import line found)", map.unused, packageRow),
-  ...headed(
+  ...headed2("installed, not used (no import line found)", map.unused, packageRow),
+  ...headed2(
     "not checked (a source file that could import them was too large or could not be read)",
     map.notChecked,
     packageRow
   ),
-  ...headed(
+  ...headed2(
     "specs that match no dependency (they may describe this project's own API)",
     map.specs,
     (each) => `  ${each.file}  ${each.title}`
@@ -6267,7 +6502,7 @@ var formatStack = (map) => {
 };
 
 // src/lib/sim/init.mjs
-import { existsSync as existsSync11, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync12, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
 import { basename as basename3, dirname as dirname8, join as join26 } from "node:path";
 
 // src/lib/sim/docker.mjs
@@ -6712,10 +6947,10 @@ function stubsFromSpec(spec) {
     for (const method of METHODS2) {
       const op = item?.[method];
       if (!op) continue;
-      const ok = Object.keys(op.responses ?? {}).filter((s) => /^2\d\d$/.test(s)).sort()[0];
-      const body = ok ? example(op.responses[ok]) : null;
+      const ok2 = Object.keys(op.responses ?? {}).filter((s) => /^2\d\d$/.test(s)).sort()[0];
+      const body = ok2 ? example(op.responses[ok2]) : null;
       const templated = path.includes("{");
-      stubs.push(stub(method.toUpperCase(), path, templated, ok ? Number(ok) : 200, body));
+      stubs.push(stub(method.toUpperCase(), path, templated, ok2 ? Number(ok2) : 200, body));
     }
   }
   return stubs;
@@ -6788,12 +7023,12 @@ ${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v ===
 function initSim(root2, args, out) {
   const closed = closedState(root2);
   if (closed) return closed;
-  if (existsSync11(join26(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
+  if (existsSync12(join26(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
   const stack = readJson(ppPath(root2, "stack.json"), null);
   if (!stack || !Array.isArray(stack.entries)) refuse2(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
   const mocks = parseMocks(args);
   const notes = [];
-  const file = COMPOSE_FILES.find((f) => existsSync11(join26(root2, f)));
+  const file = COMPOSE_FILES.find((f) => existsSync12(join26(root2, f)));
   const model = file ? composeModel(root2, file) : {};
   const services = {};
   const overlay = {};
@@ -6821,7 +7056,7 @@ function initSim(root2, args, out) {
   const mockEntries = {};
   for (const m of mocks) {
     const specFile = join26(root2, m.spec);
-    if (!existsSync11(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse2(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
+    if (!existsSync12(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse2(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
     let stubs;
     try {
       stubs = stubsFromSpec(parseSpec(readFileSync11(specFile, "utf8")));
@@ -6871,7 +7106,7 @@ function simInit(root2, args, out) {
 }
 
 // src/lib/sim/run.mjs
-import { existsSync as existsSync13, mkdirSync as mkdirSync8, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync14, mkdirSync as mkdirSync8, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
 import { dirname as dirname9 } from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -6993,7 +7228,7 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
     if (!none(host.CapAdd)) why(`adds capabilities ${host.CapAdd.join(", ")} (field CapAdd)`);
     if (!none(host.Devices) || !none(host.DeviceRequests)) why("is given host devices (field Devices or DeviceRequests)");
     if (!none(host.SecurityOpt) && !host.SecurityOpt.every((o) => /^no-new-privileges(:true)?$/.test(o))) why(`changes its security options to ${host.SecurityOpt.join(", ")} (field SecurityOpt)`);
-    for (const [field, ok] of NAMESPACES) if (host[field] != null && !ok.includes(host[field])) why(`shares a namespace with the host or another container (field ${field} is "${host[field]}")`);
+    for (const [field, ok2] of NAMESPACES) if (host[field] != null && !ok2.includes(host[field])) why(`shares a namespace with the host or another container (field ${field} is "${host[field]}")`);
     const mode = host.NetworkMode ?? "";
     if (!(isDoor ? [sealed, front] : [sealed]).includes(mode)) why(`has network mode "${mode}", not ${isDoor ? "the sealed or front network" : "the sealed network"} (field NetworkMode)`);
     const binds = (host.Binds ?? []).length;
@@ -7065,7 +7300,7 @@ function probeProblems({ results, error }) {
 }
 
 // src/lib/sim/env.mjs
-import { existsSync as existsSync12, statfsSync } from "node:fs";
+import { existsSync as existsSync13, statfsSync } from "node:fs";
 import { join as join28 } from "node:path";
 var MIN_COMPOSE = [2, 18, 0];
 var MIN_DISK = 5 * 1024 ** 3;
@@ -7087,35 +7322,35 @@ function archIssues(root2, images) {
   return out;
 }
 function dockerDiagnostics(root2) {
-  if (!existsSync12(join28(root2, MANIFEST2))) return [];
+  if (!existsSync13(join28(root2, MANIFEST2))) return [];
   const out = [];
-  const warn = (text2) => out.push({ level: "warn", text: text2 });
-  const ok = (text2) => out.push({ level: "ok", text: text2 });
+  const warn2 = (text2) => out.push({ level: "warn", text: text2 });
+  const ok2 = (text2) => out.push({ level: "ok", text: text2 });
   try {
     const server = dockerSync(root2, ["version", "--format", "{{.Server.Version}}"], { timeout: 2e4 });
     if (server.status !== 0) {
-      warn("Docker is installed but the daemon is not answering, so sim up cannot run. Start Docker Desktop or the docker service");
+      warn2("Docker is installed but the daemon is not answering, so sim up cannot run. Start Docker Desktop or the docker service");
       return out;
     }
-    ok(`Docker daemon ${server.stdout.trim()}`);
+    ok2(`Docker daemon ${server.stdout.trim()}`);
     const compose = dockerSync(root2, ["compose", "version", "--short"], { timeout: 2e4 });
     const version = compose.stdout.trim().replace(/^v/, "");
-    if (compose.status !== 0) warn("the docker compose plugin was not found. Install Docker Compose v2");
-    else if (!atLeast(version, MIN_COMPOSE)) warn(`docker compose ${version} is older than ${MIN_COMPOSE.join(".")}, the oldest phaseproof has been run against. Update Docker`);
-    else ok(`docker compose ${version}`);
+    if (compose.status !== 0) warn2("the docker compose plugin was not found. Install Docker Compose v2");
+    else if (!atLeast(version, MIN_COMPOSE)) warn2(`docker compose ${version} is older than ${MIN_COMPOSE.join(".")}, the oldest phaseproof has been run against. Update Docker`);
+    else ok2(`docker compose ${version}`);
     const free = statfsSync(root2);
-    if (free.bavail * free.bsize < MIN_DISK) warn(`less than 5 GB of disk is free in ${root2}; images and volumes need room`);
+    if (free.bavail * free.bsize < MIN_DISK) warn2(`less than 5 GB of disk is free in ${root2}; images and volumes need room`);
     let images = [PROBE_IMAGE];
     try {
       const listed6 = dockerSync(root2, composeArgs(root2, loadManifest(root2), "config", "--images"));
       if (listed6.status === 0) images = [...images, ...listed6.stdout.split("\n").map((s) => s.trim()).filter(Boolean)];
     } catch {
-      warn(`${MANIFEST2} has problems; sim up will say which`);
+      warn2(`${MANIFEST2} has problems; sim up will say which`);
     }
-    for (const text2 of archIssues(root2, images)) warn(text2);
+    for (const text2 of archIssues(root2, images)) warn2(text2);
   } catch (e) {
     if (!(e instanceof DockerError)) throw e;
-    warn(e.message);
+    warn2(e.message);
   }
   return out;
 }
@@ -7332,9 +7567,9 @@ ${logs.stderr}`, 20)}`);
     const hostOf2 = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
     if (!hostOf2(door.ports[0])) fail("the door has no published port, so the host has no way in");
     if (!opts.online) {
-      const probe = await settle(runProbe(root2, { project, hostPort: hostOf2(door.ports[0]), doorPort: door.ports[0] }));
-      record2.probe = probe.results;
-      const leaks = probeProblems(probe);
+      const probe2 = await settle(runProbe(root2, { project, hostPort: hostOf2(door.ports[0]), doorPort: door.ports[0] }));
+      record2.probe = probe2.results;
+      const leaks = probeProblems(probe2);
       if (leaks.length) fail(`not sealed: ${leaks.join("; ")}.`);
       const again = judgeNow(root2, project, door);
       record2.inspections = { beforeStart: record2.created, afterHealthy: again.sealed ? again.containers.length : 0 };
@@ -7370,7 +7605,7 @@ async function simStatus(root2, args, out) {
   if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):
 ${active.map((f) => `  ${faultText(f)}`).join("\n")}`);
   if (!live.length) {
-    if (existsSync13(composeFile(root2))) out("a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it");
+    if (existsSync14(composeFile(root2))) out("a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it");
     out(`no simulation is running (compose project ${project})`);
     out(saved2?.interrupted ? `last run: interrupted at ${saved2.interrupted}, before it finished; what it left was removed` : saved2 ? `last run: ${saved2.sealed ? "sealed" : "not sealed"} at ${saved2.at}${saved2.reasons?.length ? `: ${saved2.reasons.join("; ")}` : ""}` : "no run is recorded");
     if (saved2?.after) out(wholeText(saved2.after));
@@ -7430,7 +7665,7 @@ function createFaults(ctx) {
   const active = [];
   const log = [];
   const docker = (...args) => dockerSync(ctx.root, args);
-  const save = () => writeJson(faultFile(ctx.root), active);
+  const save2 = () => writeJson(faultFile(ctx.root), active);
   const containerOf = (service) => {
     const ids = docker("ps", "-a", "-q", "--filter", projectFilter(project), "--filter", `label=com.docker.compose.service=${service}`).stdout.split("\n").filter(Boolean);
     return ids.length === 1 ? ids[0] : null;
@@ -7469,20 +7704,20 @@ function createFaults(ctx) {
   };
   const ended = (f, by) => {
     active.splice(active.indexOf(f), 1);
-    save();
+    save2();
     Object.assign(log.find((l) => l.id === f.id), { endedAt: when(), endedBy: by });
   };
   const begin = (f) => {
     const entry2 = { ...f, id: randomUUID(), since: when(), scenario: faults.scenario };
     active.push(entry2);
     log.push({ id: entry2.id, scenario: entry2.scenario, action: entry2.action, target: entry2.service ?? entry2.api, startedAt: entry2.since, endedAt: null, endedBy: null });
-    save();
+    save2();
     return entry2;
   };
   const fail = (f, why, message) => {
     active.splice(active.indexOf(f), 1);
     log.splice(log.findIndex((l) => l.id === f.id), 1);
-    save();
+    save2();
     throw new FaultError(why, message);
   };
   function onService(step7) {
@@ -7760,11 +7995,11 @@ import { join as join32 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 // src/lib/sim/browser.mjs
-import { copyFileSync, existsSync as existsSync15, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync7, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
+import { copyFileSync, existsSync as existsSync16, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync7, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
 import { join as join31 } from "node:path";
 
 // src/lib/sim/evidence.mjs
-import { closeSync as closeSync3, constants as constants5, existsSync as existsSync14, lstatSync as lstatSync13, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync6, writeSync as writeSync2 } from "node:fs";
+import { closeSync as closeSync3, constants as constants5, existsSync as existsSync15, lstatSync as lstatSync13, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync6, writeSync as writeSync2 } from "node:fs";
 import { createHash as createHash2 } from "node:crypto";
 import { join as join30 } from "node:path";
 var KEEP_RUNS = 3;
@@ -7853,8 +8088,8 @@ function readShots(raw) {
   if (!Array.isArray(list2) || list2.length > LIMITS3.shots) throw new EvidenceError(`shots/index.json must be a list of at most ${LIMITS3.shots} screenshots`);
   const names = /* @__PURE__ */ new Set();
   for (const s of list2) {
-    const ok = s !== null && typeof s === "object" && typeof s.name === "string" && SHOT.test(s.name) && s.file === `${s.name}.png` && VERDICTS.includes(s.verdict) && (s.diff === void 0 || s.diff === `${s.name}.diff.png`);
-    if (!ok) throw new EvidenceError("shots/index.json has an entry that is not {name, file, verdict, diff}");
+    const ok2 = s !== null && typeof s === "object" && typeof s.name === "string" && SHOT.test(s.name) && s.file === `${s.name}.png` && VERDICTS.includes(s.verdict) && (s.diff === void 0 || s.diff === `${s.name}.diff.png`);
+    if (!ok2) throw new EvidenceError("shots/index.json has an entry that is not {name, file, verdict, diff}");
     if (names.has(s.name)) throw new EvidenceError(`two screenshots are both called ${s.name}: each needs its own name`);
     names.add(s.name);
   }
@@ -7903,7 +8138,7 @@ function keepNewest(root2, phase, run3, cacheDir, protect = []) {
   } catch {
   }
   for (const name of names) {
-    if (name !== run3 && !protect.includes(name) && !existsSync14(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync6(join30(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (name !== run3 && !protect.includes(name) && !existsSync15(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync6(join30(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   const list2 = (readJson(orderFile(root2), []) ?? []).filter((r) => r && typeof r.run === "string" && RUN_ID.test(r.run));
   if (!list2.some((r) => r.run === run3)) list2.push({ phase: String(phase), run: run3 });
@@ -7955,7 +8190,7 @@ function readSmallJson(path, what) {
 function checkFiles(root2, spec) {
   if (!Object.hasOwn(PINNED, spec.version)) throw new BrowserFail("version", `sim.json pins Playwright ${spec.version}, and this phaseproof knows the image for ${Object.keys(PINNED).join(", ")} only`);
   const dir = join31(root2, BROWSER_DIR);
-  if (existsSync15(join31(dir, "node_modules"))) throw new BrowserFail("files", `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`);
+  if (existsSync16(join31(dir, "node_modules"))) throw new BrowserFail("files", `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`);
   const pkg = readSmallJson(join31(dir, "package.json"), `${BROWSER_DIR}/package.json`);
   const asked = pkg?.devDependencies?.["@playwright/test"] ?? pkg?.dependencies?.["@playwright/test"];
   if (asked !== spec.version) throw new BrowserFail("version", `${BROWSER_DIR}/package.json asks for @playwright/test ${asked ?? "nothing"}, but sim.json pins Playwright ${spec.version} (image ${PINNED[spec.version].tag}). Use exactly ${spec.version} in both`);
@@ -8021,13 +8256,13 @@ function referencesFor(refs, mode, scenario, step7, into) {
   for (const e of refs.record.evidence ?? []) {
     if (e.kind !== "screenshot" || e.scenario !== scenario || e.step !== step7) continue;
     const from = join31(refs.dir, "evidence", e.file);
-    let ok = false;
+    let ok2 = false;
     try {
-      ok = hashFile(from) === e.sha256;
+      ok2 = hashFile(from) === e.sha256;
     } catch {
-      ok = false;
+      ok2 = false;
     }
-    if (!ok) throw new BrowserFail("references", `the reference screenshot ${e.name} of ${scenario} is missing or no longer matches the hash in its record, so it was changed after that run. Run it again`);
+    if (!ok2) throw new BrowserFail("references", `the reference screenshot ${e.name} of ${scenario} is missing or no longer matches the hash in its record, so it was changed after that run. Run it again`);
     copyFileSync(from, join31(into, `${e.name}.png`));
     n++;
   }
@@ -8096,8 +8331,8 @@ ${r.stderr}` };
   }
 }
 async function onHost(ctx, spec, raw, env2, seconds2) {
-  const [program, ...rest2] = spec.command;
-  const r = await settle(track(runProgram(program, rest2, { cwd: join31(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
+  const [program2, ...rest2] = spec.command;
+  const r = await settle(track(runProgram(program2, rest2, { cwd: join31(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
   return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
 }
@@ -8105,7 +8340,7 @@ async function runBrowser(ctx, step7) {
   const { spec } = ctx.browser;
   const { scenario, label } = ctx.at;
   const file = join31(ctx.root, BROWSER_DIR, step7.test);
-  if (!existsSync15(file)) throw new BrowserFail("test", `${BROWSER_DIR}/${step7.test} was not found`);
+  if (!existsSync16(file)) throw new BrowserFail("test", `${BROWSER_DIR}/${step7.test} was not found`);
   const viewport = spec.viewports[step7.viewport ?? spec.first];
   const seconds2 = step7.timeout ?? spec.seconds;
   const raw = join31(ctx.dir, "browser-raw", `${scenario}.${label}`);
@@ -8179,7 +8414,7 @@ state: ${here ? "present on this machine" : "not present on this machine"}`);
 }
 function browserDiagnostics(root2, { node = process.versions.node } = {}) {
   const out = [];
-  const warn = (text2) => out.push({ level: "warn", text: text2 });
+  const warn2 = (text2) => out.push({ level: "warn", text: text2 });
   const dir = join31(root2, "sim", "scenarios");
   let names = [];
   try {
@@ -8194,7 +8429,7 @@ function browserDiagnostics(root2, { node = process.versions.node } = {}) {
       return false;
     }
   });
-  if (using.length && Number(String(node).split(".")[0]) < 22) warn(`${using[0]}${using.length > 1 ? ` and ${using.length - 1} more use` : " uses"} the realtime step, and this step needs Node 22 (this is Node ${node}), because Node 20 has no built-in WebSocket. phaseproof can still check the scenario files on Node 20`);
+  if (using.length && Number(String(node).split(".")[0]) < 22) warn2(`${using[0]}${using.length > 1 ? ` and ${using.length - 1} more use` : " uses"} the realtime step, and this step needs Node 22 (this is Node ${node}), because Node 20 has no built-in WebSocket. phaseproof can still check the scenario files on Node 20`);
   let spec = null;
   try {
     spec = browserSpec(loadManifest(root2));
@@ -9289,7 +9524,7 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
 }
 
 // src/lib/sim/proof.mjs
-import { existsSync as existsSync16 } from "node:fs";
+import { existsSync as existsSync17 } from "node:fs";
 import { join as join36 } from "node:path";
 
 // src/lib/sim/overlay-rules.mjs
@@ -9343,7 +9578,7 @@ function dockerIdentity(root2) {
   } catch (e) {
     if (!(e instanceof DockerError)) throw e;
   }
-  const ask = (args) => {
+  const ask2 = (args) => {
     try {
       const r = dockerSync(root2, args, { timeout: 2e4 });
       return r.status === 0 ? r.stdout.trim() || null : null;
@@ -9352,7 +9587,7 @@ function dockerIdentity(root2) {
     }
   };
   if (!path) return { path: null, endpoint: null, daemonId: null };
-  return { path, endpoint: process.env.DOCKER_HOST || ask(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]), daemonId: ask(["info", "--format", "{{.ID}}"]) };
+  return { path, endpoint: process.env.DOCKER_HOST || ask2(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]), daemonId: ask2(["info", "--format", "{{.ID}}"]) };
 }
 var PLAIN = /^(?:hardlink:)?[0-9a-f]{64}$/;
 function signProof(root2) {
@@ -9378,7 +9613,7 @@ ${e.message}`);
   if (outside) refuse4(`proof is required, but ${outside} is listed as one of the project's own compose files and sits under sim/. The project's services belong outside sim/`);
   const docker = dockerIdentity(root2);
   const lines = [];
-  if (existsSync16(join36(root2, overlay))) {
+  if (existsSync17(join36(root2, overlay))) {
     if (!docker.daemonId) refuse4("proof is required: approve reads the merged compose configuration to check the overlay, and Docker is not answering. Start Docker, then approve again");
     let base;
     let merged2;
@@ -9481,11 +9716,11 @@ var WARM_MS = 200;
 var WARM_TRIES = 20;
 async function warmMocks(root2, manifest, compose, out) {
   for (const [api, mock] of Object.entries(manifest.mocks ?? {})) {
-    const ask = [...compose, "exec", "-T", mock.service, "curl", "-s", "-o", "/dev/null", "-w", "%{time_total}", "--max-time", "5", `http://localhost:${mock.port}/`];
+    const ask2 = [...compose, "exec", "-T", mock.service, "curl", "-s", "-o", "/dev/null", "-w", "%{time_total}", "--max-time", "5", `http://localhost:${mock.port}/`];
     let quick = false;
     for (let tries = 0; !quick && tries < WARM_TRIES; tries++) {
       await checkpoint();
-      const r = dockerSync(root2, ask, { timeout: 1e4 });
+      const r = dockerSync(root2, ask2, { timeout: 1e4 });
       const seconds2 = Number(r.stdout);
       quick = r.status === 0 && seconds2 > 0 && seconds2 * 1e3 < WARM_MS;
     }
@@ -10159,7 +10394,7 @@ var reportId = (record2) => sha256(JSON.stringify([record2.runs, record2.phase])
 var templateText = (name) => readFileSync18(pluginFile("templates", "proof", name), "utf8").replace(/\r\n/g, "\n");
 
 // src/lib/proof/output.mjs
-import { copyFileSync as copyFileSync2, existsSync as existsSync17, lstatSync as lstatSync16, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
+import { copyFileSync as copyFileSync2, existsSync as existsSync18, lstatSync as lstatSync16, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname10, isAbsolute as isAbsolute7, join as join40, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync11 } from "node:child_process";
 
@@ -10490,14 +10725,14 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
     if (r.status !== 0 && r.status !== 1) no("it is inside the project and git cannot say whether it is ignored. Give a folder outside the project");
     if (r.stdout.split("\0").filter(Boolean).length !== paths.length) no("it is inside the project and git does not ignore it, so the report would count as changed code at the gate. Add the folder to .gitignore, or give one outside the project");
   }
-  if (!existsSync17(dir)) return dir;
+  if (!existsSync18(dir)) return dir;
   if (!statSync10(dir).isDirectory()) no("that is a file, not a folder");
   const names = readdirSync14(dir);
   if (!names.length) return dir;
   const before = marked(dir);
   if (!before) no("that folder holds files phaseproof did not write, and it never clears such a folder. Give a new or empty one");
   if (names.includes("assets") && !lstatSync16(join40(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
-  for (const f of files) if (!before.includes(f) && existsSync17(join40(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
+  for (const f of files) if (!before.includes(f) && existsSync18(join40(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
   return dir;
 }
 function writeOut(root2, wanted, report3, cwd) {
@@ -10660,7 +10895,7 @@ function testWarnings(root2, phase, approval) {
   try {
     const base = approval.base ?? approval.head ?? null;
     if (base === null) {
-      return [gitHead(root2) === null && !existsSync18(join42(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
+      return [gitHead(root2) === null && !existsSync19(join42(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
     }
     const tests = testTampering(root2, base, removalAllowance(root2, phase));
     const all = [
@@ -10750,7 +10985,7 @@ var commands = {
     const docs = parseVerdict(readText(reviewFile(root2, phase, "docs")));
     const code = parseVerdict(readText(reviewFile(root2, phase, "code")));
     const run3 = readJson(runFile(root2, phase), null);
-    const approved = existsSync18(approvalFile(root2, phase));
+    const approved = existsSync19(approvalFile(root2, phase));
     const block = readJson(blockFile(root2, phase), null);
     const size = (readJson(approvalFile(root2, phase), {}) ?? {}).size;
     const lines = [
@@ -10760,7 +10995,7 @@ var commands = {
       `  checks       ${run3 ? allPassed(run3.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
-      `  gate         ${existsSync18(gateFile(root2, phase)) ? "passed" : "open"}`
+      `  gate         ${existsSync19(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
     if (locked.length) lines.push(`  locked tests ${listed5(locked, 5)}`);
@@ -10786,7 +11021,7 @@ var commands = {
     const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
     if (phase !== current) refuse6(`current phase is ${current}, not ${phase}`);
     const dir = requireOneFolder(root2, phase);
-    if (!dir || !existsSync18(join42(dir, "scope.md"))) refuse6(`write phases/phase-${phase}-<name>/scope.md first`);
+    if (!dir || !existsSync19(join42(dir, "scope.md"))) refuse6(`write phases/phase-${phase}-<name>/scope.md first`);
     const previous = readJson(approvalFile(root2, phase), null);
     const existingDocs = readText(reviewFile(root2, phase, "docs"));
     const quick = args.includes("--quick");
@@ -10794,7 +11029,7 @@ var commands = {
     const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
     if (!quick) requireFirst(root2, phase, "docs", docsText);
     const docs = docsText ? sha256(docsText) : null;
-    if (existsSync18(join42(dir, "screens.md"))) requireReview(root2, phase, "design");
+    if (existsSync19(join42(dir, "screens.md"))) requireReview(root2, phase, "design");
     const locked = requireLockable(root2, phase);
     const proof = proofFor(root2, phase);
     const roles = loadRoles(root2);
@@ -10804,7 +11039,7 @@ var commands = {
     if (refused2) refuse6(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
     const docsOutside = outside.filter((o) => o.role === "doc-reviewer");
     if (!quick && docsOutside.length) {
-      const judged = judgeOutside(root2, phase, "docs", docsOutside, scopeHash(root2, phase));
+      const judged = judgeOutside(root2, { phase, kind: "docs", fingerprint: scopeHash(root2, phase) }, docsOutside);
       if (judged.failures.length) refuse6(judged.failures[0]);
     }
     const scope = scopeHash(root2, phase);
@@ -10815,7 +11050,7 @@ var commands = {
     const base = args.includes("--new-base") ? head : previous?.base ?? previous?.head ?? head;
     addUnionMerge(root2);
     writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside.length ? { outside } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
-    const unblocked = existsSync18(blockFile(root2, phase));
+    const unblocked = existsSync19(blockFile(root2, phase));
     if (unblocked) rmSync11(blockFile(root2, phase));
     const notes = [];
     const noGit = gitNote(root2);
@@ -10866,9 +11101,9 @@ var commands = {
     const { phase: current } = requireActive(root2);
     const phase = padPhase(args[0] ?? current);
     requireHosts(root2);
-    if (!existsSync18(approvalFile(root2, phase))) refuse6(`phase ${phase} was never approved`);
+    if (!existsSync19(approvalFile(root2, phase))) refuse6(`phase ${phase} was never approved`);
     requireOneFolder(root2, phase);
-    if (existsSync18(blockFile(root2, phase))) refuse6(`phase ${phase} is blocked. The owner has to approve it again first`);
+    if (existsSync19(blockFile(root2, phase))) refuse6(`phase ${phase} is blocked. The owner has to approve it again first`);
     if (scopeChanged(root2, phase)) {
       const locked = changedLocked(root2, phase);
       const sim = changedSim(root2, phase);
@@ -10895,7 +11130,7 @@ var commands = {
       refuse6(`code changed after the code review was saved: ${listed5(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
-    const outsideJudged = signed.length ? judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
+    const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
     if (outsideJudged.failures.length) refuse6(outsideJudged.failures.join("\n"));
     let judged = null;
     try {
@@ -10936,7 +11171,7 @@ var commands = {
       if (later.unknown) refuse6(`code could not be compared with the code review: ${later.unknown}`);
       if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed5(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
-        const again = judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }));
+        const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
         if (again.failures.length) refuse6(`${again.failures.join("\n")}
 ${wrote}, then review again`);
       }
@@ -10998,7 +11233,7 @@ ${wrote}, then review again`);
     const [action, ...rest2] = args;
     if (action === void 0) return out(formatRoles(loadRoles(root2).table));
     const file = ppPath(root2, "config.json");
-    const raw = existsSync18(file) ? readJson(file, void 0) : {};
+    const raw = existsSync19(file) ? readJson(file, void 0) : {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse6(".phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor");
     const section = raw.roles && typeof raw.roles === "object" && !Array.isArray(raw.roles) ? raw.roles : {};
     if (action === "set") {
@@ -11136,7 +11371,7 @@ ${wrote}, then review again`);
   },
   next(root2, _args, out) {
     const state = requireActive(root2);
-    if (!existsSync18(gateFile(root2, state.phase))) refuse6(`phase ${state.phase} has not passed its gate`);
+    if (!existsSync19(gateFile(root2, state.phase))) refuse6(`phase ${state.phase} has not passed its gate`);
     const phase = padPhase(Number(state.phase) + 1);
     writeJson(ppPath(root2, "state.json"), { ...state, phase });
     out(`now on phase ${phase}. Write its scope and tasks, get them reviewed, then ask the owner to approve.`);
