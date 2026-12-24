@@ -133,6 +133,9 @@ test('approve writes the approval with its keys in order, then gate closes the p
   assert.deepEqual(Object.keys(approval), ['phase', 'approvedAt', 'head', 'base', 'size', 'scopeHash', 'docsReview', 'configHash', 'locked']);
   refused(() => gatePhase(at, [], tools), /^code review for phase 01/);
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+  put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify({ ...approval, hosts: ['codex'] }));
+  refused(() => gatePhase(at, [], tools), /^phase was approved with codex installed/);
+  put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify(approval));
   gatePhase(at, [], tools);
   assert.equal(said.at(-1), 'phase 01 gate: PASS');
   assert.equal(existsSync(join(root, '.phaseproof/gates/phase-01.json')), true);
