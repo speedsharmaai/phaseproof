@@ -20,12 +20,12 @@ export type Collector = {
 
 type Frame = { readonly pieces: string[]; readonly words: string[] };
 
-// What is waiting to be put in front of a word.
-type Waiting = (typeof HERE)[];
+// Holds the mark from a `<<<` until a word takes it.
+type Waiting = Set<typeof HERE>;
 
 const completeWord = ({ pieces, words }: Frame, waiting: Waiting): void => {
   if (!pieces.length) return;
-  const [mark = ''] = waiting.splice(0);
+  const mark = waiting.delete(HERE) ? HERE : '';
   words.push(mark + pieces.splice(0).join(''));
 };
 
@@ -40,7 +40,7 @@ export const createCollector = (): Collector => {
   const outer: Frame = { pieces: [], words: [] };
   const frames: Frame[] = [outer];
   const pipelines: string[][][] = [[]];
-  const waiting: Waiting = [];
+  const waiting: Waiting = new Set();
   const current = (): Frame => frames.at(-1) ?? outer;
   const endWord = (): void => completeWord(current(), waiting);
   const endCommand = (endsPipeline: boolean): void => {
@@ -58,7 +58,7 @@ export const createCollector = (): Collector => {
   return {
     add: (text) => void current().pieces.push(text),
     endWord,
-    feedNextWord: () => void waiting.push(HERE),
+    feedNextWord: () => void waiting.add(HERE),
     endCommand,
     open: () => void frames.push({ pieces: [], words: [] }),
     close,

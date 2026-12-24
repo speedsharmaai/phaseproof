@@ -1230,7 +1230,7 @@ var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
 var HERE = "";
 var completeWord = ({ pieces, words }, waiting) => {
   if (!pieces.length) return;
-  const [mark = ""] = waiting.splice(0);
+  const mark = waiting.delete(HERE) ? HERE : "";
   words.push(mark + pieces.splice(0).join(""));
 };
 var completeCommand = ({ words }, pipelines) => {
@@ -1242,7 +1242,7 @@ var createCollector = () => {
   const outer = { pieces: [], words: [] };
   const frames = [outer];
   const pipelines = [[]];
-  const waiting = [];
+  const waiting = /* @__PURE__ */ new Set();
   const current = () => frames.at(-1) ?? outer;
   const endWord2 = () => completeWord(current(), waiting);
   const endCommand2 = (endsPipeline) => {
@@ -1259,7 +1259,7 @@ var createCollector = () => {
   return {
     add: (text2) => void current().pieces.push(text2),
     endWord: endWord2,
-    feedNextWord: () => void waiting.push(HERE),
+    feedNextWord: () => void waiting.add(HERE),
     endCommand: endCommand2,
     open: () => void frames.push({ pieces: [], words: [] }),
     close: close2,
