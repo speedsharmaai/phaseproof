@@ -1,16 +1,16 @@
 // Gathers what a report shows from the run records, the run caches and the phase folder. Nothing here writes HTML.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { driftSince } from '../../gate/index.ts';
-import { codeFingerprint, fingerprintOf } from '../../gate/io/index.ts';
-import { captures, compareScenario } from '../sim/compare.mjs';
-import { loadManifest } from '../sim/manifest.mjs';
-import { loadScenarios } from '../sim/scenario.mjs';
-import { CACHE, RUNS } from '../sim/session.mjs';
-import { scanStack } from '../../stack/io/index.ts';
-import { judgeProof, sealedFacts } from './record.mjs';
-import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../project.mjs';
-import { pluginFile } from '../../phase/io/index.ts';
+import { driftSince } from '../gate/index.ts';
+import { codeFingerprint, fingerprintOf } from '../gate/io/index.ts';
+import { captures, compareScenario } from '../lib/sim/compare.mjs';
+import { loadManifest } from '../lib/sim/manifest.mjs';
+import { loadScenarios } from '../lib/sim/scenario.mjs';
+import { CACHE, RUNS } from '../lib/sim/session.mjs';
+import { scanStack } from '../stack/io/index.ts';
+import { judgeProof, sealedFacts } from './record';
+import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../lib/project.mjs';
+import { pluginFile } from '../phase/io/index.ts';
 
 export class ReportRefusal extends Error {}
 

@@ -1,7 +1,7 @@
 // The proof record: what the script writes after `phaseproof proof`, and the one judgement the gate and status make of it.
 import { rmSync } from 'node:fs';
-import { fingerprintOf } from '../../gate/io/index.ts';
-import { approvalFile, gitHead, ppPath, readJson, readText, sha256, simHash, writeJson } from '../project.mjs';
+import { fingerprintOf } from '../gate/io/index.ts';
+import { approvalFile, gitHead, ppPath, readJson, readText, sha256, simHash, writeJson } from '../lib/project.mjs';
 
 export const proofFile = (root, phase) => ppPath(root, 'runs', `phase-${phase}-proof.json`);
 export const approvalId = (approval) => sha256(JSON.stringify(approval));

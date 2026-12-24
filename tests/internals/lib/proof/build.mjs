@@ -4,4 +4,4 @@ export {
   failureRows,
   happened,
   phaseTitle,
-} from '../../../../src/lib/proof/build.mjs';
+} from '../../../../src/proof/build.ts';

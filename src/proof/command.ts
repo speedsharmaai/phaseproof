@@ -1,11 +1,11 @@
 // phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
 import { join } from 'node:path';
-import { compare, lastCompareFile } from '../sim/compare.mjs';
-import { ReportRefusal } from './build.mjs';
-import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output.mjs';
-import { LIMIT } from './render.mjs';
-import { approvalId, dropProof, writeProof } from './record.mjs';
-import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../project.mjs';
+import { compare, lastCompareFile } from '../lib/sim/compare.mjs';
+import { ReportRefusal } from './build';
+import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output';
+import { LIMIT } from './render';
+import { approvalId, dropProof, writeProof } from './record';
+import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../lib/project.mjs';
 
 export const USAGE = 'usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...';
 

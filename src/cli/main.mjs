@@ -24,9 +24,9 @@ import { simCompare } from '../lib/sim/compare.mjs';
 import { browserDiagnostics, simPullBrowser } from '../lib/sim/browser.mjs';
 import { ProofRefusal, signProof } from '../lib/sim/proof.mjs';
 import { dockerDiagnostics } from '../lib/sim/env.mjs';
-import { judgeProof } from '../lib/proof/record.mjs';
-import { proofCommand } from '../lib/proof/command.mjs';
-import { ReportRefusal } from '../lib/proof/build.mjs';
+import { judgeProof } from '../proof/record.ts';
+import { proofCommand } from '../proof/command.ts';
+import { ReportRefusal } from '../proof/build.ts';
 import { ManifestError } from '../lib/sim/manifest.mjs';
 import { DockerError } from '../lib/sim/docker.mjs';
 import {

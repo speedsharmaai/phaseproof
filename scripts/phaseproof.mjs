@@ -13687,7 +13687,7 @@ var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stop
 // src/lib/sim/env.mjs
 var dockerDiagnostics2 = (root2) => dockerDiagnostics({ root: root2, docker: client(root2) });
 
-// src/lib/proof/record.mjs
+// src/proof/record.ts
 import { rmSync as rmSync13 } from "node:fs";
 var proofFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-proof.json`);
 var approvalId = (approval) => sha256(JSON.stringify(approval));
@@ -13742,10 +13742,10 @@ function judgeProof(root2, phase) {
   return say3("passed", null, record2);
 }
 
-// src/lib/proof/command.mjs
+// src/proof/command.ts
 import { join as join55 } from "node:path";
 
-// src/lib/proof/build.mjs
+// src/proof/build.ts
 import { readFileSync as readFileSync19 } from "node:fs";
 import { join as join53 } from "node:path";
 var ReportRefusal = class extends Error {
@@ -14034,12 +14034,12 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
 var reportId = (record2) => sha256(JSON.stringify([record2.runs, record2.phase])).slice(0, 16);
 var templateText = (name) => readFileSync19(pluginFile("templates", "proof", name), "utf8").replace(/\r\n/g, "\n");
 
-// src/lib/proof/output.mjs
+// src/proof/output.ts
 import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync20, readdirSync as readdirSync16, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync14, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname10, isAbsolute as isAbsolute7, join as join54, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync11 } from "node:child_process";
 
-// src/lib/proof/render.mjs
+// src/proof/render.ts
 import { createHash as createHash3 } from "node:crypto";
 var LIMIT = "Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.";
 var ESCAPES2 = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -14182,7 +14182,7 @@ ${rest(model)}
 `;
 }
 
-// src/lib/proof/zip.mjs
+// src/proof/zip.ts
 import { deflateRawSync } from "node:zlib";
 var TABLE = new Uint32Array(256).map((_, n) => {
   let c = n;
@@ -14230,7 +14230,7 @@ function zip(entries2, { maxBytes = 4294967294, maxEntries = 65534 } = {}) {
   return Buffer.concat([...body, ...directory, end]);
 }
 
-// src/lib/proof/output.mjs
+// src/proof/output.ts
 var SINGLE_LIMIT = 25 * 1024 * 1024;
 var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
@@ -14393,7 +14393,7 @@ function writeOut(root2, wanted, report4, cwd) {
   return dir;
 }
 
-// src/lib/proof/command.mjs
+// src/proof/command.ts
 var USAGE4 = "usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...";
 function parseProofArgs(args) {
   const o = { run: true, zip: false, single: false, out: null, before: [] };

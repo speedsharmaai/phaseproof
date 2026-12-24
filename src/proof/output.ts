@@ -2,14 +2,14 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { copyHashed } from '../sim/evidence.mjs';
-import { ManifestError, loadManifest } from '../sim/manifest.mjs';
-import { loadScenarios } from '../sim/scenario.mjs';
-import { buildModel, reportId, templateText, ReportRefusal } from './build.mjs';
-import { MAX_ENV_FILES, MAX_PER_LINE, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from './redact.mjs';
-import { render } from './render.mjs';
-import { zip } from './zip.mjs';
-import { fold, ppPath, writeTarget } from '../project.mjs';
+import { copyHashed } from '../lib/sim/evidence.mjs';
+import { ManifestError, loadManifest } from '../lib/sim/manifest.mjs';
+import { loadScenarios } from '../lib/sim/scenario.mjs';
+import { buildModel, reportId, templateText, ReportRefusal } from './build';
+import { MAX_ENV_FILES, MAX_PER_LINE, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from '../lib/proof/redact.mjs';
+import { render } from './render';
+import { zip } from './zip';
+import { fold, ppPath, writeTarget } from '../lib/project.mjs';
 
 export const SINGLE_LIMIT = 25 * 1024 * 1024;
 const MARKER = '.phaseproof-report.json';
