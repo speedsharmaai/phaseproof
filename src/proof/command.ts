@@ -1,27 +1,12 @@
 // phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
 import { join } from 'node:path';
 import { compare, lastCompareFile } from '../lib/sim/compare.mjs';
-import { ReportRefusal } from './build';
+import { parseProofArgs } from './args';
+import { ReportRefusal } from './refusal';
 import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output';
 import { LIMIT } from './render';
 import { approvalId, dropProof, writeProof } from './record';
 import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../lib/project.mjs';
-
-export const USAGE = 'usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...';
-
-export function parseProofArgs(args) {
-  const o = { run: true, zip: false, single: false, out: null, before: [] };
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--no-run') o.run = false;
-    else if (args[i] === '--zip') o.zip = true;
-    else if (args[i] === '--single-file') o.single = true;
-    else if (args[i] === '--out' && args[i + 1] && !args[i + 1].startsWith('--') && o.out === null) o.out = args[++i];
-    else if (args[i] === '--before-image' && args[i + 1]) o.before.push(args[i], args[++i]);
-    else throw new ReportRefusal(USAGE);
-  }
-  if (!o.run && o.before.length) throw new ReportRefusal('--no-run starts nothing, so it takes no --before-image');
-  return o;
-}
 
 function build(root, phase, record, fresh) {
   try {

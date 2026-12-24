@@ -1,1 +1,1 @@
-export { parseProofArgs } from '../../../../src/proof/command.ts';
+export { parseProofArgs } from '../../../../src/proof/args.ts';

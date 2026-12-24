@@ -1948,8 +1948,8 @@ var lineCount = (file) => readOrDefault(() => {
 var changes = (root2, base2) => {
   const flags = ["--no-ext-diff", "--no-textconv", "-M", "--relative", "--numstat", "-z"];
   const tracked = spawnGit(root2, [...LITERAL, "diff", ...flags, base2, "--", "."]);
-  const listing = [...LITERAL, "ls-files", "--others", "--exclude-standard", "-z", "--", "."];
-  const untracked = spawnGit(root2, listing);
+  const listing2 = [...LITERAL, "ls-files", "--others", "--exclude-standard", "-z", "--", "."];
+  const untracked = spawnGit(root2, listing2);
   if (tracked.status !== 0 || untracked.status !== 0) return null;
   return { tracked: numstat(tracked.stdout), untracked: nulList(untracked.stdout) };
 };
@@ -12111,19 +12111,19 @@ var matching2 = ({ step: step8, captures: captures2 }, data) => {
   });
   return read3.ok ? read3.value : null;
 };
-var onFrame = (listening2, line, ending) => (event) => {
+var onFrame = (listening2, line, ending2) => (event) => {
   const data = event.data;
   if (typeof data !== "string" || data.length > MAX_BODY) return;
   if (line.add() > MAX_FRAMES) {
-    ending.fail("too-many", `more than ${MAX_FRAMES} messages arrived and none matched`);
+    ending2.fail("too-many", `more than ${MAX_FRAMES} messages arrived and none matched`);
     return;
   }
   const found2 = matching2(listening2, data);
-  if (found2) ending.heard({ count: line.count(), value: found2.value });
+  if (found2) ending2.heard({ count: line.count(), value: found2.value });
 };
-var wire = (listening2, { socket, line, ending }) => {
-  const unopened = () => ending.fail("unreachable", "the WebSocket did not open");
-  const closed2 = () => ending.fail("closed", `the connection closed before a message matched (${line.count()} seen)`);
+var wire = (listening2, { socket, line, ending: ending2 }) => {
+  const unopened = () => ending2.fail("unreachable", "the WebSocket did not open");
+  const closed2 = () => ending2.fail("closed", `the connection closed before a message matched (${line.count()} seen)`);
   socket.addEventListener("error", unopened);
   socket.addEventListener("close", closed2);
   socket.addEventListener("open", () => {
@@ -12131,7 +12131,7 @@ var wire = (listening2, { socket, line, ending }) => {
     socket.addEventListener("error", closed2);
     socket.send(listening2.text);
   });
-  socket.addEventListener("message", onFrame(listening2, line, ending));
+  socket.addEventListener("message", onFrame(listening2, line, ending2));
 };
 var listen2 = (listening2) => new Promise((resolve7, reject) => {
   const { step: step8 } = listening2;
@@ -12147,21 +12147,21 @@ var listen2 = (listening2) => new Promise((resolve7, reject) => {
     if (opened2.ok) attempt(() => opened2.value.close());
     settle();
   };
-  const ending = {
+  const ending2 = {
     fail: (why, message) => end(() => reject(new StepFail(why, message))),
     heard: (heard) => end(() => resolve7(heard))
   };
   const timer = setTimeout(
     () => {
       const within3 = `within ${String(step8["within"])} seconds (${line.count()} seen)`;
-      ending.fail("no-message", `no message matched ${within3}`);
+      ending2.fail("no-message", `no message matched ${within3}`);
     },
     Number(step8["within"]) * 1e3
   );
-  const aborted = () => ending.fail("aborted", "the run was interrupted");
+  const aborted = () => ending2.fail("aborted", "the run was interrupted");
   signal.addEventListener("abort", aborted, { once: true });
-  if (opened2.ok) wire(listening2, { socket: opened2.value, line, ending });
-  else ending.fail("unreachable", "the WebSocket address was refused");
+  if (opened2.ok) wire(listening2, { socket: opened2.value, line, ending: ending2 });
+  else ending2.fail("unreachable", "the WebSocket address was refused");
 });
 var realtime = async (context, step8, captures2) => {
   if (typeof globalThis.WebSocket !== "function") {
@@ -13745,11 +13745,52 @@ function judgeProof(root2, phase) {
 // src/proof/command.ts
 import { join as join55 } from "node:path";
 
+// src/proof/refusal.ts
+var ReportRefusal = class extends Error {
+};
+
+// src/proof/args.ts
+var USAGE4 = "usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...";
+var usage = () => {
+  throw new ReportRefusal(USAGE4);
+};
+var optionOf = (word, rest2) => {
+  if (word === "--no-run" || word === "--zip" || word === "--single-file") return { flag: word };
+  if (word !== "--out" && word !== "--before-image") return usage();
+  const next = rest2.next();
+  const value2 = next.done ? "" : next.value;
+  if (!value2 || word === "--out" && value2.startsWith("--")) return usage();
+  return { flag: word, value: value2 };
+};
+var optionsOf2 = (args) => {
+  const rest2 = args.values();
+  const found2 = [];
+  for (const word of rest2) found2.push(optionOf(word, rest2));
+  return found2;
+};
+var parseProofArgs = (args) => {
+  const options = optionsOf2(args);
+  const has = (flag) => options.some((option) => option.flag === flag);
+  const outs = options.flatMap((option) => option.flag === "--out" ? [option.value] : []);
+  if (outs.length > 1) return usage();
+  const before = options.flatMap(
+    (option) => option.flag === "--before-image" ? [option.flag, option.value] : []
+  );
+  const run3 = !has("--no-run");
+  if (!run3 && before.length) {
+    throw new ReportRefusal("--no-run starts nothing, so it takes no --before-image");
+  }
+  return { run: run3, zip: has("--zip"), single: has("--single-file"), out: outs[0] ?? null, before };
+};
+
+// src/proof/output.ts
+import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync20, readdirSync as readdirSync16, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync14, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
+import { dirname as dirname10, isAbsolute as isAbsolute7, join as join54, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
+import { spawnSync as spawnSync11 } from "node:child_process";
+
 // src/proof/build.ts
 import { readFileSync as readFileSync19 } from "node:fs";
 import { join as join53 } from "node:path";
-var ReportRefusal = class extends Error {
-};
 var RUN_ID2 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 var SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}$/;
 function loadRuns(root2, compared3) {
@@ -14034,11 +14075,6 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
 var reportId = (record2) => sha256(JSON.stringify([record2.runs, record2.phase])).slice(0, 16);
 var templateText = (name) => readFileSync19(pluginFile("templates", "proof", name), "utf8").replace(/\r\n/g, "\n");
 
-// src/proof/output.ts
-import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync20, readdirSync as readdirSync16, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync14, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
-import { dirname as dirname10, isAbsolute as isAbsolute7, join as join54, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
-import { spawnSync as spawnSync11 } from "node:child_process";
-
 // src/proof/render.ts
 import { createHash as createHash3 } from "node:crypto";
 var LIMIT = "Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.";
@@ -14184,51 +14220,77 @@ ${rest(model)}
 
 // src/proof/zip.ts
 import { deflateRawSync } from "node:zlib";
-var TABLE = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let i = 0; i < 8; i++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
-  return c >>> 0;
-});
-function crc32(data) {
-  let c = 4294967295;
-  for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]) & 255] ^ c >>> 8;
-  return (c ^ 4294967295) >>> 0;
-}
+var entryOfTable = (index) => Array.from({ length: 8 }).reduce(
+  (value2) => value2 & 1 ? 3988292384 ^ value2 >>> 1 : value2 >>> 1,
+  index
+) >>> 0;
+var TABLE = new Uint32Array(256).map((_, index) => entryOfTable(index));
+var crc32 = (data) => (data.reduce((value2, byte) => (TABLE[(value2 ^ byte) & 255] ?? 0) ^ value2 >>> 8, 4294967295) ^ 4294967295) >>> 0;
 var DATE = 33;
 var UTF8 = 2048;
-var fields2 = (values) => {
-  const b = Buffer.alloc(values.reduce((n, [size]) => n + size, 0));
-  let at4 = 0;
-  for (const [size, value2] of values) {
-    if (size === 2) b.writeUInt16LE(value2, at4);
-    else b.writeUInt32LE(value2, at4);
-    at4 += size;
-  }
-  return b;
+var bytesOf = ([size, value2]) => {
+  const out = Buffer.alloc(size);
+  if (size === 2) out.writeUInt16LE(value2);
+  else out.writeUInt32LE(value2);
+  return out;
 };
-function zip(entries2, { maxBytes = 4294967294, maxEntries = 65534 } = {}) {
-  const tooBig = () => new Error("the report is too large for a zip file (over 4 GB or 65,534 files). Share the folder another way");
-  if (entries2.length > maxEntries) throw tooBig();
-  const body = [];
-  const directory = [];
-  let offset = 0;
-  for (const { name, data } of entries2) {
-    if (data.length > maxBytes) throw tooBig();
-    const packed = deflateRawSync(data);
-    const stored = packed.length >= data.length;
-    const bytes = stored ? data : packed;
-    const label = Buffer.from(name.replaceAll("\\", "/"), "utf8");
-    const shared = [[2, 20], [2, UTF8], [2, stored ? 0 : 8], [2, 0], [2, DATE], [4, crc32(data)], [4, bytes.length], [4, data.length], [2, label.length], [2, 0]];
-    const local = fields2([[4, 67324752], ...shared]);
-    directory.push(fields2([[4, 33639248], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), label);
-    body.push(local, label, bytes);
-    offset += local.length + label.length + bytes.length;
-    if (offset > maxBytes) throw tooBig();
+var fields2 = (values) => Buffer.concat(values.map(bytesOf));
+var packed = ({ name, data }) => {
+  const deflated = deflateRawSync(data);
+  const isStored = deflated.length >= data.length;
+  const bytes = isStored ? data : deflated;
+  const label = Buffer.from(name.replaceAll("\\", "/"), "utf8");
+  const shared = [
+    [2, 20],
+    [2, UTF8],
+    [2, isStored ? 0 : 8],
+    [2, 0],
+    [2, DATE],
+    [4, crc32(data)],
+    [4, bytes.length],
+    [4, data.length],
+    [2, label.length],
+    [2, 0]
+  ];
+  return { label, bytes, shared, local: fields2([[4, 67324752], ...shared]) };
+};
+var offsetsOf = (entries2) => {
+  const offsets = [0];
+  for (const { local, label, bytes } of entries2) {
+    offsets.push((offsets.at(-1) ?? 0) + local.length + label.length + bytes.length);
   }
-  const size = directory.reduce((n, b) => n + b.length, 0);
-  const end = fields2([[4, 101010256], [2, 0], [2, 0], [2, entries2.length], [2, entries2.length], [4, size], [4, offset], [2, 0]]);
-  return Buffer.concat([...body, ...directory, end]);
-}
+  return offsets;
+};
+var listing = ({ shared, label }, offset) => [
+  fields2([[4, 33639248], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]),
+  label
+];
+var ending = (count2, size, offset) => fields2([
+  [4, 101010256],
+  [2, 0],
+  [2, 0],
+  [2, count2],
+  [2, count2],
+  [4, size],
+  [4, offset],
+  [2, 0]
+]);
+var zip = (entries2, { maxBytes = 4294967294, maxEntries = 65534 } = {}) => {
+  const tooBig = () => new Error(
+    "the report is too large for a zip file (over 4 GB or 65,534 files). Share the folder another way"
+  );
+  if (entries2.length > maxEntries || entries2.some(({ data }) => data.length > maxBytes)) {
+    throw tooBig();
+  }
+  const all = entries2.map(packed);
+  const offsets = offsetsOf(all);
+  const offset = offsets.at(-1) ?? 0;
+  if (offset > maxBytes) throw tooBig();
+  const directory = all.flatMap((entry2, i) => listing(entry2, offsets[i] ?? 0));
+  const size = directory.reduce((total, part) => total + part.length, 0);
+  const body = all.flatMap(({ local, label, bytes }) => [local, label, bytes]);
+  return Buffer.concat([...body, ...directory, ending(entries2.length, size, offset)]);
+};
 
 // src/proof/output.ts
 var SINGLE_LIMIT = 25 * 1024 * 1024;
@@ -14394,20 +14456,6 @@ function writeOut(root2, wanted, report4, cwd) {
 }
 
 // src/proof/command.ts
-var USAGE4 = "usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...";
-function parseProofArgs(args) {
-  const o = { run: true, zip: false, single: false, out: null, before: [] };
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--no-run") o.run = false;
-    else if (args[i] === "--zip") o.zip = true;
-    else if (args[i] === "--single-file") o.single = true;
-    else if (args[i] === "--out" && args[i + 1] && !args[i + 1].startsWith("--") && o.out === null) o.out = args[++i];
-    else if (args[i] === "--before-image" && args[i + 1]) o.before.push(args[i], args[++i]);
-    else throw new ReportRefusal(USAGE4);
-  }
-  if (!o.run && o.before.length) throw new ReportRefusal("--no-run starts nothing, so it takes no --before-image");
-  return o;
-}
 function build(root2, phase, record2, fresh) {
   try {
     return writeReport(root2, phase, record2, { fresh });

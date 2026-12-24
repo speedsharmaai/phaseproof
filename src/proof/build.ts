@@ -11,8 +11,9 @@ import { scanStack } from '../stack/io/index.ts';
 import { judgeProof, sealedFacts } from './record';
 import { approvalFile, gitHead, phaseDir, ppPath, proofRequired, readJson, readText, runFile, SCOPE_LINES, scopeField, scopeText, sha256, simDigests, simHash } from '../lib/project.mjs';
 import { pluginFile } from '../phase/io/index.ts';
+import { ReportRefusal } from './refusal';
 
-export class ReportRefusal extends Error {}
+export { ReportRefusal };
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}$/;
