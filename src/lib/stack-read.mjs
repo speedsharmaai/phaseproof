@@ -1,4 +1,4 @@
-import { Unreadable, entry, items, parseDocs, scalar, value } from './stack-yaml.mjs';
+import { Unreadable, entry, items, parseDocs, scalar, value } from '../stack/index.ts';
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export { esc };

@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { Unreadable } from './stack-yaml.mjs';
+import { Unreadable } from '../stack/index.ts';
 import { esc, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from './stack-read.mjs';
 import { readJson, ppPath } from './project.mjs';
 import TABLE from './stack-packages.json' with { type: 'json' };
