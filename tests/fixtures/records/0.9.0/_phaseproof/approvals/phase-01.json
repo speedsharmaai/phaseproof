@@ -1,0 +1,13 @@
+{
+  "phase": "01",
+  "approvedAt": "2026-12-23T17:43:33.887Z",
+  "head": "60d7cabd8e8f2f27ed805392fb3d2a2bb06de573",
+  "base": "60d7cabd8e8f2f27ed805392fb3d2a2bb06de573",
+  "size": "full",
+  "scopeHash": "b77f21975eb9541565616e8e1357ba79f8142ef61e8f05d756b5e8de5c24d8f8",
+  "docsReview": "27141c518ed48be30ebe5fd8f47bc366e69045c0b8093fb112026c99c5f5e558",
+  "configHash": "17c74418e003448ab9b93e92b2a4d3c018408a5435b8de88b69e3d0187d139f0",
+  "locked": {
+    "tests/a.test.mjs": "925624033d471be1bd99180ad63f33a1432222fbe60db8cd2379337ab41a04ad"
+  }
+}

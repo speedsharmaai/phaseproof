@@ -1,0 +1,52 @@
+{
+  "phase": "01",
+  "approvedAt": "2026-12-23T17:43:34.575Z",
+  "head": "6b8c09355b30ced07d80fd3ff3f5b7ff013367e8",
+  "base": "6b8c09355b30ced07d80fd3ff3f5b7ff013367e8",
+  "size": "full",
+  "scopeHash": "b77f21975eb9541565616e8e1357ba79f8142ef61e8f05d756b5e8de5c24d8f8",
+  "docsReview": "27141c518ed48be30ebe5fd8f47bc366e69045c0b8093fb112026c99c5f5e558",
+  "configHash": "883ca6d5a51b2cfdb9fa5b1195a3871eb00139580f7c46d68e1192f9d3e07947",
+  "roles": [
+    {
+      "role": "researcher",
+      "model": "haiku",
+      "effort": "medium"
+    },
+    {
+      "role": "explorer",
+      "model": "haiku",
+      "effort": "medium"
+    },
+    {
+      "role": "builder",
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    {
+      "role": "doc-reviewer",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "role": "design-reviewer",
+      "model": "opus",
+      "effort": "high"
+    },
+    {
+      "role": "code-reviewer",
+      "model": "sonnet",
+      "effort": "max"
+    },
+    {
+      "role": "ship-verifier",
+      "model": "sonnet",
+      "effort": "medium"
+    }
+  ],
+  "appliedCount": 0,
+  "appliedDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "locked": {
+    "tests/a.test.mjs": "925624033d471be1bd99180ad63f33a1432222fbe60db8cd2379337ab41a04ad"
+  }
+}

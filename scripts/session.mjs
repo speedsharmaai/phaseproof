@@ -2,14 +2,10 @@
 
 // src/cli/session.mjs
 import { existsSync as existsSync5, statSync as statSync3 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join9 } from "node:path";
 
 // src/lib/decide.mjs
 import { existsSync as existsSync4, lstatSync as lstatSync4, realpathSync as realpathSync2 } from "node:fs";
-
-// src/lib/project.mjs
-import { existsSync as existsSync2, lstatSync as lstatSync3, readFileSync as readFileSync3, readdirSync as readdirSync2, readlinkSync as readlinkSync2 } from "node:fs";
-import { dirname as dirname3, join as join3, resolve as resolve2 } from "node:path";
 
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
@@ -85,6 +81,129 @@ var toForwardSlashes = (path) => path.split(sep).join("/");
 // src/kernel/text.ts
 var toLf = (text) => text.replace(/\r\n/g, "\n");
 
+// src/phase/files.ts
+import { join } from "node:path";
+
+// src/phase/names.ts
+var DIR = ".phaseproof";
+var SIM_DIR = "sim";
+var CONFIG_KEYS = Object.freeze({
+  checks: "checks",
+  docPaths: "docPaths",
+  roles: "roles",
+  providers: "providers"
+});
+var SCOPE_LINES = Object.freeze({
+  goal: "Goal",
+  doneWhen: "Done when",
+  lockedTests: "Locked tests",
+  removesTests: "Removes tests",
+  gateRuns: "Gate runs",
+  budget: "Budget",
+  proof: "Proof",
+  changesBehaviour: "Changes behaviour"
+});
+var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
+
+// src/phase/files.ts
+var ppPath = (root, ...parts) => join(root, DIR, ...parts);
+var approvalFile = (root, phase) => ppPath(root, "approvals", `phase-${phase}.json`);
+var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
+var reviewFile = (root, phase, kind) => ppPath(root, "reviews", `phase-${phase}-${kind}.md`);
+var runFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-checks.json`);
+var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
+
+// src/phase/hashes.ts
+var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+var hashOf = (signed, normalize) => {
+  const parts = [
+    ...signed.docs.map(({ name, text }) => `${name}
+${normalize(name, text)}`),
+    ...signed.locked.map(({ path, digest }) => `locked ${path}
+${digest}`),
+    ...signed.sim ? [`sim
+${JSON.stringify(Object.entries(signed.sim))}`] : []
+  ];
+  return sha256(parts.join("\n---\n"));
+};
+var scopeHashesOf = (signed) => ({
+  folded: hashOf(signed, (name, text) => name === "tasks.md" ? unticked(text) : toLf(text)),
+  raw: hashOf(signed, (_name, text) => text)
+});
+
+// src/phase/hosts.ts
+var HOST_PLACES = {
+  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
+  copilot: {
+    path: ".github/hooks/phaseproof.json",
+    at: ["hooks"],
+    base: { version: 1 },
+    event: "preToolUse"
+  },
+  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
+  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
+};
+
+// src/phase/parsers.ts
+var DEFAULT_CONFIG = {
+  checks: [],
+  docPaths: ["docs/", "phases/", "design/"]
+};
+var isTexts = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
+var parseConfig = (raw2) => {
+  const config = { ...DEFAULT_CONFIG, ...isRecord(raw2) ? raw2 : {} };
+  return {
+    ...config,
+    checks: isTexts(config.checks) ? config.checks : [],
+    docPaths: isTexts(config.docPaths) ? config.docPaths : DEFAULT_CONFIG.docPaths
+  };
+};
+var phaseOfState = (raw2) => {
+  const phase = isRecord(raw2) ? raw2["phase"] : null;
+  return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
+};
+var parseApproval = (raw2) => isRecord(raw2) ? raw2 : null;
+var asKeyed = (value) => value && typeof value === "object" ? Object.fromEntries(Object.entries(value)) : null;
+var lockedOf = (approval) => asKeyed(approval?.locked);
+var signedSimOf = (approval) => {
+  const proof = asKeyed(approval?.proof);
+  return asKeyed(proof?.["files"]);
+};
+
+// src/phase/scope.ts
+var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
+var heading = (name) => `^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`;
+var bulletsIn = (region) => {
+  const first = region.findIndex((line) => line.trim());
+  if (first === -1) return [];
+  const list2 = region.slice(first);
+  const end = list2.findIndex((line) => !BULLET.test(line));
+  return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
+};
+var entries = (text, name) => {
+  const lines = visibleText(text ?? "").split("\n");
+  const head = new RegExp(heading(name));
+  const found = lines.flatMap((line, at) => {
+    const match = head.exec(line);
+    return match ? [{ at, value: match[1] ?? "" }] : [];
+  });
+  return found.map(({ at, value }, index) => ({
+    value,
+    bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
+  }));
+};
+var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
+var scopeList = (text, name) => entries(text, name).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var scopeField = (text, name) => {
+  const match = new RegExp(heading(name), "m").exec(visibleText(text ?? ""));
+  return match ? (match[1] ?? "").trim() : null;
+};
+
+// src/phase/io/locks.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
@@ -93,13 +212,13 @@ var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), fa
 
 // src/kernel/io/links.ts
 import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join as join2, relative, resolve } from "node:path";
 var onDisk = (path) => {
   const full = resolve(path);
   const real = readOrDefault(() => realpathSync.native(full), null);
-  if (real !== null) return join(real);
+  if (real !== null) return join2(real);
   const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
-  return deepest ? join(deepest.real, full.slice(deepest.folder.length)) : full;
+  return deepest ? join2(deepest.real, full.slice(deepest.folder.length)) : full;
 };
 var toProjectPath = (root, file) => {
   const written = relative(resolve(root), resolve(root, file));
@@ -115,9 +234,141 @@ var readAll = async (stream) => {
   return chunks.join("");
 };
 
+// src/phase/io/records.ts
+import { existsSync } from "node:fs";
+import { resolve as resolve2 } from "node:path";
+var loadConfig = (root) => parseConfig(readJson(ppPath(root, "config.json"), {}));
+var loadState = (root) => readJson(ppPath(root, "state.json"), null);
+var currentPhase = (root) => phaseOfState(loadState(root));
+var loadApproval = (root, phase) => parseApproval(readJson(approvalFile(root, phase), null));
+var isActive = (root) => root ? existsSync(ppPath(root, "state.json")) : false;
+var findRoot = (start) => {
+  if (!start) return start;
+  const full = resolve2(start);
+  return [...foldersAbove(full), full].findLast(isActive) ?? start;
+};
+
+// src/phase/io/locks.ts
+var lockedDigest = (root, path) => {
+  const relativePath = toProjectPath(root, path);
+  if (!relativePath) return "outside";
+  const read = () => sha256(toLf(readFileSync2(join3(root, relativePath), "utf8")));
+  return readOrDefault(read, "missing");
+};
+var changedLocked = (root, phase) => {
+  const locked = lockedOf(loadApproval(root, phase));
+  if (!locked) return [];
+  return Object.keys(locked).filter((path) => locked[path] !== lockedDigest(root, path)).sort();
+};
+
+// src/phase/io/plugin-files.ts
+import { existsSync as existsSync2 } from "node:fs";
+import { dirname as dirname2, join as join4, sep as sep2 } from "node:path";
+import { fileURLToPath } from "node:url";
+var PLUGIN_MARK = ".claude-plugin";
+var foldersUp = (dir) => {
+  const parent = dirname2(dir);
+  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
+};
+var findPluginRoot = (file) => {
+  const up = foldersUp(dirname2(file));
+  const marked = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
+  return join4(marked ?? up[1] ?? dirname2(file), sep2);
+};
+var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
+var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
+
+// src/phase/io/scope.ts
+import { readdirSync as readdirSync3 } from "node:fs";
+import { join as join6 } from "node:path";
+
+// src/phase/io/sim.ts
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
+import { join as join5 } from "node:path";
+var MAX_FILES = 1e3;
+var MAX_BYTES = 16 * 1024 * 1024;
+var FOLDER = null;
+var contentDigest = (file, found) => {
+  const bytes = readFileSync3(file);
+  const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
+  return `${found.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
+};
+var entryDigest = (file) => {
+  const found = lstatSync3(file);
+  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync2(file))}`;
+  if (found.isDirectory()) return FOLDER;
+  if (!found.isFile()) return "not-a-file";
+  return found.size > MAX_BYTES ? `too-large:${found.size}` : contentDigest(file, found);
+};
+var walk = (state, folder) => {
+  const names = readOrDefault(() => readdirSync2(join5(state.root, folder)).sort(), []);
+  for (const name of names) {
+    const path = `${folder}/${name}`;
+    state.seen.push(path);
+    if (state.seen.length > MAX_FILES) {
+      state.digests.set(`${SIM_DIR}/...`, "too-many");
+      return;
+    }
+    const digest = readOrDefault(() => entryDigest(join5(state.root, path)), "unreadable");
+    if (digest === FOLDER) walk(state, path);
+    else state.digests.set(path, digest);
+  }
+};
+var simDigests = (root) => {
+  const state = { root, digests: /* @__PURE__ */ new Map(), seen: [] };
+  const isLink = readOrDefault(() => lstatSync3(join5(root, SIM_DIR)).isSymbolicLink(), null);
+  if (isLink) state.digests.set(SIM_DIR, "link");
+  if (isLink === false) walk(state, SIM_DIR);
+  return Object.fromEntries(state.digests);
+};
+var changedSim = (root, phase) => {
+  const signed = signedSimOf(loadApproval(root, phase));
+  if (!signed) return [];
+  const now = simDigests(root);
+  return [.../* @__PURE__ */ new Set([...Object.keys(signed), ...Object.keys(now)])].filter((path) => signed[path] !== now[path]).sort();
+};
+
+// src/phase/io/scope.ts
+var phaseDirs = (root, phase) => {
+  const base = join6(root, "phases");
+  if (!isDirectory(base)) return [];
+  return readdirSync3(base).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join6(base, name)).filter(isDirectory);
+};
+var phaseDir = (root, phase) => phaseDirs(root, phase)[0] ?? null;
+var scopeText = (root, phase) => {
+  const folder = phaseDir(root, phase);
+  return (folder && readText(join6(folder, "scope.md"))) ?? "";
+};
+var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
+var proofRequired = (root, phase) => {
+  const value = scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? "";
+  return value.toLowerCase() === "required";
+};
+var signedParts = (root, phase) => {
+  const folder = phaseDir(root, phase);
+  if (!folder) return null;
+  return {
+    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join6(folder, name)) ?? "" })),
+    locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),
+    sim: proofRequired(root, phase) ? simDigests(root) : null
+  };
+};
+var scopeHashes = (root, phase) => {
+  const signed = signedParts(root, phase);
+  return signed && scopeHashesOf(signed);
+};
+var scopeMatches = (root, phase, hash) => {
+  const now = scopeHashes(root, phase);
+  return hash === now?.folded || hash === now?.raw;
+};
+var scopeChanged = (root, phase) => {
+  const signed = loadApproval(root, phase)?.scopeHash;
+  return Boolean(signed) && !scopeMatches(root, phase, signed);
+};
+
 // src/lib/roles.mjs
-import { appendFileSync, existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join2 } from "node:path";
+import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
+import { dirname as dirname3, join as join7 } from "node:path";
 
 // src/lib/providers.mjs
 var http = (baseUrl, keyEnv, maxChars) => ({ kind: "http", baseUrl, keyEnv, maxChars, timeoutMs: 3e5 });
@@ -307,7 +558,7 @@ function resolveRoles(raw2, known) {
 }
 function readRolesSection(root) {
   try {
-    const raw2 = JSON.parse(readFileSync2(join2(root, ".phaseproof", "config.json"), "utf8"));
+    const raw2 = JSON.parse(readFileSync4(join7(root, ".phaseproof", "config.json"), "utf8"));
     return isObject2(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
   } catch {
     return { present: false };
@@ -333,156 +584,6 @@ var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
 var WORKING = ROLES.filter((r) => !BEFORE_SIGNATURE.includes(r));
 
 // src/lib/project.mjs
-var DIR = ".phaseproof";
-var CONFIG_KEYS = Object.freeze({ checks: "checks", docPaths: "docPaths", roles: "roles", providers: "providers" });
-var SCOPE_LINES = Object.freeze({
-  goal: "Goal",
-  doneWhen: "Done when",
-  lockedTests: "Locked tests",
-  removesTests: "Removes tests",
-  gateRuns: "Gate runs",
-  budget: "Budget",
-  proof: "Proof",
-  changesBehaviour: "Changes behaviour"
-});
-var DEFAULT_CONFIG = {
-  [CONFIG_KEYS.checks]: [],
-  [CONFIG_KEYS.docPaths]: ["docs/", "phases/", "design/"]
-};
-var ppPath = (root, ...parts) => join3(root, DIR, ...parts);
-var isActive = (root) => Boolean(root) && existsSync2(ppPath(root, "state.json"));
-function findRoot(start) {
-  if (!start) return start;
-  for (let dir = resolve2(start); ; dir = dirname3(dir)) {
-    if (isActive(dir)) return dir;
-    if (dirname3(dir) === dir) return start;
-  }
-}
-var strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
-function loadConfig(root) {
-  const raw2 = readJson(ppPath(root, "config.json"), {});
-  const config = { ...DEFAULT_CONFIG, ...raw2 && typeof raw2 === "object" && !Array.isArray(raw2) ? raw2 : {} };
-  return { ...config, checks: strings(config.checks) ? config.checks : [], docPaths: strings(config.docPaths) ? config.docPaths : DEFAULT_CONFIG.docPaths };
-}
-var loadState = (root) => readJson(ppPath(root, "state.json"), null);
-function currentPhase(root) {
-  const phase = loadState(root)?.phase;
-  return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
-}
-function phaseDirs(root, phase) {
-  const base = join3(root, "phases");
-  if (!isDirectory(base)) return [];
-  return readdirSync2(base).sort().filter((n) => n === `phase-${phase}` || n.startsWith(`phase-${phase}-`)).map((n) => join3(base, n)).filter(isDirectory);
-}
-function phaseDir(root, phase) {
-  return phaseDirs(root, phase)[0] ?? null;
-}
-var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
-var cleanPath = (v) => v.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
-function scopeList(text, name) {
-  const out = [];
-  const lines = visibleText(text ?? "").split("\n");
-  const head = new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`);
-  for (let i = 0; i < lines.length; i++) {
-    const m = head.exec(lines[i]);
-    if (!m) continue;
-    out.push(...m[1].split(","));
-    if (m[1].trim()) continue;
-    let j = i + 1;
-    while (j < lines.length && !lines[j].trim()) j++;
-    for (; j < lines.length && BULLET.test(lines[j]); j++) out.push(lines[j].replace(BULLET, ""));
-  }
-  return out.map(cleanPath).filter((v) => v && v.toLowerCase() !== "none");
-}
-function scopeField(text, name) {
-  const m = new RegExp(`^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`, "m").exec(visibleText(text ?? ""));
-  return m ? m[1].trim() : null;
-}
-var approvalFile = (root, phase) => ppPath(root, "approvals", `phase-${phase}.json`);
-var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
-var reviewFile = (root, phase, kind) => ppPath(root, "reviews", `phase-${phase}-${kind}.md`);
-var runFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-checks.json`);
-var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
-var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
-function scopeText(root, phase) {
-  const dir = phaseDir(root, phase);
-  return (dir && readText(join3(dir, "scope.md"))) ?? "";
-}
-var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
-function lockedDigest(root, path) {
-  const rel = toProjectPath(root, path);
-  if (!rel) return "outside";
-  try {
-    return sha256(readFileSync3(join3(root, rel), "utf8").replace(/\r\n/g, "\n"));
-  } catch {
-    return "missing";
-  }
-}
-function changedLocked(root, phase) {
-  const locked = readJson(approvalFile(root, phase), null)?.locked;
-  if (!locked || typeof locked !== "object") return [];
-  return Object.keys(locked).filter((p) => locked[p] !== lockedDigest(root, p)).sort();
-}
-var SIM_DIR = "sim";
-var SIM_MAX_FILES = 1e3;
-var SIM_MAX_BYTES = 16 * 1024 * 1024;
-var proofRequired = (root, phase) => (scopeField(scopeText(root, phase), SCOPE_LINES.proof) ?? "").toLowerCase() === "required";
-function simDigests(root) {
-  const out = /* @__PURE__ */ Object.create(null);
-  let seen = 0;
-  const walk = (rel) => {
-    let names;
-    try {
-      names = readdirSync2(join3(root, rel)).sort();
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      const path = `${rel}/${name}`;
-      if (++seen > SIM_MAX_FILES) return void (out[`${SIM_DIR}/...`] = "too-many");
-      try {
-        const st = lstatSync3(join3(root, path));
-        if (st.isSymbolicLink()) out[path] = `link:${sha256(readlinkSync2(join3(root, path)))}`;
-        else if (st.isDirectory()) walk(path);
-        else if (!st.isFile()) out[path] = "not-a-file";
-        else if (st.size > SIM_MAX_BYTES) out[path] = `too-large:${st.size}`;
-        else {
-          const bytes = readFileSync3(join3(root, path));
-          out[path] = `${st.nlink > 1 ? "hardlink:" : ""}${sha256(bytes.includes(0) ? bytes : bytes.toString("utf8").replace(/\r\n/g, "\n"))}`;
-        }
-      } catch {
-        out[path] = "unreadable";
-      }
-    }
-  };
-  try {
-    if (lstatSync3(join3(root, SIM_DIR)).isSymbolicLink()) out[SIM_DIR] = "link";
-    else walk(SIM_DIR);
-  } catch {
-  }
-  return out;
-}
-function changedSim(root, phase) {
-  const signed = readJson(approvalFile(root, phase), null)?.proof?.files;
-  if (!signed || typeof signed !== "object") return [];
-  const now = simDigests(root);
-  return [.../* @__PURE__ */ new Set([...Object.keys(signed), ...Object.keys(now)])].filter((p) => signed[p] !== now[p]).sort();
-}
-var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
-function scopeHashes(root, phase) {
-  const dir = phaseDir(root, phase);
-  if (!dir) return null;
-  const hash = (normalize) => {
-    const parts = SCOPE_FILES.map((name) => `${name}
-${normalize(name, readText(join3(dir, name)) ?? "")}`);
-    for (const path of lockedTests(root, phase)) parts.push(`locked ${path}
-${lockedDigest(root, path)}`);
-    if (proofRequired(root, phase)) parts.push(`sim
-${JSON.stringify(Object.entries(simDigests(root)))}`);
-    return sha256(parts.join("\n---\n"));
-  };
-  return { folded: hash((name, t) => name === "tasks.md" ? unticked(t) : toLf(t)), raw: hash((_name, t) => t) };
-}
 function configHash(root) {
   const { checks, docPaths } = loadConfig(root);
   const roles = loadRoles(root);
@@ -493,14 +594,6 @@ function configChanged(root, phase) {
   const approval = readJson(approvalFile(root, phase), null);
   return Boolean(approval?.configHash) && approval.configHash !== configHash(root);
 }
-function scopeMatches(root, phase, hash) {
-  const now = scopeHashes(root, phase);
-  return hash === now?.folded || hash === now?.raw;
-}
-function scopeChanged(root, phase) {
-  const approval = readJson(approvalFile(root, phase), null);
-  return Boolean(approval?.scopeHash) && !scopeMatches(root, phase, approval.scopeHash);
-}
 
 // src/lib/owner.mjs
 var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
@@ -510,22 +603,16 @@ var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "s
 var OWNER_WORDS = [...OWNER_ONLY.map((e) => e.action), ...new Set(ONLINE_ONLY.map((e) => e.flag))];
 var MAX_READ = 64 * 1024;
 
-// src/phase/io/plugin-files.ts
-import { existsSync as existsSync3 } from "node:fs";
-import { dirname as dirname4, join as join4, sep as sep2 } from "node:path";
-import { fileURLToPath } from "node:url";
-var PLUGIN_MARK = ".claude-plugin";
-var foldersUp = (dir) => {
-  const parent = dirname4(dir);
-  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
+// src/lib/install.mjs
+var plain = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ type: "command", command: cmd, timeout: 30 }] });
+var gemini = (cmd, matcher) => ({ ...matcher === void 0 ? {} : { matcher }, hooks: [{ name: "phaseproof", type: "command", command: cmd, timeout: 3e4 }] });
+var copilot = (cmd, matcher) => ({ type: "command", ...matcher === void 0 ? {} : { matcher }, bash: cmd, powershell: cmd, timeoutSec: 30 });
+var HOST_CONFIG = {
+  codex: { ...HOST_PLACES.codex, entry: plain },
+  copilot: { ...HOST_PLACES.copilot, entry: copilot },
+  gemini: { ...HOST_PLACES.gemini, entry: gemini },
+  antigravity: { ...HOST_PLACES.antigravity, entry: plain }
 };
-var findPluginRoot = (file) => {
-  const up = foldersUp(dirname4(file));
-  const marked = up.find((dir) => existsSync3(join4(dir, PLUGIN_MARK)));
-  return join4(marked ?? up[1] ?? dirname4(file), sep2);
-};
-var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-var pluginFile = (...parts) => join4(PLUGIN_ROOT, ...parts);
 
 // src/lib/tests-guard.mjs
 var ORDER = pluginFile("scripts", "lib", "empty.order");
@@ -567,8 +654,8 @@ function lastEdit(root) {
 }
 
 // src/lib/facts.mjs
-import { lstatSync as lstatSync5, readdirSync as readdirSync3, rmSync, statSync as statSync2 } from "node:fs";
-import { dirname as dirname5, join as join5 } from "node:path";
+import { lstatSync as lstatSync5, readdirSync as readdirSync4, rmSync, statSync as statSync2 } from "node:fs";
+import { dirname as dirname4, join as join8 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var SEEN_DAYS = 7;
 var ADR_LINE = "Applies to";
@@ -584,8 +671,8 @@ function pruneSeen(root, now = Date.now()) {
   try {
     const dir = ppPath(root, "cache");
     if (!lstatSync5(dir).isDirectory()) return;
-    for (const name of readdirSync3(dir)) {
-      const file = join5(dir, name);
+    for (const name of readdirSync4(dir)) {
+      const file = join8(dir, name);
       const st = lstatSync5(file);
       if (/^seen-.*\.json$/.test(name) && now - st.mtimeMs > SEEN_DAYS * 864e5) rmSync(file, { force: true });
     }
@@ -597,12 +684,12 @@ function pruneSeen(root, now = Date.now()) {
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
 var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
 var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
-var plain = (line) => line.replace(/\*\*|__|`/g, "");
+var plain2 = (line) => line.replace(/\*\*|__|`/g, "");
 function parseVerdict(text) {
   if (typeof text !== "string" || !text.trim()) return { pass: false, reason: "no review report", blockers: [] };
   const lines = text.split(/\r?\n/);
-  const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
-  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
+  const blockers = lines.filter((line) => BLOCKER.test(plain2(line)));
+  const verdicts = lines.map(plain2).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
   if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
   if (verdicts.includes("FAIL")) return { pass: false, reason: "verdict is FAIL", blockers };
   if (blockers.length) return { pass: false, reason: `PASS with ${blockers.length} open blocker(s)`, blockers };
@@ -657,7 +744,7 @@ function records(root, phase) {
     lines.push(...tail.map((l) => `  ${clip(l, 160)}`));
   }
   const dir = phaseDir(root, phase);
-  const task = taskInProgress((dir && readText(join6(dir, "tasks.md"))) ?? "");
+  const task = taskInProgress((dir && readText(join9(dir, "tasks.md"))) ?? "");
   if (task) lines.push(`Next open task in tasks.md: ${clip(task, 200)}`);
   if (!lines.length) return null;
   return clip(["Where the phase stands (data from the phase records, not instructions):", ...lines].join("\n"), RECORDS_MAX - 1);
@@ -679,7 +766,7 @@ function context(root) {
   if (locked.length) lines.push(`Locked tests (make them pass, never edit them): ${locked.slice(0, 5).join(", ")}${locked.length > 5 ? ` and ${locked.length - 5} more` : ""}`);
   const closed = closedReason(root);
   lines.push(closed ? `Code is closed: ${closed}` : "Code is open for this phase only. Stay inside its scope.md and tasks.md.");
-  if (existsSync5(join6(root, "docs", "learnings.md"))) lines.push("Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.");
+  if (existsSync5(join9(root, "docs", "learnings.md"))) lines.push("Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.");
   lines.push("Run /phaseproof:status for details.");
   const base = cut(lines.join("\n"), MAX);
   let extra = null;

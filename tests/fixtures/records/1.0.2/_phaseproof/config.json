@@ -1,0 +1,1 @@
+{"checks":["node --test"],"roles":{"code-reviewer":{"model":"sonnet","effort":"max"}},"providers":{"mine":{"kind":"http","baseUrl":"http://localhost:9/v1","keyEnv":null}},"later":[]}
