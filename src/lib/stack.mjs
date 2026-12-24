@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { Unreadable, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from '../stack/index.ts';
 import { readJson, ppPath } from './project.mjs';
-import TABLE from './stack-packages.json' with { type: 'json' };
+import { PACKAGE_TABLE as TABLE } from '../stack/index.ts';
 
 export const MAX_BYTES = 1024 * 1024;
 export const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', '.phaseproof', 'dist', 'build', 'out', 'target', '.next', '.nuxt', 'coverage', '__pycache__', '.venv', 'venv', '.gradle', '.idea', '.terraform', '.cache']);

@@ -12,3 +12,4 @@ export type { Dependency, Manifest, Read } from './readers/read';
 export { readRequirements, type Include, type Requirements } from './readers/requirements';
 export { readSpec, type Spec } from './readers/spec';
 export { readHelm, readKube, type Workload } from './readers/workloads';
+export { default as PACKAGE_TABLE } from './packages.json' with { type: 'json' };
