@@ -107,3 +107,12 @@ Stacked branches, to merge in this order: `refactor/sim`, `refactor/sim-manifest
 - Review fixes: a `sort` noise rule, a capture given as `null`, a request without a method and a build context that is not text act as in 1.0.4 again.
 - The lint rules now refuse `Object.assign` on anything but a new object. The one setter left, `setField`, is for state that clean-up has to see and totals carried between calls.
 - The command code is still much longer than 1.0.4's: formatting, types, imports and the split into small files. The `run-*` files were not merged back, and the `TypeError` checks stay because they narrow types or keep 1.0.4's failures.
+
+## Section 8: `proof/` and `closing/`
+
+Two branches, to merge in this order: `refactor/proof`, `refactor/closing`.
+
+- `src/proof/` reads the run in `io/`, chooses what to show, redacts, draws the page under `page/` and writes it in `io/` again. The page is written through one tagged template that escapes everything put into it, and only that template can make its text type.
+- Old and new were compared on the reports of a recorded run of each example, byte for byte, and on damaged run records. No difference in what is written or refused. The message of a crash on a damaged record can be worded differently.
+- A step description or a seen value nested more than 1,000 deep is now refused with the message running out of stack gave, as in section 7.
+
