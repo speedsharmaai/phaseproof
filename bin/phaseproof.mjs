@@ -1204,8 +1204,8 @@ var UNQUOTED = /* @__PURE__ */ new Map([
 ]);
 var unquoted = (mode, lexeme, into) => {
   if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
-  const step3 = UNQUOTED.get(lexeme);
-  if (step3) return step3(mode, lexeme, into);
+  const step6 = UNQUOTED.get(lexeme);
+  if (step6) return step6(mode, lexeme, into);
   into.add(lexeme);
   return mode;
 };
@@ -2376,7 +2376,7 @@ function codexSkill(source, templates) {
   const description = field("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
   if (!name || !description) return null;
   const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
-  const note2 = [
+  const note = [
     "",
     "This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.",
     ""
@@ -2385,7 +2385,7 @@ function codexSkill(source, templates) {
 name: phaseproof-${name}
 description: ${description}
 ---
-${note2}${body}` };
+${note}${body}` };
 }
 function codexSkills(pluginRoot = PLUGIN_ROOT) {
   const dir = join13(pluginRoot, "skills");
@@ -2619,8 +2619,8 @@ function uninstallHost(root2, host, { out = () => {
   if (!record2) throw new Error(`${host} is not installed in this project`);
   const notes = [];
   for (const f of installedFiles(record2)) {
-    const note2 = removeOne(root2, f);
-    if (note2) notes.push(note2);
+    const note = removeOne(root2, f);
+    if (note) notes.push(note);
   }
   for (const d of [...Array.isArray(record2.dirs) ? record2.dirs : []].reverse()) {
     try {
@@ -2646,7 +2646,7 @@ var bad = (line, why) => {
   throw new Unreadable(`line ${line}: ${why}`);
 };
 var sizeOf = (node) => "size" in node ? node.size : 1;
-var totalSize = (nodes2) => nodes2.reduce((sum, node) => sum + sizeOf(node), 1);
+var totalSize = (nodes) => nodes.reduce((sum, node) => sum + sizeOf(node), 1);
 var listNode = (line, list3) => ({
   line,
   list: list3,
@@ -3105,7 +3105,7 @@ var readDocument = (text2, firstLine, budget) => {
   if (!first2) return null;
   const reading = { frames: [openBlock(first2, false)], anchors: newAnchors(budget) };
   const skipped = /* @__PURE__ */ new Set();
-  const step3 = (progress, row2, index) => {
+  const step6 = (progress, row2, index) => {
     if (progress.leftover) return progress;
     if (progress.skipBelow !== null && row2.indent > progress.skipBelow) {
       skipped.add(row2.line);
@@ -3116,7 +3116,7 @@ var readDocument = (text2, firstLine, budget) => {
     if (!top2) return { skipBelow: null, root: root3, leftover: row2 };
     return { ...takeRow(reading, top2, { row: row2, next: rows3[index + 1] }), root: root3, leftover: null };
   };
-  const end = rows3.reduce(step3, { skipBelow: null, root: null, leftover: null });
+  const end = rows3.reduce(step6, { skipBelow: null, root: null, leftover: null });
   const root2 = end.leftover ? end.root : closeFor(reading, void 0);
   const tabbed = rows3.find((row2) => row2.hasTab && !skipped.has(row2.line));
   if (tabbed) bad(tabbed.line, "a tab used as indentation");
@@ -3153,502 +3153,604 @@ var parseDocs = (text2) => {
   return split(text2).map((part) => read2(part, budget)).filter((document) => document.node || document.error);
 };
 
-// src/lib/stack-read.mjs
-var esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-var note = (problems, line, why) => {
-  const msg = `line ${line}: ${why}`;
-  if (problems) problems.push(msg);
-  else throw new Unreadable(msg);
-};
-function* nodes(text2, problems) {
-  for (const { node, error } of parseDocs(text2)) {
-    if (!error) {
-      if (node) yield node;
-    } else if (problems) problems.push(error);
-    else throw new Unreadable(error);
-  }
-}
-function readCompose(text2, problems) {
-  const out = [];
-  for (const root2 of nodes(text2, problems)) {
-    const services = value(root2, "services");
-    if (services && !services.entries) note(problems, entry(root2, "services").line, "services is not a map of names");
-    for (const { key: key3, line, value: svc } of services?.entries ?? []) {
-      const image = entry(svc, "image");
-      const build2 = entry(svc, "build");
-      const dep = value(svc, "depends_on");
-      out.push({
-        name: key3,
-        line,
-        image: scalar(image?.value),
-        imageLine: image?.line,
-        build: build2 ? { context: scalar(build2.value) || scalar(value(build2.value, "context")) || ".", line: build2.line } : null,
-        depends: dep?.list ? dep.list.map(scalar) : (dep?.entries ?? []).map((e) => e.key),
-        ports: items(value(svc, "ports")).map(scalar)
-      });
-    }
-  }
-  return out;
-}
-var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
-function readKube(text2, problems) {
-  const out = [];
-  for (const node of nodes(text2, problems)) {
-    const kind = scalar(value(node, "kind"));
-    if (!WORKLOADS.test(kind ?? "")) continue;
-    const name = entry(value(node, "metadata"), "name");
-    const spec = value(node, "spec");
-    const pod = value(value(value(value(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value(value(spec, "template"), "spec");
-    for (const c of items(value(pod, "containers"))) {
-      const image = entry(c, "image");
-      if (name && image) out.push({ name: scalar(name.value), line: name.line, image: scalar(image.value), imageLine: image.line, kind });
-    }
-  }
-  return out;
-}
-function readHelm(text2, problems) {
-  const out = [];
-  for (const root2 of nodes(text2, problems)) {
-    for (const { key: key3, line, value: v } of root2.entries ?? []) {
-      const image = entry(v, "image");
-      if (!image || scalar(value(v, "enabled")) === "false") continue;
-      const repo = scalar(image.value) ?? scalar(value(image.value, "repository"));
-      if (repo) out.push({ name: key3, line, image: repo, imageLine: entry(image.value, "repository")?.line ?? image.line });
-    }
-  }
-  return out;
-}
-var METHODS = /* @__PURE__ */ new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
-function readSpec(text2, problems) {
-  const out = [];
-  for (const root2 of nodes(text2, problems)) {
-    if (!entry(root2, "openapi") && !entry(root2, "swagger") && !entry(root2, "asyncapi")) continue;
-    const info = entry(root2, "info");
-    const title = entry(info?.value, "title");
-    const base = { title: scalar(title?.value) ?? "", titleLine: title?.line ?? info?.line ?? 1 };
-    if (entry(root2, "asyncapi")) {
-      const server = value(root2, "servers")?.entries?.[0];
-      const channels = (value(root2, "channels")?.entries ?? []).map((c) => ({
-        name: c.key,
-        line: c.line,
-        operations: (c.value.entries ?? []).filter((e) => e.key === "publish" || e.key === "subscribe").map((e) => ({ op: `${e.key} ${scalar(value(e.value, "operationId")) ?? ""}`.trim(), line: e.line }))
-      }));
-      out.push({ ...base, type: "asyncapi", protocol: (scalar(value(server?.value, "protocol")) ?? "").toLowerCase(), channels });
-      continue;
-    }
-    const operations = [];
-    for (const p of value(root2, "paths")?.entries ?? []) {
-      for (const m of p.value.entries ?? []) if (METHODS.has(m.key)) operations.push({ op: `${m.key.toUpperCase()} ${p.key}`, line: m.line });
-    }
-    out.push({ ...base, type: "openapi", operations });
-  }
-  return out;
-}
-function readEnv(text2) {
-  const keys = [];
-  let open2 = null;
-  text2.split("\n").forEach((line, i) => {
-    if (open2) {
-      if (new RegExp(`(?<!\\\\)${open2}`).test(line)) open2 = null;
-      return;
-    }
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/.exec(line);
-    if (!m) return;
-    keys.push({ key: m[1], line: i + 1 });
-    if (m[2] && !new RegExp(`(?<!\\\\)${m[2]}`).test(line.slice(m[0].length))) open2 = m[2];
+// src/stack/readers/read.ts
+var problemAt = (line, why) => `line ${line}: ${why}`;
+var readDocuments = (text2, read4) => {
+  const documents = parseDocs(text2).map(({ node, error }) => {
+    if (error) return { value: [], problems: [error] };
+    return node ? read4(node) : { value: [], problems: [] };
   });
+  return {
+    value: documents.flatMap((document) => document.value),
+    problems: documents.flatMap((document) => document.problems)
+  };
+};
+
+// src/stack/readers/compose.ts
+var buildOf = (build2) => {
+  if (!build2) return null;
+  const context = scalar(build2.value) || scalar(value(build2.value, "context")) || ".";
+  return { context, line: build2.line };
+};
+var dependsOf = (node) => {
+  if (node && "list" in node) return node.list.map(scalar);
+  return node && "entries" in node ? node.entries.map((each) => each.key) : [];
+};
+var serviceOf = ({ key: key3, line, value: service }) => {
+  const image = entry(service, "image");
+  return {
+    name: key3,
+    line,
+    image: scalar(image?.value),
+    imageLine: image?.line,
+    build: buildOf(entry(service, "build")),
+    depends: dependsOf(value(service, "depends_on")),
+    ports: items(value(service, "ports")).map(scalar)
+  };
+};
+var servicesOf = (root2) => {
+  const found = entry(root2, "services");
+  if (!found) return { value: [], problems: [] };
+  if ("entries" in found.value) {
+    return { value: found.value.entries.map(serviceOf), problems: [] };
+  }
+  return { value: [], problems: [problemAt(found.line, "services is not a map of names")] };
+};
+var readCompose = (text2) => readDocuments(text2, servicesOf);
+
+// src/stack/readers/env.ts
+var CLOSERS2 = {
+  '"': /(?<!\\)"/,
+  "'": /(?<!\\)'/,
+  "`": /(?<!\\)`/
+};
+var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/;
+var readEnv = (text2) => {
+  const keys = [];
+  const step6 = (awaited, line, index) => {
+    if (awaited) return awaited.test(line) ? null : awaited;
+    const found = ASSIGNMENT.exec(line);
+    if (!found) return null;
+    const [assignment, key3 = "", quote = ""] = found;
+    keys.push({ key: key3, line: index + 1 });
+    const closer = CLOSERS2[quote];
+    return closer && !closer.test(line.slice(assignment.length)) ? closer : null;
+  };
+  text2.split("\n").reduce(step6, null);
   return keys;
-}
-function jsonLines(text2) {
+};
+
+// src/stack/readers/gem-lines.ts
+var groupNames = (line) => {
+  const text2 = line.trim();
+  if (!/^group(?![A-Za-z0-9_])/.test(text2)) return null;
+  const rest2 = text2.slice(5).trimEnd();
+  if (!/(?<![A-Za-z0-9_])do$/.test(rest2)) return null;
+  const inner = rest2.slice(0, -2).trim();
+  const names = inner.startsWith("(") ? inner.slice(1).trim() : inner;
+  return names.endsWith(")") ? names.slice(0, -1) : names;
+};
+var gemOf = (line) => {
+  const text2 = line.trimStart();
+  const head = /^gem(?![A-Za-z0-9_])[ \t\r\n]*(?:\([ \t\r\n]*)?(["'])/.exec(text2);
+  if (!head) return null;
+  const [opening, quote = ""] = head;
+  const end = text2.indexOf(quote, opening.length);
+  const pkg = end < 0 ? "" : text2.slice(opening.length, end);
+  return pkg && !/["']/.test(pkg) ? { pkg, rest: text2.slice(end + 1) } : null;
+};
+var isEnd = (line) => /^\s*end(?![A-Za-z0-9_])/.test(line);
+
+// src/stack/readers/gemfile.ts
+var GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
+var NOT_REQUIRED = /\brequire:\s*false\b|:require\s*=>\s*false\b/;
+var enter = (blocks, line, names) => {
+  const indent2 = line.length - line.trimStart().length;
+  const isRuntime3 = /\bdefault\b/.test(names);
+  const isUnloaded = !isRuntime3 || Boolean(blocks.at(-1)?.isUnloaded);
+  blocks.push({ indent: indent2, isRuntime: isRuntime3, isUnloaded });
+};
+var leave = (blocks, line) => {
+  const indent2 = line.length - line.trimStart().length;
+  if (isEnd(line) && blocks.at(-1)?.indent === indent2) blocks.pop();
+};
+var dependency = ({ pkg, rest: rest2 }, line, isUnloaded) => {
+  const isGrouped = GROUP_KEY.test(rest2) && !/\bdefault\b/.test(rest2);
+  return { pkg, line, dev: isGrouped || isUnloaded, noRequire: NOT_REQUIRED.test(rest2) };
+};
+var readGemfile = (text2) => {
+  const blocks = [];
+  const deps = text2.split("\n").flatMap((raw, index) => {
+    const line = raw.replace(/\s#.*$/, "");
+    const names = groupNames(line);
+    if (names === null) leave(blocks, line);
+    else enter(blocks, line, names);
+    const gem = gemOf(line);
+    return gem ? [dependency(gem, index + 1, Boolean(blocks.at(-1)?.isUnloaded))] : [];
+  });
+  return { value: { name: null, deps }, problems: [] };
+};
+
+// src/stack/readers/go-mod.ts
+var requirement = (found, { text: text2, line }, isListed) => {
+  const pattern = isListed ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/;
+  const pkg = pattern.exec(text2)?.[1];
+  if (pkg !== void 0) {
+    if (!/\/\/\s*indirect/.test(text2)) found.deps.push({ pkg, line });
+  } else if (isListed && text2 && !text2.startsWith("//")) {
+    found.problems.push(problemAt(line, "a require line this reader cannot parse"));
+  }
+};
+var readGoMod = (text2) => {
+  const found = { deps: [], problems: [] };
+  const lines = text2.split("\n").map((raw) => raw.trim());
+  const step6 = (isListed, current, index) => {
+    if (/^require\s*\($/.test(current)) return true;
+    if (isListed && current === ")") return false;
+    requirement(found, { text: current, line: index + 1 }, isListed);
+    return isListed;
+  };
+  lines.reduce(step6, false);
+  const modules = lines.flatMap((line) => /^module\s+(\S+)/.exec(line)?.[1] ?? []);
+  return {
+    value: { name: modules.at(-1) ?? null, deps: found.deps },
+    problems: found.problems
+  };
+};
+
+// src/stack/readers/backwards.ts
+var MAX_SPACES = 200;
+var MAX_STEPS = 400;
+var MAX_AFTER = 600;
+var MAX_WORD = 64;
+var mirrored = (text2) => text2.split("").reverse().join("");
+var blanks = (text2, limit) => Math.min(/^[ \t\r\n]*/.exec(text2)?.[0].length ?? 0, limit);
+var matching = (text2) => {
+  if (!text2.includes("(")) return null;
+  const depths = [];
+  for (const found of text2.matchAll(/[()]/g)) {
+    if (found[0] === ")") depths.push(found.index);
+    else {
+      depths.pop();
+      if (!depths.length) return found.index + 1;
+    }
+  }
+  return null;
+};
+var skipArguments = (back) => {
+  const spaces = blanks(back, MAX_SPACES);
+  if (!back.startsWith(")", spaces)) return { length: spaces, spare: 0 };
+  const within4 = back.slice(spaces, MAX_STEPS);
+  const length = matching(within4);
+  if (length === null) {
+    return { length: spaces + within4.length, spare: MAX_AFTER - MAX_STEPS - 1 };
+  }
+  return { length: spaces + length, spare: MAX_AFTER - spaces - length };
+};
+var wordBefore = (mirror, at2) => {
+  const start2 = mirror.length - at2;
+  if (!/^[A-Za-z0-9_) \t\r\n]/.test(mirror.charAt(start2))) return "";
+  const back = mirror.slice(start2, start2 + MAX_AFTER + MAX_SPACES + MAX_WORD);
+  const { length, spare } = skipArguments(back);
+  const rest2 = back.slice(length);
+  return mirrored(/^[A-Za-z0-9_]{0,64}/.exec(rest2.slice(blanks(rest2, spare)))?.[0] ?? "");
+};
+
+// src/stack/readers/gradle-pieces.ts
+var PIECE3 = /\n|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n]*(?:\\[\s\S]?[^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S]?[^'\\\n]*)*'?|[{};]|[^\n/"'{};\t\r ]+|\//g;
+var gradlePieces = (text2) => Array.from(text2.matchAll(PIECE3), (found) => ({ text: found[0], at: found.index }));
+
+// src/stack/readers/gradle.ts
+var RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
+var COORDINATES = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/;
+var MAX_STATEMENT = 300;
+var isRuntime = (blocks) => {
+  const [outer, inner] = blocks;
+  if (blocks.length === 1) return outer === "dependencies";
+  const isForAll = outer === "allprojects" || outer === "subprojects";
+  return blocks.length === 2 && isForAll && inner === "dependencies";
+};
+var CODE = /^(?:[^\n/]|\/(?![/*]))*/;
+var codeAt = (text2, at2) => CODE.exec(text2.slice(at2, at2 + MAX_STATEMENT))?.[0] ?? "";
+var statement = (script, at2, line) => {
+  if (!isRuntime(script.blocks)) return;
+  const code = codeAt(script.text, at2);
+  if (!RUNTIME.test(code)) return;
+  const pkg = COORDINATES.exec(code.replace(RUNTIME, ""))?.[1];
+  if (pkg !== void 0) script.deps.push({ pkg, line });
+  else if (/\blibs\./.test(code)) {
+    script.problems.push(problemAt(line, "version catalog not read"));
+  }
+};
+var mark = ({ blocks, mirror }, { text: text2, at: at2 }) => {
+  if (text2 === "{") blocks.push(wordBefore(mirror, at2));
+  if (text2 === "}") blocks.pop();
+  return text2 === "{" || text2 === "}" || text2 === ";";
+};
+var step2 = (script, place, piece) => {
+  const { text: text2, at: at2 } = piece;
+  if (text2 === "\n") return { line: place.line + 1, isStart: true };
+  if (text2.startsWith("/*")) {
+    return { ...place, line: place.line + text2.split("\n").length - 1 };
+  }
+  if (text2.startsWith("//")) return place;
+  if (place.isStart) statement(script, at2, place.line);
+  const isStart = mark(script, piece);
+  return isStart === place.isStart ? place : { line: place.line, isStart };
+};
+var readGradle = (text2) => {
+  const script = { text: text2, mirror: mirrored(text2), blocks: [], deps: [], problems: [] };
+  const start2 = { line: 1, isStart: true };
+  gradlePieces(text2).reduce((place, piece) => step2(script, place, piece), start2);
+  return { value: { name: null, deps: script.deps }, problems: script.problems };
+};
+
+// src/stack/readers/package-json.ts
+var TOKEN = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|[{}[\]:]|[^\s"{}[\]:]+/g;
+var tokensOf = (text2) => text2.split("\n").flatMap(
+  (line, index) => (line.match(TOKEN) ?? []).map((token) => ({ text: token, line: index + 1 }))
+);
+var unescaped = (quoted3) => (quoted3 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
+var noteKey = (sections, path, key3) => {
+  const name = unescaped(key3.text);
+  const [, above] = path;
+  if (path.length === 1 && !sections.has(name)) {
+    sections.set(name, { line: key3.line, keys: /* @__PURE__ */ new Map() });
+  } else if (path.length === 2 && typeof above === "string") {
+    const keys = sections.get(above)?.keys;
+    if (keys && !keys.has(name)) keys.set(name, key3.line);
+  }
+};
+var standsUnder = (tokens2, brace) => tokens2[brace - 1]?.text === ":" ? unescaped(tokens2[brace - 2]?.text) : null;
+var followBrackets = (path, tokens2, at2) => {
+  const text2 = tokens2[at2]?.text;
+  if (text2 === "{") path.push(standsUnder(tokens2, at2));
+  else if (text2 === "[") path.push(null);
+  else if (text2 === "}" || text2 === "]") path.pop();
+};
+var sectionsOf = (text2) => {
+  const tokens2 = tokensOf(text2);
   const sections = /* @__PURE__ */ new Map();
   const path = [];
-  let line = 1;
-  let pending = null;
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2[i];
-    if (c === "\n") line++;
-    else if (c === "{" || c === "[") {
-      path.push(c === "{" ? pending : null);
-      pending = null;
-    } else if (c === "}" || c === "]") path.pop();
-    else if (c === '"') {
-      const start2 = line;
-      let s = "";
-      for (i++; i < text2.length && text2[i] !== '"'; i++) {
-        if (text2[i] === "\\") s += text2[++i];
-        else s += text2[i];
-        if (text2[i] === "\n") line++;
-      }
-      let j = i + 1;
-      while (/\s/.test(text2[j] ?? "")) j++;
-      if (text2[j] !== ":") continue;
-      pending = s;
-      if (path.length === 1) sections.set(s, sections.get(s) ?? { line: start2, keys: /* @__PURE__ */ new Map() });
-      else if (path.length === 2 && path[1] !== null && sections.has(path[1]) && !sections.get(path[1]).keys.has(s)) sections.get(path[1]).keys.set(s, start2);
-    }
+  for (const [index, token] of tokens2.entries()) {
+    const isKey = token.text.startsWith('"') && tokens2[index + 1]?.text === ":";
+    if (isKey) noteKey(sections, path, token);
+    else followBrackets(path, tokens2, index);
   }
   return sections;
-}
-function jsonManifest(text2, sections) {
-  let json2;
-  try {
-    json2 = JSON.parse(text2);
-  } catch {
-    throw new Unreadable("not valid JSON");
+};
+var objectOf = (text2) => {
+  const parsed = attempt(() => parseJson(text2));
+  if (!parsed.ok) throw new Unreadable("not valid JSON");
+  if (!isRecord(parsed.value)) throw new Unreadable("not a JSON object");
+  return parsed.value;
+};
+var jsonManifest = (text2, section) => {
+  const json2 = objectOf(text2);
+  const found = sectionsOf(text2).get(section);
+  const block = json2[section] === void 0 ? {} : json2[section];
+  if (!isRecord(block)) throw new Unreadable(`${section} is not an object of names and versions`);
+  const deps = Object.keys(block).map((pkg) => ({
+    pkg,
+    line: found?.keys.get(pkg) ?? found?.line ?? 1
+  }));
+  const name = typeof json2["name"] === "string" ? json2["name"] : null;
+  return { value: { name, deps }, problems: [] };
+};
+var readNpm = (text2) => jsonManifest(text2, "dependencies");
+var readComposer = (text2) => {
+  const { value: value2, problems } = jsonManifest(text2, "require");
+  const deps = value2.deps.filter(({ pkg }) => pkg !== "php" && !pkg.startsWith("ext-"));
+  return { value: { ...value2, deps }, problems };
+};
+
+// src/stack/readers/pom-dependency.ts
+var POM_LEAVES = /* @__PURE__ */ new Set([
+  "groupId",
+  "artifactId",
+  "scope",
+  "optional"
+]);
+var isRuntime2 = ({ scope, optional }) => (!scope || scope === "compile" || scope === "runtime") && optional !== "true";
+var collect = ({ deps, problems }, found) => {
+  const { groupId, artifactId, artifactLine, line } = found;
+  if (!groupId || !artifactId) {
+    problems.push(problemAt(line, "a dependency without a group and an artifact"));
+  } else if (isRuntime2(found)) deps.push({ pkg: `${groupId}:${artifactId}`, line: artifactLine });
+};
+
+// src/stack/readers/xml.ts
+var PIECE4 = /<!--[\s\S]*?-->|<!--|<!\[CDATA\[[\s\S]*?\]\]>|<!\[CDATA\[|<[^>]*>|<|\n|[^<\n]+/g;
+var UNCLOSED = /* @__PURE__ */ new Set(["<!--", "<![CDATA[", "<"]);
+var upToUnclosed = function* (text2) {
+  for (const [piece] of text2.matchAll(PIECE4)) {
+    yield piece;
+    if (UNCLOSED.has(piece)) return;
   }
-  if (!json2 || typeof json2 !== "object" || Array.isArray(json2)) throw new Unreadable("not a JSON object");
-  const where3 = jsonLines(text2);
-  const deps = [];
-  const named = /* @__PURE__ */ new Set();
-  for (const s of sections) {
-    if (json2[s] !== void 0 && (!json2[s] || typeof json2[s] !== "object" || Array.isArray(json2[s]))) throw new Unreadable(`${s} is not an object of names and versions`);
-    const block = json2[s] ?? {};
-    for (const pkg of Object.keys(block)) {
-      if (!named.has(pkg) && named.add(pkg)) deps.push({ pkg, line: where3.get(s)?.keys.get(pkg) ?? where3.get(s)?.line ?? 1 });
-    }
+};
+var pieceOf = (piece) => {
+  if (UNCLOSED.has(piece)) return { kind: "unclosed" };
+  if (piece === "\n") return { kind: "text", text: piece, lines: 1 };
+  if (!piece.startsWith("<")) return { kind: "text", text: piece, lines: 0 };
+  const lines = piece.includes("\n") ? piece.split("\n").length - 1 : 0;
+  if (piece.startsWith("<!--")) return { kind: "comment", lines };
+  if (piece.startsWith("<![CDATA[")) return { kind: "text", text: piece.slice(9, -3), lines };
+  return { kind: "tag", inner: piece.slice(1, -1), lines };
+};
+var xmlPieces = (text2) => Array.from(upToUnclosed(text2), pieceOf);
+
+// src/stack/readers/pom.ts
+var unclosed2 = () => {
+  throw new Unreadable("an XML element or comment that is never closed");
+};
+var endLeaf = ({ open: open2 }, place) => {
+  const { leaf, dep, name } = place;
+  if (!leaf) return place;
+  const value2 = leaf.parts.join("").trim();
+  if (dep) return { ...place, leaf: null, dep: { ...dep, [leaf.tag]: value2 } };
+  const isOwn = leaf.tag === "artifactId" && open2.length === 2 && open2[0] === "project";
+  return { ...place, leaf: null, name: isOwn ? name ?? value2 : name };
+};
+var closeTag = (found, place, closing2) => {
+  const { open: open2 } = found;
+  if (open2.at(-1) !== closing2) throw new Unreadable("XML elements closed out of order");
+  const isDependency = open2.length === 3 && closing2 === "dependency";
+  open2.pop();
+  if (!place.dep || !isDependency) return place;
+  collect(found, place.dep);
+  return { ...place, dep: null };
+};
+var isDependencyAt = (open2) => open2.length === 3 && open2[0] === "project" && open2[1] === "dependencies" && open2[2] === "dependency";
+var isOwnName = (open2) => open2.length === 2 && open2[0] === "project" && open2[1] === "artifactId";
+var openInside = (open2, place, tag) => {
+  const { dep, line } = place;
+  if (!dep) return isOwnName(open2) ? { ...place, leaf: { tag, parts: [] } } : place;
+  if (open2.length !== 4 || !POM_LEAVES.has(tag)) return place;
+  const at2 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
+  return { ...place, dep: at2, leaf: { tag, parts: [] } };
+};
+var openTag = ({ open: open2 }, place, inner) => {
+  const tag = /^[^ \t\r\n/]*/.exec(inner)?.[0] ?? "";
+  if (inner.endsWith("/")) return place;
+  open2.push(tag);
+  return openInside(open2, place, tag);
+};
+var readTag = (found, before, piece) => {
+  const ended = endLeaf(found, before);
+  const place = { ...ended, line: ended.line + piece.lines };
+  const { inner } = piece;
+  if (inner.startsWith("?") || inner.startsWith("!")) return place;
+  if (inner.startsWith("/")) return closeTag(found, place, inner.slice(1).trim());
+  const next = openTag(found, place, inner);
+  const isNew = isDependencyAt(found.open) && !inner.endsWith("/");
+  return isNew ? { ...next, dep: { line: ended.line } } : next;
+};
+var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
+var step3 = (found, place, piece) => {
+  switch (piece.kind) {
+    case "unclosed":
+      endLeaf(found, place);
+      return unclosed2();
+    case "tag":
+      return readTag(found, place, piece);
+    case "text":
+      place.leaf?.parts.push(piece.text);
+      return passed(place, piece.lines);
+    case "comment":
+      return passed(place, piece.lines);
   }
-  return { name: typeof json2.name === "string" ? json2.name : null, deps };
-}
-var isNameChar = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c === "." || c === "_" || c === "-";
-var isBlank2 = (c) => c === " " || c === "	" || c === "\r" || c === "\n";
-function pipName(s) {
-  if (!s || !isNameChar(s[0]) || s[0] === "." || s[0] === "_" || s[0] === "-") return null;
-  let i = 1;
-  while (i < s.length && isNameChar(s[i])) i++;
-  const pkg = s.slice(0, i);
-  while (isBlank2(s[i])) i++;
-  if (s[i] === "[") {
-    const close2 = s.indexOf("]", i);
-    if (close2 < 0) return null;
-    i = close2 + 1;
-    while (isBlank2(s[i])) i++;
+};
+var readPom = (text2) => {
+  const found = { open: [], deps: [], problems: [] };
+  const start2 = { line: 1, dep: null, leaf: null, name: null };
+  const { name } = xmlPieces(text2).reduce((place, piece) => step3(found, place, piece), start2);
+  if (found.open.length) unclosed2();
+  return { value: { name, deps: found.deps }, problems: found.problems };
+};
+
+// src/stack/readers/pip-name.ts
+var REQUIREMENT = /^([A-Za-z0-9][A-Za-z0-9._-]*)[ \t\r\n]*(?:\[[^\]]*\][ \t\r\n]*)?(?=$|[;@(<>=!~])/;
+var pipName = (text2) => REQUIREMENT.exec(text2)?.[1] ?? null;
+
+// src/stack/readers/toml.ts
+var STRING = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
+var contentOf = (quoted3) => quoted3.startsWith('"') ? quoted3.slice(1, -1).replace(/\\([\s\S])/g, "$1") : quoted3.slice(1, -1);
+var quotedStrings = (line) => {
+  const found = [];
+  for (const [quoted3] of line.matchAll(STRING)) {
+    if (quoted3.length === 1) break;
+    found.push(contentOf(quoted3));
   }
-  return i >= s.length || s[i] === ";" || s[i] === "@" || s[i] === "(" || "<>=!~".includes(s[i]) ? pkg : null;
-}
-function quotedStrings(s) {
-  const out = [];
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c !== '"' && c !== "'") continue;
-    let j = i + 1;
-    let text2 = "";
-    while (j < s.length && s[j] !== c) {
-      if (c === '"' && s[j] === "\\") j++;
-      text2 += s[j] ?? "";
-      j++;
-    }
-    if (j >= s.length) break;
-    out.push(text2);
-    i = j;
+  return found;
+};
+var lengthOf = (pattern, line) => pattern.exec(line)?.[0].length ?? 0;
+var tableHead = (line) => {
+  const open2 = lengthOf(/^\[*/, line);
+  const close2 = line.length - lengthOf(/(?<!\])\]+$/, line);
+  if (open2 === 0 || close2 === line.length) return null;
+  const name = line.slice(open2, close2).trim();
+  return name && !name.includes("]") ? name : null;
+};
+var BRACKET = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|'[^']*'?|[[\]]/g;
+var STEPS = { "[": 1, "]": -1 };
+var bracketDepth = (line) => (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
+
+// src/stack/readers/pyproject.ts
+var listed2 = (found, text2, line) => {
+  for (const each of quotedStrings(text2)) {
+    if (/extra\s*==/.test(each)) continue;
+    const pkg = pipName(each.trim());
+    if (pkg === null) found.problems.push(problemAt(line, "a dependency this reader cannot parse"));
+    else found.deps.push({ pkg, line });
   }
-  return out;
-}
-function tableHead(line) {
-  let a = 0;
-  while (line[a] === "[") a++;
-  let b = line.length;
-  while (b > a && line[b - 1] === "]") b--;
-  if (a === 0 || b === line.length) return null;
-  const mid = line.slice(a, b).trim();
-  return mid && !mid.includes("]") ? mid : null;
-}
+};
+var poetry = (found, text2, line) => {
+  const pkg = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(text2)?.[1];
+  if (pkg === void 0) {
+    found.problems.push(problemAt(line, "a dependency line this reader cannot parse"));
+  } else if (pkg.toLowerCase() !== "python" && !/\boptional\s*=\s*true\b/.test(text2)) {
+    found.deps.push({ pkg, line });
+  }
+};
+var openList = (found, text2, line) => {
+  if (!text2.includes("[")) {
+    throw new Unreadable(problemAt(line, "dependencies that are not a list"));
+  }
+  const list3 = text2.slice(text2.indexOf("["));
+  listed2(found, list3, line);
+  return bracketDepth(list3);
+};
+var enterTable = (found, table2, line) => {
+  if (!/^tool\.poetry\.dependencies\./.test(table2)) return;
+  const why = "a dependency written as its own table, which this reader does not read";
+  found.problems.push(problemAt(line, why));
+};
+var inTable = (found, place, { text: text2, line }) => {
+  const head = tableHead(text2);
+  if (head !== null) {
+    enterTable(found, head, line);
+    return { ...place, table: head };
+  }
+  const isList = place.table === "project" && /^dependencies\s*=/.test(text2);
+  const depth = isList ? openList(found, text2, line) : place.depth;
+  if (place.table === "tool.poetry.dependencies" && text2) poetry(found, text2, line);
+  return { ...place, depth };
+};
+var nameOf = ({ table: table2, name }, text2) => {
+  const found = /^name\s*=\s*["']([^"']+)["']/.exec(text2)?.[1];
+  const isOwn = table2 === "project" || table2 === "tool.poetry";
+  return found !== void 0 && isOwn ? found : name;
+};
+var step4 = (found, place, current) => {
+  if (place.depth > 0) {
+    listed2(found, current.text, current.line);
+    return { ...place, depth: place.depth + bracketDepth(current.text) };
+  }
+  const next = inTable(found, place, current);
+  return { ...next, name: nameOf(next, current.text) };
+};
+var readPyproject = (text2) => {
+  const found = { deps: [], problems: [] };
+  const lines = text2.split("\n").map((raw, index) => ({ text: raw.replace(/(^|\s)#.*$/, "").trim(), line: index + 1 }));
+  const start2 = { table: "", depth: 0, name: null };
+  const { name } = lines.reduce((place, line) => step4(found, place, line), start2);
+  return { value: { name, deps: found.deps }, problems: found.problems };
+};
+
+// src/stack/readers/requirements.ts
 var EGG = /[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)/;
-function readRequirements(text2, problems) {
-  const deps = [];
-  const includes = [];
-  text2.split("\n").forEach((raw, i) => {
-    let line = raw.replace(/\s#.*$/, "").trim();
-    const inc = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(line);
-    if (inc) includes.push({ path: inc[1], line: i + 1 });
-    const con = /^(?:-c|--constraint)[\s=]*(\S+)/.exec(line);
-    if (con) includes.push({ path: con[1], line: i + 1, constraint: true });
-    line = line.replace(/^(?:-e|--editable)[\s=]+/, (m) => line.length > m.length ? "" : m);
-    const editable = line !== raw.replace(/\s#.*$/, "").trim();
-    if (!line || line.startsWith("#") || line.startsWith("-") && !editable || /extra\s*==/.test(line)) return;
-    if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|git\+|file:|\.{0,2}\/|\.$)/.test(line)) {
-      const egg = EGG.exec(raw.trim());
-      if (egg) deps.push({ pkg: egg[1], line: i + 1 });
-      else note(problems, i + 1, "a URL or path requirement");
-      return;
-    }
-    const pkg = pipName(line);
-    if (pkg) deps.push({ pkg, line: i + 1 });
-  });
-  return { name: null, deps, includes };
-}
-function bracketDepth(s) {
-  let depth = 0;
-  let quote = null;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "[") depth++;
-    else if (c === "]") depth--;
-  }
-  return depth;
-}
-function readPyproject(text2, problems) {
-  const deps = [];
-  let name = null;
-  let table2 = "";
-  let open2 = false;
-  let depth = 0;
-  const quoted3 = (s, i) => {
-    for (const text3 of quotedStrings(s)) {
-      const pkg = pipName(text3.trim());
-      if (/extra\s*==/.test(text3)) continue;
-      if (pkg) deps.push({ pkg, line: i + 1 });
-      else note(problems, i + 1, "a dependency this reader cannot parse");
-    }
+var FETCHED = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|git\+|file:|\.{0,2}\/|\.$)/;
+var includeOf = (text2, line) => {
+  const file = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(text2)?.[1];
+  if (file !== void 0) return { path: file, line };
+  const constraint = /^(?:-c|--constraint)[\s=]*(\S+)/.exec(text2)?.[1];
+  return constraint === void 0 ? null : { path: constraint, line, constraint: true };
+};
+var fetched = (raw, line) => {
+  const egg = EGG.exec(raw.trim())?.[1];
+  if (egg !== void 0) return { dep: { pkg: egg, line } };
+  return { problem: problemAt(line, "a URL or path requirement") };
+};
+var packageOf = (raw, line) => {
+  const written = raw.replace(/\s#.*$/, "").trim();
+  const text2 = written.replace(
+    /^(?:-e|--editable)[\s=]+/,
+    (flag) => written.length > flag.length ? "" : flag
+  );
+  if (!text2 || /^[#-]/.test(text2) || /extra\s*==/.test(text2)) return {};
+  if (FETCHED.test(text2)) return fetched(raw, line);
+  const pkg = pipName(text2);
+  return pkg === null ? {} : { dep: { pkg, line } };
+};
+var readLine = (raw, line) => {
+  const include = includeOf(raw.replace(/\s#.*$/, "").trim(), line);
+  return { ...packageOf(raw, line), ...include ? { include } : {} };
+};
+var readRequirements = (text2) => {
+  const lines = text2.split("\n").map((raw, index) => readLine(raw, index + 1));
+  return {
+    value: {
+      name: null,
+      deps: lines.flatMap(({ dep }) => dep ?? []),
+      includes: lines.flatMap(({ include }) => include ?? [])
+    },
+    problems: lines.flatMap(({ problem }) => problem ?? [])
   };
-  text2.split("\n").forEach((raw, i) => {
-    const line = raw.replace(/(^|\s)#.*$/, "").trim();
-    if (open2) {
-      quoted3(line, i);
-      depth += bracketDepth(line);
-      open2 = depth > 0;
-      return;
-    }
-    const head = tableHead(line);
-    if (head) {
-      table2 = head;
-      if (/^tool\.poetry\.dependencies\./.test(table2)) note(problems, i + 1, "a dependency written as its own table, which this reader does not read");
-    } else if (table2 === "project" && /^dependencies\s*=/.test(line)) {
-      if (!line.includes("[")) throw new Unreadable(`line ${i + 1}: dependencies that are not a list`);
-      quoted3(line.slice(line.indexOf("[")), i);
-      depth = bracketDepth(line.slice(line.indexOf("[")));
-      open2 = depth > 0;
-    } else if (table2 === "tool.poetry.dependencies" && line) {
-      const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(line);
-      if (!m) note(problems, i + 1, "a dependency line this reader cannot parse");
-      else if (m[1].toLowerCase() !== "python" && !/\boptional\s*=\s*true\b/.test(line)) deps.push({ pkg: m[1], line: i + 1 });
-    }
-    const n = /^name\s*=\s*["']([^"']+)["']/.exec(line);
-    if (n && (table2 === "project" || table2 === "tool.poetry")) name = n[1];
-  });
-  return { name, deps };
-}
-function readGoMod(text2, problems) {
-  const deps = [];
-  let name = null;
-  let block = false;
-  text2.split("\n").forEach((raw, i) => {
-    const line = raw.trim();
-    const mod = /^module\s+(\S+)/.exec(line);
-    if (mod) name = mod[1];
-    if (/^require\s*\($/.test(line)) block = true;
-    else if (block && line === ")") block = false;
-    else {
-      const m = (block ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/).exec(line);
-      if (m && !/\/\/\s*indirect/.test(line)) deps.push({ pkg: m[1], line: i + 1 });
-      else if (!m && block && line && !line.startsWith("//")) note(problems, i + 1, "a require line this reader cannot parse");
-    }
-  });
-  return { name, deps };
-}
-var POM_LEAVES = /* @__PURE__ */ new Set(["groupId", "artifactId", "scope", "optional"]);
-function readPom(text2, problems) {
-  const open2 = [];
-  const deps = [];
-  let name = null;
-  let line = 1;
-  let dep = null;
-  let leaf = null;
-  const unclosed2 = () => new Unreadable("an XML element or comment that is never closed");
-  const newlines = (from, to) => {
-    for (let k = from; k < to; k++) if (text2.charCodeAt(k) === 10) line++;
+};
+
+// src/stack/readers/spec.ts
+var METHODS = /* @__PURE__ */ new Set([
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+  "head",
+  "options"
+]);
+var entriesOf = (node) => node && "entries" in node ? node.entries : [];
+var baseOf2 = (root2) => {
+  const info = entry(root2, "info");
+  const title = entry(info?.value, "title");
+  return { title: scalar(title?.value) ?? "", titleLine: title?.line ?? info?.line ?? 1 };
+};
+var channelOf = ({ key: key3, line, value: channel }) => ({
+  name: key3,
+  line,
+  operations: entriesOf(channel).filter((each) => each.key === "publish" || each.key === "subscribe").map((each) => ({
+    op: `${each.key} ${scalar(value(each.value, "operationId")) ?? ""}`.trim(),
+    line: each.line
+  }))
+});
+var eventsOf = (root2) => {
+  const [server] = entriesOf(value(root2, "servers"));
+  return {
+    ...baseOf2(root2),
+    type: "asyncapi",
+    protocol: (scalar(value(server?.value, "protocol")) ?? "").toLowerCase(),
+    channels: entriesOf(value(root2, "channels")).map(channelOf)
   };
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2[i];
-    if (c === "\n") {
-      line++;
-      continue;
-    }
-    if (c !== "<") continue;
-    if (text2.startsWith("<!--", i)) {
-      const end2 = text2.indexOf("-->", i + 4);
-      if (end2 < 0) throw unclosed2();
-      if (leaf) {
-        leaf.text += text2.slice(leaf.from, i);
-        leaf.from = end2 + 3;
-      }
-      newlines(i, end2);
-      i = end2 + 2;
-      continue;
-    }
-    if (text2.startsWith("<![CDATA[", i)) {
-      const end2 = text2.indexOf("]]>", i);
-      if (end2 < 0) throw unclosed2();
-      if (leaf) {
-        leaf.text += text2.slice(leaf.from, i) + text2.slice(i + 9, end2);
-        leaf.from = end2 + 3;
-      }
-      newlines(i, end2);
-      i = end2 + 2;
-      continue;
-    }
-    if (leaf) {
-      leaf.value = (leaf.text + text2.slice(leaf.from, i)).trim();
-      if (dep) dep[leaf.name] = leaf.value;
-      else if (leaf.name === "artifactId" && open2.length === 2 && open2[0] === "project") name ??= leaf.value;
-      leaf = null;
-    }
-    const gt = text2.indexOf(">", i);
-    if (gt < 0) throw unclosed2();
-    const tagLine = line;
-    newlines(i, gt);
-    const inner = text2.slice(i + 1, gt);
-    i = gt;
-    if (inner[0] === "?" || inner[0] === "!") continue;
-    if (inner[0] === "/") {
-      const closing2 = inner.slice(1).trim();
-      if (open2.length === 0 || open2[open2.length - 1] !== closing2) throw new Unreadable("XML elements closed out of order");
-      if (dep && open2.length === 3 && closing2 === "dependency") {
-        const { groupId, artifactId, scope, optional } = dep;
-        if (!groupId || !artifactId) note(problems, dep.line, "a dependency without a group and an artifact");
-        else if (!(scope && scope !== "compile" && scope !== "runtime" || optional === "true")) deps.push({ pkg: `${groupId}:${artifactId}`, line: dep.artifactLine });
-        dep = null;
-      }
-      open2.pop();
-      continue;
-    }
-    let end = 0;
-    while (end < inner.length && !isSpace(inner[end]) && inner[end] !== "/") end++;
-    const tag = inner.slice(0, end);
-    if (inner.endsWith("/")) continue;
-    open2.push(tag);
-    if (open2.length === 3 && open2[0] === "project" && open2[1] === "dependencies" && tag === "dependency") dep = { line: tagLine };
-    else if (dep && open2.length === 4 && POM_LEAVES.has(tag)) {
-      leaf = { name: tag, from: gt + 1, text: "" };
-      if (tag === "artifactId") dep.artifactLine = line;
-    } else if (!dep && open2.length === 2 && open2[0] === "project" && tag === "artifactId") leaf = { name: tag, from: gt + 1, text: "" };
-  }
-  if (open2.length) throw unclosed2();
-  return { name, deps };
-}
-var GRADLE_RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
-var isSpace = (c) => c === " " || c === "	" || c === "\r" || c === "\n";
-var isWord = (c) => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c === "_";
-function wordBefore(text2, at2) {
-  let j = at2 - 1;
-  let steps2 = 0;
-  while (j >= 0 && isSpace(text2[j]) && steps2++ < 200) j--;
-  if (text2[j] === ")") {
-    let depth = 0;
-    while (j >= 0 && steps2++ < 400) {
-      if (text2[j] === ")") depth++;
-      else if (text2[j] === "(" && --depth === 0) {
-        j--;
-        break;
-      }
-      j--;
-    }
-    while (j >= 0 && isSpace(text2[j]) && steps2++ < 600) j--;
-  }
-  const end = j;
-  while (j >= 0 && isWord(text2[j]) && end - j < 64) j--;
-  return text2.slice(j + 1, end + 1);
-}
-function readGradle(text2, problems) {
-  const deps = [];
-  const stack = [];
-  let line = 1;
-  let start2 = true;
-  const runtime = () => stack.length === 1 && stack[0] === "dependencies" || stack.length === 2 && (stack[0] === "allprojects" || stack[0] === "subprojects") && stack[1] === "dependencies";
-  const statement = (at2) => {
-    if (!runtime()) return;
-    const seg = text2.slice(at2, at2 + 300).split("\n")[0].split("//")[0].split("/*")[0];
-    if (!GRADLE_RUNTIME.test(seg)) return;
-    const m = /["']([\w.-]+:[\w.-]+)(?::[^"']*)?["']/.exec(seg.replace(GRADLE_RUNTIME, ""));
-    if (m) deps.push({ pkg: m[1], line });
-    else if (/\blibs\./.test(seg)) note(problems, line, "version catalog not read");
-  };
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2[i];
-    if (c === "\n") {
-      line++;
-      start2 = true;
-    } else if (c === "/" && text2[i + 1] === "/") {
-      while (i + 1 < text2.length && text2[i + 1] !== "\n") i++;
-    } else if (c === "/" && text2[i + 1] === "*") {
-      for (i += 2; i < text2.length && !(text2[i] === "*" && text2[i + 1] === "/"); i++) if (text2[i] === "\n") line++;
-      i++;
-    } else if (!isSpace(c)) {
-      if (start2) {
-        start2 = false;
-        statement(i);
-      }
-      if (c === '"' || c === "'") {
-        let j = i + 1;
-        while (j < text2.length && text2[j] !== c && text2[j] !== "\n") j += text2[j] === "\\" ? 2 : 1;
-        i = Math.min(j, text2.length - 1);
-        if (text2[i] === "\n") i--;
-      } else if (c === "{") {
-        stack.push(wordBefore(text2, i));
-        start2 = true;
-      } else if (c === "}") {
-        stack.pop();
-        start2 = true;
-      } else if (c === ";") start2 = true;
-    }
-  }
-  return { name: null, deps };
-}
-var GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
-function groupNames(line) {
-  const s = line.trim();
-  if (!s.startsWith("group") || isWord(s[5] ?? " ")) return null;
-  let rest2 = s.slice(5).trimEnd();
-  if (!rest2.endsWith("do") || isWord(rest2[rest2.length - 3] ?? " ")) return null;
-  rest2 = rest2.slice(0, -2).trim();
-  if (rest2.startsWith("(")) rest2 = rest2.slice(1).trim();
-  return rest2.endsWith(")") ? rest2.slice(0, -1) : rest2;
-}
-function gemLine(line) {
-  const s = line.trimStart();
-  if (!s.startsWith("gem") || isWord(s[3] ?? " ")) return null;
-  let i = 3;
-  while (isSpace(s[i])) i++;
-  if (s[i] === "(") {
-    i++;
-    while (isSpace(s[i])) i++;
-  }
-  const q = s[i];
-  if (q !== '"' && q !== "'") return null;
-  const end = s.indexOf(q, i + 1);
-  const pkg = end < 0 ? "" : s.slice(i + 1, end);
-  return pkg && !pkg.includes('"') && !pkg.includes("'") ? { pkg, rest: s.slice(end + 1) } : null;
-}
-function readGemfile(text2) {
-  const deps = [];
-  const groups = [];
-  let nonRuntime = 0;
-  text2.split("\n").forEach((raw, i) => {
-    const line = raw.replace(/\s#.*$/, "");
-    const indent2 = line.length - line.trimStart().length;
-    const names = groupNames(line);
-    if (names !== null) {
-      const runtime = /\bdefault\b/.test(names);
-      groups.push({ indent: indent2, runtime });
-      if (!runtime) nonRuntime++;
-    } else if (line.trimStart().startsWith("end") && !isWord(line.trimStart()[3] ?? " ") && groups.length && groups[groups.length - 1].indent === indent2) {
-      if (!groups.pop().runtime) nonRuntime--;
-    }
-    const gem = gemLine(line);
-    if (!gem) return;
-    const dev = GROUP_KEY.test(gem.rest) && !/\bdefault\b/.test(gem.rest) || nonRuntime > 0;
-    deps.push({ pkg: gem.pkg, line: i + 1, dev, noRequire: /\brequire:\s*false\b|:require\s*=>\s*false\b/.test(gem.rest) });
+};
+var requestsOf = (root2) => ({
+  ...baseOf2(root2),
+  type: "openapi",
+  operations: entriesOf(value(root2, "paths")).flatMap(
+    (path) => entriesOf(path.value).filter((method) => METHODS.has(method.key)).map((method) => ({ op: `${method.key.toUpperCase()} ${path.key}`, line: method.line }))
+  )
+});
+var specsOf = (root2) => {
+  if (entry(root2, "asyncapi")) return [eventsOf(root2)];
+  return entry(root2, "openapi") || entry(root2, "swagger") ? [requestsOf(root2)] : [];
+};
+var readSpec = (text2) => readDocuments(text2, (root2) => ({ value: specsOf(root2), problems: [] }));
+
+// src/stack/readers/workloads.ts
+var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
+var podOf = (spec) => value(value(value(value(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value(value(spec, "template"), "spec");
+var containersOf = (node) => {
+  const kind = scalar(value(node, "kind"));
+  if (kind === void 0 || !WORKLOADS.test(kind)) return [];
+  const name = entry(value(node, "metadata"), "name");
+  return items(value(podOf(value(node, "spec")), "containers")).flatMap((container) => {
+    const image = entry(container, "image");
+    if (!name || !image) return [];
+    const found = { name: scalar(name.value), line: name.line };
+    return [{ ...found, image: scalar(image.value), imageLine: image.line, kind }];
   });
-  return { name: null, deps };
-}
-var readNpm = (text2) => jsonManifest(text2, ["dependencies"]);
-function readComposer(text2) {
-  const got = jsonManifest(text2, ["require"]);
-  return { ...got, deps: got.deps.filter((d) => d.pkg !== "php" && !d.pkg.startsWith("ext-")) };
-}
+};
+var readKube = (text2) => readDocuments(text2, (node) => ({ value: [...containersOf(node)], problems: [] }));
+var chartOf = ({ key: key3, line, value: chart }) => {
+  const image = entry(chart, "image");
+  if (!image || scalar(value(chart, "enabled")) === "false") return [];
+  const repository = scalar(image.value) ?? scalar(value(image.value, "repository"));
+  if (!repository) return [];
+  const imageLine = entry(image.value, "repository")?.line ?? image.line;
+  return [{ name: key3, line, image: repository, imageLine }];
+};
+var readHelm = (text2) => readDocuments(text2, (root2) => ({
+  value: "entries" in root2 ? root2.entries.flatMap(chartOf) : [],
+  problems: []
+}));
 
 // src/lib/stack-packages.json
 var stack_packages_default = {
@@ -3684,6 +3786,7 @@ var GROUP = { package: "client", import: "client", "key-use": "client", compose:
 var OWN = 3;
 var KNOWN = 2;
 var GUESS = 1;
+var esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var ALIAS = /* @__PURE__ */ new Map();
 var PACKAGES = {};
 for (const [key3, svc] of Object.entries(stack_packages_default.services)) {
@@ -3920,12 +4023,11 @@ function scanStack(root2, { stats = {} } = {}) {
   const sources2 = [];
   Object.assign(stats, { filesRead: 0, peakHeld: 0 });
   const attempt2 = (f, text2, read4) => {
-    const problems = [];
     try {
-      const got = read4(text2, problems);
+      const { value: value2, problems } = read4(text2);
       inputs.push(f.rel);
       for (const why of problems) unread.push({ file: f.rel, reason: why });
-      return got;
+      return value2;
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
       unread.push({ file: f.rel, reason: e.message });
@@ -3976,10 +4078,9 @@ function scanStack(root2, { stats = {} } = {}) {
           continue;
         }
         inputs.push(rel);
-        const problems = [];
         const capped = capLines(got.text);
         if (capped.long) unread.push({ file: rel, reason: LONG_LINES });
-        const sub = readRequirements(capped.text, problems);
+        const { value: sub, problems } = readRequirements(capped.text);
         for (const why of problems) unread.push({ file: rel, reason: why });
         for (const d of sub.deps) deps.push({ ...d, file: rel });
         for (const d of followIncludes(rel, sub.includes, depth + 1, seen)) deps.push(d);
@@ -4510,17 +4611,17 @@ function partMatches(p, s) {
   let pi = 0;
   let si = 0;
   let star = -1;
-  let mark = 0;
+  let mark2 = 0;
   while (si < s.length) {
     if (pi < p.length && p[pi] === s[si]) {
       pi++;
       si++;
     } else if (pi < p.length && p[pi] === "*") {
       star = pi++;
-      mark = si;
+      mark2 = si;
     } else if (star !== -1) {
       pi = star + 1;
-      si = ++mark;
+      si = ++mark2;
     } else return false;
   }
   while (pi < p.length && p[pi] === "*") pi++;
@@ -4749,7 +4850,7 @@ function checkSize(brief, limit, name) {
 }
 
 // src/lib/first.mjs
-var baseOf2 = (approval) => approval?.base ?? approval?.head ?? null;
+var baseOf3 = (approval) => approval?.base ?? approval?.head ?? null;
 function firstReviewer2(root2, kind) {
   const row2 = reviewRole(root2, kind);
   if (!row2) return null;
@@ -4762,10 +4863,10 @@ function firstReview(root2, phase, kind, text2, approval) {
   const ledger = readLedger(root2);
   if (!ledger.ok) return { ok: false, why: ledger.why };
   const review = sha256(text2);
-  const now = () => fingerprintOf(root2, phase, { kind, base: baseOf2(approval) });
-  const fetched = ledger.entries.filter((e) => e.type === "review" && e.slot === "first" && e.phase === phase && e.kind === kind && e.review === review).at(-1);
-  if (fetched) {
-    const current = fetched.fingerprint === now();
+  const now = () => fingerprintOf(root2, phase, { kind, base: baseOf3(approval) });
+  const fetched2 = ledger.entries.filter((e) => e.type === "review" && e.slot === "first" && e.phase === phase && e.kind === kind && e.review === review).at(-1);
+  if (fetched2) {
+    const current = fetched2.fingerprint === now();
     if (kind === "code") return { ok: true, via: "fetched", stale: current ? null : stale(kind) };
     return current ? { ok: true, via: "fetched" } : { ok: false, why: stale(kind) };
   }
@@ -5223,8 +5324,8 @@ function formatHosts(rows3, installed = []) {
   const width = (key3) => Math.max(...rows3.map((r) => r[key3].length));
   const lines = [];
   for (const r of rows3) {
-    const mark = installed.includes(KEYS[r.name]) ? " (installed here)" : "";
-    lines.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark}`);
+    const mark2 = installed.includes(KEYS[r.name]) ? " (installed here)" : "";
+    lines.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark2}`);
     lines.push(`    ported: ${r.ported}`, `    watch for: ${r.cautions}`, `    checked ${r.checked}`);
   }
   return lines.join("\n");
@@ -6048,15 +6149,15 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
   const front = `${project}_front`;
   const reasons = [];
   const rows3 = [];
-  const note2 = (reason2) => reasons.push({ container: null, service: null, reason: reason2 });
-  if (!network) note2(`the network ${sealed} does not exist`);
+  const note = (reason2) => reasons.push({ container: null, service: null, reason: reason2 });
+  if (!network) note(`the network ${sealed} does not exist`);
   else {
-    if (network.Internal !== true) note2(`the network ${sealed} is not marked internal (field Internal), so it has a route out`);
-    if (network.Labels?.[LABEL] !== project) note2(`the network ${sealed} was not created by this run: it does not carry the label of compose project ${project}`);
+    if (network.Internal !== true) note(`the network ${sealed} is not marked internal (field Internal), so it has a route out`);
+    if (network.Labels?.[LABEL] !== project) note(`the network ${sealed} was not created by this run: it does not carry the label of compose project ${project}`);
     const ids = new Set(containers.map((c) => c.Id));
-    for (const [id, c] of Object.entries(network.Containers ?? {})) if (!ids.has(id)) note2(`container ${c?.Name ?? id} is attached to ${sealed} but is not part of this simulation`);
+    for (const [id, c] of Object.entries(network.Containers ?? {})) if (!ids.has(id)) note(`container ${c?.Name ?? id} is attached to ${sealed} but is not part of this simulation`);
   }
-  if (!containers.length) note2("no container was created, so there is nothing to inspect");
+  if (!containers.length) note("no container was created, so there is nothing to inspect");
   for (const raw of containers) {
     const name = String(raw.Name ?? "").replace(/^\//, "");
     const service = raw.Config?.Labels?.["com.docker.compose.service"] ?? name;
@@ -6113,8 +6214,8 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
     if ((raw.Config?.WorkingDir ?? "") !== (imageConfig.WorkingDir ?? "")) wrong("WorkingDir");
     if (!none(host.CapDrop)) wrong("CapDrop");
     if (!same(nets, [front, sealed].sort())) why(`is attached to ${nets.join(", ")}, not to the sealed and front networks alone (field Networks)`);
-    const listed3 = ports(host.PortBindings).sort();
-    if (!same(listed3, door.ports.map(String).sort())) why(`publishes ${listed3.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`);
+    const listed4 = ports(host.PortBindings).sort();
+    if (!same(listed4, door.ports.map(String).sort())) why(`publishes ${listed4.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`);
     for (const list3 of Object.values(host.PortBindings ?? {})) if (list3?.length !== 1 || list3[0].HostIp !== "127.0.0.1" || !["", "0"].includes(list3[0].HostPort)) why("publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)");
   }
   return { sealed: reasons.length === 0, reasons, containers: rows3 };
@@ -6187,8 +6288,8 @@ function dockerDiagnostics(root2) {
     if (free.bavail * free.bsize < MIN_DISK) warn(`less than 5 GB of disk is free in ${root2}; images and volumes need room`);
     let images = [PROBE_IMAGE];
     try {
-      const listed3 = dockerSync(root2, composeArgs(root2, loadManifest(root2), "config", "--images"));
-      if (listed3.status === 0) images = [...images, ...listed3.stdout.split("\n").map((s) => s.trim()).filter(Boolean)];
+      const listed4 = dockerSync(root2, composeArgs(root2, loadManifest(root2), "config", "--images"));
+      if (listed4.status === 0) images = [...images, ...listed4.stdout.split("\n").map((s) => s.trim()).filter(Boolean)];
     } catch {
       warn(`${MANIFEST} has problems; sim up will say which`);
     }
@@ -6208,7 +6309,7 @@ var refuse3 = (m) => {
   throw new SimRefusal(m);
 };
 var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
-var serviceOf = (c) => c.Config?.Labels?.["com.docker.compose.service"] ?? "";
+var serviceOf2 = (c) => c.Config?.Labels?.["com.docker.compose.service"] ?? "";
 var recordFile = (root2) => ppPath(root2, "runs", `phase-${currentPhase(root2)}-sim.json`);
 var composeFile = (root2) => ppPath(root2, "cache", `phase-${currentPhase(root2)}-sim.compose.json`);
 function markInterrupted(root2, run2) {
@@ -6277,7 +6378,7 @@ function teardown(root2, project) {
   return { containers, networks, volumes };
 }
 function noteAfter(root2, project) {
-  const services = inspect(root2, containerIds(root2, project)).map((c) => ({ service: serviceOf(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
+  const services = inspect(root2, containerIds(root2, project)).map((c) => ({ service: serviceOf2(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
   const after = { at: (/* @__PURE__ */ new Date()).toISOString(), services, faults: activeFaults(root2).length };
   writeJson(recordFile(root2), { ...readJson(recordFile(root2), {}), after });
   return after;
@@ -6299,7 +6400,7 @@ function simDown(root2, out) {
   }
 }
 function readiness(manifest, containers) {
-  const by = new Map(containers.map((c) => [serviceOf(c), c]));
+  const by = new Map(containers.map((c) => [serviceOf2(c), c]));
   let fatal = null;
   let waiting = null;
   const all = [...Object.entries(manifest.services).map(([s, v]) => [s, v.health]), [DOOR, "healthcheck"]];
@@ -6408,7 +6509,7 @@ ${logs.stderr}`, 20)}`);
       await settle(sleep2(1e3));
     }
     const live = inspect(root2, containerIds(root2, project));
-    const doorBox = live.find((c) => serviceOf(c) === DOOR);
+    const doorBox = live.find((c) => serviceOf2(c) === DOOR);
     const hostOf2 = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
     if (!hostOf2(door.ports[0])) fail("the door has no published port, so the host has no way in");
     if (!opts.online) {
@@ -6458,14 +6559,14 @@ ${active.map((f) => `  ${faultText(f)}`).join("\n")}`);
     return;
   }
   out(`compose project ${project}`);
-  for (const c of live) out(`  ${serviceOf(c).padEnd(16)} ${c.State?.Status}${c.State?.Health ? ` (${c.State.Health.Status})` : c.State?.Status === "exited" ? ` (exit ${c.State.ExitCode})` : ""}`);
+  for (const c of live) out(`  ${serviceOf2(c).padEnd(16)} ${c.State?.Status}${c.State?.Health ? ` (${c.State.Health.Status})` : c.State?.Status === "exited" ? ` (exit ${c.State.ExitCode})` : ""}`);
   const seal = judgeNow(root2, project, doorSpec(manifest.door));
   if (seal.sealed && saved?.sealed) out(`network: sealed (checked ${saved.at}, probe ${Object.values(saved.probe ?? {}).length ? "passed" : "not recorded"})`);
   else out(`network: not sealed${seal.sealed ? ": no passing seal check is recorded for this run" : `: ${seal.reasons.map(reasonText).join("; ")}`}`);
   if (!active.length) out("faults: none active");
   if (!calls) return;
   const mock = manifest.mocks?.[calls];
-  const box = mock && live.find((c) => serviceOf(c) === mock.service);
+  const box = mock && live.find((c) => serviceOf2(c) === mock.service);
   if (!box) refuse3(`${calls} is not a mocked API of this simulation (mocks: ${Object.keys(manifest.mocks ?? {}).join(", ") || "none"}), or its container is not running`);
   const r = dockerSync(root2, ["exec", box.Id, "curl", "-s", `http://localhost:${mock.port}/__admin/requests`]);
   let seen;
@@ -6565,53 +6666,53 @@ function createFaults(ctx) {
     save();
     throw new FaultError(why, message);
   };
-  function onService(step3) {
-    const service = String(step3.service).trim();
+  function onService(step6) {
+    const service = String(step6.service).trim();
     if (!Object.hasOwn(ctx.manifest.services, service)) throw new FaultError("service", `${service.slice(0, 60)} is not a service of this simulation`);
     const id = containerOf(service);
     if (!id) throw new FaultError("service", `${service} has no container`);
     const was = active.find((f2) => f2.service === service);
-    if (STARTS[step3.action]) {
-      if (was?.action !== STARTS[step3.action]) throw new FaultError("order", `${step3.action} undoes a ${STARTS[step3.action]} of the same service made earlier in this run, and there is none`);
+    if (STARTS[step6.action]) {
+      if (was?.action !== STARTS[step6.action]) throw new FaultError("order", `${step6.action} undoes a ${STARTS[step6.action]} of the same service made earlier in this run, and there is none`);
       const bad2 = undoOne(was);
       if (bad2) throw new FaultError("undo", bad2);
       ended(was, "step");
-      return { action: step3.action, service };
+      return { action: step6.action, service };
     }
     if (was) throw new FaultError("order", `${service} already has a ${was.action} fault active`);
-    const f = begin({ action: step3.action, service, ...step3.action === "disconnect" ? { aliases: aliasesOf(id) } : {} });
-    const r = step3.action === "disconnect" ? docker("network", "disconnect", net, id) : docker(...DOCKER[step3.action](id));
-    if (r.status !== 0) fail(f, "docker", `docker could not ${step3.action} ${service}: ${tail(r.stderr, 2)}`);
-    return { action: step3.action, service };
+    const f = begin({ action: step6.action, service, ...step6.action === "disconnect" ? { aliases: aliasesOf(id) } : {} });
+    const r = step6.action === "disconnect" ? docker("network", "disconnect", net, id) : docker(...DOCKER[step6.action](id));
+    if (r.status !== 0) fail(f, "docker", `docker could not ${step6.action} ${service}: ${tail(r.stderr, 2)}`);
+    return { action: step6.action, service };
   }
   function aliasesOf(id) {
     const box = inspect(ctx.root, [id])[0];
     const mine = box?.NetworkSettings?.Networks?.[net]?.Aliases ?? [];
     return [...new Set(mine.filter((a) => a !== id.slice(0, 12)))];
   }
-  function onMock(step3) {
-    if (step3.action === "restore") {
-      for (const f2 of active.filter((a) => a.api === step3.api).reverse()) {
+  function onMock(step6) {
+    if (step6.action === "restore") {
+      for (const f2 of active.filter((a) => a.api === step6.api).reverse()) {
         const bad2 = undoOne(f2);
         if (bad2) throw new FaultError("undo", bad2);
         ended(f2, "step");
       }
-      return { action: "restore", api: step3.api };
+      return { action: "restore", api: step6.api };
     }
-    const response = { slow: { status: step3.status ?? 200, fixedDelayMilliseconds: step3.ms, ...step3.json ? { headers: { "Content-Type": "application/json" }, jsonBody: step3.json } : {} }, error: { status: step3.status }, drop: { fault: "CONNECTION_RESET_BY_PEER" } }[step3.action];
-    const f = begin({ action: step3.action, api: step3.api, mapping: randomUUID() });
-    const mapping = { id: f.mapping, priority: 1, request: { urlPathPattern: `${escape(step3.path)}(/.*)?`, ...step3.method ? { method: step3.method } : {} }, response };
-    const code = admin(step3.api, "POST", "mappings", mapping);
-    if (code !== "201") fail(f, "mock", `the ${step3.api} mock did not accept the fault (answered ${code})`);
-    return { action: step3.action, api: step3.api, path: step3.path };
+    const response = { slow: { status: step6.status ?? 200, fixedDelayMilliseconds: step6.ms, ...step6.json ? { headers: { "Content-Type": "application/json" }, jsonBody: step6.json } : {} }, error: { status: step6.status }, drop: { fault: "CONNECTION_RESET_BY_PEER" } }[step6.action];
+    const f = begin({ action: step6.action, api: step6.api, mapping: randomUUID() });
+    const mapping = { id: f.mapping, priority: 1, request: { urlPathPattern: `${escape(step6.path)}(/.*)?`, ...step6.method ? { method: step6.method } : {} }, response };
+    const code = admin(step6.api, "POST", "mappings", mapping);
+    if (code !== "201") fail(f, "mock", `the ${step6.api} mock did not accept the fault (answered ${code})`);
+    return { action: step6.action, api: step6.api, path: step6.path };
   }
   const faults = {
     scenario: "",
     log,
     active: () => active.map((f) => ({ ...f })),
-    apply(step3) {
+    apply(step6) {
       if (ctx.online) throw new FaultError("online", "a fault does not run with the network on: the containers are not sealed and the mocks are not in use");
-      return step3.service !== void 0 ? onService(step3) : onMock(step3);
+      return step6.service !== void 0 ? onService(step6) : onMock(step6);
     },
     // In reverse order. Returns what could not be undone; those stay active until sim down.
     undoAll(by) {
@@ -6699,65 +6800,65 @@ function checkCapture(bad2, at2, capture, names) {
     if (!OUT.test(out) || !PATH.test(String(path)) || plain4(spec) && (Object.keys(spec).sort().join() !== "format,path" || spec.format !== "cents")) bad2(at2, "capture.pick", 'each entry is a field name and a dotted path, or {"path", "format": "cents"}');
   }
 }
-function checkFault(bad2, at2, step3) {
-  const forService = SERVICE_ACTIONS.includes(step3.action);
-  if (!forService && !MOCK_ACTIONS.includes(step3.action)) return bad2(at2, "action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`);
-  const allowed = forService ? ["service"] : step3.action === "restore" ? ["api"] : ["api", "method", "path", ...{ slow: ["ms", "status", "json"], error: ["status"], drop: [] }[step3.action]];
-  for (const key3 of ["service", "api", "method", "path", "ms", "status", "json"]) if (step3[key3] !== void 0 && !allowed.includes(key3)) bad2(at2, key3, `is not used by ${step3.action}`);
-  for (const key3 of allowed.filter((k) => !["method", "json", ...step3.action === "slow" ? ["status"] : []].includes(k))) if (step3[key3] === void 0) bad2(at2, key3, "is missing");
-  if (step3.ms !== void 0 && !whole(step3.ms, 1, 6e4)) bad2(at2, "ms", "must be a whole number of milliseconds from 1 to 60000");
-  if (step3.action === "error" && step3.status !== void 0 && !whole(step3.status, 400, 599)) bad2(at2, "status", "must be an error status from 400 to 599");
-  if (step3.action === "slow" && step3.status !== void 0 && !whole(step3.status, 100, 599)) bad2(at2, "status", "must be a status code");
-  if (step3.json !== void 0 && !plain4(step3.json)) bad2(at2, "json", "must be one JSON object");
+function checkFault(bad2, at2, step6) {
+  const forService = SERVICE_ACTIONS.includes(step6.action);
+  if (!forService && !MOCK_ACTIONS.includes(step6.action)) return bad2(at2, "action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`);
+  const allowed = forService ? ["service"] : step6.action === "restore" ? ["api"] : ["api", "method", "path", ...{ slow: ["ms", "status", "json"], error: ["status"], drop: [] }[step6.action]];
+  for (const key3 of ["service", "api", "method", "path", "ms", "status", "json"]) if (step6[key3] !== void 0 && !allowed.includes(key3)) bad2(at2, key3, `is not used by ${step6.action}`);
+  for (const key3 of allowed.filter((k) => !["method", "json", ...step6.action === "slow" ? ["status"] : []].includes(k))) if (step6[key3] === void 0) bad2(at2, key3, "is missing");
+  if (step6.ms !== void 0 && !whole(step6.ms, 1, 6e4)) bad2(at2, "ms", "must be a whole number of milliseconds from 1 to 60000");
+  if (step6.action === "error" && step6.status !== void 0 && !whole(step6.status, 400, 599)) bad2(at2, "status", "must be an error status from 400 to 599");
+  if (step6.action === "slow" && step6.status !== void 0 && !whole(step6.status, 100, 599)) bad2(at2, "status", "must be a status code");
+  if (step6.json !== void 0 && !plain4(step6.json)) bad2(at2, "json", "must be one JSON object");
 }
-function checkStep(bad2, at2, step3, ctx, { poll = false } = {}) {
-  if (!plain4(step3)) return bad2(at2, "step", "must be an object");
-  const kind = step3.kind;
+function checkStep(bad2, at2, step6, ctx, { poll = false } = {}) {
+  if (!plain4(step6)) return bad2(at2, "step", "must be an object");
+  const kind = step6.kind;
   if (SLEEPS.includes(kind)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   const spec = STEP_KINDS[kind];
   if (!spec || poll && !POLLABLE.includes(kind)) return bad2(at2, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
-  if (kind === "wait" && FIXED.some((k) => k in step3)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+  if (kind === "wait" && FIXED.some((k) => k in step6)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   const allowed = ["kind", ...spec.need, ...spec.may, ...poll ? [] : ["says", "capture", "timeout"]];
-  if (Object.keys(step3).some((k) => !allowed.includes(k))) bad2(at2, "keys", "a key that is not part of this kind of step");
-  for (const key3 of spec.need) if (step3[key3] === void 0) bad2(at2, key3, "is missing");
-  if (!poll && !text(step3.says, LIMITS2.says)) bad2(at2, "says", "needs one plain sentence a tester can read");
+  if (Object.keys(step6).some((k) => !allowed.includes(k))) bad2(at2, "keys", "a key that is not part of this kind of step");
+  for (const key3 of spec.need) if (step6[key3] === void 0) bad2(at2, key3, "is missing");
+  if (!poll && !text(step6.says, LIMITS2.says)) bad2(at2, "says", "needs one plain sentence a tester can read");
   const maxTimeout = kind === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
-  if (step3.timeout !== void 0 && !whole(step3.timeout, 1, maxTimeout)) bad2(at2, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
-  if (step3.method !== void 0 && !METHODS3.includes(step3.method)) bad2(at2, "method", `must be one of ${METHODS3.join(", ")}`);
-  if (step3.path !== void 0 && !(text(step3.path, 500) && step3.path.startsWith("/") && !step3.path.startsWith("//") && ![...step3.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at2, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
-  if (step3.within !== void 0 && !whole(step3.within, 1, LIMITS2.within)) bad2(at2, "within", `must be a whole number of seconds from 1 to ${LIMITS2.within}`);
-  if (step3.every !== void 0 && !whole(step3.every, 1, 30)) bad2(at2, "every", "must be a whole number of seconds from 1 to 30");
-  if (step3.count !== void 0 && !whole(step3.count, 0, 1e4)) bad2(at2, "count", "must be a whole number");
-  if (step3.topic !== void 0 && !(typeof step3.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step3.topic) && step3.topic !== "." && step3.topic !== "..")) bad2(at2, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
-  if (step3.door !== void 0 && !Object.hasOwn(ctx.door, step3.door)) bad2(at2, "door", "must be a service listed under door in sim.json");
-  if (step3.api !== void 0 && !Object.hasOwn(ctx.mocks, step3.api)) bad2(at2, "api", "must be an API listed under mocks in sim.json");
-  const later = kind === "fault" && typeof step3.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step3.service);
-  if (step3.service !== void 0 && !later && !(typeof step3.service === "string" && Object.hasOwn(ctx.services, step3.service))) bad2(at2, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
-  if (kind === "request" && step3.headers !== void 0 && !(plain4(step3.headers) && Object.keys(step3.headers).length <= 20 && Object.values(step3.headers).every((v) => typeof v === "string"))) bad2(at2, "headers", "must be an object of up to 20 text values");
+  if (step6.timeout !== void 0 && !whole(step6.timeout, 1, maxTimeout)) bad2(at2, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
+  if (step6.method !== void 0 && !METHODS3.includes(step6.method)) bad2(at2, "method", `must be one of ${METHODS3.join(", ")}`);
+  if (step6.path !== void 0 && !(text(step6.path, 500) && step6.path.startsWith("/") && !step6.path.startsWith("//") && ![...step6.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at2, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
+  if (step6.within !== void 0 && !whole(step6.within, 1, LIMITS2.within)) bad2(at2, "within", `must be a whole number of seconds from 1 to ${LIMITS2.within}`);
+  if (step6.every !== void 0 && !whole(step6.every, 1, 30)) bad2(at2, "every", "must be a whole number of seconds from 1 to 30");
+  if (step6.count !== void 0 && !whole(step6.count, 0, 1e4)) bad2(at2, "count", "must be a whole number");
+  if (step6.topic !== void 0 && !(typeof step6.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step6.topic) && step6.topic !== "." && step6.topic !== "..")) bad2(at2, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
+  if (step6.door !== void 0 && !Object.hasOwn(ctx.door, step6.door)) bad2(at2, "door", "must be a service listed under door in sim.json");
+  if (step6.api !== void 0 && !Object.hasOwn(ctx.mocks, step6.api)) bad2(at2, "api", "must be an API listed under mocks in sim.json");
+  const later = kind === "fault" && typeof step6.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step6.service);
+  if (step6.service !== void 0 && !later && !(typeof step6.service === "string" && Object.hasOwn(ctx.services, step6.service))) bad2(at2, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
+  if (kind === "request" && step6.headers !== void 0 && !(plain4(step6.headers) && Object.keys(step6.headers).length <= 20 && Object.values(step6.headers).every((v) => typeof v === "string"))) bad2(at2, "headers", "must be an object of up to 20 text values");
   if (kind === "run") {
-    const argv = step3.argv;
+    const argv = step6.argv;
     if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS2.argv || !argv.every((a) => typeof a === "string" && a.length <= LIMITS2.text)) bad2(at2, "argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`);
     else if (argv[0].startsWith("-") || argv[0] === "") bad2(at2, "argv", "must start with the name of a tool, not an option");
     else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes("sleep"))) bad2(at2, "argv", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   }
-  if (kind === "realtime" && !(typeof step3.send === "string" ? step3.send.length <= LIMITS2.text : plain4(step3.send))) bad2(at2, "send", "must be text or one JSON object");
-  if (kind === "realtime" && plain4(step3.match) && !Object.keys(step3.match).length) bad2(at2, "match", "must name at least one field of the message to wait for");
+  if (kind === "realtime" && !(typeof step6.send === "string" ? step6.send.length <= LIMITS2.text : plain4(step6.send))) bad2(at2, "send", "must be text or one JSON object");
+  if (kind === "realtime" && plain4(step6.match) && !Object.keys(step6.match).length) bad2(at2, "match", "must name at least one field of the message to wait for");
   if (kind === "browser") {
-    if (!(typeof step3.test === "string" && TEST_FILE2.test(step3.test))) bad2(at2, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
+    if (!(typeof step6.test === "string" && TEST_FILE2.test(step6.test))) bad2(at2, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
     if (!ctx.browser) bad2(at2, "kind", 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
-    else if (step3.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step3.viewport)) bad2(at2, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
+    else if (step6.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step6.viewport)) bad2(at2, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
   }
-  if (kind === "send" && !(typeof step3.message === "string" ? step3.message.length <= LIMITS2.text : plain4(step3.message))) bad2(at2, "message", "must be text or one JSON object");
-  for (const key3 of ["match", "body"]) if (kind !== "request" && step3[key3] !== void 0 && !(plain4(step3[key3]) && Object.keys(step3[key3]).length <= LIMITS2.entries && Object.keys(step3[key3]).every((k) => PATH.test(k)))) bad2(at2, key3, "must be an object of dotted field paths");
-  checkExpect(bad2, at2, kind, step3.expect);
-  if (kind === "called" && step3.status !== void 0 && !whole(step3.status, 100, 599)) bad2(at2, "status", "must be a status code");
-  if (kind === "fault") checkFault(bad2, at2, step3);
+  if (kind === "send" && !(typeof step6.message === "string" ? step6.message.length <= LIMITS2.text : plain4(step6.message))) bad2(at2, "message", "must be text or one JSON object");
+  for (const key3 of ["match", "body"]) if (kind !== "request" && step6[key3] !== void 0 && !(plain4(step6[key3]) && Object.keys(step6[key3]).length <= LIMITS2.entries && Object.keys(step6[key3]).every((k) => PATH.test(k)))) bad2(at2, key3, "must be an object of dotted field paths");
+  checkExpect(bad2, at2, kind, step6.expect);
+  if (kind === "called" && step6.status !== void 0 && !whole(step6.status, 100, 599)) bad2(at2, "status", "must be a status code");
+  if (kind === "fault") checkFault(bad2, at2, step6);
   if (kind === "wait") {
-    if (!(plain4(step3.poll) && POLLABLE.includes(step3.poll.kind))) bad2(at2, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
-    else checkStep(bad2, `${at2} poll`, step3.poll, ctx, { poll: true });
-    if (plain4(step3.poll) && step3.poll.expect === void 0 && step3.poll.kind !== "called") bad2(at2, "poll", "needs an expect, the condition to wait for");
+    if (!(plain4(step6.poll) && POLLABLE.includes(step6.poll.kind))) bad2(at2, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
+    else checkStep(bad2, `${at2} poll`, step6.poll, ctx, { poll: true });
+    if (plain4(step6.poll) && step6.poll.expect === void 0 && step6.poll.kind !== "called") bad2(at2, "poll", "needs an expect, the condition to wait for");
   }
-  for (const token of tokens(step3)) {
+  for (const token of tokens(step6)) {
     if (!ctx.caps.has(refName(token))) bad2(at2, "capture", "a {{reference}} names a capture that no earlier step makes");
   }
 }
@@ -6775,10 +6876,10 @@ function checkScenario(sc, ctx) {
   if (!Array.isArray(cleanup) || cleanup.length > LIMITS2.cleanup) bad2("file", "cleanup", `must be a list of at most ${LIMITS2.cleanup} steps`);
   const names = /* @__PURE__ */ new Set();
   const seen = { ...ctx, caps: names };
-  [...steps2, ...Array.isArray(cleanup) ? cleanup : []].forEach((step3, i) => {
+  [...steps2, ...Array.isArray(cleanup) ? cleanup : []].forEach((step6, i) => {
     const at2 = i < steps2.length ? `step ${i + 1}` : `cleanup ${i - steps2.length + 1}`;
-    checkStep(bad2, at2, step3, seen);
-    if (plain4(step3)) checkCapture(bad2, at2, step3.capture, names);
+    checkStep(bad2, at2, step6, seen);
+    if (plain4(step6)) checkCapture(bad2, at2, step6.capture, names);
   });
   return problems;
 }
@@ -6822,12 +6923,12 @@ function checkNoiseAgainst(manifest, scenarios) {
   const lines = [];
   for (const [i, rule] of (manifest.noise ?? []).entries()) {
     const sc = scenarios.find((s) => s.name === rule.scenario);
-    const step3 = sc && [...sc.scenario.steps, ...sc.scenario.cleanup ?? []].find((s) => s.capture?.name === rule.capture);
-    if (!step3) lines.push(`sim/sim.json: noise.${i}.capture: names a capture that no scenario makes`);
-    else if (!Object.hasOwn(step3.capture.pick, rule.field)) lines.push(`sim/sim.json: noise.${i}.field: is not one of the fields that capture keeps`);
+    const step6 = sc && [...sc.scenario.steps, ...sc.scenario.cleanup ?? []].find((s) => s.capture?.name === rule.capture);
+    if (!step6) lines.push(`sim/sim.json: noise.${i}.capture: names a capture that no scenario makes`);
+    else if (!Object.hasOwn(step6.capture.pick, rule.field)) lines.push(`sim/sim.json: noise.${i}.field: is not one of the fields that capture keeps`);
     else if (rule.rule === "ignore") {
       const key3 = `${rule.scenario}/${rule.capture}`;
-      hidden.set(key3, { pick: Object.keys(step3.capture.pick), fields: [...hidden.get(key3)?.fields ?? [], rule.field] });
+      hidden.set(key3, { pick: Object.keys(step6.capture.pick), fields: [...hidden.get(key3)?.fields ?? [], rule.field] });
     }
   }
   for (const [key3, { pick: pick2, fields: fields2 }] of hidden) if (pick2.every((f) => fields2.includes(f))) lines.push(`sim/sim.json: noise: the rules for ${key3} ignore every field it keeps, which hides the whole capture`);
@@ -6940,7 +7041,7 @@ function readShots(raw) {
   }
   return list3;
 }
-function collect(raw, evidence2, { scenario, step: step3 }) {
+function collect2(raw, evidence2, { scenario, step: step6 }) {
   const files = new Map(walk3(raw).map((f) => [f.path, f.size]));
   const entries3 = [];
   const keep = (kind, name, from, extra = {}) => {
@@ -6948,7 +7049,7 @@ function collect(raw, evidence2, { scenario, step: step3 }) {
     if (seen2 === void 0) throw new EvidenceError(`${from} is missing, or is a link and not a file, so the ${kind} "${name}" cannot be kept`);
     if (seen2 > LIMITS3.file) throw new EvidenceError(`${from} is larger than ${LIMITS3.file / 1024 ** 3} GB, so the ${kind} "${name}" cannot be kept`);
     const ext = from.slice(from.lastIndexOf("."));
-    const file = `${scenario}.${step3}.${kind}.${name}${ext}`;
+    const file = `${scenario}.${step6}.${kind}.${name}${ext}`;
     mkdirSync9(evidence2, { recursive: true });
     let copied;
     try {
@@ -6957,10 +7058,10 @@ function collect(raw, evidence2, { scenario, step: step3 }) {
       throw new EvidenceError(`${from} could not be read as a plain file, so the ${kind} "${name}" cannot be kept`);
     }
     const { size, sha256: sha2562 } = copied;
-    entries3.push({ kind, name, scenario, step: step3, file, size, sha256: sha2562, ...kind === "video" && size > LARGE_VIDEO ? { large: true } : {}, ...extra });
+    entries3.push({ kind, name, scenario, step: step6, file, size, sha256: sha2562, ...kind === "video" && size > LARGE_VIDEO ? { large: true } : {}, ...extra });
   };
   for (const s of readShots(raw)) {
-    keep("screenshot", s.name, `shots/${s.file}`, { verdict: s.verdict, ...s.diff ? { diff: `${scenario}.${step3}.diff.${s.name}.png` } : {} });
+    keep("screenshot", s.name, `shots/${s.file}`, { verdict: s.verdict, ...s.diff ? { diff: `${scenario}.${step6}.diff.${s.name}.png` } : {} });
     if (s.diff) keep("diff", s.name, `shots/${s.diff}`);
   }
   for (const [path] of files) {
@@ -7093,13 +7194,13 @@ ${built.stderr}`, 12)}`);
   if (id.status !== 0 || !id.stdout.trim()) throw new BrowserFail("build", "the browser image was built but docker cannot show its id");
   return { ref: base, name, id: id.stdout.trim() };
 }
-function referencesFor(refs, mode, scenario, step3, into) {
+function referencesFor(refs, mode, scenario, step6, into) {
   if (!refs) return 0;
   if (refs.record.browser?.mode !== mode) throw new BrowserFail("references", `the reference screenshots were made in ${refs.record.browser?.mode ?? "another"} mode and this run is ${mode}: they are never compared with each other`);
   let n = 0;
   mkdirSync10(into, { recursive: true });
   for (const e of refs.record.evidence ?? []) {
-    if (e.kind !== "screenshot" || e.scenario !== scenario || e.step !== step3) continue;
+    if (e.kind !== "screenshot" || e.scenario !== scenario || e.step !== step6) continue;
     const from = join28(refs.dir, "evidence", e.file);
     let ok = false;
     try {
@@ -7135,7 +7236,7 @@ function sealOrFail(ctx, project, name, when3) {
   throw new BrowserFail("seal", `not sealed ${when3} the browser:
 ${why.map((w) => `  ${w}`).join("\n")}`);
 }
-async function inContainer(ctx, step3, raw, env2, refsIn, seconds2) {
+async function inContainer(ctx, step6, raw, env2, refsIn, seconds2) {
   const { root: root2 } = ctx;
   const project = projectName(root2);
   const name = `${project}-browser-${ctx.browser.runs++}`;
@@ -7181,13 +7282,13 @@ async function onHost(ctx, spec, raw, env2, seconds2) {
   return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
 }
-async function runBrowser(ctx, step3) {
+async function runBrowser(ctx, step6) {
   const { spec } = ctx.browser;
   const { scenario, label } = ctx.at;
-  const file = join28(ctx.root, BROWSER_DIR, step3.test);
-  if (!existsSync14(file)) throw new BrowserFail("test", `${BROWSER_DIR}/${step3.test} was not found`);
-  const viewport = spec.viewports[step3.viewport ?? spec.first];
-  const seconds2 = step3.timeout ?? spec.seconds;
+  const file = join28(ctx.root, BROWSER_DIR, step6.test);
+  if (!existsSync14(file)) throw new BrowserFail("test", `${BROWSER_DIR}/${step6.test} was not found`);
+  const viewport = spec.viewports[step6.viewport ?? spec.first];
+  const seconds2 = step6.timeout ?? spec.seconds;
   const raw = join28(ctx.dir, "browser-raw", `${scenario}.${label}`);
   const refsIn = join28(ctx.dir, "browser-refs", `${scenario}.${label}`);
   rmSync7(raw, { recursive: true, force: true });
@@ -7202,21 +7303,21 @@ async function runBrowser(ctx, step3) {
   if (host && !port) throw new BrowserFail("door", `host mode opens the app through the door, and ${spec.app.service} is not listed under door in sim.json`);
   const env2 = {
     PP_APP_URL: host ? `http://127.0.0.1:${port}` : `http://${spec.app.service}:${spec.app.port}`,
-    PP_TEST: step3.test,
+    PP_TEST: step6.test,
     PP_OUT: "/out",
     PP_MODE: ctx.refs ? "compare" : "write",
     PP_VIEWPORT: JSON.stringify(viewport)
   };
   let ran2;
   try {
-    ran2 = host ? await onHost(ctx, spec, raw, env2, seconds2) : await inContainer(ctx, step3, raw, env2, refs ? refsIn : null, seconds2);
+    ran2 = host ? await onHost(ctx, spec, raw, env2, seconds2) : await inContainer(ctx, step6, raw, env2, refs ? refsIn : null, seconds2);
   } catch (e) {
     if (e instanceof DockerError) throw new BrowserFail("docker", e.message);
     throw e;
   }
   let found;
   try {
-    found = collect(raw, join28(ctx.dir, "evidence"), { scenario, step: label });
+    found = collect2(raw, join28(ctx.dir, "evidence"), { scenario, step: label });
   } catch (e) {
     if (e instanceof EvidenceError) throw new BrowserFail("evidence", e.message);
     throw e;
@@ -7353,17 +7454,17 @@ var subset = (value2, want, caps, what) => {
     if (!isDeepStrictEqual(got, fill(expected2, caps))) throw new StepFail("field", `${what} ${path} is not what the scenario expects${got === void 0 ? " (it is missing)" : ""}`);
   }
 };
-function doorTarget(ctx, step3, caps) {
-  const port = ctx.door[step3.door ?? Object.keys(ctx.door)[0]];
-  const path = fill(step3.path, caps);
+function doorTarget(ctx, step6, caps) {
+  const port = ctx.door[step6.door ?? Object.keys(ctx.door)[0]];
+  const path = fill(step6.path, caps);
   if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || [...path].some((c) => c <= " " || c === "#" || c === "\\")) throw new StepFail("path", "the path after filling in the captures is not a plain path");
   if (!port) throw new StepFail("door", "the simulation has no door port for this request");
   return { port, path };
 }
-async function request(ctx, step3, caps) {
-  const { port, path } = doorTarget(ctx, step3, caps);
-  const headers = Object.fromEntries(Object.entries(fill(step3.headers ?? {}, caps)).map(([k, v]) => [k.toLowerCase(), v]));
-  const body = step3.body === void 0 ? void 0 : JSON.stringify(fill(step3.body, caps));
+async function request(ctx, step6, caps) {
+  const { port, path } = doorTarget(ctx, step6, caps);
+  const headers = Object.fromEntries(Object.entries(fill(step6.headers ?? {}, caps)).map(([k, v]) => [k.toLowerCase(), v]));
+  const body = step6.body === void 0 ? void 0 : JSON.stringify(fill(step6.body, caps));
   if (body !== void 0) headers["content-type"] ??= "application/json";
   headers.connection ??= "close";
   let res;
@@ -7373,12 +7474,12 @@ async function request(ctx, step3, caps) {
   const timer = setTimeout(() => {
     timedOut = true;
     control.abort();
-  }, (step3.timeout ?? 30) * 1e3);
+  }, (step6.timeout ?? 30) * 1e3);
   const stop = () => control.abort();
   abortSignal().addEventListener("abort", stop, { once: true });
   try {
     const work = track((async () => {
-      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step3.method, headers, body, redirect: "manual", signal: control.signal });
+      res = await fetch(`http://127.0.0.1:${port}${path}`, { method: step6.method, headers, body, redirect: "manual", signal: control.signal });
       const chunks = [];
       let size = 0;
       for await (const chunk of res.body ?? []) {
@@ -7405,8 +7506,8 @@ async function request(ctx, step3, caps) {
   } catch {
     json2 = void 0;
   }
-  const seen = { status: res.status, headers: Object.fromEntries(["content-type", ...Object.keys(step3.expect?.headers ?? {})].map((h) => [h, res.headers.get(h)])), ...json2 !== void 0 ? { json: json2 } : { text: cutTo(ctx, raw, 2e3) } };
-  const want = step3.expect ?? {};
+  const seen = { status: res.status, headers: Object.fromEntries(["content-type", ...Object.keys(step6.expect?.headers ?? {})].map((h) => [h, res.headers.get(h)])), ...json2 !== void 0 ? { json: json2 } : { text: cutTo(ctx, raw, 2e3) } };
+  const want = step6.expect ?? {};
   const statuses = [].concat(want.status ?? []);
   if (statuses.length && !statuses.includes(res.status)) throw new StepFail("status", `expected status ${statuses.join(" or ")}, got ${res.status}`);
   subset(seen, Object.fromEntries(Object.entries(want.json ?? {}).map(([k, v]) => [`json.${k}`, v])), caps, "field");
@@ -7424,62 +7525,62 @@ async function exec(ctx, service, argv, { seconds: seconds2 = 60, max = MAX_BODY
   if (r.status === 127 || r.status === 126 || /executable file not found|no such file or directory: unknown/i.test(r.stderr)) throw new StepFail("no-tool", `${argv[0]} is not in the ${service} image, or cannot run there`);
   return { exit: r.status, output: r.stdout, error: r.stderr };
 }
-async function run(ctx, step3, caps) {
-  const argv = fill(step3.argv, caps);
-  const r = await exec(ctx, step3.service, argv, { seconds: step3.timeout });
-  const want = step3.expect ?? {};
+async function run(ctx, step6, caps) {
+  const argv = fill(step6.argv, caps);
+  const r = await exec(ctx, step6.service, argv, { seconds: step6.timeout });
+  const want = step6.expect ?? {};
   const seen = { exit: r.exit, output: r.output.slice(0, MAX_BODY) };
   if (r.exit !== (want.exit ?? 0)) throw new StepFail("exit", `expected exit code ${want.exit ?? 0}, got ${r.exit}${r.error ? `: ${lastLine(ctx, r.error)}` : ""}`);
   if (want.output && !r.output.includes(fill(want.output.contains, caps))) throw new StepFail("output", "the output does not hold the expected text");
   return seen;
 }
-var jsonLines2 = (text2) => text2.split("\n").flatMap((l) => {
+var jsonLines = (text2) => text2.split("\n").flatMap((l) => {
   try {
     return l.trim() ? [JSON.parse(l)] : [];
   } catch {
     return [];
   }
 });
-async function send(ctx, step3, caps) {
-  const message = fill(step3.message, caps);
+async function send(ctx, step6, caps) {
+  const message = fill(step6.message, caps);
   const text2 = typeof message === "string" ? message : JSON.stringify(message);
-  const r = await exec(ctx, step3.service, ["sh", "-c", 'printf "%s\\n" "$1" | rpk topic produce --allow-auto-topic-creation "$2"', "sh", text2, step3.topic], { seconds: step3.timeout });
-  if (r.exit !== 0) throw new StepFail("exit", `could not put the message on ${step3.topic}: ${lastLine(ctx, r.error)}`);
-  return { topic: step3.topic, sent: true };
+  const r = await exec(ctx, step6.service, ["sh", "-c", 'printf "%s\\n" "$1" | rpk topic produce --allow-auto-topic-creation "$2"', "sh", text2, step6.topic], { seconds: step6.timeout });
+  if (r.exit !== 0) throw new StepFail("exit", `could not put the message on ${step6.topic}: ${lastLine(ctx, r.error)}`);
+  return { topic: step6.topic, sent: true };
 }
-var key2 = (step3) => `${step3.service}/${step3.topic}`;
+var key2 = (step6) => `${step6.service}/${step6.topic}`;
 var rows2 = (text2) => text2.split("\n").flatMap((l) => {
   const m = /^(\d+) (\d+)(?: (.*))?$/.exec(l.trim());
   return m ? [{ p: Number(m[1]), o: Number(m[2]), v: m[3] }] : [];
 });
-async function marks(ctx, step3) {
-  const r = await exec(ctx, step3.service, ["rpk", "topic", "describe", step3.topic, "-p"], { seconds: 30 });
+async function marks(ctx, step6) {
+  const r = await exec(ctx, step6.service, ["rpk", "topic", "describe", step6.topic, "-p"], { seconds: 30 });
   if (r.exit !== 0) {
     if (r.error.includes("UNKNOWN_TOPIC_OR_PARTITION") || r.output.includes("UNKNOWN_TOPIC_OR_PARTITION")) return {};
-    throw new StepFail("offsets", `could not read where ${step3.topic} ends: ${lastLine(ctx, r.error)}`);
+    throw new StepFail("offsets", `could not read where ${step6.topic} ends: ${lastLine(ctx, r.error)}`);
   }
   const ends = {};
   for (const line of r.output.split("\n")) {
     const m = /^(\d+)\s.*\s(\d+)\s*$/.exec(line.trim());
     if (m) ends[m[1]] = Number(m[2]);
-    else if (/^\d/.test(line.trim())) throw new StepFail("offsets", `could not read where ${step3.topic} ends: a partition row was not in the expected form (${cutTo(ctx, line.trim(), 80)})`);
+    else if (/^\d/.test(line.trim())) throw new StepFail("offsets", `could not read where ${step6.topic} ends: a partition row was not in the expected form (${cutTo(ctx, line.trim(), 80)})`);
   }
-  if (!Object.keys(ends).length && r.output.split("\n").filter((l) => l.trim()).length > 1) throw new StepFail("offsets", `could not read where ${step3.topic} ends: its description was not in the expected form`);
+  if (!Object.keys(ends).length && r.output.split("\n").filter((l) => l.trim()).length > 1) throw new StepFail("offsets", `could not read where ${step6.topic} ends: its description was not in the expected form`);
   return ends;
 }
 async function noteEnds(ctx, steps2) {
   const ends = {};
-  for (const step3 of steps2.filter((s) => s.kind === "receive")) if (!(key2(step3) in ends)) ends[key2(step3)] = await marks(ctx, step3);
+  for (const step6 of steps2.filter((s) => s.kind === "receive")) if (!(key2(step6) in ends)) ends[key2(step6)] = await marks(ctx, step6);
   return ends;
 }
-async function receive(ctx, step3, caps) {
-  const deadline = Date.now() + step3.within * 1e3;
-  const from = ctx.ends?.[key2(step3)] ?? {};
+async function receive(ctx, step6, caps) {
+  const deadline = Date.now() + step6.within * 1e3;
+  const from = ctx.ends?.[key2(step6)] ?? {};
   let seen = 0;
   for (; ; ) {
     let now;
     try {
-      now = await marks(ctx, step3);
+      now = await marks(ctx, step6);
     } catch (e) {
       if (!(e instanceof StepFail) || e.why !== "offsets" || Date.now() >= deadline) throw e;
       await settle(sleep3(1e3));
@@ -7489,46 +7590,46 @@ async function receive(ctx, step3, caps) {
     for (const [p, end] of Object.entries(now)) {
       const start2 = from[p] ?? 0;
       if (end <= start2) continue;
-      const r = await exec(ctx, step3.service, ["rpk", "topic", "consume", step3.topic, "-p", p, "--offset", `${start2}:end`, "--format", "%p %o %v\\n"], { seconds: Math.max(5, step3.within) });
-      if (r.exit === 0) values.push(...rows2(r.output).filter((m) => m.p === Number(p) && m.o >= start2).flatMap((m) => jsonLines2(m.v ?? "")));
+      const r = await exec(ctx, step6.service, ["rpk", "topic", "consume", step6.topic, "-p", p, "--offset", `${start2}:end`, "--format", "%p %o %v\\n"], { seconds: Math.max(5, step6.within) });
+      if (r.exit === 0) values.push(...rows2(r.output).filter((m) => m.p === Number(p) && m.o >= start2).flatMap((m) => jsonLines(m.v ?? "")));
     }
     seen = values.length;
     const found = values.filter((v) => {
       try {
-        subset(v, step3.match, caps, "message field");
+        subset(v, step6.match, caps, "message field");
         return true;
       } catch {
         return false;
       }
     });
-    if (found.length) return { topic: step3.topic, count: found.length, value: found[0] };
-    if (Date.now() >= deadline) throw new StepFail("no-message", `no message on ${step3.topic} matched within ${step3.within} seconds (${seen} new messages seen)`);
+    if (found.length) return { topic: step6.topic, count: found.length, value: found[0] };
+    if (Date.now() >= deadline) throw new StepFail("no-message", `no message on ${step6.topic} matched within ${step6.within} seconds (${seen} new messages seen)`);
     await settle(sleep3(1e3));
   }
 }
-async function called(ctx, step3, caps) {
-  const mock = ctx.manifest.mocks[step3.api];
+async function called(ctx, step6, caps) {
+  const mock = ctx.manifest.mocks[step6.api];
   const r = await exec(ctx, mock.service, ["curl", "-s", `http://localhost:${mock.port}/__admin/requests`], { max: 4 * MAX_BODY });
   let list3;
   try {
     list3 = JSON.parse(r.output).requests ?? [];
   } catch {
-    throw new StepFail("journal", `the ${step3.api} mock did not return its request journal`);
+    throw new StepFail("journal", `the ${step6.api} mock did not return its request journal`);
   }
-  const path = fill(step3.path, caps);
-  const hits = list3.filter((q) => q.request?.method === step3.method && String(q.request?.url ?? "").split("?")[0] === path && (step3.status === void 0 || q.response?.status === step3.status && !q.response?.fault)).filter((q) => {
+  const path = fill(step6.path, caps);
+  const hits = list3.filter((q) => q.request?.method === step6.method && String(q.request?.url ?? "").split("?")[0] === path && (step6.status === void 0 || q.response?.status === step6.status && !q.response?.fault)).filter((q) => {
     try {
-      subset(JSON.parse(q.request.body ?? "null"), step3.body, caps, "body field");
+      subset(JSON.parse(q.request.body ?? "null"), step6.body, caps, "body field");
       return true;
     } catch {
       return false;
     }
   });
-  if (hits.length !== step3.count) throw new StepFail("count", `expected ${step3.count} ${step3.method} ${path}${step3.status === void 0 ? "" : ` answered ${step3.status}`} to ${step3.api}, saw ${hits.length}`);
-  return { api: step3.api, count: hits.length };
+  if (hits.length !== step6.count) throw new StepFail("count", `expected ${step6.count} ${step6.method} ${path}${step6.status === void 0 ? "" : ` answered ${step6.status}`} to ${step6.api}, saw ${hits.length}`);
+  return { api: step6.api, count: hits.length };
 }
-async function fault(ctx, step3, caps) {
-  const filled = fill(step3, caps);
+async function fault(ctx, step6, caps) {
+  const filled = fill(step6, caps);
   try {
     return ctx.faults.apply(filled);
   } catch (e) {
@@ -7538,10 +7639,10 @@ async function fault(ctx, step3, caps) {
 }
 var NODE_22 = "this step needs Node 22, which has WebSocket built in";
 var MAX_FRAMES = 500;
-async function realtime(ctx, step3, caps) {
+async function realtime(ctx, step6, caps) {
   if (typeof globalThis.WebSocket !== "function") throw new StepFail("node22", `${NODE_22}. This is Node ${process.versions.node}`);
-  const { port, path } = doorTarget(ctx, step3, caps);
-  const sent = fill(step3.send, caps);
+  const { port, path } = doorTarget(ctx, step6, caps);
+  const sent = fill(step6.send, caps);
   const text2 = typeof sent === "string" ? sent : JSON.stringify(sent);
   return new Promise((resolve7, reject) => {
     let socket;
@@ -7558,7 +7659,7 @@ async function realtime(ctx, step3, caps) {
       }
       fn(value2);
     };
-    const timer = setTimeout(() => end(reject, new StepFail("no-message", `no message matched within ${step3.within} seconds (${frames} seen)`)), step3.within * 1e3);
+    const timer = setTimeout(() => end(reject, new StepFail("no-message", `no message matched within ${step6.within} seconds (${frames} seen)`)), step6.within * 1e3);
     const aborted = () => end(reject, new StepFail("aborted", "the run was interrupted"));
     abortSignal().addEventListener("abort", aborted, { once: true });
     try {
@@ -7579,7 +7680,7 @@ async function realtime(ctx, step3, caps) {
       let value2;
       try {
         value2 = JSON.parse(event.data);
-        subset(value2, step3.match, caps, "message field");
+        subset(value2, step6.match, caps, "message field");
       } catch {
         return;
       }
@@ -7587,30 +7688,30 @@ async function realtime(ctx, step3, caps) {
     };
   });
 }
-async function browser(ctx, step3) {
+async function browser(ctx, step6) {
   try {
-    return await runBrowser(ctx, step3);
+    return await runBrowser(ctx, step6);
   } catch (e) {
     if (e instanceof BrowserFail) throw new StepFail(e.why, e.message);
     throw e;
   }
 }
 var KINDS = { request, run, send, receive, called, fault, realtime, browser };
-async function wait(ctx, step3, caps) {
-  const deadline = Date.now() + step3.within * 1e3;
+async function wait(ctx, step6, caps) {
+  const deadline = Date.now() + step6.within * 1e3;
   let last = null;
   for (; ; ) {
     try {
-      const seen = await KINDS[step3.poll.kind](ctx, { ...step3.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1e3)) }, caps);
-      if (Date.now() > deadline) throw new StepFail("timeout", `the condition held, but after the ${step3.within} seconds the scenario allows`);
+      const seen = await KINDS[step6.poll.kind](ctx, { ...step6.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1e3)) }, caps);
+      if (Date.now() > deadline) throw new StepFail("timeout", `the condition held, but after the ${step6.within} seconds the scenario allows`);
       return seen;
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       last = e;
     }
     await settle();
-    if (Date.now() >= deadline - TIMER_SLACK_MS) throw new StepFail("timeout", `the condition did not hold within ${step3.within} seconds (last: ${last.message})`);
-    await settle(sleep3((step3.every ?? 1) * 1e3));
+    if (Date.now() >= deadline - TIMER_SLACK_MS) throw new StepFail("timeout", `the condition did not hold within ${step6.within} seconds (last: ${last.message})`);
+    await settle(sleep3((step6.every ?? 1) * 1e3));
   }
 }
 var cents = (n) => Number.isInteger(n) ? `${Math.floor(n / 100)}.${String(n % 100).padStart(2, "0")}` : n;
@@ -7641,7 +7742,7 @@ async function runScenario(ctx, name, scenario, out = () => {
   const say2 = (line) => {
     if (!interrupted()) out(line);
   };
-  const go = async (step3, label, n) => {
+  const go = async (step6, label, n) => {
     await settle();
     const started = /* @__PURE__ */ new Date();
     const t0 = Date.now();
@@ -7649,18 +7750,18 @@ async function runScenario(ctx, name, scenario, out = () => {
     let fail = null;
     ctx.at = { scenario: name, label };
     try {
-      seen = await (step3.kind === "wait" ? wait : KINDS[step3.kind])(ctx, step3, caps);
+      seen = await (step6.kind === "wait" ? wait : KINDS[step6.kind])(ctx, step6, caps);
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       fail = e;
     }
     await settle();
-    const kept2 = seen && step3.capture ? pick(seen, step3.capture.pick) : null;
-    if (kept2) caps[step3.capture.name] = kept2;
+    const kept2 = seen && step6.capture ? pick(seen, step6.capture.pick) : null;
+    if (kept2) caps[step6.capture.name] = kept2;
     const clean = (v) => scrub(v, ctx.secrets);
-    const hash2 = store(label, { kind: step3.kind, says: step3.says, ok: !fail, ...fail ? { why: fail.why, detail: clean(fail.message) } : {}, seen: seen ? clean(seen) : null, capture: kept2 ? clean(kept2) : null });
-    const result = { n, label, kind: step3.kind, says: step3.says, ok: !fail, ms: Date.now() - t0, at: started.toISOString(), hash: hash2, ...step3.capture ? { capture: step3.capture.name } : {}, ...fail ? { why: fail.why } : {} };
-    say2(`  ${fail ? "FAIL" : "ok  "} ${label.replace("-", " ")}. ${step3.says}${fail ? `
+    const hash2 = store(label, { kind: step6.kind, says: step6.says, ok: !fail, ...fail ? { why: fail.why, detail: clean(fail.message) } : {}, seen: seen ? clean(seen) : null, capture: kept2 ? clean(kept2) : null });
+    const result = { n, label, kind: step6.kind, says: step6.says, ok: !fail, ms: Date.now() - t0, at: started.toISOString(), hash: hash2, ...step6.capture ? { capture: step6.capture.name } : {}, ...fail ? { why: fail.why } : {} };
+    say2(`  ${fail ? "FAIL" : "ok  "} ${label.replace("-", " ")}. ${step6.says}${fail ? `
          ${clean(fail.message)}` : ""}`);
     results.push(result);
     return !fail;
@@ -7685,9 +7786,9 @@ async function runScenario(ctx, name, scenario, out = () => {
   ctx.faults ??= createFaults(ctx);
   ctx.faults.scenario = name;
   try {
-    for (const [i, step3] of scenario.steps.entries()) if (!await go(step3, `step-${i + 1}`, i + 1)) break;
+    for (const [i, step6] of scenario.steps.entries()) if (!await go(step6, `step-${i + 1}`, i + 1)) break;
     endFaults();
-    for (const [i, step3] of (scenario.cleanup ?? []).entries()) await go(step3, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
+    for (const [i, step6] of (scenario.cleanup ?? []).entries()) await go(step6, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
   } finally {
     ctx.faults.undoAll("error");
   }
@@ -7912,7 +8013,7 @@ var MAX_QUOTED_LINES = 200;
 var MAX_PER_LINE = 50;
 var ENV_FILE2 = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 var SKIP_DIRS2 = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
-var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
+var ASSIGNMENT2 = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
 var OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
 var NAME_CHAR = /[A-Za-z0-9_.-]/;
@@ -7920,7 +8021,7 @@ var QUOTES = /* @__PURE__ */ new Set(['"', "'", "`"]);
 var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+$/;
 var SEPARATOR2 = /[\s;&|]/;
 var ESCAPED = { n: "\n", t: "	", r: "\r", "\n": "" };
-var unescaped = (value2) => value2.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
+var unescaped2 = (value2) => value2.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
 function beforeNext(text2) {
   let end = text2.length;
   for (; ; ) {
@@ -7943,7 +8044,7 @@ function readings(rest2, following) {
     const comment = value2.search(/\s#/);
     const plain6 = comment === -1 ? value2 : value2.slice(0, comment).trim();
     const cut = plain6.indexOf(";");
-    return [plain6, value2, ...cut > 0 ? [plain6.slice(0, cut).trim()] : [], ...plain6.includes("\\") ? [unescaped(plain6)] : []];
+    return [plain6, value2, ...cut > 0 ? [plain6.slice(0, cut).trim()] : [], ...plain6.includes("\\") ? [unescaped2(plain6)] : []];
   }
   let body = value2.slice(1);
   let end = closing(body, quote);
@@ -7957,7 +8058,7 @@ ${following[n]}`;
     return [value2.slice(1), value2, ...first3 === -1 ? [] : [value2.slice(1, first3)]];
   }
   const inner = body.slice(0, end);
-  const out = [inner, unescaped(inner)];
+  const out = [inner, unescaped2(inner)];
   const first2 = body.indexOf(quote);
   if (first2 !== end) out.push(body.slice(0, first2));
   const after = body.slice(end + 1).split("\n")[0];
@@ -8096,7 +8197,7 @@ function parseEnv(text2, { shell = false, crowded = () => {
     const pairs = quoted2(line);
     const cut = commentAt(line, pairs, closes + 1);
     const runsOn = inside2 && closes === -1 || opensUnclosed(line, pairs, closes + 1, cut);
-    written(runsOn ? line : line.slice(0, cut), ASSIGNMENT.exec(line)?.[1] ?? "");
+    written(runsOn ? line : line.slice(0, cut), ASSIGNMENT2.exec(line)?.[1] ?? "");
     if (line.trimStart().startsWith("#")) continue;
     const next = nextStarts(line, pairs);
     if (next.length === MAX_PER_LINE) crowded();
@@ -8105,7 +8206,7 @@ function parseEnv(text2, { shell = false, crowded = () => {
     let after = 0;
     let pair = 0;
     for (const start2 of [0, ...next.slice(0, MAX_PER_LINE - 1)]) {
-      const m = ASSIGNMENT.exec(line.slice(start2));
+      const m = ASSIGNMENT2.exec(line.slice(start2));
       if (!m) continue;
       const [, name, sign] = m;
       let [, , , rest2] = m;
@@ -8190,7 +8291,7 @@ function secretParts(line, crowded = () => {
   for (const m of line.matchAll(JSON_PART)) {
     if (!wanted(m[1])) continue;
     const raw = jsonString(line, m.index + m[0].length, m[2].length);
-    found.push(raw, unescaped(raw), unescaped(unescaped(raw)));
+    found.push(raw, unescaped2(raw), unescaped2(unescaped2(raw)));
   }
   for (const [, name, items2] of line.matchAll(JSON_LIST)) if (wanted(name)) found.push(...items2.split(/[\s",\\]+/).filter(Boolean));
   return found;
@@ -8307,7 +8408,7 @@ var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
 function linesOf(value2) {
   const found = /* @__PURE__ */ new Set();
   const rounds = /^[A-Za-z]:\\/.test(value2) ? 1 : 3;
-  for (let text2 = value2, n = 0; n < rounds; n++, text2 = unescaped(text2)) {
+  for (let text2 = value2, n = 0; n < rounds; n++, text2 = unescaped2(text2)) {
     const body = text2.replace(PEM_MARK, " ");
     const isKey = body !== text2;
     if (!/[\r\n]/.test(text2) && (!isKey || /\\[nr]/.test(text2))) continue;
@@ -8329,8 +8430,8 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     } catch {
     }
   };
-  const listed3 = manifest?.redact ?? [];
-  for (const v of listed3) add(v);
+  const listed4 = manifest?.redact ?? [];
+  for (const v of listed4) add(v);
   const env2 = envFiles(root2);
   const unread = [...env2.unreadable];
   const crowded = /* @__PURE__ */ new Set();
@@ -8361,7 +8462,7 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     dropped: Math.max(0, all.length - MAX_SECRETS),
     skipped: env2.skipped,
     unsearched: env2.unsearched,
-    short: listed3.filter((v) => v.length < MIN_LENGTH).length,
+    short: listed4.filter((v) => v.length < MIN_LENGTH).length,
     unread,
     crowded: [...crowded],
     unclear: unclearIn
@@ -8688,9 +8789,9 @@ async function runOnce(root2, o, out) {
     }
     noteAfter(root2, project);
     const end = judgeNow(root2, project, doorSpec(manifest.door));
-    const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf(c) === service)?.Image ?? null }]));
+    const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf2(c) === service)?.Image ?? null }]));
     const after = { code: fp(), sim: simNow() };
-    const used = Object.fromEntries(end.raw.map((c) => [serviceOf(c), { image: c.Config?.Image ?? null, id: c.Image ?? null }]));
+    const used = Object.fromEntries(end.raw.map((c) => [serviceOf2(c), { image: c.Config?.Image ?? null, id: c.Image ?? null }]));
     const signed = Boolean(required && approval?.proof) && !online;
     const why = [];
     if (before.code === null || after.code === null) why.push("git could not list the code, so this run is not tied to it");
@@ -8769,16 +8870,16 @@ var show2 = (v) => typeof v === "string" ? v : JSON.stringify(v);
 function captures(run2, name) {
   const found = run2.record.scenarios.find((s) => s.name === name);
   const out = {};
-  for (const step3 of found?.steps ?? []) {
-    if (!step3.capture) continue;
+  for (const step6 of found?.steps ?? []) {
+    if (!step6.capture) continue;
     let text2;
     try {
-      text2 = readFileSync17(join35(run2.dir, name, `${step3.label}.json`), "utf8");
+      text2 = readFileSync17(join35(run2.dir, name, `${step6.label}.json`), "utf8");
     } catch {
-      throw new SimRefusal(`what ${name} step ${step3.n} saw is missing from .phaseproof/cache/sim/. Run it again`);
+      throw new SimRefusal(`what ${name} step ${step6.n} saw is missing from .phaseproof/cache/sim/. Run it again`);
     }
-    if (sha256(text2) !== step3.hash) throw new SimRefusal(`what ${name} step ${step3.n} saw does not match the hash in its record, so it was changed after the run. Run it again`);
-    out[step3.capture] = JSON.parse(text2).capture ?? {};
+    if (sha256(text2) !== step6.hash) throw new SimRefusal(`what ${name} step ${step6.n} saw does not match the hash in its record, so it was changed after the run. Run it again`);
+    out[step6.capture] = JSON.parse(text2).capture ?? {};
   }
   return out;
 }
@@ -8798,8 +8899,8 @@ function compareScreens(name, [b1, b2, a]) {
 function compareScenario(name, [b1, b2, a], rules) {
   const bad2 = [[b1, "before"], [b2, "before (second run)"], [a, "after"]].map(([r, role2]) => [r.record.scenarios.find((s) => s.name === name), role2]).find(([s]) => !s?.ok);
   if (bad2) {
-    const step3 = bad2[0]?.steps.find((s) => !s.ok);
-    return { name, status: "failed", note: `${bad2[1]} run: ${bad2[0] ? `step ${step3?.n} failed (${step3?.why})` : "the scenario did not run"}`, changed: [], noisy: [] };
+    const step6 = bad2[0]?.steps.find((s) => !s.ok);
+    return { name, status: "failed", note: `${bad2[1]} run: ${bad2[0] ? `step ${step6?.n} failed (${step6?.why})` : "the scenario did not run"}`, changed: [], noisy: [] };
   }
   const [c1, c2, c3] = [b1, b2, a].map((r) => captures(r, name));
   const changed = [];
@@ -8831,15 +8932,15 @@ function describeCaptures(r) {
   if (r.changed.length === 1) return [`${r.name}: changed  before ${show2(r.changed[0].before)}  after ${show2(r.changed[0].after)}`];
   return [`${r.name}: changed`, ...r.changed.map((c) => `  ${c.capture}.${c.field}  before ${show2(c.before)}  after ${show2(c.after)}`)];
 }
-function judge(results, listed3, runs) {
+function judge(results, listed4, runs) {
   const problems = [];
   const names = results.map((r) => r.name);
   for (const r of results) {
     if (r.status === "failed") problems.push(`${r.name} did not pass: ${r.note}`);
     if (r.status === "noisy") problems.push(`${r.name} is noisy, so a change in it cannot be trusted`);
-    if (r.status === "changed" && !listed3.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
+    if (r.status === "changed" && !listed4.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
   }
-  for (const name of listed3) {
+  for (const name of listed4) {
     if (!names.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
     else if (results.find((r) => r.name === name).status === "unchanged") problems.push(`${name} is listed under **Changes behaviour:** and did not change`);
   }
@@ -8853,7 +8954,7 @@ async function compare(root2, args, out) {
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
-  const listed3 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
+  const listed4 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
   const started = Date.now();
   const runs = [];
   let tree = null;
@@ -8876,14 +8977,14 @@ async function compare(root2, args, out) {
   const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const r of results) for (const line of describe(r)) out(line);
-  const problems = judge(results, listed3, runs);
+  const problems = judge(results, listed4, runs);
   const count = (s) => results.filter((r) => r.status === s).length;
   out(`${count("changed")} changed, ${count("unchanged")} unchanged, ${count("noisy")} noisy, ${count("failed")} failed, in ${Math.round((Date.now() - started) / 1e3)} s`);
   out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join("; ")}`);
-  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed3, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
+  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed4, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
   writeJson(join35(RUNS(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
   writeJson(lastCompareFile(root2, phase), record2);
-  return { phase, runs, results, problems, listed: listed3 };
+  return { phase, runs, results, problems, listed: listed4 };
 }
 async function simCompare(root2, args, out) {
   const { problems } = await compare(root2, args, out);
@@ -8904,7 +9005,7 @@ var sealedFacts = (runs) => {
   };
 };
 function writeProof(root2, approval, compared3) {
-  const { phase, runs, results, problems, listed: listed3 } = compared3;
+  const { phase, runs, results, problems, listed: listed4 } = compared3;
   const after = runs.at(-1).record;
   const images = (record3) => Object.fromEntries(Object.entries(record3.images).map(([service, i]) => [service, { id: i.id, how: i.how, ...i.ref ? { ref: i.ref } : {} }]));
   const record2 = {
@@ -8918,7 +9019,7 @@ function writeProof(root2, approval, compared3) {
     approval: approvalId(approval),
     images: { before: images(runs[0].record), after: images(after) },
     runs: runs.map((r) => r.record.run),
-    changed: listed3.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
+    changed: listed4.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
   };
   writeJson(proofFile(root2, phase), record2);
   return record2;
@@ -8985,9 +9086,9 @@ function shown2(value2, hide) {
 var seconds = (n) => `${n} second${n === 1 ? "" : "s"}`;
 var at = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
 var FAULTS = { stop: "is stopped", start: "is started again", pause: "is paused", resume: "carries on", disconnect: "is cut off from the network", connect: "is connected again", slow: "answers slowly", error: "answers with an error", drop: "drops the connection", restore: "answers normally again" };
-function expected(step3, hide = AS_IS) {
-  const e = step3.expect ?? {};
-  switch (step3.kind) {
+function expected(step6, hide = AS_IS) {
+  const e = step6.expect ?? {};
+  switch (step6.kind) {
     case "request": {
       const parts = [];
       if (e.status !== void 0) parts.push(`status ${[].concat(e.status).join(" or ")}`);
@@ -8998,26 +9099,26 @@ function expected(step3, hide = AS_IS) {
     case "run":
       return `The command ends with code ${e.exit ?? 0}${e.output ? ` and prints ${val(e.output.contains, hide)}` : ""}.`;
     case "send":
-      return `The message is put on ${hide.text(step3.topic)}.`;
+      return `The message is put on ${hide.text(step6.topic)}.`;
     case "receive":
-      return `A message on ${hide.text(step3.topic)}${step3.match ? ` where ${list2(Object.entries(step3.match), hide)}` : ""}, within ${seconds(step3.within)}.`;
+      return `A message on ${hide.text(step6.topic)}${step6.match ? ` where ${list2(Object.entries(step6.match), hide)}` : ""}, within ${seconds(step6.within)}.`;
     case "called":
-      return `${hide.text(step3.api)} receives ${step3.method} ${ref(hide.text(step3.path))} exactly ${step3.count} time${step3.count === 1 ? "" : "s"}${step3.status === void 0 ? "" : `, answered ${step3.status}`}.`;
+      return `${hide.text(step6.api)} receives ${step6.method} ${ref(hide.text(step6.path))} exactly ${step6.count} time${step6.count === 1 ? "" : "s"}${step6.status === void 0 ? "" : `, answered ${step6.status}`}.`;
     case "fault":
-      return `${step3.service === void 0 ? `The ${hide.text(step3.api)} API` : ref(hide.text(step3.service))} ${FAULTS[step3.action] ?? step3.action}.`;
+      return `${step6.service === void 0 ? `The ${hide.text(step6.api)} API` : ref(hide.text(step6.service))} ${FAULTS[step6.action] ?? step6.action}.`;
     case "realtime":
-      return `A message back where ${list2(Object.entries(step3.match ?? {}), hide)}, within ${seconds(step3.within)}.`;
+      return `A message back where ${list2(Object.entries(step6.match ?? {}), hide)}, within ${seconds(step6.within)}.`;
     case "browser":
       return "The browser can do this on the page.";
     case "wait":
-      return `Within ${seconds(step3.within)}: ${expected(step3.poll ?? {}, hide).replace(/^(An?|The) /, (m) => m.toLowerCase())}`;
+      return `Within ${seconds(step6.within)}: ${expected(step6.poll ?? {}, hide).replace(/^(An?|The) /, (m) => m.toLowerCase())}`;
     default:
       return "It works.";
   }
 }
-function happened(step3, seen, hide = AS_IS) {
-  const kind = step3.kind === "wait" ? step3.poll?.kind : step3.kind;
-  const inner = step3.kind === "wait" ? step3.poll : step3;
+function happened(step6, seen, hide = AS_IS) {
+  const kind = step6.kind === "wait" ? step6.poll?.kind : step6.kind;
+  const inner = step6.kind === "wait" ? step6.poll : step6;
   if (!seen) return "It held.";
   switch (kind) {
     case "request": {
@@ -9048,13 +9149,13 @@ function stepsOf(run2, scenario, def, hide) {
   const planned = [...(def?.steps ?? []).map((s, i) => [`step-${i + 1}`, s]), ...(def?.cleanup ?? []).map((s, i) => [`cleanup-${i + 1}`, s])];
   const labels = new Set(planned.map(([label]) => label));
   for (const s of scenario.steps) if (!labels.has(s.label)) planned.push([s.label, { kind: s.kind, says: s.says }]);
-  return planned.map(([label, step3]) => {
+  return planned.map(([label, step6]) => {
     const result = byLabel.get(label);
-    const base = { label, says: hide.whole(step3.says ?? result?.says ?? label), cleanup: label.startsWith("cleanup-"), expected: expected(step3, hide), asked: def ? shown2(step3, hide) : null };
+    const base = { label, says: hide.whole(step6.says ?? result?.says ?? label), cleanup: label.startsWith("cleanup-"), expected: expected(step6, hide), asked: def ? shown2(step6, hide) : null };
     if (!result) return { ...base, state: "not run", happened: "Not run, because an earlier step failed." };
     const detail = kept(run2, scenario.name, `${label}.json`, result.hash);
     if (!detail) return { ...base, state: result.ok ? "ok" : "failed", happened: "What this step saw is no longer on disk as the run recorded it, so it is not shown." };
-    return { ...base, state: result.ok ? "ok" : "failed", happened: result.ok ? happened(step3, detail.seen, hide) : `It failed: ${detail.detail ? hide.text(detail.detail) : result.why}`, saw: detail.seen === null ? null : shown2(detail.seen, hide) };
+    return { ...base, state: result.ok ? "ok" : "failed", happened: result.ok ? happened(step6, detail.seen, hide) : `It failed: ${detail.detail ? hide.text(detail.detail) : result.why}`, saw: detail.seen === null ? null : shown2(detail.seen, hide) };
   });
 }
 function asset(assets, run2, entry2) {
@@ -9098,12 +9199,12 @@ function compared2(root2, runs, name, rules, stored) {
     throw e;
   }
 }
-function caseStatus(ran2, cmp, listed3) {
+function caseStatus(ran2, cmp, listed4) {
   if (!ran2.ok) return ["failed", "A step failed on the new code."];
   if (cmp.status === "failed") return ["failed", cmp.note ?? "A run failed."];
   if (cmp.status === "noisy") return ["noisy", "The old code gave different results on two runs, so a change here cannot be judged."];
-  if (cmp.status === "changed" && !listed3) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
-  if (cmp.status === "unchanged" && listed3) return ["unexpected", "The plan for this phase says this should change, and it did not."];
+  if (cmp.status === "changed" && !listed4) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
+  if (cmp.status === "unchanged" && listed4) return ["unexpected", "The plan for this phase says this should change, and it did not."];
   return ["passed", cmp.status === "changed" ? "It changed, as the plan for this phase says it should." : null];
 }
 function caseOf(root2, runs, result, context) {
@@ -9146,13 +9247,13 @@ var failureRows = (cases) => cases.filter((c) => faultsIn(c).length).map((c) => 
 function checksOf(root2, phase, hide) {
   const run2 = readJson(runFile(root2, phase), null);
   if (!Array.isArray(run2?.results)) return { results: [], note: "No check run is recorded for this phase." };
-  let note2 = null;
+  let note = null;
   const now = run2.fingerprint && run2.base ? codeFingerprint(root2, run2.base) : null;
   if (now) {
     const drift = driftSince(run2.fingerprint, now);
-    if (drift.changed.length || drift.fresh.length) note2 = "These checks ran before the latest code changes.";
+    if (drift.changed.length || drift.fresh.length) note = "These checks ran before the latest code changes.";
   }
-  return { ranAt: run2.ranAt, note: note2, results: run2.results.map((r) => ({ cmd: hide.text(String(r.cmd)), ok: r.code === 0, ms: r.ms, tail: hide.text(String(r.tail ?? "")) })) };
+  return { ranAt: run2.ranAt, note, results: run2.results.map((r) => ({ cmd: hide.text(String(r.cmd)), ok: r.code === 0, ms: r.ms, tail: hide.text(String(r.tail ?? "")) })) };
 }
 function stackOf(root2, hide) {
   let map = readJson(ppPath(root2, "stack.json"), null);
@@ -9198,8 +9299,8 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   } catch {
   }
   const assets = [];
-  const listed3 = record2.listed ?? [];
-  const context = { assets, listed: listed3, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
+  const listed4 = record2.listed ?? [];
+  const context = { assets, listed: listed4, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root2, runs, result, context));
   const problems = record2.problems ?? [];
   const notRun = record2.notRun ?? [];
@@ -9225,7 +9326,7 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
       date: after.at ?? "",
-      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed3], hide),
+      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed4], hide),
       notRun: notRun.map((n) => hide.text(n)),
       notes,
       cases,
@@ -9272,7 +9373,7 @@ function table(headers, rows3, stack = true) {
 ${body}
 </tbody></table></div>`;
 }
-function step2(s) {
+function step5(s) {
   const details = s.asked || s.saw !== void 0 && s.saw !== null;
   const raw = [s.asked ? `<p>What was asked</p><pre>${json(s.asked)}</pre>` : "", s.saw === void 0 || s.saw === null ? "" : `<p>What came back</p><pre>${json(s.saw)}</pre>`].join("");
   return `<li${s.state === "ok" ? "" : ` class="${s.state === "failed" ? "failed" : "notrun"}"`}><p>${t(s.says)}${s.cleanup ? " (tidying up)" : ""}${s.state === "failed" ? ' <span class="badge bad">Failed</span>' : ""}</p>
@@ -9302,7 +9403,7 @@ ${c.why ? `<p class="why">${t(c.why, 600)}</p>` : ""}${c.reason ? `<p class="rea
 ${c.beforeFailure ? `<p class="note">${t(c.beforeFailure)}</p>` : ""}${c.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <h4>Steps</h4>
 <ol class="steps">
-${c.steps.map(step2).join("\n")}
+${c.steps.map(step5).join("\n")}
 </ol>
 ${evidence(c, src)}
 ${rows3.length ? `<h4>Before and after</h4>${table(["Value", "Before", "After", "Result"], rows3)}` : ""}
@@ -9316,18 +9417,18 @@ function top(model) {
   const failed2 = model.verdict !== "PASSED";
   const incomplete = model.verdict === "INCOMPLETE";
   const notRun = model.notRun ?? [];
-  const passed = model.cases.filter((c) => c.status === "passed").length;
+  const passed2 = model.cases.filter((c) => c.status === "passed").length;
   const problems = failed2 && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain5(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc2(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
-<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
+<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
 <div><dt>Date</dt><dd>${esc2(when2(model.date))}</dd></div>
 <div><dt>Commit</dt><dd><code>${t(String(model.commit).slice(0, 12), 20)}</code></dd></div>
-<div><dt>Test cases</dt><dd>${passed} passed, ${model.cases.length - passed} failed${notRun.length ? `, ${notRun.length} not run` : ""}</dd></div>
+<div><dt>Test cases</dt><dd>${passed2} passed, ${model.cases.length - passed2} failed${notRun.length ? `, ${notRun.length} not run` : ""}</dd></div>
 <div><dt>Sealed from the internet</dt><dd>${model.sealed ? "Yes, checked at the start and the end" : "<strong>NO</strong>"}</dd></div>
 </dl>`;
 }
@@ -9639,20 +9740,20 @@ async function proofCommand(root2, args, out) {
   const report3 = build(root2, phase, record2, o.run);
   if (compared3) writeProof(root2, approval, compared3);
   const { model, skipped } = report3.page;
-  const passed = model.verdict === "PASSED" && model.sealed;
+  const passed2 = model.verdict === "PASSED" && model.sealed;
   const total = model.cases.length + model.notRun.length;
   out(`--- report
 verdict: ${model.verdict}${model.sealed ? "" : ", NOT SEALED"}. ${model.cases.filter((c) => c.status === "passed").length} of ${total} cases passed.`);
   for (const c of model.cases) if (c.status !== "passed") out(`  ${c.name}: ${c.reason}`);
   if (model.notRun.length) out(`did not run: ${model.notRun.join(", ")}`);
-  for (const note2 of model.notes) out(`note: ${note2}`);
+  for (const note of model.notes) out(`note: ${note}`);
   if (skipped) out("warning: some values could not be hidden or were not used. The notes above say which");
   out(`report: ${join38(report3.dir, "index.html")}`);
   out(LIMIT);
   if (o.zip) out(`zip: ${writeZip(root2, phase, report3)}`);
   if (o.single) out(`single file: ${writeSingle(root2, phase, report3)}`);
   if (o.out !== null) out(`copy: ${join38(writeOut(root2, o.out, report3), "index.html")}`);
-  return { passed: passed || !o.run };
+  return { passed: passed2 || !o.run };
 }
 
 // src/cli/main.mjs
@@ -9735,7 +9836,7 @@ function requireLockable(root2, phase) {
   if (issues.length) refuse6(issues[0]);
   return lockedTests(root2, phase);
 }
-var listed2 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
+var listed3 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
 function testWarnings(root2, phase, approval) {
   try {
     const base = approval.base ?? approval.head ?? null;
@@ -9836,14 +9937,14 @@ var commands = {
     const lines = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : " (no phase folder yet)"}${size === "quick" ? ", approved as quick" : ""}`,
       `  docs review  ${docs.pass ? "pass" : size === "quick" ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed2(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
+      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed3(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
       `  checks       ${run2 ? allPassed(run2.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
       `  gate         ${existsSync17(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
-    if (locked.length) lines.push(`  locked tests ${listed2(locked, 5)}`);
+    if (locked.length) lines.push(`  locked tests ${listed3(locked, 5)}`);
     const budget = scopeBudget(root2, phase);
     const approvalBase = ((a) => a?.base ?? a?.head ?? null)(readJson(approvalFile(root2, phase), {}));
     const used = budget && approvalBase ? measure(root2, approvalBase) : null;
@@ -9902,9 +10003,9 @@ var commands = {
     if (noGit) notes.push(noGit);
     if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
     if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed2(locked)}.`);
+    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed3(locked)}.`);
     const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-    if (dropped.length) notes.push(`No longer locked: ${listed2(dropped)}.`);
+    if (dropped.length) notes.push(`No longer locked: ${listed3(dropped)}.`);
     if (roles.present) {
       const changed = differsFromDefaults(roles.table);
       notes.push(changed.length ? `Roles signed: ${changed.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
@@ -9952,7 +10053,7 @@ var commands = {
     if (scopeChanged(root2, phase)) {
       const locked = changedLocked(root2, phase);
       const sim = changedSim(root2, phase);
-      refuse6(locked.length ? `locked test ${listed2(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed2(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+      refuse6(locked.length ? `locked test ${listed3(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed3(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
     if (configChanged(root2, phase)) refuse6(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
@@ -9972,7 +10073,7 @@ var commands = {
     if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse6(`${first2.stale}`);
     if (first2?.via === "fetched" && drift.skipped) refuse6(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
-      refuse6(`code changed after the code review was saved: ${listed2(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
+      refuse6(`code changed after the code review was saved: ${listed3(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
     const outsideJudged = signed.length ? judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
@@ -9983,7 +10084,7 @@ var commands = {
       if (fp) judged = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
     } catch {
     }
-    const where3 = (facts) => listed2(facts.map((f) => `${f.source}:${f.line}`));
+    const where3 = (facts) => listed3(facts.map((f) => `${f.source}:${f.line}`));
     const broken2 = brokenRulings(code);
     if (broken2.length) {
       const named = judged?.broken.length ? where3(judged.broken) : broken2.map((id) => `[${id}]`).join(", ");
@@ -9993,7 +10094,7 @@ var commands = {
     const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
     const changed = proven?.record.changed ?? [];
     const warnings2 = [
-      ...changed.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed2(changed)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
+      ...changed.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed3(changed)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
       ...drift.warning ? [drift.warning] : [],
       ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
@@ -10014,7 +10115,7 @@ var commands = {
       if (after.state !== "passed") refuse6(`${after.why}. ${wrote}`);
       const later = reviewDrift(root2, phase, { approval, reviewText: code });
       if (later.unknown) refuse6(`code could not be compared with the code review: ${later.unknown}`);
-      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed2(later.changed)}. ${wrote}, then review again`);
+      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed3(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
         const again = judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }));
         if (again.failures.length) refuse6(`${again.failures.join("\n")}

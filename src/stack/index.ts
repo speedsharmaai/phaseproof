@@ -1,2 +1,14 @@
 export { entry, items, parseDocs, parseYaml, scalar, Unreadable, value } from './yaml';
 export type { Document, Node } from './yaml';
+export { readCompose, type Service } from './readers/compose';
+export { readEnv, type EnvName } from './readers/env';
+export { readGemfile } from './readers/gemfile';
+export { readGoMod } from './readers/go-mod';
+export { readGradle } from './readers/gradle';
+export { readComposer, readNpm } from './readers/package-json';
+export { readPom } from './readers/pom';
+export { readPyproject } from './readers/pyproject';
+export type { Dependency, Manifest, Read } from './readers/read';
+export { readRequirements, type Include, type Requirements } from './readers/requirements';
+export { readSpec, type Spec } from './readers/spec';
+export { readHelm, readKube, type Workload } from './readers/workloads';
