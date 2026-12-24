@@ -4,7 +4,7 @@ import { PLUGIN_ROOT as OWN_ROOT } from '../phase/io/index.ts';
 import { spawnSync } from 'node:child_process';
 import { lockIssues } from '../gate/io/index.ts';
 import { hostsOther } from './install.mjs';
-import { staleStack } from './stack.mjs';
+import { staleStack } from '../stack/io/index.ts';
 import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from './roles.mjs';
 import {
   approvalFile,

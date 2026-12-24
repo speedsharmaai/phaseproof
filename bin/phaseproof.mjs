@@ -3,7 +3,7 @@
 
 // src/cli/main.mjs
 import { existsSync as existsSync17, mkdirSync as mkdirSync15, rmSync as rmSync11 } from "node:fs";
-import { join as join39 } from "node:path";
+import { join as join42 } from "node:path";
 import { spawnSync as spawnSync10 } from "node:child_process";
 
 // src/phase/documents.ts
@@ -23,8 +23,8 @@ var isRecord = (value2) => Boolean(value2) && typeof value2 === "object" && !Arr
 var canonicalJson = (value2) => {
   if (Array.isArray(value2)) return `[${value2.map(canonicalJson).join(",")}]`;
   if (!isRecord(value2)) return JSON.stringify(value2);
-  const pairs = Object.keys(value2).sort().map((key3) => `${JSON.stringify(key3)}:${canonicalJson(value2[key3])}`);
-  return `{${pairs.join(",")}}`;
+  const pairs2 = Object.keys(value2).sort().map((key3) => `${JSON.stringify(key3)}:${canonicalJson(value2[key3])}`);
+  return `{${pairs2.join(",")}}`;
 };
 var isOneOf = (values, value2) => values.some((known) => known === value2);
 
@@ -77,13 +77,13 @@ var ENDS = [
 ];
 var endsTheWalk = (error) => error instanceof Error && "code" in error && ENDS.includes(String(error.code));
 var deepestResolved = (folders, realOf2) => {
-  const found = [];
+  const found2 = [];
   for (const folder of folders) {
     const result = attempt(() => realOf2(folder));
-    if (result.ok) found.push({ folder, real: result.value });
+    if (result.ok) found2.push({ folder, real: result.value });
     else if (endsTheWalk(result.error)) break;
   }
-  return found.at(-1) ?? null;
+  return found2.at(-1) ?? null;
 };
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
@@ -268,8 +268,8 @@ var hider = (secrets, services, hidden) => {
   const usable = secrets.filter((secret) => secret.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
   const index = indexValues(usable.flatMap(variants));
   const known = (text2, isCut = true) => {
-    const found = knownSpans(text2, index);
-    const spans = isCut ? withCutOff(found, text2, { secrets: usable, services }) : found;
+    const found2 = knownSpans(text2, index);
+    const spans = isCut ? withCutOff(found2, text2, { secrets: usable, services }) : found2;
     hidden(spans);
     return blank(text2, spans);
   };
@@ -433,13 +433,13 @@ var bulletsIn = (region) => {
 var entries = (text2, name) => {
   const lines = visibleText(text2 ?? "").split("\n");
   const head = new RegExp(heading(name));
-  const found = lines.flatMap((line, at2) => {
+  const found2 = lines.flatMap((line, at2) => {
     const match = head.exec(line);
     return match ? [{ at: at2, value: match[1] ?? "" }] : [];
   });
-  return found.map(({ at: at2, value: value2 }, index) => ({
+  return found2.map(({ at: at2, value: value2 }, index) => ({
     value: value2,
-    bullets: () => bulletsIn(lines.slice(at2 + 1, found[index + 1]?.at))
+    bullets: () => bulletsIn(lines.slice(at2 + 1, found2[index + 1]?.at))
   }));
 };
 var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
@@ -828,13 +828,13 @@ var oneOutside = (slot, extra, isRepeat) => {
   }
   const keys = [...slot.context.refused, ...problems.map(({ key: key3 }) => key3)];
   if (typeof model !== "string" || isRefused(slot.key, keys)) return { problems, outside: [] };
-  const found = { role: slot.role, provider, model, required: required === true };
-  return { problems, outside: [found] };
+  const found2 = { role: slot.role, provider, model, required: required === true };
+  return { problems, outside: [found2] };
 };
-var outsideOf = (role2, extras, context) => {
+var outsideOf = (role2, extras2, context) => {
   const seen = /* @__PURE__ */ new Set();
   const results = [];
-  for (const [at2, extra] of extras.entries()) {
+  for (const [at2, extra] of extras2.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
     const slot = { role: role2, key: `roles.${role2}.${at2 + 1}`, context };
     results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
@@ -933,7 +933,7 @@ var sectionProblems = (raw, given) => {
 var resolveRoles = (raw, known) => {
   const given = isRecord(raw) ? raw : {};
   const ofSection = sectionProblems(raw, given);
-  const context = { known, refused: ofSection.map((problem) => problem.key) };
+  const context = { known, refused: ofSection.map((problem2) => problem2.key) };
   const roles = ROLES.map((name) => resolveRole(name, given[name], context));
   return {
     table: roles.map((role2) => role2.row),
@@ -1239,9 +1239,9 @@ var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)
 `);
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 var canTakeLine = (file) => {
-  const found = attempt(() => lstatSync(file).isFile());
-  if (found.ok) return found.value;
-  return isRecord(found.error) && found.error["code"] === "ENOENT";
+  const found2 = attempt(() => lstatSync(file).isFile());
+  if (found2.ok) return found2.value;
+  return isRecord(found2.error) && found2.error["code"] === "ENOENT";
 };
 var ensureLine = (file, line) => {
   if (!canTakeLine(file)) return;
@@ -1285,8 +1285,8 @@ var writeTarget = (root2, file) => {
 };
 var toProjectPath = (root2, file) => {
   const written = relative(resolve(root2), resolve(root2, file));
-  const found = isBelow(written) ? written : relative(onDisk(root2), onDisk(resolve(root2, file)));
-  return isBelow(found) ? toForwardSlashes(found) : null;
+  const found2 = isBelow(written) ? written : relative(onDisk(root2), onDisk(resolve(root2, file)));
+  return isBelow(found2) ? toForwardSlashes(found2) : null;
 };
 var linkedPath = (root2, relativePath) => {
   const parts = relativePath.split("/");
@@ -1408,17 +1408,17 @@ import { join as join6 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
-var contentDigest = (file, found) => {
+var contentDigest = (file, found2) => {
   const bytes = readFileSync3(file);
   const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
-  return `${found.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
+  return `${found2.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
 };
 var entryDigest = (file) => {
-  const found = lstatSync3(file);
-  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync2(file))}`;
-  if (found.isDirectory()) return FOLDER;
-  if (!found.isFile()) return "not-a-file";
-  return found.size > MAX_BYTES ? `too-large:${found.size}` : contentDigest(file, found);
+  const found2 = lstatSync3(file);
+  if (found2.isSymbolicLink()) return `link:${sha256(readlinkSync2(file))}`;
+  if (found2.isDirectory()) return FOLDER;
+  if (!found2.isFile()) return "not-a-file";
+  return found2.size > MAX_BYTES ? `too-large:${found2.size}` : contentDigest(file, found2);
 };
 var walk = (state, folder) => {
   const names = readOrDefault(() => readdirSync2(join6(state.root, folder)).sort(), []);
@@ -1609,23 +1609,23 @@ var reasonOf = (error) => {
   return REASONS[String(code)] ?? `cannot be used (${code ?? message})`;
 };
 var creatable = (folder) => {
-  const found = attempt(() => {
+  const found2 = attempt(() => {
     if (!statSync3(folder).isDirectory()) return "cannot be created: a file is in the way";
     accessSync2(folder, constants2.W_OK | constants2.X_OK);
     return null;
   });
-  if (found.ok) return found.value;
-  const isLast = codeOf(found.error) !== "ENOENT" || dirname5(folder) === folder;
-  return isLast ? reasonOf(found.error) : creatable(dirname5(folder));
+  if (found2.ok) return found2.value;
+  const isLast = codeOf(found2.error) !== "ENOENT" || dirname5(folder) === folder;
+  return isLast ? reasonOf(found2.error) : creatable(dirname5(folder));
 };
 var unwritable = (file) => {
-  const found = attempt(() => {
+  const found2 = attempt(() => {
     if (statSync3(file).isDirectory()) return "is a folder where a file should be";
     accessSync2(file, constants2.W_OK);
     return null;
   });
-  if (found.ok) return found.value;
-  return codeOf(found.error) === "ENOENT" ? creatable(dirname5(file)) : reasonOf(found.error);
+  if (found2.ok) return found2.value;
+  return codeOf(found2.error) === "ENOENT" ? creatable(dirname5(file)) : reasonOf(found2.error);
 };
 var assertWritable = (root2, extra = []) => {
   const files = [ledgerFile(root2), allowFile(root2), countsFile(root2), lockFile(root2), ...extra];
@@ -1805,17 +1805,17 @@ var unsignedStartIn = (lines, approval, phase) => {
     return `the record of agent starts (${lines.length} lines) no longer begins with the ${seen.count} lines the approval saw: it was rewound or replaced`;
   }
   for (const line of lines.slice(seen.count)) {
-    const found = mismatch(line, approval, phase);
-    if (found) return found;
+    const found2 = mismatch(line, approval, phase);
+    if (found2) return found2;
   }
   return null;
 };
 var lastStartOf = (text2, role2, phase) => {
   const starts = text2.split("\n").map(startIn);
-  const found = starts.findLast(
+  const found2 = starts.findLast(
     (entry2) => entry2?.["role"] === role2 && entry2["phase"] === phase && isChoice(entry2)
   );
-  return isChoice(found) ? { model: found.model, effort: found.effort } : null;
+  return isChoice(found2) ? { model: found2.model, effort: found2.effort } : null;
 };
 
 // src/phase/io/roles/applied.ts
@@ -1937,8 +1937,8 @@ var LITERAL = ["--literal-pathspecs", "-c", "core.quotePath=false"];
 // src/gate/io/budget.ts
 var MAX_COUNTED_BYTES = 1024 * 1024;
 var lineCount = (file) => readOrDefault(() => {
-  const found = lstatSync4(file);
-  if (!found.isFile() || found.size > MAX_COUNTED_BYTES) return 0;
+  const found2 = lstatSync4(file);
+  if (!found2.isFile() || found2.size > MAX_COUNTED_BYTES) return 0;
   return linesIn(readFileSync4(file, "utf8"));
 }, 0);
 var changes = (root2, base) => {
@@ -1952,12 +1952,12 @@ var changes = (root2, base) => {
 var measure = (root2, base) => {
   if (!isCommitId(base)) return null;
   const { docPaths } = loadConfig(root2);
-  const found = changes(root2, base);
-  if (!found) return null;
+  const found2 = changes(root2, base);
+  if (!found2) return null;
   const isCounted = (path) => Boolean(path) && countsForBudget(path, docPaths);
-  const tracked = found.tracked.filter(({ path }) => isCounted(path));
+  const tracked = found2.tracked.filter(({ path }) => isCounted(path));
   const files = new Set(tracked.map(({ path }) => path));
-  const untracked = found.untracked.filter((path) => isCounted(path) && !files.has(path));
+  const untracked = found2.untracked.filter((path) => isCounted(path) && !files.has(path));
   const newLines = untracked.reduce((sum, path) => sum + lineCount(join9(root2, path)), 0);
   return {
     lines: tracked.reduce((sum, entry2) => sum + entry2.changedLines, newLines),
@@ -1994,9 +1994,9 @@ import { join as join10 } from "node:path";
 var git = (root2, args, input) => spawnGit(root2, [...LITERAL, ...args], input === void 0 ? {} : { input });
 var hasTimedOut = (result) => Boolean(result.error || result.signal);
 var standIn = (file) => readOrDefault(() => {
-  const found = lstatSync5(file);
-  if (found.isSymbolicLink()) return `link:${sha256(readlinkSync3(file))}`;
-  return found.isFile() ? null : "not-a-file";
+  const found2 = lstatSync5(file);
+  if (found2.isSymbolicLink()) return `link:${sha256(readlinkSync3(file))}`;
+  return found2.isFile() ? null : "not-a-file";
 }, "deleted");
 var objectIds = (root2, paths) => {
   if (!paths.length) return { hashes: {}, hasTimedOut: false };
@@ -2011,9 +2011,9 @@ var objectIds = (root2, paths) => {
 var contentHashes = (root2, paths) => {
   const looked = paths.map((path) => [path, standIn(join10(root2, path))]);
   const others = looked.flatMap(
-    ([path, found]) => found === null ? [] : [[path, found]]
+    ([path, found2]) => found2 === null ? [] : [[path, found2]]
   );
-  const plain6 = looked.filter(([, found]) => found === null).map(([path]) => path);
+  const plain6 = looked.filter(([, found2]) => found2 === null).map(([path]) => path);
   const read4 = objectIds(root2, plain6);
   const hashes = read4.hashes && { ...Object.fromEntries(others), ...read4.hashes };
   return { hashes, hasTimedOut: read4.hasTimedOut };
@@ -2027,9 +2027,9 @@ var changedCode = (root2, base) => {
   const diff = git(root2, ["diff", ...flags, "-z", base, "--", "."]);
   const others = git(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
   const isLate = hasTimedOut(diff) || hasTimedOut(others);
-  const codeOf2 = (result) => nulList(result.stdout).filter((path) => isCodeFile(path, docPaths));
+  const codeOf3 = (result) => nulList(result.stdout).filter((path) => isCodeFile(path, docPaths));
   const isListed = diff.status === 0 && others.status === 0;
-  const files = isListed ? { tracked: codeOf2(diff), untracked: codeOf2(others) } : null;
+  const files = isListed ? { tracked: codeOf3(diff), untracked: codeOf3(others) } : null;
   return { files, reason: isLate ? LATE_LISTING : void 0 };
 };
 var readFingerprint = (root2, base) => {
@@ -2304,7 +2304,7 @@ var closedState = (root2) => {
 
 // src/lib/doctor.mjs
 import { existsSync as existsSync7, readFileSync as readFileSync7, readdirSync as readdirSync6, statSync as statSync6 } from "node:fs";
-import { join as join15 } from "node:path";
+import { join as join18 } from "node:path";
 import { spawnSync as spawnSync4 } from "node:child_process";
 
 // src/lib/install.mjs
@@ -2635,9 +2635,911 @@ function uninstallHost(root2, host, { out = () => {
 ${notes.join("\n")}` : ""}`);
 }
 
-// src/lib/stack.mjs
-import { lstatSync as lstatSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync as statSync5 } from "node:fs";
-import { join as join14, posix } from "node:path";
+// src/stack/folders.ts
+var folderOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
+var isRelated = (first2, second) => first2 === second || first2 === "." || second === "." || first2.startsWith(`${second}/`) || second.startsWith(`${first2}/`);
+var isWithin = (folder, path) => folder === "." || path.startsWith(`${folder}/`);
+var foldersOver = (path) => {
+  const parts = path.split("/").slice(0, -1);
+  return [".", ...parts.map((_, depth) => parts.slice(0, depth + 1).join("/"))];
+};
+
+// src/stack/packages.json
+var packages_default = {
+  note: "Known client packages. Each service has a kind, the names it goes by (image names and env-key stems) and its packages per manifest type. Add a line here to teach the scanner a new one. kind http never becomes an entry.",
+  services: {
+    mongodb: { kind: "database", names: ["mongo", "mongodb", "mongoose"], npm: ["mongodb", "mongoose"], pip: ["pymongo", "motor", "mongoengine"], go: ["go.mongodb.org/mongo-driver"], maven: ["org.mongodb:mongodb-driver-sync", "org.mongodb:mongodb-driver-reactivestreams"], composer: ["mongodb/mongodb"], gem: ["mongo", "mongoid"] },
+    postgres: { kind: "database", names: ["postgres", "postgresql", "postgis", "pg"], npm: ["pg", "postgres", "pg-promise"], pip: ["psycopg2", "psycopg2-binary", "psycopg", "asyncpg"], go: ["github.com/lib/pq", "github.com/jackc/pgx"], maven: ["org.postgresql:postgresql"], composer: [], gem: ["pg"] },
+    mysql: { kind: "database", names: ["mysql", "mariadb"], npm: ["mysql", "mysql2"], pip: ["pymysql", "mysqlclient", "mysql-connector-python", "aiomysql"], go: ["github.com/go-sql-driver/mysql"], maven: ["mysql:mysql-connector-java", "com.mysql:mysql-connector-j", "org.mariadb.jdbc:mariadb-java-client"], composer: [], gem: ["mysql2"] },
+    redis: { kind: "cache", names: ["redis", "valkey"], npm: ["redis", "ioredis"], pip: ["redis", "aioredis"], go: ["github.com/redis/go-redis", "github.com/go-redis/redis", "github.com/gomodule/redigo"], maven: ["redis.clients:jedis", "io.lettuce:lettuce-core"], composer: ["predis/predis"], gem: ["redis"] },
+    kafka: { kind: "queue", names: ["kafka", "redpanda"], npm: ["kafkajs", "node-rdkafka", "@confluentinc/kafka-javascript"], pip: ["kafka-python", "confluent-kafka", "aiokafka"], go: ["github.com/segmentio/kafka-go", "github.com/IBM/sarama", "github.com/Shopify/sarama"], maven: ["org.apache.kafka:kafka-clients"], composer: [], gem: ["ruby-kafka", "rdkafka"] },
+    rabbitmq: { kind: "queue", names: ["rabbitmq", "amqp"], npm: ["amqplib", "amqp-connection-manager"], pip: ["pika", "aio-pika", "kombu"], go: ["github.com/rabbitmq/amqp091-go", "github.com/streadway/amqp"], maven: ["com.rabbitmq:amqp-client"], composer: ["php-amqplib/php-amqplib"], gem: ["bunny"] },
+    nats: { kind: "queue", names: ["nats"], npm: ["nats"], pip: ["nats-py"], go: ["github.com/nats-io/nats.go"], maven: ["io.nats:jnats"], composer: [], gem: ["nats-pure"] },
+    sqs: { kind: "queue", names: ["sqs"], npm: ["@aws-sdk/client-sqs", "sqs-consumer"], pip: ["aioboto3-sqs"], go: ["github.com/aws/aws-sdk-go-v2/service/sqs"], maven: ["software.amazon.awssdk:sqs"], composer: [], gem: ["aws-sdk-sqs"] },
+    elasticsearch: { kind: "database", names: ["elasticsearch", "elastic"], npm: ["@elastic/elasticsearch", "elasticsearch"], pip: ["elasticsearch", "elasticsearch-dsl"], go: ["github.com/elastic/go-elasticsearch"], maven: ["co.elastic.clients:elasticsearch-java", "org.elasticsearch.client:elasticsearch-rest-high-level-client"], composer: ["elasticsearch/elasticsearch"], gem: ["elasticsearch"] },
+    websocket: { kind: "realtime", names: ["ws", "websocket", "websockets", "socketio", "socket"], npm: ["ws", "socket.io", "websocket", "@fastify/websocket"], pip: ["websockets", "python-socketio", "channels"], go: ["github.com/gorilla/websocket", "nhooyr.io/websocket"], maven: ["org.java-websocket:Java-WebSocket"], composer: ["cboden/ratchet", "textalk/websocket"], gem: ["faye-websocket", "websocket-driver"] },
+    stripe: { kind: "outside API", sdk: true, names: ["stripe"], npm: ["stripe"], pip: ["stripe"], go: ["github.com/stripe/stripe-go"], maven: ["com.stripe:stripe-java"], composer: ["stripe/stripe-php"], gem: ["stripe"] },
+    sendgrid: { kind: "outside API", sdk: true, names: ["sendgrid"], npm: ["@sendgrid/mail"], pip: ["sendgrid"], go: ["github.com/sendgrid/sendgrid-go"], maven: ["com.sendgrid:sendgrid-java"], composer: ["sendgrid/sendgrid"], gem: ["sendgrid-ruby"] },
+    openai: { kind: "outside API", sdk: true, names: ["openai"], npm: ["openai"], pip: ["openai"], go: ["github.com/sashabaranov/go-openai"], maven: [], composer: ["openai-php/client"], gem: ["ruby-openai"] },
+    "http-client": { kind: "http", names: [], npm: ["axios", "node-fetch", "got", "undici", "superagent", "ky"], pip: ["requests", "httpx", "aiohttp", "urllib3"], go: ["github.com/go-resty/resty"], maven: ["com.squareup.okhttp3:okhttp", "org.apache.httpcomponents:httpclient"], composer: ["guzzlehttp/guzzle"], gem: ["faraday", "httparty", "rest-client"] }
+  },
+  imports: {
+    pip: { "psycopg2-binary": "psycopg2", "python-socketio": "socketio", mysqlclient: "MySQLdb", "mysql-connector-python": "mysql.connector", "aio-pika": "aio_pika", "kafka-python": "kafka", "confluent-kafka": "confluent_kafka", "nats-py": "nats", "elasticsearch-dsl": "elasticsearch_dsl" },
+    composer: { "predis/predis": "Predis", "php-amqplib/php-amqplib": "PhpAmqpLib", "mongodb/mongodb": "MongoDB", "elasticsearch/elasticsearch": "Elastic", "guzzlehttp/guzzle": "GuzzleHttp", "sendgrid/sendgrid": "SendGrid", "openai-php/client": "OpenAI", "cboden/ratchet": "Ratchet", "textalk/websocket": "WebSocket", "stripe/stripe-php": "Stripe" },
+    maven: { "org.mongodb": "com.mongodb", mysql: "com.mysql", "com.stripe": "com.stripe", "org.java-websocket": "org.java_websocket", "software.amazon.awssdk:sqs": "software.amazon.awssdk.services.sqs" }
+  }
+};
+
+// src/stack/table.ts
+var KIND = {
+  database: "database",
+  cache: "cache",
+  queue: "queue",
+  realtime: "realtime",
+  outsideApi: "outside API",
+  ownService: "own service"
+};
+var KIND_ORDER = Object.values(KIND);
+var HTTP = "http";
+var ECOSYSTEMS = ["npm", "pip", "go", "maven", "composer", "gem"];
+var SERVICES = new Map(
+  Object.entries(packages_default.services)
+);
+var serviceNamed = (name) => SERVICES.get(name);
+var kindOf = (name) => SERVICES.get(name)?.kind;
+var ALIASES = new Map(
+  [...SERVICES].filter(([, service]) => service.kind !== HTTP).flatMap(([key3, service]) => [key3, ...service.names].map((name) => [name, key3]))
+);
+var packagesOf = (ecosystem) => new Map(
+  [...SERVICES].flatMap(
+    ([key3, service]) => (service[ecosystem] ?? []).map((pkg) => [pkg, key3])
+  )
+);
+var PACKAGES = new Map(
+  ECOSYSTEMS.map((ecosystem) => [ecosystem, packagesOf(ecosystem)])
+);
+var asListed = (ecosystem, pkg) => {
+  if (ecosystem === "pip") return pkg.toLowerCase().replace(/_/g, "-");
+  return ecosystem === "go" ? pkg.replace(/\/v\d+$/, "") : pkg;
+};
+var packageKey = (ecosystem, pkg) => PACKAGES.get(ecosystem)?.get(asListed(ecosystem, pkg));
+var importedAs = (ecosystem, pkg) => {
+  const names = packages_default.imports[ecosystem];
+  return names[pkg];
+};
+
+// src/stack/join/attach.ts
+var RANK = { guess: 1, known: 2, own: 3 };
+var raise = (registry, slot, { kind, rank }) => {
+  if (kind && rank > registry.factsOf(slot).rank) registry.learn(slot, { kind, rank });
+};
+var claimOf = ({ name, kind, rank }) => {
+  const known = kindOf(name);
+  return known ? { kind: known, rank: RANK.known } : { kind, rank: rank ?? RANK.guess };
+};
+var attach = (registry, wanted) => {
+  const { name, folder, evidence: evidence2, display, service } = wanted;
+  const found2 = registry.find(name, folder);
+  const targets = found2.length ? found2 : [registry.make(name, folder)];
+  const claim = claimOf(wanted);
+  for (const slot of targets) {
+    raise(registry, slot, claim);
+    if (display) registry.learn(slot, { display });
+    if (service) registry.learn(slot, { service });
+    for (const each of evidence2) registry.add(slot, each);
+  }
+  return targets;
+};
+
+// src/stack/join/asyncapi.ts
+var DEPLOYED = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
+var addChannel = (registry, { broker, file }, channel) => {
+  const evidence2 = [...broker.evidence.values()];
+  const running = evidence2.find((each) => DEPLOYED.has(each.type)) ?? evidence2[0];
+  const slot = registry.make(`channel:${channel.name}`, broker.folder);
+  const via = registry.factsOf(broker).display ?? broker.canon;
+  registry.learn(slot, { kind: KIND.queue, rank: RANK.own, display: channel.name, via });
+  registry.add(slot, { type: "spec", file, line: channel.line, note: channel.name });
+  const shared = { ...running, type: "broker" };
+  registry.add(slot, shared);
+  const operations = channel.operations.map((operation) => ({ ...operation, file }));
+  registry.learn(slot, { operations });
+};
+var brokersOf = (registry, spec, { file, folder }) => {
+  const broker = ALIASES.get(spec.protocol) ?? ALIASES.get(spec.protocol.replace(/s$/, ""));
+  if (!broker) return [];
+  return registry.find(broker, folder).filter((slot) => isWithin(slot.folder, file));
+};
+var joinAsyncApi = (registry, at2, spec) => {
+  const brokers = brokersOf(registry, spec, at2);
+  for (const broker of brokers) {
+    for (const channel of spec.channels) addChannel(registry, { broker, file: at2.file }, channel);
+  }
+  if (brokers.length) return [];
+  const operations = spec.channels.map((channel) => channel.name);
+  return [{ file: at2.file, title: spec.title, type: spec.type, operations }];
+};
+
+// src/stack/join/deploy.ts
+import { posix } from "node:path";
+
+// src/stack/canon.ts
+var PUBLIC_PREFIX = /^(?:next-public|nuxt-public|nuxt|vite|public|react-app|expo-public)-/;
+var SUFFIXES = /* @__PURE__ */ new Set([
+  "api",
+  "url",
+  "uri",
+  "host",
+  "key",
+  "brokers",
+  "endpoint",
+  "dsn",
+  "addr",
+  "address"
+]);
+var withoutSuffixes = (name) => {
+  const words = name.split("-");
+  const last = words.findLastIndex((word) => !SUFFIXES.has(word));
+  return words.slice(0, Math.max(last, 0) + 1).join("-");
+};
+var canon = (name) => {
+  const dashed = String(name).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9.@/]+/g, "-").split("-").filter(Boolean).join("-");
+  const stem = withoutSuffixes(dashed.replace(PUBLIC_PREFIX, ""));
+  return ALIASES.get(stem) ?? stem;
+};
+var serviceOfImage = (image) => {
+  const [tagged = ""] = (image ?? "").split("@");
+  const [name = ""] = (tagged.split("/").at(-1) ?? "").split(":");
+  return ALIASES.get(name.toLowerCase());
+};
+
+// src/stack/join/deploy.ts
+var ownerFolders = (manifests) => {
+  const known = /* @__PURE__ */ new Map();
+  const search2 = (folder) => manifests.map((manifest) => manifest.folder).filter((own2) => own2 === "." || folder === own2 || folder.startsWith(`${own2}/`)).reduce((best, own2) => own2.length > best.length ? own2 : best, ".");
+  return (folder) => {
+    const found2 = known.get(folder) ?? search2(folder);
+    known.set(folder, found2);
+    return found2;
+  };
+};
+var imageOf = (written) => String(written ?? "").replace(/^\$\{[A-Za-z_]\w*:?-(.+)\}$/, "$1") || void 0;
+var deployedAs = ({ name, ports: ports2 }, image) => ({
+  name,
+  ...image ? { image } : {},
+  ...ports2?.length ? { ports: ports2 } : {}
+});
+var deploy = ({ registry, apps }, { type, file, folder, isOwn }, running) => {
+  const image = imageOf(running.image);
+  const infrastructure = serviceOfImage(image);
+  const evidence2 = { type, file, line: running.imageLine ?? running.line, note: image };
+  const service = deployedAs(running, image);
+  const owner = apps.ownerFolder(folder);
+  if (infrastructure && serviceNamed(infrastructure)?.kind !== HTTP) {
+    attach(registry, { name: infrastructure, folder: owner, evidence: [evidence2], service });
+  } else if (isOwn) {
+    attach(registry, {
+      name: canon(running.name),
+      folder: owner,
+      evidence: [{ ...evidence2, line: running.line }],
+      kind: KIND.ownService,
+      rank: RANK.own,
+      display: running.name,
+      service
+    });
+  }
+};
+var joinCompose = (registry, apps, composes) => composes.flatMap(
+  ({ file, folder, services }) => services.flatMap((service) => {
+    const { build: build2, name, line } = service;
+    const at2 = { type: "compose", file, folder };
+    if (!build2) {
+      deploy({ registry, apps }, { ...at2, isOwn: false }, service);
+      return [];
+    }
+    const inside2 = folder === "." ? "" : folder;
+    const context = posix.normalize(posix.join(inside2, build2.context)) || ".";
+    const app = apps.folders.has(context) || apps.names.has(canon(name));
+    deploy({ registry, apps }, { ...at2, isOwn: !app }, { ...service, image: void 0 });
+    return [{ service: name, file, line, context, app }];
+  })
+);
+var joinWorkloads = (registry, apps, files) => {
+  for (const { type, file, folder, workloads } of files) {
+    for (const workload of workloads) {
+      const name = canon(workload.name);
+      const isOwn = !apps.names.has(name) && apps.envStems.has(name);
+      deploy({ registry, apps }, { type, file, folder, isOwn }, workload);
+    }
+  }
+};
+
+// src/stack/join/env.ts
+var keyEvidence = (key3, use) => [
+  { type: "env", file: key3.file, line: key3.line, note: key3.key },
+  ...use ? [{ type: "key-use", file: use.file, line: use.line, note: key3.key }] : []
+];
+var joinKeys = (registry, keys, seen) => {
+  const confirmed = /* @__PURE__ */ new Set();
+  for (const key3 of keys) {
+    const [declared, ...used] = keyEvidence(key3, seen.uses.get(key3));
+    for (const slot of registry.find(key3.name, key3.folder)) {
+      if (!registry.add(slot, declared)) continue;
+      confirmed.add(key3);
+      for (const each of used) registry.add(slot, each);
+    }
+  }
+  return confirmed;
+};
+var candidateOf = (key3, use) => ({
+  name: key3.name,
+  kind: kindOf(key3.name) ?? KIND.outsideApi,
+  key: key3.key,
+  folder: key3.folder,
+  file: key3.file,
+  line: key3.line,
+  ...use ? { use } : {}
+});
+
+// src/stack/join/listed.ts
+var GROUP = {
+  package: "client",
+  import: "client",
+  "key-use": "client",
+  compose: "deploy",
+  kubernetes: "deploy",
+  helm: "deploy",
+  broker: "deploy",
+  env: "env",
+  spec: "spec"
+};
+var contractOf = ({ contract, sdk }) => {
+  if (contract) return contract;
+  return sdk ? { source: "sdk", package: sdk } : { source: "calls" };
+};
+var extras = (facts) => {
+  const { kind, via, service, operations } = facts;
+  return {
+    ...via ? { via } : {},
+    ...service ? { service } : {},
+    ...operations ? { operations } : {},
+    ...kind === KIND.outsideApi ? { contract: contractOf(facts) } : {}
+  };
+};
+var entryOf = (slot, facts) => {
+  const evidence2 = [...slot.evidence.values()];
+  const groups = new Set(evidence2.map((each) => GROUP[each.type]));
+  return {
+    kind: facts.kind,
+    name: facts.display ?? slot.canon,
+    folder: slot.folder,
+    strength: groups.size >= 2 ? "strong" : "weak",
+    evidence: evidence2,
+    ...extras(facts)
+  };
+};
+var byKindAndName = (first2, second) => KIND_ORDER.indexOf(first2.kind) - KIND_ORDER.indexOf(second.kind) || first2.name.localeCompare(second.name) || first2.folder.localeCompare(second.folder);
+var listEntries = (registry) => registry.all().map((slot) => entryOf(slot, registry.factsOf(slot))).sort(byKindAndName);
+var byFileAndLine = (first2, second) => first2.file.localeCompare(second.file) || (first2.line ?? 0) - (second.line ?? 0);
+var rowOf = ({ package: name, kind, key: key3, folder, file, line }) => ({
+  package: name,
+  kind,
+  name: key3,
+  folder,
+  file,
+  line
+});
+var listUnused = (registry, { unused }) => unused.flatMap((each) => {
+  const { kind, key: key3, folder, file, line } = each;
+  const found2 = kind === "http" ? [] : registry.find(key3, folder);
+  const targets = found2.filter((slot) => slot.folder === folder);
+  const note = `${each.package} (no import found)`;
+  for (const slot of targets) registry.add(slot, { type: "package", file, line, note });
+  return targets.length ? [] : [rowOf(each)];
+}).sort(byFileAndLine);
+var listNotChecked = ({ notChecked }) => notChecked.map(rowOf);
+
+// src/stack/join/openapi.ts
+var fromKeys = ({ registry, seen, keysByName, confirmed }, { name, file, evidence: evidence2 }) => {
+  const targets = [];
+  const keys = (keysByName.get(name) ?? []).filter(
+    (key3) => !confirmed.has(key3) && isWithin(key3.folder, file)
+  );
+  for (const key3 of keys) {
+    const named = keyEvidence(key3, seen.uses.get(key3));
+    for (const slot of attach(registry, { name, folder: key3.folder, evidence: named })) {
+      confirmed.add(key3);
+      if (registry.add(slot, evidence2) && !targets.includes(slot)) targets.push(slot);
+    }
+  }
+  return targets;
+};
+var joinOpenApi = (describing, at2, spec) => {
+  const { registry } = describing;
+  const { file, folder } = at2;
+  const evidence2 = { type: "spec", file, line: spec.titleLine, note: spec.title };
+  const name = canon(spec.title);
+  const related = registry.find(name, folder).filter((slot) => registry.add(slot, evidence2));
+  const isUnknown = !related.length && !registry.has(name);
+  const targets = isUnknown ? fromKeys(describing, { name, file, evidence: evidence2 }) : related;
+  for (const slot of targets) {
+    registry.add(slot, evidence2);
+    const operations2 = spec.operations.map(({ op, line }) => ({ op, file, line }));
+    registry.learn(slot, { operations: operations2, contract: { source: "spec", file } });
+  }
+  if (targets.length) return [];
+  const operations = spec.operations.map(({ op }) => op);
+  return [{ file, title: spec.title, type: spec.type, operations }];
+};
+
+// src/stack/sources/seen.ts
+var newSeen = () => ({
+  imports: /* @__PURE__ */ new Map(),
+  uses: /* @__PURE__ */ new Map(),
+  unchecked: /* @__PURE__ */ new Set(),
+  bundled: /* @__PURE__ */ new Map()
+});
+var indexKeys = (keys) => {
+  const byKey = /* @__PURE__ */ new Map();
+  const unused = /* @__PURE__ */ new Map();
+  for (const each of keys) {
+    const named = byKey.get(each.key) ?? [];
+    named.push(each);
+    byKey.set(each.key, named);
+    const folder = unused.get(each.folder) ?? /* @__PURE__ */ new Set();
+    folder.add(each);
+    unused.set(each.folder, folder);
+  }
+  return { byKey, unused };
+};
+var hasUnusedKey = ({ unused }, path) => foldersOver(path).some((folder) => Boolean(unused.get(folder)?.size));
+var noteUses = (seen, keys, at2) => {
+  const { file, line } = at2;
+  for (const word of at2.words) {
+    for (const key3 of keys.byKey.get(word) ?? []) {
+      if (seen.uses.has(key3) || !isWithin(key3.folder, file)) continue;
+      seen.uses.set(key3, { file, line });
+      keys.unused.get(key3.folder)?.delete(key3);
+    }
+  }
+};
+var foundImport = (seen, declaring2, wanted) => {
+  const own2 = seen.imports.get(wanted);
+  if (own2) return own2;
+  const bundled = seen.bundled.get(declaring2);
+  if (!bundled || wanted.dep.noRequire) return void 0;
+  return { ...bundled, note: "Bundler.require" };
+};
+
+// src/stack/join/packages.ts
+var listed2 = ({ declaring: declaring2, wanted }, kind) => {
+  const { folder, file } = declaring2.manifest;
+  const { dep, key: key3 } = wanted;
+  return {
+    package: dep.pkg,
+    key: key3,
+    kind,
+    folder,
+    name: key3,
+    file: dep.file ?? file,
+    line: dep.line
+  };
+};
+var declaredAt = ({ declaring: declaring2, wanted }) => {
+  const { folder, file } = declaring2.manifest;
+  const { dep } = wanted;
+  const isElsewhere = dep.file !== void 0 && !isWithin(folder, dep.file);
+  return {
+    type: "package",
+    file: dep.file ?? file,
+    line: dep.line,
+    note: dep.pkg,
+    ...isElsewhere ? { root: file } : {}
+  };
+};
+var imported = ({ file, line, note }) => ({
+  type: "import",
+  file,
+  line,
+  ...note ? { note } : {}
+});
+var addImported = (registry, declared, found2) => {
+  const { declaring: declaring2, wanted } = declared;
+  const service = serviceNamed(wanted.key);
+  const slot = registry.make(wanted.key, declaring2.manifest.folder);
+  raise(registry, slot, { kind: service?.kind, rank: RANK.known });
+  registry.add(slot, declaredAt(declared));
+  registry.add(slot, imported(found2));
+  if (service?.sdk) registry.learn(slot, { sdk: wanted.dep.pkg });
+};
+var listOf = ({ seen, lists }, { declaring: declaring2, wanted }, isFound) => {
+  const { file } = wanted.dep;
+  if (isFound || file && !isWithin(declaring2.manifest.folder, file)) return null;
+  return seen.unchecked.has(declaring2) ? lists.notChecked : lists.unused;
+};
+var take = (joining, declared) => {
+  const { declaring: declaring2, wanted } = declared;
+  const found2 = foundImport(joining.seen, declaring2, wanted);
+  const kind = serviceNamed(wanted.key)?.kind ?? KIND.outsideApi;
+  if (found2 && kind !== HTTP) return addImported(joining.registry, declared, found2);
+  listOf(joining, declared, found2 !== void 0)?.push(listed2(declared, kind));
+};
+var joinPackages = (registry, declaring2, seen) => {
+  const lists = { unused: [], notChecked: [] };
+  for (const each of declaring2) {
+    for (const wanted of each.wanted) {
+      take({ registry, seen, lists }, { declaring: each, wanted });
+    }
+  }
+  return lists;
+};
+
+// src/stack/join/registry.ts
+var DEPLOYMENT = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
+var NO_FACTS = { kind: KIND.outsideApi, rank: 0 };
+var addEvidence = (slot, evidence2) => {
+  const { type, file = "", line, root: root2 } = evidence2;
+  const isHere = isWithin(slot.folder, file) || (root2 ? isWithin(slot.folder, root2) : false);
+  if (!DEPLOYMENT.has(type) && !isHere) return false;
+  const id = `${type}\0${evidence2.file}\0${line}`;
+  if (!slot.evidence.has(id)) slot.evidence.set(id, evidence2);
+  return true;
+};
+var createRegistry = () => {
+  const slots = /* @__PURE__ */ new Map();
+  const byName2 = /* @__PURE__ */ new Map();
+  const facts = /* @__PURE__ */ new Map();
+  const make = (name, folder) => {
+    const key3 = `${name}@${folder}`;
+    const known = slots.get(key3);
+    if (known) return known;
+    const slot = { canon: name, folder, evidence: /* @__PURE__ */ new Map() };
+    slots.set(key3, slot);
+    const named = byName2.get(name) ?? [];
+    named.push(slot);
+    byName2.set(name, named);
+    return slot;
+  };
+  const factsOf = (slot) => facts.get(slot) ?? NO_FACTS;
+  return {
+    make,
+    factsOf,
+    find: (name, folder) => (byName2.get(name) ?? []).filter((slot) => isRelated(slot.folder, folder)),
+    add: addEvidence,
+    learn: (slot, more) => {
+      facts.set(slot, { ...factsOf(slot), ...more });
+    },
+    has: (name) => byName2.has(name),
+    all: () => [...slots.values()]
+  };
+};
+
+// src/stack/join/join.ts
+var appsOf = ({ declaring: declaring2, appNames: appNames2, keys }) => {
+  const manifests = declaring2.map((each) => each.manifest);
+  return {
+    names: appNames2,
+    folders: new Set(manifests.map((manifest) => manifest.folder)),
+    ownerFolder: ownerFolders(manifests),
+    envStems: new Set(keys.map((key3) => key3.name))
+  };
+};
+var byName = (keys) => {
+  const named = /* @__PURE__ */ new Map();
+  for (const key3 of keys) {
+    const same2 = named.get(key3.name) ?? [];
+    same2.push(key3);
+    named.set(key3.name, same2);
+  }
+  return named;
+};
+var joinSpecs = (describing, specs) => specs.flatMap(
+  (file) => file.spec.type === "openapi" ? joinOpenApi(describing, file, file.spec) : joinAsyncApi(describing.registry, file, file.spec)
+);
+var join14 = (joining) => {
+  const { declaring: declaring2, keys, composes, kubes, helms, specs, seen } = joining;
+  const registry = createRegistry();
+  const packages = joinPackages(registry, declaring2, seen);
+  const apps = appsOf(joining);
+  const built = joinCompose(registry, apps, composes);
+  joinWorkloads(registry, apps, kubes);
+  joinWorkloads(registry, apps, helms);
+  const confirmed = joinKeys(registry, keys, seen);
+  const describing = { registry, seen, keysByName: byName(keys), confirmed };
+  const unmatched = joinSpecs(describing, specs);
+  const candidates = keys.filter((key3) => !confirmed.has(key3)).map((key3) => candidateOf(key3, seen.uses.get(key3))).sort(byFileAndLine);
+  const unused = listUnused(registry, packages);
+  return {
+    entries: listEntries(registry),
+    candidates,
+    unused,
+    notChecked: listNotChecked(packages),
+    built,
+    specs: unmatched
+  };
+};
+
+// src/stack/join/tidy.ts
+var MAX_PER_FILE = 20;
+var tidy = (unread2) => {
+  const reasons = /* @__PURE__ */ new Map();
+  const listed5 = unread2.filter((each) => {
+    const { file } = each;
+    const reason2 = "reason" in each ? each.reason : "";
+    const seen = reasons.get(file) ?? /* @__PURE__ */ new Set();
+    reasons.set(file, seen);
+    if (seen.has(reason2)) return false;
+    seen.add(reason2);
+    return seen.size <= MAX_PER_FILE;
+  });
+  const more = [...reasons].flatMap(
+    ([file, seen]) => seen.size > MAX_PER_FILE ? [{ file, more: seen.size - MAX_PER_FILE }] : []
+  );
+  return [...listed5, ...more];
+};
+
+// src/stack/sources/import-lines.ts
+var escaped2 = (text2) => text2.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+var npm = (pkg) => `(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${escaped2(pkg)}(?:/[^'"]*)?['"]`;
+var go = (pkg) => `^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${escaped2(pkg)}(?:/[^"]*)?"\\s*$`;
+var maven = (pkg) => {
+  const [group2 = ""] = pkg.split(":");
+  const imported2 = importedAs("maven", pkg) ?? importedAs("maven", group2) ?? group2;
+  return `^\\s*import\\s+(?:static\\s+)?${escaped2(imported2)}\\b`;
+};
+var composer = (pkg) => {
+  const namespace = importedAs("composer", pkg) ?? pkg.split("/")[0] ?? "";
+  return `(?:^\\s*use\\s+|new\\s+)\\\\?${escaped2(namespace)}\\b`;
+};
+var gem = (pkg) => `^\\s*require\\s+['"]${escaped2(pkg)}(?:/[^'"]*)?['"]`;
+var PATTERNS = {
+  npm,
+  go,
+  maven,
+  composer,
+  gem
+};
+var importPattern = (ecosystem, pkg) => ecosystem === "pip" ? null : new RegExp(PATTERNS[ecosystem](pkg));
+var pipModule = (pkg) => {
+  const lower = pkg.toLowerCase();
+  const [module = ""] = (importedAs("pip", lower) ?? lower.replace(/-/g, "_")).split(".");
+  return module;
+};
+
+// src/stack/sources/declared.ts
+var wantedOf = ({ ecosystem, deps }) => {
+  const named = /* @__PURE__ */ new Set();
+  return deps.flatMap((dep) => {
+    const key3 = packageKey(ecosystem, dep.pkg);
+    if (!key3 || dep.dev || named.has(dep.pkg)) return [];
+    named.add(dep.pkg);
+    const pattern = importPattern(ecosystem, dep.pkg);
+    const module = ecosystem === "pip" ? pipModule(dep.pkg) : null;
+    return [{ dep, key: key3, pattern, module }];
+  });
+};
+var declaring = (manifests) => manifests.map((manifest) => ({ manifest, wanted: wantedOf(manifest) }));
+var GENERIC = /* @__PURE__ */ new Set([
+  "",
+  "host",
+  "url",
+  "api",
+  "database",
+  "db",
+  "app",
+  "public",
+  "service",
+  "server",
+  "backend",
+  "frontend",
+  "site",
+  "web",
+  "base"
+]);
+var ENV_KEY = /(?:^|_)(?:URL|URI|HOST|BROKERS|ENDPOINT|API_KEY|DSN)$/;
+var keysOf = ({ file, folder, keys }, own2) => {
+  const seen = /* @__PURE__ */ new Set();
+  return keys.flatMap(({ key: key3, line }) => {
+    if (seen.has(key3)) return [];
+    seen.add(key3);
+    const name = canon(key3);
+    const isService = ENV_KEY.test(key3) && !GENERIC.has(name) && !own2.has(name);
+    return isService ? [{ key: key3, line, file, folder, name }] : [];
+  });
+};
+var appNames = (manifests) => new Set(manifests.flatMap(({ name }) => name ? [canon(name)] : []));
+var envKeys = (envs, own2) => envs.flatMap((env2) => keysOf(env2, own2));
+
+// src/stack/stack-map.ts
+var MAP_NOTE = "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.";
+
+// src/stack/sources/python-strings.ts
+var CLOSED = [
+  '"""[\\s\\S]*?"""',
+  "'''[\\s\\S]*?'''",
+  '"(?!"")[^"\\\\]*(?:\\\\[\\s\\S][^"\\\\]*)*"',
+  "'(?!'')[^'\\\\]*(?:\\\\[\\s\\S][^'\\\\]*)*'"
+].join("|");
+var STRING = new RegExp(CLOSED, "g");
+var READABLE = new RegExp(`^(?:[^"'#]+|${CLOSED})*`);
+var TAILS = {
+  '"': /^[^"\\]*(?:\\[\s\S][^"\\]*)*("|\\)?/,
+  "'": /^[^'\\]*(?:\\[\s\S][^'\\]*)*('|\\)?/
+};
+var afterThree = (line, quotes) => {
+  const end = line.indexOf(quotes);
+  return end < 0 ? { rest: "", open: quotes } : { rest: line.slice(end + 3), open: null };
+};
+var afterOpen = (line, open2) => {
+  if (open2 === null) return { rest: line, open: open2 };
+  if (open2.length === 3) return afterThree(line, open2);
+  const found2 = TAILS[open2]?.exec(line);
+  if (found2?.[1] === "\\") return { rest: "", open: open2 };
+  return { rest: line.slice(found2?.[0].length ?? 0), open: null };
+};
+var openedBy = (string) => {
+  const [quote = ""] = string;
+  if (string.startsWith(quote.repeat(3))) return quote.repeat(3);
+  return TAILS[quote]?.exec(string.slice(1))?.[1] === "\\" ? quote : null;
+};
+var codeOf2 = (line) => {
+  if (!/["'#]/.test(line)) return { code: line, open: null };
+  const read4 = READABLE.exec(line)?.[0] ?? "";
+  const code = read4.replace(STRING, '""');
+  const stop = line.charAt(read4.length);
+  if (stop === "" || stop === "#") return { code, open: null };
+  return { code: `${code}""`, open: openedBy(line.slice(read4.length)) };
+};
+var withoutStrings = (lines) => {
+  const code = [];
+  lines.reduce((before, line) => {
+    const { rest: rest2, open: open2 } = afterOpen(line, before);
+    if (open2 !== null) {
+      code.push("");
+      return open2;
+    }
+    const read4 = codeOf2(rest2);
+    code.push(read4.code);
+    return read4.open;
+  }, null);
+  return code;
+};
+
+// src/stack/sources/python-imports.ts
+var MAX_CONTINUED = 200;
+var modulesOf = (statement2) => {
+  if (/^import[ \t]/.test(statement2)) {
+    return statement2.slice(7).split(",").flatMap((name) => /^([A-Za-z_]\w*)/.exec(name.trim())?.[1] ?? []);
+  }
+  const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(statement2)?.[1];
+  return from === void 0 ? [] : [from];
+};
+var passList = (lines, at2) => {
+  const limit = Math.min(lines.length, at2 + MAX_CONTINUED);
+  const offset = lines.slice(at2 + 1, limit).findIndex((line) => line.includes(")"));
+  if (offset < 0) return { resumeAt: limit, closedAt: -1 };
+  return { resumeAt: at2 + 1 + offset, closedAt: at2 + 1 + offset };
+};
+var pythonImports = (lines) => {
+  const clean = withoutStrings(lines);
+  const seen = /* @__PURE__ */ new Map();
+  const step6 = (place, written, index) => {
+    if (index < place.resumeAt || !written.includes("import")) return place;
+    const line = index === place.closedAt ? written.slice(written.indexOf(")") + 1) : written;
+    const statements = line.split(";").map((part) => part.trim());
+    for (const top2 of statements.flatMap(modulesOf)) {
+      if (!seen.has(top2)) seen.set(top2, index + 1);
+    }
+    const opens = /^from\s+[\w.]+\s+import\s*\($/.test(statements.at(-1) ?? "");
+    return opens ? passList(clean, index) : place;
+  };
+  clean.reduce(step6, { resumeAt: 0, closedAt: -1 });
+  return [...seen].map(([top2, line]) => ({ line, top: top2 }));
+};
+
+// src/stack/sources/search.ts
+var importLines = (lines, wanted, ecosystem) => {
+  const python = ecosystem === "pip" ? new Map(pythonImports(lines).map(({ top: top2, line }) => [top2, line])) : null;
+  const lineOf = ({ module, pattern }) => {
+    if (python) return python.get(module ?? "") ?? 0;
+    return lines.findIndex((text2) => pattern?.test(text2)) + 1;
+  };
+  return new Map(
+    wanted.flatMap((each) => {
+      const line = lineOf(each);
+      return line ? [[each, line]] : [];
+    })
+  );
+};
+var wordsOf = (line) => line.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+var bundlerLine = (lines) => lines.findIndex((text2) => /^\s*Bundler\.require\b/.test(text2)) + 1;
+
+// src/stack/text.ts
+var MAX_LINE = 4096;
+var LONG_LINES = "lines over 4,096 characters not read";
+var pairs = (bytes) => bytes.subarray(2, 2 + (bytes.length - 2 & ~1));
+var decode = (bytes) => {
+  if (bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) {
+    return bytes.subarray(3).toString("utf8");
+  }
+  if (bytes[0] === 255 && bytes[1] === 254) return pairs(bytes).toString("utf16le");
+  if (bytes[0] === 254 && bytes[1] === 255) {
+    return Buffer.from(pairs(bytes)).swap16().toString("utf16le");
+  }
+  return bytes.toString("utf8");
+};
+var capLines = (lines) => {
+  const isLong = lines.some((line) => line.length > MAX_LINE);
+  if (!isLong) return { lines, isLong };
+  return { lines: lines.map((line) => line.length > MAX_LINE ? "" : line), isLong };
+};
+var capText = (text2) => {
+  if (text2.length <= MAX_LINE) return { text: text2, isLong: false };
+  const { lines, isLong } = capLines(text2.split("\n"));
+  return { text: isLong ? lines.join("\n") : text2, isLong };
+};
+
+// src/stack/io/read-file.ts
+import { readFileSync as readFileSync6 } from "node:fs";
+var BINARY = "it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)";
+var readFileText = (file) => {
+  const bytes = attempt(() => readFileSync6(file));
+  if (!bytes.ok) return { ok: false, reason: "the file could not be opened" };
+  const text2 = decode(bytes.value).replace(/\r\n/g, "\n");
+  return text2.includes("\0") ? { ok: false, reason: BINARY } : { ok: true, text: text2 };
+};
+
+// src/stack/io/code.ts
+var ownersOf = (declaring2) => {
+  const at2 = /* @__PURE__ */ new Map();
+  for (const each of declaring2) {
+    const { ecosystem, folder } = each.manifest;
+    const key3 = `${ecosystem}\0${folder}`;
+    const found2 = at2.get(key3) ?? [];
+    found2.push(each);
+    at2.set(key3, found2);
+  }
+  return (ecosystem, path) => {
+    const parts = folderOf(path).split("/");
+    const nearest = parts.map((_, depth) => parts.slice(0, parts.length - depth).join("/")).find((folder) => at2.has(`${ecosystem}\0${folder}`));
+    return at2.get(`${ecosystem}\0${nearest ?? "."}`) ?? [];
+  };
+};
+var lookingAt = (source, owners, seen) => {
+  const own2 = owners(source.ecosystem, source.rel);
+  const wanted = own2.flatMap((each) => each.wanted).filter((each) => !seen.imports.has(each));
+  const isRails = source.ecosystem === "gem" && /(?:^|\/)config\/application\.rb$/.test(source.rel) && own2.some((each) => !seen.bundled.has(each));
+  return { source, owners: own2, wanted, isRails };
+};
+var noteBundler = (seen, { source, owners }, lines) => {
+  const line = bundlerLine(lines);
+  if (!line) return;
+  for (const each of owners) {
+    if (!seen.bundled.has(each)) seen.bundled.set(each, { file: source.rel, line });
+  }
+};
+var search = ({ seen, keys }, looking, lines) => {
+  const { rel, ecosystem } = looking.source;
+  for (const [wanted, line] of importLines(lines, looking.wanted, ecosystem)) {
+    seen.imports.set(wanted, { file: rel, line });
+  }
+  for (const [index, text2] of lines.entries()) {
+    noteUses(seen, keys, { file: rel, line: index + 1, words: wordsOf(text2) });
+  }
+  if (looking.isRails) noteBundler(seen, looking, lines);
+};
+var readOne = (pass, looking) => {
+  const { rel, abs } = looking.source;
+  const got = readFileText(abs);
+  if (!got.ok) {
+    pass.unread.push({ file: rel, reason: got.reason });
+    for (const each of looking.owners) pass.seen.unchecked.add(each);
+    return false;
+  }
+  const { lines, isLong } = capLines(got.text.split("\n"));
+  if (isLong) pass.unread.push({ file: rel, reason: LONG_LINES });
+  search(pass, looking, lines);
+  return true;
+};
+var isNeeded = ({ keys }, { source, wanted, isRails }) => wanted.length > 0 || isRails || hasUnusedKey(keys, source.rel);
+var readCode = ({ declaring: declaring2, keys, sources: sources2, bigSources }) => {
+  const owners = ownersOf(declaring2);
+  const pass = { seen: newSeen(), keys: indexKeys(keys), unread: [] };
+  const read4 = [];
+  for (const big of bigSources) {
+    for (const each of owners(big.ecosystem, big.rel)) pass.seen.unchecked.add(each);
+  }
+  for (const source of sources2) {
+    const looking = lookingAt(source, owners, pass.seen);
+    if (isNeeded(pass, looking) && readOne(pass, looking)) read4.push(source.rel);
+  }
+  return { seen: pass.seen, unread: pass.unread, filesRead: read4.length };
+};
+
+// src/stack/names.ts
+var MAX_BYTES2 = 1024 * 1024;
+var SKIPPED_FOLDERS = /* @__PURE__ */ new Set([
+  "node_modules",
+  "vendor",
+  ".git",
+  ".phaseproof",
+  "dist",
+  "build",
+  "out",
+  "target",
+  ".next",
+  ".nuxt",
+  "coverage",
+  "__pycache__",
+  ".venv",
+  "venv",
+  ".gradle",
+  ".idea",
+  ".terraform",
+  ".cache"
+]);
+var MANIFEST = {
+  npm: "npm",
+  composer: "composer",
+  goMod: "goMod",
+  pom: "pom",
+  gradle: "gradle",
+  gemfile: "gemfile",
+  pyproject: "pyproject",
+  requirements: "requirements"
+};
+var REQUIREMENTS = /^(?:.+[-_.])?requirements(?:[-_.].*)?\.txt$/i;
+var MANIFESTS = [
+  [/^package\.json$/, MANIFEST.npm],
+  [/^composer\.json$/, MANIFEST.composer],
+  [/^go\.mod$/, MANIFEST.goMod],
+  [/^pom\.xml$/, MANIFEST.pom],
+  [/^build\.gradle(?:\.kts)?$/, MANIFEST.gradle],
+  [/^Gemfile$/, MANIFEST.gemfile],
+  [/^pyproject\.toml$/, MANIFEST.pyproject],
+  [REQUIREMENTS, MANIFEST.requirements]
+];
+var manifestKind = (name) => MANIFESTS.find(([pattern]) => pattern.test(name))?.[1];
+var ECOSYSTEM_OF = {
+  npm: "npm",
+  composer: "composer",
+  goMod: "go",
+  pom: "maven",
+  gradle: "maven",
+  gemfile: "gem",
+  pyproject: "pip",
+  requirements: "pip"
+};
+var DEVELOPMENT = /* @__PURE__ */ new Set([
+  "dev",
+  "test",
+  "tests",
+  "testing",
+  "lint",
+  "docs",
+  "ci",
+  "local",
+  "optional"
+]);
+var isDevRequirements = (name) => /requirements/i.test(name) && REQUIREMENTS.test(name) && name.replace(/\.txt$/i, "").toLowerCase().split(/[-_.]/).some((word) => DEVELOPMENT.has(word));
+var isEnvFile = (name) => /^(?:\.env(?:\..+)?|.+\.env)$/i.test(name);
+var isJsonSpec = (name) => /^(?:openapi|swagger|asyncapi).*\.json$/i.test(name);
+var isUnrecognised = (name) => /^(?:Cargo\.toml|mix\.exs|build\.sbt|pubspec\.yaml|Package\.swift|project\.clj|Pipfile|setup\.py|setup\.cfg|.+\.csproj)$/.test(
+  name
+);
+var isConfig = (name) => isEnvFile(name) || /\.ya?ml$/i.test(name) || isJsonSpec(name) || manifestKind(name) !== void 0;
+var SOURCES = [
+  [/\.(?:[cm]?[jt]s|[jt]sx)$/, "npm"],
+  [/\.py$/, "pip"],
+  [/\.go$/, "go"],
+  [/\.(?:java|kt|scala)$/, "maven"],
+  [/\.php$/, "composer"],
+  [/\.rb$/, "gem"]
+];
+var sourceEcosystem = (name) => SOURCES.find(([pattern]) => pattern.test(name))?.[1];
+var isTestPath = (path) => /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/.test(
+  path
+);
 
 // src/stack/yaml/node.ts
 var Unreadable = class extends Error {
@@ -2689,14 +3591,14 @@ var PIECE = /(?<![^\s[,{])"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|(?<![^\s[,{])'[^']*'?|
 var stripComment = (line) => {
   if (!line.includes("#")) return line;
   if (line.trimStart().startsWith("#")) return line.slice(0, line.indexOf("#"));
-  for (const found of line.matchAll(PIECE)) {
-    if (found[0] === "#") return line.slice(0, found.index);
+  for (const found2 of line.matchAll(PIECE)) {
+    if (found2[0] === "#") return line.slice(0, found2.index);
   }
   return line;
 };
 
 // src/stack/yaml/rows.ts
-var rowOf = (raw, line) => {
+var rowOf2 = (raw, line) => {
   const text2 = raw.replace(/\r$/, "");
   const body = stripComment(text2).trimEnd();
   if (!body.trim()) return null;
@@ -2707,7 +3609,7 @@ var rowOf = (raw, line) => {
     hasTab: /^ *\t/.test(text2)
   };
 };
-var rowsOf = (text2, firstLine) => text2.split("\n").flatMap((raw, index) => rowOf(raw, firstLine + index) ?? []);
+var rowsOf = (text2, firstLine) => text2.split("\n").flatMap((raw, index) => rowOf2(raw, firstLine + index) ?? []);
 var isItem = (text2) => text2 === "-" || text2.startsWith("- ");
 
 // src/stack/yaml/frames.ts
@@ -2778,58 +3680,58 @@ var finish = (frame, after) => {
 
 // src/stack/yaml/flow-state.ts
 var MAX_DEPTH = 8;
-var KIND = { list: "list", map: "map" };
+var KIND2 = { list: "list", map: "map" };
 var END2 = "";
 var SEPARATOR = ": ";
 var isBlank = (piece) => piece.startsWith(" ") || piece.startsWith("	");
 var WHAT = { list: "a list", map: "a { } map" };
 var unclosed = (flow2) => {
-  const kind = flow2.open.at(-1)?.kind ?? KIND.list;
+  const kind = flow2.open.at(-1)?.kind ?? KIND2.list;
   return bad(flow2.line, `${WHAT[kind]} that does not end on its line`);
 };
 var openCollection = (flow2, bracket) => {
   if (flow2.open.length >= MAX_DEPTH) bad(flow2.line, "a [ ] or { } collection nested too deeply");
-  const kind = bracket === "[" ? KIND.list : KIND.map;
+  const kind = bracket === "[" ? KIND2.list : KIND2.map;
   flow2.open.push({ kind, keys: [], values: [], seen: /* @__PURE__ */ new Set() });
-  return { at: kind === KIND.list ? "item" : "entry" };
+  return { at: kind === KIND2.list ? "item" : "entry" };
 };
 var addValue = ({ line }, { kind, keys, values, seen }, node) => {
-  if (kind === KIND.map) {
+  if (kind === KIND2.map) {
     const key3 = keys[values.length] ?? "";
     if (seen.has(key3)) bad(line, "a key that appears twice");
     seen.add(key3);
   }
   values.push(node);
 };
-var attach = (flow2, node) => {
+var attach2 = (flow2, node) => {
   const around = flow2.open.at(-1);
   if (!around) return { at: "done", node };
   addValue(flow2, around, node);
   return { at: "next" };
 };
-var finished = (line, { kind, keys, values }) => kind === KIND.list ? listNode(line, values) : mapNode(
+var finished = (line, { kind, keys, values }) => kind === KIND2.list ? listNode(line, values) : mapNode(
   line,
   values.map((each, index) => ({ key: keys[index] ?? "", line, value: each }))
 );
 var closeCollection = (flow2) => {
   const closed = flow2.open.pop();
-  return closed ? attach(flow2, finished(flow2.line, closed)) : unclosed(flow2);
+  return closed ? attach2(flow2, finished(flow2.line, closed)) : unclosed(flow2);
 };
 var addKey = (flow2, key3) => void flow2.open.at(-1)?.keys.push(key3);
-var attachScalar = (flow2, scalar3) => attach(flow2, { line: flow2.line, scalar: scalar3 });
-var attachAlias = (flow2, name) => attach(flow2, useAlias(flow2.anchors, { name, line: flow2.line, isQuiet: false }));
+var attachScalar = (flow2, scalar3) => attach2(flow2, { line: flow2.line, scalar: scalar3 });
+var attachAlias = (flow2, name) => attach2(flow2, useAlias(flow2.anchors, { name, line: flow2.line, isQuiet: false }));
 
 // src/stack/yaml/quoted.ts
 var QUOTED = /^(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^']*(?:''[^']*)*)'(?!'))/;
 var ESCAPES = { n: "\n", t: "	" };
-var escaped2 = (character) => ESCAPES[character] ?? character;
-var decode = (double, single) => double === void 0 ? (single ?? "").replaceAll("''", "'") : double.replace(/\\([\s\S])/g, (_, character) => escaped2(character));
+var escaped3 = (character) => ESCAPES[character] ?? character;
+var decode2 = (double, single) => double === void 0 ? (single ?? "").replaceAll("''", "'") : double.replace(/\\([\s\S])/g, (_, character) => escaped3(character));
 var unquote = (text2, line) => {
-  const found = QUOTED.exec(text2);
-  if (!found) return bad(line, "a quote that is never closed");
-  const [whole2, double, single] = found;
+  const found2 = QUOTED.exec(text2);
+  if (!found2) return bad(line, "a quote that is never closed");
+  const [whole2, double, single] = found2;
   if (text2.slice(whole2.length).trim()) bad(line, "text after a closing quote");
-  return decode(double, single);
+  return decode2(double, single);
 };
 
 // src/stack/yaml/flow-quoted.ts
@@ -2846,7 +3748,7 @@ var closeQuote = (flow2, role2, parts) => {
   return { at: "colon" };
 };
 var afterBackslash = (state, piece) => {
-  state.parts.push(escaped2(piece.slice(0, 1)), piece.slice(1));
+  state.parts.push(escaped3(piece.slice(0, 1)), piece.slice(1));
   return { ...state, isEscaped: false };
 };
 var readQuotedPiece = (flow2, state, handed) => {
@@ -3189,36 +4091,42 @@ var serviceOf = ({ key: key3, line, value: service }) => {
   };
 };
 var servicesOf = (root2) => {
-  const found = entry(root2, "services");
-  if (!found) return { value: [], problems: [] };
-  if ("entries" in found.value) {
-    return { value: found.value.entries.map(serviceOf), problems: [] };
+  const found2 = entry(root2, "services");
+  if (!found2) return { value: [], problems: [] };
+  if ("entries" in found2.value) {
+    return { value: found2.value.entries.map(serviceOf), problems: [] };
   }
-  return { value: [], problems: [problemAt(found.line, "services is not a map of names")] };
+  return { value: [], problems: [problemAt(found2.line, "services is not a map of names")] };
 };
 var readCompose = (text2) => readDocuments(text2, servicesOf);
 
-// src/stack/readers/env.ts
-var CLOSERS2 = {
-  '"': /(?<!\\)"/,
-  "'": /(?<!\\)'/,
-  "`": /(?<!\\)`/
+// src/stack/readers/workloads.ts
+var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
+var podOf = (spec) => value(value(value(value(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value(value(spec, "template"), "spec");
+var containersOf = (node) => {
+  const kind = scalar(value(node, "kind"));
+  if (kind === void 0 || !WORKLOADS.test(kind)) return [];
+  const name = entry(value(node, "metadata"), "name");
+  return items(value(podOf(value(node, "spec")), "containers")).flatMap((container) => {
+    const image = entry(container, "image");
+    if (!name || !image) return [];
+    const found2 = { name: scalar(name.value), line: name.line };
+    return [{ ...found2, image: scalar(image.value), imageLine: image.line, kind }];
+  });
 };
-var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/;
-var readEnv = (text2) => {
-  const keys = [];
-  const step6 = (awaited, line, index) => {
-    if (awaited) return awaited.test(line) ? null : awaited;
-    const found = ASSIGNMENT.exec(line);
-    if (!found) return null;
-    const [assignment, key3 = "", quote = ""] = found;
-    keys.push({ key: key3, line: index + 1 });
-    const closer = CLOSERS2[quote];
-    return closer && !closer.test(line.slice(assignment.length)) ? closer : null;
-  };
-  text2.split("\n").reduce(step6, null);
-  return keys;
+var readKube = (text2) => readDocuments(text2, (node) => ({ value: [...containersOf(node)], problems: [] }));
+var chartOf = ({ key: key3, line, value: chart }) => {
+  const image = entry(chart, "image");
+  if (!image || scalar(value(chart, "enabled")) === "false") return [];
+  const repository = scalar(image.value) ?? scalar(value(image.value, "repository"));
+  if (!repository) return [];
+  const imageLine = entry(image.value, "repository")?.line ?? image.line;
+  return [{ name: key3, line, image: repository, imageLine }];
 };
+var readHelm = (text2) => readDocuments(text2, (root2) => ({
+  value: "entries" in root2 ? root2.entries.flatMap(chartOf) : [],
+  problems: []
+}));
 
 // src/stack/readers/gem-lines.ts
 var groupNames = (line) => {
@@ -3265,36 +4173,36 @@ var readGemfile = (text2) => {
     const names = groupNames(line);
     if (names === null) leave(blocks, line);
     else enter(blocks, line, names);
-    const gem = gemOf(line);
-    return gem ? [dependency(gem, index + 1, Boolean(blocks.at(-1)?.isUnloaded))] : [];
+    const gem2 = gemOf(line);
+    return gem2 ? [dependency(gem2, index + 1, Boolean(blocks.at(-1)?.isUnloaded))] : [];
   });
   return { value: { name: null, deps }, problems: [] };
 };
 
 // src/stack/readers/go-mod.ts
-var requirement = (found, { text: text2, line }, isListed) => {
+var requirement = (found2, { text: text2, line }, isListed) => {
   const pattern = isListed ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/;
   const pkg = pattern.exec(text2)?.[1];
   if (pkg !== void 0) {
-    if (!/\/\/\s*indirect/.test(text2)) found.deps.push({ pkg, line });
+    if (!/\/\/\s*indirect/.test(text2)) found2.deps.push({ pkg, line });
   } else if (isListed && text2 && !text2.startsWith("//")) {
-    found.problems.push(problemAt(line, "a require line this reader cannot parse"));
+    found2.problems.push(problemAt(line, "a require line this reader cannot parse"));
   }
 };
 var readGoMod = (text2) => {
-  const found = { deps: [], problems: [] };
+  const found2 = { deps: [], problems: [] };
   const lines = text2.split("\n").map((raw) => raw.trim());
   const step6 = (isListed, current, index) => {
     if (/^require\s*\($/.test(current)) return true;
     if (isListed && current === ")") return false;
-    requirement(found, { text: current, line: index + 1 }, isListed);
+    requirement(found2, { text: current, line: index + 1 }, isListed);
     return isListed;
   };
   lines.reduce(step6, false);
   const modules = lines.flatMap((line) => /^module\s+(\S+)/.exec(line)?.[1] ?? []);
   return {
-    value: { name: modules.at(-1) ?? null, deps: found.deps },
-    problems: found.problems
+    value: { name: modules.at(-1) ?? null, deps: found2.deps },
+    problems: found2.problems
   };
 };
 
@@ -3308,11 +4216,11 @@ var blanks = (text2, limit) => Math.min(/^[ \t\r\n]*/.exec(text2)?.[0].length ??
 var matching = (text2) => {
   if (!text2.includes("(")) return null;
   const depths = [];
-  for (const found of text2.matchAll(/[()]/g)) {
-    if (found[0] === ")") depths.push(found.index);
+  for (const found2 of text2.matchAll(/[()]/g)) {
+    if (found2[0] === ")") depths.push(found2.index);
     else {
       depths.pop();
-      if (!depths.length) return found.index + 1;
+      if (!depths.length) return found2.index + 1;
     }
   }
   return null;
@@ -3320,10 +4228,10 @@ var matching = (text2) => {
 var skipArguments = (back) => {
   const spaces = blanks(back, MAX_SPACES);
   if (!back.startsWith(")", spaces)) return { length: spaces, spare: 0 };
-  const within4 = back.slice(spaces, MAX_STEPS);
-  const length = matching(within4);
+  const within3 = back.slice(spaces, MAX_STEPS);
+  const length = matching(within3);
   if (length === null) {
-    return { length: spaces + within4.length, spare: MAX_AFTER - MAX_STEPS - 1 };
+    return { length: spaces + within3.length, spare: MAX_AFTER - MAX_STEPS - 1 };
   }
   return { length: spaces + length, spare: MAX_AFTER - spaces - length };
 };
@@ -3338,7 +4246,7 @@ var wordBefore = (mirror, at2) => {
 
 // src/stack/readers/gradle-pieces.ts
 var PIECE3 = /\n|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n]*(?:\\[\s\S]?[^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S]?[^'\\\n]*)*'?|[{};]|[^\n/"'{};\t\r ]+|\//g;
-var gradlePieces = (text2) => Array.from(text2.matchAll(PIECE3), (found) => ({ text: found[0], at: found.index }));
+var gradlePieces = (text2) => Array.from(text2.matchAll(PIECE3), (found2) => ({ text: found2[0], at: found2.index }));
 
 // src/stack/readers/gradle.ts
 var RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
@@ -3427,12 +4335,12 @@ var objectOf = (text2) => {
 };
 var jsonManifest = (text2, section) => {
   const json2 = objectOf(text2);
-  const found = sectionsOf(text2).get(section);
+  const found2 = sectionsOf(text2).get(section);
   const block = json2[section] === void 0 ? {} : json2[section];
   if (!isRecord(block)) throw new Unreadable(`${section} is not an object of names and versions`);
   const deps = Object.keys(block).map((pkg) => ({
     pkg,
-    line: found?.keys.get(pkg) ?? found?.line ?? 1
+    line: found2?.keys.get(pkg) ?? found2?.line ?? 1
   }));
   const name = typeof json2["name"] === "string" ? json2["name"] : null;
   return { value: { name, deps }, problems: [] };
@@ -3452,11 +4360,11 @@ var POM_LEAVES = /* @__PURE__ */ new Set([
   "optional"
 ]);
 var isRuntime2 = ({ scope, optional }) => (!scope || scope === "compile" || scope === "runtime") && optional !== "true";
-var collect = ({ deps, problems }, found) => {
-  const { groupId, artifactId, artifactLine, line } = found;
+var collect = ({ deps, problems }, found2) => {
+  const { groupId, artifactId, artifactLine, line } = found2;
   if (!groupId || !artifactId) {
     problems.push(problemAt(line, "a dependency without a group and an artifact"));
-  } else if (isRuntime2(found)) deps.push({ pkg: `${groupId}:${artifactId}`, line: artifactLine });
+  } else if (isRuntime2(found2)) deps.push({ pkg: `${groupId}:${artifactId}`, line: artifactLine });
 };
 
 // src/stack/readers/xml.ts
@@ -3491,13 +4399,13 @@ var endLeaf = ({ open: open2 }, place) => {
   const isOwn = leaf.tag === "artifactId" && open2.length === 2 && open2[0] === "project";
   return { ...place, leaf: null, name: isOwn ? name ?? value2 : name };
 };
-var closeTag = (found, place, closing2) => {
-  const { open: open2 } = found;
+var closeTag = (found2, place, closing2) => {
+  const { open: open2 } = found2;
   if (open2.at(-1) !== closing2) throw new Unreadable("XML elements closed out of order");
   const isDependency = open2.length === 3 && closing2 === "dependency";
   open2.pop();
   if (!place.dep || !isDependency) return place;
-  collect(found, place.dep);
+  collect(found2, place.dep);
   return { ...place, dep: null };
 };
 var isDependencyAt = (open2) => open2.length === 3 && open2[0] === "project" && open2[1] === "dependencies" && open2[2] === "dependency";
@@ -3515,24 +4423,24 @@ var openTag = ({ open: open2 }, place, inner) => {
   open2.push(tag);
   return openInside(open2, place, tag);
 };
-var readTag = (found, before, piece) => {
-  const ended = endLeaf(found, before);
+var readTag = (found2, before, piece) => {
+  const ended = endLeaf(found2, before);
   const place = { ...ended, line: ended.line + piece.lines };
   const { inner } = piece;
   if (inner.startsWith("?") || inner.startsWith("!")) return place;
-  if (inner.startsWith("/")) return closeTag(found, place, inner.slice(1).trim());
-  const next = openTag(found, place, inner);
-  const isNew = isDependencyAt(found.open) && !inner.endsWith("/");
+  if (inner.startsWith("/")) return closeTag(found2, place, inner.slice(1).trim());
+  const next = openTag(found2, place, inner);
+  const isNew = isDependencyAt(found2.open) && !inner.endsWith("/");
   return isNew ? { ...next, dep: { line: ended.line } } : next;
 };
 var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
-var step3 = (found, place, piece) => {
+var step3 = (found2, place, piece) => {
   switch (piece.kind) {
     case "unclosed":
-      endLeaf(found, place);
+      endLeaf(found2, place);
       return unclosed2();
     case "tag":
-      return readTag(found, place, piece);
+      return readTag(found2, place, piece);
     case "text":
       place.leaf?.parts.push(piece.text);
       return passed(place, piece.lines);
@@ -3541,11 +4449,11 @@ var step3 = (found, place, piece) => {
   }
 };
 var readPom = (text2) => {
-  const found = { open: [], deps: [], problems: [] };
+  const found2 = { open: [], deps: [], problems: [] };
   const start2 = { line: 1, dep: null, leaf: null, name: null };
-  const { name } = xmlPieces(text2).reduce((place, piece) => step3(found, place, piece), start2);
-  if (found.open.length) unclosed2();
-  return { value: { name, deps: found.deps }, problems: found.problems };
+  const { name } = xmlPieces(text2).reduce((place, piece) => step3(found2, place, piece), start2);
+  if (found2.open.length) unclosed2();
+  return { value: { name, deps: found2.deps }, problems: found2.problems };
 };
 
 // src/stack/readers/pip-name.ts
@@ -3553,15 +4461,15 @@ var REQUIREMENT = /^([A-Za-z0-9][A-Za-z0-9._-]*)[ \t\r\n]*(?:\[[^\]]*\][ \t\r\n]
 var pipName = (text2) => REQUIREMENT.exec(text2)?.[1] ?? null;
 
 // src/stack/readers/toml.ts
-var STRING = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
+var STRING2 = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
 var contentOf = (quoted3) => quoted3.startsWith('"') ? quoted3.slice(1, -1).replace(/\\([\s\S])/g, "$1") : quoted3.slice(1, -1);
 var quotedStrings = (line) => {
-  const found = [];
-  for (const [quoted3] of line.matchAll(STRING)) {
+  const found2 = [];
+  for (const [quoted3] of line.matchAll(STRING2)) {
     if (quoted3.length === 1) break;
-    found.push(contentOf(quoted3));
+    found2.push(contentOf(quoted3));
   }
-  return found;
+  return found2;
 };
 var lengthOf = (pattern, line) => pattern.exec(line)?.[0].length ?? 0;
 var tableHead = (line) => {
@@ -3576,65 +4484,65 @@ var STEPS = { "[": 1, "]": -1 };
 var bracketDepth = (line) => (line.match(BRACKET) ?? []).reduce((depth, piece) => depth + (STEPS[piece] ?? 0), 0);
 
 // src/stack/readers/pyproject.ts
-var listed2 = (found, text2, line) => {
+var listed3 = (found2, text2, line) => {
   for (const each of quotedStrings(text2)) {
     if (/extra\s*==/.test(each)) continue;
     const pkg = pipName(each.trim());
-    if (pkg === null) found.problems.push(problemAt(line, "a dependency this reader cannot parse"));
-    else found.deps.push({ pkg, line });
+    if (pkg === null) found2.problems.push(problemAt(line, "a dependency this reader cannot parse"));
+    else found2.deps.push({ pkg, line });
   }
 };
-var poetry = (found, text2, line) => {
+var poetry = (found2, text2, line) => {
   const pkg = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(text2)?.[1];
   if (pkg === void 0) {
-    found.problems.push(problemAt(line, "a dependency line this reader cannot parse"));
+    found2.problems.push(problemAt(line, "a dependency line this reader cannot parse"));
   } else if (pkg.toLowerCase() !== "python" && !/\boptional\s*=\s*true\b/.test(text2)) {
-    found.deps.push({ pkg, line });
+    found2.deps.push({ pkg, line });
   }
 };
-var openList = (found, text2, line) => {
+var openList = (found2, text2, line) => {
   if (!text2.includes("[")) {
     throw new Unreadable(problemAt(line, "dependencies that are not a list"));
   }
   const list3 = text2.slice(text2.indexOf("["));
-  listed2(found, list3, line);
+  listed3(found2, list3, line);
   return bracketDepth(list3);
 };
-var enterTable = (found, table2, line) => {
+var enterTable = (found2, table2, line) => {
   if (!/^tool\.poetry\.dependencies\./.test(table2)) return;
   const why = "a dependency written as its own table, which this reader does not read";
-  found.problems.push(problemAt(line, why));
+  found2.problems.push(problemAt(line, why));
 };
-var inTable = (found, place, { text: text2, line }) => {
+var inTable = (found2, place, { text: text2, line }) => {
   const head = tableHead(text2);
   if (head !== null) {
-    enterTable(found, head, line);
+    enterTable(found2, head, line);
     return { ...place, table: head };
   }
   const isList = place.table === "project" && /^dependencies\s*=/.test(text2);
-  const depth = isList ? openList(found, text2, line) : place.depth;
-  if (place.table === "tool.poetry.dependencies" && text2) poetry(found, text2, line);
+  const depth = isList ? openList(found2, text2, line) : place.depth;
+  if (place.table === "tool.poetry.dependencies" && text2) poetry(found2, text2, line);
   return { ...place, depth };
 };
 var nameOf = ({ table: table2, name }, text2) => {
-  const found = /^name\s*=\s*["']([^"']+)["']/.exec(text2)?.[1];
+  const found2 = /^name\s*=\s*["']([^"']+)["']/.exec(text2)?.[1];
   const isOwn = table2 === "project" || table2 === "tool.poetry";
-  return found !== void 0 && isOwn ? found : name;
+  return found2 !== void 0 && isOwn ? found2 : name;
 };
-var step4 = (found, place, current) => {
+var step4 = (found2, place, current) => {
   if (place.depth > 0) {
-    listed2(found, current.text, current.line);
+    listed3(found2, current.text, current.line);
     return { ...place, depth: place.depth + bracketDepth(current.text) };
   }
-  const next = inTable(found, place, current);
+  const next = inTable(found2, place, current);
   return { ...next, name: nameOf(next, current.text) };
 };
 var readPyproject = (text2) => {
-  const found = { deps: [], problems: [] };
+  const found2 = { deps: [], problems: [] };
   const lines = text2.split("\n").map((raw, index) => ({ text: raw.replace(/(^|\s)#.*$/, "").trim(), line: index + 1 }));
   const start2 = { table: "", depth: 0, name: null };
-  const { name } = lines.reduce((place, line) => step4(found, place, line), start2);
-  return { value: { name, deps: found.deps }, problems: found.problems };
+  const { name } = lines.reduce((place, line) => step4(found2, place, line), start2);
+  return { value: { name, deps: found2.deps }, problems: found2.problems };
 };
 
 // src/stack/readers/requirements.ts
@@ -3674,8 +4582,79 @@ var readRequirements = (text2) => {
       deps: lines.flatMap(({ dep }) => dep ?? []),
       includes: lines.flatMap(({ include }) => include ?? [])
     },
-    problems: lines.flatMap(({ problem }) => problem ?? [])
+    problems: lines.flatMap(({ problem: problem2 }) => problem2 ?? [])
   };
+};
+
+// src/stack/sources/manifest.ts
+var READERS = {
+  npm: readNpm,
+  composer: readComposer,
+  goMod: readGoMod,
+  pom: readPom,
+  gradle: readGradle,
+  gemfile: readGemfile,
+  pyproject: readPyproject,
+  requirements: readRequirements
+};
+var isReadWhole = (kind) => kind === MANIFEST.npm || kind === MANIFEST.composer || kind === MANIFEST.pom;
+var unreadLines = (file, problems) => problems.map((reason2) => ({ file, reason: reason2 }));
+var manifestFinding = (file, kind, text2) => {
+  const { value: value2, problems } = READERS[kind](text2);
+  const { name, deps, includes } = value2;
+  const ecosystem = ECOSYSTEM_OF[kind];
+  return {
+    unread: unreadLines(file, problems),
+    inputs: [file],
+    holding: {
+      kind: "manifest",
+      manifest: { file, folder: folderOf(file), name, deps, ecosystem }
+    },
+    ...includes ? { includes } : {}
+  };
+};
+
+// src/stack/sources/deploy.ts
+var held = (file, { value: value2, problems }, holding) => ({
+  unread: unreadLines(file, problems),
+  inputs: [file],
+  holding: holding(value2)
+});
+var composeFinding = (file, text2) => held(file, readCompose(text2), (services) => ({
+  kind: "compose",
+  compose: { file, folder: folderOf(file), services }
+}));
+var workloadsFinding = (file, type, read4) => held(file, read4, (workloads) => ({
+  kind: "workloads",
+  workloads: { file, folder: folderOf(file), type, workloads }
+}));
+var helmFinding = (file, text2) => workloadsFinding(file, "helm", readHelm(text2));
+var kubeFinding = (file, text2) => {
+  if (!text2.includes("{{")) return workloadsFinding(file, "kubernetes", readKube(text2));
+  const reason2 = "a Helm template, which needs rendering first";
+  return { unread: [{ file, reason: reason2 }], inputs: [] };
+};
+
+// src/stack/readers/env.ts
+var CLOSERS2 = {
+  '"': /(?<!\\)"/,
+  "'": /(?<!\\)'/,
+  "`": /(?<!\\)`/
+};
+var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/;
+var readEnv = (text2) => {
+  const keys = [];
+  const step6 = (awaited, line, index) => {
+    if (awaited) return awaited.test(line) ? null : awaited;
+    const found2 = ASSIGNMENT.exec(line);
+    if (!found2) return null;
+    const [assignment, key3 = "", quote = ""] = found2;
+    keys.push({ key: key3, line: index + 1 });
+    const closer = CLOSERS2[quote];
+    return closer && !closer.test(line.slice(assignment.length)) ? closer : null;
+  };
+  text2.split("\n").reduce(step6, null);
+  return keys;
 };
 
 // src/stack/readers/spec.ts
@@ -3724,757 +4703,308 @@ var specsOf = (root2) => {
 };
 var readSpec = (text2) => readDocuments(text2, (root2) => ({ value: specsOf(root2), problems: [] }));
 
-// src/stack/readers/workloads.ts
-var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
-var podOf = (spec) => value(value(value(value(spec, "jobTemplate"), "spec"), "template"), "spec") ?? value(value(spec, "template"), "spec");
-var containersOf = (node) => {
-  const kind = scalar(value(node, "kind"));
-  if (kind === void 0 || !WORKLOADS.test(kind)) return [];
-  const name = entry(value(node, "metadata"), "name");
-  return items(value(podOf(value(node, "spec")), "containers")).flatMap((container) => {
-    const image = entry(container, "image");
-    if (!name || !image) return [];
-    const found = { name: scalar(name.value), line: name.line };
-    return [{ ...found, image: scalar(image.value), imageLine: image.line, kind }];
-  });
+// src/stack/sources/described.ts
+var specFinding = (file, text2) => {
+  const { value: value2, problems } = readSpec(text2);
+  const specs = value2.map((spec) => ({ file, folder: folderOf(file), spec }));
+  return {
+    unread: unreadLines(file, problems),
+    inputs: [file],
+    holding: { kind: "specs", specs }
+  };
 };
-var readKube = (text2) => readDocuments(text2, (node) => ({ value: [...containersOf(node)], problems: [] }));
-var chartOf = ({ key: key3, line, value: chart }) => {
-  const image = entry(chart, "image");
-  if (!image || scalar(value(chart, "enabled")) === "false") return [];
-  const repository = scalar(image.value) ?? scalar(value(image.value, "repository"));
-  if (!repository) return [];
-  const imageLine = entry(image.value, "repository")?.line ?? image.line;
-  return [{ name: key3, line, image: repository, imageLine }];
-};
-var readHelm = (text2) => readDocuments(text2, (root2) => ({
-  value: "entries" in root2 ? root2.entries.flatMap(chartOf) : [],
-  problems: []
-}));
+var envFinding = (file, text2) => ({
+  unread: [],
+  inputs: [],
+  holding: { kind: "env", env: { file, folder: folderOf(file), keys: readEnv(text2) } }
+});
 
-// src/stack/packages.json
-var packages_default = {
-  note: "Known client packages. Each service has a kind, the names it goes by (image names and env-key stems) and its packages per manifest type. Add a line here to teach the scanner a new one. kind http never becomes an entry.",
-  services: {
-    mongodb: { kind: "database", names: ["mongo", "mongodb", "mongoose"], npm: ["mongodb", "mongoose"], pip: ["pymongo", "motor", "mongoengine"], go: ["go.mongodb.org/mongo-driver"], maven: ["org.mongodb:mongodb-driver-sync", "org.mongodb:mongodb-driver-reactivestreams"], composer: ["mongodb/mongodb"], gem: ["mongo", "mongoid"] },
-    postgres: { kind: "database", names: ["postgres", "postgresql", "postgis", "pg"], npm: ["pg", "postgres", "pg-promise"], pip: ["psycopg2", "psycopg2-binary", "psycopg", "asyncpg"], go: ["github.com/lib/pq", "github.com/jackc/pgx"], maven: ["org.postgresql:postgresql"], composer: [], gem: ["pg"] },
-    mysql: { kind: "database", names: ["mysql", "mariadb"], npm: ["mysql", "mysql2"], pip: ["pymysql", "mysqlclient", "mysql-connector-python", "aiomysql"], go: ["github.com/go-sql-driver/mysql"], maven: ["mysql:mysql-connector-java", "com.mysql:mysql-connector-j", "org.mariadb.jdbc:mariadb-java-client"], composer: [], gem: ["mysql2"] },
-    redis: { kind: "cache", names: ["redis", "valkey"], npm: ["redis", "ioredis"], pip: ["redis", "aioredis"], go: ["github.com/redis/go-redis", "github.com/go-redis/redis", "github.com/gomodule/redigo"], maven: ["redis.clients:jedis", "io.lettuce:lettuce-core"], composer: ["predis/predis"], gem: ["redis"] },
-    kafka: { kind: "queue", names: ["kafka", "redpanda"], npm: ["kafkajs", "node-rdkafka", "@confluentinc/kafka-javascript"], pip: ["kafka-python", "confluent-kafka", "aiokafka"], go: ["github.com/segmentio/kafka-go", "github.com/IBM/sarama", "github.com/Shopify/sarama"], maven: ["org.apache.kafka:kafka-clients"], composer: [], gem: ["ruby-kafka", "rdkafka"] },
-    rabbitmq: { kind: "queue", names: ["rabbitmq", "amqp"], npm: ["amqplib", "amqp-connection-manager"], pip: ["pika", "aio-pika", "kombu"], go: ["github.com/rabbitmq/amqp091-go", "github.com/streadway/amqp"], maven: ["com.rabbitmq:amqp-client"], composer: ["php-amqplib/php-amqplib"], gem: ["bunny"] },
-    nats: { kind: "queue", names: ["nats"], npm: ["nats"], pip: ["nats-py"], go: ["github.com/nats-io/nats.go"], maven: ["io.nats:jnats"], composer: [], gem: ["nats-pure"] },
-    sqs: { kind: "queue", names: ["sqs"], npm: ["@aws-sdk/client-sqs", "sqs-consumer"], pip: ["aioboto3-sqs"], go: ["github.com/aws/aws-sdk-go-v2/service/sqs"], maven: ["software.amazon.awssdk:sqs"], composer: [], gem: ["aws-sdk-sqs"] },
-    elasticsearch: { kind: "database", names: ["elasticsearch", "elastic"], npm: ["@elastic/elasticsearch", "elasticsearch"], pip: ["elasticsearch", "elasticsearch-dsl"], go: ["github.com/elastic/go-elasticsearch"], maven: ["co.elastic.clients:elasticsearch-java", "org.elasticsearch.client:elasticsearch-rest-high-level-client"], composer: ["elasticsearch/elasticsearch"], gem: ["elasticsearch"] },
-    websocket: { kind: "realtime", names: ["ws", "websocket", "websockets", "socketio", "socket"], npm: ["ws", "socket.io", "websocket", "@fastify/websocket"], pip: ["websockets", "python-socketio", "channels"], go: ["github.com/gorilla/websocket", "nhooyr.io/websocket"], maven: ["org.java-websocket:Java-WebSocket"], composer: ["cboden/ratchet", "textalk/websocket"], gem: ["faye-websocket", "websocket-driver"] },
-    stripe: { kind: "outside API", sdk: true, names: ["stripe"], npm: ["stripe"], pip: ["stripe"], go: ["github.com/stripe/stripe-go"], maven: ["com.stripe:stripe-java"], composer: ["stripe/stripe-php"], gem: ["stripe"] },
-    sendgrid: { kind: "outside API", sdk: true, names: ["sendgrid"], npm: ["@sendgrid/mail"], pip: ["sendgrid"], go: ["github.com/sendgrid/sendgrid-go"], maven: ["com.sendgrid:sendgrid-java"], composer: ["sendgrid/sendgrid"], gem: ["sendgrid-ruby"] },
-    openai: { kind: "outside API", sdk: true, names: ["openai"], npm: ["openai"], pip: ["openai"], go: ["github.com/sashabaranov/go-openai"], maven: [], composer: ["openai-php/client"], gem: ["ruby-openai"] },
-    "http-client": { kind: "http", names: [], npm: ["axios", "node-fetch", "got", "undici", "superagent", "ky"], pip: ["requests", "httpx", "aiohttp", "urllib3"], go: ["github.com/go-resty/resty"], maven: ["com.squareup.okhttp3:okhttp", "org.apache.httpcomponents:httpclient"], composer: ["guzzlehttp/guzzle"], gem: ["faraday", "httparty", "rest-client"] }
-  },
-  imports: {
-    pip: { "psycopg2-binary": "psycopg2", "python-socketio": "socketio", mysqlclient: "MySQLdb", "mysql-connector-python": "mysql.connector", "aio-pika": "aio_pika", "kafka-python": "kafka", "confluent-kafka": "confluent_kafka", "nats-py": "nats", "elasticsearch-dsl": "elasticsearch_dsl" },
-    composer: { "predis/predis": "Predis", "php-amqplib/php-amqplib": "PhpAmqpLib", "mongodb/mongodb": "MongoDB", "elasticsearch/elasticsearch": "Elastic", "guzzlehttp/guzzle": "GuzzleHttp", "sendgrid/sendgrid": "SendGrid", "openai-php/client": "OpenAI", "cboden/ratchet": "Ratchet", "textalk/websocket": "WebSocket", "stripe/stripe-php": "Stripe" },
-    maven: { "org.mongodb": "com.mongodb", mysql: "com.mysql", "com.stripe": "com.stripe", "org.java-websocket": "org.java_websocket", "software.amazon.awssdk:sqs": "software.amazon.awssdk.services.sqs" }
+// src/stack/sources/config.ts
+var NOTHING3 = { unread: [], inputs: [] };
+var isCompose = (name, text2) => /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i.test(name) || !/^values/i.test(name) && /^services[ \t]*:/m.test(text2) && !/^apiVersion[ \t]*:/m.test(text2);
+var isKube = (text2) => /^apiVersion[ \t]*:/m.test(text2) && /^kind[ \t]*:/m.test(text2);
+var yamlFinding = (file, name, text2) => {
+  if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text2)) return specFinding(file, text2);
+  if (isCompose(name, text2)) return composeFinding(file, text2);
+  if (/^values.*\.ya?ml$/i.test(name)) return helmFinding(file, text2);
+  return isKube(text2) ? kubeFinding(file, text2) : NOTHING3;
+};
+var found = (file, name, text2) => {
+  if (isEnvFile(name)) return envFinding(file, text2);
+  const kind = manifestKind(name);
+  return kind ? manifestFinding(file, kind, text2) : yamlFinding(file, name, text2);
+};
+var attempted = (file, name, text2) => {
+  try {
+    return found(file, name, text2);
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return { unread: [{ file, reason: error.message }], inputs: [] };
   }
 };
+var configFinding = (file, text2) => {
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  const capped = isReadWhole(manifestKind(name)) ? { text: text2, isLong: false } : capText(text2);
+  const finding = attempted(file, name, capped.text);
+  if (!capped.isLong) return finding;
+  return { ...finding, unread: [{ file, reason: LONG_LINES }, ...finding.unread] };
+};
 
-// src/lib/stack.mjs
-var MAX_BYTES2 = 1024 * 1024;
-var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", "vendor", ".git", ".phaseproof", "dist", "build", "out", "target", ".next", ".nuxt", "coverage", "__pycache__", ".venv", "venv", ".gradle", ".idea", ".terraform", ".cache"]);
-var KIND_ORDER = ["database", "cache", "queue", "realtime", "outside API", "own service"];
-var GROUP = { package: "client", import: "client", "key-use": "client", compose: "deploy", kubernetes: "deploy", helm: "deploy", broker: "deploy", env: "env", spec: "spec" };
-var OWN = 3;
-var KNOWN = 2;
-var GUESS = 1;
-var esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-var ALIAS = /* @__PURE__ */ new Map();
-var PACKAGES = {};
-for (const [key3, svc] of Object.entries(packages_default.services)) {
-  if (svc.kind !== "http") for (const n of [key3, ...svc.names]) ALIAS.set(n, key3);
-  for (const eco of ["npm", "pip", "go", "maven", "composer", "gem"]) for (const p of svc[eco] ?? []) (PACKAGES[eco] ??= /* @__PURE__ */ new Map()).set(p, key3);
-}
-var GENERIC = /* @__PURE__ */ new Set(["", "host", "url", "api", "database", "db", "app", "public", "service", "server", "backend", "frontend", "site", "web", "base"]);
-var SUFFIX = /-(?:api|url|uri|host|key|brokers|endpoint|dsn|addr|address)$/;
-var ENV_KEY = /(?:^|_)(?:URL|URI|HOST|BROKERS|ENDPOINT|API_KEY|DSN)$/;
-function canon(name) {
-  let n = String(name).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9.@/]+/g, "-").split("-").filter(Boolean).join("-").replace(/^(?:next-public|nuxt-public|nuxt|vite|public|react-app|expo-public)-/, "");
-  for (let prev = ""; prev !== n; ) {
-    prev = n;
-    n = n.replace(SUFFIX, "");
-  }
-  return ALIAS.get(n) ?? n;
-}
-var serviceOfImage = (image) => ALIAS.get(String(image ?? "").split("@")[0].split("/").pop().split(":")[0].toLowerCase());
-var packageKey = (eco, pkg) => PACKAGES[eco]?.get(eco === "pip" ? pkg.toLowerCase().replace(/_/g, "-") : eco === "go" ? pkg.replace(/\/v\d+$/, "") : pkg);
-var COMPOSE = /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i;
-var ENV_FILE = /^(?:\.env(?:\..+)?|.+\.env)$/i;
-var JSON_SPEC = /^(?:openapi|swagger|asyncapi).*\.json$/i;
-var UNRECOGNISED = /^(?:Cargo\.toml|mix\.exs|build\.sbt|pubspec\.yaml|Package\.swift|project\.clj|Pipfile|setup\.py|setup\.cfg|.+\.csproj)$/;
-var MANIFESTS = [
-  [/^package\.json$/, "npm", readNpm],
-  [/^composer\.json$/, "composer", readComposer],
-  [/^go\.mod$/, "go", readGoMod],
-  [/^pom\.xml$/, "maven", readPom],
-  [/^build\.gradle(?:\.kts)?$/, "maven", readGradle],
-  [/^Gemfile$/, "gem", readGemfile],
-  [/^pyproject\.toml$/, "pip", readPyproject],
-  [/^(?:.+[-_.])?requirements(?:[-_.].*)?\.txt$/i, "pip", readRequirements]
+// src/stack/io/includes.ts
+import { lstatSync as lstatSync8 } from "node:fs";
+import { join as join15, posix as posix2 } from "node:path";
+var MAX_INCLUDES = 50;
+var MAX_DEPTH2 = 5;
+var nothing = (unread2 = []) => ({ deps: [], unread: unread2, inputs: [] });
+var joined = (parts) => ({
+  deps: parts.flatMap((part) => part.deps),
+  unread: parts.flatMap((part) => part.unread),
+  inputs: parts.flatMap((part) => part.inputs)
+});
+var isPlainFile = (root2, rel) => {
+  const end = rel.split("/").reduce((at2, part) => {
+    if (at2 === null) return null;
+    const next = join15(at2, part);
+    return readOrDefault(() => !lstatSync8(next).isSymbolicLink(), false) ? next : null;
+  }, root2);
+  const isSmall = (file) => {
+    const found2 = lstatSync8(file);
+    return found2.isFile() && found2.size <= MAX_BYTES2;
+  };
+  return end !== null && readOrDefault(() => isSmall(end), false);
+};
+var isOutside = ({ path, rel }) => /^(?:\/|[A-Za-z]:)/.test(path) || rel === ".." || rel.startsWith("../");
+var refusal = ({ root: root2, seen, depth }, target) => {
+  const { rel, constraint } = target;
+  if (isEnvFile(posix2.basename(rel))) return "include points at an env file, not read";
+  if (constraint) return "";
+  if (isOutside(target)) return "an included file outside the project";
+  if (depth > MAX_DEPTH2) return "includes nested more than 5 deep";
+  if (seen.has(rel) || isDevRequirements(`requirements-${posix2.basename(rel)}`)) return "";
+  return isPlainFile(root2, rel) ? null : "an included file that is missing, is a link, or is too large";
+};
+var followIncludes = (root2, first2, includes) => {
+  const seen = /* @__PURE__ */ new Set([first2]);
+  const open2 = (rel, depth) => {
+    seen.add(rel);
+    const got = readFileText(join15(root2, ...rel.split("/")));
+    if (!got.ok) return nothing([{ file: rel, reason: got.reason }]);
+    const { text: text2, isLong } = capText(got.text);
+    const { value: value2, problems } = readRequirements(text2);
+    const own2 = {
+      deps: value2.deps.map((dep) => ({ ...dep, file: rel })),
+      unread: [
+        ...isLong ? [{ file: rel, reason: LONG_LINES }] : [],
+        ...unreadLines(rel, problems)
+      ],
+      inputs: [rel]
+    };
+    return joined([own2, follow(rel, value2.includes, depth + 1)]);
+  };
+  const one = (from, include, depth) => {
+    const rel = posix2.normalize(posix2.join(folderOf(from), include.path));
+    const why = refusal({ root: root2, seen, depth }, { ...include, rel });
+    if (why === null) return open2(rel, depth);
+    return nothing(why ? [{ file: from, reason: `line ${include.line}: ${why}` }] : []);
+  };
+  const follow = (from, list3, depth) => {
+    const taken = list3.slice(0, MAX_INCLUDES);
+    const reason2 = `more than ${MAX_INCLUDES} includes, the rest not followed`;
+    const note = list3.length > MAX_INCLUDES ? [{ file: from, reason: reason2 }] : [];
+    return joined([nothing(note), ...taken.map((include) => one(from, include, depth))]);
+  };
+  return follow(first2, includes, 1);
+};
+
+// src/stack/io/config-files.ts
+var unread = (file, reason2) => [
+  { kind: "config", finding: { unread: [{ file, reason: reason2 }], inputs: [] } }
 ];
-var DEV_WORDS = /* @__PURE__ */ new Set(["dev", "test", "tests", "testing", "lint", "docs", "ci", "local", "optional"]);
-var DEPLOY = /* @__PURE__ */ new Set(["compose", "kubernetes", "helm", "broker"]);
-var devRequirements = (name) => /requirements/i.test(name) && MANIFESTS[7][0].test(name) && name.replace(/\.txt$/i, "").toLowerCase().split(/[-_.]/).some((w) => DEV_WORDS.has(w));
-var CONFIG2 = (name) => ENV_FILE.test(name) || /\.ya?ml$/i.test(name) || JSON_SPEC.test(name) || MANIFESTS.some(([re]) => re.test(name));
-var LANGS = { npm: /\.(?:[cm]?[jt]s|[jt]sx)$/, pip: /\.py$/, go: /\.go$/, maven: /\.(?:java|kt|scala)$/, composer: /\.php$/, gem: /\.rb$/ };
-var IS_TEST = /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/;
+var withIncluded = (root2, rel, finding) => {
+  const { holding, includes } = finding;
+  if (holding?.kind !== "manifest" || !includes) return finding;
+  const followed = followIncludes(root2, rel, includes);
+  const deps = [...holding.manifest.deps, ...followed.deps];
+  return {
+    unread: [...finding.unread, ...followed.unread],
+    inputs: [...finding.inputs, ...followed.inputs],
+    holding: { kind: "manifest", manifest: { ...holding.manifest, deps } }
+  };
+};
+var sourceOf = ({ rel, abs, name }) => {
+  const ecosystem = sourceEcosystem(name);
+  if (!ecosystem || isTestPath(rel)) return [];
+  const source = { rel, abs, ecosystem, file: rel, folder: folderOf(rel) };
+  return [{ kind: "source", source }];
+};
+var sortFile = (root2, file) => {
+  const { rel, abs, name } = file;
+  if (isDevRequirements(name)) return [];
+  if (isUnrecognised(name)) return [{ kind: "unrecognised", file: rel }];
+  if (!isConfig(name)) return sourceOf(file);
+  if (isJsonSpec(name)) return unread(rel, "JSON specs are not read, only YAML ones");
+  const got = readFileText(abs);
+  if (!got.ok) return unread(rel, got.reason);
+  return [{ kind: "config", finding: withIncluded(root2, rel, configFinding(rel, got.text)) }];
+};
+
+// src/stack/io/walk.ts
+import { lstatSync as lstatSync9, readdirSync as readdirSync5 } from "node:fs";
+import { join as join16 } from "node:path";
 var RootUnreadable = class extends Error {
 };
-function walk2(root2) {
-  const files = [];
-  const links = [];
-  const big = [];
-  const bigSources = [];
-  const unreadable2 = [];
-  const skipped = /* @__PURE__ */ new Set();
-  const visit = (abs, rel, top2) => {
-    let list3;
-    try {
-      list3 = readdirSync5(abs, { withFileTypes: true });
-    } catch (e) {
-      if (top2) throw new RootUnreadable(e.code ?? "unreadable");
-      unreadable2.push(rel);
-      return;
-    }
-    list3.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-    for (const e of list3) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isSymbolicLink()) links.push(r);
-      else if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name)) {
-          if (e.name !== ".git" && e.name !== ".phaseproof") skipped.add(e.name);
-        } else visit(join14(abs, e.name), r, false);
-      } else if (e.isFile()) {
-        try {
-          const size = lstatSync8(join14(abs, e.name)).size;
-          if (size <= MAX_BYTES2) files.push({ rel: r, abs: join14(abs, e.name), name: e.name });
-          else if (CONFIG2(e.name) && !devRequirements(e.name)) big.push(r);
-          else {
-            const eco = Object.keys(LANGS).find((k) => LANGS[k].test(e.name));
-            if (eco && !IS_TEST.test(r)) bigSources.push({ rel: r, eco });
-          }
-        } catch {
-        }
-      }
-    }
-  };
-  visit(root2, "", true);
-  return { files, links, big, bigSources, unreadable: unreadable2, skipped: [...skipped].sort() };
-}
-var BINARY = "it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)";
-function decode2(buf) {
-  if (buf[0] === 239 && buf[1] === 187 && buf[2] === 191) return buf.subarray(3).toString("utf8");
-  if (buf[0] === 255 && buf[1] === 254) return buf.subarray(2, 2 + (buf.length - 2 & ~1)).toString("utf16le");
-  if (buf[0] === 254 && buf[1] === 255) {
-    const swapped = Buffer.from(buf.subarray(2, 2 + (buf.length - 2 & ~1)));
-    return swapped.swap16().toString("utf16le");
-  }
-  return buf.toString("utf8");
-}
-function readText2(abs) {
-  let buf;
+var entriesOf2 = (folder) => readdirSync5(folder, { withFileTypes: true }).sort(
+  (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+);
+var takeFile = (walked, file) => {
+  const { rel, abs, name } = file;
   try {
-    buf = readFileSync6(abs);
-  } catch {
-    return { error: "the file could not be opened" };
+    if (lstatSync9(abs).size <= MAX_BYTES2) walked.files.push(file);
+    else if (isConfig(name) && !isDevRequirements(name)) walked.big.push(rel);
+    else {
+      const ecosystem = sourceEcosystem(name);
+      if (ecosystem && !isTestPath(rel)) walked.bigSources.push({ rel, ecosystem });
+    }
+  } catch (error) {
+    if (!isRecord(error)) throw error;
   }
-  const text2 = decode2(buf).replace(/\r\n/g, "\n");
-  return text2.includes("\0") ? { error: BINARY } : { text: text2 };
-}
-var dirOf = (rel) => rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : ".";
-var related = (a, b) => a === b || a === "." || b === "." || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-var within2 = (dir, rel) => dir === "." || rel.startsWith(`${dir}/`);
-function importPattern(eco, pkg) {
-  const imports = packages_default.imports;
-  switch (eco) {
-    case "npm":
-      return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
-    case "pip":
-      return null;
-    case "go":
-      return new RegExp(`^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${esc(pkg)}(?:/[^"]*)?"\\s*$`);
-    case "maven": {
-      const [group2] = pkg.split(":");
-      return new RegExp(`^\\s*import\\s+(?:static\\s+)?${esc(imports.maven[pkg] ?? imports.maven[group2] ?? group2)}\\b`);
-    }
-    case "composer":
-      return new RegExp(`(?:^\\s*use\\s+|new\\s+)\\\\?${esc(imports.composer[pkg] ?? pkg.split("/")[0])}\\b`);
-    default:
-      return new RegExp(`^\\s*require\\s+['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
-  }
-}
-var pipModule = (pkg) => (packages_default.imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, "_")).split(".")[0];
-function pyClean(lines) {
-  let triple = null;
-  let single = null;
-  return lines.map((line) => {
-    let out = "";
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i];
-      if (triple) {
-        if (line.startsWith(triple, i)) {
-          triple = null;
-          i += 2;
-        }
-      } else if (single) {
-        if (c === "\\") {
-          if (i === line.length - 1) return out;
-          i++;
-        } else if (c === single) single = null;
-      } else if ((c === '"' || c === "'") && line.startsWith(c.repeat(3), i)) {
-        triple = c.repeat(3);
-        i += 2;
-        out += '""';
-      } else if (c === '"' || c === "'") {
-        single = c;
-        out += '""';
-      } else if (c === "#") break;
-      else out += c;
-    }
-    single = null;
-    return out;
-  });
-}
-function pythonImports(lines) {
-  const clean = pyClean(lines);
-  const seen = /* @__PURE__ */ new Map();
-  const see = (top2, line) => {
-    if (!seen.has(top2)) seen.set(top2, line);
-  };
-  for (let i = 0; i < clean.length; i++) {
-    const parts = clean[i].split(";");
-    for (const part of parts) {
-      const s = part.trim();
-      if (s.startsWith("import") && isBlankChar(s[6])) {
-        for (const name of s.slice(7).split(",")) {
-          const top2 = /^([A-Za-z_]\w*)/.exec(name.trim());
-          if (top2) see(top2[1], i + 1);
-        }
-      } else {
-        const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(s);
-        if (from) see(from[1], i + 1);
-      }
-    }
-    if (/^from\s+[\w.]+\s+import\s*\($/.test(parts[parts.length - 1].trim())) {
-      const limit = Math.min(clean.length, i + 200);
-      let j = i + 1;
-      while (j < limit && !clean[j].includes(")")) j++;
-      if (j < limit) clean[j] = clean[j].slice(clean[j].indexOf(")") + 1);
-      i = j - 1;
-    }
-  }
-  return [...seen].map(([top2, line]) => ({ line, top: top2 }));
-}
-var isBlankChar = (c) => c === " " || c === "	";
-var MAX_LINE = 4096;
-var MAX_INCLUDES = 50;
-var LONG_LINES = "lines over 4,096 characters not read";
-function capLines(text2) {
-  if (text2.length <= MAX_LINE) return { text: text2, long: false };
-  const lines = text2.split("\n");
-  let long = false;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].length > MAX_LINE) {
-      lines[i] = "";
-      long = true;
-    }
-  }
-  return { text: long ? lines.join("\n") : text2, long };
-}
-var MAX_NOTES = 20;
-function tidy(unread) {
-  const seen = /* @__PURE__ */ new Set();
-  const counts = /* @__PURE__ */ new Map();
-  const out = [];
-  for (const u of unread) {
-    const key3 = `${u.file}\0${u.reason}`;
-    if (seen.has(key3)) continue;
-    seen.add(key3);
-    const n = counts.get(u.file) ?? 0;
-    counts.set(u.file, n + 1);
-    if (n < MAX_NOTES) out.push(u);
-  }
-  for (const [file, n] of counts) if (n > MAX_NOTES) out.push({ file, more: n - MAX_NOTES });
-  return out;
-}
-function scanStack(root2, { stats = {} } = {}) {
-  const { files, links, big, bigSources, unreadable: unreadable2, skipped } = walk2(root2);
-  const unread = [
-    ...big.map((file) => ({ file, reason: "it is larger than 1 MB, so it was not read" })),
-    ...bigSources.map((s) => ({ file: s.rel, reason: "it is larger than 1 MB, so it was not checked for imports" })),
-    ...unreadable2.map((file) => ({ file, reason: "the folder could not be opened" }))
-  ];
-  const unrecognised = [];
-  const inputs = [];
-  const manifests = [];
-  const composes = [];
-  const kubes = [];
-  const helms = [];
-  const specs = [];
-  const envs = [];
-  const sources2 = [];
-  Object.assign(stats, { filesRead: 0, peakHeld: 0 });
-  const attempt2 = (f, text2, read4) => {
-    try {
-      const { value: value2, problems } = read4(text2);
-      inputs.push(f.rel);
-      for (const why of problems) unread.push({ file: f.rel, reason: why });
-      return value2;
-    } catch (e) {
-      if (!(e instanceof Unreadable)) throw e;
-      unread.push({ file: f.rel, reason: e.message });
-      return null;
-    }
-  };
-  const linkFree = (rel) => {
-    let at2 = root2;
-    for (const part of rel.split("/")) {
-      at2 = join14(at2, part);
-      try {
-        if (lstatSync8(at2).isSymbolicLink()) return false;
-      } catch {
-        return false;
-      }
-    }
-    try {
-      const st = lstatSync8(at2);
-      return st.isFile() && st.size <= MAX_BYTES2;
-    } catch {
-      return false;
-    }
-  };
-  const followIncludes = (from, includes, depth, seen) => {
-    const deps = [];
-    if (includes.length > MAX_INCLUDES) {
-      unread.push({ file: from, reason: `more than ${MAX_INCLUDES} includes, the rest not followed` });
-      includes = includes.slice(0, MAX_INCLUDES);
-    }
-    for (const inc of includes) {
-      const problem = (why) => unread.push({ file: from, reason: `line ${inc.line}: ${why}` });
-      const rel = posix.normalize(posix.join(dirOf(from), inc.path));
-      if (ENV_FILE.test(posix.basename(rel))) {
-        problem("include points at an env file, not read");
-        continue;
-      }
-      if (inc.constraint) continue;
-      if (/^(?:\/|[A-Za-z]:)/.test(inc.path) || rel === ".." || rel.startsWith("../")) problem("an included file outside the project");
-      else if (depth > 5) problem("includes nested more than 5 deep");
-      else if (seen.has(rel)) continue;
-      else if (devRequirements(`requirements-${posix.basename(rel)}`)) continue;
-      else if (!linkFree(rel)) problem("an included file that is missing, is a link, or is too large");
-      else {
-        seen.add(rel);
-        const got = readText2(join14(root2, ...rel.split("/")));
-        if (got.error) {
-          unread.push({ file: rel, reason: got.error });
-          continue;
-        }
-        inputs.push(rel);
-        const capped = capLines(got.text);
-        if (capped.long) unread.push({ file: rel, reason: LONG_LINES });
-        const { value: sub, problems } = readRequirements(capped.text);
-        for (const why of problems) unread.push({ file: rel, reason: why });
-        for (const d of sub.deps) deps.push({ ...d, file: rel });
-        for (const d of followIncludes(rel, sub.includes, depth + 1, seen)) deps.push(d);
-      }
-    }
-    return deps;
-  };
-  for (const f of files) {
-    const folder = dirOf(f.rel);
-    const manifest = MANIFESTS.find(([re]) => re.test(f.name));
-    const eco = Object.keys(LANGS).find((k) => LANGS[k].test(f.name));
-    if (devRequirements(f.name)) continue;
-    if (UNRECOGNISED.test(f.name)) {
-      unrecognised.push(f.rel);
-      continue;
-    }
-    if (!CONFIG2(f.name)) {
-      if (eco && !IS_TEST.test(f.rel)) sources2.push({ rel: f.rel, abs: f.abs, eco, folder });
-      continue;
-    }
-    if (JSON_SPEC.test(f.name)) {
-      unread.push({ file: f.rel, reason: "JSON specs are not read, only YAML ones" });
-      continue;
-    }
-    const got = readText2(f.abs);
-    if (got.error) {
-      unread.push({ file: f.rel, reason: got.error });
-      continue;
-    }
-    let { text: text2 } = got;
-    if (![readNpm, readComposer, readPom].includes(manifest?.[2])) {
-      const capped = capLines(text2);
-      text2 = capped.text;
-      if (capped.long) unread.push({ file: f.rel, reason: LONG_LINES });
-    }
-    if (ENV_FILE.test(f.name)) envs.push({ file: f.rel, folder, keys: readEnv(text2) });
-    else if (manifest) {
-      const read4 = attempt2(f, text2, manifest[2]);
-      if (read4 && manifest[2] === readRequirements) for (const d of followIncludes(f.rel, read4.includes, 1, /* @__PURE__ */ new Set([f.rel]))) read4.deps.push(d);
-      if (read4) manifests.push({ ...read4, eco: manifest[1], file: f.rel, folder });
-    } else if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text2)) {
-      const read4 = attempt2(f, text2, readSpec);
-      if (read4) for (const s of read4) specs.push({ ...s, file: f.rel, folder });
-    } else if (COMPOSE.test(f.name) || !/^values/i.test(f.name) && /^services[ \t]*:/m.test(text2) && !/^apiVersion[ \t]*:/m.test(text2)) {
-      const read4 = attempt2(f, text2, readCompose);
-      if (read4) composes.push({ file: f.rel, folder, services: read4 });
-    } else if (/^values.*\.ya?ml$/i.test(f.name)) {
-      const read4 = attempt2(f, text2, readHelm);
-      if (read4) helms.push({ file: f.rel, folder, workloads: read4 });
-    } else if (/^apiVersion[ \t]*:/m.test(text2) && /^kind[ \t]*:/m.test(text2)) {
-      if (text2.includes("{{")) unread.push({ file: f.rel, reason: "a Helm template, which needs rendering first" });
-      else {
-        const read4 = attempt2(f, text2, readKube);
-        if (read4) kubes.push({ file: f.rel, folder, workloads: read4 });
-      }
-    }
-  }
-  const appNames = new Set(manifests.map((m) => m.name).filter(Boolean).map(canon));
-  const appFolders = new Set(manifests.map((m) => m.folder));
-  const envKeys = [];
-  for (const env2 of envs) {
-    const first2 = /* @__PURE__ */ new Set();
-    for (const { key: key3, line } of env2.keys) {
-      if (first2.has(key3)) continue;
-      first2.add(key3);
-      const name = canon(key3);
-      if (ENV_KEY.test(key3) && !GENERIC.has(name) && !appNames.has(name)) envKeys.push({ key: key3, line, file: env2.file, folder: env2.folder, name, use: null });
-    }
-  }
-  for (const m of manifests) {
-    const named = /* @__PURE__ */ new Set();
-    m.pending = [];
-    for (const d of m.deps) {
-      const key3 = packageKey(m.eco, d.pkg);
-      if (!key3 || d.dev || named.has(d.pkg)) continue;
-      named.add(d.pkg);
-      m.pending.push({ dep: d, key: key3, svc: packages_default.services[key3], re: importPattern(m.eco, d.pkg), mod: m.eco === "pip" ? pipModule(d.pkg) : null, found: null });
-    }
-  }
-  const keyIndex = /* @__PURE__ */ new Map();
-  const unresolved = /* @__PURE__ */ new Map();
-  for (const k of envKeys) {
-    if (keyIndex.has(k.key)) keyIndex.get(k.key).push(k);
-    else keyIndex.set(k.key, [k]);
-    unresolved.set(k.folder, (unresolved.get(k.folder) ?? 0) + 1);
-  }
-  const keysAround = (rel) => {
-    const parts = rel.split("/");
-    let dir = ".";
-    if (unresolved.get(dir) > 0) return true;
-    for (let i = 0; i < parts.length - 1; i++) {
-      dir = i ? `${dir}/${parts[i]}` : parts[i];
-      if (unresolved.get(dir) > 0) return true;
-    }
-    return false;
-  };
-  const manifestsAt = /* @__PURE__ */ new Map();
-  for (const m of manifests) {
-    const at2 = `${m.eco}\0${m.folder}`;
-    if (manifestsAt.has(at2)) manifestsAt.get(at2).push(m);
-    else manifestsAt.set(at2, [m]);
-  }
-  const ownersOf = (eco, rel) => {
-    const parts = rel.split("/");
-    for (let n = parts.length - 1; n >= 1; n--) {
-      const found = manifestsAt.get(`${eco}\0${parts.slice(0, n).join("/")}`);
-      if (found) return found;
-    }
-    return manifestsAt.get(`${eco}\0.`) ?? [];
-  };
-  for (const s of bigSources) for (const m of ownersOf(s.eco, s.rel)) m.unchecked = true;
-  for (const src of sources2) {
-    const owners = ownersOf(src.eco, src.rel);
-    const pending = [];
-    for (const m of owners) for (const p of m.pending) if (!p.found) pending.push(p);
-    const rails = src.eco === "gem" && /(?:^|\/)config\/application\.rb$/.test(src.rel) && owners.some((m) => !m.rails);
-    if (!pending.length && !rails && !keysAround(src.rel)) continue;
-    const got = readText2(src.abs);
-    if (got.error) {
-      unread.push({ file: src.rel, reason: got.error });
-      for (const m of owners) m.unchecked = true;
-      continue;
-    }
-    stats.filesRead++;
-    stats.peakHeld = 1;
-    const lines = got.text.split("\n");
-    let long = false;
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].length > MAX_LINE) {
-        lines[i] = "";
-        long = true;
-      }
-    }
-    if (long) unread.push({ file: src.rel, reason: LONG_LINES });
-    const imported = src.eco === "pip" ? new Map(pythonImports(lines).map((s) => [s.top, s.line])) : null;
-    for (const p of pending) {
-      const at2 = imported ? imported.get(p.mod) ?? 0 : lines.findIndex((text2) => p.re.test(text2)) + 1;
-      if (at2) p.found = { file: src.rel, line: at2 };
-    }
-    lines.forEach((text2, i) => {
-      for (const word of text2.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
-        for (const k of keyIndex.get(word) ?? []) {
-          if (k.use || !within2(k.folder, src.rel)) continue;
-          k.use = { file: src.rel, line: i + 1 };
-          unresolved.set(k.folder, unresolved.get(k.folder) - 1);
-        }
-      }
-      if (rails && /^\s*Bundler\.require\b/.test(text2)) for (const m of owners) m.rails ??= { file: src.rel, line: i + 1 };
-    });
-  }
-  for (const m of manifests) {
-    if (m.rails) {
-      for (const p of m.pending) if (!p.found && !p.dep.noRequire) p.found = { ...m.rails, note: "Bundler.require" };
-    }
-  }
-  const entries3 = /* @__PURE__ */ new Map();
-  const built = [];
-  const ownerCache = /* @__PURE__ */ new Map();
-  const ownerFolder = (dir) => {
-    if (!ownerCache.has(dir)) {
-      let best = ".";
-      for (const m of manifests) if ((m.folder === "." || dir === m.folder || dir.startsWith(`${m.folder}/`)) && m.folder.length > best.length) best = m.folder;
-      ownerCache.set(dir, best);
-    }
-    return ownerCache.get(dir);
-  };
-  const byCanon = /* @__PURE__ */ new Map();
-  const find = (name, folder) => (byCanon.get(name) ?? []).filter((e) => related(e.folder, folder));
-  const make = (name, folder) => {
-    const key3 = `${name}@${folder}`;
-    if (!entries3.has(key3)) {
-      const e = { canon: name, folder, kind: "outside API", rank: 0, evidence: [], seen: /* @__PURE__ */ new Set() };
-      entries3.set(key3, e);
-      if (byCanon.has(name)) byCanon.get(name).push(e);
-      else byCanon.set(name, [e]);
-    }
-    return entries3.get(key3);
-  };
-  const raise = (e, kind, rank) => {
-    if (kind && rank > e.rank) Object.assign(e, { kind, rank });
-  };
-  const add = (e, ev) => {
-    if (!DEPLOY.has(ev.type) && !within2(e.folder, ev.file) && !(ev.root && within2(e.folder, ev.root))) return false;
-    const id = `${ev.type}\0${ev.file}\0${ev.line}`;
-    if (!e.seen.has(id)) {
-      e.seen.add(id);
-      e.evidence.push(ev);
-    }
-    return true;
-  };
-  const kindOf = (name) => packages_default.services[name]?.kind;
-  const attach2 = (name, folder, evidence2, { kind, rank, display, service, create = true } = {}) => {
-    const targets = find(name, folder);
-    if (!targets.length && create) targets.push(make(name, folder));
-    for (const e of targets) {
-      raise(e, kindOf(name) ?? kind, kindOf(name) ? KNOWN : rank ?? GUESS);
-      if (display) e.display = display;
-      if (service) e.service = service;
-      for (const ev of evidence2) add(e, ev);
-    }
-    return targets;
-  };
-  const unusedCandidates = [];
-  const notChecked = [];
-  for (const m of manifests) {
-    for (const p of m.pending) {
-      if (!p.found || p.svc.kind === "http") {
-        if (!p.found && !(p.dep.file && !within2(m.folder, p.dep.file))) (m.unchecked ? notChecked : unusedCandidates).push({ package: p.dep.pkg, key: p.key, kind: p.svc.kind, folder: m.folder, file: p.dep.file ?? m.file, line: p.dep.line });
-        continue;
-      }
-      const e = make(p.key, m.folder);
-      raise(e, p.svc.kind, KNOWN);
-      add(e, { type: "package", file: p.dep.file ?? m.file, line: p.dep.line, note: p.dep.pkg, ...p.dep.file && !within2(m.folder, p.dep.file) ? { root: m.file } : {} });
-      add(e, { type: "import", file: p.found.file, line: p.found.line, ...p.found.note ? { note: p.found.note } : {} });
-      if (p.svc.sdk) e.sdk = p.dep.pkg;
-    }
-  }
-  const envStems = new Set(envKeys.map((k) => k.name));
-  const deploy = (type, file, dir, w, own2) => {
-    const folder = ownerFolder(dir);
-    const image = String(w.image ?? "").replace(/^\$\{[A-Za-z_]\w*:?-(.+)\}$/, "$1") || void 0;
-    const infra = serviceOfImage(image);
-    const name = canon(w.name);
-    const ev = { type, file, line: w.imageLine ?? w.line, note: image };
-    const service = { name: w.name, ...image ? { image } : {}, ...w.ports?.length ? { ports: w.ports } : {} };
-    if (infra && packages_default.services[infra].kind !== "http") attach2(infra, folder, [ev], { service });
-    else if (own2) attach2(name, folder, [{ ...ev, line: w.line }], { kind: "own service", rank: OWN, display: w.name, service });
-  };
-  for (const c of composes) {
-    for (const s of c.services) {
-      if (s.build) {
-        const context = posix.normalize(posix.join(c.folder === "." ? "" : c.folder, s.build.context)) || ".";
-        const app = appFolders.has(context) || appNames.has(canon(s.name));
-        built.push({ service: s.name, file: c.file, line: s.line, context, app });
-        deploy("compose", c.file, c.folder, { ...s, image: void 0 }, !app);
-      } else deploy("compose", c.file, c.folder, s, false);
-    }
-  }
-  for (const k of kubes) for (const w of k.workloads) deploy("kubernetes", k.file, k.folder, w, !appNames.has(canon(w.name)) && envStems.has(canon(w.name)));
-  for (const h of helms) for (const w of h.workloads) deploy("helm", h.file, h.folder, w, !appNames.has(canon(w.name)) && envStems.has(canon(w.name)));
-  const confirmed = /* @__PURE__ */ new Set();
-  const withEnv = (k) => [{ type: "env", file: k.file, line: k.line, note: k.key }, ...k.use ? [{ type: "key-use", file: k.use.file, line: k.use.line, note: k.key }] : []];
-  for (const k of envKeys) {
-    const [envEvidence, ...rest2] = withEnv(k);
-    for (const e of find(k.name, k.folder)) {
-      if (!add(e, envEvidence)) continue;
-      confirmed.add(k);
-      for (const ev of rest2) add(e, ev);
-    }
-  }
-  const keysByName = /* @__PURE__ */ new Map();
-  for (const k of envKeys) {
-    if (keysByName.has(k.name)) keysByName.get(k.name).push(k);
-    else keysByName.set(k.name, [k]);
-  }
-  const unmatchedSpecs = [];
-  for (const s of specs) {
-    const ev = { type: "spec", file: s.file, line: s.titleLine, note: s.title };
-    if (s.type === "openapi") {
-      const name = canon(s.title);
-      const targets = find(name, s.folder).filter((e) => add(e, ev));
-      if (!targets.length && !byCanon.has(name)) {
-        for (const k of (keysByName.get(name) ?? []).filter((x) => !confirmed.has(x) && within2(x.folder, s.file))) {
-          for (const e of attach2(name, k.folder, withEnv(k))) {
-            confirmed.add(k);
-            if (add(e, ev) && !targets.includes(e)) targets.push(e);
-          }
-        }
-      }
-      if (!targets.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.operations.map((o) => o.op) });
-      for (const e of targets) {
-        add(e, ev);
-        e.operations = s.operations.map((o) => ({ op: o.op, file: s.file, line: o.line }));
-        e.contract = { source: "spec", file: s.file };
-      }
-    } else {
-      const broker = ALIAS.get(s.protocol) ?? ALIAS.get(s.protocol.replace(/s$/, ""));
-      const brokers = broker ? find(broker, s.folder).filter((b) => within2(b.folder, s.file)) : [];
-      if (!brokers.length) unmatchedSpecs.push({ file: s.file, title: s.title, type: s.type, operations: s.channels.map((c) => c.name) });
-      for (const b of brokers) {
-        const seen = b.evidence.find((x) => GROUP[x.type] === "deploy") ?? b.evidence[0];
-        for (const c of s.channels) {
-          const e = make(`channel:${c.name}`, b.folder);
-          Object.assign(e, { kind: "queue", rank: OWN, display: c.name, via: b.display ?? b.canon });
-          add(e, { type: "spec", file: s.file, line: c.line, note: c.name });
-          add(e, { ...seen, type: "broker" });
-          e.operations = c.operations.map((o) => ({ ...o, file: s.file }));
-        }
-      }
-    }
-  }
-  const candidates = envKeys.filter((k) => !confirmed.has(k)).map((k) => ({ name: k.name, kind: kindOf(k.name) ?? "outside API", key: k.key, folder: k.folder, file: k.file, line: k.line, ...k.use ? { use: k.use } : {} }));
-  const unused = [];
-  for (const u of unusedCandidates) {
-    const targets = u.kind === "http" ? [] : find(u.key, u.folder).filter((e) => e.folder === u.folder);
-    if (targets.length) for (const e of targets) add(e, { type: "package", file: u.file, line: u.line, note: `${u.package} (no import found)` });
-    else unused.push({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line });
-  }
-  const list3 = [...entries3.values()].map((e) => {
-    const groups = new Set(e.evidence.map((x) => GROUP[x.type]));
-    const out = { kind: e.kind, name: e.display ?? e.canon, folder: e.folder, strength: groups.size >= 2 ? "strong" : "weak", evidence: e.evidence };
-    if (e.via) out.via = e.via;
-    if (e.service) out.service = e.service;
-    if (e.operations) out.operations = e.operations;
-    if (e.kind === "outside API") out.contract = e.contract ?? (e.sdk ? { source: "sdk", package: e.sdk } : { source: "calls" });
-    return out;
-  });
-  list3.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
-  unused.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  candidates.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  return {
-    version: 1,
-    note: "Phase 07 and later read entries[] only. candidates[] are guesses from env key names and are not dependencies.",
-    entries: list3,
-    candidates,
-    unused,
-    notChecked: notChecked.map((u) => ({ package: u.package, kind: u.kind, name: u.key, folder: u.folder, file: u.file, line: u.line })),
-    built,
-    specs: unmatchedSpecs,
-    unread: tidy(unread),
-    links,
-    skipped,
-    unrecognised,
-    inputs: [...new Set(inputs)].sort()
-  };
-}
-var MAX_ROWS = 40;
-var MAX_SHOWN_EVIDENCE = 12;
-var where2 = (e) => {
-  const shown3 = e.evidence.slice(0, MAX_SHOWN_EVIDENCE).map((x) => `${x.file}:${x.line}`).join("  ");
-  return e.evidence.length > MAX_SHOWN_EVIDENCE ? `${shown3}  and ${e.evidence.length - MAX_SHOWN_EVIDENCE} more` : shown3;
 };
-function rows(out, list3, format) {
-  for (let i = 0; i < Math.min(list3.length, MAX_ROWS); i++) out.push(format(list3[i]));
-  if (list3.length > MAX_ROWS) out.push(`  and ${list3.length - MAX_ROWS} more (all of them are in .phaseproof/stack.json)`);
-}
-function formatStack(result) {
-  const out = [];
-  for (const kind of KIND_ORDER) {
-    const list3 = result.entries.filter((e) => e.kind === kind);
-    if (!list3.length) continue;
-    out.push(kind);
-    let w = 0;
-    for (let i = 0; i < Math.min(list3.length, MAX_ROWS); i++) w = Math.max(w, list3[i].name.length);
-    rows(out, list3, (e) => `  ${e.name.padEnd(w)}  ${e.folder}  ${e.strength === "strong" ? "agreed" : "one source only"}  ${where2(e)}`);
-  }
-  if (!result.entries.length) out.push("no dependencies found");
-  if (result.candidates.length) {
-    out.push("possible, from env key names only (not dependencies until something else agrees)");
-    rows(out, result.candidates, (c) => `  ${c.name}  ${c.folder}  ${c.file}:${c.line}`);
-  }
-  if (result.unused.length) {
-    out.push("installed, not used (no import line found)");
-    rows(out, result.unused, (u) => `  ${u.package}  ${u.kind}: ${u.name}  ${u.folder}  ${u.file}:${u.line}`);
-  }
-  if (result.notChecked.length) {
-    out.push("not checked (a source file that could import them was too large or could not be read)");
-    rows(out, result.notChecked, (u) => `  ${u.package}  ${u.kind}: ${u.name}  ${u.folder}  ${u.file}:${u.line}`);
-  }
-  if (result.specs.length) {
-    out.push("specs that match no dependency (they may describe this project's own API)");
-    rows(out, result.specs, (s) => `  ${s.file}  ${s.title}`);
-  }
-  const notes = result.unread.map((u) => u.more ? `and ${u.more} more problems in ${u.file}` : `could not read ${u.file}: ${u.reason}`);
-  rows(out, notes, (n) => n);
-  rows(out, result.unrecognised, (f) => `manifest not recognised: ${f}`);
-  rows(out, result.links, (f) => `skipped a link: ${f}`);
-  if (result.skipped.length) out.push(`folders skipped by name: ${result.skipped.join(", ")}`);
-  return out.join("\n");
-}
-function staleStack(root2) {
-  const file = ppPath(root2, "stack.json");
-  const out = { damaged: false, changed: [], deleted: [] };
-  let at2;
-  try {
-    at2 = statSync5(file).mtimeMs;
-  } catch {
-    return out;
-  }
-  const saved = readJson(file, null);
-  const ok = (p) => typeof p === "string" && p && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes("..");
-  if (!saved || !Array.isArray(saved.inputs) || !saved.inputs.every(ok)) return { ...out, damaged: true };
-  const changed = [];
-  for (const rel of saved.inputs) {
+var takeFolder = (walked, { rel, abs, name }) => {
+  if (!SKIPPED_FOLDERS.has(name)) {
     try {
-      const time = statSync5(join14(root2, rel)).mtimeMs;
-      if (time > at2) changed.push({ rel, time });
-    } catch {
-      out.deleted.push(rel);
+      visit(walked, { abs, rel }, entriesOf2(abs));
+    } catch (error) {
+      if (!isRecord(error)) throw error;
+      walked.unreadable.push(rel);
     }
+  } else if (name !== ".git" && name !== ".phaseproof") walked.skipped.add(name);
+};
+var visit = (walked, { abs, rel }, entries3) => {
+  for (const entry2 of entries3) {
+    const { name } = entry2;
+    const found2 = { rel: rel ? `${rel}/${name}` : name, abs: join16(abs, name), name };
+    if (entry2.isSymbolicLink()) walked.links.push(found2.rel);
+    else if (entry2.isDirectory()) takeFolder(walked, found2);
+    else if (entry2.isFile()) takeFile(walked, found2);
   }
-  out.changed = changed.sort((a, b) => b.time - a.time).map((f) => f.rel);
-  return out;
-}
+};
+var rootEntries = (root2) => {
+  try {
+    return entriesOf2(root2);
+  } catch (error) {
+    const code = isRecord(error) ? error["code"] : void 0;
+    throw new RootUnreadable(typeof code === "string" ? code : "unreadable", { cause: error });
+  }
+};
+var walk2 = (root2) => {
+  const walked = {
+    files: [],
+    links: [],
+    big: [],
+    bigSources: [],
+    unreadable: [],
+    skipped: /* @__PURE__ */ new Set()
+  };
+  visit(walked, { abs: root2, rel: "" }, rootEntries(root2));
+  return walked;
+};
+
+// src/stack/io/scan.ts
+var oversized = ({ big, bigSources, unreadable: unreadable2 }) => [
+  ...big.map((file) => ({ file, reason: "it is larger than 1 MB, so it was not read" })),
+  ...bigSources.map(({ rel }) => ({
+    file: rel,
+    reason: "it is larger than 1 MB, so it was not checked for imports"
+  })),
+  ...unreadable2.map((file) => ({ file, reason: "the folder could not be opened" }))
+];
+var holdingsOf = (configs) => {
+  const all = configs.flatMap(({ holding }) => holding ?? []);
+  const of = (kind) => all.filter((each) => each.kind === kind);
+  const workloads = of("workloads").map((each) => each.workloads);
+  return {
+    manifests: of("manifest").map((each) => each.manifest),
+    composes: of("compose").map((each) => each.compose),
+    kubes: workloads.filter((each) => each.type === "kubernetes"),
+    helms: workloads.filter((each) => each.type === "helm"),
+    specs: of("specs").flatMap((each) => each.specs),
+    envs: of("env").map((each) => each.env)
+  };
+};
+var sortedInto = (sorted) => ({
+  configs: sorted.flatMap((each) => each.kind === "config" ? [each.finding] : []),
+  sources: sorted.flatMap((each) => each.kind === "source" ? [each.source] : []),
+  unrecognised: sorted.flatMap((each) => each.kind === "unrecognised" ? [each.file] : [])
+});
+var surveyStack = (root2) => {
+  const walked = walk2(root2);
+  const sorted = sortedInto(walked.files.flatMap((file) => sortFile(root2, file)));
+  const { manifests, envs, ...held2 } = holdingsOf(sorted.configs);
+  const names = appNames(manifests);
+  const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names) };
+  const { sources: sources2, unrecognised } = sorted;
+  const code = readCode({ ...wanted, sources: sources2, bigSources: walked.bigSources });
+  const joined2 = join14({ ...wanted, ...held2, appNames: names, seen: code.seen });
+  const unread2 = [
+    ...oversized(walked),
+    ...sorted.configs.flatMap((config) => config.unread),
+    ...code.unread
+  ];
+  const stack = {
+    version: 1,
+    note: MAP_NOTE,
+    entries: joined2.entries,
+    candidates: joined2.candidates,
+    unused: joined2.unused,
+    notChecked: joined2.notChecked,
+    built: joined2.built,
+    specs: joined2.specs,
+    unread: tidy(unread2),
+    links: walked.links,
+    skipped: [...walked.skipped].sort(),
+    unrecognised,
+    inputs: [...new Set(sorted.configs.flatMap((config) => config.inputs))].sort()
+  };
+  return { stack, filesRead: code.filesRead };
+};
+var scanStack = (root2) => surveyStack(root2).stack;
+
+// src/stack/io/stale.ts
+import { statSync as statSync5 } from "node:fs";
+import { join as join17 } from "node:path";
+
+// src/stack/stale.ts
+var isInsidePath = (path) => typeof path === "string" && path !== "" && !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.split(/[\\/]/).includes("..");
+
+// src/stack/io/stale.ts
+var modifiedMs = (file) => {
+  try {
+    return statSync5(file).mtimeMs;
+  } catch (error) {
+    if (!isRecord(error)) throw error;
+    return null;
+  }
+};
+var inputsOf = (saved) => {
+  if (!isRecord(saved)) return null;
+  const inputs = saved["inputs"];
+  return Array.isArray(inputs) && inputs.every(isInsidePath) ? inputs : null;
+};
+var staleStack = (root2) => {
+  const file = ppPath(root2, "stack.json");
+  const writtenMs = modifiedMs(file);
+  if (writtenMs === null) return { damaged: false, changed: [], deleted: [] };
+  const inputs = inputsOf(readJson(file, null));
+  if (!inputs) return { damaged: true, changed: [], deleted: [] };
+  const times = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join17(root2, rel)) }));
+  return {
+    damaged: false,
+    changed: times.flatMap(
+      ({ rel, timeMs }) => timeMs !== null && timeMs > writtenMs ? [{ rel, timeMs }] : []
+    ).sort((a, b) => b.timeMs - a.timeMs).map(({ rel }) => rel),
+    deleted: times.flatMap(({ rel, timeMs }) => timeMs === null ? [rel] : [])
+  };
+};
 
 // src/lib/doctor.mjs
 var git3 = (root2, args) => spawnSync4("git", ["--no-optional-locks", ...args], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
@@ -4496,7 +5026,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   const major = Number(String(node).split(".")[0]);
   if (major >= 20) ok(`Node ${node}`);
   else fail(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`);
-  if (existsSync7(join15(pluginRoot, "hooks", "hooks.json"))) ok("plugin hooks file found");
+  if (existsSync7(join18(pluginRoot, "hooks", "hooks.json"))) ok("plugin hooks file found");
   else fail(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`);
   const forced = env2.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
   const forceOn = Boolean(forced) && forced !== "0" && forced.toLowerCase() !== "false";
@@ -4524,7 +5054,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   if (raw.checks !== void 0 && !strings(raw.checks)) warn('"checks" in .phaseproof/config.json is not a list of commands, so it is ignored');
   if (raw.docPaths !== void 0 && !strings(raw.docPaths)) warn('"docPaths" in .phaseproof/config.json is not a list of paths, so the defaults are used');
   const roles = loadRoles(root2);
-  for (const problem of roles.problems) warn(`${problem.key} ${problem.message} in .phaseproof/config.json; approve refuses it until it is fixed`);
+  for (const problem2 of roles.problems) warn(`${problem2.key} ${problem2.message} in .phaseproof/config.json; approve refuses it until it is fixed`);
   const weak = roles.present ? weakReviewerNote(roles.table) : null;
   if (weak) warn(weak);
   if (roles.present && !roles.problems.length) {
@@ -4572,7 +5102,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     const count = others.status === 0 ? others.stdout.split("\0").filter(Boolean).length : 0;
     if (count > MANY_UNTRACKED) warn(`${count} untracked files are not gitignored. Ignore build and test output; it slows the review record and shows up as gate warnings`);
   }
-  const phasesDir = join15(root2, "phases");
+  const phasesDir = join18(root2, "phases");
   let isFolder = false;
   try {
     isFolder = statSync6(phasesDir).isDirectory() && readdirSync6(phasesDir).length > 0;
@@ -4586,17 +5116,17 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
 // src/lib/outside.mjs
 import { closeSync as closeSync2, existsSync as existsSync8, mkdirSync as mkdirSync5, mkdtempSync, openSync as openSync2, readFileSync as readFileSync9, rmSync as rmSync4, unlinkSync, writeFileSync as writeFileSync3, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join18 } from "node:path";
+import { join as join21 } from "node:path";
 import { spawn, spawnSync as spawnSync6 } from "node:child_process";
 
 // src/lib/brief.mjs
-import { closeSync, lstatSync as lstatSync10, openSync, readFileSync as readFileSync8, readSync } from "node:fs";
-import { basename as basename2, join as join17 } from "node:path";
+import { closeSync, lstatSync as lstatSync11, openSync, readFileSync as readFileSync8, readSync } from "node:fs";
+import { basename as basename2, join as join20 } from "node:path";
 import { spawnSync as spawnSync5 } from "node:child_process";
 
 // src/lib/facts.mjs
-import { lstatSync as lstatSync9, readdirSync as readdirSync7, rmSync as rmSync3, statSync as statSync7 } from "node:fs";
-import { dirname as dirname7, join as join16 } from "node:path";
+import { lstatSync as lstatSync10, readdirSync as readdirSync7, rmSync as rmSync3, statSync as statSync7 } from "node:fs";
+import { dirname as dirname7, join as join19 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var MAX_PATTERN = 200;
 var TEXT_MAX = 250;
@@ -4659,16 +5189,16 @@ function learning(line) {
 }
 function readSource(root2, rel) {
   try {
-    if (statSync7(join16(root2, rel)).size > MAX_SOURCE) return null;
+    if (statSync7(join19(root2, rel)).size > MAX_SOURCE) return null;
   } catch {
     return null;
   }
-  return readText(join16(root2, rel));
+  return readText(join19(root2, rel));
 }
 function sources(root2) {
   let adrs = [];
   try {
-    adrs = readdirSync7(join16(root2, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
+    adrs = readdirSync7(join19(root2, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
   } catch {
   }
   return ["docs/learnings.md", ...adrs];
@@ -4800,26 +5330,26 @@ function codeParts(root2, base, left) {
     if (inStateDir(path)) continue;
     if (looksSecret(path)) skip2(path, "looks like a secret");
     else {
-      const st = lstatSync10(join17(root2, path));
+      const st = lstatSync11(join20(root2, path));
       if (!st.isFile()) skip2(path, "not a regular file");
       else if (st.size > MAX_NEW_FILE) throw new Error(`${path} is new and ${Math.round(st.size / 1048576)} MB, more than any brief can hold. Commit it, or add it to .gitignore if it is output`);
-      else if (hasNul(join17(root2, path))) skip2(path, "binary");
+      else if (hasNul(join20(root2, path))) skip2(path, "binary");
       else parts.push({ path, text: `new file ${path}
-${readFileSync8(join17(root2, path), "utf8")}` });
+${readFileSync8(join20(root2, path), "utf8")}` });
     }
   }
   return parts;
 }
-var read3 = (root2, rel) => readText(join17(root2, rel));
+var read3 = (root2, rel) => readText(join20(root2, rel));
 var preface = (p) => p.kind === "http" ? "You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more." : "You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.";
 function buildBrief(root2, { kind, phase, provider, base = null }) {
   const agent = readText(pluginFile("agents", `${AGENT[kind]}.md`));
   if (!agent) throw new Error(`the reviewer instructions agents/${AGENT[kind]}.md are missing from the plugin`);
   const dir = phaseDir(root2, phase);
-  const scope = dir && readText(join17(dir, "scope.md"));
+  const scope = dir && readText(join20(dir, "scope.md"));
   if (!scope) throw new Error(`phase ${phase} has no scope.md to review`);
   const sections = [{ path: "reviewer instructions", text: agent.replace(/^---[\s\S]*?\n---\n/, "").trim() }, { path: "scope.md", text: scope }];
-  const tasks = readText(join17(dir, "tasks.md"));
+  const tasks = readText(join20(dir, "tasks.md"));
   if (tasks) sections.push({ path: "tasks.md", text: tasks });
   const left = [];
   if (kind === "docs") {
@@ -5002,8 +5532,8 @@ var status = (root2) => {
 };
 async function callCommand(root2, name, p, path, model, brief, env2) {
   if (!existsSync8(path)) throw new Error(`${path}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`);
-  const dir = mkdtempSync(join18(tmpdir(), "phaseproof-out-"));
-  const out = join18(dir, "reply.md");
+  const dir = mkdtempSync(join21(tmpdir(), "phaseproof-out-"));
+  const out = join21(dir, "reply.md");
   const args = p.command.slice(1).map((a) => a.replaceAll("{model}", model).replaceAll("{out}", out).replaceAll("{prompt}", brief));
   const before = status(root2);
   try {
@@ -5044,13 +5574,13 @@ async function callCommand(root2, name, p, path, model, brief, env2) {
 function takeLock(root2) {
   const file = lockFile(root2);
   mkdirSync5(ppPath(root2, "runs"), { recursive: true });
-  const take = () => {
+  const take2 = () => {
     const fd = openSync2(file, "wx");
     writeSync(fd, String(process.pid));
     closeSync2(fd);
   };
   try {
-    take();
+    take2();
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
     const pid = Number(readText(file));
@@ -5062,7 +5592,7 @@ function takeLock(root2) {
     }
     if (alive) throw new Error(`another phaseproof review or allow is already running (process ${pid}). Wait for it`);
     unlinkSync(file);
-    take();
+    take2();
   }
   return () => {
     try {
@@ -5248,7 +5778,7 @@ function providerDiagnostics(root2, env2 = process.env) {
 var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
 
 // src/hosts/closed-words.ts
-var listOf = (files) => {
+var listOf2 = (files) => {
   const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
   return `${files.slice(0, 5).join(", ")}${more}`;
 };
@@ -5257,7 +5787,7 @@ var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
     return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
   }
   if (simFiles.length) {
-    return `${listOf(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
+    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
   }
   return `phase ${phase} scope changed after it was approved.`;
 };
@@ -5398,24 +5928,24 @@ function hostDiagnostics(root2) {
 
 // src/lib/report.mjs
 import { existsSync as existsSync9, readdirSync as readdirSync8, statSync as statSync8 } from "node:fs";
-import { join as join19 } from "node:path";
+import { join as join22 } from "node:path";
 function phases(root2) {
-  const found = /* @__PURE__ */ new Map();
+  const found2 = /* @__PURE__ */ new Map();
   try {
-    for (const name of readdirSync8(join19(root2, "phases")).sort()) {
+    for (const name of readdirSync8(join22(root2, "phases")).sort()) {
       const m = /^phase-(\d{2,3})(?:-(.*))?$/.exec(name);
-      if (!m || padPhase(m[1]) !== m[1] || found.has(m[1])) continue;
+      if (!m || padPhase(m[1]) !== m[1] || found2.has(m[1])) continue;
       let dir = false;
       try {
-        dir = statSync8(join19(root2, "phases", name)).isDirectory();
+        dir = statSync8(join22(root2, "phases", name)).isDirectory();
       } catch {
         dir = false;
       }
-      if (dir) found.set(m[1], m[2] ?? "");
+      if (dir) found2.set(m[1], m[2] ?? "");
     }
   } catch {
   }
-  return found;
+  return found2;
 }
 var plural2 = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function report2(root2) {
@@ -5447,9 +5977,65 @@ function report2(root2) {
   return lines.join("\n");
 }
 
+// src/stack/format.ts
+var MAX_ROWS = 40;
+var MAX_SHOWN_EVIDENCE = 12;
+var where2 = ({ evidence: evidence2 }) => {
+  const shown3 = evidence2.slice(0, MAX_SHOWN_EVIDENCE).map((each) => `${each.file}:${each.line}`).join("  ");
+  const more = evidence2.length - MAX_SHOWN_EVIDENCE;
+  return more > 0 ? `${shown3}  and ${more} more` : shown3;
+};
+var rows = (list3, format) => {
+  const shown3 = list3.slice(0, MAX_ROWS).map((row2) => format(row2));
+  const more = list3.length - MAX_ROWS;
+  if (more <= 0) return shown3;
+  return [...shown3, `  and ${more} more (all of them are in .phaseproof/stack.json)`];
+};
+var headed = (heading2, list3, format) => list3.length ? [heading2, ...rows(list3, format)] : [];
+var entriesOfKind = (all, kind) => {
+  const list3 = all.filter((entry2) => entry2.kind === kind);
+  const width = Math.max(0, ...list3.slice(0, MAX_ROWS).map((entry2) => entry2.name.length));
+  return headed(kind, list3, (entry2) => {
+    const strength = entry2.strength === "strong" ? "agreed" : "one source only";
+    return `  ${entry2.name.padEnd(width)}  ${entry2.folder}  ${strength}  ${where2(entry2)}`;
+  });
+};
+var packageRow = ({ package: name, kind, name: key3, folder, file, line }) => `  ${name}  ${kind}: ${key3}  ${folder}  ${file}:${line}`;
+var problem = (unread2) => "more" in unread2 && unread2.more ? `and ${unread2.more} more problems in ${unread2.file}` : `could not read ${unread2.file}: ${"reason" in unread2 ? unread2.reason : void 0}`;
+var listsOf = (map) => [
+  ...headed(
+    "possible, from env key names only (not dependencies until something else agrees)",
+    map.candidates,
+    (each) => `  ${each.name}  ${each.folder}  ${each.file}:${each.line}`
+  ),
+  ...headed("installed, not used (no import line found)", map.unused, packageRow),
+  ...headed(
+    "not checked (a source file that could import them was too large or could not be read)",
+    map.notChecked,
+    packageRow
+  ),
+  ...headed(
+    "specs that match no dependency (they may describe this project's own API)",
+    map.specs,
+    (each) => `  ${each.file}  ${each.title}`
+  )
+];
+var formatStack = (map) => {
+  const entries3 = KIND_ORDER.flatMap((kind) => entriesOfKind(map.entries, kind));
+  return [
+    ...entries3,
+    ...map.entries.length ? [] : ["no dependencies found"],
+    ...listsOf(map),
+    ...rows(map.unread, problem),
+    ...rows(map.unrecognised, (file) => `manifest not recognised: ${file}`),
+    ...rows(map.links, (file) => `skipped a link: ${file}`),
+    ...map.skipped.length ? [`folders skipped by name: ${map.skipped.join(", ")}`] : []
+  ].join("\n");
+};
+
 // src/lib/sim/init.mjs
 import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename3, dirname as dirname9, join as join23 } from "node:path";
+import { basename as basename3, dirname as dirname9, join as join26 } from "node:path";
 
 // src/lib/sim/docker.mjs
 import { spawn as spawn2, spawnSync as spawnSync7 } from "node:child_process";
@@ -5627,12 +6213,12 @@ var tail = (text2, n = 20) => String(text2).trim().split("\n").slice(-n).join("\
 
 // src/lib/sim/compose.mjs
 import { realpathSync as realpathSync3 } from "node:fs";
-import { join as join21 } from "node:path";
+import { join as join24 } from "node:path";
 
 // src/lib/sim/manifest.mjs
 import { readFileSync as readFileSync10 } from "node:fs";
-import { isAbsolute as isAbsolute4, join as join20 } from "node:path";
-var MANIFEST = "sim/sim.json";
+import { isAbsolute as isAbsolute4, join as join23 } from "node:path";
+var MANIFEST2 = "sim/sim.json";
 var OVERLAY = "sim/compose.sim.yml";
 var DOOR = "door";
 var HEALTH = ["healthcheck", "exit0"];
@@ -5719,19 +6305,19 @@ function checkNoise(noise, bad2) {
     if (r.by !== void 0 && !(r.rule === "sort" && typeof r.by === "string" && FIELD.test(r.by))) bad2(`${key3}.by`, "is only for the sort rule and must be one field name");
   });
 }
-var formatProblems = (problems) => problems.map((p) => `${MANIFEST}: ${p.key}: ${p.message}`).join("\n");
+var formatProblems = (problems) => problems.map((p) => `${MANIFEST2}: ${p.key}: ${p.message}`).join("\n");
 function loadManifest(root2) {
   let text2;
   try {
-    text2 = readFileSync10(join20(root2, MANIFEST), "utf8");
+    text2 = readFileSync10(join23(root2, MANIFEST2), "utf8");
   } catch {
-    throw new ManifestError(`${MANIFEST} was not found. Run phaseproof sim init to write a first one`);
+    throw new ManifestError(`${MANIFEST2} was not found. Run phaseproof sim init to write a first one`);
   }
   let manifest;
   try {
     manifest = JSON.parse(text2);
   } catch (e) {
-    throw new ManifestError(`${MANIFEST} is not valid JSON (${e.message})`);
+    throw new ManifestError(`${MANIFEST2} is not valid JSON (${e.message})`);
   }
   const problems = checkManifest(manifest);
   if (problems.length) throw new ManifestError(formatProblems(problems));
@@ -5748,7 +6334,7 @@ var sealedNetwork = (project) => `${project}_sealed`;
 var probeName = (project) => `${project}-probe`;
 var projectFilter = (project) => `label=com.docker.compose.project=${project}`;
 function composeArgs(root2, manifest, ...rest2) {
-  const files = [...manifest.compose ?? [], manifest.overlay ?? OVERLAY].map((f) => join21(root2, f));
+  const files = [...manifest.compose ?? [], manifest.overlay ?? OVERLAY].map((f) => join24(root2, f));
   return ["compose", "-p", projectName(root2), "--project-directory", root2, ...files.flatMap((f) => ["-f", f]), ...rest2];
 }
 var renderedArgs = (root2, file, ...rest2) => ["compose", "-p", projectName(root2), "--project-directory", root2, "-f", file, ...rest2];
@@ -5767,7 +6353,7 @@ function doorSpec(door) {
 
 // src/lib/sim/mocks.mjs
 import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join22 } from "node:path";
+import { join as join25 } from "node:path";
 var METHODS2 = ["get", "post", "put", "patch", "delete", "head", "options"];
 var SECRET_KEY = /(?:secret|token|password|passwd|authorization|api[-_]?key|credential|signature|cookie|session)/i;
 var SECRET_VALUE = /^(?:(?:Bearer|Basic)\s+\S+|(?:sk|pk|rk|ghp|gho|xox[abps])[-_][\w-]{8,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/;
@@ -5864,11 +6450,11 @@ function parseSpec(text2) {
   if (!rows3.length) throw new SpecError("the spec is empty");
   return block({ i: 0 }, rows3[0].indent);
 }
-var MAX_DEPTH2 = 64;
+var MAX_DEPTH3 = 64;
 function redact(value2, names = []) {
   const secret = new Set(names.map((n) => n.toLowerCase()));
   const walk4 = (v, key3 = "", inHeaders = false, depth = 0) => {
-    if (depth > MAX_DEPTH2 && v !== null && typeof v === "object") return "<too deep>";
+    if (depth > MAX_DEPTH3 && v !== null && typeof v === "object") return "<too deep>";
     if (typeof v === "string") return SECRET_VALUE.test(v.trim()) ? REDACTED : v;
     if (Array.isArray(v)) return v.map((x) => walk4(x, key3, inHeaders, depth + 1));
     if (v === null || typeof v !== "object") return v;
@@ -5906,9 +6492,9 @@ function stub(method, path, templated, status2, body, headers = {}) {
   return { file: `${method.toLowerCase()}-${slug(path)}.json`, mapping: { name: `${method} ${path}`, request: { method, ...templated ? { urlPathPattern: pathPattern(path) } : { urlPath: path } }, response } };
 }
 function writeStubs(dir, stubs, names = []) {
-  const target = join22(dir, "mappings");
+  const target = join25(dir, "mappings");
   mkdirSync6(target, { recursive: true });
-  for (const s of stubs) writeFileSync4(join22(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
+  for (const s of stubs) writeFileSync4(join25(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
 `);
   return stubs.length;
 }
@@ -5955,7 +6541,7 @@ function parseMocks(args) {
   return mocks;
 }
 function composeModel(root2, file) {
-  const r = dockerSync(root2, ["compose", "--project-directory", root2, "-f", join23(root2, file), "config", "--format", "json"]);
+  const r = dockerSync(root2, ["compose", "--project-directory", root2, "-f", join26(root2, file), "config", "--format", "json"]);
   if (r.status !== 0) refuse2(`docker could not read ${file}: ${r.stderr.trim().split("\n").slice(-3).join(" ")}. Fix that file, or start Docker if it is not running`);
   return JSON.parse(r.stdout).services ?? {};
 }
@@ -5969,12 +6555,12 @@ ${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v ===
 function initSim(root2, args, out) {
   const closed = closedState(root2);
   if (closed) return closed;
-  if (existsSync10(join23(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
+  if (existsSync10(join26(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
   const stack = readJson(ppPath(root2, "stack.json"), null);
   if (!stack || !Array.isArray(stack.entries)) refuse2(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
   const mocks = parseMocks(args);
   const notes = [];
-  const file = COMPOSE_FILES.find((f) => existsSync10(join23(root2, f)));
+  const file = COMPOSE_FILES.find((f) => existsSync10(join26(root2, f)));
   const model = file ? composeModel(root2, file) : {};
   const services = {};
   const overlay = {};
@@ -6001,7 +6587,7 @@ function initSim(root2, args, out) {
   }
   const mockEntries = {};
   for (const m of mocks) {
-    const specFile = join23(root2, m.spec);
+    const specFile = join26(root2, m.spec);
     if (!existsSync10(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse2(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
     let stubs;
     try {
@@ -6019,7 +6605,7 @@ function initSim(root2, args, out) {
       overlay[m.service].depends_on = { [svc]: { condition: "service_healthy" } };
     } else if (m.service) notes.push(`${m.service} is not a service of ${file ?? "the simulation"}: point it at http://${svc}:${MOCK_PORT} by hand`);
     const names = [...(stack.candidates ?? []).map((c) => c.key)];
-    writeStubs(join23(root2, "sim", "mocks", m.api), stubs, names);
+    writeStubs(join26(root2, "sim", "mocks", m.api), stubs, names);
   }
   for (const e of stack.entries.filter((x) => x.kind === "outside API" && !mocks.some((m) => m.api === x.name))) notes.push(`${e.name} is an outside API with no mock yet: phaseproof sim init --mock ${e.name}=<openapi file>@<service>.<ENV_KEY> on a fresh sim/, or add a stub folder by hand`);
   if (!Object.keys(door).length) notes.push("no service publishes a port, so door is empty: name the service and port the host should reach in sim.json");
@@ -6035,10 +6621,10 @@ function initSim(root2, args, out) {
   const name = basename3(root2).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sim";
   const manifest = { version: 1, name, ...file ? { compose: [file] } : {}, overlay: OVERLAY, services, door, ...Object.keys(mockEntries).length ? { mocks: mockEntries } : {} };
   const head = "# Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.\n# phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.\n";
-  mkdirSync7(dirname9(join23(root2, OVERLAY)), { recursive: true });
-  writeFileSync5(join23(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
-  writeFileSync5(join23(root2, MANIFEST), prettyManifest(manifest));
-  out(`wrote ${MANIFEST}, ${OVERLAY}${mocks.length ? ` and stubs under sim/mocks/${mocks.map((m) => m.api).join(", sim/mocks/")}` : ""}`);
+  mkdirSync7(dirname9(join26(root2, OVERLAY)), { recursive: true });
+  writeFileSync5(join26(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
+  writeFileSync5(join26(root2, MANIFEST2), prettyManifest(manifest));
+  out(`wrote ${MANIFEST2}, ${OVERLAY}${mocks.length ? ` and stubs under sim/mocks/${mocks.map((m) => m.api).join(", sim/mocks/")}` : ""}`);
   for (const n of notes) out(`  note: ${n}`);
   const problems = checkManifest(manifest);
   if (problems.length) out(`${formatProblems(problems)}
@@ -6057,8 +6643,8 @@ import { dirname as dirname10 } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // src/lib/sim/seal.mjs
-import { lstatSync as lstatSync11, realpathSync as realpathSync4 } from "node:fs";
-import { isAbsolute as isAbsolute5, join as join24, relative as relative2, sep as sep3 } from "node:path";
+import { lstatSync as lstatSync12, realpathSync as realpathSync4 } from "node:fs";
+import { isAbsolute as isAbsolute5, join as join27, relative as relative2, sep as sep3 } from "node:path";
 var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 var none = (v) => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === "object" ? Object.keys(v).length === 0 : v === "" || v === false || v === 0);
 var NAMESPACES = [["PidMode", [""]], ["IpcMode", ["", "private", "shareable"]], ["UTSMode", [""]], ["UsernsMode", [""]], ["CgroupnsMode", ["", "private"]]];
@@ -6135,8 +6721,8 @@ function cleanBind(root2, source) {
       if (rel.startsWith("..") || isAbsolute5(rel) || rel.split(sep3)[0] !== "sim") continue;
       let at2 = base;
       for (const part of rel.split(sep3)) {
-        at2 = join24(at2, part);
-        if (lstatSync11(at2).isSymbolicLink()) return false;
+        at2 = join27(at2, part);
+        if (lstatSync12(at2).isSymbolicLink()) return false;
       }
       return true;
     }
@@ -6214,8 +6800,8 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
     if ((raw.Config?.WorkingDir ?? "") !== (imageConfig.WorkingDir ?? "")) wrong("WorkingDir");
     if (!none(host.CapDrop)) wrong("CapDrop");
     if (!same(nets, [front, sealed].sort())) why(`is attached to ${nets.join(", ")}, not to the sealed and front networks alone (field Networks)`);
-    const listed4 = ports(host.PortBindings).sort();
-    if (!same(listed4, door.ports.map(String).sort())) why(`publishes ${listed4.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`);
+    const listed5 = ports(host.PortBindings).sort();
+    if (!same(listed5, door.ports.map(String).sort())) why(`publishes ${listed5.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`);
     for (const list3 of Object.values(host.PortBindings ?? {})) if (list3?.length !== 1 || list3[0].HostIp !== "127.0.0.1" || !["", "0"].includes(list3[0].HostPort)) why("publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)");
   }
   return { sealed: reasons.length === 0, reasons, containers: rows3 };
@@ -6247,7 +6833,7 @@ function probeProblems({ results, error }) {
 
 // src/lib/sim/env.mjs
 import { existsSync as existsSync11, statfsSync } from "node:fs";
-import { join as join25 } from "node:path";
+import { join as join28 } from "node:path";
 var MIN_COMPOSE = [2, 18, 0];
 var MIN_DISK = 5 * 1024 ** 3;
 var ARCH = { x86_64: "amd64", aarch64: "arm64" };
@@ -6268,7 +6854,7 @@ function archIssues(root2, images) {
   return out;
 }
 function dockerDiagnostics(root2) {
-  if (!existsSync11(join25(root2, MANIFEST))) return [];
+  if (!existsSync11(join28(root2, MANIFEST2))) return [];
   const out = [];
   const warn = (text2) => out.push({ level: "warn", text: text2 });
   const ok = (text2) => out.push({ level: "ok", text: text2 });
@@ -6288,10 +6874,10 @@ function dockerDiagnostics(root2) {
     if (free.bavail * free.bsize < MIN_DISK) warn(`less than 5 GB of disk is free in ${root2}; images and volumes need room`);
     let images = [PROBE_IMAGE];
     try {
-      const listed4 = dockerSync(root2, composeArgs(root2, loadManifest(root2), "config", "--images"));
-      if (listed4.status === 0) images = [...images, ...listed4.stdout.split("\n").map((s) => s.trim()).filter(Boolean)];
+      const listed5 = dockerSync(root2, composeArgs(root2, loadManifest(root2), "config", "--images"));
+      if (listed5.status === 0) images = [...images, ...listed5.stdout.split("\n").map((s) => s.trim()).filter(Boolean)];
     } catch {
-      warn(`${MANIFEST} has problems; sim up will say which`);
+      warn(`${MANIFEST2} has problems; sim up will say which`);
     }
     for (const text2 of archIssues(root2, images)) warn(text2);
   } catch (e) {
@@ -6368,9 +6954,9 @@ function teardown(root2, project) {
   rmSync5(faultFile(root2), { force: true });
   rmSync5(composeFile(root2), { force: true });
   const each = (list3, rm) => {
-    const found = must(root2, [...list3, "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
-    if (found.length) dockerSync(root2, [...rm, ...found]);
-    return found.length;
+    const found2 = must(root2, [...list3, "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
+    if (found2.length) dockerSync(root2, [...rm, ...found2]);
+    return found2.length;
   };
   const containers = each(["ps", "-a"], ["rm", "-f", "-v"]);
   const networks = each(["network", "ls"], ["network", "rm"]);
@@ -6492,13 +7078,13 @@ ${record2.reasons.map((r) => `  ${r}`).join("\n")}`);
     let last = "";
     for (; ; ) {
       const { fatal, waiting } = readiness(manifest, inspect(root2, containerIds(root2, project)));
-      let problem = fatal;
-      if (!problem && started?.status) problem = { service: waiting?.service ?? "the simulation", why: `could not be started: ${tail(started.stderr, 5)}`, id: waiting?.id };
-      if (!problem && waiting && Date.now() > deadline) problem = { service: waiting.service, why: `was still ${waiting.state} after ${seconds2} seconds`, id: waiting.id };
-      if (problem) {
-        const logs = problem.id ? dockerSync(root2, ["logs", "--tail", "20", problem.id]) : { stdout: "", stderr: "" };
-        fail(`service ${problem.service} ${problem.why}.
-last 20 log lines of ${problem.service}:
+      let problem2 = fatal;
+      if (!problem2 && started?.status) problem2 = { service: waiting?.service ?? "the simulation", why: `could not be started: ${tail(started.stderr, 5)}`, id: waiting?.id };
+      if (!problem2 && waiting && Date.now() > deadline) problem2 = { service: waiting.service, why: `was still ${waiting.state} after ${seconds2} seconds`, id: waiting.id };
+      if (problem2) {
+        const logs = problem2.id ? dockerSync(root2, ["logs", "--tail", "20", problem2.id]) : { stdout: "", stderr: "" };
+        fail(`service ${problem2.service} ${problem2.why}.
+last 20 log lines of ${problem2.service}:
 ${tail(`${logs.stdout}
 ${logs.stderr}`, 20)}`);
       }
@@ -6583,12 +7169,12 @@ ${active.map((f) => `  ${faultText(f)}`).join("\n")}`);
 import { mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync3, realpathSync as realpathSync5, rmSync as rmSync8, writeFileSync as writeFileSync10 } from "node:fs";
 import { randomBytes as randomBytes2 } from "node:crypto";
 import { tmpdir as tmpdir2 } from "node:os";
-import { isAbsolute as isAbsolute6, join as join34, relative as relative3, resolve as resolve5 } from "node:path";
+import { isAbsolute as isAbsolute6, join as join37, relative as relative3, resolve as resolve5 } from "node:path";
 import { spawnSync as spawnSync8 } from "node:child_process";
 
 // src/lib/sim/scenario.mjs
-import { lstatSync as lstatSync12, readdirSync as readdirSync9, readFileSync as readFileSync12 } from "node:fs";
-import { join as join26 } from "node:path";
+import { lstatSync as lstatSync13, readdirSync as readdirSync9, readFileSync as readFileSync12 } from "node:fs";
+import { join as join29 } from "node:path";
 
 // src/lib/sim/faults.mjs
 import { randomUUID } from "node:crypto";
@@ -6758,18 +7344,18 @@ var text = (v, max = LIMITS2.text) => typeof v === "string" && v.trim() !== "" &
 var whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 var ScenarioError = class extends Error {
 };
-function tokens(value2, found = []) {
+function tokens(value2, found2 = []) {
   if (typeof value2 === "string") {
     let end = -2;
     for (let at2 = value2.indexOf("{{"); at2 !== -1; at2 = value2.indexOf("{{", at2 + 2)) {
       if (end < at2 + 2) end = value2.indexOf("}}", at2 + 2);
       if (end === -1) break;
       const token = value2.slice(at2 + 2, end).trim();
-      if (token.length <= 100 && REF.test(token)) found.push(token);
+      if (token.length <= 100 && REF.test(token)) found2.push(token);
     }
-  } else if (Array.isArray(value2)) for (const v of value2) tokens(v, found);
-  else if (plain4(value2)) for (const v of Object.values(value2)) tokens(v, found);
-  return found;
+  } else if (Array.isArray(value2)) for (const v of value2) tokens(v, found2);
+  else if (plain4(value2)) for (const v of Object.values(value2)) tokens(v, found2);
+  return found2;
 }
 var refName = (token) => token.split(".")[0];
 function checkExpect(bad2, at2, kind, expect) {
@@ -6888,35 +7474,35 @@ function loadScenarios(root2, manifest) {
   const ctx = { door: manifest.door ?? {}, mocks: manifest.mocks ?? {}, services: manifest.services ?? {}, browser: manifest.browser };
   let names = [];
   try {
-    names = readdirSync9(join26(root2, SCENARIOS)).filter((n) => n.endsWith(".json")).sort();
+    names = readdirSync9(join29(root2, SCENARIOS)).filter((n) => n.endsWith(".json")).sort();
   } catch {
   }
   if (names.length > LIMITS2.files) throw new ScenarioError(`${SCENARIOS}: files: more than ${LIMITS2.files} scenarios`);
   const lines = [];
-  const found = [];
+  const found2 = [];
   for (const file of names) {
     const rel = `${SCENARIOS}/${file}`;
     const name = file.slice(0, -5);
     try {
-      const st = lstatSync12(join26(root2, rel));
+      const st = lstatSync13(join29(root2, rel));
       if (!st.isFile() || st.size > LIMITS2.bytes) throw new ScenarioError(`${rel}: file: must be a plain file of at most ${LIMITS2.bytes / 1024} KB`);
       if (!NAME4.test(name)) throw new ScenarioError(`${rel}: file: the name must be lower-case letters, digits and "-"`);
       let sc;
       try {
-        sc = JSON.parse(readFileSync12(join26(root2, rel), "utf8"));
+        sc = JSON.parse(readFileSync12(join29(root2, rel), "utf8"));
       } catch (e) {
         throw new ScenarioError(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "is not valid JSON"}`);
       }
       const problems = checkScenario(sc, ctx);
       if (problems.length) throw new ScenarioError(formatScenarioProblems(rel, problems));
-      found.push({ name, file: rel, scenario: sc });
+      found2.push({ name, file: rel, scenario: sc });
     } catch (e) {
       if (e instanceof ScenarioError) lines.push(e.message);
       else lines.push(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "cannot be read"}`);
     }
   }
   if (lines.length) throw new ScenarioError(lines.join("\n"));
-  return found;
+  return found2;
 }
 function checkNoiseAgainst(manifest, scenarios) {
   const hidden = /* @__PURE__ */ new Map();
@@ -6937,17 +7523,17 @@ function checkNoiseAgainst(manifest, scenarios) {
 
 // src/lib/sim/steps.mjs
 import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync8 } from "node:fs";
-import { join as join29 } from "node:path";
+import { join as join32 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 // src/lib/sim/browser.mjs
-import { copyFileSync, existsSync as existsSync14, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync7, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
-import { join as join28 } from "node:path";
+import { copyFileSync, existsSync as existsSync14, lstatSync as lstatSync15, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync7, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
+import { join as join31 } from "node:path";
 
 // src/lib/sim/evidence.mjs
-import { closeSync as closeSync3, constants as constants5, existsSync as existsSync13, lstatSync as lstatSync13, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync6, writeSync as writeSync2 } from "node:fs";
+import { closeSync as closeSync3, constants as constants5, existsSync as existsSync13, lstatSync as lstatSync14, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync6, writeSync as writeSync2 } from "node:fs";
 import { createHash as createHash2 } from "node:crypto";
-import { join as join27 } from "node:path";
+import { join as join30 } from "node:path";
 var KEEP_RUNS = 3;
 var LARGE_VIDEO = 50 * 1024 * 1024;
 var LIMITS3 = { entries: 3e3, depth: 8, file: 1024 * 1024 * 1024, index: 256 * 1024, shots: 200 };
@@ -6988,39 +7574,39 @@ function copyHashed(from, to) {
   return { size, sha256: hash2.digest("hex") };
 }
 function walk3(root2) {
-  const found = [];
+  const found2 = [];
   const todo = [["", 0]];
   while (todo.length) {
     const [rel, depth] = todo.pop();
     let names;
     try {
-      names = readdirSync10(join27(root2, rel)).sort();
+      names = readdirSync10(join30(root2, rel)).sort();
     } catch {
       continue;
     }
     for (const name of names) {
       const path = rel ? `${rel}/${name}` : name;
-      if (found.length >= LIMITS3.entries) throw new EvidenceError(`the browser left more than ${LIMITS3.entries} files`);
+      if (found2.length >= LIMITS3.entries) throw new EvidenceError(`the browser left more than ${LIMITS3.entries} files`);
       let st;
       try {
-        st = lstatSync13(join27(root2, path));
+        st = lstatSync14(join30(root2, path));
       } catch {
         continue;
       }
       if (st.isSymbolicLink()) continue;
       if (st.isDirectory()) {
         if (depth < LIMITS3.depth) todo.push([path, depth + 1]);
-      } else if (st.isFile()) found.push({ path, size: st.size });
+      } else if (st.isFile()) found2.push({ path, size: st.size });
     }
   }
-  return found.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return found2.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 function readShots(raw) {
   let text2;
   try {
-    const st = lstatSync13(join27(raw, "shots", "index.json"));
+    const st = lstatSync14(join30(raw, "shots", "index.json"));
     if (!st.isFile() || st.size > LIMITS3.index) throw new EvidenceError(`shots/index.json is larger than ${LIMITS3.index / 1024} KB`);
-    text2 = readFileSync13(join27(raw, "shots", "index.json"), "utf8");
+    text2 = readFileSync13(join30(raw, "shots", "index.json"), "utf8");
   } catch (e) {
     if (e instanceof EvidenceError) throw e;
     return [];
@@ -7053,7 +7639,7 @@ function collect2(raw, evidence2, { scenario, step: step6 }) {
     mkdirSync9(evidence2, { recursive: true });
     let copied;
     try {
-      copied = copyHashed(join27(raw, from), join27(evidence2, file));
+      copied = copyHashed(join30(raw, from), join30(evidence2, file));
     } catch {
       throw new EvidenceError(`${from} could not be read as a plain file, so the ${kind} "${name}" cannot be kept`);
     }
@@ -7080,17 +7666,17 @@ var orderFile = (root2) => ppPath(root2, "runs", "sim-evidence.json");
 function keepNewest(root2, phase, run2, cacheDir, protect = []) {
   let names = [];
   try {
-    if (!lstatSync13(cacheDir).isSymbolicLink()) names = readdirSync10(cacheDir);
+    if (!lstatSync14(cacheDir).isSymbolicLink()) names = readdirSync10(cacheDir);
   } catch {
   }
   for (const name of names) {
-    if (name !== run2 && !protect.includes(name) && !existsSync13(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync6(join27(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (name !== run2 && !protect.includes(name) && !existsSync13(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync6(join30(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   const list3 = (readJson(orderFile(root2), []) ?? []).filter((r) => r && typeof r.run === "string" && RUN_ID.test(r.run));
   if (!list3.some((r) => r.run === run2)) list3.push({ phase: String(phase), run: run2 });
   const mine = list3.filter((r) => r.phase === String(phase));
   const old = mine.slice(0, Math.max(0, mine.length - KEEP_RUNS)).filter((r) => !protect.includes(r.run));
-  for (const r of old) rmSync6(join27(cacheDir, r.run, "evidence"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (const r of old) rmSync6(join30(cacheDir, r.run, "evidence"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   writeJson(orderFile(root2), list3.filter((r) => !old.some((o) => o.run === r.run)));
   return old.map((r) => r.run);
 }
@@ -7121,7 +7707,7 @@ var usesBrowser = (scenarios) => scenarios.some((s) => [...s.scenario.steps, ...
 function readSmallJson(path, what) {
   let text2;
   try {
-    if (lstatSync14(path).size > MAX_JSON) throw new BrowserFail("files", `${what} is larger than 1 MB`);
+    if (lstatSync15(path).size > MAX_JSON) throw new BrowserFail("files", `${what} is larger than 1 MB`);
     text2 = readFileSync14(path, "utf8");
   } catch (e) {
     if (e instanceof BrowserFail) throw e;
@@ -7135,12 +7721,12 @@ function readSmallJson(path, what) {
 }
 function checkFiles(root2, spec) {
   if (!Object.hasOwn(PINNED, spec.version)) throw new BrowserFail("version", `sim.json pins Playwright ${spec.version}, and this phaseproof knows the image for ${Object.keys(PINNED).join(", ")} only`);
-  const dir = join28(root2, BROWSER_DIR);
-  if (existsSync14(join28(dir, "node_modules"))) throw new BrowserFail("files", `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`);
-  const pkg = readSmallJson(join28(dir, "package.json"), `${BROWSER_DIR}/package.json`);
+  const dir = join31(root2, BROWSER_DIR);
+  if (existsSync14(join31(dir, "node_modules"))) throw new BrowserFail("files", `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`);
+  const pkg = readSmallJson(join31(dir, "package.json"), `${BROWSER_DIR}/package.json`);
   const asked = pkg?.devDependencies?.["@playwright/test"] ?? pkg?.dependencies?.["@playwright/test"];
   if (asked !== spec.version) throw new BrowserFail("version", `${BROWSER_DIR}/package.json asks for @playwright/test ${asked ?? "nothing"}, but sim.json pins Playwright ${spec.version} (image ${PINNED[spec.version].tag}). Use exactly ${spec.version} in both`);
-  const lock = readSmallJson(join28(dir, "package-lock.json"), `${BROWSER_DIR}/package-lock.json`);
+  const lock = readSmallJson(join31(dir, "package-lock.json"), `${BROWSER_DIR}/package-lock.json`);
   const locked = lock?.packages?.["node_modules/@playwright/test"]?.version;
   if (locked !== spec.version) throw new BrowserFail("version", `${BROWSER_DIR}/package-lock.json locks @playwright/test ${locked ?? "nothing"}, not ${spec.version}. Run npm install --package-lock-only in ${BROWSER_DIR}`);
 }
@@ -7174,11 +7760,11 @@ async function buildImage(root2, spec, project) {
   const base = imageRef(spec.version);
   if (!imagePresent(root2, base)) throw new BrowserFail("image", notHere(spec));
   mkdirSync10(ppPath(root2, "cache"), { recursive: true });
-  const context = mkdtempSync2(join28(ppPath(root2, "cache"), "browser-build-"));
+  const context = mkdtempSync2(join31(ppPath(root2, "cache"), "browser-build-"));
   const name = `${project}-browser:${spec.version}`;
   try {
-    for (const f of ["package.json", "package-lock.json"]) copyFileSync(join28(root2, BROWSER_DIR, f), join28(context, f));
-    writeFileSync7(join28(context, "Dockerfile"), `FROM ${base}
+    for (const f of ["package.json", "package-lock.json"]) copyFileSync(join31(root2, BROWSER_DIR, f), join31(context, f));
+    writeFileSync7(join31(context, "Dockerfile"), `FROM ${base}
 WORKDIR /work
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund && mkdir -p /out/refs /out/shots && chmod -R 777 /out
@@ -7201,7 +7787,7 @@ function referencesFor(refs, mode, scenario, step6, into) {
   mkdirSync10(into, { recursive: true });
   for (const e of refs.record.evidence ?? []) {
     if (e.kind !== "screenshot" || e.scenario !== scenario || e.step !== step6) continue;
-    const from = join28(refs.dir, "evidence", e.file);
+    const from = join31(refs.dir, "evidence", e.file);
     let ok = false;
     try {
       ok = hashFile(from) === e.sha256;
@@ -7209,7 +7795,7 @@ function referencesFor(refs, mode, scenario, step6, into) {
       ok = false;
     }
     if (!ok) throw new BrowserFail("references", `the reference screenshot ${e.name} of ${scenario} is missing or no longer matches the hash in its record, so it was changed after that run. Run it again`);
-    copyFileSync(from, join28(into, `${e.name}.png`));
+    copyFileSync(from, join31(into, `${e.name}.png`));
     n++;
   }
   return n;
@@ -7253,7 +7839,7 @@ async function inContainer(ctx, step6, raw, env2, refsIn, seconds2) {
     "--shm-size",
     "512m",
     "--mount",
-    `type=bind,source=${join28(root2, BROWSER_DIR)},target=/work/tests,readonly`,
+    `type=bind,source=${join31(root2, BROWSER_DIR)},target=/work/tests,readonly`,
     ...Object.entries(env2).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
     ctx.browser.image.id,
     "npx",
@@ -7278,26 +7864,26 @@ ${r.stderr}` };
 }
 async function onHost(ctx, spec, raw, env2, seconds2) {
   const [program, ...rest2] = spec.command;
-  const r = await settle(track(runProgram(program, rest2, { cwd: join28(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
+  const r = await settle(track(runProgram(program, rest2, { cwd: join31(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
   return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
 }
 async function runBrowser(ctx, step6) {
   const { spec } = ctx.browser;
   const { scenario, label } = ctx.at;
-  const file = join28(ctx.root, BROWSER_DIR, step6.test);
+  const file = join31(ctx.root, BROWSER_DIR, step6.test);
   if (!existsSync14(file)) throw new BrowserFail("test", `${BROWSER_DIR}/${step6.test} was not found`);
   const viewport = spec.viewports[step6.viewport ?? spec.first];
   const seconds2 = step6.timeout ?? spec.seconds;
-  const raw = join28(ctx.dir, "browser-raw", `${scenario}.${label}`);
-  const refsIn = join28(ctx.dir, "browser-refs", `${scenario}.${label}`);
+  const raw = join31(ctx.dir, "browser-raw", `${scenario}.${label}`);
+  const refsIn = join31(ctx.dir, "browser-refs", `${scenario}.${label}`);
   rmSync7(raw, { recursive: true, force: true });
   mkdirSync10(raw, { recursive: true });
   const host = spec.mode === "host";
   const refs = referencesFor(ctx.refs, spec.mode, scenario, label, refsIn);
   if (host && refs) {
-    mkdirSync10(join28(raw, "refs"), { recursive: true });
-    for (const f of readdirSync11(refsIn)) copyFileSync(join28(refsIn, f), join28(raw, "refs", f));
+    mkdirSync10(join31(raw, "refs"), { recursive: true });
+    for (const f of readdirSync11(refsIn)) copyFileSync(join31(refsIn, f), join31(raw, "refs", f));
   }
   const port = ctx.door[spec.app.service];
   if (host && !port) throw new BrowserFail("door", `host mode opens the app through the door, and ${spec.app.service} is not listed under door in sim.json`);
@@ -7315,9 +7901,9 @@ async function runBrowser(ctx, step6) {
     if (e instanceof DockerError) throw new BrowserFail("docker", e.message);
     throw e;
   }
-  let found;
+  let found2;
   try {
-    found = collect2(raw, join28(ctx.dir, "evidence"), { scenario, step: label });
+    found2 = collect2(raw, join31(ctx.dir, "evidence"), { scenario, step: label });
   } catch (e) {
     if (e instanceof EvidenceError) throw new BrowserFail("evidence", e.message);
     throw e;
@@ -7325,12 +7911,12 @@ async function runBrowser(ctx, step6) {
     rmSync7(raw, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync7(refsIn, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  ctx.evidence.push(...found);
+  ctx.evidence.push(...found2);
   if (ran2.cut === "too-large") throw new BrowserFail("too-large", `the browser printed more than ${MAX_LOG / 1024 / 1024} MB of output and was stopped`);
   if (ran2.cut) throw new BrowserFail("timeout", `the browser did not finish within ${seconds2} seconds and was stopped`);
   if (ran2.status !== 0) throw new BrowserFail("test", `the browser test failed (exit ${ran2.status}):
 ${lastChars(ctx, tail(ran2.log, 15), 1500)}`);
-  return { screenshots: found.filter((e) => e.kind === "screenshot").map((e) => ({ name: e.name, verdict: e.verdict })), videos: found.filter((e) => e.kind === "video").length };
+  return { screenshots: found2.filter((e) => e.kind === "screenshot").map((e) => ({ name: e.name, verdict: e.verdict })), videos: found2.filter((e) => e.kind === "video").length };
 }
 var REALTIME = /"kind"\s*:\s*"realtime"/;
 var MIN_FREE_GB = 8;
@@ -7361,7 +7947,7 @@ state: ${here ? "present on this machine" : "not present on this machine"}`);
 function browserDiagnostics(root2, { node = process.versions.node } = {}) {
   const out = [];
   const warn = (text2) => out.push({ level: "warn", text: text2 });
-  const dir = join28(root2, "sim", "scenarios");
+  const dir = join31(root2, "sim", "scenarios");
   let names = [];
   try {
     names = readdirSync11(dir).filter((n) => n.endsWith(".json")).slice(0, 50);
@@ -7370,7 +7956,7 @@ function browserDiagnostics(root2, { node = process.versions.node } = {}) {
   }
   const using = names.filter((n) => {
     try {
-      return lstatSync14(join28(dir, n)).size <= 128 * 1024 && REALTIME.test(readFileSync14(join28(dir, n), "utf8"));
+      return lstatSync15(join31(dir, n)).size <= 128 * 1024 && REALTIME.test(readFileSync14(join31(dir, n), "utf8"));
     } catch {
       return false;
     }
@@ -7419,9 +8005,9 @@ function lookup(caps, token) {
   const [name, ...rest2] = token.split(".");
   if (!own(caps, name)) throw new StepFail("reference", `{{${token}}} names a capture that was not made`);
   if (!rest2.length) return caps[name];
-  const found = getPath(caps[name], rest2.join("."));
-  if (found === void 0) throw new StepFail("reference", `{{${token}}} has no value: that capture did not keep this field`);
-  return found;
+  const found2 = getPath(caps[name], rest2.join("."));
+  if (found2 === void 0) throw new StepFail("reference", `{{${token}}} has no value: that capture did not keep this field`);
+  return found2;
 }
 function fill(value2, caps) {
   if (typeof value2 === "string") {
@@ -7437,9 +8023,9 @@ function fill(value2, caps) {
         from = at2 + 2;
         continue;
       }
-      const found = lookup(caps, token);
-      if (at2 === 0 && end + 2 === value2.length) return found;
-      out += value2.slice(from, at2) + String(found);
+      const found2 = lookup(caps, token);
+      if (at2 === 0 && end + 2 === value2.length) return found2;
+      out += value2.slice(from, at2) + String(found2);
       from = end + 2;
     }
     return out + value2.slice(from);
@@ -7594,7 +8180,7 @@ async function receive(ctx, step6, caps) {
       if (r.exit === 0) values.push(...rows2(r.output).filter((m) => m.p === Number(p) && m.o >= start2).flatMap((m) => jsonLines(m.v ?? "")));
     }
     seen = values.length;
-    const found = values.filter((v) => {
+    const found2 = values.filter((v) => {
       try {
         subset(v, step6.match, caps, "message field");
         return true;
@@ -7602,7 +8188,7 @@ async function receive(ctx, step6, caps) {
         return false;
       }
     });
-    if (found.length) return { topic: step6.topic, count: found.length, value: found[0] };
+    if (found2.length) return { topic: step6.topic, count: found2.length, value: found2[0] };
     if (Date.now() >= deadline) throw new StepFail("no-message", `no message on ${step6.topic} matched within ${step6.within} seconds (${seen} new messages seen)`);
     await settle(sleep3(1e3));
   }
@@ -7735,14 +8321,14 @@ async function runScenario(ctx, name, scenario, out = () => {
   const store = (label, doc) => {
     const text2 = `${JSON.stringify(doc)}
 `;
-    mkdirSync11(join29(ctx.dir, name), { recursive: true });
-    writeFileSync8(join29(ctx.dir, name, `${label}.json`), text2);
+    mkdirSync11(join32(ctx.dir, name), { recursive: true });
+    writeFileSync8(join32(ctx.dir, name, `${label}.json`), text2);
     return sha256(text2);
   };
   const say2 = (line) => {
     if (!interrupted()) out(line);
   };
-  const go = async (step6, label, n) => {
+  const go2 = async (step6, label, n) => {
     await settle();
     const started = /* @__PURE__ */ new Date();
     const t0 = Date.now();
@@ -7786,9 +8372,9 @@ async function runScenario(ctx, name, scenario, out = () => {
   ctx.faults ??= createFaults(ctx);
   ctx.faults.scenario = name;
   try {
-    for (const [i, step6] of scenario.steps.entries()) if (!await go(step6, `step-${i + 1}`, i + 1)) break;
+    for (const [i, step6] of scenario.steps.entries()) if (!await go2(step6, `step-${i + 1}`, i + 1)) break;
     endFaults();
-    for (const [i, step6] of (scenario.cleanup ?? []).entries()) await go(step6, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
+    for (const [i, step6] of (scenario.cleanup ?? []).entries()) await go2(step6, `cleanup-${i + 1}`, scenario.steps.length + i + 1);
   } finally {
     ctx.faults.undoAll("error");
   }
@@ -7798,7 +8384,7 @@ async function runScenario(ctx, name, scenario, out = () => {
 
 // src/lib/sim/drift.mjs
 import { mkdirSync as mkdirSync12, readFileSync as readFileSync15, readdirSync as readdirSync12, writeFileSync as writeFileSync9 } from "node:fs";
-import { join as join30 } from "node:path";
+import { join as join33 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 var MAX_BODY2 = 64 * 1024;
 var MAX_SHOWN = 10;
@@ -7827,7 +8413,7 @@ function depthOf(text2) {
   return deepest;
 }
 var parse2 = (text2) => {
-  if (typeof text2 !== "string" || !text2 || text2.length > MAX_BODY2 || depthOf(text2) > MAX_DEPTH2) return null;
+  if (typeof text2 !== "string" || !text2 || text2.length > MAX_BODY2 || depthOf(text2) > MAX_DEPTH3) return null;
   try {
     return JSON.parse(text2);
   } catch {
@@ -7849,8 +8435,8 @@ function keepCalls(ctx, scenario) {
     const calls = scrub(list3.map(keptCall).sort((a, b) => a.at - b.at).map(({ at: at2, ...rest2 }) => rest2), ctx.secrets);
     const text2 = `${JSON.stringify(calls)}
 `;
-    mkdirSync12(join30(ctx.dir, scenario), { recursive: true });
-    writeFileSync9(join30(ctx.dir, scenario, `calls-${api}.json`), text2);
+    mkdirSync12(join33(ctx.dir, scenario), { recursive: true });
+    writeFileSync9(join33(ctx.dir, scenario, `calls-${api}.json`), text2);
     out[api] = { hash: sha256(text2), n: calls.length };
   }
   return out;
@@ -7868,15 +8454,15 @@ function leaves(value2, rules, at2 = "", rule = null, out = /* @__PURE__ */ new 
   return out;
 }
 function differences(mock, real, rules) {
-  const found = [];
-  if ((mock.fault ? `fault ${mock.fault}` : mock.status) !== (real.fault ? `fault ${real.fault}` : real.status)) found.push(`status mock ${mock.fault ?? mock.status}, real ${real.fault ?? real.status}`);
+  const found2 = [];
+  if ((mock.fault ? `fault ${mock.fault}` : mock.status) !== (real.fault ? `fault ${real.fault}` : real.status)) found2.push(`status mock ${mock.fault ?? mock.status}, real ${real.fault ?? real.status}`);
   const [a, b] = [mock.response, real.response].map((body) => leaves(body, rules));
   for (const [path, v] of a) {
-    if (!b.has(path)) found.push(`${path} is only in the mock`);
-    else if (!isDeepStrictEqual2(v, b.get(path))) found.push(`${path}: mock ${show(v)}, real ${show(b.get(path))}`);
+    if (!b.has(path)) found2.push(`${path} is only in the mock`);
+    else if (!isDeepStrictEqual2(v, b.get(path))) found2.push(`${path}: mock ${show(v)}, real ${show(b.get(path))}`);
   }
-  for (const path of b.keys()) if (!a.has(path)) found.push(`${path} is only in the real API`);
-  return found;
+  for (const path of b.keys()) if (!a.has(path)) found2.push(`${path} is only in the real API`);
+  return found2;
 }
 var keyOf = (c) => `${String(c.method).toUpperCase()} ${c.path.replace(IN_PATH, "<id>")}`;
 var group = (calls) => {
@@ -7899,8 +8485,8 @@ function driftLines(scenario, api, sealed, online, noise) {
       if (!theirs[i]) lines.push({ same: false, text: `${label}: differs: the sealed run made this call and the online run did not` });
       else if (!mine[i]) lines.push({ same: false, text: `${label}: differs: the online run made this call and the sealed run did not` });
       else {
-        const found = differences(mine[i], theirs[i], rules);
-        lines.push({ same: !found.length, text: `${label}: ${found.length ? `differs: ${found.slice(0, MAX_SHOWN).join("; ")}${found.length > MAX_SHOWN ? ` (and ${found.length - MAX_SHOWN} more)` : ""}` : "same"}` });
+        const found2 = differences(mine[i], theirs[i], rules);
+        lines.push({ same: !found2.length, text: `${label}: ${found2.length ? `differs: ${found2.slice(0, MAX_SHOWN).join("; ")}${found2.length > MAX_SHOWN ? ` (and ${found2.length - MAX_SHOWN} more)` : ""}` : "same"}` });
       }
     }
   }
@@ -7913,13 +8499,13 @@ function lastRun(root2, online) {
     names = readdirSync12(runsDir(root2)).filter((n) => n.endsWith(".json") && !n.startsWith("compare-"));
   } catch {
   }
-  const all = names.map((n) => readJson(join30(runsDir(root2), n), null)).filter((r) => r && r.run && Array.isArray(r.scenarios) && Boolean(r.online) === online && r.scenarios.some((s) => s.calls));
+  const all = names.map((n) => readJson(join33(runsDir(root2), n), null)).filter((r) => r && r.run && Array.isArray(r.scenarios) && Boolean(r.online) === online && r.scenarios.some((s) => s.calls));
   return all.filter((r) => online || r.seal?.end?.sealed === true).sort((x, y) => String(x.at).localeCompare(String(y.at))).at(-1) ?? null;
 }
 function keptFor(root2, run2, scenario, api, calls) {
   let text2;
   try {
-    text2 = readFileSync15(join30(ppPath(root2, "cache", "sim"), run2.run, scenario, `calls-${api}.json`), "utf8");
+    text2 = readFileSync15(join33(ppPath(root2, "cache", "sim"), run2.run, scenario, `calls-${api}.json`), "utf8");
   } catch {
     throw new SimRefusal(`what the ${api} mock answered in ${scenario} is missing from .phaseproof/cache/sim/ for run ${run2.run}. Run it again`);
   }
@@ -7965,7 +8551,7 @@ async function askYes() {
   }
 }
 function addressesFrom(manifest, env2) {
-  const found = {};
+  const found2 = {};
   for (const [api, mock] of Object.entries(manifest.mocks ?? {})) {
     const key3 = Object.values(mock.env ?? {})[0];
     if (!key3) throw new SimRefusal(`sim.json says the app reads the ${api} address from no variable (mocks.${api}.env), so there is no real address to call`);
@@ -7977,10 +8563,10 @@ function addressesFrom(manifest, env2) {
     }
     if (!["http:", "https:"].includes(url.protocol)) throw new SimRefusal(`${key3} must be an http or https address`);
     if (url.username || url.password || url.search || url.hash) throw new SimRefusal(`${key3} must be the address only: no user name, password, query or fragment. A key belongs in the header the app sets from its own environment, and phaseproof records every address it prints`);
-    found[api] = `${url.origin}${url.pathname.replace(/\/$/, "")}`;
+    found2[api] = `${url.origin}${url.pathname.replace(/\/$/, "")}`;
   }
-  if (!Object.keys(found).length) throw new SimRefusal("sim.json lists no mocked API, so there is nothing to run online");
-  return found;
+  if (!Object.keys(found2).length) throw new SimRefusal("sim.json lists no mocked API, so there is nothing to run online");
+  return found2;
 }
 function onlineModel(model, addresses, manifest) {
   for (const net of Object.values(model.networks ?? {})) delete net.internal;
@@ -8004,15 +8590,15 @@ async function onlineSetup(root2, out, io = {}) {
 }
 
 // src/lib/proof/redact.mjs
-import { lstatSync as lstatSync15, readFileSync as readFileSync16, readdirSync as readdirSync13, statSync as statSync9 } from "node:fs";
-import { join as join31 } from "node:path";
+import { lstatSync as lstatSync16, readFileSync as readFileSync16, readdirSync as readdirSync13, statSync as statSync9 } from "node:fs";
+import { join as join34 } from "node:path";
 var MAX_ENV_BYTES = 256 * 1024;
 var MAX_ENV_FILES = 200;
 var MAX_DIRS = 5e3;
 var MAX_QUOTED_LINES = 200;
 var MAX_PER_LINE = 50;
-var ENV_FILE2 = /^\.env(\..*)?$|\.env$|^\.envrc$/;
-var SKIP_DIRS2 = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
+var ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
+var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
 var ASSIGNMENT2 = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
 var OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
@@ -8069,7 +8655,7 @@ ${following[n]}`;
   return out;
 }
 function quoted2(line) {
-  const found = [];
+  const found2 = [];
   let quote = null;
   let from = 0;
   for (let i = 0; i < line.length; i++) {
@@ -8077,35 +8663,35 @@ function quoted2(line) {
     if (c === "\\" && quote !== "'") i++;
     else if (quote === c) {
       quote = null;
-      found.push([from, i]);
+      found2.push([from, i]);
     } else if (!quote && (c === '"' || c === "'" || c === "`")) {
       quote = c;
       from = i;
     }
   }
-  return found;
+  return found2;
 }
-function commentAt(line, pairs, from = 0) {
+function commentAt(line, pairs2, from = 0) {
   let pair = 0;
   for (const m of line.matchAll(/\s#/g)) {
     if (m.index < from) continue;
-    while (pair < pairs.length && pairs[pair][1] < m.index) pair++;
-    if (pair >= pairs.length || pairs[pair][0] > m.index) return m.index;
+    while (pair < pairs2.length && pairs2[pair][1] < m.index) pair++;
+    if (pair >= pairs2.length || pairs2[pair][0] > m.index) return m.index;
   }
   return line.length;
 }
-function opensUnclosed(line, pairs, from, to) {
+function opensUnclosed(line, pairs2, from, to) {
   let pair = 0;
   for (const m of line.matchAll(/(?<=^|[=\s])["'`]/g)) {
     if (m.index < from) continue;
     if (m.index >= to) break;
-    while (pair < pairs.length && pairs[pair][1] < m.index) pair++;
-    if (pair >= pairs.length || pairs[pair][0] > m.index) return true;
+    while (pair < pairs2.length && pairs2[pair][1] < m.index) pair++;
+    if (pair >= pairs2.length || pairs2[pair][0] > m.index) return true;
   }
   return false;
 }
-function nextStarts(line, pairs) {
-  const closed = new Set(pairs.map(([, to]) => to + 1));
+function nextStarts(line, pairs2) {
+  const closed = new Set(pairs2.map(([, to]) => to + 1));
   const begins = (at2) => {
     const before = line[at2 - 1];
     if (/[\s;(]/.test(before) || closed.has(at2)) return true;
@@ -8113,22 +8699,22 @@ function nextStarts(line, pairs) {
     if (before === "{") return line[at2 - 2] !== "$";
     return (before === "&" || before === "|") && line[at2 - 2] === before;
   };
-  const comment = commentAt(line, pairs);
-  const found = [];
+  const comment = commentAt(line, pairs2);
+  const found2 = [];
   for (const m of line.matchAll(NAMED_VALUE)) {
     if (m.index > comment) break;
     if (!m.index || !begins(m.index)) continue;
-    found.push(m.index);
-    if (found.length === MAX_PER_LINE) break;
+    found2.push(m.index);
+    if (found2.length === MAX_PER_LINE) break;
   }
-  return found;
+  return found2;
 }
 var EXPANSION = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?/y;
 function withDefaults(value2, crowded = () => {
 }, seen = () => {
 }) {
   if (!value2.includes("${")) return [];
-  const found = [];
+  const found2 = [];
   const open2 = [{ text: "" }];
   for (let i = 0; i < value2.length; i++) {
     EXPANSION.lastIndex = i;
@@ -8139,8 +8725,8 @@ function withDefaults(value2, crowded = () => {
     } else if (value2[i] === "}" && open2.length > 1) {
       const done = open2.pop();
       if (done.default) {
-        if (found.length < MAX_PER_LINE) {
-          found.push(done.text);
+        if (found2.length < MAX_PER_LINE) {
+          found2.push(done.text);
           seen(done.name, done.text);
         } else crowded();
       }
@@ -8148,7 +8734,7 @@ function withDefaults(value2, crowded = () => {
     } else open2.at(-1).text += value2[i];
   }
   const whole2 = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
-  return found.length ? [...found, whole2] : [];
+  return found2.length ? [...found2, whole2] : [];
 }
 function unclear(text2, end = text2.length, shell = true) {
   let quote = null;
@@ -8182,7 +8768,7 @@ var continued = (line) => {
   return slashes % 2 === 1;
 };
 function parseEnv(text2, { shell = false, crowded = () => {
-}, unread = () => {
+}, unread: unread2 = () => {
 }, written = () => {
 }, assigned = () => {
 } } = {}) {
@@ -8194,12 +8780,12 @@ function parseEnv(text2, { shell = false, crowded = () => {
     const inside2 = i <= open2.until;
     const closes = inside2 && i === open2.until ? open2.at : -1;
     if (!inside2 && line.trimStart().startsWith("#")) continue;
-    const pairs = quoted2(line);
-    const cut = commentAt(line, pairs, closes + 1);
-    const runsOn = inside2 && closes === -1 || opensUnclosed(line, pairs, closes + 1, cut);
+    const pairs2 = quoted2(line);
+    const cut = commentAt(line, pairs2, closes + 1);
+    const runsOn = inside2 && closes === -1 || opensUnclosed(line, pairs2, closes + 1, cut);
     written(runsOn ? line : line.slice(0, cut), ASSIGNMENT2.exec(line)?.[1] ?? "");
     if (line.trimStart().startsWith("#")) continue;
-    const next = nextStarts(line, pairs);
+    const next = nextStarts(line, pairs2);
     if (next.length === MAX_PER_LINE) crowded();
     const following = lines.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
     const seen = /* @__PURE__ */ new Set();
@@ -8222,12 +8808,12 @@ function parseEnv(text2, { shell = false, crowded = () => {
         values.push(beforeNext(plain6));
         if (command2) values.push(plain6.split(/[\s;&|)]/, 1)[0]);
       }
-      const joined = /^\s*["']/.test(rest2) ? [plain6, ...following].join("\n") : plain6;
-      const stop = after < next.length ? next[after] - from - (rest2.length - rest2.trimStart().length) : joined.length;
-      while (pair < pairs.length && pairs[pair][1] < start2) pair++;
+      const joined2 = /^\s*["']/.test(rest2) ? [plain6, ...following].join("\n") : plain6;
+      const stop = after < next.length ? next[after] - from - (rest2.length - rest2.trimStart().length) : joined2.length;
+      while (pair < pairs2.length && pairs2[pair][1] < start2) pair++;
       const list3 = line.lastIndexOf("=(", start2 - 2);
-      const real = !(inside2 && (closes === -1 || start2 <= closes)) && !(pair < pairs.length && pairs[pair][0] < start2 - 1) && !(start2 && list3 !== -1 && line.indexOf(")", list3) === -1);
-      if (real && (sign === "+=" || plain6.startsWith("(") || continued(line) || unclear(joined, stop, shell))) unread(name);
+      const real = !(inside2 && (closes === -1 || start2 <= closes)) && !(pair < pairs2.length && pairs2[pair][0] < start2 - 1) && !(start2 && list3 !== -1 && line.indexOf(")", list3) === -1);
+      if (real && (sign === "+=" || plain6.startsWith("(") || continued(line) || unclear(joined2, stop, shell))) unread2(name);
       if (real) assigned(name, values[0], plain6[0]);
       if (QUOTES.has(plain6[0]) && !inside2 && i > open2.until && closing(plain6.slice(1), plain6[0]) === -1) {
         const n = following.findIndex((l) => closing(l, plain6[0]) !== -1);
@@ -8269,7 +8855,7 @@ function jsonString(line, from, depth) {
 }
 function secretParts(line, crowded = () => {
 }) {
-  const found = [];
+  const found2 = [];
   let parts = 0;
   const wanted = (dotted) => {
     const names = dotted.split(".");
@@ -8284,23 +8870,23 @@ function secretParts(line, crowded = () => {
     if (!wanted(name)) continue;
     for (const value2 of [rest2, rest2.split(/[\s,}]/, 1)[0]]) {
       const raw = value2.trim().replace(/\\+$/, "");
-      found.push(raw, decoded(raw));
+      found2.push(raw, decoded(raw));
     }
   }
-  for (const [, name, inQuotes, bare] of line.matchAll(FLAG)) if (wanted(name)) found.push(inQuotes ?? bare);
+  for (const [, name, inQuotes, bare] of line.matchAll(FLAG)) if (wanted(name)) found2.push(inQuotes ?? bare);
   for (const m of line.matchAll(JSON_PART)) {
     if (!wanted(m[1])) continue;
     const raw = jsonString(line, m.index + m[0].length, m[2].length);
-    found.push(raw, unescaped2(raw), unescaped2(unescaped2(raw)));
+    found2.push(raw, unescaped2(raw), unescaped2(unescaped2(raw)));
   }
-  for (const [, name, items2] of line.matchAll(JSON_LIST)) if (wanted(name)) found.push(...items2.split(/[\s",\\]+/).filter(Boolean));
-  return found;
+  for (const [, name, items2] of line.matchAll(JSON_LIST)) if (wanted(name)) found2.push(...items2.split(/[\s",\\]+/).filter(Boolean));
+  return found2;
 }
 var URL_PASSWORD = /:\/\/[^\s/?#:@]*:([^\s/?#]*)@/g;
 function urlPasswords(text2) {
-  const found = [];
-  for (const [, password] of text2.matchAll(URL_PASSWORD)) found.push(password, decoded(password));
-  return found;
+  const found2 = [];
+  for (const [, password] of text2.matchAll(URL_PASSWORD)) found2.push(password, decoded(password));
+  return found2;
 }
 var REFERENCE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-=]([^{}$]*))?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 var LEFT = /\$\{[^{}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/;
@@ -8312,10 +8898,10 @@ function fillReferences(value2, known) {
   let room = MAX_FILLED;
   for (let round = 0; round < MAX_ROUNDS2 && text2.includes("$"); round++) {
     const next = text2.replace(REFERENCE, (whole2, braced, otherwise, bare) => {
-      const found = known.get(braced ?? bare) || otherwise;
-      if (found === void 0 || found.length > room) return whole2;
-      room -= found.length;
-      return found;
+      const found2 = known.get(braced ?? bare) || otherwise;
+      if (found2 === void 0 || found2.length > room) return whole2;
+      room -= found2.length;
+      return found2;
     });
     if (next === text2) break;
     text2 = next;
@@ -8332,7 +8918,7 @@ function loose(name, filled, services) {
   });
 }
 function readEnv2(text2, { shell = false, services = [], crowded = () => {
-}, unread = () => {
+}, unread: unread2 = () => {
 } } = {}) {
   const pieces2 = [];
   const known = /* @__PURE__ */ new Map();
@@ -8354,12 +8940,12 @@ function readEnv2(text2, { shell = false, services = [], crowded = () => {
     known.set(name, value2);
     if (quote !== "'" && value2.includes("$")) given.push([name, value2]);
   };
-  const values = parseEnv(text2, { shell, crowded, unread, written, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
+  const values = parseEnv(text2, { shell, crowded, unread: unread2, written, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
   for (const [name, value2] of given) {
     const filled = fillReferences(value2, known);
     if (filled !== value2 && !ordinary(name, filled, services)) values.push(filled);
     if (filled !== value2) values.push(...secretParts(filled, crowded));
-    if (loose(name, filled, services)) unread(name);
+    if (loose(name, filled, services)) unread2(name);
   }
   return [...values, ...pieces2.filter((piece) => !(names.has(piece) && VARIABLE_STYLE.test(piece)))];
 }
@@ -8373,7 +8959,7 @@ function envFiles(root2) {
     const rel = todo[next];
     let entries3;
     try {
-      entries3 = readdirSync13(join31(root2, rel), { withFileTypes: true });
+      entries3 = readdirSync13(join34(root2, rel), { withFileTypes: true });
     } catch {
       unreadable2.push(`${rel || "."}/`);
       continue;
@@ -8381,72 +8967,72 @@ function envFiles(root2) {
     for (const e of entries3.sort((x, y) => x.name < y.name ? -1 : 1)) {
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        if (!SKIP_DIRS2.has(e.name)) todo.push(path);
-      } else if (ENV_FILE2.test(e.name)) (files.length < MAX_ENV_FILES ? files : skipped).push(path);
+        if (!SKIP_DIRS.has(e.name)) todo.push(path);
+      } else if (ENV_FILE.test(e.name)) (files.length < MAX_ENV_FILES ? files : skipped).push(path);
     }
   }
   return { files: files.sort(), skipped, unreadable: unreadable2, unsearched: Math.max(0, todo.length - next) };
 }
 var SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
-function headerValues(value2, found, depth = 0) {
-  if (depth > MAX_NESTING || value2 === null || typeof value2 !== "object") return found;
+function headerValues(value2, found2, depth = 0) {
+  if (depth > MAX_NESTING || value2 === null || typeof value2 !== "object") return found2;
   for (const [key3, child] of Object.entries(value2)) {
     if (key3.toLowerCase() === "headers" && child !== null && typeof child === "object") {
       for (const [name, v] of Object.entries(child)) {
         if (!SECRET_HEADER.test(name)) continue;
         for (const one of [v].flat().filter((x) => typeof x === "string")) {
-          found.push(one, one.replace(/^\s*(bearer|basic|token)\s+/i, ""));
-          if (/cookie/i.test(name)) for (const pair of one.split(";")) found.push(pair.slice(pair.indexOf("=") + 1).trim());
+          found2.push(one, one.replace(/^\s*(bearer|basic|token)\s+/i, ""));
+          if (/cookie/i.test(name)) for (const pair of one.split(";")) found2.push(pair.slice(pair.indexOf("=") + 1).trim());
         }
       }
     }
-    headerValues(child, found, depth + 1);
+    headerValues(child, found2, depth + 1);
   }
-  return found;
+  return found2;
 }
 var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
 function linesOf(value2) {
-  const found = /* @__PURE__ */ new Set();
+  const found2 = /* @__PURE__ */ new Set();
   const rounds = /^[A-Za-z]:\\/.test(value2) ? 1 : 3;
   for (let text2 = value2, n = 0; n < rounds; n++, text2 = unescaped2(text2)) {
     const body = text2.replace(PEM_MARK, " ");
     const isKey = body !== text2;
     if (!/[\r\n]/.test(text2) && (!isKey || /\\[nr]/.test(text2))) continue;
-    for (const line of body.split(isKey ? /\s+/ : /[\r\n]+/)) if (line.trim().length >= 8) found.add(line.trim());
+    for (const line of body.split(isKey ? /\s+/ : /[\r\n]+/)) if (line.trim().length >= 8) found2.add(line.trim());
   }
-  return [...found];
+  return [...found2];
 }
 function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
   const services = Object.keys(manifest?.services ?? {});
-  const found = [];
+  const found2 = [];
   const add = (v) => {
     if (typeof v !== "string" || v.length < MIN_LENGTH || v.includes(HIDDEN)) return;
-    found.push(v, ...linesOf(v));
+    found2.push(v, ...linesOf(v));
     if (!v.includes("://")) return;
-    for (const password of urlPasswords(v)) if (password.length >= MIN_LENGTH) found.push(password);
+    for (const password of urlPasswords(v)) if (password.length >= MIN_LENGTH) found2.push(password);
     try {
       const { password } = new URL(v);
-      if (password.length >= MIN_LENGTH) found.push(password, decodeURIComponent(password));
+      if (password.length >= MIN_LENGTH) found2.push(password, decodeURIComponent(password));
     } catch {
     }
   };
-  const listed4 = manifest?.redact ?? [];
-  for (const v of listed4) add(v);
+  const listed5 = manifest?.redact ?? [];
+  for (const v of listed5) add(v);
   const env2 = envFiles(root2);
-  const unread = [...env2.unreadable];
+  const unread2 = [...env2.unreadable];
   const crowded = /* @__PURE__ */ new Set();
   const unclearIn = [];
   for (const rel of env2.files) {
     let text2;
     try {
-      const file = join31(root2, rel);
+      const file = join34(root2, rel);
       if (!statSync9(file).isFile() || statSync9(file).size > MAX_ENV_BYTES) throw new Error("too large");
       text2 = readFileSync16(file, "utf8");
     } catch (e) {
       try {
-        if (lstatSync15(join31(root2, rel)).isFile() || e.code !== "ENOENT") unread.push(rel);
+        if (lstatSync16(join34(root2, rel)).isFile() || e.code !== "ENOENT") unread2.push(rel);
       } catch {
-        unread.push(rel);
+        unread2.push(rel);
       }
       continue;
     }
@@ -8456,14 +9042,14 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     for (const value2 of read4) add(value2);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
-  const all = [...new Set(found)];
+  const all = [...new Set(found2)];
   return {
     secrets: all.slice(0, MAX_SECRETS),
     dropped: Math.max(0, all.length - MAX_SECRETS),
     skipped: env2.skipped,
     unsearched: env2.unsearched,
-    short: listed4.filter((v) => v.length < MIN_LENGTH).length,
-    unread,
+    short: listed5.filter((v) => v.length < MIN_LENGTH).length,
+    unread: unread2,
     crowded: [...crowded],
     unclear: unclearIn
   };
@@ -8471,15 +9057,15 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
 
 // src/lib/sim/proof.mjs
 import { existsSync as existsSync15 } from "node:fs";
-import { join as join33 } from "node:path";
+import { join as join36 } from "node:path";
 
 // src/lib/sim/overlay-rules.mjs
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
-import { join as join32 } from "node:path";
+import { join as join35 } from "node:path";
 var MOUNTS = ["volumes", "tmpfs", "configs", "secrets"];
 var byTarget = (list3) => [...Array.isArray(list3) ? list3 : []].sort((a, b) => String(a?.target ?? a).localeCompare(String(b?.target ?? b)));
 function mergedModel(root2, files) {
-  const args = ["compose", "-p", projectName(root2), "--project-directory", root2, ...files.flatMap((f) => ["-f", join32(root2, f)]), "config", "--format", "json"];
+  const args = ["compose", "-p", projectName(root2), "--project-directory", root2, ...files.flatMap((f) => ["-f", join35(root2, f)]), "config", "--format", "json"];
   const r = dockerSync(root2, args, { timeout: 6e4 });
   if (r.status !== 0) throw new Error(`docker compose could not read ${files.join(", ")}: ${r.stderr.trim().split("\n").pop()}`);
   return JSON.parse(r.stdout).services ?? {};
@@ -8559,7 +9145,7 @@ ${e.message}`);
   if (outside) refuse4(`proof is required, but ${outside} is listed as one of the project's own compose files and sits under sim/. The project's services belong outside sim/`);
   const docker = dockerIdentity(root2);
   const lines = [];
-  if (existsSync15(join33(root2, overlay))) {
+  if (existsSync15(join36(root2, overlay))) {
     if (!docker.daemonId) refuse4("proof is required: approve reads the merged compose configuration to check the overlay, and Docker is not answering. Start Docker, then approve again");
     let base;
     let merged2;
@@ -8603,9 +9189,9 @@ function parseRunArgs(args) {
   return o;
 }
 function addWorktree(root2, base) {
-  const dir = realpathSync5(mkdtempSync3(join34(tmpdir2(), "phaseproof-base-")));
-  const tree = join34(dir, "tree");
-  const git5 = (args) => spawnSync8("git", ["-c", `core.hooksPath=${join34(dir, "no-hooks")}`, ...args], { cwd: root2, encoding: "utf8", timeout: 12e4 });
+  const dir = realpathSync5(mkdtempSync3(join37(tmpdir2(), "phaseproof-base-")));
+  const tree = join37(dir, "tree");
+  const git5 = (args) => spawnSync8("git", ["-c", `core.hooksPath=${join37(dir, "no-hooks")}`, ...args], { cwd: root2, encoding: "utf8", timeout: 12e4 });
   const remove2 = () => {
     git5(["worktree", "remove", "--force", tree]);
     rmSync8(dir, { recursive: true, force: true });
@@ -8618,7 +9204,7 @@ function addWorktree(root2, base) {
   }
   return { tree, remove: remove2 };
 }
-var within3 = (root2, path) => {
+var within2 = (root2, path) => {
   for (const base of /* @__PURE__ */ new Set([resolve5(root2), realpathSync5(root2)])) {
     const rel = relative3(base, resolve5(path));
     if (!rel.startsWith("..") && !isAbsolute6(rel)) return rel;
@@ -8737,9 +9323,9 @@ async function runOnce(root2, o, out) {
           built[name] = { how: "image supplied, not built here", ref: o.images[name] };
         } else if (svc.build) {
           if (tree) {
-            const rel = within3(root2, svc.build.context);
+            const rel = within2(root2, svc.build.context);
             if (rel === null) refuse5(`the build context of ${name} is outside the project, so it cannot be checked out at the base commit`);
-            svc.build.context = join34(tree, rel);
+            svc.build.context = join37(tree, rel);
           }
           svc.image = `${project}-${tag}-${name}`.toLowerCase();
           built[name] = { how: tree ? `built here from the base commit ${base.slice(0, 12)}` : "built here from the code as it is" };
@@ -8767,7 +9353,7 @@ async function runOnce(root2, o, out) {
       online?.rewrite(model);
     }, online: Boolean(online) }));
     const secrets = new Set(Object.entries(up.rendered.services).flatMap(([, s]) => Object.entries(s.environment ?? {}).filter(([k, v]) => SECRET_KEY.test(k) && typeof v === "string" && v.length >= 6).map(([, v]) => v)));
-    ctx = { root: root2, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join34(CACHE(root2), runId), evidence: [], refs: o.references ?? null, browser: wantsBrowser ? { spec, image: browserImage, runs: 0 } : null };
+    ctx = { root: root2, manifest, online: Boolean(online), file: up.file, door: up.door, secrets: [...secrets], dir: join37(CACHE(root2), runId), evidence: [], refs: o.references ?? null, browser: wantsBrowser ? { spec, image: browserImage, runs: 0 } : null };
     ctx.hide = makeRedactor(collectSecrets(root2, { manifest, scenarios: scenarios.map((s) => s.scenario) }).secrets).text;
     mkdirSync13(ctx.dir, { recursive: true });
     const compose = ["compose", "-p", project, "--project-directory", root2, "-f", up.file];
@@ -8783,8 +9369,8 @@ async function runOnce(root2, o, out) {
       const calls = keepCalls(ctx, name);
       const text2 = `${JSON.stringify(scenario)}
 `;
-      mkdirSync13(join34(ctx.dir, name), { recursive: true });
-      writeFileSync10(join34(ctx.dir, name, "scenario.json"), text2);
+      mkdirSync13(join37(ctx.dir, name), { recursive: true });
+      writeFileSync10(join37(ctx.dir, name, "scenario.json"), text2);
       results.push({ file, def: sha256(text2), ...result, ...Object.keys(calls).length ? { calls } : {} });
     }
     noteAfter(root2, project);
@@ -8824,7 +9410,7 @@ async function runOnce(root2, o, out) {
       counts: why.length === 0,
       why
     };
-    writeJson(join34(RUNS(root2), `${runId}.json`), record2);
+    writeJson(join37(RUNS(root2), `${runId}.json`), record2);
     if (ctx.evidence.length) keepNewest(root2, phase ?? "none", runId, CACHE(root2), o.references ? [o.references.record.run] : []);
     return { record: record2, dir: ctx.dir };
   } finally {
@@ -8863,18 +9449,18 @@ async function simRun(root2, args, out, io = {}) {
 
 // src/lib/sim/compare.mjs
 import { readFileSync as readFileSync17 } from "node:fs";
-import { join as join35 } from "node:path";
+import { join as join38 } from "node:path";
 import { randomBytes as randomBytes3 } from "node:crypto";
 import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
 var show2 = (v) => typeof v === "string" ? v : JSON.stringify(v);
 function captures(run2, name) {
-  const found = run2.record.scenarios.find((s) => s.name === name);
+  const found2 = run2.record.scenarios.find((s) => s.name === name);
   const out = {};
-  for (const step6 of found?.steps ?? []) {
+  for (const step6 of found2?.steps ?? []) {
     if (!step6.capture) continue;
     let text2;
     try {
-      text2 = readFileSync17(join35(run2.dir, name, `${step6.label}.json`), "utf8");
+      text2 = readFileSync17(join38(run2.dir, name, `${step6.label}.json`), "utf8");
     } catch {
       throw new SimRefusal(`what ${name} step ${step6.n} saw is missing from .phaseproof/cache/sim/. Run it again`);
     }
@@ -8932,15 +9518,15 @@ function describeCaptures(r) {
   if (r.changed.length === 1) return [`${r.name}: changed  before ${show2(r.changed[0].before)}  after ${show2(r.changed[0].after)}`];
   return [`${r.name}: changed`, ...r.changed.map((c) => `  ${c.capture}.${c.field}  before ${show2(c.before)}  after ${show2(c.after)}`)];
 }
-function judge(results, listed4, runs) {
+function judge(results, listed5, runs) {
   const problems = [];
   const names = results.map((r) => r.name);
   for (const r of results) {
     if (r.status === "failed") problems.push(`${r.name} did not pass: ${r.note}`);
     if (r.status === "noisy") problems.push(`${r.name} is noisy, so a change in it cannot be trusted`);
-    if (r.status === "changed" && !listed4.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
+    if (r.status === "changed" && !listed5.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
   }
-  for (const name of listed4) {
+  for (const name of listed5) {
     if (!names.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
     else if (results.find((r) => r.name === name).status === "unchanged") problems.push(`${name} is listed under **Changes behaviour:** and did not change`);
   }
@@ -8954,7 +9540,7 @@ async function compare(root2, args, out) {
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
-  const listed4 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
+  const listed5 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
   const started = Date.now();
   const runs = [];
   let tree = null;
@@ -8977,14 +9563,14 @@ async function compare(root2, args, out) {
   const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const r of results) for (const line of describe(r)) out(line);
-  const problems = judge(results, listed4, runs);
+  const problems = judge(results, listed5, runs);
   const count = (s) => results.filter((r) => r.status === s).length;
   out(`${count("changed")} changed, ${count("unchanged")} unchanged, ${count("noisy")} noisy, ${count("failed")} failed, in ${Math.round((Date.now() - started) / 1e3)} s`);
   out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join("; ")}`);
-  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed4, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
-  writeJson(join35(RUNS(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
+  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed5, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
+  writeJson(join38(RUNS(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
   writeJson(lastCompareFile(root2, phase), record2);
-  return { phase, runs, results, problems, listed: listed4 };
+  return { phase, runs, results, problems, listed: listed5 };
 }
 async function simCompare(root2, args, out) {
   const { problems } = await compare(root2, args, out);
@@ -9005,7 +9591,7 @@ var sealedFacts = (runs) => {
   };
 };
 function writeProof(root2, approval, compared3) {
-  const { phase, runs, results, problems, listed: listed4 } = compared3;
+  const { phase, runs, results, problems, listed: listed5 } = compared3;
   const after = runs.at(-1).record;
   const images = (record3) => Object.fromEntries(Object.entries(record3.images).map(([service, i]) => [service, { id: i.id, how: i.how, ...i.ref ? { ref: i.ref } : {} }]));
   const record2 = {
@@ -9019,7 +9605,7 @@ function writeProof(root2, approval, compared3) {
     approval: approvalId(approval),
     images: { before: images(runs[0].record), after: images(after) },
     runs: runs.map((r) => r.record.run),
-    changed: listed4.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
+    changed: listed5.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
   };
   writeJson(proofFile(root2, phase), record2);
   return record2;
@@ -9048,11 +9634,11 @@ function judgeProof(root2, phase) {
 }
 
 // src/lib/proof/command.mjs
-import { join as join38 } from "node:path";
+import { join as join41 } from "node:path";
 
 // src/lib/proof/build.mjs
 import { readFileSync as readFileSync18 } from "node:fs";
-import { join as join36 } from "node:path";
+import { join as join39 } from "node:path";
 var ReportRefusal = class extends Error {
 };
 var RUN_ID2 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -9061,13 +9647,13 @@ function loadRuns(root2, compared3) {
   const ids = compared3?.runs;
   if (!Array.isArray(ids) || ids.length !== 3 || !ids.every((id) => typeof id === "string" && RUN_ID2.test(id))) throw new ReportRefusal("the record of the last run is damaged. Run phaseproof proof");
   return ids.map((id) => {
-    const record2 = readJson(join36(RUNS(root2), `${id}.json`), null);
+    const record2 = readJson(join39(RUNS(root2), `${id}.json`), null);
     if (!record2?.seal || !Array.isArray(record2.scenarios) || !record2.fingerprint || !record2.sim) throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
-    return { record: record2, dir: join36(CACHE(root2), id) };
+    return { record: record2, dir: join39(CACHE(root2), id) };
   });
 }
 function kept(run2, scenario, file, hash2) {
-  const text2 = readText(join36(run2.dir, scenario, file));
+  const text2 = readText(join39(run2.dir, scenario, file));
   if (text2 === null || sha256(text2) !== hash2) return null;
   try {
     return JSON.parse(text2);
@@ -9160,10 +9746,10 @@ function stepsOf(run2, scenario, def, hide) {
 }
 function asset(assets, run2, entry2) {
   if (!entry2 || typeof entry2.file !== "string" || !SAFE_FILE.test(entry2.file) || typeof entry2.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry2.sha256)) return null;
-  const found = assets.findIndex((a) => a.sha256 === entry2.sha256);
-  if (found !== -1) return found;
+  const found2 = assets.findIndex((a) => a.sha256 === entry2.sha256);
+  if (found2 !== -1) return found2;
   const ext = entry2.file.endsWith(".webm") ? "webm" : "png";
-  return assets.push({ from: join36(run2.dir, "evidence", entry2.file), sha256: entry2.sha256, ext }) - 1;
+  return assets.push({ from: join39(run2.dir, "evidence", entry2.file), sha256: entry2.sha256, ext }) - 1;
 }
 function evidenceOf(assets, runs, name, screens2, hide) {
   const [b1, , after] = runs;
@@ -9199,12 +9785,12 @@ function compared2(root2, runs, name, rules, stored) {
     throw e;
   }
 }
-function caseStatus(ran2, cmp, listed4) {
+function caseStatus(ran2, cmp, listed5) {
   if (!ran2.ok) return ["failed", "A step failed on the new code."];
   if (cmp.status === "failed") return ["failed", cmp.note ?? "A run failed."];
   if (cmp.status === "noisy") return ["noisy", "The old code gave different results on two runs, so a change here cannot be judged."];
-  if (cmp.status === "changed" && !listed4) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
-  if (cmp.status === "unchanged" && listed4) return ["unexpected", "The plan for this phase says this should change, and it did not."];
+  if (cmp.status === "changed" && !listed5) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
+  if (cmp.status === "unchanged" && listed5) return ["unexpected", "The plan for this phase says this should change, and it did not."];
   return ["passed", cmp.status === "changed" ? "It changed, as the plan for this phase says it should." : null];
 }
 function caseOf(root2, runs, result, context) {
@@ -9299,8 +9885,8 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   } catch {
   }
   const assets = [];
-  const listed4 = record2.listed ?? [];
-  const context = { assets, listed: listed4, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
+  const listed5 = record2.listed ?? [];
+  const context = { assets, listed: listed5, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root2, runs, result, context));
   const problems = record2.problems ?? [];
   const notRun = record2.notRun ?? [];
@@ -9326,7 +9912,7 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
       date: after.at ?? "",
-      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed4], hide),
+      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed5], hide),
       notRun: notRun.map((n) => hide.text(n)),
       notes,
       cases,
@@ -9340,35 +9926,35 @@ var reportId = (record2) => sha256(JSON.stringify([record2.runs, record2.phase])
 var templateText = (name) => readFileSync18(pluginFile("templates", "proof", name), "utf8").replace(/\r\n/g, "\n");
 
 // src/lib/proof/output.mjs
-import { copyFileSync as copyFileSync2, existsSync as existsSync16, lstatSync as lstatSync16, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
-import { dirname as dirname11, isAbsolute as isAbsolute7, join as join37, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
+import { copyFileSync as copyFileSync2, existsSync as existsSync16, lstatSync as lstatSync17, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
+import { dirname as dirname11, isAbsolute as isAbsolute7, join as join40, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync9 } from "node:child_process";
 
 // src/lib/proof/render.mjs
 import { createHash as createHash3 } from "node:crypto";
 var LIMIT = "Secrets are found by where they stand and what they look like. One that nothing names, or that is named in an unusual way, can be missed, unless it is 8 characters or more and mixes letters and digits. Read the report before you send it.";
 var ESCAPES2 = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-var esc2 = (value2) => String(value2 ?? "").replace(/[&<>"']/g, (c) => ESCAPES2[c]);
+var esc = (value2) => String(value2 ?? "").replace(/[&<>"']/g, (c) => ESCAPES2[c]);
 var clip2 = (value2, max) => {
   const text2 = String(value2 ?? "");
   return text2.length > max ? `${text2.slice(0, max)} ... (cut, ${text2.length} characters in all)` : text2;
 };
-var t = (value2, max = 600) => esc2(clip2(value2, max));
-var json = (value2, max = 4e3) => esc2(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
+var t = (value2, max = 600) => esc(clip2(value2, max));
+var json = (value2, max = 4e3) => esc(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
 var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var duration = (ms) => !Number.isFinite(ms) ? "" : ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
 var when2 = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? clip2(iso, 40) : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 };
-var plain5 = (problem) => String(problem).replace("**Changes behaviour:** in the scope does not list it", "the plan for this phase does not say it should").replaceAll("**", "");
+var plain5 = (problem2) => String(problem2).replace("**Changes behaviour:** in the scope does not list it", "the plan for this phase does not say it should").replaceAll("**", "");
 var STATUS = { passed: ["Passed", ""], failed: ["Failed", " bad"], noisy: ["Cannot judge", " warn"], unexpected: ["Not as planned", " bad"] };
 var badge = (status2) => `<span class="badge${(STATUS[status2] ?? STATUS.failed)[1]}">${(STATUS[status2] ?? STATUS.failed)[0]}</span>`;
-var changedBadge = (status2) => status2 === "same" ? '<span class="badge">Same</span>' : `<span class="badge warn">${esc2(status2 === "new" ? "New" : status2 === "gone" ? "Gone" : status2 === "noisy" ? "Unstable" : "Changed")}</span>`;
+var changedBadge = (status2) => status2 === "same" ? '<span class="badge">Same</span>' : `<span class="badge warn">${esc(status2 === "new" ? "New" : status2 === "gone" ? "Gone" : status2 === "noisy" ? "Unstable" : "Changed")}</span>`;
 function table(headers, rows3, stack = true) {
   if (!rows3.length) return "";
-  const head = headers.map((h) => `<th scope="col">${esc2(h)}</th>`).join("");
-  const body = rows3.map((cells) => `<tr>${cells.map((c, i) => `<td data-label="${esc2(headers[i])}">${c}</td>`).join("")}</tr>`).join("\n");
+  const head = headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("");
+  const body = rows3.map((cells) => `<tr>${cells.map((c, i) => `<td data-label="${esc(headers[i])}">${c}</td>`).join("")}</tr>`).join("\n");
   return `<div class="scroll"><table${stack ? ' class="stack"' : ""}><thead><tr>${head}</tr></thead><tbody>
 ${body}
 </tbody></table></div>`;
@@ -9380,7 +9966,7 @@ function step5(s) {
 <dl class="pair"><dt>Expected</dt><dd>${t(s.expected)}</dd><dt>Happened</dt><dd>${t(s.happened)}</dd></dl>${details ? `<details><summary>Details</summary>${raw}</details>` : ""}</li>`;
 }
 function evidence(c, src) {
-  const img = (i, alt, caption) => i === null ? `<figure><figcaption>${caption}</figcaption><p>No picture: it is missing, or no longer matches what the run recorded.</p></figure>` : src(i) === null ? `<figure><figcaption>${caption}</figcaption><p>This file no longer matches what the run recorded, so it is not shown.</p></figure>` : `<figure><figcaption>${caption}</figcaption><img src="${esc2(src(i))}" alt="${alt}" loading="lazy"></figure>`;
+  const img = (i, alt, caption) => i === null ? `<figure><figcaption>${caption}</figcaption><p>No picture: it is missing, or no longer matches what the run recorded.</p></figure>` : src(i) === null ? `<figure><figcaption>${caption}</figcaption><p>This file no longer matches what the run recorded, so it is not shown.</p></figure>` : `<figure><figcaption>${caption}</figcaption><img src="${esc(src(i))}" alt="${alt}" loading="lazy"></figure>`;
   const sides = [];
   const single = [];
   for (const s of c.shots) {
@@ -9390,7 +9976,7 @@ function evidence(c, src) {
     else if (s.status === "gone") single.push(img(s.before, `${label}, before`, `${label}: only the old code showed this`));
     else single.push(img(s.after, label, `${label}: ${s.status === "same" ? "same as before" : "new"}`));
   }
-  const videos = c.videos.map((v, n) => v.asset === null ? `<p>${t(v.note ?? "A video is missing.")}</p>` : src(v.asset) === null ? "<p>A video no longer matches what the run recorded, so it is not shown.</p>" : `<figure><figcaption>Video of this case${c.videos.length > 1 ? ` (${n + 1} of ${c.videos.length})` : ""}</figcaption><video controls preload="metadata" src="${esc2(src(v.asset))}"></video></figure><p class="printed">(A video of this case is in the report on screen.)</p>`);
+  const videos = c.videos.map((v, n) => v.asset === null ? `<p>${t(v.note ?? "A video is missing.")}</p>` : src(v.asset) === null ? "<p>A video no longer matches what the run recorded, so it is not shown.</p>" : `<figure><figcaption>Video of this case${c.videos.length > 1 ? ` (${n + 1} of ${c.videos.length})` : ""}</figcaption><video controls preload="metadata" src="${esc(src(v.asset))}"></video></figure><p class="printed">(A video of this case is in the report on screen.)</p>`);
   const traces = c.traces.map((p) => `<p>A browser trace for developers is kept at <code>${t(p)}</code>. It is not part of this report.</p>`);
   if (!c.shots.length && !videos.length && !traces.length) return "";
   return `<h4>What it looked like</h4>${videos.join("")}${sides.join("")}${single.length ? `<div class="shots">${single.join("")}</div>` : ""}${traces.join("")}`;
@@ -9398,7 +9984,7 @@ function evidence(c, src) {
 function caseBlock(c, i, src) {
   const rows3 = c.compare.rows.map((r) => [t(r.name, 120), t(typeof r.before === "string" ? r.before : JSON.stringify(r.before), 300), t(typeof r.after === "string" ? r.after : JSON.stringify(r.after), 300), changedBadge(r.status)]);
   return `<section class="case" id="case-${i + 1}" data-case="case-${i + 1}" data-title="${t(c.title, 200)}">
-<header><div><p class="num">Case ${i + 1} &middot; ${esc2(duration(c.ms))}</p><h3>${t(c.title, 300)}</h3></div>${badge(c.status)}</header>
+<header><div><p class="num">Case ${i + 1} &middot; ${esc(duration(c.ms))}</p><h3>${t(c.title, 300)}</h3></div>${badge(c.status)}</header>
 ${c.why ? `<p class="why">${t(c.why, 600)}</p>` : ""}${c.reason ? `<p class="reason">${t(c.reason)}</p>` : ""}
 ${c.beforeFailure ? `<p class="note">${t(c.beforeFailure)}</p>` : ""}${c.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <h4>Steps</h4>
@@ -9419,14 +10005,14 @@ function top(model) {
   const notRun = model.notRun ?? [];
   const passed2 = model.cases.filter((c) => c.status === "passed").length;
   const problems = failed2 && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain5(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
-  return `<p class="eyebrow">phaseproof report &middot; phase ${esc2(model.phase)}</p>
+  return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
 <div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
-<div><dt>Date</dt><dd>${esc2(when2(model.date))}</dd></div>
+<div><dt>Date</dt><dd>${esc(when2(model.date))}</dd></div>
 <div><dt>Commit</dt><dd><code>${t(String(model.commit).slice(0, 12), 20)}</code></dd></div>
 <div><dt>Test cases</dt><dd>${passed2} passed, ${model.cases.length - passed2} failed${notRun.length ? `, ${notRun.length} not run` : ""}</dd></div>
 <div><dt>Sealed from the internet</dt><dd>${model.sealed ? "Yes, checked at the start and the end" : "<strong>NO</strong>"}</dd></div>
@@ -9434,7 +10020,7 @@ ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 }
 function rest(model) {
   const failures = table(["Case", "What was broken on purpose", "What should happen", "What happened"], model.failures.map((f) => [t(f.title, 200), t(f.broken), t(f.expected), t(f.happened)]));
-  const checks = table(["Command", "Result", "Time"], model.checks.results.map((r) => [`<code>${t(r.cmd, 300)}</code>${r.tail ? `<details><summary>Output</summary><pre>${esc2(clip2(r.tail, 4e3))}</pre></details>` : ""}`, r.ok ? '<span class="badge">Pass</span>' : '<span class="badge bad">Fail</span>', esc2(duration(r.ms))]));
+  const checks = table(["Command", "Result", "Time"], model.checks.results.map((r) => [`<code>${t(r.cmd, 300)}</code>${r.tail ? `<details><summary>Output</summary><pre>${esc(clip2(r.tail, 4e3))}</pre></details>` : ""}`, r.ok ? '<span class="badge">Pass</span>' : '<span class="badge bad">Fail</span>', esc(duration(r.ms))]));
   const env2 = model.environment;
   const images = table(["Service", "Image", "Id", "Where it came from"], env2.images.map((i) => [t(i.service, 80), t(i.image, 160), `<code class="id">${t(String(i.id).slice(0, 19), 20)}</code>`, `${t(i.how)}${i.before ? `. Before: ${t(i.before.how)}${i.before.ref ? ` (${t(i.before.ref, 160)})` : ""} <code class="id">${t(String(i.before.id).slice(0, 19), 20)}</code>` : ""}`]));
   return `${failures ? `<h2>Failures tested</h2>${failures}` : ""}
@@ -9461,10 +10047,10 @@ ${js}`;
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>${model.verdict === "PASSED" ? "Passed" : model.verdict === "INCOMPLETE" ? "Not complete" : "FAILED"}${model.sealed ? "" : ", NOT SEALED"}: phase ${esc2(model.phase)} proof report</title>
+<title>${model.verdict === "PASSED" ? "Passed" : model.verdict === "INCOMPLETE" ? "Not complete" : "FAILED"}${model.sealed ? "" : ", NOT SEALED"}: phase ${esc(model.phase)} proof report</title>
 <style>${style}</style>
 </head>
-<body data-report="${esc2(reportId2)}" data-phase="${esc2(model.phase)}">
+<body data-report="${esc(reportId2)}" data-phase="${esc(model.phase)}">
 <main>
 ${top(model)}
 <h2>Test cases</h2>
@@ -9478,7 +10064,7 @@ ${rest(model)}
 <p>${plural3(replaced, "replacement")} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 <p>${LIMIT}</p>
 <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
-<p>Report ${esc2(reportId2)}. Made by phaseproof. Nothing here is loaded from the internet.</p>
+<p>Report ${esc(reportId2)}. Made by phaseproof. Nothing here is loaded from the internet.</p>
 </footer>
 </main>
 <script>${script}</script>
@@ -9541,22 +10127,22 @@ var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
 var remove = (path) => rmSync10(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 var proofDir = (root2) => ppPath(root2, "proof");
-var reportDir = (root2, phase) => join37(proofDir(root2), `phase-${phase}`);
-var zipFile = (root2, phase) => join37(proofDir(root2), `proof-phase-${phase}.zip`);
-var singleFile = (root2, phase) => join37(proofDir(root2), `proof-phase-${phase}.html`);
+var reportDir = (root2, phase) => join40(proofDir(root2), `phase-${phase}`);
+var zipFile = (root2, phase) => join40(proofDir(root2), `proof-phase-${phase}.zip`);
+var singleFile = (root2, phase) => join40(proofDir(root2), `proof-phase-${phase}.html`);
 function ownFolder(root2) {
   const dir = proofDir(root2);
   mkdirSync14(dir, { recursive: true });
-  if (!lstatSync16(dir).isDirectory()) throw new ReportRefusal(".phaseproof/proof is a link or not a folder. Remove it, then run this again");
+  if (!lstatSync17(dir).isDirectory()) throw new ReportRefusal(".phaseproof/proof is a link or not a folder. Remove it, then run this again");
   return dir;
 }
 function copyAssets(assets, dir) {
-  mkdirSync14(join37(dir, "assets"), { recursive: true });
+  mkdirSync14(join40(dir, "assets"), { recursive: true });
   return assets.map((a) => {
     const name = `assets/${a.sha256.slice(0, 32)}.${a.ext}`;
-    const to = join37(dir, ...name.split("/"));
+    const to = join40(dir, ...name.split("/"));
     try {
-      if (lstatSync16(a.from).isFile() && copyHashed(a.from, to).sha256 === a.sha256) return name;
+      if (lstatSync17(a.from).isFile() && copyHashed(a.from, to).sha256 === a.sha256) return name;
     } catch {
     }
     rmSync10(to, { force: true });
@@ -9576,19 +10162,19 @@ function renameRetry(from, to, rename = renameSync2, attempts = 6) {
   }
 }
 var plural4 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
-function redactionNotes(found, hide) {
+function redactionNotes(found2, hide) {
   const notes = [];
   const named = (files) => hide.text(`${files.slice(0, 10).join(", ")}${files.length > 10 ? ` and ${files.length - 10} more` : ""}`);
   const share = "so values from there may show on this page. Read it through before you share it.";
-  if (found.unread.length) notes.push(`${plural4(found.unread.length, "env file")} could not be read (${named(found.unread)}), ${share}`);
-  for (const { file, names } of found.unclear) {
+  if (found2.unread.length) notes.push(`${plural4(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
+  for (const { file, names } of found2.unclear) {
     notes.push(hide.text(`${file}: the value of ${names.slice(0, 30).join(", ")}${names.length > 30 ? ` and ${names.length - 30} more` : ""} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`));
   }
-  if (found.skipped.length) notes.push(`${plural4(found.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found.skipped)}), ${share}`);
-  if (found.crowded.length) notes.push(`${plural4(found.crowded.length, "env file")} ${found.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found.crowded)}), ${share}`);
-  if (found.unsearched) notes.push(`${plural4(found.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
-  if (found.dropped) notes.push(`${plural4(found.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
-  if (found.short) notes.push(`${found.short} ${found.short === 1 ? "entry" : "entries"} under "redact" in sim.json ${found.short === 1 ? "is" : "are"} shorter than ${MIN_LENGTH} characters and ${found.short === 1 ? "is" : "are"} not used.`);
+  if (found2.skipped.length) notes.push(`${plural4(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
+  if (found2.crowded.length) notes.push(`${plural4(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
+  if (found2.unsearched) notes.push(`${plural4(found2.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
+  if (found2.dropped) notes.push(`${plural4(found2.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
+  if (found2.short) notes.push(`${found2.short} ${found2.short === 1 ? "entry" : "entries"} under "redact" in sim.json ${found2.short === 1 ? "is" : "are"} shorter than ${MIN_LENGTH} characters and ${found2.short === 1 ? "is" : "are"} not used.`);
   return notes;
 }
 function redactedModel(root2, phase, record2, fresh) {
@@ -9605,21 +10191,21 @@ function redactedModel(root2, phase, record2, fresh) {
   } catch {
   }
   const plain6 = buildModel(root2, phase, record2, { fresh }).model;
-  const found = collectSecrets(root2, { manifest, scenarios: [scenarios, plain6] });
-  const redactor = makeRedactor(found.secrets, Object.keys(manifest.services ?? {}));
+  const found2 = collectSecrets(root2, { manifest, scenarios: [scenarios, plain6] });
+  const redactor = makeRedactor(found2.secrets, Object.keys(manifest.services ?? {}));
   const built = buildModel(root2, phase, record2, { fresh, hide: redactor });
-  const notes = redactionNotes(found, redactor);
+  const notes = redactionNotes(found2, redactor);
   built.model.notes.push(...notes);
   return { built, model: built.model, skipped: notes.length, replaced: redactor.count };
 }
 function writeReport(root2, phase, record2, { fresh = false, rename } = {}) {
   const { built, ...redacted } = redactedModel(root2, phase, record2, fresh);
   const parent = ownFolder(root2);
-  const staging = mkdtempSync4(join37(parent, ".building-"));
+  const staging = mkdtempSync4(join40(parent, ".building-"));
   try {
     const files = copyAssets(built.assets, staging);
     const page = { css: templateText("report.css"), js: templateText("report.js"), reportId: reportId(record2), ...redacted };
-    writeFileSync11(join37(staging, "index.html"), render(page.model, { ...page, src: (n) => files[n] }));
+    writeFileSync11(join40(staging, "index.html"), render(page.model, { ...page, src: (n) => files[n] }));
     const dir = reportDir(root2, phase);
     remove(dir);
     rmSync10(zipFile(root2, phase), { force: true });
@@ -9633,23 +10219,23 @@ function writeReport(root2, phase, record2, { fresh = false, rename } = {}) {
 }
 function writeSingle(root2, phase, report3, { limit = SINGLE_LIMIT } = {}) {
   const { dir, page, assetFiles } = report3;
-  const total = report3.files.slice(1).reduce((n, f) => n + statSync10(join37(dir, f)).size, 0);
+  const total = report3.files.slice(1).reduce((n, f) => n + statSync10(join40(dir, f)).size, 0);
   if (total > limit) throw new ReportRefusal(`the pictures and videos are ${Math.ceil(total / 1024 / 1024)} MB, over the ${Math.round(limit / 1024 / 1024)} MB a single file holds. Use --zip instead`);
-  const data = (n) => assetFiles[n] ? `data:${assetFiles[n].endsWith(".webm") ? "video/webm" : "image/png"};base64,${readFileSync19(join37(dir, assetFiles[n])).toString("base64")}` : null;
+  const data = (n) => assetFiles[n] ? `data:${assetFiles[n].endsWith(".webm") ? "video/webm" : "image/png"};base64,${readFileSync19(join40(dir, assetFiles[n])).toString("base64")}` : null;
   const file = singleFile(root2, phase);
   writeFileSync11(file, render(page.model, { ...page, src: data }));
   return file;
 }
 function writeZip(root2, phase, report3) {
   const file = zipFile(root2, phase);
-  writeFileSync11(file, zip(report3.files.map((name) => ({ name: `proof-phase-${phase}/${name}`, data: readFileSync19(join37(report3.dir, name)) }))));
+  writeFileSync11(file, zip(report3.files.map((name) => ({ name: `proof-phase-${phase}/${name}`, data: readFileSync19(join40(report3.dir, name)) }))));
   return file;
 }
 var inside = (rel) => rel !== "" && rel !== ".." && !rel.startsWith(`..${sep4}`) && !isAbsolute7(rel);
 function marked(dir) {
   try {
-    const file = join37(dir, MARKER);
-    if (!lstatSync16(file).isFile()) return null;
+    const file = join40(dir, MARKER);
+    if (!lstatSync17(file).isFile()) return null;
     const { files } = JSON.parse(readFileSync19(file, "utf8"));
     return Array.isArray(files) && files.every((f) => typeof f === "string" && OURS.test(f)) ? files : null;
   } catch {
@@ -9677,22 +10263,22 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
   if (!names.length) return dir;
   const before = marked(dir);
   if (!before) no("that folder holds files phaseproof did not write, and it never clears such a folder. Give a new or empty one");
-  if (names.includes("assets") && !lstatSync16(join37(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
-  for (const f of files) if (!before.includes(f) && existsSync16(join37(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
+  if (names.includes("assets") && !lstatSync17(join40(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
+  for (const f of files) if (!before.includes(f) && existsSync16(join40(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
   return dir;
 }
 function writeOut(root2, wanted, report3, cwd) {
   const dir = checkOut(root2, wanted, report3.files, cwd);
-  for (const f of marked(dir) ?? []) rmSync10(join37(dir, f), { force: true });
+  for (const f of marked(dir) ?? []) rmSync10(join40(dir, f), { force: true });
   mkdirSync14(dir, { recursive: true });
-  writeFileSync11(join37(dir, MARKER), `${JSON.stringify({ files: report3.files })}
+  writeFileSync11(join40(dir, MARKER), `${JSON.stringify({ files: report3.files })}
 `);
   for (const f of report3.files) {
-    mkdirSync14(dirname11(join37(dir, f)), { recursive: true });
-    copyFileSync2(join37(report3.dir, f), join37(dir, f));
+    mkdirSync14(dirname11(join40(dir, f)), { recursive: true });
+    copyFileSync2(join40(report3.dir, f), join40(dir, f));
   }
   try {
-    if (!report3.files.some((f) => f.startsWith("assets/"))) rmdirSync2(join37(dir, "assets"));
+    if (!report3.files.some((f) => f.startsWith("assets/"))) rmdirSync2(join40(dir, "assets"));
   } catch {
   }
   return dir;
@@ -9748,11 +10334,11 @@ verdict: ${model.verdict}${model.sealed ? "" : ", NOT SEALED"}. ${model.cases.fi
   if (model.notRun.length) out(`did not run: ${model.notRun.join(", ")}`);
   for (const note of model.notes) out(`note: ${note}`);
   if (skipped) out("warning: some values could not be hidden or were not used. The notes above say which");
-  out(`report: ${join38(report3.dir, "index.html")}`);
+  out(`report: ${join41(report3.dir, "index.html")}`);
   out(LIMIT);
   if (o.zip) out(`zip: ${writeZip(root2, phase, report3)}`);
   if (o.single) out(`single file: ${writeSingle(root2, phase, report3)}`);
-  if (o.out !== null) out(`copy: ${join38(writeOut(root2, o.out, report3), "index.html")}`);
+  if (o.out !== null) out(`copy: ${join41(writeOut(root2, o.out, report3), "index.html")}`);
   return { passed: passed2 || !o.run };
 }
 
@@ -9836,12 +10422,12 @@ function requireLockable(root2, phase) {
   if (issues.length) refuse6(issues[0]);
   return lockedTests(root2, phase);
 }
-var listed3 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
+var listed4 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
 function testWarnings(root2, phase, approval) {
   try {
     const base = approval.base ?? approval.head ?? null;
     if (base === null) {
-      return [gitHead(root2) === null && !existsSync17(join39(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
+      return [gitHead(root2) === null && !existsSync17(join42(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
     }
     const tests = testTampering(root2, base, removalAllowance(root2, phase));
     const all = [
@@ -9885,9 +10471,9 @@ function requireReview(root2, phase, kind) {
 }
 function requireFirst(root2, phase, kind, text2, approval = null) {
   if (!strictFirst(root2, kind)) return null;
-  const found = firstReview(root2, phase, kind, text2, approval);
-  if (!found.ok) refuse6(`${kind} review for phase ${phase}: ${found.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
-  return found;
+  const found2 = firstReview(root2, phase, kind, text2, approval);
+  if (!found2.ok) refuse6(`${kind} review for phase ${phase}: ${found2.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
+  return found2;
 }
 function requireHosts(root2, approval = null) {
   const problems = hostProblems(root2);
@@ -9937,14 +10523,14 @@ var commands = {
     const lines = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : " (no phase folder yet)"}${size === "quick" ? ", approved as quick" : ""}`,
       `  docs review  ${docs.pass ? "pass" : size === "quick" ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed3(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
+      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed4(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
       `  checks       ${run2 ? allPassed(run2.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
       `  gate         ${existsSync17(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
-    if (locked.length) lines.push(`  locked tests ${listed3(locked, 5)}`);
+    if (locked.length) lines.push(`  locked tests ${listed4(locked, 5)}`);
     const budget = scopeBudget(root2, phase);
     const approvalBase = ((a) => a?.base ?? a?.head ?? null)(readJson(approvalFile(root2, phase), {}));
     const used = budget && approvalBase ? measure(root2, approvalBase) : null;
@@ -9967,7 +10553,7 @@ var commands = {
     const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
     if (phase !== current) refuse6(`current phase is ${current}, not ${phase}`);
     const dir = requireOneFolder(root2, phase);
-    if (!dir || !existsSync17(join39(dir, "scope.md"))) refuse6(`write phases/phase-${phase}-<name>/scope.md first`);
+    if (!dir || !existsSync17(join42(dir, "scope.md"))) refuse6(`write phases/phase-${phase}-<name>/scope.md first`);
     const previous = readJson(approvalFile(root2, phase), null);
     const existingDocs = readText(reviewFile(root2, phase, "docs"));
     const quick = args.includes("--quick");
@@ -9975,7 +10561,7 @@ var commands = {
     const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
     if (!quick) requireFirst(root2, phase, "docs", docsText);
     const docs = docsText ? sha256(docsText) : null;
-    if (existsSync17(join39(dir, "screens.md"))) requireReview(root2, phase, "design");
+    if (existsSync17(join42(dir, "screens.md"))) requireReview(root2, phase, "design");
     const locked = requireLockable(root2, phase);
     const proof = proofFor(root2, phase);
     const roles = loadRoles(root2);
@@ -10003,9 +10589,9 @@ var commands = {
     if (noGit) notes.push(noGit);
     if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
     if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed3(locked)}.`);
+    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed4(locked)}.`);
     const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-    if (dropped.length) notes.push(`No longer locked: ${listed3(dropped)}.`);
+    if (dropped.length) notes.push(`No longer locked: ${listed4(dropped)}.`);
     if (roles.present) {
       const changed = differsFromDefaults(roles.table);
       notes.push(changed.length ? `Roles signed: ${changed.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
@@ -10053,7 +10639,7 @@ var commands = {
     if (scopeChanged(root2, phase)) {
       const locked = changedLocked(root2, phase);
       const sim = changedSim(root2, phase);
-      refuse6(locked.length ? `locked test ${listed3(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed3(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+      refuse6(locked.length ? `locked test ${listed4(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed4(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
     if (configChanged(root2, phase)) refuse6(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
@@ -10073,7 +10659,7 @@ var commands = {
     if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse6(`${first2.stale}`);
     if (first2?.via === "fetched" && drift.skipped) refuse6(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
-      refuse6(`code changed after the code review was saved: ${listed3(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
+      refuse6(`code changed after the code review was saved: ${listed4(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
     const outsideJudged = signed.length ? judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null })) : { failures: [], warnings: [] };
@@ -10084,7 +10670,7 @@ var commands = {
       if (fp) judged = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
     } catch {
     }
-    const where3 = (facts) => listed3(facts.map((f) => `${f.source}:${f.line}`));
+    const where3 = (facts) => listed4(facts.map((f) => `${f.source}:${f.line}`));
     const broken2 = brokenRulings(code);
     if (broken2.length) {
       const named = judged?.broken.length ? where3(judged.broken) : broken2.map((id) => `[${id}]`).join(", ");
@@ -10094,7 +10680,7 @@ var commands = {
     const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
     const changed = proven?.record.changed ?? [];
     const warnings2 = [
-      ...changed.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed3(changed)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
+      ...changed.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed4(changed)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
       ...drift.warning ? [drift.warning] : [],
       ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
@@ -10115,7 +10701,7 @@ var commands = {
       if (after.state !== "passed") refuse6(`${after.why}. ${wrote}`);
       const later = reviewDrift(root2, phase, { approval, reviewText: code });
       if (later.unknown) refuse6(`code could not be compared with the code review: ${later.unknown}`);
-      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed3(later.changed)}. ${wrote}, then review again`);
+      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed4(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
         const again = judgeOutside(root2, phase, "code", signed, fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }));
         if (again.failures.length) refuse6(`${again.failures.join("\n")}
@@ -10161,8 +10747,8 @@ ${wrote}, then review again`);
     }
     if (paths.length) {
       const lines2 = paths.flatMap((p) => {
-        const found = factsFor(root2, p, facts);
-        return [`${p}:`, ...found.length ? found.map((f) => `  ${describeFact(root2, f)}`) : ["  no bound facts"]];
+        const found2 = factsFor(root2, p, facts);
+        return [`${p}:`, ...found2.length ? found2.map((f) => `  ${describeFact(root2, f)}`) : ["  no bound facts"]];
       });
       return out(lines2.join("\n"));
     }
@@ -10306,9 +10892,9 @@ ${wrote}, then review again`);
     if (!result.passed) refuse6("the proof did not pass. The report says why");
   },
   doctor(root2, _args, out) {
-    const found = [...doctor(root2), ...providerDiagnostics(root2), ...hostDiagnostics(root2), ...dockerDiagnostics(root2), ...browserDiagnostics(root2)];
-    out(found.map(({ level, text: text2 }) => `${level.padEnd(4)} ${text2}`).join("\n"));
-    const failures = found.filter((f) => f.level === "FAIL").length;
+    const found2 = [...doctor(root2), ...providerDiagnostics(root2), ...hostDiagnostics(root2), ...dockerDiagnostics(root2), ...browserDiagnostics(root2)];
+    out(found2.map(({ level, text: text2 }) => `${level.padEnd(4)} ${text2}`).join("\n"));
+    const failures = found2.filter((f) => f.level === "FAIL").length;
     if (failures) refuse6(`${failures} problem${failures === 1 ? "" : "s"} to fix`);
   },
   report(root2, _args, out) {
