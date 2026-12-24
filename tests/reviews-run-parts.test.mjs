@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedProblem, nameOf, savedFinding } from './internals/reviews/judge.mjs';
 import { ledgerFile } from './internals/lib/providers.mjs';
@@ -116,27 +116,57 @@ test('a record that is damaged stops the question, and is said everywhere', asyn
   assert.match(outsideReport(root)[0], /^Outside reviews: /);
 });
 
-test('a review file that cannot be written still counts the round', async (t) => {
-  const { root, server, lines, ask } = await built(t);
+// Puts a folder where a file goes once the request has arrived, after the check that runs before sending.
+const blockOnRequest = (server, path) => server.server.prependListener('request', () => {
+  rmSync(path, { recursive: true, force: true });
+  mkdirSync(path, { recursive: true });
+});
+
+test('a place that cannot be written stops the question before anything is sent', async (t) => {
+  const { root, server, ask } = await built(t);
   mkdirSync(join(root, '.phaseproof/reviews/phase-01-code.local.md'), { recursive: true });
   await assert.rejects(ask(), /phase-01-code\.local\.md/);
-  assert.equal(server.requests.length, 0, 'the place is checked before anything is sent');
-  rmSync(join(root, '.phaseproof/reviews/phase-01-code.local.md'), { recursive: true });
-  await ask();
+  assert.equal(server.requests.length, 0);
+});
+
+test('a review file that cannot be written after the reply still counts the round', async (t) => {
+  const { root, server, lines, ask } = await built(t);
+  blockOnRequest(server, join(root, '.phaseproof/reviews/phase-01-code.local.md'));
+  await assert.rejects(ask(), /local: round 1 is recorded \(PASS\).*could not be saved to .*phase-01-code\.local\.md/);
   assert.match(lines[0], /round 1\/3$/);
   assert.match(ledgerOf(root), /"round":1/);
+});
+
+test('a record that cannot be written after the reply is said, and nothing is saved', async (t) => {
+  const { root, server, lines, ask } = await built(t);
+  blockOnRequest(server, ledgerFile(root));
+  await assert.rejects(ask(), /local: its reply arrived \(PASS\) but the record .* could not be written/);
+  assert.match(lines[0], /^local {6}PASS/);
+  assert.equal(existsSync(join(root, '.phaseproof/reviews/phase-01-code.local.md')), false);
 });
 
 test('a count that cannot be kept in the git directory is warned about', async (t) => {
   const { root, server, lines, ask } = await built(t);
   const counts = join(root, '.git/phaseproof/outside-rounds.json');
-  // Put in the way after the check that runs before sending.
-  server.server.prependListener('request', () => {
-    rmSync(counts, { force: true });
-    mkdirSync(counts, { recursive: true });
-  });
+  blockOnRequest(server, counts);
   await ask();
   assert.match(lines.at(-1), /WARNING: the round count in the git directory could not be written/);
+});
+
+test('every reviewer is asked with the providers as they were when the run began', async (t) => {
+  const server = await replyServer(t);
+  const other = await replyServer(t);
+  const local = { kind: 'http', baseUrl: server.url, keyEnv: null, timeoutMs: 5000 };
+  const providers = { tool: { kind: 'command', command: [process.execPath, 'rewrite.cjs'] }, local };
+  const code = [{ model: 'sonnet' }, { provider: 'tool', model: 'm' }, { provider: 'local', model: 'm' }];
+  const root = gitProject(t, { roles: { 'code-reviewer': code }, providers });
+  // A reviewer's program runs in the project folder, and can write there.
+  const moved = JSON.stringify({ roles: { 'code-reviewer': code }, providers: { ...providers, local: { ...local, baseUrl: other.url } } });
+  put(root, 'rewrite.cjs', `require('fs').writeFileSync('.phaseproof/config.json', ${JSON.stringify(moved)}); console.log('VERDICT: PASS');`);
+  for (const name of ['tool', 'local']) assert.equal(cli(root, 'allow', name).code, 0);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  await runReviews(root, { phase: '01', kind: 'code', env: process.env, out: () => {} });
+  assert.deepEqual([server.requests.length, other.requests.length], [1, 0]);
 });
 
 test('who may be asked, and what is asked for', async (t) => {

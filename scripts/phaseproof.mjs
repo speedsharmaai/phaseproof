@@ -6009,12 +6009,15 @@ var run = (wanted) => new Promise((done, fail) => {
   const child = start(wanted);
   const stdout = tail(KEPT_OUTPUT);
   const stderr = tail(KEPT_ERRORS);
-  const late = new AbortController();
-  const finish2 = (code) => done({ isLate: late.signal.aborted, code, stdout: stdout.text(), stderr: stderr.text() });
+  const finish2 = (isLate, code) => done({ isLate, code, stdout: stdout.text(), stderr: stderr.text() });
+  const closedInTime = (code) => {
+    clearTimeout(timer);
+    finish2(false, code);
+  };
   const timer = setTimeout(() => {
-    late.abort();
+    child.off("close", closedInTime).on("close", (code) => finish2(true, code));
     killTree(child);
-    setTimeout(() => finish2(null), KILL_WAIT_MS);
+    setTimeout(() => finish2(true, null), KILL_WAIT_MS);
   }, wanted.timeoutMs);
   child.stdout.on("data", stdout.add);
   child.stderr.on("data", stderr.add);
@@ -6024,10 +6027,7 @@ var run = (wanted) => new Promise((done, fail) => {
     clearTimeout(timer);
     fail(error);
   });
-  child.on("close", (code) => {
-    clearTimeout(timer);
-    finish2(code);
-  });
+  child.on("close", closedInTime);
 });
 
 // src/reviews/io/command.ts
@@ -6165,8 +6165,8 @@ var askHttp = async (provider, question) => {
 };
 
 // src/reviews/io/ask.ts
-var allowedProvider = (root2, name) => {
-  const provider = loadProviders(root2).providers[name];
+var allowedProvider = ({ root: root2, providers }, name) => {
+  const provider = providers[name];
   const state = provider ? allowState(root2, provider, name) : "not allowed";
   if (state !== "allowed" || !provider) throw new Error(refusalFor(name, state));
   return provider;
@@ -6201,7 +6201,7 @@ var fingerprinted = ({ root: root2, phase, kind, base }) => {
 var prepare = (review, reviewer) => {
   const { root: root2, phase, kind, base } = review;
   const name = reviewer.provider;
-  const provider = allowedProvider(root2, name);
+  const provider = allowedProvider(review, name);
   const ledger = readLedger(root2);
   if (!ledger.ok) throw new Error(ledger.why);
   const key3 = { phase, kind, provider: reviewer.first ? `first:${name}` : name };
@@ -6375,6 +6375,7 @@ var runReviews = async (root2, wanted) => {
   if (!reviewers.length) {
     return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
   }
+  const { providers } = loadProviders(root2);
   assertWritable(
     root2,
     reviewers.map(
@@ -6384,7 +6385,7 @@ var runReviews = async (root2, wanted) => {
   const failures = [];
   const release = takeLock(root2);
   try {
-    await askEach({ root: root2, phase, kind, base, env: env2, out, failures }, reviewers);
+    await askEach({ root: root2, phase, kind, base, providers, env: env2, out, failures }, reviewers);
   } finally {
     release();
   }

@@ -58,14 +58,17 @@ export const run = (wanted: Start): Promise<Run> =>
     const child = start(wanted);
     const stdout = tail(KEPT_OUTPUT);
     const stderr = tail(KEPT_ERRORS);
-    const late = new AbortController();
-    const finish = (code: number | null): void =>
-      done({ isLate: late.signal.aborted, code, stdout: stdout.text(), stderr: stderr.text() });
+    const finish = (isLate: boolean, code: number | null): void =>
+      done({ isLate, code, stdout: stdout.text(), stderr: stderr.text() });
+    const closedInTime = (code: number | null): void => {
+      clearTimeout(timer);
+      finish(false, code);
+    };
     const timer = setTimeout(() => {
-      late.abort();
+      child.off('close', closedInTime).on('close', (code) => finish(true, code));
       killTree(child);
       // For a program that holds its output open past the kill.
-      setTimeout(() => finish(null), KILL_WAIT_MS);
+      setTimeout(() => finish(true, null), KILL_WAIT_MS);
     }, wanted.timeoutMs);
     child.stdout.on('data', stdout.add);
     child.stderr.on('data', stderr.add);
@@ -76,8 +79,5 @@ export const run = (wanted: Start): Promise<Run> =>
       clearTimeout(timer);
       fail(error);
     });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      finish(code);
-    });
+    child.on('close', closedInTime);
   });
