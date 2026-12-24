@@ -33,28 +33,26 @@ const positionOf = (file: File, line: Line, at: Inside & { readonly i: number })
 };
 
 // Every value of every assignment on the line, each name and value once.
-const addAll = (position: Position, out: Found[]): void => {
-  const seen = new Set<string>();
+const allOn = (position: Position): readonly Found[] => {
   const after = { index: 0 };
-  for (const start of [0, ...position.next.slice(0, MAX_PER_LINE - 1)]) {
-    for (const [name, value] of valuesAt(position, start, after)) {
-      const id = `${name}=${value}`;
-      if (!seen.has(id)) out.push([name, value]);
-      seen.add(id);
-    }
-  }
+  const starts = [0, ...position.next.slice(0, MAX_PER_LINE - 1)];
+  const found = starts.flatMap((start) => valuesAt(position, start, after));
+  const once = new Map(
+    found.map((pair): [string, Found] => [`${pair[0]}=${pair[1]}`, [pair[0], pair[1]]]),
+  );
+  return [...once.values()];
 };
 
-const readRow = (file: File, i: number, out: Found[]): void => {
+const readRow = (file: File, i: number): readonly Found[] => {
   const text = file.lines[i] ?? '';
   const { open, settings } = file;
   const inside = i <= open.until;
   const closes = inside && i === open.until ? open.at : -1;
-  if (!inside && isComment(text)) return;
+  if (!inside && isComment(text)) return [];
   const line = readLine(text);
   tell(line, { inside, closes }, settings);
-  if (isComment(text)) return;
-  addAll(positionOf(file, line, { i, inside, closes }), out);
+  if (isComment(text)) return [];
+  return allOn(positionOf(file, line, { i, inside, closes }));
 };
 
 export const parseEnv = (
@@ -72,7 +70,5 @@ export const parseEnv = (
     settings: { shell, crowded, unread, written, assigned },
     open: { until: -1, at: 0 },
   };
-  const out: Found[] = [];
-  for (const i of file.lines.keys()) readRow(file, i, out);
-  return out;
+  return [...file.lines.keys()].flatMap((i) => readRow(file, i));
 };

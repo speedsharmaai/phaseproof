@@ -47,33 +47,28 @@ const textOf = (file: string): FileRead => {
   }
 };
 
-type Gathered = {
-  readonly services: readonly string[];
-  readonly found: string[];
-  readonly unread: string[];
-  readonly crowded: Set<string>;
-  readonly unclear: Unclear[];
+type FromFile = {
+  readonly rel: string;
+  readonly values: readonly string[];
+  readonly isUnread: boolean;
+  readonly isCrowded: boolean;
+  // The assignments a shell would not take as written.
+  readonly names: readonly string[];
 };
 
-const add = ({ found }: Gathered, value: unknown): void => {
-  for (const one of hideable(value)) found.push(one);
-};
-
-const fromFile = (into: Gathered, root: string, rel: string): void => {
+const fromFile = (root: string, rel: string, services: readonly string[]): FromFile => {
   const read = textOf(join(root, rel));
-  if (!('text' in read)) {
-    if (read.isUnread) into.unread.push(rel);
-    return;
-  }
+  const nothing = { rel, values: [], isUnread: false, isCrowded: false, names: [] };
+  if (!('text' in read)) return { ...nothing, isUnread: read.isUnread };
   const names = new Set<string>();
+  const crowded = new Set<string>();
   const values = readEnv(read.text, {
     shell: rel.split('/').pop() === '.envrc',
-    services: into.services,
-    crowded: () => into.crowded.add(rel),
+    services,
+    crowded: () => crowded.add(rel),
     unread: (name) => names.add(name),
   });
-  if (names.size) into.unclear.push({ file: rel, names: [...names] });
-  for (const value of values) add(into, value);
+  return { ...nothing, values, isCrowded: crowded.size > 0, names: [...names] };
 };
 
 type Listing = { readonly redact?: unknown };
@@ -92,35 +87,34 @@ const isShort = (value: unknown): boolean => {
   return Number(length) < MIN_LENGTH;
 };
 
-const gathering = (manifest: unknown): Gathered => ({
-  services: Object.keys(Object(propertyOf(manifest, 'services') ?? {})),
-  found: [],
-  unread: [],
-  crowded: new Set(),
-  unclear: [],
-});
+const servicesOf = (manifest: unknown): readonly string[] =>
+  Object.keys(Object(propertyOf(manifest, 'services') ?? {}));
 
 // "redact" in sim.json first, so a limit never drops one, then env files and secret headers.
 export const collectSecrets = (
   root: string,
   { manifest = {}, scenarios = [] }: SecretSources = {},
 ): Secrets => {
-  const into = gathering(manifest);
+  const services = servicesOf(manifest);
   const listed = listedIn(manifest);
-  for (const value of listed) add(into, value);
   const env = envFiles(root);
-  for (const rel of env.unreadable) into.unread.push(rel);
-  for (const rel of env.files) fromFile(into, root, rel);
-  for (const value of headerValues({ scenarios })) add(into, value);
-  const all = [...new Set(into.found)];
+  const read = env.files.map((rel) => fromFile(root, rel, services));
+  const values = [
+    ...listed,
+    ...read.flatMap((file) => file.values),
+    ...headerValues({ scenarios }),
+  ];
+  const all = [...new Set(values.flatMap(hideable))];
   return {
     secrets: all.slice(0, MAX_SECRETS),
     dropped: Math.max(0, all.length - MAX_SECRETS),
     skipped: env.skipped,
     unsearched: env.unsearched,
     short: listed.filter(isShort).length,
-    unread: into.unread,
-    crowded: [...into.crowded],
-    unclear: into.unclear,
+    unread: [...env.unreadable, ...read.filter((file) => file.isUnread).map((file) => file.rel)],
+    crowded: read.filter((file) => file.isCrowded).map((file) => file.rel),
+    unclear: read
+      .filter((file) => file.names.length > 0)
+      .map(({ rel, names }) => ({ file: rel, names })),
   };
 };

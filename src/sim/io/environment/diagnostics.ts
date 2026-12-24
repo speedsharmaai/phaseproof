@@ -46,18 +46,20 @@ const diskDiagnostics = (root: string): readonly Diagnostic[] => {
 };
 
 // The images of the simulation, the probe's first. A manifest with problems leaves only that one.
-const simImages = ({ root, docker }: Looking, found: Diagnostic[]): readonly string[] => {
+type Images = { readonly problems: readonly Diagnostic[]; readonly images: readonly string[] };
+
+const simImages = ({ root, docker }: Looking): Images => {
   const listed = attempt(() => {
     const compose = { root, project: projectName(root) };
     return docker.sync(composeArgs(compose, loadManifest(root), ['config', '--images']));
   });
   if (!listed.ok) {
-    found.push(warn(`${MANIFEST} has problems; sim up will say which`));
-    return [PROBE_IMAGE];
+    const problem = warn(`${MANIFEST} has problems; sim up will say which`);
+    return { problems: [problem], images: [PROBE_IMAGE] };
   }
-  if (listed.value.status !== 0) return [PROBE_IMAGE];
+  if (listed.value.status !== 0) return { problems: [], images: [PROBE_IMAGE] };
   const images = listed.value.stdout.split('\n').map((line) => line.trim());
-  return [PROBE_IMAGE, ...images.filter(Boolean)];
+  return { problems: [], images: [PROBE_IMAGE, ...images.filter(Boolean)] };
 };
 
 const look = (looking: Looking, found: Diagnostic[]): void => {
@@ -75,7 +77,8 @@ const look = (looking: Looking, found: Diagnostic[]): void => {
   found.push(ok(`Docker daemon ${server.stdout.trim()}`));
   found.push(composeVersion(docker));
   found.push(...diskDiagnostics(root));
-  const images = simImages(looking, found);
+  const { problems, images } = simImages(looking);
+  found.push(...problems);
   found.push(...archIssues(docker, images).map(warn));
 };
 
