@@ -1,1 +1,1 @@
-export { closedReason, decide, judge, type ToolCall } from './judge';
+export { closedReason, judge } from './judge';

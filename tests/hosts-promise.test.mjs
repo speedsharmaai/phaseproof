@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path';
 import { fieldsOf, fileAt, parseMessage } from './internals/hosts/call.mjs';
 import { CLOSED_WORDS } from './internals/hosts/closed-words.mjs';
 import { HOSTS, hostArg } from './internals/hosts/index.mjs';
-import { closedReason, decide, judge } from './internals/hosts/judge.mjs';
+import { closedReason, judge } from './internals/hosts/judge.mjs';
+import { decide } from './internals/lib/decide.mjs';
 import { neutral, parseArgs, say } from './internals/hosts/neutral.mjs';
 import { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken } from './internals/hosts/promise.mjs';
 import { reasonFor, sentence } from './internals/hosts/wording.mjs';
@@ -160,7 +161,7 @@ test('the words for a changed scope name what changed', () => {
   assert.match(words({ isQuick: false }), /Get the docs reviewed again/);
 });
 
-test('judge, decide and closedReason answer in words', (t) => {
+test('judge and closedReason answer in words, and the old decide call still does', (t) => {
   const root = project(t);
   const denied = judge({ root, write: ['src/a.js'] });
   assert.equal(denied.reason, `phaseproof: ${closedReason(root)}`);

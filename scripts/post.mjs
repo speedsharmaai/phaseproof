@@ -1441,46 +1441,6 @@ var BY_QUOTE = {
 // src/gate/shell/owner-word.ts
 var MAX_READ = 64 * 1024;
 
-// src/gate/violation.ts
-var SHOWN = 10;
-var list = (files) => firstFew(files, SHOWN);
-var sentence = (files, say4) => files?.length ? [say4(list(files))] : [];
-var shortened2 = (reason) => {
-  const [first = ""] = reason.replace(/^phaseproof: /, "").split(/\.\s/);
-  return `${first.replace(/\.$/, "")}.`;
-};
-var describeViolation = (phaseReason, { changed, committed, discarded, overwritten }, what = "shell command") => [
-  ...sentence(
-    changed,
-    (names) => `phaseproof: code changed during that ${what} while code is closed: ${names}.`
-  ),
-  ...sentence(
-    overwritten,
-    (names) => `phaseproof: these files already had the owner's uncommitted changes, and the command overwrote them: ${names}.`
-  ),
-  ...sentence(
-    discarded,
-    (names) => `phaseproof: uncommitted changes that existed before the command are gone now: ${names}.`
-  ),
-  ...sentence(
-    committed,
-    (names) => `phaseproof: HEAD moved during that command (commit, reset or checkout), and the code it points to differs from before: ${names}.`
-  ),
-  'phaseproof did not touch any file. Do not modify, restore, move or delete these files, and do not run git checkout, restore, reset, stash or clean to "fix" this.',
-  "Stop, tell the owner exactly what you ran, and wait for their decision.",
-  `Code is closed because ${shortened2(phaseReason)}`
-].join(" ");
-var ownerNotice = ({ changed, committed, discarded, overwritten = [] }, what = "shell command") => {
-  const plain2 = changed.filter((path) => !overwritten.includes(path));
-  const parts = [
-    ...sentence(plain2, (names) => `changed ${names}`),
-    ...sentence(overwritten, (names) => `overwrote your uncommitted changes in ${names}`),
-    ...sentence(discarded, (names) => `wiped your uncommitted changes in ${names}`),
-    ...sentence(committed, (names) => `moved HEAD, so the committed code in ${names} is different`)
-  ];
-  return `phaseproof: while the phase is closed, a ${what} ${parts.join("; ")}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
-};
-
 // src/hosts/closed-words.ts
 var listOf = (files) => {
   const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
@@ -1597,12 +1557,12 @@ var CALL_WORDS = {
   "signed-file": ({ path, phase }) => `${path} is signed with phase ${phase}, which needs proof: the simulation was approved with the scope and stays as it is. If it is wrong, stop and tell the owner; they approve again after the change.`
 };
 var WORDS = { ...CLOSED_WORDS, ...CALL_WORDS };
-var sentence2 = ({ kind, facts }, host = "claude") => WORDS[kind](facts, host);
+var sentence = ({ kind, facts }, host = "claude") => WORDS[kind](facts, host);
 
 // src/hosts/io/judge.ts
 var closedReason = (root) => {
   const closed = closedState(root);
-  return closed ? sentence2(closed) : null;
+  return closed ? sentence(closed) : null;
 };
 
 // src/lib/history.mjs
@@ -1859,6 +1819,46 @@ var read5 = (raw2) => {
   return neutral(input, { toolName: fields["tool_name"], rawArgs: fields["tool_input"] }, TOOLS3);
 };
 var answer5 = (decision) => decision?.kind === "deny" ? say2("", 2, phrase(decision.reason)) : say2("");
+
+// src/hosts/report-words.ts
+var SHOWN = 10;
+var list = (files) => firstFew(files, SHOWN);
+var sentence2 = (files, say4) => files?.length ? [say4(list(files))] : [];
+var shortened2 = (reason) => {
+  const [first = ""] = reason.replace(/^phaseproof: /, "").split(/\.\s/);
+  return `${first.replace(/\.$/, "")}.`;
+};
+var describeViolation = (phaseReason, { changed, committed, discarded, overwritten }, what = "shell command") => [
+  ...sentence2(
+    changed,
+    (names) => `phaseproof: code changed during that ${what} while code is closed: ${names}.`
+  ),
+  ...sentence2(
+    overwritten,
+    (names) => `phaseproof: these files already had the owner's uncommitted changes, and the command overwrote them: ${names}.`
+  ),
+  ...sentence2(
+    discarded,
+    (names) => `phaseproof: uncommitted changes that existed before the command are gone now: ${names}.`
+  ),
+  ...sentence2(
+    committed,
+    (names) => `phaseproof: HEAD moved during that command (commit, reset or checkout), and the code it points to differs from before: ${names}.`
+  ),
+  'phaseproof did not touch any file. Do not modify, restore, move or delete these files, and do not run git checkout, restore, reset, stash or clean to "fix" this.',
+  "Stop, tell the owner exactly what you ran, and wait for their decision.",
+  `Code is closed because ${shortened2(phaseReason)}`
+].join(" ");
+var ownerNotice = ({ changed, committed, discarded, overwritten = [] }, what = "shell command") => {
+  const plain2 = changed.filter((path) => !overwritten.includes(path));
+  const parts = [
+    ...sentence2(plain2, (names) => `changed ${names}`),
+    ...sentence2(overwritten, (names) => `overwrote your uncommitted changes in ${names}`),
+    ...sentence2(discarded, (names) => `wiped your uncommitted changes in ${names}`),
+    ...sentence2(committed, (names) => `moved HEAD, so the committed code in ${names} is different`)
+  ];
+  return `phaseproof: while the phase is closed, a ${what} ${parts.join("; ")}. phaseproof did not touch any file. Claude was asked to stop and wait for you.`;
+};
 
 // src/hosts/index.ts
 var HOSTS = { claude: claude_exports, codex: codex_exports, copilot: copilot_exports, gemini: gemini_exports, antigravity: antigravity_exports };
