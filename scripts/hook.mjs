@@ -1880,8 +1880,15 @@ var changedPaths = (root, repo, docPaths) => {
 };
 
 // src/gate/io/snapshot.ts
-import { existsSync as existsSync6, lstatSync as lstatSync7, mkdirSync as mkdirSync3, readdirSync as readdirSync5, renameSync, rmSync as rmSync2 } from "node:fs";
-import { writeFileSync as writeFileSync2 } from "node:fs";
+import {
+  existsSync as existsSync6,
+  lstatSync as lstatSync7,
+  mkdirSync as mkdirSync3,
+  readdirSync as readdirSync5,
+  renameSync,
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
 import { join as join10, resolve as resolve5 } from "node:path";
 
 // src/gate/io/describe.ts

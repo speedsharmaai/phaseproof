@@ -1,7 +1,14 @@
 // Records the dirty code before a shell command runs, inside .git, where git clean and stash
 // cannot reach it.
-import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
-import { writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { attempt, readOrDefault, sha256 } from '../../kernel';
 import { loadConfig } from '../../phase/io';

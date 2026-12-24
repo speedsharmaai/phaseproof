@@ -1399,7 +1399,15 @@ var headHashes = (repo, paths) => {
 };
 
 // src/gate/io/snapshot.ts
-import { existsSync as existsSync5, lstatSync as lstatSync8, mkdirSync as mkdirSync2, readdirSync as readdirSync4, renameSync, rmSync as rmSync2 } from "node:fs";
+import {
+  existsSync as existsSync5,
+  lstatSync as lstatSync8,
+  mkdirSync as mkdirSync2,
+  readdirSync as readdirSync4,
+  renameSync,
+  rmSync as rmSync2,
+  writeFileSync as writeFileSync2
+} from "node:fs";
 import { join as join10, resolve as resolve4 } from "node:path";
 
 // src/gate/io/describe.ts
