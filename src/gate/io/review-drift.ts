@@ -1,8 +1,15 @@
 import { readJson } from '../../kernel/io';
 import { hostsOther } from '../../phase/io';
 import { driftSince } from '../fingerprint';
-import { cannotRead, hiddenEntries, noBase, notCompared, readReviewRecord } from '../review-drift';
-import { withHidden, type ReviewDrift } from '../review-drift';
+import {
+  cannotRead,
+  hiddenEntries,
+  noBase,
+  notCompared,
+  readReviewRecord,
+  withHidden,
+  type ReviewDrift,
+} from '../review-drift';
 import { readFingerprint } from './fingerprint';
 import { LITERAL, spawnGit } from './git';
 import { baseOf, reviewRecordFile } from './review-records';
