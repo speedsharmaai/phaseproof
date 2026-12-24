@@ -2,7 +2,7 @@
 
 // src/cli/main.mjs
 import { existsSync as existsSync20, mkdirSync as mkdirSync18, rmSync as rmSync15 } from "node:fs";
-import { join as join55 } from "node:path";
+import { join as join56 } from "node:path";
 import { spawnSync as spawnSync12 } from "node:child_process";
 
 // src/phase/documents.ts
@@ -640,13 +640,13 @@ var kindFindings = (entry2) => {
   ];
 };
 var fieldFindings = (entry2) => {
-  const fields2 = PROVIDER_FIELDS[String(entry2["kind"])];
-  if (!fields2) {
+  const fields3 = PROVIDER_FIELDS[String(entry2["kind"])];
+  if (!fields3) {
     const kind = JSON.stringify(entry2["kind"]);
     return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry2).filter((field2) => !fields2.includes(field2)).map((field2) => {
-    const known = fields2.join(", ");
+  const unknown = Object.keys(entry2).filter((field2) => !fields3.includes(field2)).map((field2) => {
+    const known = fields3.join(", ");
     return [field2, `is not a setting of a ${entry2["kind"]} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry2), ...kindFindings(entry2)];
@@ -658,11 +658,11 @@ var providerProblems = (name, entry2) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields2 = fieldFindings(entry2).map(([field2, message]) => ({
+  const fields3 = fieldFindings(entry2).map(([field2, message]) => ({
     key: `providers.${name}.${field2}`,
     message
   }));
-  return [...unusable2, ...fields2];
+  return [...unusable2, ...fields3];
 };
 var isSettings = (entry2, name) => providerProblems(name, entry2).length === 0;
 
@@ -885,10 +885,10 @@ var chosenEffort = (row3, effort, prefix) => {
 };
 var tierChoice = (row3, entry2, prefix) => {
   const message = 'is not a setting. Use "model" and "effort"';
-  const fields2 = unknownFields(prefix, entry2, { fields: ENTRY_KEYS.role, message });
+  const fields3 = unknownFields(prefix, entry2, { fields: ENTRY_KEYS.role, message });
   const model = chosenModel(row3, entry2["model"], prefix);
   const effort = chosenEffort(model.row, entry2["effort"], prefix);
-  return { row: effort.row, problems: [...fields2, ...model.problems, ...effort.problems] };
+  return { row: effort.row, problems: [...fields3, ...model.problems, ...effort.problems] };
 };
 var headOf = (row3, entry2, at4) => {
   if (!isRecord(entry2)) {
@@ -942,8 +942,8 @@ var resolveRoles = (raw, known) => {
 };
 
 // src/phase/roles/signed.ts
-var signedRoles = (table2) => table2.map(({ role: role2, model, effort, outside, first: first2 }) => {
-  const others = outside?.length ? [outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
+var signedRoles = (table2) => table2.map(({ role: role2, model, effort, outside: outside2, first: first2 }) => {
+  const others = outside2?.length ? [outside2.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
   const row3 = [role2, model, effort, ...others];
   if (!first2) return row3;
   const reviewer = [first2.provider, first2.model, first2.settings];
@@ -1722,27 +1722,27 @@ var hashFor = (providers, name) => {
   return provider ? settingsHash(provider) : null;
 };
 var signedIn = (row3, providers, all) => {
-  const outside = all.filter((other) => other.role === row3.role);
+  const outside2 = all.filter((other) => other.role === row3.role);
   const first2 = row3.first && {
     ...row3.first,
     settings: hashFor(providers, row3.first.provider)
   };
-  return { ...row3, ...first2 ? { first: first2 } : {}, ...outside.length ? { outside } : {} };
+  return { ...row3, ...first2 ? { first: first2 } : {}, ...outside2.length ? { outside: outside2 } : {} };
 };
 var assembleRoles = (section, loaded) => {
   const { providers } = loaded;
   const raw = section.present ? section.raw : void 0;
   const resolved = resolveRoles(raw, Object.keys(providers));
-  const outside = resolved.outside.map((other) => ({
+  const outside2 = resolved.outside.map((other) => ({
     ...other,
     settings: hashFor(providers, other.provider)
   }));
-  const table2 = resolved.table.map((row3) => signedIn(row3, providers, outside));
-  const usesProviders = outside.length > 0 || table2.some((row3) => row3.first);
+  const table2 = resolved.table.map((row3) => signedIn(row3, providers, outside2));
+  const usesProviders = outside2.length > 0 || table2.some((row3) => row3.first);
   return {
     present: section.present,
     table: table2,
-    outside,
+    outside: outside2,
     problems: [...resolved.problems, ...usesProviders ? loaded.problems : []]
   };
 };
@@ -1859,8 +1859,8 @@ var treeEntries = (output2) => nulList(output2).map((entry2) => {
 var plusPath = (line) => {
   const written2 = line.slice(4);
   if (!written2.startsWith('"')) return sideB(written2.replace(/\t$/, ""));
-  const unquoted2 = attempt(() => parseJson(written2.replace(/\t.*$/, "")));
-  return unquoted2.ok && typeof unquoted2.value === "string" ? sideB(unquoted2.value) : null;
+  const unquoted3 = attempt(() => parseJson(written2.replace(/\t.*$/, "")));
+  return unquoted3.ok && typeof unquoted3.value === "string" ? sideB(unquoted3.value) : null;
 };
 var sideB = (path) => path.startsWith("b/") ? path.slice(2) : null;
 var numstat = (output2) => {
@@ -2375,7 +2375,7 @@ function codexSkill(source, templates) {
   const description = field2("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
   if (!name || !description) return null;
   const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
-  const note2 = [
+  const note3 = [
     "",
     "This skill was written for a tool with separate agents. Here there are none: where it says to send an agent or a role, do that work in this session. The docs review and the code review are never yours: run `phaseproof review docs` or `phaseproof review code`, and read what it prints. `phaseproof approve`, `allow`, `install` and `uninstall` are typed by the owner in their own terminal; ask for them and wait.",
     ""
@@ -2384,7 +2384,7 @@ function codexSkill(source, templates) {
 name: phaseproof-${name}
 description: ${description}
 ---
-${note2}${body}` };
+${note3}${body}` };
 }
 function codexSkills(pluginRoot = PLUGIN_ROOT) {
   const dir = join13(pluginRoot, "skills");
@@ -2618,8 +2618,8 @@ function uninstallHost(root2, host, { out = () => {
   if (!record2) throw new Error(`${host} is not installed in this project`);
   const notes = [];
   for (const f of installedFiles(record2)) {
-    const note2 = removeOne(root2, f);
-    if (note2) notes.push(note2);
+    const note3 = removeOne(root2, f);
+    if (note3) notes.push(note3);
   }
   for (const d of [...Array.isArray(record2.dirs) ? record2.dirs : []].reverse()) {
     try {
@@ -2971,8 +2971,8 @@ var listUnused = (registry, { unused }) => unused.flatMap((each) => {
   const { kind, key, folder, file, line } = each;
   const found2 = kind === "http" ? [] : registry.find(key, folder);
   const targets = found2.filter((slot) => slot.folder === folder);
-  const note2 = `${each.package} (no import found)`;
-  for (const slot of targets) registry.add(slot, { type: "package", file, line, note: note2 });
+  const note3 = `${each.package} (no import found)`;
+  for (const slot of targets) registry.add(slot, { type: "package", file, line, note: note3 });
   return targets.length ? [] : [rowOf(each)];
 }).sort(byFileAndLine);
 var listNotChecked = ({ notChecked }) => notChecked.map(rowOf);
@@ -3079,11 +3079,11 @@ var declaredAt = ({ declaring: declaring2, wanted }) => {
     ...isElsewhere ? { root: file } : {}
   };
 };
-var imported = ({ file, line, note: note2 }) => ({
+var imported = ({ file, line, note: note3 }) => ({
   type: "import",
   file,
   line,
-  ...note2 ? { note: note2 } : {}
+  ...note3 ? { note: note3 } : {}
 });
 var addImported = (registry, declared2, found2) => {
   const { declaring: declaring2, wanted } = declared2;
@@ -3165,7 +3165,7 @@ var join14 = (joining) => {
 var MAX_PER_FILE = 20;
 var tidy = (unread2) => {
   const reasons = /* @__PURE__ */ new Map();
-  const listed7 = unread2.filter((each) => {
+  const listed8 = unread2.filter((each) => {
     const { file } = each;
     const reason2 = "reason" in each ? each.reason : "";
     const seen = reasons.get(file) ?? /* @__PURE__ */ new Set();
@@ -3177,7 +3177,7 @@ var tidy = (unread2) => {
   const more = [...reasons].flatMap(
     ([file, seen]) => seen.size > MAX_PER_FILE ? [{ file, more: seen.size - MAX_PER_FILE }] : []
   );
-  return [...listed7, ...more];
+  return [...listed8, ...more];
 };
 
 // src/stack/sources/import-lines.ts
@@ -3725,8 +3725,8 @@ var finished = (line, { kind, keys, values }) => kind === KIND2.list ? listNode(
   values.map((each, index) => ({ key: keys[index] ?? "", line, value: each }))
 );
 var closeCollection = (flow) => {
-  const closed = flow.open.pop();
-  return closed ? attach2(flow, finished(flow.line, closed)) : unclosed(flow);
+  const closed2 = flow.open.pop();
+  return closed2 ? attach2(flow, finished(flow.line, closed2)) : unclosed(flow);
 };
 var addKey = (flow, key) => void flow.open.at(-1)?.keys.push(key);
 var attachScalar = (flow, scalar3) => attach2(flow, { line: flow.line, scalar: scalar3 });
@@ -3984,11 +3984,11 @@ var closeFor = (reading, row3) => {
     return Boolean(top2) && !(top2 && row3 && accepts(top2, row3));
   };
   while (closes()) {
-    const closed = reading.frames.pop();
-    if (!closed) break;
-    const node = finish(closed, row3);
-    if (!closed.handOver) return node;
-    closed.handOver(node);
+    const closed2 = reading.frames.pop();
+    if (!closed2) break;
+    const node = finish(closed2, row3);
+    if (!closed2.handOver) return node;
+    closed2.handOver(node);
   }
   return null;
 };
@@ -4133,9 +4133,9 @@ var gemOf = (line) => {
   const text = line.trimStart();
   const head = /^gem(?![A-Za-z0-9_])[ \t\r\n]*(?:\([ \t\r\n]*)?(["'])/.exec(text);
   if (!head) return null;
-  const [opening, quote = ""] = head;
-  const end = text.indexOf(quote, opening.length);
-  const pkg = end < 0 ? "" : text.slice(opening.length, end);
+  const [opening2, quote = ""] = head;
+  const end = text.indexOf(quote, opening2.length);
+  const pkg = end < 0 ? "" : text.slice(opening2.length, end);
   return pkg && !/["']/.test(pkg) ? { pkg, rest: text.slice(end + 1) } : null;
 };
 var isEnd = (line) => /^\s*end(?![A-Za-z0-9_])/.test(line);
@@ -4289,7 +4289,7 @@ var TOKEN = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|[{}[\]:]|[^\s"{}[\]:]+/g;
 var tokensOf = (text) => text.split("\n").flatMap(
   (line, index) => (line.match(TOKEN) ?? []).map((token) => ({ text: token, line: index + 1 }))
 );
-var unescaped = (quoted4) => (quoted4 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
+var unescaped = (quoted3) => (quoted3 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
 var noteKey = (sections, path, key) => {
   const name = unescaped(key.text);
   const [, above] = path;
@@ -4451,25 +4451,25 @@ var pipName = (text) => REQUIREMENT.exec(text)?.[1] ?? null;
 
 // src/stack/readers/toml.ts
 var STRING2 = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
-var contentOf = (quoted4) => {
-  const inner = quoted4.slice(1, -1);
-  const isEscaped = quoted4.startsWith('"') && inner.includes("\\");
+var contentOf = (quoted3) => {
+  const inner = quoted3.slice(1, -1);
+  const isEscaped = quoted3.startsWith('"') && inner.includes("\\");
   return isEscaped ? inner.replace(/\\([\s\S])/g, "$1") : inner;
 };
 var quotedStrings = (line) => {
   const found2 = [];
-  for (const [quoted4] of line.matchAll(STRING2)) {
-    if (quoted4.length === 1) break;
-    found2.push(contentOf(quoted4));
+  for (const [quoted3] of line.matchAll(STRING2)) {
+    if (quoted3.length === 1) break;
+    found2.push(contentOf(quoted3));
   }
   return found2;
 };
 var lengthOf = (pattern, line) => pattern.exec(line)?.[0].length ?? 0;
 var tableHead = (line) => {
   const open2 = lengthOf(/^\[*/, line);
-  const close3 = line.length - lengthOf(/(?<!\])\]+$/, line);
-  if (open2 === 0 || close3 === line.length) return null;
-  const name = line.slice(open2, close3).trim();
+  const close4 = line.length - lengthOf(/(?<!\])\]+$/, line);
+  if (open2 === 0 || close4 === line.length) return null;
+  const name = line.slice(open2, close4).trim();
   return name && !name.includes("]") ? name : null;
 };
 var BRACKET = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|'[^']*'?|[[\]]/g;
@@ -4808,8 +4808,8 @@ var followIncludes = (root2, first2, includes) => {
   const follow = (from, list2, depth) => {
     const taken2 = list2.slice(0, MAX_INCLUDES);
     const reason2 = `more than ${MAX_INCLUDES} includes, the rest not followed`;
-    const note2 = list2.length > MAX_INCLUDES ? [{ file: from, reason: reason2 }] : [];
-    return joined([nothing(note2), ...taken2.map((include) => one(from, include, depth))]);
+    const note3 = list2.length > MAX_INCLUDES ? [{ file: from, reason: reason2 }] : [];
+    return joined([nothing(note3), ...taken2.map((include) => one(from, include, depth))]);
   };
   return follow(first2, includes, 1);
 };
@@ -5603,9 +5603,9 @@ var note = (history) => {
   ];
 };
 var reportText = (phases, history) => {
-  const closed = phases.filter((phase) => phase.gateWarnings !== null).length;
+  const closed2 = phases.filter((phase) => phase.gateWarnings !== null).length;
   const warnings2 = phases.reduce((total, phase) => total + (phase.gateWarnings ?? 0), 0);
-  const totals = `${plural(closed, "phase")} closed. ${plural(history.length, "review")} recorded (docs, design and code), ${failedIn(history)} failed, ${plural(blockersIn(history), "blocker finding")} across them, ${plural(warnings2, "gate warning")}.`;
+  const totals = `${plural(closed2, "phase")} closed. ${plural(history.length, "review")} recorded (docs, design and code), ${failedIn(history)} failed, ${plural(blockersIn(history), "blocker finding")} across them, ${plural(warnings2, "gate warning")}.`;
   return [
     "phaseproof report",
     "",
@@ -5707,9 +5707,9 @@ var diagnose = (root2, { name, provider }, env2) => {
 };
 var providerDiagnostics = (root2, env2 = process.env) => {
   const { providers } = loadProviders(root2);
-  const { outside, table: table2 } = loadRoles(root2);
+  const { outside: outside2, table: table2 } = loadRoles(root2);
   const names2 = /* @__PURE__ */ new Set([
-    ...outside.map((reviewer) => reviewer.provider),
+    ...outside2.map((reviewer) => reviewer.provider),
     ...table2.flatMap((row3) => row3.first?.provider ?? [])
   ]);
   return [...names2].flatMap((name) => {
@@ -5993,11 +5993,11 @@ var KILL_WAIT_MS = 1500;
 var tail = (limit) => {
   const chunks2 = [];
   const text = () => chunks2.join("").slice(-limit);
-  const add = (chunk) => {
+  const add3 = (chunk) => {
     chunks2.push(String(chunk));
     if (chunks2.length > 64) chunks2.splice(0, chunks2.length, text());
   };
-  return { add, text };
+  return { add: add3, text };
 };
 var killTree = (child) => {
   const killed = attempt(() => {
@@ -6357,9 +6357,9 @@ var approvalFor = (root2, { phase, kind }) => {
 };
 var chosen2 = (root2, wanted) => {
   const { kind, only = null, outsideOnly = false } = wanted;
-  const listed7 = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
+  const listed8 = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
   const first2 = outsideOnly ? null : firstReviewer2(root2, kind);
-  const all = first2 ? [first2, ...listed7] : listed7;
+  const all = first2 ? [first2, ...listed8] : listed8;
   if (!only) return all;
   const named2 = all.filter((reviewer) => reviewer.provider === only);
   if (!named2.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
@@ -6437,8 +6437,8 @@ var describeOutside = (root2, reviewer) => {
     return provider.kind === "http" ? hostOf(provider) : `the command ${where(provider)}`;
   };
   const need = required ? "required" : "advisory";
-  const note2 = state === "allowed" ? "" : `, ${state.toUpperCase()}`;
-  return `${role2} + ${name} (${model}) at ${address()}, ${need}${note2}`;
+  const note3 = state === "allowed" ? "" : `, ${state.toUpperCase()}`;
+  return `${role2} + ${name} (${model}) at ${address()}, ${need}${note3}`;
 };
 var outsideInUse = (root2) => existsSync11(allowFile(root2)) || loadRoles(root2).outside.length > 0;
 
@@ -6770,9 +6770,9 @@ var serviceProblems = (name, service) => {
   const message = `service "${name}" has health "${service["health"]}", which is not known: use "healthcheck" or "exit0"`;
   return [problem2(`${at4}.health`, message)];
 };
-var servicesProblems = (listed7) => {
-  const services = isRecord(listed7) ? listed7 : {};
-  const isEmpty = !isRecord(listed7) || Object.keys(services).length === 0;
+var servicesProblems = (listed8) => {
+  const services = isRecord(listed8) ? listed8 : {};
+  const isEmpty = !isRecord(listed8) || Object.keys(services).length === 0;
   const message = "list every service of the simulation, each with how to tell it is healthy";
   return [
     ...unless(!isEmpty, "services", message),
@@ -7016,10 +7016,10 @@ var isLoopbackFree = (bindings) => {
   return bindings.length === 1 && at(first2, "HostIp") === "127.0.0.1" && ["", "0"].some((free) => free === at(first2, "HostPort"));
 };
 var portReasons = ({ door }, host) => {
-  const listed7 = [...portsOf(host["PortBindings"])].sort();
+  const listed8 = [...portsOf(host["PortBindings"])].sort();
   const wanted = door.ports.map(String).sort();
-  const published = isSame2(listed7, wanted) ? [] : [
-    `publishes ${listed7.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`
+  const published = isSame2(listed8, wanted) ? [] : [
+    `publishes ${listed8.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`
   ];
   const open2 = entriesOf3(host["PortBindings"]).filter(([, list2]) => !isLoopbackFree(list2)).map(
     () => "publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)"
@@ -7497,8 +7497,8 @@ var passColon = (flow, piece) => {
 };
 var inPlain = (flow, state, piece) => {
   const isKey = state.role === "key";
-  const isOver = piece === END3 || (isKey ? piece === ":" : END_OF_VALUE.includes(piece));
-  if (!isOver) {
+  const isOver2 = piece === END3 || (isKey ? piece === ":" : END_OF_VALUE.includes(piece));
+  if (!isOver2) {
     state.parts.push(piece);
     return state;
   }
@@ -7509,9 +7509,9 @@ var inPlain = (flow, state, piece) => {
 };
 var inQuotes = (flow, state, piece) => {
   const quote = state.parts[0];
-  const isOver = piece === END3 || !state.isEscaped && piece === quote;
+  const isOver2 = piece === END3 || !state.isEscaped && piece === quote;
   state.parts.push(piece);
-  if (!isOver) {
+  if (!isOver2) {
     const isEscaped = !state.isEscaped && quote === '"' && piece === "\\";
     return { ...state, isEscaped };
   }
@@ -7750,10 +7750,10 @@ var hiddenLines = (rules, scenarios) => {
   );
   const byCapture = new Map(ignored.map((rule) => [keyOf2(rule), rule]));
   return [...byCapture].flatMap(([key, rule]) => {
-    const fields2 = new Set(
+    const fields3 = new Set(
       ignored.filter((other) => keyOf2(other) === key).map((other) => other.field)
     );
-    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field2) => fields2.has(field2));
+    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field2) => fields3.has(field2));
     if (!isAll) return [];
     return [
       `sim/sim.json: noise: the rules for ${key} ignore every field it keeps, which hides the whole capture`
@@ -7932,27 +7932,27 @@ var isListedService = ({ kind, service }, services) => {
   if (kind === "fault" && /^\{\{[^{}]{1,100}\}\}$/.test(service)) return true;
   return Object.hasOwn(services, service);
 };
-var names = (step8, listed7) => {
+var names = (step8, listed8) => {
   const { door, api, service } = step8;
   return [
     ...when(
-      door !== void 0 && !Object.hasOwn(listed7.door, String(door)),
+      door !== void 0 && !Object.hasOwn(listed8.door, String(door)),
       "door",
       "must be a service listed under door in sim.json"
     ),
     ...when(
-      api !== void 0 && !Object.hasOwn(listed7.mocks, String(api)),
+      api !== void 0 && !Object.hasOwn(listed8.mocks, String(api)),
       "api",
       "must be an API listed under mocks in sim.json"
     ),
     ...when(
-      service !== void 0 && !isListedService(step8, listed7.services),
+      service !== void 0 && !isListedService(step8, listed8.services),
       "service",
       "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project"
     )
   ];
 };
-var sharedBroken = (step8, listed7) => {
+var sharedBroken = (step8, listed8) => {
   const { method, path, topic } = step8;
   return [
     ...timeoutBroken(step8),
@@ -7972,7 +7972,7 @@ var sharedBroken = (step8, listed7) => {
       "topic",
       'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"'
     ),
-    ...names(step8, listed7)
+    ...names(step8, listed8)
   ];
 };
 var isHeaders = (headers) => isShort(headers, 20) && isRecord(headers) && Object.values(headers).every((value2) => typeof value2 === "string");
@@ -7987,15 +7987,15 @@ var TEST_FILE2 = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
 var NO_SLEEP = "a fixed sleep is not allowed: use a wait step with a condition and a limit";
 var isArgument2 = (argument) => typeof argument === "string" && argument.length <= LIMITS2.text;
 var argvBroken = (argv) => {
-  const listed7 = Array.isArray(argv) ? argv : [];
-  if (!listed7.length || listed7.length > LIMITS2.argv || !listed7.every(isArgument2)) {
+  const listed8 = Array.isArray(argv) ? argv : [];
+  if (!listed8.length || listed8.length > LIMITS2.argv || !listed8.every(isArgument2)) {
     return [["argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`]];
   }
-  const [tool = ""] = listed7;
+  const [tool = ""] = listed8;
   if (tool.startsWith("-") || tool === "") {
     return [["argv", "must start with the name of a tool, not an option"]];
   }
-  const sleeps = listed7.some((argument) => argument.split(/[^A-Za-z0-9_]+/).includes("sleep"));
+  const sleeps = listed8.some((argument) => argument.split(/[^A-Za-z0-9_]+/).includes("sleep"));
   return when(sleeps, "argv", NO_SLEEP);
 };
 var isMessage = (value2) => typeof value2 === "string" ? value2.length <= LIMITS2.text : isRecord(value2);
@@ -8033,13 +8033,13 @@ var fieldsBroken = (step8) => ["match", "body"].flatMap((key) => {
   const isBad = step8["kind"] !== "request" && value2 !== void 0 && !isPaths;
   return when(isBad, key, "must be an object of dotted field paths");
 });
-var kindBroken = (step8, listed7) => {
+var kindBroken = (step8, listed8) => {
   const { kind, message } = step8;
   return [
     ...headersBroken(step8),
     ...kind === "run" ? argvBroken(step8["argv"]) : [],
     ...kind === "realtime" ? realtimeBroken(step8) : [],
-    ...kind === "browser" ? browserBroken(step8, listed7) : [],
+    ...kind === "browser" ? browserBroken(step8, listed8) : [],
     ...when(kind === "send" && !isMessage(message), "message", "must be text or one JSON object"),
     ...fieldsBroken(step8)
   ];
@@ -8190,7 +8190,7 @@ var countBroken = (steps, cleanup) => [
     `must be a list of at most ${LIMITS2.cleanup} steps`
   )
 ];
-var checkScenario = (scenario, listed7) => {
+var checkScenario = (scenario, listed8) => {
   if (!isRecord(scenario)) {
     return at2("file", [["scenario", "must hold one JSON object"]]);
   }
@@ -8202,7 +8202,7 @@ var checkScenario = (scenario, listed7) => {
   const found2 = all.flatMap((step8, index) => {
     const label = index < steps.length ? `step ${index + 1}` : `cleanup ${index - steps.length + 1}`;
     const isEarlier = (name) => (madeAt.get(name) ?? index) < index;
-    const context = { ...listed7, isEarlier };
+    const context = { ...listed8, isEarlier };
     return [
       ...stepFound(step8, context, { label, isPoll: false }),
       ...at2(label, captureBroken(step8, isEarlier))
@@ -8654,8 +8654,8 @@ var changedLines = ({ name, changed: changed3 }) => {
   ];
 };
 var captureLines = (verdict) => {
-  const { name, status: status2, note: note2 } = verdict;
-  if (status2 === "failed") return [`${name}: FAILED  ${String(note2)}`];
+  const { name, status: status2, note: note3 } = verdict;
+  if (status2 === "failed") return [`${name}: FAILED  ${String(note3)}`];
   if (status2 === "unchanged") return [`${name}: unchanged`];
   return status2 === "noisy" ? noisyLines(verdict) : changedLines(verdict);
 };
@@ -8663,10 +8663,10 @@ var describe2 = (verdict) => [
   ...captureLines(verdict),
   ...(verdict.screens ?? []).map((screen) => screenLine(verdict.name, screen))
 ];
-var unfit = ({ name, status: status2, note: note2 }, listed7) => {
-  if (status2 === "failed") return [`${name} did not pass: ${String(note2)}`];
+var unfit = ({ name, status: status2, note: note3 }, listed8) => {
+  if (status2 === "failed") return [`${name} did not pass: ${String(note3)}`];
   if (status2 === "noisy") return [`${name} is noisy, so a change in it cannot be trusted`];
-  if (status2 === "changed" && !listed7.includes(name)) {
+  if (status2 === "changed" && !listed8.includes(name)) {
     return [`${name} changed, and **Changes behaviour:** in the scope does not list it`];
   }
   return [];
@@ -8676,9 +8676,9 @@ var listedWrongly = (results, name) => {
   if (!found2) return [`**Changes behaviour:** lists ${name}, which is not a scenario that ran`];
   return found2.status === "unchanged" ? [`${name} is listed under **Changes behaviour:** and did not change`] : [];
 };
-var judge2 = (results, listed7, runs) => [
-  ...results.flatMap((verdict) => unfit(verdict, listed7)),
-  ...listed7.flatMap((name) => listedWrongly(results, name)),
+var judge2 = (results, listed8, runs) => [
+  ...results.flatMap((verdict) => unfit(verdict, listed8)),
+  ...listed8.flatMap((name) => listedWrongly(results, name)),
   ...runs.filter(({ record: record2 }) => !record2.counts).map(
     ({ record: record2 }) => `the ${record2.role} run ${record2.run} cannot count as proof: ${record2.why.join("; ")}`
   )
@@ -8782,6 +8782,579 @@ var summary = (record2, out) => {
   return failed2.length === 0 && (record2.counts || Boolean(record2.online));
 };
 
+// src/sim/environment/env-line.ts
+var MAX_PER_LINE = 50;
+var QUOTES = /* @__PURE__ */ new Set(['"', "'", "`"]);
+var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
+var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+$/;
+var DECLARES_REACH = 60;
+var passQuote = (scan, { char, index }) => {
+  const { open: open2 } = scan;
+  if (char === "\\" && open2?.quote !== "'") Object.assign(scan, { skip: index + 1 });
+  else if (open2?.quote === char) {
+    Object.assign(scan, { open: null });
+    return [open2.from, index];
+  } else if (!open2 && QUOTES.has(char)) {
+    Object.assign(scan, { open: { quote: char, from: index } });
+  }
+  return null;
+};
+var quotedPairs = (text) => {
+  const found2 = [];
+  const scan = { open: null, skip: -1 };
+  for (const { 0: char, index } of text.matchAll(/["'`\\]/g)) {
+    const pair = index === scan.skip ? null : passQuote(scan, { char, index });
+    if (pair) found2.push(pair);
+  }
+  return found2;
+};
+var readLine2 = (text) => {
+  const pairs2 = quotedPairs(text);
+  const inQuotes2 = new Uint8Array(text.length);
+  for (const [from, to] of pairs2) inQuotes2.fill(1, from, to + 1);
+  return { text, pairs: pairs2, inQuotes: inQuotes2 };
+};
+var commentAt = ({ text, inQuotes: inQuotes2 }, from = 0) => {
+  for (const { index } of text.matchAll(/\s#/g)) {
+    if (index >= from && !inQuotes2[index]) return index;
+  }
+  return text.length;
+};
+var opensUnclosed = ({ text, inQuotes: inQuotes2 }, { from, to }) => {
+  for (const { index } of text.matchAll(/(?<=^|[=\s])["'`]/g)) {
+    if (index >= from && index < to && !inQuotes2[index]) return true;
+  }
+  return false;
+};
+var beginsAt = (text, at4, closed2) => {
+  const before = text.charAt(at4 - 1);
+  if (/[\s;(]/.test(before) || closed2.has(at4)) return true;
+  if (QUOTES.has(before)) {
+    return DECLARES.test(text.slice(Math.max(0, at4 - DECLARES_REACH), at4 - 1));
+  }
+  if (before === "{") return text[at4 - 2] !== "$";
+  return (before === "&" || before === "|") && text[at4 - 2] === before;
+};
+var nextStarts = (line) => {
+  const closed2 = new Set(line.pairs.map(([, to]) => to + 1));
+  const comment = commentAt(line);
+  const found2 = [];
+  for (const { index } of line.text.matchAll(NAMED_VALUE)) {
+    if (index > comment) break;
+    if (!index || !beginsAt(line.text, index, closed2)) continue;
+    found2.push(index);
+    if (found2.length === MAX_PER_LINE) break;
+  }
+  return found2;
+};
+
+// src/sim/environment/env-defaults.ts
+var PIECE6 = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?|\}|[^$}]+|\$/g;
+var add = (frame, text) => {
+  if (frame) Object.assign(frame, { text: frame.text + text });
+};
+var close3 = ({ open: open2, found: found2 }, { crowded, seen }) => {
+  const done = open2.pop();
+  if (!done) return;
+  if (!done.isDefault) {
+    add(open2.at(-1), `${done.as}${done.text}}`);
+    return;
+  }
+  if (found2.length < MAX_PER_LINE) {
+    found2.push(done.text);
+    seen(done.name, done.text);
+  } else crowded();
+  add(open2.at(-1), done.text);
+};
+var take3 = (scan, found2, calls) => {
+  const [piece, name, operator] = found2;
+  if (piece.startsWith("${")) {
+    scan.open.push({ as: piece, name, isDefault: Boolean(operator), text: "" });
+  } else if (piece === "}" && scan.open.length > 1) close3(scan, calls);
+  else add(scan.open.at(-1), piece);
+};
+var withDefaults = (value2, crowded = () => {
+}, seen = () => {
+}) => {
+  if (!value2.includes("${")) return [];
+  const root2 = { as: "", name: void 0, isDefault: false, text: "" };
+  const scan = { open: [root2], found: [] };
+  for (const found2 of value2.matchAll(PIECE6)) take3(scan, found2, { crowded, seen });
+  const whole = scan.open.map((frame) => `${frame.as}${frame.text}`).join("");
+  return scan.found.length ? [...scan.found, whole] : [];
+};
+
+// src/sim/environment/env-text.ts
+var MAX_QUOTED_LINES = 200;
+var SEPARATOR2 = /[\s;&|]/;
+var PIECE7 = /(?<![A-Za-z0-9_.-])export|[^\s;&|e]+|[\s\S]/g;
+var ESCAPED = { n: "\n", t: "	", r: "\r", "\n": "" };
+var MARGIN = 6;
+var REACHES = [64, 4096, Infinity];
+var unescaped2 = (value2) => value2.replace(/\\(.)/gs, (_, char) => ESCAPED[char] ?? char);
+var isJoining = (piece) => piece === "export" || SEPARATOR2.test(piece);
+var endWithin = (text, reach) => {
+  const from = Math.max(0, text.length - reach);
+  const pieces2 = new RegExp(PIECE7);
+  Object.assign(pieces2, { lastIndex: from });
+  const found2 = [...text.matchAll(pieces2)];
+  const last = found2.findLast((piece) => !isJoining(piece[0]));
+  if (from === 0) return last ? last.index + last[0].length : 0;
+  return last && last.index > from + MARGIN ? last.index + last[0].length : null;
+};
+var beforeNext = (text) => {
+  for (const reach of REACHES) {
+    const end = endWithin(text, reach);
+    if (end !== null) return text.slice(0, end).trim();
+  }
+  return "";
+};
+var closing = (text, quote) => {
+  for (const found2 of text.matchAll(/\\[\s\S]|["'`]/g)) {
+    if (found2[0] === quote) return found2.index;
+  }
+  return -1;
+};
+var unquoted2 = (value2) => {
+  const comment = value2.search(/\s#/);
+  const plain4 = comment === -1 ? value2 : value2.slice(0, comment).trim();
+  const cut = plain4.indexOf(";");
+  return [
+    plain4,
+    value2,
+    ...cut > 0 ? [plain4.slice(0, cut).trim()] : [],
+    ...plain4.includes("\\") ? [unescaped2(plain4)] : []
+  ];
+};
+var unfinished = (value2, quote) => {
+  const first2 = value2.indexOf(quote, 1);
+  return [value2.slice(1), value2, ...first2 === -1 ? [] : [value2.slice(1, first2)]];
+};
+var quotedBody = (value2, following) => {
+  const quote = value2.charAt(0);
+  const lines2 = [value2.slice(1), ...following.slice(0, MAX_QUOTED_LINES)];
+  const closes = lines2.findIndex((line) => closing(line, quote) !== -1);
+  if (closes === -1) return null;
+  const body = lines2.slice(0, closes + 1).join("\n");
+  const last = lines2[closes] ?? "";
+  return { body, end: body.length - last.length + closing(last, quote) };
+};
+var closed = (value2, { body, end }) => {
+  const quote = value2.charAt(0);
+  const inner = body.slice(0, end);
+  const first2 = body.indexOf(quote);
+  const after = body.slice(end + 1).split("\n")[0] ?? "";
+  const goesOn = after.trim() && !/^\s+#|^\s*;/.test(after);
+  return [
+    inner,
+    unescaped2(inner),
+    ...first2 === end ? [] : [body.slice(0, first2)],
+    ...goesOn ? [body.slice(0, body.lastIndexOf(quote)), value2] : []
+  ];
+};
+var readings = (rest2, following) => {
+  const value2 = rest2.trim();
+  const quote = value2.charAt(0);
+  if (quote !== '"' && quote !== "'" && quote !== "`") return unquoted2(value2);
+  const found2 = quotedBody(value2, following);
+  return found2 ? closed(value2, found2) : unfinished(value2, quote);
+};
+
+// src/sim/environment/env-types.ts
+var ASSIGNMENT2 = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
+
+// src/sim/environment/env-unclear.ts
+var isSubstitution = ({ text, char, index }) => char === "`" || char === "$" && text[index + 1] === "(";
+var afterClosing = (scan, { text, index }) => {
+  Object.assign(scan, { quote: null });
+  const next = text[index + 1];
+  return next !== void 0 && !/[\s;&|)]/.test(next) ? true : null;
+};
+var inQuote = (scan, at4) => {
+  const { char, index } = at4;
+  if (scan.quote !== "'") {
+    if (char === "\\") Object.assign(scan, { skip: index + 1 });
+    else if (isSubstitution(at4)) return true;
+  }
+  return char === scan.quote ? afterClosing(scan, at4) : null;
+};
+var isOver = ({ text, char, index }, end) => index >= end || char === "\n" || char === "#" && /\s/.test(text.charAt(index - 1));
+var isShellSyntax = ({ text, char, index }) => {
+  if (char === "\\") return true;
+  const isRedirect = char === ">" || char === "<";
+  return isRedirect && index > 0 && !/\s/.test(text.charAt(index - 1));
+};
+var opening = (scan, { text, char, index }, shell) => {
+  if (char !== '"' && char !== "'" || !shell && index) return null;
+  if (index && !/\s/.test(text.charAt(index - 1))) return true;
+  Object.assign(scan, { quote: char });
+  return null;
+};
+var outside = (scan, at4, { end, shell }) => {
+  const { text, char, index } = at4;
+  if (isOver(at4, end)) return false;
+  if (isSubstitution(at4) || char === "$" && text[index + 1] === "'") return true;
+  if (shell && isShellSyntax(at4)) return true;
+  return opening(scan, at4, shell);
+};
+var unclear = (text, end = text.length, shell = true) => {
+  const scan = { quote: null, skip: -1 };
+  for (const { 0: char, index } of text.matchAll(/["'`$\\#<>\n]/g)) {
+    if (index === scan.skip) continue;
+    const at4 = { text, char, index };
+    const verdict = scan.quote ? inQuote(scan, at4) : outside(scan, at4, { end, shell });
+    if (verdict !== null) return verdict;
+  }
+  return false;
+};
+
+// src/sim/environment/env-value.ts
+var OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
+var insideWrapper = (text, start4, raw) => {
+  const quote = text.charAt(start4 - 1);
+  const wrapper = start4 && QUOTES.has(quote) ? raw.indexOf(quote) : -1;
+  return wrapper === -1 ? raw : raw.slice(0, wrapper);
+};
+var assignmentAt = ({ line, next }, start4, after) => {
+  const found2 = ASSIGNMENT2.exec(line.text.slice(start4));
+  if (!found2) return null;
+  const [whole, name = "", sign = "", raw = ""] = found2;
+  const from = start4 + whole.length - raw.length;
+  const rest2 = insideWrapper(line.text, start4, raw);
+  const first2 = next.findIndex((at4) => at4 > from);
+  Object.assign(after, { index: Math.max(after.index, first2 === -1 ? next.length : first2) });
+  return { start: start4, name, sign, rest: rest2, from, until: next[after.index] };
+};
+var isCommand2 = ({ line, settings }, start4) => settings.shell || !OPENS_ASSIGNED.test(line.text) || /[;({]|&&|\|\|/.test(line.text.slice(0, start4));
+var valuesOf = (position, found2) => {
+  const { line, following } = position;
+  const { start: start4, rest: rest2, from, until } = found2;
+  const read3 = readings(rest2, following);
+  const upToNext = until === void 0 ? [] : [beforeNext(line.text.slice(from, until))];
+  const plain4 = rest2.trim();
+  if (/^["'`]/.test(plain4)) return [...read3, ...upToNext];
+  const word = isCommand2(position, start4) ? [plain4.split(/[\s;&|)]/, 1)[0] ?? ""] : [];
+  return [...read3, ...upToNext, beforeNext(plain4), ...word];
+};
+var isReal = ({ line, inside: inside2, closes }, start4) => {
+  if (inside2 && (closes === -1 || start4 <= closes)) return false;
+  const around = line.pairs.find(([, to]) => to >= start4);
+  if (around && around[0] < start4 - 1) return false;
+  const list2 = line.text.lastIndexOf("=(", start4 - 2);
+  return !(start4 && list2 !== -1 && line.text.indexOf(")", list2) === -1);
+};
+var continued = (line) => (/(?<!\\)\\*$/.exec(line)?.[0].length ?? 0) % 2 === 1;
+var isUnclear = (position, found2) => {
+  const { line, following, settings } = position;
+  const { sign, rest: rest2, from, until } = found2;
+  const plain4 = rest2.trim();
+  if (sign === "+=" || plain4.startsWith("(") || continued(line.text)) return true;
+  const joined3 = /^\s*["']/.test(rest2) ? [plain4, ...following].join("\n") : plain4;
+  const stop = until === void 0 ? joined3.length : until - from - (rest2.length - rest2.trimStart().length);
+  return unclear(joined3, stop, settings.shell);
+};
+var noteOpen = ({ i, inside: inside2, following, open: open2 }, plain4) => {
+  const quote = plain4.charAt(0);
+  if (!QUOTES.has(quote) || inside2 || i <= open2.until) return;
+  if (closing(plain4.slice(1), quote) !== -1) return;
+  const lines2 = following.findIndex((line) => closing(line, quote) !== -1);
+  if (lines2 === -1) return;
+  const at4 = closing(following[lines2] ?? "", quote);
+  Object.assign(open2, { until: i + 1 + lines2, at: at4 });
+};
+var valuesAt = (position, start4, after) => {
+  const found2 = assignmentAt(position, start4, after);
+  if (!found2) return [];
+  const { settings } = position;
+  const { name, rest: rest2 } = found2;
+  const values = valuesOf(position, found2);
+  const plain4 = rest2.trim();
+  const real = isReal(position, start4);
+  if (real && isUnclear(position, found2)) settings.unread(name);
+  if (real) settings.assigned(name, values[0] ?? "", plain4[0]);
+  noteOpen(position, plain4);
+  return values.flatMap((value2) => [value2, ...withDefaults(value2, settings.crowded)]).map((value2) => [name, value2]);
+};
+
+// src/sim/environment/env-parse.ts
+var isComment = (text) => text.trimStart().startsWith("#");
+var tell2 = (line, { inside: inside2, closes }, settings) => {
+  const cut = commentAt(line, closes + 1);
+  const runsOn = inside2 && closes === -1 || opensUnclosed(line, { from: closes + 1, to: cut });
+  const name = ASSIGNMENT2.exec(line.text)?.[1] ?? "";
+  settings.written(runsOn ? line.text : line.text.slice(0, cut), name);
+};
+var positionOf = (file, line, at4) => {
+  const next = nextStarts(line);
+  if (next.length === MAX_PER_LINE) file.settings.crowded();
+  const following = file.lines.slice(at4.i + 1, at4.i + 1 + MAX_QUOTED_LINES);
+  return { ...at4, line, next, following, settings: file.settings, open: file.open };
+};
+var addAll = (position, out) => {
+  const seen = /* @__PURE__ */ new Set();
+  const after = { index: 0 };
+  for (const start4 of [0, ...position.next.slice(0, MAX_PER_LINE - 1)]) {
+    for (const [name, value2] of valuesAt(position, start4, after)) {
+      const id = `${name}=${value2}`;
+      if (!seen.has(id)) out.push([name, value2]);
+      seen.add(id);
+    }
+  }
+};
+var readRow2 = (file, i, out) => {
+  const text = file.lines[i] ?? "";
+  const { open: open2, settings } = file;
+  const inside2 = i <= open2.until;
+  const closes = inside2 && i === open2.until ? open2.at : -1;
+  if (!inside2 && isComment(text)) return;
+  const line = readLine2(text);
+  tell2(line, { inside: inside2, closes }, settings);
+  if (isComment(text)) return;
+  addAll(positionOf(file, line, { i, inside: inside2, closes }), out);
+};
+var parseEnv = (text, {
+  shell = false,
+  crowded = () => {
+  },
+  unread: unread2 = () => {
+  },
+  written: written2 = () => {
+  },
+  assigned: assigned2 = () => {
+  }
+} = {}) => {
+  const file = {
+    lines: text.replace(/\r\n/g, "\n").split("\n"),
+    settings: { shell, crowded, unread: unread2, written: written2, assigned: assigned2 },
+    open: { until: -1, at: 0 }
+  };
+  const out = [];
+  for (const i of file.lines.keys()) readRow2(file, i, out);
+  return out;
+};
+
+// src/sim/environment/secret-parts.ts
+var PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)[ \t]?=[ \t]?\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
+var FLAG = /(?<![A-Za-z0-9_.-])--?([A-Za-z][A-Za-z0-9_.-]*)[ \t]+(?:\\*["']([^"'\r\n]{1,2048})|([^\s"'&;-][^\s"'&;]{0,2047}))/g;
+var JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
+var JSON_LIST = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*\[([^\]]{0,2048})/g;
+var WHICH_ONE = /^(?:value|current|default|primary|secondary|active|latest|old|new|prod|production|staging|dev|test|live|v?\d+)$/i;
+var NOT_SECRET = /* @__PURE__ */ new Set([
+  "author",
+  "authors",
+  "authsource",
+  "authmechanism",
+  "pinned",
+  "passive",
+  "keyboard",
+  "monkey",
+  "signal",
+  "design"
+]);
+var MAX_STRING = 2048;
+var URL_PASSWORD = /:\/\/[^\s/?#:@]*:([^\s/?#]*)@/g;
+var decoded = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch (error) {
+    if (error instanceof URIError) return text;
+    throw error;
+  }
+};
+var urlPasswords = (text) => [...text.matchAll(URL_PASSWORD)].flatMap(([, password = ""]) => [password, decoded(password)]);
+var jsonString = (line, from, depth) => {
+  const rest2 = line.slice(from, from + MAX_STRING);
+  for (const found2 of rest2.matchAll(/(?<!\\)(\\*)"/g)) {
+    if ((found2[1]?.length ?? 0) <= depth) return rest2.slice(0, found2.index);
+  }
+  return rest2;
+};
+var wantedOn = (crowded) => {
+  const count2 = { parts: 0 };
+  return (dotted) => {
+    const names2 = dotted.split(".");
+    const last = names2.findLastIndex((name2, i) => i === 0 || !WHICH_ONE.test(name2));
+    const name = names2[last] ?? "";
+    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) {
+      return false;
+    }
+    Object.assign(count2, { parts: count2.parts + 1 });
+    if (count2.parts <= MAX_PER_LINE) return true;
+    crowded();
+    return false;
+  };
+};
+var assigned = (line, wanted) => [...line.matchAll(PART)].flatMap(([, name = "", rest2 = ""]) => {
+  if (!wanted(name)) return [];
+  return [rest2, rest2.split(/[\s,}]/, 1)[0] ?? ""].flatMap((value2) => {
+    const raw = value2.trim().replace(/(?<!\\)\\+$/, "");
+    return [raw, decoded(raw)];
+  });
+});
+var flagged = (line, wanted) => [...line.matchAll(FLAG)].flatMap(
+  ([, name = "", inQuotes2, bare = ""]) => wanted(name) ? [inQuotes2 ?? bare] : []
+);
+var fields = (line, wanted) => [...line.matchAll(JSON_PART)].flatMap((found2) => {
+  const [whole, name = "", slashes = ""] = found2;
+  if (!wanted(name)) return [];
+  const raw = jsonString(line, found2.index + whole.length, slashes.length);
+  return [raw, unescaped2(raw), unescaped2(unescaped2(raw))];
+});
+var listed5 = (line, wanted) => [...line.matchAll(JSON_LIST)].flatMap(
+  ([, name = "", items2 = ""]) => wanted(name) ? items2.split(/[\s",\\]+/).filter(Boolean) : []
+);
+var secretParts = (line, crowded = () => {
+}) => {
+  const wanted = wantedOn(crowded);
+  return [
+    ...assigned(line, wanted),
+    ...flagged(line, wanted),
+    ...fields(line, wanted),
+    ...listed5(line, wanted)
+  ];
+};
+
+// src/sim/environment/env-read.ts
+var REFERENCE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-=]([^{}$]*))?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
+var LEFT = /\$\{[^{}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/;
+var VARIABLE_STYLE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
+var MAX_ROUNDS2 = 5;
+var MAX_FILLED = 16 * 1024;
+var BETWEEN = /[\s"'`${}()[\];&|<>,@:/?=]+/;
+var ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
+var keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
+var filledOnce = (text, known, filling) => text.replace(REFERENCE, (whole, ...groups) => {
+  const [braced, otherwise, bare] = groups.map(
+    (group2) => typeof group2 === "string" ? group2 : void 0
+  );
+  const found2 = known.get(braced ?? bare ?? "") || otherwise;
+  if (found2 === void 0 || found2.length > filling.room) return whole;
+  Object.assign(filling, { room: filling.room - found2.length });
+  return found2;
+});
+var filled = (text, known, { filling, rounds }) => {
+  if (!rounds || !text.includes("$")) return text;
+  const next = filledOnce(text, known, filling);
+  return next === text ? text : filled(next, known, { filling, rounds: rounds - 1 });
+};
+var fillReferences = (value2, known) => filled(value2, known, { filling: { room: MAX_FILLED }, rounds: MAX_ROUNDS2 });
+var loose = ({ name, filled: text, services }) => {
+  const parts = text.split(LEFT);
+  if (parts.length < 2) return false;
+  return parts.some((part, i) => {
+    const runs = part.split(BETWEEN);
+    const before = i ? [runs[0] ?? ""] : [];
+    const after = i < parts.length - 1 ? [runs.at(-1) ?? ""] : [];
+    return [...before, ...after].some(
+      (run3) => run3.length >= MIN_LENGTH && !keyLike(run3) && !ordinary(name, run3, services)
+    );
+  });
+};
+var piecesOf = ({ services, crowded, pieces: pieces2 }, line, name) => {
+  const flat = line.replace(ESCAPE, " ");
+  for (const form of flat === line ? [line] : [line, flat]) {
+    for (const piece of form.split(BETWEEN)) {
+      if (keyLike(piece) && !ordinary(name, piece, services)) pieces2.push(piece);
+    }
+    for (const part of secretParts(form, crowded)) pieces2.push(part);
+  }
+  for (const password of urlPasswords(line)) pieces2.push(password);
+  withDefaults(line, crowded, (owner, fallback) => {
+    const bare = fallback.replace(/^["']|["']$/g, "");
+    for (const value2 of [fallback, bare]) {
+      const isOrdinary = ordinary(String(owner), value2, services) && ordinary(name, value2, services);
+      if (!isOrdinary) pieces2.push(value2);
+    }
+  });
+};
+var note2 = (into, [name, value2], quote) => {
+  into.names.add(name);
+  into.known.set(name, value2);
+  if (quote !== "'" && value2.includes("$")) into.given.push([name, value2]);
+};
+var referred = ({ known, services, crowded }, [name, value2], unread2) => {
+  const text = fillReferences(value2, known);
+  const isNew = text !== value2;
+  const whole = isNew && !ordinary(name, text, services) ? [text] : [];
+  const parts = isNew ? secretParts(text, crowded) : [];
+  if (loose({ name, filled: text, services })) unread2(name);
+  return [...whole, ...parts];
+};
+var readEnv2 = (text, { shell = false, services = [], crowded = () => {
+}, unread: unread2 = () => {
+} } = {}) => {
+  const into = {
+    services,
+    crowded,
+    pieces: [],
+    names: /* @__PURE__ */ new Set(),
+    known: /* @__PURE__ */ new Map(),
+    given: []
+  };
+  const values = parseEnv(text, {
+    shell,
+    crowded,
+    unread: unread2,
+    written: (line, name) => piecesOf(into, line, name),
+    assigned: (name, value2, quote) => note2(into, [name, value2], quote)
+  }).filter(([name, value2]) => !ordinary(name, value2, services)).map(([, value2]) => value2);
+  const filledIn = into.given.flatMap((given) => referred(into, given, unread2));
+  const pieces2 = into.pieces.filter(
+    (piece) => !(into.names.has(piece) && VARIABLE_STYLE.test(piece))
+  );
+  return [...values, ...filledIn, ...pieces2];
+};
+
+// src/sim/environment/secret-values.ts
+var SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
+var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
+var linesIn2 = (text) => {
+  const body = text.replace(PEM_MARK, " ");
+  const isKey = body !== text;
+  if (!/[\r\n]/.test(text) && (!isKey || /\\[nr]/.test(text))) return [];
+  return body.split(isKey ? /\s+/ : /[\r\n]+/).map((line) => line.trim()).filter((line) => line.length >= 8);
+};
+var linesOf = (value2) => {
+  if (/^[A-Za-z]:\\/.test(value2)) return [...new Set(linesIn2(value2))];
+  const once = unescaped2(value2);
+  return [...new Set([value2, once, unescaped2(once)].flatMap(linesIn2))];
+};
+var passwordOfUrl = (value2) => {
+  if (!URL.canParse(value2)) return [];
+  const { password } = new URL(value2);
+  if (password.length < MIN_LENGTH) return [];
+  try {
+    return [password, decodeURIComponent(password)];
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return [];
+  }
+};
+var hideable = (value2) => {
+  if (typeof value2 !== "string" || value2.length < MIN_LENGTH || value2.includes(HIDDEN)) return [];
+  const lines2 = linesOf(value2);
+  if (!value2.includes("://")) return [value2, ...lines2];
+  const written2 = urlPasswords(value2).filter((password) => password.length >= MIN_LENGTH);
+  return [value2, ...lines2, ...written2, ...passwordOfUrl(value2)];
+};
+var headerValue = (name, value2) => {
+  const bare = value2.replace(/^\s*(bearer|basic|token)\s+/i, "");
+  const cookies = /cookie/i.test(name) ? value2.split(";").map((pair) => pair.slice(pair.indexOf("=") + 1).trim()) : [];
+  return [value2, bare, ...cookies];
+};
+var fromHeaders = (headers) => Object.entries(headers).flatMap(([name, value2]) => {
+  if (!SECRET_HEADER.test(name)) return [];
+  const values = [value2].flat().filter((one) => typeof one === "string");
+  return values.flatMap((one) => headerValue(name, one));
+});
+var headerValues = (value2, depth = 0) => {
+  if (depth > MAX_NESTING || value2 === null || typeof value2 !== "object") return [];
+  return Object.entries(value2).flatMap(([key, child]) => {
+    const isHeaders2 = key.toLowerCase() === "headers" && child !== null && typeof child === "object";
+    return [...isHeaders2 ? fromHeaders(child) : [], ...headerValues(child, depth + 1)];
+  });
+};
+
 // src/sim/io/environment/diagnostics.ts
 import { existsSync as existsSync12, statfsSync } from "node:fs";
 import { join as join25 } from "node:path";
@@ -8836,16 +9409,16 @@ var diskDiagnostics = (root2) => {
   return [warn2(`less than 5 GB of disk is free in ${root2}; images and volumes need room`)];
 };
 var simImages = ({ root: root2, docker }, found2) => {
-  const listed7 = attempt(() => {
+  const listed8 = attempt(() => {
     const compose = { root: root2, project: projectName(root2) };
     return docker.sync(composeArgs(compose, loadManifest(root2), ["config", "--images"]));
   });
-  if (!listed7.ok) {
+  if (!listed8.ok) {
     found2.push(warn2(`${MANIFEST2} has problems; sim up will say which`));
     return [PROBE_IMAGE];
   }
-  if (listed7.value.status !== 0) return [PROBE_IMAGE];
-  const images = listed7.value.stdout.split("\n").map((line) => line.trim());
+  if (listed8.value.status !== 0) return [PROBE_IMAGE];
+  const images = listed8.value.stdout.split("\n").map((line) => line.trim());
   return [PROBE_IMAGE, ...images.filter(Boolean)];
 };
 var look = (looking, found2) => {
@@ -9034,8 +9607,8 @@ var servicesOf2 = (text) => {
   throw new Error("docker compose printed a model with no readable services");
 };
 var mergedModel = ({ root: root2, docker }, files) => {
-  const listed7 = files.flatMap((file) => ["-f", join26(root2, file)]);
-  const asked2 = ["compose", "-p", projectName(root2), "--project-directory", root2, ...listed7];
+  const listed8 = files.flatMap((file) => ["-f", join26(root2, file)]);
+  const asked2 = ["compose", "-p", projectName(root2), "--project-directory", root2, ...listed8];
   const result = docker.sync([...asked2, "config", "--format", "json"], TIMEOUT_MS);
   if (result.status !== 0) {
     const why = tail2(result.stderr, 1);
@@ -9167,20 +9740,20 @@ var must = ({ docker }, args) => {
     `docker ${args.slice(0, 2).join(" ")} did not finish (exit ${again.status}): ` + tail2(again.stderr, 2)
   );
 };
-var listed5 = (text) => {
+var listed6 = (text) => {
   const answer3 = parseJson(text || "[]");
   if (Array.isArray(answer3)) return answer3;
   throw new DockerError("docker did not answer with a list");
 };
 var lines = (text) => text.split("\n").filter(Boolean);
 var containerIds = (machine3, project) => lines(must(machine3, ["ps", "-a", "-q", "--filter", projectFilter(project)]).stdout);
-var inspect = (machine3, ids) => ids.length ? listed5(must(machine3, ["inspect", ...ids]).stdout) : [];
+var inspect = (machine3, ids) => ids.length ? listed6(must(machine3, ["inspect", ...ids]).stdout) : [];
 var networkOf = (machine3, project) => {
   const args = ["network", "inspect", sealedNetwork(project)];
   const result = machine3.docker.sync(args);
-  if (result.status === 0) return listed5(result.stdout)[0];
+  if (result.status === 0) return listed6(result.stdout)[0];
   if (/no such network|network .* not found/i.test(result.stderr)) return null;
-  return listed5(must(machine3, args).stdout)[0];
+  return listed6(must(machine3, args).stdout)[0];
 };
 var hasLink = (base2, parts) => parts.some((_, index) => lstatSync11(join27(base2, ...parts.slice(0, index + 1))).isSymbolicLink());
 var isCleanBind = (root2, source) => {
@@ -9200,11 +9773,11 @@ var volumesOf = (machine3, containers) => {
   const volumes = mounts.filter((mount) => at(mount, "Type") === "volume");
   const names2 = [...new Set(volumes.map((mount) => String(at(mount, "Name"))))];
   if (!names2.length) return {};
-  const found2 = listed5(must(machine3, ["volume", "inspect", ...names2]).stdout);
+  const found2 = listed6(must(machine3, ["volume", "inspect", ...names2]).stdout);
   return Object.fromEntries(found2.map((volume) => [String(at(volume, "Name")), volume]));
 };
 var imageOf2 = (machine3, id) => {
-  const read3 = attempt(() => listed5(machine3.docker.sync(["image", "inspect", id]).stdout)[0]);
+  const read3 = attempt(() => listed6(machine3.docker.sync(["image", "inspect", id]).stdout)[0]);
   return read3.ok ? read3.value : void 0;
 };
 var imagesOf = (machine3, containers) => {
@@ -9287,9 +9860,9 @@ var isWhole2 = (service) => {
   return at(service, "state") === "exited" && health === null;
 };
 var wholeText = (after) => {
-  const listed7 = at(after, "services");
-  if (!Array.isArray(listed7)) throw new TypeError("the record names no services");
-  const services = listed7;
+  const listed8 = at(after, "services");
+  if (!Array.isArray(listed8)) throw new TypeError("the record names no services");
+  const services = listed8;
   const bad2 = services.filter((service) => !isWhole2(service));
   const named2 = bad2.map(
     (service) => `${at(service, "service")} (${at(service, "health") ?? at(service, "state")})`
@@ -9397,10 +9970,10 @@ var simStatus = (machine3, args, out) => {
   const saved2 = readJson(recordFile2(machine3.root), null);
   const faults = activeFaults(machine3.root);
   if (faults.length) {
-    const listed7 = faults.map((fault2) => `  ${faultText(fault2)}`).join("\n");
+    const listed8 = faults.map((fault2) => `  ${faultText(fault2)}`).join("\n");
     out(
       `ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):
-${listed7}`
+${listed8}`
     );
   }
   const status2 = { machine: machine3, out, manifest, project, saved: saved2, live, faults };
@@ -9485,9 +10058,9 @@ var noteSeal = (up, seal) => {
     reasons
   });
   if (!seal.sealed && !up.options.online) {
-    const listed7 = reasons.map((reason2) => `  ${reason2}`).join("\n");
+    const listed8 = reasons.map((reason2) => `  ${reason2}`).join("\n");
     fail(up, `not sealed, and nothing was started:
-${listed7}`);
+${listed8}`);
   }
 };
 var sealBeforeStart = (up) => {
@@ -9532,10 +10105,10 @@ var proveSeal = async (up, hostPort) => {
   const afterHealthy = again.sealed ? again.containers.length : 0;
   journal.note({ inspections: { beforeStart, afterHealthy } });
   if (!again.sealed) {
-    const listed7 = again.reasons.map((reason2) => `  ${reasonText(reason2)}`).join("\n");
+    const listed8 = again.reasons.map((reason2) => `  ${reasonText(reason2)}`).join("\n");
     fail(
       up,
-      "not sealed after the services were healthy (something changed while they started):\n" + listed7
+      "not sealed after the services were healthy (something changed while they started):\n" + listed8
     );
   }
   journal.note({ sealed: true, reasons: [] });
@@ -9668,8 +10241,8 @@ var verdictOf2 = (one) => {
 };
 var readiness = (manifest, containers) => {
   const boxes = new Map(containers.map((box) => [serviceOf2(box), box]));
-  const listed7 = Object.entries(manifest.services).map(([service, v]) => [service, v.health]);
-  const verdicts = [...listed7, [DOOR, "healthcheck"]].map(
+  const listed8 = Object.entries(manifest.services).map(([service, v]) => [service, v.health]);
+  const verdicts = [...listed8, [DOOR, "healthcheck"]].map(
     ([service = "", health]) => verdictOf2({ service, health, box: boxes.get(service) })
   );
   return {
@@ -9929,21 +10502,21 @@ var neededBy = (model) => new Set(
   })
 );
 var fromCompose = (model, file) => {
-  const listed7 = Object.entries(model);
-  const needed = neededBy(listed7);
+  const listed8 = Object.entries(model);
+  const needed = neededBy(listed8);
   return {
-    services: listed7.map(([name, service]) => {
+    services: listed8.map(([name, service]) => {
       const health = healthOf(service);
       return [name, health ? { health } : {}];
     }),
-    overlay: listed7.map(([name]) => [name, { networks: ["sealed"] }]),
+    overlay: listed8.map(([name]) => [name, { networks: ["sealed"] }]),
     // A service another one needs is not a way in.
-    door: listed7.flatMap(([name, service]) => {
+    door: listed8.flatMap(([name, service]) => {
       const published = publishedOf(service);
       if (!published || needed.has(name)) return [];
       return [[name, Number(propertyOf(published, "target"))]];
     }),
-    notes: listed7.filter(([, service]) => !healthOf(service)).map(
+    notes: listed8.filter(([, service]) => !healthOf(service)).map(
       ([name]) => `${name} has no health check in ${file}: add one there, or set services.${name}.health in sim.json`
     )
   };
@@ -10082,15 +10655,15 @@ var write = ({ root: root2 }, drawn, out) => {
   const apis = drawn.mocks.map((mock) => mock.api).join(", sim/mocks/");
   const stubs = drawn.mocks.length ? ` and stubs under sim/mocks/${apis}` : "";
   out(`wrote ${MANIFEST2}, ${OVERLAY}${stubs}`);
-  for (const note2 of drawn.notes) out(`  note: ${note2}`);
+  for (const note3 of drawn.notes) out(`  note: ${note3}`);
   const problems = checkManifest(manifest);
   if (problems.length) out(`${formatProblems(problems)}
 sim up refuses until these are fixed.`);
   else out("next: read sim/, then run phaseproof sim up");
 };
 var initSim = (setup, args, out) => {
-  const closed = closedState(setup.root);
-  if (closed) return closed;
+  const closed2 = closedState(setup.root);
+  if (closed2) return closed2;
   if (existsSync14(join29(setup.root, "sim"))) {
     refuseInit(
       "sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start"
@@ -10144,7 +10717,7 @@ var parsed = (path, file) => {
     throw new ScenarioError(`${file}: file: ${why}`, { cause: error });
   }
 };
-var load = (root2, file, listed7) => {
+var load = (root2, file, listed8) => {
   const rel = `${SCENARIOS}/${file}`;
   const name = file.slice(0, -".json".length);
   const path = join30(root2, rel);
@@ -10158,15 +10731,15 @@ var load = (root2, file, listed7) => {
     throw new ScenarioError(`${rel}: file: the name must be lower-case letters, digits and "-"`);
   }
   const scenario = parsed(path, rel);
-  const problems = checkScenario(scenario, listed7);
+  const problems = checkScenario(scenario, listed8);
   if (problems.length || !isRecord(scenario)) {
     throw new ScenarioError(formatScenarioProblems(rel, problems));
   }
   return { name, file: rel, scenario };
 };
-var outcomeOf2 = (root2, file, listed7) => {
+var outcomeOf2 = (root2, file, listed8) => {
   try {
-    return { kind: "loaded", found: load(root2, file, listed7) };
+    return { kind: "loaded", found: load(root2, file, listed8) };
   } catch (error) {
     if (error instanceof ScenarioError) return { kind: "refused", line: error.message };
     const why = error instanceof RangeError ? "is nested too deeply" : "cannot be read";
@@ -10174,7 +10747,7 @@ var outcomeOf2 = (root2, file, listed7) => {
   }
 };
 var loadScenarios = (root2, manifest) => {
-  const listed7 = {
+  const listed8 = {
     door: manifest.door ?? {},
     mocks: manifest.mocks ?? {},
     services: manifest.services ?? {},
@@ -10184,7 +10757,7 @@ var loadScenarios = (root2, manifest) => {
   if (names2.length > LIMITS2.files) {
     throw new ScenarioError(`${SCENARIOS}: files: more than ${LIMITS2.files} scenarios`);
   }
-  const outcomes = names2.map((file) => outcomeOf2(root2, file, listed7));
+  const outcomes = names2.map((file) => outcomeOf2(root2, file, listed8));
   const lines2 = outcomes.flatMap((outcome) => outcome.kind === "refused" ? [outcome.line] : []);
   if (lines2.length) throw new ScenarioError(lines2.join("\n"));
   return outcomes.flatMap((outcome) => outcome.kind === "loaded" ? [outcome.found] : []);
@@ -10791,11 +11364,11 @@ var nodeWarning = (names2, node) => {
 };
 var missingImage = (machine3, version) => {
   const free = freeGigabytes(machine3.root);
-  const isShort2 = free !== null && free < MIN_FREE_GB;
-  const short = isShort2 ? `: less than ${MIN_FREE_GB} GB, so make room before phaseproof sim pull-browser` : "";
+  const isShort3 = free !== null && free < MIN_FREE_GB;
+  const short = isShort3 ? `: less than ${MIN_FREE_GB} GB, so make room before phaseproof sim pull-browser` : "";
   const room = free === null ? "" : `, and ${free} GB are free here${short}`;
   return {
-    level: isShort2 ? "warn" : "ok",
+    level: isShort3 ? "warn" : "ok",
     text: `browser image ${imageRef(version)} is not on this machine: ${pinnedOf(version).size}${room}`
   };
 };
@@ -10816,9 +11389,9 @@ var imageState = (machine3) => {
 };
 var browserDiagnostics = (machine3, { node }) => {
   const folder = join35(machine3.root, "sim", "scenarios");
-  const listed7 = attempt(() => readdirSync12(folder));
-  if (!listed7.ok) return [];
-  const using = listed7.value.filter((name) => name.endsWith(".json")).slice(0, MAX_SCENARIOS).filter((name) => usesRealtime(join35(folder, name)));
+  const listed8 = attempt(() => readdirSync12(folder));
+  if (!listed8.ok) return [];
+  const using = listed8.value.filter((name) => name.endsWith(".json")).slice(0, MAX_SCENARIOS).filter((name) => usesRealtime(join35(folder, name)));
   return [...nodeWarning(using, node), ...imageState(machine3)];
 };
 
@@ -10895,8 +11468,8 @@ var must2 = ({ machine: machine3 }, args) => {
 };
 var named = ({ container, reason: reason2 }) => container ? `${container}: ${reason2}` : reason2;
 var sealOrFail = (boxed, { project, name }, when3) => {
-  const { machine: machine3, listed: listed7 } = boxed;
-  const seal = judgeNow(machine3, project, doorSpec(listed7));
+  const { machine: machine3, listed: listed8 } = boxed;
+  const seal = judgeNow(machine3, project, doorSpec(listed8));
   const mine = seal.raw.find((container) => at(container, "Name") === `/${name}`);
   const mount = mine ? mountProblem(mine) : `the browser container ${name} is not among the containers of the project`;
   const why = [...seal.reasons.map(named), ...mount ? [mount] : []];
@@ -11066,14 +11639,14 @@ var shownBy = (found2) => ({
   videos: found2.filter((entry2) => entry2.kind === "video").length
 });
 var runBrowser = async (context, step8) => {
-  const { machine: machine3, spec, listed: listed7, keep: keep3 } = context;
+  const { machine: machine3, spec, listed: listed8, keep: keep3 } = context;
   if (!existsSync16(join38(machine3.root, BROWSER_DIR, step8.test))) {
     throw new BrowserFail("test", `${BROWSER_DIR}/${step8.test} was not found`);
   }
   const seconds2 = step8.timeout ?? spec.seconds;
   const folders2 = prepare3(context);
   const env2 = envOf(context, step8);
-  const launch = { machine: machine3, listed: listed7, raw: folders2.raw, env: env2, seconds: seconds2 };
+  const launch = { machine: machine3, listed: listed8, raw: folders2.raw, env: env2, seconds: seconds2 };
   const ran2 = await start2(context, launch, folders2.copied ? folders2.refsIn : null);
   const found2 = gather(context, folders2);
   keep3(found2);
@@ -11339,9 +11912,9 @@ var called = async (context, step8, captures2) => {
   return { api: step8["api"], count: hits.length };
 };
 var fault = async (context, step8, captures2) => {
-  const filled = fill(step8, captures2);
+  const filled2 = fill(step8, captures2);
   try {
-    return context.faults.apply(Object.assign({}, filled));
+    return context.faults.apply(Object.assign({}, filled2));
   } catch (error) {
     if (error instanceof FaultError) throw new StepFail(error.why, error.message);
     throw error;
@@ -11363,10 +11936,10 @@ var doorTarget = (context, step8, captures2) => {
   return { port, path };
 };
 var givenHeaders = (step8, captures2) => {
-  const filled = fill(step8["headers"] ?? {}, captures2);
-  if (filled === null || filled === void 0) throw new TypeError("the step has no headers");
+  const filled2 = fill(step8["headers"] ?? {}, captures2);
+  if (filled2 === null || filled2 === void 0) throw new TypeError("the step has no headers");
   return Object.fromEntries(
-    Object.entries(filled).map(([name, value2]) => [name.toLowerCase(), value2])
+    Object.entries(filled2).map(([name, value2]) => [name.toLowerCase(), value2])
   );
 };
 var headersOf = (step8, captures2, hasBody2) => {
@@ -11468,8 +12041,8 @@ var checkStatus = (want, status2) => {
 };
 var checkAnswer = (want, seen, captures2) => {
   checkStatus(want, seen.status);
-  const fields2 = Object.entries(propertyOf(want, "json") ?? {});
-  const paths = Object.fromEntries(fields2.map(([path, value2]) => [`json.${path}`, value2]));
+  const fields3 = Object.entries(propertyOf(want, "json") ?? {});
+  const paths = Object.fromEntries(fields3.map(([path, value2]) => [`json.${path}`, value2]));
   subset(seen, paths, { captures: captures2, what: "field" });
   for (const [name, part] of Object.entries(propertyOf(want, "headers") ?? {})) {
     if (String(seen.headers[name] ?? "").includes(String(fill(part, captures2)))) continue;
@@ -11511,13 +12084,13 @@ var wire = (listening2, line, ending) => {
     return;
   }
   const socket = opened2.value;
-  const closed = () => ending.fail("closed", `the connection closed before a message matched (${line.frames} seen)`);
+  const closed2 = () => ending.fail("closed", `the connection closed before a message matched (${line.frames} seen)`);
   Object.assign(line, { socket });
   Object.assign(socket, {
     onerror: () => ending.fail("unreachable", "the WebSocket did not open"),
-    onclose: closed,
+    onclose: closed2,
     onopen: () => {
-      Object.assign(socket, { onerror: closed });
+      Object.assign(socket, { onerror: closed2 });
       socket.send(listening2.text);
     },
     onmessage: onFrame(listening2, line, ending)
@@ -11897,8 +12470,8 @@ var report3 = (both, { lines: lines2, missing: missing3 }, out) => {
   const [sealed, online] = [both.sealed.record, both.online.record];
   const runs = [propertyOf(sealed, "run"), propertyOf(online, "run")].map(String);
   out(`drift: sealed run ${runs[0]} against online run ${runs[1]}`);
-  const note2 = otherCode(sealed, online);
-  if (note2) out(note2);
+  const note3 = otherCode(sealed, online);
+  if (note3) out(note3);
   for (const line of lines2) out(`  ${line.text}`);
   if (missing3.length) {
     out(`not compared (the last sealed run did not run them): ${missing3.join(", ")}`);
@@ -12576,10 +13149,10 @@ var changed2 = (plan, sources, [name, service]) => {
   if (service === null || service === void 0) {
     throw new TypeError(`the rendered compose file has no settings for ${name}`);
   }
-  const fields2 = Object(service);
+  const fields3 = Object(service);
   const id = sources.supplied[name];
-  if (id) return fromSupplied(plan, { name, service: fields2 }, id);
-  if (propertyOf(fields2, "build")) return builtHere(plan, { name, service: fields2 }, sources.tree);
+  if (id) return fromSupplied(plan, { name, service: fields3 }, id);
+  if (propertyOf(fields3, "build")) return builtHere(plan, { name, service: fields3 }, sources.tree);
   return { service, built: null };
 };
 var rewriteModel = (plan, sources, model) => {
@@ -12727,8 +13300,8 @@ var failedIn2 = (name, runs) => {
 var fieldsOf3 = (value2) => Object.keys(Object(value2 ?? {}));
 var fieldOf2 = (value2, field2) => {
   if (value2 === null || value2 === void 0) return void 0;
-  const fields2 = Object(value2);
-  return fields2[field2];
+  const fields3 = Object(value2);
+  return fields3[field2];
 };
 var fieldsSeen = ([c1, c2, c3]) => Object.keys(c3).flatMap((capture) => {
   const names2 = new Set([c1, c2, c3].flatMap((captures2) => fieldsOf3(captures2[capture])));
@@ -12820,8 +13393,8 @@ var asked = (root2, argv) => {
       'compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change'
     );
   }
-  const listed7 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
-  return { ...toRun, args, phase, approval, listed: listed7 };
+  const listed8 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
+  return { ...toRun, args, phase, approval, listed: listed8 };
 };
 var runSide = async (env2, args, side) => {
   const { ref: ref2, role: role2, worktree, references, out } = side;
@@ -12876,11 +13449,11 @@ var keptResult = ({ name, status: status2, changed: changed3, noisy, screens }) 
   ...screens ? { screens } : {}
 });
 var keep2 = (root2, comparison, notRun) => {
-  const { phase, runs, results, problems, listed: listed7 } = comparison;
+  const { phase, runs, results, problems, listed: listed8 } = comparison;
   const record2 = {
     phase,
     runs: runs.map(({ record: record3 }) => record3.run),
-    listed: listed7,
+    listed: listed8,
     ...notRun.length ? { notRun } : {},
     results: results.map(keptResult),
     problems
@@ -12890,7 +13463,7 @@ var keep2 = (root2, comparison, notRun) => {
 };
 var compare = async (env2, argv, out) => {
   const wanted = asked(env2.root, argv);
-  const { manifest, phase, listed: listed7 } = wanted;
+  const { manifest, phase, listed: listed8 } = wanted;
   const startedAt = Date.now();
   const runs = await threeRuns(env2, wanted, out);
   const names2 = runs[2].record.scenarios.map(({ name }) => name);
@@ -12898,18 +13471,128 @@ var compare = async (env2, argv, out) => {
   const results = names2.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const verdict of results) for (const line of describe2(verdict)) out(line);
-  const problems = judge2(results, listed7, runs);
+  const problems = judge2(results, listed8, runs);
   sayResults(runs, { results, startedAt }, out);
-  const comparison = { phase, runs, results, problems, listed: listed7 };
+  const comparison = { phase, runs, results, problems, listed: listed8 };
   keep2(env2.root, comparison, notRun);
   return comparison;
 };
 var simCompare = async (env2, argv, out) => {
   const { problems } = await compare(env2, argv, out);
   if (!problems.length) return;
-  const listed7 = problems.map((problem3) => `  ${problem3}`).join("\n");
+  const listed8 = problems.map((problem3) => `  ${problem3}`).join("\n");
   throw new SimRefusal(`the comparison does not hold:
-${listed7}`);
+${listed8}`);
+};
+
+// src/sim/io/environment/env-files.ts
+import { readdirSync as readdirSync15 } from "node:fs";
+import { join as join51 } from "node:path";
+var MAX_ENV_FILES = 200;
+var MAX_DIRS = 5e3;
+var ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
+var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
+var entriesOf4 = (folder) => {
+  const read3 = attempt(() => readdirSync15(folder, { withFileTypes: true }));
+  return read3.ok ? read3.value.sort((x, y) => x.name < y.name ? -1 : 1) : null;
+};
+var take4 = ({ files, skipped, folders: folders2 }, rel, entry2) => {
+  const path = rel ? `${rel}/${entry2.name}` : entry2.name;
+  if (entry2.isDirectory()) {
+    if (!SKIP_DIRS.has(entry2.name)) folders2.push(path);
+  } else if (ENV_FILE.test(entry2.name)) {
+    (files.length < MAX_ENV_FILES ? files : skipped).push(path);
+  }
+};
+var envFiles = (root2) => {
+  const lists = { files: [], skipped: [], folders: [""] };
+  const unreadable2 = [];
+  for (const [at4, rel] of lists.folders.entries()) {
+    if (at4 >= MAX_DIRS) break;
+    const entries2 = entriesOf4(join51(root2, rel));
+    if (!entries2) unreadable2.push(`${rel || "."}/`);
+    for (const entry2 of entries2 ?? []) take4(lists, rel, entry2);
+  }
+  const { files, skipped, folders: folders2 } = lists;
+  const unsearched = Math.max(0, folders2.length - MAX_DIRS);
+  return { files: files.sort(), skipped, unreadable: unreadable2, unsearched };
+};
+
+// src/sim/io/environment/secrets.ts
+import { lstatSync as lstatSync18, readFileSync as readFileSync18, statSync as statSync9 } from "node:fs";
+import { join as join52 } from "node:path";
+var MAX_ENV_BYTES = 256 * 1024;
+var isStillThere = (file, error) => {
+  const looked = attempt(() => lstatSync18(file).isFile());
+  if (!looked.ok) return true;
+  return looked.value || !isRecord(error) || error["code"] !== "ENOENT";
+};
+var textOf2 = (file) => {
+  try {
+    if (!statSync9(file).isFile() || statSync9(file).size > MAX_ENV_BYTES) {
+      throw new Error("too large");
+    }
+    return { text: readFileSync18(file, "utf8") };
+  } catch (error) {
+    return { isUnread: isStillThere(file, error) };
+  }
+};
+var add2 = ({ found: found2 }, value2) => {
+  for (const one of hideable(value2)) found2.push(one);
+};
+var fromFile = (into, root2, rel) => {
+  const read3 = textOf2(join52(root2, rel));
+  if (!("text" in read3)) {
+    if (read3.isUnread) into.unread.push(rel);
+    return;
+  }
+  const names2 = /* @__PURE__ */ new Set();
+  const values = readEnv2(read3.text, {
+    shell: rel.split("/").pop() === ".envrc",
+    services: into.services,
+    crowded: () => into.crowded.add(rel),
+    unread: (name) => names2.add(name)
+  });
+  if (names2.size) into.unclear.push({ file: rel, names: [...names2] });
+  for (const value2 of values) add2(into, value2);
+};
+var isListing = (value2) => typeof value2 === "object" && value2 !== null;
+var listedIn = (manifest) => {
+  const list2 = (isListing(manifest) ? manifest.redact : void 0) ?? [];
+  if (!Array.isArray(list2)) throw new TypeError('"redact" in sim.json is not a list');
+  return list2;
+};
+var isShort2 = (value2) => {
+  if (value2 === null) throw new TypeError('"redact" in sim.json holds null');
+  const length = typeof value2 === "string" ? value2.length : propertyOf(value2, "length");
+  return Number(length) < MIN_LENGTH;
+};
+var gathering = (manifest) => ({
+  services: Object.keys(Object(propertyOf(manifest, "services") ?? {})),
+  found: [],
+  unread: [],
+  crowded: /* @__PURE__ */ new Set(),
+  unclear: []
+});
+var collectSecrets = (root2, { manifest = {}, scenarios = [] } = {}) => {
+  const into = gathering(manifest);
+  const listed8 = listedIn(manifest);
+  for (const value2 of listed8) add2(into, value2);
+  const env2 = envFiles(root2);
+  for (const rel of env2.unreadable) into.unread.push(rel);
+  for (const rel of env2.files) fromFile(into, root2, rel);
+  for (const value2 of headerValues({ scenarios })) add2(into, value2);
+  const all = [...new Set(into.found)];
+  return {
+    secrets: all.slice(0, MAX_SECRETS),
+    dropped: Math.max(0, all.length - MAX_SECRETS),
+    skipped: env2.skipped,
+    unsearched: env2.unsearched,
+    short: listed8.filter(isShort2).length,
+    unread: into.unread,
+    crowded: [...into.crowded],
+    unclear: into.unclear
+  };
 };
 
 // src/lib/sim/bound.mjs
@@ -12925,8 +13608,8 @@ var client = (root2, signed = null) => createDocker({ root: root2, stopper: stop
 // src/lib/sim/init.mjs
 var initSim2 = (root2, args, out) => initSim({ root: root2, docker: client(root2) }, args, out);
 function simInit(root2, args, out) {
-  const closed = initSim2(root2, args, out);
-  if (closed) throw new InitRefusal(sentence(closed));
+  const closed2 = initSim2(root2, args, out);
+  if (closed2) throw new InitRefusal(sentence(closed2));
 }
 
 // src/lib/sim/run.mjs
@@ -12938,472 +13621,6 @@ async function simUp2(root2, out, { rewrite, ...options } = {}) {
 }
 async function simStatus2(root2, args, out) {
   simStatus(machine(root2), args, out);
-}
-
-// src/lib/proof/redact.mjs
-import { lstatSync as lstatSync18, readFileSync as readFileSync18, readdirSync as readdirSync15, statSync as statSync9 } from "node:fs";
-import { join as join51 } from "node:path";
-var MAX_ENV_BYTES = 256 * 1024;
-var MAX_ENV_FILES = 200;
-var MAX_DIRS = 5e3;
-var MAX_QUOTED_LINES = 200;
-var MAX_PER_LINE = 50;
-var ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
-var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
-var ASSIGNMENT2 = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
-var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
-var OPENS_ASSIGNED = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*[=:]/;
-var NAME_CHAR = /[A-Za-z0-9_.-]/;
-var QUOTES = /* @__PURE__ */ new Set(['"', "'", "`"]);
-var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+$/;
-var SEPARATOR2 = /[\s;&|]/;
-var ESCAPED = { n: "\n", t: "	", r: "\r", "\n": "" };
-var unescaped2 = (value2) => value2.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
-function beforeNext(text) {
-  let end = text.length;
-  for (; ; ) {
-    if (end && SEPARATOR2.test(text[end - 1])) end--;
-    else if (text.startsWith("export", end - 6) && end >= 6 && !NAME_CHAR.test(text[end - 7] ?? "")) end -= 6;
-    else return text.slice(0, end).trim();
-  }
-}
-function closing(text, quote) {
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "\\") i++;
-    else if (text[i] === quote) return i;
-  }
-  return -1;
-}
-function readings(rest2, following) {
-  const value2 = rest2.trim();
-  const quote = value2[0];
-  if (quote !== '"' && quote !== "'" && quote !== "`") {
-    const comment = value2.search(/\s#/);
-    const plain4 = comment === -1 ? value2 : value2.slice(0, comment).trim();
-    const cut = plain4.indexOf(";");
-    return [plain4, value2, ...cut > 0 ? [plain4.slice(0, cut).trim()] : [], ...plain4.includes("\\") ? [unescaped2(plain4)] : []];
-  }
-  let body = value2.slice(1);
-  let end = closing(body, quote);
-  for (let n = 0; end === -1 && n < MAX_QUOTED_LINES && n < following.length; n++) {
-    body += `
-${following[n]}`;
-    end = closing(body, quote);
-  }
-  if (end === -1) {
-    const first3 = value2.indexOf(quote, 1);
-    return [value2.slice(1), value2, ...first3 === -1 ? [] : [value2.slice(1, first3)]];
-  }
-  const inner = body.slice(0, end);
-  const out = [inner, unescaped2(inner)];
-  const first2 = body.indexOf(quote);
-  if (first2 !== end) out.push(body.slice(0, first2));
-  const after = body.slice(end + 1).split("\n")[0];
-  if (after.trim() && !/^\s+#|^\s*;/.test(after)) {
-    const last = body.lastIndexOf(quote);
-    out.push(body.slice(0, last), value2);
-  }
-  return out;
-}
-function quoted3(line) {
-  const found2 = [];
-  let quote = null;
-  let from = 0;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === "\\" && quote !== "'") i++;
-    else if (quote === c) {
-      quote = null;
-      found2.push([from, i]);
-    } else if (!quote && (c === '"' || c === "'" || c === "`")) {
-      quote = c;
-      from = i;
-    }
-  }
-  return found2;
-}
-function commentAt(line, pairs2, from = 0) {
-  let pair = 0;
-  for (const m of line.matchAll(/\s#/g)) {
-    if (m.index < from) continue;
-    while (pair < pairs2.length && pairs2[pair][1] < m.index) pair++;
-    if (pair >= pairs2.length || pairs2[pair][0] > m.index) return m.index;
-  }
-  return line.length;
-}
-function opensUnclosed(line, pairs2, from, to) {
-  let pair = 0;
-  for (const m of line.matchAll(/(?<=^|[=\s])["'`]/g)) {
-    if (m.index < from) continue;
-    if (m.index >= to) break;
-    while (pair < pairs2.length && pairs2[pair][1] < m.index) pair++;
-    if (pair >= pairs2.length || pairs2[pair][0] > m.index) return true;
-  }
-  return false;
-}
-function nextStarts(line, pairs2) {
-  const closed = new Set(pairs2.map(([, to]) => to + 1));
-  const begins = (at4) => {
-    const before = line[at4 - 1];
-    if (/[\s;(]/.test(before) || closed.has(at4)) return true;
-    if (QUOTES.has(before)) return DECLARES.test(line.slice(Math.max(0, at4 - 60), at4 - 1));
-    if (before === "{") return line[at4 - 2] !== "$";
-    return (before === "&" || before === "|") && line[at4 - 2] === before;
-  };
-  const comment = commentAt(line, pairs2);
-  const found2 = [];
-  for (const m of line.matchAll(NAMED_VALUE)) {
-    if (m.index > comment) break;
-    if (!m.index || !begins(m.index)) continue;
-    found2.push(m.index);
-    if (found2.length === MAX_PER_LINE) break;
-  }
-  return found2;
-}
-var EXPANSION = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?/y;
-function withDefaults(value2, crowded = () => {
-}, seen = () => {
-}) {
-  if (!value2.includes("${")) return [];
-  const found2 = [];
-  const open2 = [{ text: "" }];
-  for (let i = 0; i < value2.length; i++) {
-    EXPANSION.lastIndex = i;
-    const m = value2[i] === "$" ? EXPANSION.exec(value2) : null;
-    if (m) {
-      open2.push({ as: m[0], name: m[1], default: Boolean(m[2]), text: "" });
-      i += m[0].length - 1;
-    } else if (value2[i] === "}" && open2.length > 1) {
-      const done = open2.pop();
-      if (done.default) {
-        if (found2.length < MAX_PER_LINE) {
-          found2.push(done.text);
-          seen(done.name, done.text);
-        } else crowded();
-      }
-      open2.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
-    } else open2.at(-1).text += value2[i];
-  }
-  const whole = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
-  return found2.length ? [...found2, whole] : [];
-}
-function unclear(text, end = text.length, shell = true) {
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    const before = text[i - 1];
-    if (quote === "'") {
-      if (c !== "'") continue;
-    } else if (quote) {
-      if (c === "\\") i++;
-      else if (c === "`" || c === "$" && text[i + 1] === "(") return true;
-      if (c !== quote) continue;
-    } else {
-      if (i >= end || c === "\n" || c === "#" && /\s/.test(before ?? "")) return false;
-      if (c === "`" || c === "$" && (text[i + 1] === "(" || text[i + 1] === "'")) return true;
-      if (shell && (c === "\\" || (c === ">" || c === "<") && i && !/\s/.test(before))) return true;
-      if ((c === '"' || c === "'") && (shell || !i)) {
-        if (i && !/\s/.test(before)) return true;
-        quote = c;
-      }
-      continue;
-    }
-    quote = null;
-    if (text[i + 1] !== void 0 && !/[\s;&|)]/.test(text[i + 1])) return true;
-  }
-  return false;
-}
-var continued = (line) => {
-  let slashes = 0;
-  while (line[line.length - 1 - slashes] === "\\") slashes++;
-  return slashes % 2 === 1;
-};
-function parseEnv(text, { shell = false, crowded = () => {
-}, unread: unread2 = () => {
-}, written: written2 = () => {
-}, assigned = () => {
-} } = {}) {
-  const out = [];
-  const lines2 = text.replace(/\r\n/g, "\n").split("\n");
-  let open2 = { until: -1, at: 0, quote: "" };
-  for (let i = 0; i < lines2.length; i++) {
-    const line = lines2[i];
-    const inside2 = i <= open2.until;
-    const closes = inside2 && i === open2.until ? open2.at : -1;
-    if (!inside2 && line.trimStart().startsWith("#")) continue;
-    const pairs2 = quoted3(line);
-    const cut = commentAt(line, pairs2, closes + 1);
-    const runsOn = inside2 && closes === -1 || opensUnclosed(line, pairs2, closes + 1, cut);
-    written2(runsOn ? line : line.slice(0, cut), ASSIGNMENT2.exec(line)?.[1] ?? "");
-    if (line.trimStart().startsWith("#")) continue;
-    const next = nextStarts(line, pairs2);
-    if (next.length === MAX_PER_LINE) crowded();
-    const following = lines2.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
-    const seen = /* @__PURE__ */ new Set();
-    let after = 0;
-    let pair = 0;
-    for (const start4 of [0, ...next.slice(0, MAX_PER_LINE - 1)]) {
-      const m = ASSIGNMENT2.exec(line.slice(start4));
-      if (!m) continue;
-      const [, name, sign] = m;
-      let [, , , rest2] = m;
-      const from = start4 + m[0].length - rest2.length;
-      const wrapper = start4 && QUOTES.has(line[start4 - 1]) ? rest2.indexOf(line[start4 - 1]) : -1;
-      if (wrapper !== -1) rest2 = rest2.slice(0, wrapper);
-      while (after < next.length && next[after] <= from) after++;
-      const values = readings(rest2, following);
-      if (after < next.length) values.push(beforeNext(line.slice(from, next[after])));
-      const plain4 = rest2.trim();
-      const command2 = shell || !OPENS_ASSIGNED.test(line) || /[;({]|&&|\|\|/.test(line.slice(0, start4));
-      if (!/^["'`]/.test(plain4)) {
-        values.push(beforeNext(plain4));
-        if (command2) values.push(plain4.split(/[\s;&|)]/, 1)[0]);
-      }
-      const joined3 = /^\s*["']/.test(rest2) ? [plain4, ...following].join("\n") : plain4;
-      const stop = after < next.length ? next[after] - from - (rest2.length - rest2.trimStart().length) : joined3.length;
-      while (pair < pairs2.length && pairs2[pair][1] < start4) pair++;
-      const list2 = line.lastIndexOf("=(", start4 - 2);
-      const real = !(inside2 && (closes === -1 || start4 <= closes)) && !(pair < pairs2.length && pairs2[pair][0] < start4 - 1) && !(start4 && list2 !== -1 && line.indexOf(")", list2) === -1);
-      if (real && (sign === "+=" || plain4.startsWith("(") || continued(line) || unclear(joined3, stop, shell))) unread2(name);
-      if (real) assigned(name, values[0], plain4[0]);
-      if (QUOTES.has(plain4[0]) && !inside2 && i > open2.until && closing(plain4.slice(1), plain4[0]) === -1) {
-        const n = following.findIndex((l) => closing(l, plain4[0]) !== -1);
-        if (n !== -1) open2 = { until: i + 1 + n, at: closing(following[n], plain4[0]), quote: plain4[0] };
-      }
-      for (const value2 of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
-        const id = `${name}=${value2}`;
-        if (!seen.has(id)) out.push([name, value2]);
-        seen.add(id);
-      }
-    }
-  }
-  return out;
-}
-var BETWEEN = /[\s"'`${}()[\];&|<>,@:/?=]+/;
-var keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
-var ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
-var PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)[ \t]?=[ \t]?\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
-var decoded = (text) => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
-var FLAG = /(?<![A-Za-z0-9_.-])--?([A-Za-z][A-Za-z0-9_.-]*)[ \t]+(?:\\*["']([^"'\r\n]{1,2048})|([^\s"'&;-][^\s"'&;]{0,2047}))/g;
-var JSON_PART = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*(\\*)"/g;
-var JSON_LIST = /"([A-Za-z_][A-Za-z0-9_.-]*)\\*"\s*:\s*\[([^\]]{0,2048})/g;
-var WHICH_ONE = /^(?:value|current|default|primary|secondary|active|latest|old|new|prod|production|staging|dev|test|live|v?\d+)$/i;
-var NOT_SECRET = /* @__PURE__ */ new Set(["author", "authors", "authsource", "authmechanism", "pinned", "passive", "keyboard", "monkey", "signal", "design"]);
-function jsonString(line, from, depth) {
-  const end = Math.min(line.length, from + 2048);
-  let slashes = 0;
-  for (let i = from; i < end; i++) {
-    if (line[i] === '"' && slashes <= depth) return line.slice(from, i - slashes);
-    slashes = line[i] === "\\" ? slashes + 1 : 0;
-  }
-  return line.slice(from, end);
-}
-function secretParts(line, crowded = () => {
-}) {
-  const found2 = [];
-  let parts = 0;
-  const wanted = (dotted) => {
-    const names2 = dotted.split(".");
-    while (names2.length > 1 && WHICH_ONE.test(names2.at(-1))) names2.pop();
-    const name = names2.at(-1);
-    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) return false;
-    if (++parts <= MAX_PER_LINE) return true;
-    crowded();
-    return false;
-  };
-  for (const [, name, rest2] of line.matchAll(PART)) {
-    if (!wanted(name)) continue;
-    for (const value2 of [rest2, rest2.split(/[\s,}]/, 1)[0]]) {
-      const raw = value2.trim().replace(/\\+$/, "");
-      found2.push(raw, decoded(raw));
-    }
-  }
-  for (const [, name, inQuotes2, bare] of line.matchAll(FLAG)) if (wanted(name)) found2.push(inQuotes2 ?? bare);
-  for (const m of line.matchAll(JSON_PART)) {
-    if (!wanted(m[1])) continue;
-    const raw = jsonString(line, m.index + m[0].length, m[2].length);
-    found2.push(raw, unescaped2(raw), unescaped2(unescaped2(raw)));
-  }
-  for (const [, name, items2] of line.matchAll(JSON_LIST)) if (wanted(name)) found2.push(...items2.split(/[\s",\\]+/).filter(Boolean));
-  return found2;
-}
-var URL_PASSWORD = /:\/\/[^\s/?#:@]*:([^\s/?#]*)@/g;
-function urlPasswords(text) {
-  const found2 = [];
-  for (const [, password] of text.matchAll(URL_PASSWORD)) found2.push(password, decoded(password));
-  return found2;
-}
-var REFERENCE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-=]([^{}$]*))?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
-var LEFT = /\$\{[^{}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/;
-var VARIABLE_STYLE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
-var MAX_ROUNDS2 = 5;
-var MAX_FILLED = 16 * 1024;
-function fillReferences(value2, known) {
-  let text = value2;
-  let room = MAX_FILLED;
-  for (let round = 0; round < MAX_ROUNDS2 && text.includes("$"); round++) {
-    const next = text.replace(REFERENCE, (whole, braced, otherwise, bare) => {
-      const found2 = known.get(braced ?? bare) || otherwise;
-      if (found2 === void 0 || found2.length > room) return whole;
-      room -= found2.length;
-      return found2;
-    });
-    if (next === text) break;
-    text = next;
-  }
-  return text;
-}
-function loose(name, filled, services) {
-  const parts = filled.split(LEFT);
-  if (parts.length < 2) return false;
-  return parts.some((part, i) => {
-    const runs = part.split(BETWEEN);
-    const touching = [...i ? [runs[0]] : [], ...i < parts.length - 1 ? [runs.at(-1)] : []];
-    return touching.some((run3) => run3.length >= MIN_LENGTH && !keyLike(run3) && !ordinary(name, run3, services));
-  });
-}
-function readEnv2(text, { shell = false, services = [], crowded = () => {
-}, unread: unread2 = () => {
-} } = {}) {
-  const pieces2 = [];
-  const known = /* @__PURE__ */ new Map();
-  const given = [];
-  const written2 = (line, name) => {
-    const flat = line.replace(ESCAPE, " ");
-    for (const form of flat === line ? [line] : [line, flat]) {
-      for (const piece of form.split(BETWEEN)) if (keyLike(piece) && !ordinary(name, piece, services)) pieces2.push(piece);
-      pieces2.push(...secretParts(form, crowded));
-    }
-    pieces2.push(...urlPasswords(line));
-    withDefaults(line, crowded, (owner, d) => {
-      pieces2.push(...[d, d.replace(/^["']|["']$/g, "")].filter((v) => !ordinary(owner, v, services) || !ordinary(name, v, services)));
-    });
-  };
-  const names2 = /* @__PURE__ */ new Set();
-  const assigned = (name, value2, quote) => {
-    names2.add(name);
-    known.set(name, value2);
-    if (quote !== "'" && value2.includes("$")) given.push([name, value2]);
-  };
-  const values = parseEnv(text, { shell, crowded, unread: unread2, written: written2, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
-  for (const [name, value2] of given) {
-    const filled = fillReferences(value2, known);
-    if (filled !== value2 && !ordinary(name, filled, services)) values.push(filled);
-    if (filled !== value2) values.push(...secretParts(filled, crowded));
-    if (loose(name, filled, services)) unread2(name);
-  }
-  return [...values, ...pieces2.filter((piece) => !(names2.has(piece) && VARIABLE_STYLE.test(piece)))];
-}
-function envFiles(root2) {
-  const files = [];
-  const skipped = [];
-  const unreadable2 = [];
-  const todo = [""];
-  let next = 0;
-  for (; next < todo.length && next < MAX_DIRS; next++) {
-    const rel = todo[next];
-    let entries2;
-    try {
-      entries2 = readdirSync15(join51(root2, rel), { withFileTypes: true });
-    } catch {
-      unreadable2.push(`${rel || "."}/`);
-      continue;
-    }
-    for (const e of entries2.sort((x, y) => x.name < y.name ? -1 : 1)) {
-      const path = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) todo.push(path);
-      } else if (ENV_FILE.test(e.name)) (files.length < MAX_ENV_FILES ? files : skipped).push(path);
-    }
-  }
-  return { files: files.sort(), skipped, unreadable: unreadable2, unsearched: Math.max(0, todo.length - next) };
-}
-var SECRET_HEADER = /authorization|cookie|token|api[-_]?key|secret|signature|session/i;
-function headerValues(value2, found2, depth = 0) {
-  if (depth > MAX_NESTING || value2 === null || typeof value2 !== "object") return found2;
-  for (const [key, child] of Object.entries(value2)) {
-    if (key.toLowerCase() === "headers" && child !== null && typeof child === "object") {
-      for (const [name, v] of Object.entries(child)) {
-        if (!SECRET_HEADER.test(name)) continue;
-        for (const one of [v].flat().filter((x) => typeof x === "string")) {
-          found2.push(one, one.replace(/^\s*(bearer|basic|token)\s+/i, ""));
-          if (/cookie/i.test(name)) for (const pair of one.split(";")) found2.push(pair.slice(pair.indexOf("=") + 1).trim());
-        }
-      }
-    }
-    headerValues(child, found2, depth + 1);
-  }
-  return found2;
-}
-var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
-function linesOf(value2) {
-  const found2 = /* @__PURE__ */ new Set();
-  const rounds = /^[A-Za-z]:\\/.test(value2) ? 1 : 3;
-  for (let text = value2, n = 0; n < rounds; n++, text = unescaped2(text)) {
-    const body = text.replace(PEM_MARK, " ");
-    const isKey = body !== text;
-    if (!/[\r\n]/.test(text) && (!isKey || /\\[nr]/.test(text))) continue;
-    for (const line of body.split(isKey ? /\s+/ : /[\r\n]+/)) if (line.trim().length >= 8) found2.add(line.trim());
-  }
-  return [...found2];
-}
-function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
-  const services = Object.keys(manifest?.services ?? {});
-  const found2 = [];
-  const add = (v) => {
-    if (typeof v !== "string" || v.length < MIN_LENGTH || v.includes(HIDDEN)) return;
-    found2.push(v, ...linesOf(v));
-    if (!v.includes("://")) return;
-    for (const password of urlPasswords(v)) if (password.length >= MIN_LENGTH) found2.push(password);
-    try {
-      const { password } = new URL(v);
-      if (password.length >= MIN_LENGTH) found2.push(password, decodeURIComponent(password));
-    } catch {
-    }
-  };
-  const listed7 = manifest?.redact ?? [];
-  for (const v of listed7) add(v);
-  const env2 = envFiles(root2);
-  const unread2 = [...env2.unreadable];
-  const crowded = /* @__PURE__ */ new Set();
-  const unclearIn = [];
-  for (const rel of env2.files) {
-    let text;
-    try {
-      const file = join51(root2, rel);
-      if (!statSync9(file).isFile() || statSync9(file).size > MAX_ENV_BYTES) throw new Error("too large");
-      text = readFileSync18(file, "utf8");
-    } catch (e) {
-      try {
-        if (lstatSync18(join51(root2, rel)).isFile() || e.code !== "ENOENT") unread2.push(rel);
-      } catch {
-        unread2.push(rel);
-      }
-      continue;
-    }
-    const names2 = /* @__PURE__ */ new Set();
-    const read3 = readEnv2(text, { shell: rel.split("/").pop() === ".envrc", services, crowded: () => crowded.add(rel), unread: (name) => names2.add(name) });
-    if (names2.size) unclearIn.push({ file: rel, names: [...names2] });
-    for (const value2 of read3) add(value2);
-  }
-  for (const v of headerValues({ scenarios }, [])) add(v);
-  const all = [...new Set(found2)];
-  return {
-    secrets: all.slice(0, MAX_SECRETS),
-    dropped: Math.max(0, all.length - MAX_SECRETS),
-    skipped: env2.skipped,
-    unsearched: env2.unsearched,
-    short: listed7.filter((v) => v.length < MIN_LENGTH).length,
-    unread: unread2,
-    crowded: [...crowded],
-    unclear: unclearIn
-  };
 }
 
 // src/lib/sim/session.mjs
@@ -13450,7 +13667,7 @@ var sealedFacts = (runs) => {
   };
 };
 function writeProof(root2, approval, compared3) {
-  const { phase, runs, results, problems, listed: listed7 } = compared3;
+  const { phase, runs, results, problems, listed: listed8 } = compared3;
   const after = runs.at(-1).record;
   const images = (record3) => Object.fromEntries(Object.entries(record3.images).map(([service, i]) => [service, { id: i.id, how: i.how, ...i.ref ? { ref: i.ref } : {} }]));
   const record2 = {
@@ -13464,7 +13681,7 @@ function writeProof(root2, approval, compared3) {
     approval: approvalId(approval),
     images: { before: images(runs[0].record), after: images(after) },
     runs: runs.map((r) => r.record.run),
-    changed: listed7.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
+    changed: listed8.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
   };
   writeJson(proofFile(root2, phase), record2);
   return record2;
@@ -13493,11 +13710,11 @@ function judgeProof(root2, phase) {
 }
 
 // src/lib/proof/command.mjs
-import { join as join54 } from "node:path";
+import { join as join55 } from "node:path";
 
 // src/lib/proof/build.mjs
 import { readFileSync as readFileSync19 } from "node:fs";
-import { join as join52 } from "node:path";
+import { join as join53 } from "node:path";
 var ReportRefusal = class extends Error {
 };
 var RUN_ID2 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -13506,13 +13723,13 @@ function loadRuns(root2, compared3) {
   const ids = compared3?.runs;
   if (!Array.isArray(ids) || ids.length !== 3 || !ids.every((id) => typeof id === "string" && RUN_ID2.test(id))) throw new ReportRefusal("the record of the last run is damaged. Run phaseproof proof");
   return ids.map((id) => {
-    const record2 = readJson(join52(runsDir2(root2), `${id}.json`), null);
+    const record2 = readJson(join53(runsDir2(root2), `${id}.json`), null);
     if (!record2?.seal || !Array.isArray(record2.scenarios) || !record2.fingerprint || !record2.sim) throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
-    return { record: record2, dir: join52(cacheDir(root2), id) };
+    return { record: record2, dir: join53(cacheDir(root2), id) };
   });
 }
 function kept(run3, scenario, file, hash2) {
-  const text = readText(join52(run3.dir, scenario, file));
+  const text = readText(join53(run3.dir, scenario, file));
   if (text === null || sha256(text) !== hash2) return null;
   try {
     return JSON.parse(text);
@@ -13608,7 +13825,7 @@ function asset(assets, run3, entry2) {
   const found2 = assets.findIndex((a) => a.sha256 === entry2.sha256);
   if (found2 !== -1) return found2;
   const ext = entry2.file.endsWith(".webm") ? "webm" : "png";
-  return assets.push({ from: join52(run3.dir, "evidence", entry2.file), sha256: entry2.sha256, ext }) - 1;
+  return assets.push({ from: join53(run3.dir, "evidence", entry2.file), sha256: entry2.sha256, ext }) - 1;
 }
 function evidenceOf2(assets, runs, name, screens, hide) {
   const [b1, , after] = runs;
@@ -13644,12 +13861,12 @@ function compared2(root2, runs, name, rules, stored) {
     throw e;
   }
 }
-function caseStatus(ran2, cmp, listed7) {
+function caseStatus(ran2, cmp, listed8) {
   if (!ran2.ok) return ["failed", "A step failed on the new code."];
   if (cmp.status === "failed") return ["failed", cmp.note ?? "A run failed."];
   if (cmp.status === "noisy") return ["noisy", "The old code gave different results on two runs, so a change here cannot be judged."];
-  if (cmp.status === "changed" && !listed7) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
-  if (cmp.status === "unchanged" && listed7) return ["unexpected", "The plan for this phase says this should change, and it did not."];
+  if (cmp.status === "changed" && !listed8) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
+  if (cmp.status === "unchanged" && listed8) return ["unexpected", "The plan for this phase says this should change, and it did not."];
   return ["passed", cmp.status === "changed" ? "It changed, as the plan for this phase says it should." : null];
 }
 function caseOf(root2, runs, result, context) {
@@ -13692,13 +13909,13 @@ var failureRows = (cases) => cases.filter((c) => faultsIn(c).length).map((c) => 
 function checksOf(root2, phase, hide) {
   const run3 = readJson(runFile(root2, phase), null);
   if (!Array.isArray(run3?.results)) return { results: [], note: "No check run is recorded for this phase." };
-  let note2 = null;
+  let note3 = null;
   const now2 = run3.fingerprint && run3.base ? codeFingerprint(root2, run3.base) : null;
   if (now2) {
     const drift = driftSince(run3.fingerprint, now2);
-    if (drift.changed.length || drift.fresh.length) note2 = "These checks ran before the latest code changes.";
+    if (drift.changed.length || drift.fresh.length) note3 = "These checks ran before the latest code changes.";
   }
-  return { ranAt: run3.ranAt, note: note2, results: run3.results.map((r) => ({ cmd: hide.text(String(r.cmd)), ok: r.code === 0, ms: r.ms, tail: hide.text(String(r.tail ?? "")) })) };
+  return { ranAt: run3.ranAt, note: note3, results: run3.results.map((r) => ({ cmd: hide.text(String(r.cmd)), ok: r.code === 0, ms: r.ms, tail: hide.text(String(r.tail ?? "")) })) };
 }
 function stackOf(root2, hide) {
   let map = readJson(ppPath(root2, "stack.json"), null);
@@ -13744,8 +13961,8 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   } catch {
   }
   const assets = [];
-  const listed7 = record2.listed ?? [];
-  const context = { assets, listed: listed7, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
+  const listed8 = record2.listed ?? [];
+  const context = { assets, listed: listed8, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root2, runs, result, context));
   const problems = record2.problems ?? [];
   const notRun = record2.notRun ?? [];
@@ -13771,7 +13988,7 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
       date: after.at ?? "",
-      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed7], hide),
+      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed8], hide),
       notRun: notRun.map((n) => hide.text(n)),
       notes,
       cases,
@@ -13786,7 +14003,7 @@ var templateText = (name) => readFileSync19(pluginFile("templates", "proof", nam
 
 // src/lib/proof/output.mjs
 import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync20, readdirSync as readdirSync16, realpathSync as realpathSync7, renameSync as renameSync2, rmSync as rmSync14, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
-import { dirname as dirname10, isAbsolute as isAbsolute7, join as join53, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
+import { dirname as dirname10, isAbsolute as isAbsolute7, join as join54, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync11 } from "node:child_process";
 
 // src/lib/proof/render.mjs
@@ -13946,7 +14163,7 @@ function crc32(data) {
 }
 var DATE = 33;
 var UTF8 = 2048;
-var fields = (values) => {
+var fields2 = (values) => {
   const b = Buffer.alloc(values.reduce((n, [size]) => n + size, 0));
   let at4 = 0;
   for (const [size, value2] of values) {
@@ -13969,14 +14186,14 @@ function zip(entries2, { maxBytes = 4294967294, maxEntries = 65534 } = {}) {
     const bytes = stored ? data : packed;
     const label = Buffer.from(name.replaceAll("\\", "/"), "utf8");
     const shared = [[2, 20], [2, UTF8], [2, stored ? 0 : 8], [2, 0], [2, DATE], [4, crc32(data)], [4, bytes.length], [4, data.length], [2, label.length], [2, 0]];
-    const local = fields([[4, 67324752], ...shared]);
-    directory.push(fields([[4, 33639248], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), label);
+    const local = fields2([[4, 67324752], ...shared]);
+    directory.push(fields2([[4, 33639248], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), label);
     body.push(local, label, bytes);
     offset += local.length + label.length + bytes.length;
     if (offset > maxBytes) throw tooBig();
   }
   const size = directory.reduce((n, b) => n + b.length, 0);
-  const end = fields([[4, 101010256], [2, 0], [2, 0], [2, entries2.length], [2, entries2.length], [4, size], [4, offset], [2, 0]]);
+  const end = fields2([[4, 101010256], [2, 0], [2, 0], [2, entries2.length], [2, entries2.length], [4, size], [4, offset], [2, 0]]);
   return Buffer.concat([...body, ...directory, end]);
 }
 
@@ -13986,9 +14203,9 @@ var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
 var remove3 = (path) => rmSync14(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 var proofDir = (root2) => ppPath(root2, "proof");
-var reportDir = (root2, phase) => join53(proofDir(root2), `phase-${phase}`);
-var zipFile = (root2, phase) => join53(proofDir(root2), `proof-phase-${phase}.zip`);
-var singleFile = (root2, phase) => join53(proofDir(root2), `proof-phase-${phase}.html`);
+var reportDir = (root2, phase) => join54(proofDir(root2), `phase-${phase}`);
+var zipFile = (root2, phase) => join54(proofDir(root2), `proof-phase-${phase}.zip`);
+var singleFile = (root2, phase) => join54(proofDir(root2), `proof-phase-${phase}.html`);
 function ownFolder(root2) {
   const dir = proofDir(root2);
   mkdirSync17(dir, { recursive: true });
@@ -13996,10 +14213,10 @@ function ownFolder(root2) {
   return dir;
 }
 function copyAssets(assets, dir) {
-  mkdirSync17(join53(dir, "assets"), { recursive: true });
+  mkdirSync17(join54(dir, "assets"), { recursive: true });
   return assets.map((a) => {
     const name = `assets/${a.sha256.slice(0, 32)}.${a.ext}`;
-    const to = join53(dir, ...name.split("/"));
+    const to = join54(dir, ...name.split("/"));
     try {
       if (lstatSync19(a.from).isFile() && copyHashed(a.from, to).sha256 === a.sha256) return name;
     } catch {
@@ -14060,11 +14277,11 @@ function redactedModel(root2, phase, record2, fresh) {
 function writeReport(root2, phase, record2, { fresh = false, rename } = {}) {
   const { built: built2, ...redacted } = redactedModel(root2, phase, record2, fresh);
   const parent = ownFolder(root2);
-  const staging = mkdtempSync4(join53(parent, ".building-"));
+  const staging = mkdtempSync4(join54(parent, ".building-"));
   try {
     const files = copyAssets(built2.assets, staging);
     const page = { css: templateText("report.css"), js: templateText("report.js"), reportId: reportId(record2), ...redacted };
-    writeFileSync11(join53(staging, "index.html"), render(page.model, { ...page, src: (n) => files[n] }));
+    writeFileSync11(join54(staging, "index.html"), render(page.model, { ...page, src: (n) => files[n] }));
     const dir = reportDir(root2, phase);
     remove3(dir);
     rmSync14(zipFile(root2, phase), { force: true });
@@ -14078,22 +14295,22 @@ function writeReport(root2, phase, record2, { fresh = false, rename } = {}) {
 }
 function writeSingle(root2, phase, report4, { limit = SINGLE_LIMIT } = {}) {
   const { dir, page, assetFiles } = report4;
-  const total = report4.files.slice(1).reduce((n, f) => n + statSync10(join53(dir, f)).size, 0);
+  const total = report4.files.slice(1).reduce((n, f) => n + statSync10(join54(dir, f)).size, 0);
   if (total > limit) throw new ReportRefusal(`the pictures and videos are ${Math.ceil(total / 1024 / 1024)} MB, over the ${Math.round(limit / 1024 / 1024)} MB a single file holds. Use --zip instead`);
-  const data = (n) => assetFiles[n] ? `data:${assetFiles[n].endsWith(".webm") ? "video/webm" : "image/png"};base64,${readFileSync20(join53(dir, assetFiles[n])).toString("base64")}` : null;
+  const data = (n) => assetFiles[n] ? `data:${assetFiles[n].endsWith(".webm") ? "video/webm" : "image/png"};base64,${readFileSync20(join54(dir, assetFiles[n])).toString("base64")}` : null;
   const file = singleFile(root2, phase);
   writeFileSync11(file, render(page.model, { ...page, src: data }));
   return file;
 }
 function writeZip(root2, phase, report4) {
   const file = zipFile(root2, phase);
-  writeFileSync11(file, zip(report4.files.map((name) => ({ name: `proof-phase-${phase}/${name}`, data: readFileSync20(join53(report4.dir, name)) }))));
+  writeFileSync11(file, zip(report4.files.map((name) => ({ name: `proof-phase-${phase}/${name}`, data: readFileSync20(join54(report4.dir, name)) }))));
   return file;
 }
 var inside = (rel) => rel !== "" && rel !== ".." && !rel.startsWith(`..${sep4}`) && !isAbsolute7(rel);
 function marked(dir) {
   try {
-    const file = join53(dir, MARKER);
+    const file = join54(dir, MARKER);
     if (!lstatSync19(file).isFile()) return null;
     const { files } = JSON.parse(readFileSync20(file, "utf8"));
     return Array.isArray(files) && files.every((f) => typeof f === "string" && OURS.test(f)) ? files : null;
@@ -14122,22 +14339,22 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
   if (!names2.length) return dir;
   const before = marked(dir);
   if (!before) no("that folder holds files phaseproof did not write, and it never clears such a folder. Give a new or empty one");
-  if (names2.includes("assets") && !lstatSync19(join53(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
-  for (const f of files) if (!before.includes(f) && existsSync19(join53(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
+  if (names2.includes("assets") && !lstatSync19(join54(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
+  for (const f of files) if (!before.includes(f) && existsSync19(join54(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
   return dir;
 }
 function writeOut(root2, wanted, report4, cwd) {
   const dir = checkOut(root2, wanted, report4.files, cwd);
-  for (const f of marked(dir) ?? []) rmSync14(join53(dir, f), { force: true });
+  for (const f of marked(dir) ?? []) rmSync14(join54(dir, f), { force: true });
   mkdirSync17(dir, { recursive: true });
-  writeFileSync11(join53(dir, MARKER), `${JSON.stringify({ files: report4.files })}
+  writeFileSync11(join54(dir, MARKER), `${JSON.stringify({ files: report4.files })}
 `);
   for (const f of report4.files) {
-    mkdirSync17(dirname10(join53(dir, f)), { recursive: true });
-    copyFileSync4(join53(report4.dir, f), join53(dir, f));
+    mkdirSync17(dirname10(join54(dir, f)), { recursive: true });
+    copyFileSync4(join54(report4.dir, f), join54(dir, f));
   }
   try {
-    if (!report4.files.some((f) => f.startsWith("assets/"))) rmdirSync2(join53(dir, "assets"));
+    if (!report4.files.some((f) => f.startsWith("assets/"))) rmdirSync2(join54(dir, "assets"));
   } catch {
   }
   return dir;
@@ -14191,13 +14408,13 @@ async function proofCommand(root2, args, out) {
 verdict: ${model.verdict}${model.sealed ? "" : ", NOT SEALED"}. ${model.cases.filter((c) => c.status === "passed").length} of ${total} cases passed.`);
   for (const c of model.cases) if (c.status !== "passed") out(`  ${c.name}: ${c.reason}`);
   if (model.notRun.length) out(`did not run: ${model.notRun.join(", ")}`);
-  for (const note2 of model.notes) out(`note: ${note2}`);
+  for (const note3 of model.notes) out(`note: ${note3}`);
   if (skipped) out("warning: some values could not be hidden or were not used. The notes above say which");
-  out(`report: ${join54(report4.dir, "index.html")}`);
+  out(`report: ${join55(report4.dir, "index.html")}`);
   out(LIMIT);
   if (o.zip) out(`zip: ${writeZip(root2, phase, report4)}`);
   if (o.single) out(`single file: ${writeSingle(root2, phase, report4)}`);
-  if (o.out !== null) out(`copy: ${join54(writeOut(root2, o.out, report4), "index.html")}`);
+  if (o.out !== null) out(`copy: ${join55(writeOut(root2, o.out, report4), "index.html")}`);
   return { passed: passed2 || !o.run };
 }
 
@@ -14281,12 +14498,12 @@ function requireLockable(root2, phase) {
   if (issues.length) refuse5(issues[0]);
   return lockedTests(root2, phase);
 }
-var listed6 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
+var listed7 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
 function testWarnings(root2, phase, approval) {
   try {
     const base2 = approval.base ?? approval.head ?? null;
     if (base2 === null) {
-      return [gitHead(root2) === null && !existsSync20(join55(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
+      return [gitHead(root2) === null && !existsSync20(join56(root2, ".git")) ? "tests were not compared: this project is not a git repository" : "tests were not compared: this phase was approved before the repository had any history"];
     }
     const tests = testTampering(root2, base2, removalAllowance(root2, phase));
     const all = [
@@ -14382,14 +14599,14 @@ var commands = {
     const lines2 = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : " (no phase folder yet)"}${size === "quick" ? ", approved as quick" : ""}`,
       `  docs review  ${docs.pass ? "pass" : size === "quick" ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed6(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
+      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed7(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
       `  checks       ${run3 ? allPassed(run3.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
       `  gate         ${existsSync20(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
-    if (locked.length) lines2.push(`  locked tests ${listed6(locked, 5)}`);
+    if (locked.length) lines2.push(`  locked tests ${listed7(locked, 5)}`);
     const budget = scopeBudget(root2, phase);
     const approvalBase = ((a) => a?.base ?? a?.head ?? null)(readJson(approvalFile(root2, phase), {}));
     const used = budget && approvalBase ? measure(root2, approvalBase) : null;
@@ -14412,7 +14629,7 @@ var commands = {
     const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
     if (phase !== current) refuse5(`current phase is ${current}, not ${phase}`);
     const dir = requireOneFolder(root2, phase);
-    if (!dir || !existsSync20(join55(dir, "scope.md"))) refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
+    if (!dir || !existsSync20(join56(dir, "scope.md"))) refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
     const previous = readJson(approvalFile(root2, phase), null);
     const existingDocs = readText(reviewFile(root2, phase, "docs"));
     const quick = args.includes("--quick");
@@ -14420,15 +14637,15 @@ var commands = {
     const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
     if (!quick) requireFirst(root2, phase, "docs", docsText);
     const docs = docsText ? sha256(docsText) : null;
-    if (existsSync20(join55(dir, "screens.md"))) requireReview(root2, phase, "design");
+    if (existsSync20(join56(dir, "screens.md"))) requireReview(root2, phase, "design");
     const locked = requireLockable(root2, phase);
     const proof = proofFor(root2, phase);
     const roles = loadRoles(root2);
     if (roles.problems.length) refuse5(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
-    const outside = roles.outside;
-    const refused2 = outside.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
+    const outside2 = roles.outside;
+    const refused2 = outside2.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
     if (refused2) refuse5(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
-    const docsOutside = outside.filter((o) => o.role === "doc-reviewer");
+    const docsOutside = outside2.filter((o) => o.role === "doc-reviewer");
     if (!quick && docsOutside.length) {
       const judged = judgeOutside(root2, { phase, kind: "docs", fingerprint: scopeHash(root2, phase) }, docsOutside);
       if (judged.failures.length) refuse5(judged.failures[0]);
@@ -14440,7 +14657,7 @@ var commands = {
     const head = gitHead(root2);
     const base2 = args.includes("--new-base") ? head : previous?.base ?? previous?.head ?? head;
     addUnionMerge(root2);
-    writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside.length ? { outside } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
+    writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside2.length ? { outside: outside2 } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
     const unblocked = existsSync20(blockFile(root2, phase));
     if (unblocked) rmSync15(blockFile(root2, phase));
     const notes = [];
@@ -14448,9 +14665,9 @@ var commands = {
     if (noGit) notes.push(noGit);
     if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
     if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed6(locked)}.`);
+    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed7(locked)}.`);
     const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-    if (dropped.length) notes.push(`No longer locked: ${listed6(dropped)}.`);
+    if (dropped.length) notes.push(`No longer locked: ${listed7(dropped)}.`);
     if (roles.present) {
       const changed3 = differsFromDefaults(roles.table);
       notes.push(changed3.length ? `Roles signed: ${changed3.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
@@ -14461,7 +14678,7 @@ var commands = {
         else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
         else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
       }
-      const signedNow = outside.filter((o) => !quick || o.role !== "doc-reviewer");
+      const signedNow = outside2.filter((o) => !quick || o.role !== "doc-reviewer");
       if (signedNow.length) notes.push(`Outside reviewers signed: ${signedNow.map((o) => describeOutside(root2, o)).join("; ")}.`);
       if (quick && docsOutside.length) notes.push(`Skipped, because this is a quick approval with no docs review: ${docsOutside.map((o) => `${o.provider}${o.required ? " (required)" : ""}`).join(", ")} as outside doc reviewer.`);
       const weak = weakReviewerNote(roles.table);
@@ -14498,7 +14715,7 @@ var commands = {
     if (scopeChanged(root2, phase)) {
       const locked = changedLocked(root2, phase);
       const sim = changedSim(root2, phase);
-      refuse5(locked.length ? `locked test ${listed6(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed6(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+      refuse5(locked.length ? `locked test ${listed7(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed7(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
     if (configChanged(root2, phase)) refuse5(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
@@ -14518,7 +14735,7 @@ var commands = {
     if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse5(`${first2.stale}`);
     if (first2?.via === "fetched" && drift.skipped) refuse5(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
-      refuse5(`code changed after the code review was saved: ${listed6(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
+      refuse5(`code changed after the code review was saved: ${listed7(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
     const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
@@ -14529,7 +14746,7 @@ var commands = {
       if (fp) judged = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
     } catch {
     }
-    const where3 = (facts) => listed6(facts.map((f) => `${f.source}:${f.line}`));
+    const where3 = (facts) => listed7(facts.map((f) => `${f.source}:${f.line}`));
     const broken2 = brokenRulings(code);
     if (broken2.length) {
       const named2 = judged?.broken.length ? where3(judged.broken) : broken2.map((id) => `[${id}]`).join(", ");
@@ -14539,7 +14756,7 @@ var commands = {
     const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
     const changed3 = proven?.record.changed ?? [];
     const warnings2 = [
-      ...changed3.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed6(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
+      ...changed3.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed7(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
       ...drift.warning ? [drift.warning] : [],
       ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
@@ -14560,7 +14777,7 @@ var commands = {
       if (after.state !== "passed") refuse5(`${after.why}. ${wrote}`);
       const later = reviewDrift(root2, phase, { approval, reviewText: code });
       if (later.unknown) refuse5(`code could not be compared with the code review: ${later.unknown}`);
-      if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed6(later.changed)}. ${wrote}, then review again`);
+      if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed7(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
         const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
         if (again.failures.length) refuse5(`${again.failures.join("\n")}

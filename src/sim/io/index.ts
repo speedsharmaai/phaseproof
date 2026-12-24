@@ -52,3 +52,5 @@ export { WARM_MS, WARM_TRIES, warmMocks } from './scenarios/run-warm';
 export { runOnce, simRun } from './scenarios/run-once';
 export { captures, compareScenario } from './compare/captures';
 export { compare, lastCompareFile, simCompare } from './compare/compare';
+export { envFiles, MAX_ENV_FILES, type EnvFiles } from './environment/env-files';
+export { collectSecrets, type Secrets, type SecretSources } from './environment/secrets';
