@@ -124,3 +124,13 @@ test('init writes only inside sim/, and never an env file', async (t) => {
 test('yamlOf writes plain keys, quotes the rest, and doubles a dollar sign', () => {
   assert.equal(yamlOf({ a: { 'b c': ['x$y'], d: 1 } }), 'a:\n  "b c": ["x$$y"]\n  d: 1\n');
 });
+
+test('a scanned key that is not a name stops init at the first mock, and only there', async (t) => {
+  const root = project(t);
+  put(root, '.phaseproof/stack.json', JSON.stringify({ entries: [], candidates: [{ key: 5 }] }));
+  put(root, 'api.yaml', SPEC);
+  await assert.rejects(cliAsync(root, 'sim', 'init', '--mock', 'pay=api.yaml'), TypeError);
+  assert.equal(existsSync(join(root, 'sim/sim.json')), false);
+  const plain = await cliAsync(root, 'sim', 'init');
+  assert.equal(plain.code, 0, plain.err);
+});
