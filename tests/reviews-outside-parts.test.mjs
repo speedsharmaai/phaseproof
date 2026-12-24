@@ -111,6 +111,35 @@ test('what goes wrong over HTTP is said without the key', async (t) => {
   assert.match(await askHttp(provider(server), question()), /VERDICT: PASS/);
 });
 
+test('the key is hidden before the reply is cut, so no part of it shows at the cut', async (t) => {
+  const server = await replyServer(t);
+  const key = 'sk-0123456789abcdef';
+  const ask = (reply) => {
+    server.replies.push(reply);
+    return askHttp(provider(server), question({ K: key }));
+  };
+  const hidden = (error) => error.message.includes('***') && !error.message.includes('sk-');
+  await assert.rejects(ask({ status: 400, body: `${'x'.repeat(190)}${key}tail` }), hidden);
+  await assert.rejects(ask({ status: 200, body: `${'x'.repeat(90)}${key}tail` }), hidden);
+});
+
+test('a provider that sets its own authorization is obeyed', async (t) => {
+  const server = await replyServer(t);
+  await askHttp(provider(server, { headers: { authorization: 'Token own' } }), question());
+  assert.equal(server.requests[0].headers.authorization, 'Token own');
+});
+
+test('the time limit covers the reply, not only its first line', { timeout: 10000 }, async (t) => {
+  const server = await replyServer(t);
+  server.server.removeAllListeners('request');
+  server.server.on('request', (request, response) => {
+    response.writeHead(200);
+    response.write('{"choices":');
+  });
+  t.after(() => server.server.closeAllConnections());
+  await assert.rejects(askHttp(provider(server, { timeoutMs: 300 }), question()), /did not answer within 1 second/);
+});
+
 test('a redirect is not followed, so the brief and the key go nowhere else', async (t) => {
   const server = await replyServer(t);
   const other = await replyServer(t);
