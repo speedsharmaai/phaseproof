@@ -2,11 +2,13 @@
 import { isRecord, sha256 } from '../kernel';
 import { firstFew, isFingerprint, type Drift, type Fingerprint } from './fingerprint';
 
-export type ReviewDrift = Drift & {
-  readonly unknown?: string;
-  readonly skipped?: true;
-  readonly warning?: string;
-};
+// Compared, perhaps with a warning; or not compared, since it could not be; or left out, with why.
+export type ReviewDrift = Drift &
+  (
+    | { readonly unknown?: never; readonly skipped?: never; readonly warning?: string }
+    | { readonly unknown: string; readonly skipped?: never; readonly warning?: never }
+    | { readonly unknown?: never; readonly skipped: true; readonly warning: string }
+  );
 
 const NOTHING: Drift = { changed: [], fresh: [] };
 
@@ -19,15 +21,15 @@ export const notCompared = (why: string): ReviewDrift => ({
 export const noBase = (isInGit: boolean): ReviewDrift =>
   isInGit ? notCompared('the phase was approved before the repository had a commit') : NOTHING;
 
-export type Recorded =
+export type ReviewRecord =
   | { readonly isUsable: false; readonly why: string }
   | { readonly isUsable: true; readonly base: unknown; readonly fingerprint: Fingerprint };
 
-const unusable = (why: string): Recorded => ({ isUsable: false, why });
+const unusable = (why: string): ReviewRecord => ({ isUsable: false, why });
 
 type Saved = { readonly record: unknown; readonly reviewText: string; readonly tool: string };
 
-export const readReviewRecord = ({ record, reviewText, tool }: Saved): Recorded => {
+export const readReviewRecord = ({ record, reviewText, tool }: Saved): ReviewRecord => {
   if (!record) {
     return unusable(
       `there is no record of the code it saw. The record is made when the review is saved with ${tool}; a review saved another way, or a git call that timed out, leaves none`,
