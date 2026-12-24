@@ -84,3 +84,12 @@ export const listUnused = (registry: Registry, { unused }: Packages): Unused[] =
     .sort(byFileAndLine);
 
 export const listNotChecked = ({ notChecked }: Packages): Unused[] => notChecked.map(rowOf);
+
+// One step, because the order counts: a package with no import adds to the entries of its folder.
+export const listFound = (
+  registry: Registry,
+  packages: Packages,
+): { readonly entries: Entry[]; readonly unused: Unused[] } => {
+  const unused = listUnused(registry, packages);
+  return { entries: listEntries(registry), unused };
+};

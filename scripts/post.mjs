@@ -37,9 +37,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run) => {
+var attempt = (run2) => {
   try {
-    return { ok: true, value: run() };
+    return { ok: true, value: run2() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -1565,61 +1565,93 @@ var closedReason = (root) => {
   return closed ? sentence(closed) : null;
 };
 
-// src/lib/history.mjs
+// src/reviews/facts.ts
+var ADR_LINE = "Applies to";
+var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
+
+// src/reviews/io/facts.ts
+var MAX_SOURCE = 256 * 1024;
+
+// src/reviews/io/history.ts
 import { appendFileSync, mkdirSync as mkdirSync3 } from "node:fs";
 import { dirname as dirname5 } from "node:path";
 
-// src/lib/verdict.mjs
+// src/reviews/history.ts
+var KINDS = ["docs", "code", "design"];
+var REVIEWER_OF = {
+  docs: "doc-reviewer",
+  code: "code-reviewer",
+  design: "design-reviewer"
+};
+var countOf = (blockers) => typeof blockers === "number" && Number.isInteger(blockers) && blockers >= 0 ? blockers : 0;
+var entryIn = (line) => {
+  const entry = readOrDefault(() => parseJson(line), null);
+  if (!isRecord(entry)) return null;
+  const { phase, kind, verdict, blockers } = entry;
+  if (typeof phase !== "string" || !isOneOf(KINDS, kind)) return null;
+  if (verdict !== "PASS" && verdict !== "FAIL") return null;
+  return { ...entry, phase, kind, verdict, blockers: countOf(blockers) };
+};
+var entriesIn = (text2) => text2.split("\n").flatMap((line) => entryIn(line) ?? []);
+
+// src/reviews/verdict.ts
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
 var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
 var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
 var plain = (line) => line.replace(/\*\*|__|`/g, "");
-function parseVerdict(text2) {
-  if (typeof text2 !== "string" || !text2.trim()) return { pass: false, reason: "no review report", blockers: [] };
+var reasonOf2 = (verdicts, blockers) => {
+  if (!verdicts.length) return "no VERDICT line";
+  if (verdicts.includes("FAIL")) return "verdict is FAIL";
+  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
+};
+var parseVerdict = (text2) => {
+  if (typeof text2 !== "string" || !text2.trim()) {
+    return { pass: false, reason: "no review report", blockers: [] };
+  }
   const lines = text2.split(/\r?\n/);
   const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
-  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
-  if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
-  if (verdicts.includes("FAIL")) return { pass: false, reason: "verdict is FAIL", blockers };
-  if (blockers.length) return { pass: false, reason: `PASS with ${blockers.length} open blocker(s)`, blockers };
-  return { pass: true, reason: "pass", blockers };
-}
+  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
+  const reason = reasonOf2(verdicts, blockers.length);
+  return { pass: reason === "pass", reason, blockers };
+};
 
-// src/lib/history.mjs
-var REVIEWER = { docs: "doc-reviewer", code: "code-reviewer", design: "design-reviewer" };
+// src/reviews/io/history.ts
 var REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-(docs|code|design)\.md$/;
 var historyFile = (root) => ppPath(root, "runs", "reviews.jsonl");
-function readHistory(root) {
-  const text2 = readText(historyFile(root)) ?? "";
-  const out = [];
-  for (const line of text2.split("\n")) {
-    try {
-      const e = JSON.parse(line);
-      if (e && typeof e.phase === "string" && ["docs", "code", "design"].includes(e.kind) && ["PASS", "FAIL"].includes(e.verdict)) {
-        out.push({ ...e, blockers: Number.isInteger(e.blockers) && e.blockers >= 0 ? e.blockers : 0 });
-      }
-    } catch {
-    }
-  }
-  return out;
-}
-function recordHistory(root, file) {
-  const rel = toProjectPath(root, String(file ?? ""));
-  const m = rel ? REVIEW.exec(rel) : null;
-  if (!m || !isActive(root) || padPhase(m[1]) !== m[1]) return false;
-  const [, phase, kind] = m;
+var readHistory = (root) => entriesIn(readText(historyFile(root)) ?? "");
+var savedReview2 = (root, file) => {
+  const path = toProjectPath(root, String(file ?? ""));
+  const found = path ? REVIEW.exec(path) : null;
+  if (!found || !isActive(root)) return null;
+  const [, phase = "", kind] = found;
+  return padPhase(phase) === phase && isOneOf(KINDS, kind) ? { phase, kind } : null;
+};
+var append = (root, entry) => {
+  mkdirSync3(dirname5(historyFile(root)), { recursive: true });
+  const existing = readText(historyFile(root)) ?? "";
+  const gap = existing && !existing.endsWith("\n") ? "\n" : "";
+  appendFileSync(historyFile(root), `${gap}${JSON.stringify(entry)}
+`);
+};
+var recordHistory = (root, file) => {
+  const saved = savedReview2(root, file);
+  if (!saved) return false;
+  const { phase, kind } = saved;
   const text2 = readText(ppPath(root, "reviews", `phase-${phase}-${kind}.md`));
   if (!text2 || !text2.trim()) return false;
   const review = sha256(text2);
-  if (readHistory(root).some((e) => e.review === review && e.phase === phase && e.kind === kind)) return false;
-  const v = parseVerdict(text2);
-  const entry = { phase, kind, verdict: v.pass ? "PASS" : "FAIL", blockers: v.blockers.length, at: (/* @__PURE__ */ new Date()).toISOString(), review, ...appliedFor(root, REVIEWER[kind], phase) };
-  mkdirSync3(dirname5(historyFile(root)), { recursive: true });
-  const existing = readText(historyFile(root)) ?? "";
-  appendFileSync(historyFile(root), `${existing && !existing.endsWith("\n") ? "\n" : ""}${JSON.stringify(entry)}
-`);
+  const isSame2 = (entry) => entry.review === review && entry.phase === phase && entry.kind === kind;
+  if (readHistory(root).some(isSame2)) return false;
+  const { pass, blockers } = parseVerdict(text2);
+  const verdict = pass ? "PASS" : "FAIL";
+  const at = (/* @__PURE__ */ new Date()).toISOString();
+  const applied = appliedFor(root, REVIEWER_OF[kind], phase);
+  append(root, { phase, kind, verdict, blockers: blockers.length, at, review, ...applied });
   return true;
-}
+};
+
+// src/reviews/io/brief.ts
+var MAX_NEW_FILE = 8 * 1024 * 1024;
 
 // src/hosts/antigravity.ts
 var antigravity_exports = {};
@@ -1734,7 +1766,7 @@ var read3 = (raw2) => {
 };
 var say3 = (text2) => ({ text: text2, code: 0 });
 var beforeTool = (output) => say3(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", ...output } }));
-var report = ({ message, notice, failure }) => {
+var report2 = ({ message, notice, failure }) => {
   if (!failure) {
     return say3(JSON.stringify({ systemMessage: notice, decision: "block", reason: message }));
   }
@@ -1753,7 +1785,7 @@ var answer3 = (decision) => {
     case "update":
       return beforeTool({ updatedInput: decision.input });
     case "report":
-      return report(decision);
+      return report2(decision);
     case void 0:
     default:
       return say3("");

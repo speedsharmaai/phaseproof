@@ -68,9 +68,13 @@ const openTag = ({ open }: Found, place: Place, inner: string): Place => {
   return openInside(open, place, tag);
 };
 
+// Most pieces end no line, and then nothing changes.
+const passed = (place: Place, lines: number): Place =>
+  lines ? { ...place, line: place.line + lines } : place;
+
 const readTag = (found: Found, before: Place, piece: XmlPiece & { kind: 'tag' }): Place => {
   const ended = endLeaf(found, before);
-  const place = { ...ended, line: ended.line + piece.lines };
+  const place = passed(ended, piece.lines);
   const { inner } = piece;
   if (inner.startsWith('?') || inner.startsWith('!')) return place;
   if (inner.startsWith('/')) return closeTag(found, place, inner.slice(1).trim());
@@ -79,10 +83,6 @@ const readTag = (found: Found, before: Place, piece: XmlPiece & { kind: 'tag' })
   const isNew = isDependencyAt(found.open) && !inner.endsWith('/');
   return isNew ? { ...next, dep: { line: ended.line } } : next;
 };
-
-// Most pieces end no line, and then nothing changes.
-const passed = (place: Place, lines: number): Place =>
-  lines ? { ...place, line: place.line + lines } : place;
 
 const step = (found: Found, place: Place, piece: XmlPiece): Place => {
   switch (piece.kind) {

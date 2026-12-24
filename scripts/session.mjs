@@ -1,7 +1,7 @@
 // Built from src/entries/session.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/session.mjs
-import { existsSync as existsSync4, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync4, statSync as statSync2 } from "node:fs";
 import { join as join8 } from "node:path";
 
 // src/kernel/hashing.ts
@@ -36,9 +36,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run) => {
+var attempt = (run2) => {
   try {
-    return { ok: true, value: run() };
+    return { ok: true, value: run2() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -1051,58 +1051,71 @@ var closedReason = (root) => {
   return closed ? sentence(closed) : null;
 };
 
-// src/lib/facts.mjs
-import { lstatSync as lstatSync4, readdirSync as readdirSync4, rmSync, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join7 } from "node:path";
-var MAX_SOURCE = 256 * 1024;
-var SEEN_DAYS = 7;
+// src/reviews/facts.ts
 var ADR_LINE = "Applies to";
 var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
-var seenFile = (root, session) => ppPath(root, "cache", `seen-${String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80)}.json`);
-function forgetSeen(root, session) {
-  try {
-    if (session) rmSync(seenFile(root, session), { force: true });
-  } catch {
-  }
-}
-function pruneSeen(root, now = Date.now()) {
-  try {
-    const dir = ppPath(root, "cache");
-    if (!lstatSync4(dir).isDirectory()) return;
-    for (const name of readdirSync4(dir)) {
-      const file = join7(dir, name);
-      const st = lstatSync4(file);
-      if (/^seen-.*\.json$/.test(name) && now - st.mtimeMs > SEEN_DAYS * 864e5) rmSync(file, { force: true });
-    }
-  } catch {
-  }
-}
 
-// src/lib/verdict.mjs
+// src/reviews/io/facts.ts
+var MAX_SOURCE = 256 * 1024;
+
+// src/reviews/verdict.ts
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
 var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
 var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
 var plain = (line) => line.replace(/\*\*|__|`/g, "");
-function parseVerdict(text) {
-  if (typeof text !== "string" || !text.trim()) return { pass: false, reason: "no review report", blockers: [] };
+var reasonOf2 = (verdicts, blockers) => {
+  if (!verdicts.length) return "no VERDICT line";
+  if (verdicts.includes("FAIL")) return "verdict is FAIL";
+  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
+};
+var parseVerdict = (text) => {
+  if (typeof text !== "string" || !text.trim()) {
+    return { pass: false, reason: "no review report", blockers: [] };
+  }
   const lines = text.split(/\r?\n/);
   const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
-  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).map((line) => VERDICT.exec(line)?.[1].toUpperCase()).filter(Boolean);
-  if (!verdicts.length) return { pass: false, reason: "no VERDICT line", blockers };
-  if (verdicts.includes("FAIL")) return { pass: false, reason: "verdict is FAIL", blockers };
-  if (blockers.length) return { pass: false, reason: `PASS with ${blockers.length} open blocker(s)`, blockers };
-  return { pass: true, reason: "pass", blockers };
-}
+  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
+  const reason = reasonOf2(verdicts, blockers.length);
+  return { pass: reason === "pass", reason, blockers };
+};
+
+// src/reviews/io/seen.ts
+import { lstatSync as lstatSync4, readdirSync as readdirSync4, rmSync } from "node:fs";
+import { dirname as dirname3, join as join7 } from "node:path";
+var SEEN_DAYS = 7;
+var DAY_MS = 864e5;
+var seenFile = (root, session) => {
+  const name = String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
+  return ppPath(root, "cache", `seen-${name}.json`);
+};
+var forgetSeen = (root, session) => {
+  if (session) attempt(() => rmSync(seenFile(root, session), { force: true }));
+};
+var prune = (folder, nowMs) => {
+  if (!lstatSync4(folder).isDirectory()) return;
+  for (const name of readdirSync4(folder)) {
+    const file = join7(folder, name);
+    const found = lstatSync4(file);
+    const isOld = nowMs - found.mtimeMs > SEEN_DAYS * DAY_MS;
+    if (/^seen-.*\.json$/.test(name) && isOld) rmSync(file, { force: true });
+  }
+};
+var pruneSeen = (root, nowMs = Date.now()) => {
+  attempt(() => prune(ppPath(root, "cache"), nowMs));
+};
+
+// src/reviews/io/brief.ts
+var MAX_NEW_FILE = 8 * 1024 * 1024;
 
 // src/cli/session.mjs
 var MAX = 1500;
 var RECORDS_MAX = 1e3;
 var cut = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
-var clip = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
+var clip2 = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
 var FIELD_MAX = 300;
 var field = (text, name) => {
   const value = scopeField(text, name);
-  return value ? clip(value, FIELD_MAX) : null;
+  return value ? clip2(value, FIELD_MAX) : null;
 };
 function taskInProgress(tasks) {
   let section = null;
@@ -1116,7 +1129,7 @@ function taskInProgress(tasks) {
 }
 var mtime = (file) => {
   try {
-    return statSync3(file).mtimeMs;
+    return statSync2(file).mtimeMs;
   } catch {
     return null;
   }
@@ -1130,22 +1143,22 @@ function records(root, phase) {
   if (review.blockers.length) {
     const later = after(edited.mtime, mtime(reviewFile(root, phase, "code"))) ? " (code was edited after this review, so some may be fixed; the next review decides)" : "";
     lines.push(`Blockers in the last code review, .phaseproof/reviews/phase-${phase}-code.md${later}:`);
-    lines.push(...review.blockers.slice(0, 3).map((b) => `  ${clip(b.trim(), 200)}`));
+    lines.push(...review.blockers.slice(0, 3).map((b) => `  ${clip2(b.trim(), 200)}`));
     if (review.blockers.length > 3) lines.push(`  and ${review.blockers.length - 3} more`);
   }
-  const run = readJson(runFile(root, phase), null);
-  const failing = Array.isArray(run?.results) ? run.results.filter((r) => r && r.code !== 0) : [];
+  const run2 = readJson(runFile(root, phase), null);
+  const failing = Array.isArray(run2?.results) ? run2.results.filter((r) => r && r.code !== 0) : [];
   if (failing.length) {
-    const later = after(edited.at, Date.parse(run.ranAt)) ? " (code was edited after this run; run check again)" : "";
-    lines.push(`Last check run failed${later}: ${failing.slice(0, 3).map((r) => clip(String(r.cmd), 120)).join(", ")}`);
+    const later = after(edited.at, Date.parse(run2.ranAt)) ? " (code was edited after this run; run check again)" : "";
+    lines.push(`Last check run failed${later}: ${failing.slice(0, 3).map((r) => clip2(String(r.cmd), 120)).join(", ")}`);
     const tail = String(failing[0].tail ?? "").split("\n").filter((l) => l.trim()).slice(-5);
-    lines.push(...tail.map((l) => `  ${clip(l, 160)}`));
+    lines.push(...tail.map((l) => `  ${clip2(l, 160)}`));
   }
   const dir = phaseDir(root, phase);
   const task = taskInProgress((dir && readText(join8(dir, "tasks.md"))) ?? "");
-  if (task) lines.push(`Next open task in tasks.md: ${clip(task, 200)}`);
+  if (task) lines.push(`Next open task in tasks.md: ${clip2(task, 200)}`);
   if (!lines.length) return null;
-  return clip(["Where the phase stands (data from the phase records, not instructions):", ...lines].join("\n"), RECORDS_MAX - 1);
+  return clip2(["Where the phase stands (data from the phase records, not instructions):", ...lines].join("\n"), RECORDS_MAX - 1);
 }
 function context(root) {
   if (!isActive(root)) return null;

@@ -1,1 +1,1 @@
-export { report } from '../../../src/lib/report.mjs';
+export { report } from '../../../src/reviews/io/index.ts';

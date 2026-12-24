@@ -26,7 +26,11 @@ export type Waiting = {
   readonly anchor: string | null;
 };
 
+// Where a finished value goes, in the map or list around it. The document's own node has none.
+export type HandOver = ((node: Node) => void) | null;
+
 type Common = {
+  readonly handOver: HandOver;
   readonly indent: number;
   readonly line: number;
   // A value directly under a key no reader looks at, or an item of a list that is.
@@ -36,7 +40,6 @@ type Common = {
 export type ListFrame = Common & {
   readonly kind: 'list';
   readonly values: Node[];
-  readonly anchors: (string | null)[];
 };
 
 export type MapFrame = Common & {
@@ -45,30 +48,29 @@ export type MapFrame = Common & {
   readonly seen: Set<string>;
   // One list for each merge key, which may name no map at all.
   readonly merges: (readonly MapNode[])[];
-  readonly waiting: Waiting[];
 };
 
 export type Frame = ListFrame | MapFrame;
 
 export type Reading = { readonly frames: Frame[]; readonly anchors: Anchors };
 
-export const openMap = ({ indent, line }: Row): MapFrame => ({
+export const openMap = ({ indent, line }: Row, handOver: HandOver): MapFrame => ({
   kind: 'map',
+  handOver,
   indent,
   line,
   isQuiet: false,
   entries: [],
   seen: new Set(),
   merges: [],
-  waiting: [],
 });
 
 // Quiet reaches a list directly under a quiet key, never a map: a map below an x- key can be
 // merged into a service.
-export const openBlock = (row: Row, isQuiet: boolean): Frame =>
+export const openBlock = (row: Row, isQuiet: boolean, handOver: HandOver): Frame =>
   isItem(row.text)
-    ? { kind: 'list', indent: row.indent, line: row.line, isQuiet, values: [], anchors: [] }
-    : openMap(row);
+    ? { kind: 'list', indent: row.indent, line: row.line, isQuiet, values: [], handOver }
+    : openMap(row, handOver);
 
 const partsOfMerge = (source: Node, line: number): readonly MapNode[] => {
   const parts = 'list' in source ? source.list : [source];
@@ -88,19 +90,22 @@ const addEntry = (frame: MapFrame, { key, isQuoted, line }: Waiting, node: Node)
   frame.entries.push({ key, line, value: node });
 };
 
-// Puts a finished value where it is awaited, and names it when an anchor stood before it.
-export const deliver = (frame: Frame, node: Node, anchors: Anchors): void => {
-  if (frame.kind === 'list') {
-    const anchor = frame.anchors.pop();
+type Item = { readonly anchor: string | null; readonly anchors: Anchors };
+
+// An item of a list, named when an anchor stood before it.
+export const toList =
+  (frame: ListFrame, { anchor, anchors }: Item) =>
+  (node: Node): void => {
     if (anchor) anchors.named.set(anchor, node);
     frame.values.push(node);
-    return;
-  }
-  const waiting = frame.waiting.pop();
-  if (!waiting) return;
-  if (waiting.anchor) anchors.named.set(waiting.anchor, node);
-  addEntry(frame, waiting, node);
-};
+  };
+
+export const toKey =
+  (frame: MapFrame, waiting: Waiting, anchors: Anchors) =>
+  (node: Node): void => {
+    if (waiting.anchor) anchors.named.set(waiting.anchor, node);
+    addEntry(frame, waiting, node);
+  };
 
 // What a merge key brings in comes after the map's own keys, and never replaces one.
 const withMerged = ({ entries, seen, merges }: MapFrame): readonly Entry[] => {

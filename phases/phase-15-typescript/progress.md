@@ -75,3 +75,19 @@ Noticed and left alone, all as in 1.0.3:
 - A lone backslash at the end of an unfinished double quote adds the word `undefined` to the command.
 - A `<<<` with nothing after it marks the next word, even one in a later command.
 - An approval whose `base` is not text or a list makes recording a review throw. The post hook then says nothing and skips the history and last-edit records that follow.
+
+## Section 6: `stack/` and `reviews/`
+
+Two pull requests: `stack/`, then `reviews/`. On 2026-12-24 the owner lifted the limit of 1,000 new lines for each pull request in `scope.md`, from this section to the end of the phase, because the queue for macOS machines made each one take up to an hour. The commits stay small, and every section is still reviewed whole. The second pull request also carries two small speed fixes, to the pom and pyproject readers. No logic changed.
+
+- `src/stack/` has the readers under `readers/`, what each file holds under `sources/`, the joined map under `join/` and the walk under `io/`. The YAML reader works on rows and flow pieces.
+- `src/reviews/` has verdicts, rulings, facts, history, the report, the brief and the outside reviewers. Asking over HTTP and running a program are under `reviews/io/`.
+- Old and new were compared: the stack map on the fixture projects, the examples, this repository and 3,000 made-up projects; verdicts, facts and records on generated input; and the command line on 37 scripted review runs, down to the requests sent and what a reviewer's program was given. No difference.
+- The scan never reads a file over 1 MB, so a 2 MB file costs what it did. Just under 1 MB, the one still over twice as slow in a scan is `pom.xml`: about 15 ms before and 45 ms now. Given to a reader directly, a single line of 2 MB of YAML or Gradle brackets is 4 to 5 times slower; the scan blanks lines that long.
+- YAML nested thousands of levels deep used to run the reader out of stack. It is now read.
+
+Noticed and left alone, as in 1.0.3:
+
+- A manifest in a folder whose name is one character is never counted as the owner of the files under it, because its name is no longer than `.`.
+- A `facts.json` that holds a single value instead of an object makes confirming a fact crash with a TypeError.
+

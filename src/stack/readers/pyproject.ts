@@ -70,17 +70,21 @@ const nameOf = ({ table, name }: Place, text: string): string | null => {
 const step = (found: Found, place: Place, current: Line): Place => {
   if (place.depth > 0) {
     listed(found, current.text, current.line);
-    return { ...place, depth: place.depth + bracketDepth(current.text) };
+    const delta = bracketDepth(current.text);
+    return delta ? { ...place, depth: place.depth + delta } : place;
   }
   const next = inTable(found, place, current);
   return { ...next, name: nameOf(next, current.text) };
 };
 
+const uncommented = (line: string): string =>
+  line.includes('#') ? line.replace(/(^|\s)#.*$/, '') : line;
+
 export const readPyproject = (text: string): Read<Manifest> => {
   const found: Found = { deps: [], problems: [] };
   const lines = text
     .split('\n')
-    .map((raw, index) => ({ text: raw.replace(/(^|\s)#.*$/, '').trim(), line: index + 1 }));
+    .map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
   const start: Place = { table: '', depth: 0, name: null };
   const { name } = lines.reduce((place, line) => step(found, place, line), start);
   return { value: { name, deps: found.deps }, problems: found.problems };

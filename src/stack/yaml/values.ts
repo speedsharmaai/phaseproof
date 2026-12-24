@@ -1,7 +1,7 @@
 // The value of one key or item. It is on the same row, or the block of rows below.
 import { checkAnchorName, useAlias, type Anchors } from './anchors';
-import { deliver, isQuietKey, openBlock, openMap } from './frames';
-import type { Frame, ListFrame, MapFrame, Reading } from './frames';
+import { isQuietKey, openBlock, openMap, toKey, toList } from './frames';
+import type { Frame, HandOver, ListFrame, MapFrame, Reading } from './frames';
 import { bad, type Node } from './node';
 import { isItem, type Row } from './rows';
 import { looksLikeKey, readInline, splitKey } from './scalars';
@@ -16,6 +16,7 @@ export type Taken = { readonly skipBelow: number | null };
 const NOTHING: Taken = { skipBelow: null };
 
 type Value = Pair & {
+  readonly handOver: Exclude<HandOver, null>;
   readonly rest: string;
   readonly inList: boolean;
   readonly isQuiet: boolean;
@@ -53,10 +54,10 @@ const blockText = ({ rest, row, isQuiet }: Value): Node => {
 };
 
 // A value that goes on below leaves a block open, which delivers itself when it closes.
-const read = (reading: Reading, frame: Frame, value: Value): Taken => {
-  const { rest, row, next, isQuiet } = value;
+const read = (reading: Reading, value: Value): Taken => {
+  const { rest, row, next, isQuiet, handOver } = value;
   if (!rest && next && isBelow(value, next)) {
-    reading.frames.push(openBlock(next, isQuiet));
+    reading.frames.push(openBlock(next, isQuiet, handOver));
     return NOTHING;
   }
   const isText = /^[|>]/.test(rest);
@@ -65,7 +66,7 @@ const read = (reading: Reading, frame: Frame, value: Value): Taken => {
     : isText
       ? blockText(value)
       : sameRow(value, reading.anchors);
-  deliver(frame, node, reading.anchors);
+  handOver(node);
   return isText ? { skipBelow: row.indent } : NOTHING;
 };
 
@@ -73,9 +74,9 @@ const takeKey = (reading: Reading, frame: MapFrame, { row, next }: Pair): Taken 
   if (isItem(row.text)) bad(row.line, 'a list item where a key was expected');
   const { key, isQuoted, rest } = splitKey(row.text, row.line);
   const { anchor, rest: after } = takeAnchor(rest, row.line);
-  frame.waiting.push({ key, isQuoted, line: row.line, anchor });
+  const handOver = toKey(frame, { key, isQuoted, line: row.line, anchor }, reading.anchors);
   const isQuiet = !isQuoted && isQuietKey(key);
-  return read(reading, frame, { rest: after, row, next, inList: false, isQuiet });
+  return read(reading, { rest: after, row, next, inList: false, isQuiet, handOver });
 };
 
 const takeItem = (reading: Reading, frame: ListFrame, { row, next }: Pair): Taken => {
@@ -84,14 +85,14 @@ const takeItem = (reading: Reading, frame: ListFrame, { row, next }: Pair): Take
   if (rest && looksLikeKey(rest)) {
     // `- key: value` opens a map whose keys line up with this one.
     const inner = { ...row, indent: frame.indent + row.text.length - rest.length, text: rest };
-    const map = openMap(inner);
+    const map = openMap(inner, toList(frame, { anchor: null, anchors: reading.anchors }));
     reading.frames.push(map);
     return takeKey(reading, map, { row: inner, next });
   }
   const { anchor, rest: after } = takeAnchor(rest, row.line);
-  frame.anchors.push(anchor);
-  const value = { rest: after, row, next, inList: true, isQuiet: frame.isQuiet };
-  return read(reading, frame, value);
+  const handOver = toList(frame, { anchor, anchors: reading.anchors });
+  const value = { rest: after, row, next, inList: true, isQuiet: frame.isQuiet, handOver };
+  return read(reading, value);
 };
 
 export const takeRow = (reading: Reading, frame: Frame, pair: Pair): Taken =>
