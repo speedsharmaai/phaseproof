@@ -112,3 +112,11 @@ test('a fault still on at the end is undone before the record says how it ended'
   const played = await sim.runScenario(made, { name: 's', scenario }, () => {});
   assert.deepEqual(played.faults, [{ action: 'pause', endedBy: 'error' }]);
 });
+
+test('every cleanup step runs, also after one of them failed', async (t) => {
+  const faults = { play: () => {}, active: () => [], undoAll: () => [], log: [] };
+  const made = context(t, [{ status: 3 }, {}], { faults, dir: tempProject(t), secrets: [], door: {} });
+  const command = { kind: 'run', says: 'S.', service: 'app', argv: ['x'] };
+  const played = await sim.runScenario(made, { name: 's', scenario: { steps: [], cleanup: [command, command] } }, () => {});
+  assert.deepEqual(played.steps.map((step) => [step.label, step.ok]), [['cleanup-1', false], ['cleanup-2', true]]);
+});
