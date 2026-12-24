@@ -5,7 +5,8 @@ import { parseProofArgs } from './args';
 import { ReportRefusal } from './refusal';
 import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output';
 import { LIMIT } from './page/render';
-import { approvalId, dropProof, writeProof } from './record';
+import { dropProof, writeProof } from './io/record';
+import { approvalId } from './record';
 import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../lib/project.mjs';
 
 function build(root, phase, record, fresh) {

@@ -6,3 +6,6 @@ export { evidence } from '../../../src/proof/page/evidence.ts';
 export { htmlOf, lines, markup } from '../../../src/proof/page/markup.ts';
 export { badge, changedBadge, table } from '../../../src/proof/page/pieces.ts';
 export { stepItem } from '../../../src/proof/page/step.ts';
+export { dropProof, judgeProof, proofFile, writeProof } from '../../../src/proof/io/record.ts';
+export { approvalId, isProofRecord, proofOf, sealedFacts } from '../../../src/proof/record.ts';
+export { entriesOf, field, listOf, needed, textValue } from '../../../src/proof/stored.ts';

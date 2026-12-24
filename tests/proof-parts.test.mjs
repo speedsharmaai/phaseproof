@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import { asJson, badge, changedBadge, clip, crc32, duration, evidence, htmlOf, lines, markup, parseProofArgs, plainProblem, ReportRefusal, stepItem, table, USAGE, when, zip } from './internals/proof/index.mjs';
+import { approvalId, asJson, badge, changedBadge, clip, crc32, duration, entriesOf, evidence, field, htmlOf, isProofRecord, lines, listOf, markup, needed, parseProofArgs, plainProblem, proofOf, ReportRefusal, sealedFacts, stepItem, table, textValue, USAGE, when, zip } from './internals/proof/index.mjs';
 
 const refuses = (args, message = USAGE) => assert.throws(() => parseProofArgs(args), (e) => e instanceof ReportRefusal && e.message === message, args.join(' '));
 
@@ -71,4 +71,40 @@ test('badges, a table and the parts of a case are drawn only for what there is',
   assert.equal(evidence(found, () => null), '');
   const shot = { name: 'n', status: 'gone', before: null, after: null, diff: null };
   assert.ok(htmlOf(evidence({ ...found, shots: [shot] }, () => null)).includes('No picture'));
+});
+
+test('a stored value is read by name, and what has to be there is not passed over', () => {
+  assert.deepEqual([field(null, 'a'), field('ab', 'a'), field({ a: 1 }, 'a'), field(['x'], '0')], [undefined, undefined, 1, 'x']);
+  assert.equal(needed({ a: 1 }, 'a'), 1);
+  for (const missing of [null, undefined]) {
+    assert.throws(() => needed(missing, 'a'), TypeError);
+    assert.throws(() => entriesOf(missing), TypeError);
+  }
+  assert.deepEqual(entriesOf('ab'), [['0', 'a'], ['1', 'b']]);
+  for (const other of ['ab', {}, 5, null]) assert.throws(() => listOf(other), TypeError);
+  for (const other of [['a'], {}, 5, null]) assert.throws(() => textValue(other), TypeError);
+});
+
+const ran = (change = {}) => ({ record: { run: 'r', counts: true, online: undefined, seal: { start: { sealed: true }, end: { sealed: true } }, fingerprint: { before: 'f', after: 'f' }, sim: { after: 's' }, images: { app: { id: 'i', how: 'built', ref: '' } }, ...change } });
+const stamp = { approval: { phase: '01' }, at: 'now' };
+const compared = (change = {}) => ({ phase: '01', runs: [ran(), ran(), ran(change)], results: [{ name: 'a', status: 'changed' }, { name: 'b', status: 'unchanged' }], problems: [], listed: ['a', 'b'] });
+
+test('a proof record says what the runs showed and which approval they were made under', () => {
+  const record = proofOf(compared(), stamp);
+  assert.deepEqual(Object.keys(record), ['phase', 'at', 'result', 'problems', 'sealed', 'fingerprint', 'sim', 'approval', 'images', 'runs', 'changed']);
+  assert.deepEqual([record.result, record.fingerprint, record.changed, record.images.after], ['pass', 'f', ['a'], { app: { id: 'i', how: 'built' } }]);
+  assert.equal(record.approval, approvalId(stamp.approval));
+  assert.equal(proofOf(compared({ counts: false }), stamp).result, 'fail');
+  assert.equal(proofOf({ ...compared(), problems: ['x'] }, stamp).result, 'fail');
+  assert.equal(sealedFacts([ran({ browser: { sealed: false } })]).browser, false);
+  assert.equal(sealedFacts([ran({ online: {} })]).containers, false);
+});
+
+test('a record of the wrong shape is not taken for a proof record', () => {
+  const record = proofOf(compared(), stamp);
+  assert.ok(isProofRecord(record, '01'));
+  assert.ok(!isProofRecord(record, '02'));
+  const wrong = [{ result: 'PASS' }, { sealed: null }, { sealed: { containers: 'yes', browser: null } }, { sealed: { containers: true } }, { sim: 1 }, { approval: 1 }, { fingerprint: 1 }, { runs: 'r' }, { changed: null }, { problems: {} }];
+  for (const change of wrong) assert.ok(!isProofRecord({ ...record, ...change }, '01'), JSON.stringify(change));
+  assert.ok(!isProofRecord(null, '01') && !isProofRecord([], '01'));
 });

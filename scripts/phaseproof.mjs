@@ -601,7 +601,7 @@ var isWholeAboveZero = (value2) => typeof value2 === "number" && Number.isIntege
 var limitFindings = (entry2) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
-].filter(([field]) => entry2[field] !== void 0 && !isWholeAboveZero(entry2[field]));
+].filter(([field2]) => entry2[field2] !== void 0 && !isWholeAboveZero(entry2[field2]));
 var addressFinding = (baseUrl) => {
   const url = readOrDefault(() => new URL(String(baseUrl)), null);
   if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -650,9 +650,9 @@ var fieldFindings = (entry2) => {
     const kind = JSON.stringify(entry2["kind"]);
     return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry2).filter((field) => !fields3.includes(field)).map((field) => {
+  const unknown = Object.keys(entry2).filter((field2) => !fields3.includes(field2)).map((field2) => {
     const known = fields3.join(", ");
-    return [field, `is not a setting of a ${entry2["kind"]} provider. Use ${known}`];
+    return [field2, `is not a setting of a ${entry2["kind"]} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry2), ...kindFindings(entry2)];
 };
@@ -663,8 +663,8 @@ var providerProblems = (name, entry2) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields3 = fieldFindings(entry2).map(([field, message]) => ({
-    key: `providers.${name}.${field}`,
+  const fields3 = fieldFindings(entry2).map(([field2, message]) => ({
+    key: `providers.${name}.${field2}`,
     message
   }));
   return [...unusable2, ...fields3];
@@ -801,7 +801,7 @@ var providerProblem = (key, provider, known) => {
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at4, message }];
 };
-var unknownFields = (key, entry2, allowed) => Object.keys(entry2).filter((field) => !allowed.fields.includes(field)).map((field) => ({ key: `${key}.${field}`, message: allowed.message }));
+var unknownFields = (key, entry2, allowed) => Object.keys(entry2).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
 var entryProblems = (key, entry2, known) => {
   const { provider, model, required } = entry2;
   const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -2375,9 +2375,9 @@ function agentsSection() {
 function codexSkill(source, templates) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source.replace(/\r\n?/g, "\n"));
   if (!m) return null;
-  const field = (k) => new RegExp(`^${k}:\\s*(.*)$`, "m").exec(m[1])?.[1].trim();
-  const name = field("name");
-  const description = field("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
+  const field2 = (k) => new RegExp(`^${k}:\\s*(.*)$`, "m").exec(m[1])?.[1].trim();
+  const name = field2("name");
+  const description = field2("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
   if (!name || !description) return null;
   const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
   const note2 = [
@@ -4913,13 +4913,13 @@ var walk2 = (root2) => {
 };
 
 // src/stack/io/scan.ts
-var oversized = ({ big, bigSources, unreadable: unreadable2 }) => [
+var oversized = ({ big, bigSources, unreadable: unreadable3 }) => [
   ...big.map((file) => ({ file, reason: "it is larger than 1 MB, so it was not read" })),
   ...bigSources.map(({ rel }) => ({
     file: rel,
     reason: "it is larger than 1 MB, so it was not checked for imports"
   })),
-  ...unreadable2.map((file) => ({ file, reason: "the folder could not be opened" }))
+  ...unreadable3.map((file) => ({ file, reason: "the folder could not be opened" }))
 ];
 var holdingsOf = (configs) => {
   const all = configs.flatMap(({ holding }) => holding ?? []);
@@ -5075,10 +5075,10 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     const scope = scopeText(root2, phase);
     if (!scope) warn3(`phase ${phase} has no scope.md yet`);
     else {
-      for (const field of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
-        const value2 = scopeField(scope, field);
-        if (value2 === null) warn3(`scope.md of phase ${phase} has no **${field}:** line`);
-        else if (!value2 && !scopeList(scope, field).length) warn3(`**${field}:** in scope.md of phase ${phase} is empty`);
+      for (const field2 of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
+        const value2 = scopeField(scope, field2);
+        if (value2 === null) warn3(`scope.md of phase ${phase} has no **${field2}:** line`);
+        else if (!value2 && !scopeList(scope, field2).length) warn3(`**${field2}:** in scope.md of phase ${phase} is empty`);
       }
     }
   }
@@ -6689,8 +6689,8 @@ var nameProblems = (rule, at4) => ["scenario", "capture"].flatMap((key) => {
   return [problem2(`${at4}.${key}`, message)];
 });
 var fieldProblems = (rule, at4) => {
-  const field = rule["field"];
-  if (typeof field === "string" && FIELD.test(field)) return [];
+  const field2 = rule["field"];
+  if (typeof field2 === "string" && FIELD.test(field2)) return [];
   const message = "must name one field exactly: no wildcard, no path, no empty value, and never the whole capture";
   return [problem2(`${at4}.field`, message)];
 };
@@ -6988,7 +6988,7 @@ var namesOf = (list2) => listOf3(list2).join(", ");
 
 // src/sim/environment/seal-door.ts
 var SECOND_NS = 1e9;
-var wrong = (field, got) => `is the door, but ${field} is not what phaseproof wrote${got ? ` (${got})` : ""}`;
+var wrong = (field2, got) => `is the door, but ${field2} is not what phaseproof wrote${got ? ` (${got})` : ""}`;
 var isPinned = (digest) => {
   if (typeof digest === "string") return digest.endsWith(`@${DOOR_DIGEST}`);
   throw new TypeError("docker inspect names an image digest that is not text");
@@ -7022,8 +7022,8 @@ var startReasons = ({ container, door, image }) => {
   ];
 };
 var identityReasons = ({ container, image }) => ["User", "WorkingDir"].filter(
-  (field) => (at(container, "Config", field) ?? "") !== (at(image, "Config", field) ?? "")
-).map((field) => wrong(field, null));
+  (field2) => (at(container, "Config", field2) ?? "") !== (at(image, "Config", field2) ?? "")
+).map((field2) => wrong(field2, null));
 var isLoopbackFree = (bindings) => {
   if (!Array.isArray(bindings)) return false;
   const first2 = bindings[0];
@@ -7113,11 +7113,11 @@ var securityReasons = (host) => {
   if (isNone(options) || Array.isArray(options) && options.every(isNoNewPrivileges)) return [];
   return [`changes its security options to ${namesOf(options)} (field SecurityOpt)`];
 };
-var namespaceReasons = (host) => NAMESPACES.flatMap(([field, allowed]) => {
-  const value2 = at(host, field);
+var namespaceReasons = (host) => NAMESPACES.flatMap(([field2, allowed]) => {
+  const value2 = at(host, field2);
   const isAllowed2 = allowed.some((mode) => mode === value2);
   if (value2 === null || value2 === void 0 || isAllowed2) return [];
-  return [`shares a namespace with the host or another container (field ${field} is "${value2}")`];
+  return [`shares a namespace with the host or another container (field ${field2} is "${value2}")`];
 });
 var hostReasons = (host) => [
   ...unknownFields2(host),
@@ -7768,7 +7768,7 @@ var hiddenLines = (rules, scenarios) => {
     const fields3 = new Set(
       ignored.filter((other) => keyOf2(other) === key).map((other) => other.field)
     );
-    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field) => fields3.has(field));
+    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field2) => fields3.has(field2));
     if (!isAll) return [];
     return [
       `sim/sim.json: noise: the rules for ${key} ignore every field it keeps, which hides the whole capture`
@@ -8535,7 +8535,7 @@ var leaves = (value2, place) => {
     );
   }
   if (!isObject2(tidied)) return [[at4, tidied]];
-  return Object.entries(tidied).flatMap((field) => fieldLeaves(field, place));
+  return Object.entries(tidied).flatMap((field2) => fieldLeaves(field2, place));
 };
 var leavesOf = (body, rules) => new Map(leaves(body, { rules, at: "", rule: null, depth: 0 }));
 var show = (value2) => (typeof value2 === "string" ? JSON.stringify(value2) : String(JSON.stringify(value2))).slice(0, 40);
@@ -8651,7 +8651,7 @@ var screenLine = (scenario, screen) => {
 var noisyLines = ({ name, noisy }) => [
   `${name}: noisy`,
   ...noisy.map(
-    (field) => `  ${field.capture}.${field.field} differs between two runs of the same before image: ${show2(field.was)} then ${show2(field.then)}. A noise rule in sim/sim.json may cover it, the narrowest one`
+    (field2) => `  ${field2.capture}.${field2.field} differs between two runs of the same before image: ${show2(field2.was)} then ${show2(field2.then)}. A noise rule in sim/sim.json may cover it, the narrowest one`
   )
 ];
 var changedLines = ({ name, changed: changed3 }) => {
@@ -8662,7 +8662,7 @@ var changedLines = ({ name, changed: changed3 }) => {
   return [
     `${name}: changed`,
     ...changed3.map(
-      ({ capture, field, before, after }) => `  ${capture}.${field}  before ${show2(before)}  after ${show2(after)}`
+      ({ capture, field: field2, before, after }) => `  ${capture}.${field2}  before ${show2(before)}  after ${show2(after)}`
     )
   ];
 };
@@ -13338,34 +13338,34 @@ var failedIn2 = (name, runs) => {
   return { name, status: "failed", note: `${bad2.role} run: ${why}`, changed: [], noisy: [] };
 };
 var fieldsOf3 = (value2) => Object.keys(Object(value2 ?? {}));
-var fieldOf = (value2, field) => {
+var fieldOf = (value2, field2) => {
   if (value2 === null || value2 === void 0) return void 0;
   const fields3 = Object(value2);
-  return fields3[field];
+  return fields3[field2];
 };
 var fieldsSeen = ([c1, c2, c3]) => Object.keys(c3).flatMap((capture) => {
   const names2 = new Set([c1, c2, c3].flatMap((captures2) => fieldsOf3(captures2[capture])));
-  return [...names2].map((field) => ({
+  return [...names2].map((field2) => ({
     capture,
-    field,
+    field: field2,
     values: [
-      fieldOf(c1[capture], field),
-      fieldOf(c2[capture], field),
-      fieldOf(c3[capture], field)
+      fieldOf(c1[capture], field2),
+      fieldOf(c2[capture], field2),
+      fieldOf(c3[capture], field2)
     ]
   }));
 });
 var sorted = ({ name, captures: captures2 }, rules) => {
   const out = { changed: [], noisy: [], same: [] };
-  for (const { capture, field, values } of fieldsSeen(captures2)) {
+  for (const { capture, field: field2, values } of fieldsSeen(captures2)) {
     const rule = rules.find(
-      (one) => one.scenario === name && one.capture === capture && one.field === field
+      (one) => one.scenario === name && one.capture === capture && one.field === field2
     );
     if (rule?.rule === "ignore") continue;
     const [x, y, z] = values.map((value2) => normalise(value2, rule));
-    if (!isDeepStrictEqual4(x, y)) out.noisy.push({ capture, field, was: x, then: y });
-    else if (!isDeepStrictEqual4(x, z)) out.changed.push({ capture, field, before: x, after: z });
-    else out.same.push({ capture, field, before: x, after: z });
+    if (!isDeepStrictEqual4(x, y)) out.noisy.push({ capture, field: field2, was: x, then: y });
+    else if (!isDeepStrictEqual4(x, z)) out.changed.push({ capture, field: field2, before: x, after: z });
+    else out.same.push({ capture, field: field2, before: x, after: z });
   }
   return out;
 };
@@ -13484,16 +13484,16 @@ var sayResults = (runs, { results, startedAt }, out) => {
 var keptResult = ({ name, status: status2, changed: changed3, noisy, screens }) => ({
   name,
   status: status2,
-  fields: [...changed3, ...noisy].map(({ capture, field }) => `${capture}.${field}`),
+  fields: [...changed3, ...noisy].map(({ capture, field: field2 }) => `${capture}.${field2}`),
   ...screens ? { screens } : {}
 });
-var keep2 = (root2, comparison, notRun) => {
+var keep2 = (root2, comparison, notRun2) => {
   const { phase, runs, results, problems, listed: listed8 } = comparison;
   const record2 = {
     phase,
     runs: runs.map(({ record: record3 }) => record3.run),
     listed: listed8,
-    ...notRun.length ? { notRun } : {},
+    ...notRun2.length ? { notRun: notRun2 } : {},
     results: results.map(keptResult),
     problems
   };
@@ -13506,14 +13506,14 @@ var compare = async (env2, argv, out) => {
   const startedAt = Date.now();
   const runs = await threeRuns(env2, wanted, out);
   const names2 = runs[2].record.scenarios.map(({ name }) => name);
-  const notRun = loadScenarios(env2.root, manifest).map(({ name }) => name).filter((name) => !names2.includes(name));
+  const notRun2 = loadScenarios(env2.root, manifest).map(({ name }) => name).filter((name) => !names2.includes(name));
   const results = names2.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const verdict of results) for (const line of describe2(verdict)) out(line);
   const problems = judge2(results, listed8, runs);
   sayResults(runs, { results, startedAt }, out);
   const comparison = { phase, runs, results, problems, listed: listed8 };
-  keep2(env2.root, comparison, notRun);
+  keep2(env2.root, comparison, notRun2);
   return comparison;
 };
 var simCompare = async (env2, argv, out) => {
@@ -13547,17 +13547,17 @@ var lookInto = (root2, rel) => {
 var envFiles = (root2) => {
   const folders2 = [""];
   const found2 = [];
-  const unreadable2 = [];
+  const unreadable3 = [];
   for (const [at4, rel] of folders2.entries()) {
     if (at4 >= MAX_DIRS) break;
     const looked = lookInto(root2, rel);
     for (const folder of looked.folders) folders2.push(folder);
     for (const file of looked.files) found2.push(file);
-    for (const folder of looked.unreadable) unreadable2.push(folder);
+    for (const folder of looked.unreadable) unreadable3.push(folder);
   }
   const unsearched = Math.max(0, folders2.length - MAX_DIRS);
   const files = found2.slice(0, MAX_ENV_FILES).sort();
-  return { files, skipped: found2.slice(MAX_ENV_FILES), unreadable: unreadable2, unsearched };
+  return { files, skipped: found2.slice(MAX_ENV_FILES), unreadable: unreadable3, unsearched };
 };
 
 // src/sim/io/environment/secrets.ts
@@ -13687,60 +13687,132 @@ var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stop
 // src/lib/sim/env.mjs
 var dockerDiagnostics2 = (root2) => dockerDiagnostics({ root: root2, docker: client(root2) });
 
-// src/proof/record.ts
+// src/proof/io/record.ts
 import { rmSync as rmSync13 } from "node:fs";
-var proofFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-proof.json`);
+
+// src/proof/record.ts
 var approvalId = (approval) => sha256(JSON.stringify(approval));
-var dropProof = (root2, phase) => rmSync13(proofFile(root2, phase), { force: true });
 var sealedFacts = (runs) => {
-  const browsers = runs.map((r) => r.record.browser).filter(Boolean);
+  const browsers = runs.flatMap(({ record: record2 }) => record2.browser ? [record2.browser] : []);
   return {
-    containers: runs.every((r) => !r.record.online && r.record.seal.start.sealed === true && r.record.seal.end.sealed === true),
-    browser: browsers.length ? browsers.every((b) => b.sealed === true) : null
+    containers: runs.every(
+      ({ record: record2 }) => !record2.online && record2.seal.start.sealed === true && record2.seal.end.sealed === true
+    ),
+    browser: browsers.length ? browsers.every((browser2) => browser2.sealed === true) : null
   };
 };
-function writeProof(root2, approval, compared3) {
+var hasVerdict = ({ result, sealed }) => isOneOf(["pass", "fail"], result) && isRecord(sealed) && typeof sealed["containers"] === "boolean" && isOneOf([true, false, null], sealed["browser"]);
+var hasTies = ({ sim, approval, fingerprint }) => typeof sim === "string" && typeof approval === "string" && (fingerprint === null || typeof fingerprint === "string");
+var hasLists = ({ runs, changed: changed3, problems }) => Array.isArray(runs) && Array.isArray(changed3) && Array.isArray(problems);
+var isProofRecord = (value2, phase) => isRecord(value2) && value2["phase"] === phase && hasVerdict(value2) && hasTies(value2) && hasLists(value2);
+var imagesOf3 = ({ images }) => Object.fromEntries(
+  Object.entries(images).map(([service, image]) => [
+    service,
+    { id: image.id, how: image.how, ...image.ref ? { ref: image.ref } : {} }
+  ])
+);
+var runAt = (runs, at4) => {
+  const found2 = runs.at(at4);
+  if (!found2) throw new TypeError("a proof record needs the runs of a compare");
+  return found2.record;
+};
+var proofOf = (compared3, { approval, at: at4 }) => {
   const { phase, runs, results, problems, listed: listed8 } = compared3;
-  const after = runs.at(-1).record;
-  const images = (record3) => Object.fromEntries(Object.entries(record3.images).map(([service, i]) => [service, { id: i.id, how: i.how, ...i.ref ? { ref: i.ref } : {} }]));
+  const after = runAt(runs, -1);
+  const { before, after: end } = after.fingerprint;
+  const isCounted = runs.every(({ record: record3 }) => record3.counts === true);
   const record2 = {
     phase,
-    at: (/* @__PURE__ */ new Date()).toISOString(),
-    result: problems.length || !runs.every((r) => r.record.counts === true) ? "fail" : "pass",
+    at: at4,
+    result: problems.length || !isCounted ? "fail" : "pass",
     problems,
     sealed: sealedFacts(runs),
-    fingerprint: after.fingerprint.before === after.fingerprint.after ? after.fingerprint.after : null,
+    fingerprint: before === end ? end : null,
     sim: after.sim.after,
     approval: approvalId(approval),
-    images: { before: images(runs[0].record), after: images(after) },
-    runs: runs.map((r) => r.record.run),
-    changed: listed8.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
+    images: { before: imagesOf3(runAt(runs, 0)), after: imagesOf3(after) },
+    runs: runs.map(({ record: record3 }) => record3.run),
+    changed: listed8.filter(
+      (name) => results.some((result) => result.name === name && result.status === "changed")
+    )
   };
-  writeJson(proofFile(root2, phase), record2);
   return record2;
-}
-var shaped = (r, phase) => r !== null && typeof r === "object" && r.phase === phase && ["pass", "fail"].includes(r.result) && typeof r.sealed?.containers === "boolean" && [true, false, null].includes(r.sealed.browser) && typeof r.sim === "string" && typeof r.approval === "string" && (r.fingerprint === null || typeof r.fingerprint === "string") && Array.isArray(r.runs) && Array.isArray(r.changed) && Array.isArray(r.problems);
-function judgeProof(root2, phase) {
-  const say3 = (state, why, record3 = null) => ({ state, why, record: record3 });
-  const again = "Run phaseproof proof";
-  const file = proofFile(root2, phase);
-  const record2 = readJson(file, null);
-  if (!record2) return say3("not run", readText(file) === null ? `there is no proof run for phase ${phase}. ${again}` : `the proof record of phase ${phase} cannot be read. ${again}`);
-  if (!shaped(record2, phase)) return say3("not run", `the proof record of phase ${phase} is not one phaseproof wrote for this phase. ${again}`);
-  if (record2.sealed.browser === false) return say3("not sealed", `browser not sealed: a browser step of the proof run ran on this machine, which can reach anything. Set browser.mode to "container" and approve again, then run phaseproof proof`, record2);
-  if (!record2.sealed.containers) return say3("not sealed", `the proof run was not sealed: the simulation could reach outside its own network. ${again}`, record2);
-  const approval = readJson(approvalFile(root2, phase), null);
-  if (!approval) return say3("stale", `phase ${phase} is not approved. The owner approves it, then ${again.toLowerCase()}`, record2);
-  if (record2.sim !== simHash(approval.proof?.files ?? {})) return say3("stale", `the proof run used a different sim/ from the one the owner signed. ${again}`, record2);
-  if (record2.approval !== approvalId(approval)) return say3("stale", `the phase was approved again after the proof run, and what should change may differ now. ${again}`, record2);
-  if (record2.fingerprint !== null) {
-    const now2 = fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? gitHead(root2) });
-    if (now2 === null) return say3("stale", "the code could not be compared with the proof run: git could not list it", record2);
-    if (now2 !== record2.fingerprint) return say3("stale", `code changed after the proof run. ${again} again`, record2);
+};
+
+// src/proof/stored.ts
+var isMissing = (value2) => value2 === null || value2 === void 0;
+var field = (value2, key) => {
+  if (isMissing(value2)) return void 0;
+  const held3 = Object(value2);
+  return held3[key];
+};
+
+// src/proof/io/record.ts
+var proofFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-proof.json`);
+var dropProof = (root2, phase) => rmSync13(proofFile(root2, phase), { force: true });
+var writeProof = (root2, approval, compared3) => {
+  const record2 = proofOf(compared3, { approval, at: (/* @__PURE__ */ new Date()).toISOString() });
+  writeJson(proofFile(root2, compared3.phase), record2);
+  return record2;
+};
+var AGAIN = "Run phaseproof proof";
+var notRun = (why) => ({ state: "not run", why, record: null });
+var unreadable2 = (root2, phase) => notRun(
+  readText(proofFile(root2, phase)) === null ? `there is no proof run for phase ${phase}. ${AGAIN}` : `the proof record of phase ${phase} cannot be read. ${AGAIN}`
+);
+var unsealed = (record2) => {
+  if (record2.sealed.browser === false) {
+    const why2 = 'browser not sealed: a browser step of the proof run ran on this machine, which can reach anything. Set browser.mode to "container" and approve again, then run phaseproof proof';
+    return { state: "not sealed", why: why2, record: record2 };
   }
-  if (record2.result !== "pass" || record2.fingerprint === null) return say3("failed", `the proof run did not pass: ${record2.problems[0] ?? "the code changed while it ran"}`, record2);
-  return say3("passed", null, record2);
-}
+  if (record2.sealed.containers) return null;
+  const why = `the proof run was not sealed: the simulation could reach outside its own network. ${AGAIN}`;
+  return { state: "not sealed", why, record: record2 };
+};
+var outdated = (approval, record2) => {
+  const signed = Object(
+    field(field(approval, "proof"), "files") ?? {}
+  );
+  if (record2.sim !== simHash(signed)) {
+    return `the proof run used a different sim/ from the one the owner signed. ${AGAIN}`;
+  }
+  return record2.approval === approvalId(approval) ? null : `the phase was approved again after the proof run, and what should change may differ now. ${AGAIN}`;
+};
+var codeMoved = ({ root: root2, phase, approval }, then) => {
+  const base2 = field(approval, "base") ?? field(approval, "head") ?? gitHead(root2);
+  const now2 = fingerprintOf(root2, phase, { kind: "code", base: base2 });
+  if (now2 === null)
+    return "the code could not be compared with the proof run: git could not list it";
+  return now2 === then ? null : `code changed after the proof run. ${AGAIN} again`;
+};
+var staleness = (held3, record2) => {
+  const { phase, approval } = held3;
+  if (!approval) {
+    return `phase ${phase} is not approved. The owner approves it, then ${AGAIN.toLowerCase()}`;
+  }
+  const why = outdated(approval, record2);
+  if (why !== null || record2.fingerprint === null) return why;
+  return codeMoved(held3, record2.fingerprint);
+};
+var judgeProof = (root2, phase) => {
+  const record2 = readJson(proofFile(root2, phase), null);
+  if (!record2) return unreadable2(root2, phase);
+  if (!isProofRecord(record2, phase)) {
+    return notRun(
+      `the proof record of phase ${phase} is not one phaseproof wrote for this phase. ${AGAIN}`
+    );
+  }
+  const open2 = unsealed(record2);
+  if (open2) return open2;
+  const approval = readJson(approvalFile(root2, phase), null);
+  const stale2 = staleness({ root: root2, phase, approval }, record2);
+  if (stale2 !== null) return { state: "stale", why: stale2, record: record2 };
+  if (record2.result !== "pass" || record2.fingerprint === null) {
+    const why = `the proof run did not pass: ${record2.problems[0] ?? "the code changed while it ran"}`;
+    return { state: "failed", why, record: record2 };
+  }
+  return { state: "passed", why: null, record: record2 };
+};
 
 // src/proof/command.ts
 import { join as join55 } from "node:path";
@@ -14039,7 +14111,7 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   const context = { assets, listed: listed8, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root2, runs, result, context));
   const problems = record2.problems ?? [];
-  const notRun = record2.notRun ?? [];
+  const notRun2 = record2.notRun ?? [];
   const sealed = sealedFacts(runs);
   const notes = [];
   const approval = readJson(approvalFile(root2, phase), null);
@@ -14057,13 +14129,13 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
       phase,
       name: hide.text(phaseTitle(scopeText(root2, phase), phaseDir(root2, phase)?.split(/[\\/]/).pop() ?? `phase-${phase}`)),
       goal: hide.text(scopeField(scopeText(root2, phase), SCOPE_LINES.goal) ?? ""),
-      verdict: failed2 ? "FAILED" : notRun.length ? "INCOMPLETE" : "PASSED",
+      verdict: failed2 ? "FAILED" : notRun2.length ? "INCOMPLETE" : "PASSED",
       sealed: sealed.containers && sealed.browser !== false,
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
       date: after.at ?? "",
       problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed8], hide),
-      notRun: notRun.map((n) => hide.text(n)),
+      notRun: notRun2.map((n) => hide.text(n)),
       notes,
       cases,
       failures: failureRows(cases),
@@ -14351,15 +14423,15 @@ var problemList = ({ verdict, problems }) => {
 };
 var verdictBox = (model, passed2) => {
   const { kind, words } = VERDICTS2[model.verdict];
-  const notRun = model.notRun ?? [];
-  const skipped = notRun.length ? markup`<p>Did not run: ${short(notRun.join(", "))}. This is not a full test of the phase.</p>` : "";
-  const total = plural3(model.cases.length + notRun.length, "test case");
+  const notRun2 = model.notRun ?? [];
+  const skipped = notRun2.length ? markup`<p>Did not run: ${short(notRun2.join(", "))}. This is not a full test of the phase.</p>` : "";
+  const total = plural3(model.cases.length + notRun2.length, "test case");
   return markup`<div class="verdict${kind}" role="status"><strong>${words}</strong><p>${passed2} of ${total} passed.</p>${skipped}${problemList(model)}</div>`;
 };
-var unsealed = ({ sealed, unsealed: reasons }) => sealed ? "" : markup`<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${reasons.map((reason2) => short(reason2)).join(" ")}</p></div>`;
+var unsealed2 = ({ sealed, unsealed: reasons }) => sealed ? "" : markup`<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${reasons.map((reason2) => short(reason2)).join(" ")}</p></div>`;
 var facts = (model, passed2) => {
-  const notRun = model.notRun ?? [];
-  const left = notRun.length ? `, ${notRun.length} not run` : "";
+  const notRun2 = model.notRun ?? [];
+  const left = notRun2.length ? `, ${notRun2.length} not run` : "";
   const sealed = model.sealed ? "Yes, checked at the start and the end" : markup`<strong>NO</strong>`;
   return markup`<dl class="facts">
 <div><dt>Date</dt><dd>${when2(model.date)}</dd></div>
@@ -14376,7 +14448,7 @@ var top = (model) => {
 <h1>${short(model.name, 120)}</h1>
 ${goal}
 ${verdictBox(model, passed2)}
-${unsealed(model)}
+${unsealed2(model)}
 ${notes}
 ${facts(model, passed2)}`;
 };
