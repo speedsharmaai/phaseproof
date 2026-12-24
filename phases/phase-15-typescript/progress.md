@@ -67,7 +67,7 @@ Five stacked branches, to merge in this order: `refactor/gate`, `refactor/gate-d
 - `cli/hook.mjs`, `post.mjs`, `stop.mjs` and `session.mjs` stay JavaScript until section 9.
 - `initSim` answers the gate's reason as data. `simInit` beside it words it, until section 7 moves that to the command.
 - Old and new were compared on 31,662 commands, 20,910 writes, 158,310 verdicts and 83,000 hook messages: no difference in any answer. The one difference was a file path inside a stack trace.
-- `scripts/hook.mjs` grew from 80,326 to 92,240 bytes. Its median start on a write was 93 and 95 ms, against 95 and 102 ms for 1.0.3 run turn by turn (two rounds of 30, load average 25). No quiet machine was to be had.
+- `scripts/hook.mjs` grew from 80,326 to 92,465 bytes. Its median start on a write was 93 and 95 ms, against 95 and 102 ms for 1.0.3 run turn by turn (two rounds of 30, load average 25). No quiet machine was to be had.
 
 Noticed and left alone, all as in 1.0.3:
 
