@@ -2,9 +2,8 @@
 // Built from src/entries/bin.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/main.mjs
-import { existsSync as existsSync20, mkdirSync as mkdirSync19, rmSync as rmSync16 } from "node:fs";
-import { join as join59 } from "node:path";
-import { spawnSync as spawnSync12 } from "node:child_process";
+import { existsSync as existsSync21, mkdirSync as mkdirSync19 } from "node:fs";
+import { spawnSync as spawnSync13 } from "node:child_process";
 
 // src/phase/documents.ts
 var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
@@ -13706,9 +13705,6 @@ var machine2 = (root2) => ({ root: root2, docker: client(root2), stopper: stoppe
 var simPullBrowser2 = (root2, args, out) => simPullBrowser(machine2(root2), args, out);
 var browserDiagnostics2 = (root2, { node = process.versions.node } = {}) => browserDiagnostics(machine2(root2), { node: String(node) });
 
-// src/lib/sim/proof.mjs
-var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stopper: stopper() });
-
 // src/lib/sim/env.mjs
 var dockerDiagnostics2 = (root2) => dockerDiagnostics({ root: root2, docker: client(root2) });
 
@@ -15250,52 +15246,15 @@ var proofCommand = async (env2, argv, out) => {
   return { passed: verdict === "PASSED" && sealed || !args.run };
 };
 
-// src/cli/main.mjs
-var USAGE5 = `usage: phaseproof <command>
+// src/lib/closing.mjs
+import { existsSync as existsSync20, rmSync as rmSync16 } from "node:fs";
+import { join as join59 } from "node:path";
+import { spawnSync as spawnSync12 } from "node:child_process";
 
-  init [--check "<cmd>"]... [--phase NN]
-                              start tracking this project (checks run before every gate)
-  status                      current phase and what it is waiting on
-  approve <phase> [--quick] [--new-base]
-                              owner sign-off that opens code for a phase (also clears a block)
-  check [phase]               run the configured checks and record the result
-  gate <phase>                re-run checks, read the code review, close the phase
-  block [phase]               stop the phase after a failed code review until the owner decides
-  next                        move to the next phase once the gate has passed
-  roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
-                              which model and effort each agent runs on, or change them
-  facts [path]... | --since [base]
-                              facts in docs/learnings.md and ADRs bound to these files,
-                              or to the code changed since the approval's base
-  allow <provider> | allow --remove <provider>
-                              owner only: let a reviewer from another AI see the phase
-  providers                   the outside reviewers phaseproof knows, and which are allowed
-  review docs|code [--only <provider>] [--outside-only]
-                              ask each allowed reviewer and save its reply; the first review too
-                              where the script fetches it (--outside-only skips that one)
-  install <host> | uninstall <host>
-                              owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
-  hosts                       every tool phaseproof knows, and how far each is supported
-  stack                       map what this project talks to (databases, queues, outside APIs)
-                              from its files, and write .phaseproof/stack.json
-  sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
-                              write a first sim/ from the stack map, run the whole system in Docker
-                              with the network cut off and outside APIs mocked, stop it, inspect it
-  sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
-                              build the images, run the scenarios in the sealed simulation, write the record
-  sim compare [--before-image <service>=<image>]... [scenario...]
-                              run the scenarios against the before image (twice) and the after image
-  sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
-                              (without --check) the download, which is large; the owner says yes first
-  proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
-                              run the compare and write the report a tester opens, with its screenshots
-                              and videos, in .phaseproof/proof/, and the record the gate reads
-  sim drift                   what the mocks answered in the last sealed run against what the real
-                              APIs answered in the last online run, call by call
-  sim run --online [scenario...] | sim up --online
-                              owner only, in a terminal: the same with the network on and real requests
-  doctor                      check the setup and say what to fix
-  report                      what the reviews and gates caught, phase by phase`;
+// src/lib/sim/proof.mjs
+var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stopper: stopper() });
+
+// src/lib/closing.mjs
 var Refusal = class extends Error {
 };
 var refuse5 = (msg) => {
@@ -15306,13 +15265,6 @@ function requireOneFolder(root2, phase) {
   if (dirs.length > 1) refuse5(`phase ${phase} has ${dirs.length} folders (${dirs.map((d) => d.split(/[\\/]/).pop()).join(", ")}). Keep one; a quick fix waits for the current phase or goes into its scope.`);
   return dirs[0] ?? null;
 }
-var asRefusal = (fn) => {
-  try {
-    return fn();
-  } catch (e) {
-    throw e instanceof Refusal ? e : new Refusal(e.message);
-  }
-};
 var removalAllowance = (root2, phase) => scopeList(scopeText(root2, phase), SCOPE_LINES.removesTests).join(", ");
 var MAX_WARNINGS = 50;
 function proofFor(root2, phase) {
@@ -15349,12 +15301,6 @@ function testWarnings(root2, phase, approval) {
   } catch (e) {
     return [`tests were not compared: ${e.message}`];
   }
-}
-function requireActive(root2) {
-  if (!isActive(root2)) refuse5("this project is not tracked yet. Run: phaseproof init");
-  const phase = currentPhase(root2);
-  if (!phase) refuse5(".phaseproof/state.json cannot be read or has no valid phase number. Run: phaseproof doctor");
-  return { ...loadState(root2), phase };
 }
 function gitNote(root2) {
   if (gitHead(root2) !== null) return null;
@@ -15402,6 +15348,236 @@ function checkResults(root2, phase) {
 var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
 var describe3 = (results) => results.map((r) => `  ${r.code === 0 ? "ok  " : "FAIL"} ${r.cmd} (${r.ms} ms)${r.code !== 0 && r.tail ? `
 ${indent(r.tail)}` : ""}`).join("\n");
+function approvePhase(root2, current, args, out) {
+  const unknown = args.filter((a) => a.startsWith("--") && !["--quick", "--new-base"].includes(a));
+  if (unknown.length) refuse5(`unknown option ${unknown.join(", ")}. Options: --quick, --new-base`);
+  const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
+  if (phase !== current) refuse5(`current phase is ${current}, not ${phase}`);
+  const dir = requireOneFolder(root2, phase);
+  if (!dir || !existsSync20(join59(dir, "scope.md"))) refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
+  const previous = readJson(approvalFile(root2, phase), null);
+  const existingDocs = readText(reviewFile(root2, phase, "docs"));
+  const quick = args.includes("--quick");
+  requireHosts(root2);
+  const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
+  if (!quick) requireFirst(root2, phase, "docs", docsText);
+  const docs = docsText ? sha256(docsText) : null;
+  if (existsSync20(join59(dir, "screens.md"))) requireReview(root2, phase, "design");
+  const locked = requireLockable(root2, phase);
+  const proof = proofFor(root2, phase);
+  const roles = loadRoles(root2);
+  if (roles.problems.length) refuse5(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
+  const outside2 = roles.outside;
+  const refused2 = outside2.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
+  if (refused2) refuse5(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
+  const docsOutside = outside2.filter((o) => o.role === "doc-reviewer");
+  if (!quick && docsOutside.length) {
+    const judged2 = judgeOutside(root2, { phase, kind: "docs", fingerprint: scopeHash(root2, phase) }, docsOutside);
+    if (judged2.failures.length) refuse5(judged2.failures[0]);
+  }
+  const scope = scopeHash(root2, phase);
+  if (!quick && previous?.scopeHash && !scopeMatches(root2, phase, previous.scopeHash) && previous.docsReview === docs) {
+    refuse5(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
+  }
+  const head = gitHead(root2);
+  const base2 = args.includes("--new-base") ? head : previous?.base ?? previous?.head ?? head;
+  addUnionMerge(root2);
+  writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside2.length ? { outside: outside2 } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
+  const unblocked = existsSync20(blockFile(root2, phase));
+  if (unblocked) rmSync16(blockFile(root2, phase));
+  const notes = [];
+  const noGit = gitNote(root2);
+  if (noGit) notes.push(noGit);
+  if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
+  if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
+  if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed8(locked)}.`);
+  const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
+  if (dropped.length) notes.push(`No longer locked: ${listed8(dropped)}.`);
+  if (roles.present) {
+    const changed3 = differsFromDefaults(roles.table);
+    notes.push(changed3.length ? `Roles signed: ${changed3.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
+    if (!quick) {
+      const used = appliedFor(root2, "doc-reviewer", phase);
+      const signed = roles.table.find((r) => r.role === "doc-reviewer");
+      if (!used) notes.push("No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known.");
+      else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
+      else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
+    }
+    const signedNow = outside2.filter((o) => !quick || o.role !== "doc-reviewer");
+    if (signedNow.length) notes.push(`Outside reviewers signed: ${signedNow.map((o) => describeOutside(root2, o)).join("; ")}.`);
+    if (quick && docsOutside.length) notes.push(`Skipped, because this is a quick approval with no docs review: ${docsOutside.map((o) => `${o.provider}${o.required ? " (required)" : ""}`).join(", ")} as outside doc reviewer.`);
+    const weak = weakReviewerNote(roles.table);
+    if (weak) notes.push(`Warning: ${weak}`);
+  }
+  const { checks, docPaths } = loadConfig(root2);
+  const runs = gateRuns(root2, phase);
+  notes.push(checks.length ? `The gate will run: ${checks.join(" ; ")}.` : runs.length ? "No project checks are configured." : "No checks are configured, so the gate cannot pass until .phaseproof/config.json has some.");
+  if (runs.length) notes.push(`For this phase it also runs: ${runs.map((c, i) => `(${i + 1}) ${c}`).join(" ")}.`);
+  const budget = scopeBudget(root2, phase);
+  const count2 = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (budget) notes.push(`Budget: ${[budget.lines !== null ? count2(budget.lines, "line") : null, budget.files !== null ? count2(budget.files, "file") : null].filter(Boolean).join(", ")} of code.`);
+  if (JSON.stringify(docPaths) !== JSON.stringify(DEFAULT_CONFIG.docPaths)) notes.push(`Always writable as docs: ${docPaths.filter(usableDocPath).join(", ") || "Markdown files only"}.`);
+  out(`phase ${phase} approved. Code is open for this phase.${unblocked ? " Block cleared." : ""}${notes.length ? ` ${notes.join(" ")}` : ""}`);
+  if (proof) {
+    const d = proof.docker;
+    out([`Proof required. Signed ${Object.keys(proof.files).length} files under sim/. They are closed to edits now; a change by any route closes code until you approve again.`, ...proof.lines.length ? ["What the overlay does to each service:", ...proof.lines] : [], d ? `docker: ${d.path}, endpoint ${d.endpoint ?? "unknown"}, daemon ${String(d.daemonId).slice(0, 12)}. sim run uses this program and refuses any other daemon.` : "Docker was not found or is not answering, so no docker program is recorded. sim run refuses until you approve again with Docker running."].join("\n"));
+  }
+}
+function gatePhase(root2, current, args, out) {
+  const phase = padPhase(args[0] ?? current);
+  requireHosts(root2);
+  if (!existsSync20(approvalFile(root2, phase))) refuse5(`phase ${phase} was never approved`);
+  requireOneFolder(root2, phase);
+  if (existsSync20(blockFile(root2, phase))) refuse5(`phase ${phase} is blocked. The owner has to approve it again first`);
+  if (scopeChanged(root2, phase)) {
+    const locked = changedLocked(root2, phase);
+    const sim = changedSim(root2, phase);
+    refuse5(locked.length ? `locked test ${listed8(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed8(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+  }
+  if (configChanged(root2, phase)) refuse5(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
+  const approval = readJson(approvalFile(root2, phase), {}) ?? {};
+  requireHosts(root2, approval);
+  const rolesNow = loadRoles(root2);
+  if (rolesNow.problems.length) refuse5(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
+  const unsigned = unsignedStart(root2, phase, approval);
+  if (unsigned) refuse5(`${unsigned}. The owner approves again, then the review is made again`);
+  const docs = approval.size === "quick" ? readText(reviewFile(root2, phase, "docs")) : requireReview(root2, phase, "docs");
+  if (approval.size !== "quick") requireFirst(root2, phase, "docs", docs, approval);
+  const code = requireReview(root2, phase, "code");
+  const first2 = requireFirst(root2, phase, "code", code, approval);
+  const proven = proofRequired(root2, phase) ? judgeProof(root2, phase) : null;
+  if (proven && proven.state !== "passed") refuse5(proven.why);
+  const drift = reviewDrift(root2, phase, { approval, reviewText: code });
+  if (drift.unknown) refuse5(`code could not be compared with the code review: ${drift.unknown}`);
+  if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse5(`${first2.stale}`);
+  if (first2?.via === "fetched" && drift.skipped) refuse5(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
+  if (drift.changed.length) {
+    refuse5(`code changed after the code review was saved: ${listed8(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
+  }
+  const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
+  const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
+  if (outsideJudged.failures.length) refuse5(outsideJudged.failures.join("\n"));
+  let judged2 = null;
+  try {
+    const fp = codeFingerprint(root2, approval.base ?? approval.head ?? null);
+    if (fp) judged2 = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
+  } catch {
+  }
+  const where3 = (facts2) => listed8(facts2.map((f) => `${f.source}:${f.line}`));
+  const broken2 = brokenRulings(code);
+  if (broken2.length) {
+    const named2 = judged2?.broken.length ? where3(judged2.broken) : broken2.map((id) => `[${id}]`).join(", ");
+    refuse5(`the code review says bound fact ${named2} is broken. Fix the code, or, if the scope meant to change that rule, update the fact; then get a new code review`);
+  }
+  const tests = testWarnings(root2, phase, approval);
+  const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
+  const changed3 = proven?.record.changed ?? [];
+  const warnings2 = [
+    ...changed3.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed8(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
+    ...drift.warning ? [drift.warning] : [],
+    ...outsideJudged.warnings,
+    ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
+    ...drift.fresh.length > 10 ? [`and ${drift.fresh.length - 10} more untracked files that appeared after the code review`] : [],
+    ...over ? [`this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`] : [],
+    ...judged2?.outdated.length ? [`the code review says bound fact ${where3(judged2.outdated)} is outdated. Update it in its file`] : [],
+    ...judged2?.unruled.length ? [`the code review did not rule on bound fact ${where3(judged2.unruled)}, which covers the changed code, so it is not marked checked`] : [],
+    ...tests
+  ];
+  const results = checkResults(root2, phase);
+  out(describe3(results));
+  if (warnings2.length) out(`check before trusting this gate (warnings, the gate does not block on them):
+  ${warnings2.join("\n  ")}`);
+  if (!allPassed(results)) refuse5("checks failing, gate stays open");
+  if (proven) {
+    const wrote = "A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it";
+    const after = judgeProof(root2, phase);
+    if (after.state !== "passed") refuse5(`${after.why}. ${wrote}`);
+    const later = reviewDrift(root2, phase, { approval, reviewText: code });
+    if (later.unknown) refuse5(`code could not be compared with the code review: ${later.unknown}`);
+    if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed8(later.changed)}. ${wrote}, then review again`);
+    if (signed.length) {
+      const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
+      if (again.failures.length) refuse5(`${again.failures.join("\n")}
+${wrote}, then review again`);
+    }
+  }
+  writeJson(gateFile(root2, phase), {
+    phase,
+    passedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    head: gitHead(root2),
+    checks: results.map(({ cmd, code: c, ms }) => ({ cmd, code: c, ms })),
+    reviews: { docs: docs ? sha256(docs) : null, code: sha256(code) },
+    warnings: warnings2,
+    testWarnings: tests
+  });
+  let checked = 0;
+  try {
+    checked = confirmFacts(root2, phase, judged2?.holds ?? []);
+  } catch {
+  }
+  if (checked) out(`${checked} bound fact${checked === 1 ? "" : "s"} checked at this gate`);
+  out(`phase ${phase} gate: PASS`);
+}
+
+// src/cli/main.mjs
+var USAGE5 = `usage: phaseproof <command>
+
+  init [--check "<cmd>"]... [--phase NN]
+                              start tracking this project (checks run before every gate)
+  status                      current phase and what it is waiting on
+  approve <phase> [--quick] [--new-base]
+                              owner sign-off that opens code for a phase (also clears a block)
+  check [phase]               run the configured checks and record the result
+  gate <phase>                re-run checks, read the code review, close the phase
+  block [phase]               stop the phase after a failed code review until the owner decides
+  next                        move to the next phase once the gate has passed
+  roles [set <role> <model> [--effort <level>] | preset <default|lean|max>]
+                              which model and effort each agent runs on, or change them
+  facts [path]... | --since [base]
+                              facts in docs/learnings.md and ADRs bound to these files,
+                              or to the code changed since the approval's base
+  allow <provider> | allow --remove <provider>
+                              owner only: let a reviewer from another AI see the phase
+  providers                   the outside reviewers phaseproof knows, and which are allowed
+  review docs|code [--only <provider>] [--outside-only]
+                              ask each allowed reviewer and save its reply; the first review too
+                              where the script fetches it (--outside-only skips that one)
+  install <host> | uninstall <host>
+                              owner only: put the write gate into codex, copilot, gemini or antigravity, or take it out
+  hosts                       every tool phaseproof knows, and how far each is supported
+  stack                       map what this project talks to (databases, queues, outside APIs)
+                              from its files, and write .phaseproof/stack.json
+  sim init [--mock <api>=<spec>@<service>.<KEY>]... | up | down | status [--calls <api>]
+                              write a first sim/ from the stack map, run the whole system in Docker
+                              with the network cut off and outside APIs mocked, stop it, inspect it
+  sim run [--ref base|head] [--before-image <service>=<image>]... [scenario...]
+                              build the images, run the scenarios in the sealed simulation, write the record
+  sim compare [--before-image <service>=<image>]... [scenario...]
+                              run the scenarios against the before image (twice) and the after image
+  sim pull-browser [--check]  the browser image the simulation's browser steps run in: name and size, and
+                              (without --check) the download, which is large; the owner says yes first
+  proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...
+                              run the compare and write the report a tester opens, with its screenshots
+                              and videos, in .phaseproof/proof/, and the record the gate reads
+  sim drift                   what the mocks answered in the last sealed run against what the real
+                              APIs answered in the last online run, call by call
+  sim run --online [scenario...] | sim up --online
+                              owner only, in a terminal: the same with the network on and real requests
+  doctor                      check the setup and say what to fix
+  report                      what the reviews and gates caught, phase by phase`;
+var asRefusal = (fn) => {
+  try {
+    return fn();
+  } catch (e) {
+    throw e instanceof Refusal ? e : new Refusal(e.message);
+  }
+};
+function requireActive(root2) {
+  if (!isActive(root2)) refuse5("this project is not tracked yet. Run: phaseproof init");
+  const phase = currentPhase(root2);
+  if (!phase) refuse5(".phaseproof/state.json cannot be read or has no valid phase number. Run: phaseproof doctor");
+  return { ...loadState(root2), phase };
+}
 var commands = {
   init(root2, args, out) {
     if (isActive(root2)) return out(args.includes("--check") ? 'already tracked, checks not changed. Edit "checks" in .phaseproof/config.json; the owner approves again after.' : "already tracked. Run: phaseproof status");
@@ -15425,7 +15601,7 @@ var commands = {
     const docs = parseVerdict(readText(reviewFile(root2, phase, "docs")));
     const code = parseVerdict(readText(reviewFile(root2, phase, "code")));
     const run3 = readJson(runFile(root2, phase), null);
-    const approved = existsSync20(approvalFile(root2, phase));
+    const approved = existsSync21(approvalFile(root2, phase));
     const block = readJson(blockFile(root2, phase), null);
     const size = (readJson(approvalFile(root2, phase), {}) ?? {}).size;
     const lines3 = [
@@ -15435,7 +15611,7 @@ var commands = {
       `  checks       ${run3 ? allPassed(run3.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
-      `  gate         ${existsSync20(gateFile(root2, phase)) ? "passed" : "open"}`
+      `  gate         ${existsSync21(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
     if (locked.length) lines3.push(`  locked tests ${listed8(locked, 5)}`);
@@ -15455,80 +15631,7 @@ var commands = {
     out(lines3.join("\n"));
   },
   approve(root2, args, out) {
-    const { phase: current } = requireActive(root2);
-    const unknown = args.filter((a) => a.startsWith("--") && !["--quick", "--new-base"].includes(a));
-    if (unknown.length) refuse5(`unknown option ${unknown.join(", ")}. Options: --quick, --new-base`);
-    const phase = padPhase(args.find((a) => !a.startsWith("--")) ?? current);
-    if (phase !== current) refuse5(`current phase is ${current}, not ${phase}`);
-    const dir = requireOneFolder(root2, phase);
-    if (!dir || !existsSync20(join59(dir, "scope.md"))) refuse5(`write phases/phase-${phase}-<name>/scope.md first`);
-    const previous = readJson(approvalFile(root2, phase), null);
-    const existingDocs = readText(reviewFile(root2, phase, "docs"));
-    const quick = args.includes("--quick");
-    requireHosts(root2);
-    const docsText = quick ? existingDocs : requireReview(root2, phase, "docs");
-    if (!quick) requireFirst(root2, phase, "docs", docsText);
-    const docs = docsText ? sha256(docsText) : null;
-    if (existsSync20(join59(dir, "screens.md"))) requireReview(root2, phase, "design");
-    const locked = requireLockable(root2, phase);
-    const proof = proofFor(root2, phase);
-    const roles = loadRoles(root2);
-    if (roles.problems.length) refuse5(`${roles.problems[0].key} ${roles.problems[0].message} (.phaseproof/config.json)`);
-    const outside2 = roles.outside;
-    const refused2 = outside2.find((o) => o.required && allowState(root2, loadProviders(root2).providers[o.provider], o.provider) !== "allowed");
-    if (refused2) refuse5(`required outside reviewer ${refused2.provider} is not allowed. The owner runs /phaseproof:allow ${refused2.provider} first`);
-    const docsOutside = outside2.filter((o) => o.role === "doc-reviewer");
-    if (!quick && docsOutside.length) {
-      const judged2 = judgeOutside(root2, { phase, kind: "docs", fingerprint: scopeHash(root2, phase) }, docsOutside);
-      if (judged2.failures.length) refuse5(judged2.failures[0]);
-    }
-    const scope = scopeHash(root2, phase);
-    if (!quick && previous?.scopeHash && !scopeMatches(root2, phase, previous.scopeHash) && previous.docsReview === docs) {
-      refuse5(`phase ${phase} scope changed since the last approval. Get a fresh docs review first.`);
-    }
-    const head = gitHead(root2);
-    const base2 = args.includes("--new-base") ? head : previous?.base ?? previous?.head ?? head;
-    addUnionMerge(root2);
-    writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside2.length ? { outside: outside2 } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
-    const unblocked = existsSync20(blockFile(root2, phase));
-    if (unblocked) rmSync16(blockFile(root2, phase));
-    const notes = [];
-    const noGit = gitNote(root2);
-    if (noGit) notes.push(noGit);
-    if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
-    if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed8(locked)}.`);
-    const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-    if (dropped.length) notes.push(`No longer locked: ${listed8(dropped)}.`);
-    if (roles.present) {
-      const changed3 = differsFromDefaults(roles.table);
-      notes.push(changed3.length ? `Roles signed: ${changed3.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
-      if (!quick) {
-        const used = appliedFor(root2, "doc-reviewer", phase);
-        const signed = roles.table.find((r) => r.role === "doc-reviewer");
-        if (!used) notes.push("No doc-reviewer start was recorded for this phase, so the model behind the docs review is not known.");
-        else if (used.model === signed.model && used.effort === signed.effort) notes.push(`The last recorded doc-reviewer start used ${used.model}/${used.effort}, the one being signed.`);
-        else notes.push(`Warning: the last recorded doc-reviewer start used ${used.model}/${used.effort}, but doc-reviewer is being signed as ${signed.model}/${signed.effort}.`);
-      }
-      const signedNow = outside2.filter((o) => !quick || o.role !== "doc-reviewer");
-      if (signedNow.length) notes.push(`Outside reviewers signed: ${signedNow.map((o) => describeOutside(root2, o)).join("; ")}.`);
-      if (quick && docsOutside.length) notes.push(`Skipped, because this is a quick approval with no docs review: ${docsOutside.map((o) => `${o.provider}${o.required ? " (required)" : ""}`).join(", ")} as outside doc reviewer.`);
-      const weak = weakReviewerNote(roles.table);
-      if (weak) notes.push(`Warning: ${weak}`);
-    }
-    const { checks, docPaths } = loadConfig(root2);
-    const runs = gateRuns(root2, phase);
-    notes.push(checks.length ? `The gate will run: ${checks.join(" ; ")}.` : runs.length ? "No project checks are configured." : "No checks are configured, so the gate cannot pass until .phaseproof/config.json has some.");
-    if (runs.length) notes.push(`For this phase it also runs: ${runs.map((c, i) => `(${i + 1}) ${c}`).join(" ")}.`);
-    const budget = scopeBudget(root2, phase);
-    const count2 = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
-    if (budget) notes.push(`Budget: ${[budget.lines !== null ? count2(budget.lines, "line") : null, budget.files !== null ? count2(budget.files, "file") : null].filter(Boolean).join(", ")} of code.`);
-    if (JSON.stringify(docPaths) !== JSON.stringify(DEFAULT_CONFIG.docPaths)) notes.push(`Always writable as docs: ${docPaths.filter(usableDocPath).join(", ") || "Markdown files only"}.`);
-    out(`phase ${phase} approved. Code is open for this phase.${unblocked ? " Block cleared." : ""}${notes.length ? ` ${notes.join(" ")}` : ""}`);
-    if (proof) {
-      const d = proof.docker;
-      out([`Proof required. Signed ${Object.keys(proof.files).length} files under sim/. They are closed to edits now; a change by any route closes code until you approve again.`, ...proof.lines.length ? ["What the overlay does to each service:", ...proof.lines] : [], d ? `docker: ${d.path}, endpoint ${d.endpoint ?? "unknown"}, daemon ${String(d.daemonId).slice(0, 12)}. sim run uses this program and refuses any other daemon.` : "Docker was not found or is not answering, so no docker program is recorded. sim run refuses until you approve again with Docker running."].join("\n"));
-    }
+    approvePhase(root2, requireActive(root2).phase, args, out);
   },
   check(root2, args, out) {
     const { phase: current } = requireActive(root2);
@@ -15538,100 +15641,7 @@ var commands = {
     if (!allPassed(results)) refuse5("checks failing");
   },
   gate(root2, args, out) {
-    const { phase: current } = requireActive(root2);
-    const phase = padPhase(args[0] ?? current);
-    requireHosts(root2);
-    if (!existsSync20(approvalFile(root2, phase))) refuse5(`phase ${phase} was never approved`);
-    requireOneFolder(root2, phase);
-    if (existsSync20(blockFile(root2, phase))) refuse5(`phase ${phase} is blocked. The owner has to approve it again first`);
-    if (scopeChanged(root2, phase)) {
-      const locked = changedLocked(root2, phase);
-      const sim = changedSim(root2, phase);
-      refuse5(locked.length ? `locked test ${listed8(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed8(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
-    }
-    if (configChanged(root2, phase)) refuse5(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
-    const approval = readJson(approvalFile(root2, phase), {}) ?? {};
-    requireHosts(root2, approval);
-    const rolesNow = loadRoles(root2);
-    if (rolesNow.problems.length) refuse5(`${rolesNow.problems[0].key} ${rolesNow.problems[0].message} (.phaseproof/config.json)`);
-    const unsigned = unsignedStart(root2, phase, approval);
-    if (unsigned) refuse5(`${unsigned}. The owner approves again, then the review is made again`);
-    const docs = approval.size === "quick" ? readText(reviewFile(root2, phase, "docs")) : requireReview(root2, phase, "docs");
-    if (approval.size !== "quick") requireFirst(root2, phase, "docs", docs, approval);
-    const code = requireReview(root2, phase, "code");
-    const first2 = requireFirst(root2, phase, "code", code, approval);
-    const proven = proofRequired(root2, phase) ? judgeProof(root2, phase) : null;
-    if (proven && proven.state !== "passed") refuse5(proven.why);
-    const drift = reviewDrift(root2, phase, { approval, reviewText: code });
-    if (drift.unknown) refuse5(`code could not be compared with the code review: ${drift.unknown}`);
-    if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse5(`${first2.stale}`);
-    if (first2?.via === "fetched" && drift.skipped) refuse5(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
-    if (drift.changed.length) {
-      refuse5(`code changed after the code review was saved: ${listed8(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
-    }
-    const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
-    const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
-    if (outsideJudged.failures.length) refuse5(outsideJudged.failures.join("\n"));
-    let judged2 = null;
-    try {
-      const fp = codeFingerprint(root2, approval.base ?? approval.head ?? null);
-      if (fp) judged2 = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
-    } catch {
-    }
-    const where3 = (facts2) => listed8(facts2.map((f) => `${f.source}:${f.line}`));
-    const broken2 = brokenRulings(code);
-    if (broken2.length) {
-      const named2 = judged2?.broken.length ? where3(judged2.broken) : broken2.map((id) => `[${id}]`).join(", ");
-      refuse5(`the code review says bound fact ${named2} is broken. Fix the code, or, if the scope meant to change that rule, update the fact; then get a new code review`);
-    }
-    const tests = testWarnings(root2, phase, approval);
-    const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
-    const changed3 = proven?.record.changed ?? [];
-    const warnings2 = [
-      ...changed3.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed8(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
-      ...drift.warning ? [drift.warning] : [],
-      ...outsideJudged.warnings,
-      ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
-      ...drift.fresh.length > 10 ? [`and ${drift.fresh.length - 10} more untracked files that appeared after the code review`] : [],
-      ...over ? [`this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`] : [],
-      ...judged2?.outdated.length ? [`the code review says bound fact ${where3(judged2.outdated)} is outdated. Update it in its file`] : [],
-      ...judged2?.unruled.length ? [`the code review did not rule on bound fact ${where3(judged2.unruled)}, which covers the changed code, so it is not marked checked`] : [],
-      ...tests
-    ];
-    const results = checkResults(root2, phase);
-    out(describe3(results));
-    if (warnings2.length) out(`check before trusting this gate (warnings, the gate does not block on them):
-  ${warnings2.join("\n  ")}`);
-    if (!allPassed(results)) refuse5("checks failing, gate stays open");
-    if (proven) {
-      const wrote = "A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it";
-      const after = judgeProof(root2, phase);
-      if (after.state !== "passed") refuse5(`${after.why}. ${wrote}`);
-      const later = reviewDrift(root2, phase, { approval, reviewText: code });
-      if (later.unknown) refuse5(`code could not be compared with the code review: ${later.unknown}`);
-      if (later.changed.length) refuse5(`code changed after the code review was saved: ${listed8(later.changed)}. ${wrote}, then review again`);
-      if (signed.length) {
-        const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
-        if (again.failures.length) refuse5(`${again.failures.join("\n")}
-${wrote}, then review again`);
-      }
-    }
-    writeJson(gateFile(root2, phase), {
-      phase,
-      passedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      head: gitHead(root2),
-      checks: results.map(({ cmd, code: c, ms }) => ({ cmd, code: c, ms })),
-      reviews: { docs: docs ? sha256(docs) : null, code: sha256(code) },
-      warnings: warnings2,
-      testWarnings: tests
-    });
-    let checked = 0;
-    try {
-      checked = confirmFacts(root2, phase, judged2?.holds ?? []);
-    } catch {
-    }
-    if (checked) out(`${checked} bound fact${checked === 1 ? "" : "s"} checked at this gate`);
-    out(`phase ${phase} gate: PASS`);
+    gatePhase(root2, requireActive(root2).phase, args, out);
   },
   facts(root2, args, out) {
     const { phase } = requireActive(root2);
@@ -15643,7 +15653,7 @@ ${wrote}, then review again`);
       if (paths2.length) refuse5("give either paths or --since, not both");
       const approval = readJson(approvalFile(root2, phase), {}) ?? {};
       const ref2 = args[since + 1] && !args[since + 1].startsWith("--") ? args[since + 1] : approval.base ?? approval.head ?? null;
-      const sha = ref2 ? spawnSync12("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
+      const sha = ref2 ? spawnSync13("git", ["rev-parse", "-q", "--verify", `${ref2}^{commit}`], { cwd: root2, encoding: "utf8", timeout: 2e4 }).stdout?.trim() : "";
       const fp = sha ? codeFingerprint(root2, sha) : null;
       if (!fp) refuse5(`cannot list the code changed since ${ref2 ?? "the approval"}: no git commit to compare with`);
       const bound = factsCovering(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], facts2);
@@ -15660,7 +15670,7 @@ ${wrote}, then review again`);
       });
       return out(lines4.join("\n"));
     }
-    const tracked = spawnSync12("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
+    const tracked = spawnSync13("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
     const files = tracked.status === 0 ? tracked.stdout.split("\0").filter(Boolean) : null;
     const lines3 = facts2.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
     if (files) {
@@ -15673,7 +15683,7 @@ ${wrote}, then review again`);
     const [action, ...rest2] = args;
     if (action === void 0) return out(formatRoles(loadRoles(root2).table));
     const file = ppPath(root2, "config.json");
-    const raw = existsSync20(file) ? readJson(file, void 0) : {};
+    const raw = existsSync21(file) ? readJson(file, void 0) : {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse5(".phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor");
     const section = raw.roles && typeof raw.roles === "object" && !Array.isArray(raw.roles) ? raw.roles : {};
     if (action === "set") {
@@ -15811,7 +15821,7 @@ ${wrote}, then review again`);
   },
   next(root2, _args, out) {
     const state = requireActive(root2);
-    if (!existsSync20(gateFile(root2, state.phase))) refuse5(`phase ${state.phase} has not passed its gate`);
+    if (!existsSync21(gateFile(root2, state.phase))) refuse5(`phase ${state.phase} has not passed its gate`);
     const phase = padPhase(Number(state.phase) + 1);
     writeJson(ppPath(root2, "state.json"), { ...state, phase });
     out(`now on phase ${phase}. Write its scope and tasks, get them reviewed, then ask the owner to approve.`);
