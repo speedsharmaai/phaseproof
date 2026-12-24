@@ -45,7 +45,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # ARM Macs are scarce: a pull request can wait hours for one. Pull requests run on Intel, main on ARM.
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}
         node: [20, 22, 24]
     runs-on: ${{ matrix.os }}
     steps:
