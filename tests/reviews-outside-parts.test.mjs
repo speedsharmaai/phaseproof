@@ -1,8 +1,7 @@
 // What goes into a brief, and how a reviewer on this computer or over HTTP is asked, part by part.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assemble, changedIn, checkSize, instructionsOf, looksSecret } from './internals/reviews/brief.mjs';
 import { duration, messageOf, outsideFile, plural, refusalFor } from './internals/reviews/outside.mjs';
@@ -143,7 +142,6 @@ const script = (t, body) => {
 };
 const command = (args, more = {}) => ({ kind: 'command', command: ['tool', ...args], timeoutMs: 5000, maxChars: 1000, ...more });
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
-const outFolders = () => readdirSync(tmpdir()).filter((name) => name.startsWith('phaseproof-out-')).length;
 
 test('a program is given the model, the reply file and the brief', posix, async (t) => {
   const { root, path } = script(t, 'cat > seen; echo "$@" > args; echo VERDICT: PASS');
@@ -160,12 +158,14 @@ test('a program is given the model, the reply file and the brief', posix, async 
 });
 
 test('the reply file wins, changes are noticed, and the folder for it is removed', posix, async (t) => {
-  const { path } = script(t, 'echo from file > "$1"; echo from stdout; echo x > written');
+  const { root: beside, path } = script(t, 'echo from file > "$1"; dirname "$1" > "$0.folder"; echo from stdout; echo x > written');
   const root = gitProject(t);
-  const before = outFolders();
   const answer = await askCommand(root, { name: 'tool', path, provider: command(['{out}']) }, { model: 'm', brief: '', env: process.env });
   assert.deepEqual(answer, { reply: 'from file\n', changed: true });
-  assert.ok(outFolders() <= before);
+  // Its own folder, not a count of all of them: other tests make such folders at the same time.
+  const folder = readFileSync(join(beside, 'tool.folder'), 'utf8').trim();
+  assert.match(folder, /phaseproof-out-/);
+  assert.equal(existsSync(folder), false);
 });
 
 test('a program that fails, says nothing, is late or is gone', posix, async (t) => {
