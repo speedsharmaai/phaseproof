@@ -31,3 +31,17 @@ export const parseVerdict = (text: unknown): Verdict => {
   const reason = reasonOf(verdicts, blockers.length);
   return { pass: reason === 'pass', reason, blockers };
 };
+
+export type Outcome = Verdict & { readonly verdict: 'PASS' | 'FAIL' | 'NONE' };
+
+const outcomeOf = ({ pass, reason }: Verdict): Outcome['verdict'] => {
+  if (pass) return 'PASS';
+  return /^no (VERDICT line|review report)/.test(reason) ? 'NONE' : 'FAIL';
+};
+
+// The verdict of a saved outside review. Its first line is the header the script wrote.
+export const verdictOf = (file: unknown): Outcome => {
+  const reply = typeof file === 'string' ? file.slice(file.indexOf('\n') + 1) : '';
+  const verdict = parseVerdict(reply);
+  return { ...verdict, verdict: outcomeOf(verdict) };
+};
