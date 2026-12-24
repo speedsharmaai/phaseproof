@@ -7,7 +7,7 @@ import { ManifestError, loadManifest } from '../lib/sim/manifest.mjs';
 import { loadScenarios } from '../lib/sim/scenario.mjs';
 import { buildModel, reportId, templateText } from './build';
 import { MAX_ENV_FILES, MAX_PER_LINE, MAX_SECRETS, MIN_LENGTH, collectSecrets, makeRedactor } from '../lib/proof/redact.mjs';
-import { render } from './render';
+import { render } from './page/render';
 import { zip } from './zip';
 import { ReportRefusal } from './refusal';
 import { fold, ppPath, writeTarget } from '../lib/project.mjs';

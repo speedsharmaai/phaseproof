@@ -4,7 +4,7 @@ import { compare, lastCompareFile } from '../lib/sim/compare.mjs';
 import { parseProofArgs } from './args';
 import { ReportRefusal } from './refusal';
 import { checkOut, writeOut, writeReport, writeSingle, writeZip } from './output';
-import { LIMIT } from './render';
+import { LIMIT } from './page/render';
 import { approvalId, dropProof, writeProof } from './record';
 import { approvalFile, currentPhase, ensureLine, ppPath, readJson } from '../lib/project.mjs';
 

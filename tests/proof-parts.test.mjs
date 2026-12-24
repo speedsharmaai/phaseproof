@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import { crc32, parseProofArgs, ReportRefusal, USAGE, zip } from './internals/proof/index.mjs';
+import { asJson, badge, changedBadge, clip, crc32, duration, evidence, htmlOf, lines, markup, parseProofArgs, plainProblem, ReportRefusal, stepItem, table, USAGE, when, zip } from './internals/proof/index.mjs';
 
 const refuses = (args, message = USAGE) => assert.throws(() => parseProofArgs(args), (e) => e instanceof ReportRefusal && e.message === message, args.join(' '));
 
@@ -39,4 +39,36 @@ test('a zip holds each file packed or as it is, whichever is smaller, and can be
   assert.deepEqual(unzip(made), [['a/b.txt', long, 8], ['é', 'x', 0], ['empty', '', 0]]);
   assert.deepEqual(unzip(zip([])), []);
   assert.throws(() => zip([{ name: 'a', data: Buffer.alloc(10) }], { maxBytes: 20 }), /too large for a zip/, 'the headers count too');
+});
+
+test('page text escapes what is put into it, keeps page text as it is, and nothing else makes it', () => {
+  const inner = markup`<i>${'<&"\'>'}</i>`;
+  assert.equal(htmlOf(markup`<p>${inner}|${[inner, inner]}|${'<b>'}|${0}|${null}|${undefined}|${[]}|${['<', 1]}</p>`), `<p><i>&lt;&amp;&quot;&#39;&gt;</i>|<i>&lt;&amp;&quot;&#39;&gt;</i><i>&lt;&amp;&quot;&#39;&gt;</i>|&lt;b&gt;|0||||&lt;,1</p>`);
+  const forged = { ...inner, toString: () => '<script>' };
+  assert.equal(htmlOf(markup`${forged}`), htmlOf(inner), 'a copy holds the same text');
+  assert.equal(htmlOf(markup`${{ html: '<b>' }}`), '[object Object]');
+  assert.equal(htmlOf(markup`${[inner, '<b>']}`), '[object Object],&lt;b&gt;', 'a list is page text only when all of it is');
+  assert.equal(htmlOf(markup`${lines([markup`a`, markup`b`])}`), 'a\nb');
+});
+
+test('a value is cut before it is escaped, and dates, times and problems are worded', () => {
+  assert.equal(clip('abcdef', 3), 'abc ... (cut, 6 characters in all)');
+  assert.equal(clip(null, 3), '');
+  assert.deepEqual([asJson('x'), asJson({ a: 1 }), asJson(undefined)], ['x', '{\n  "a": 1\n}', '']);
+  assert.deepEqual([duration(5), duration(1500), duration(NaN), duration('5')], ['5 ms', '1.5 s', '', '']);
+  assert.deepEqual([when('2026-01-02T03:04:05Z'), when(null), when('soon'), when(0)], ['2026-01-02 03:04 UTC', '1970-01-01 00:00 UTC', 'soon', '1970-01-01 00:00 UTC']);
+  assert.equal(plainProblem('a changed, and **Changes behaviour:** in the scope does not list it'), 'a changed, and the plan for this phase does not say it should');
+});
+
+test('badges, a table and the parts of a case are drawn only for what there is', () => {
+  assert.equal(htmlOf(badge('nonsense')), '<span class="badge bad">Failed</span>');
+  assert.equal(htmlOf(changedBadge('gone')), '<span class="badge warn">Gone</span>');
+  assert.equal(table({ headers: ['a'], rows: [] }), '');
+  assert.ok(htmlOf(table({ headers: ['<a>'], rows: [['<b>']], isStacking: false })).includes('<table><thead><tr><th scope="col">&lt;a&gt;</th></tr></thead><tbody>\n<tr><td data-label="&lt;a&gt;">&lt;b&gt;</td></tr>'));
+  const step = htmlOf(stepItem({ says: 's', cleanup: true, expected: 'e', asked: null, state: 'not run', happened: 'h' }));
+  assert.ok(step.startsWith('<li class="notrun"><p>s (tidying up)</p>') && !step.includes('<details>'));
+  const found = { shots: [], videos: [], traces: [] };
+  assert.equal(evidence(found, () => null), '');
+  const shot = { name: 'n', status: 'gone', before: null, after: null, diff: null };
+  assert.ok(htmlOf(evidence({ ...found, shots: [shot] }, () => null)).includes('No picture'));
 });
