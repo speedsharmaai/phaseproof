@@ -92,6 +92,12 @@ test('an HTTP reviewer is sent the brief and the key, and its text comes back', 
   assert.equal(server.requests.length, 1);
 });
 
+test('choices may be an object with a "0" in it', async (t) => {
+  const server = await replyServer(t);
+  server.replies.push({ status: 200, body: { choices: { 0: { message: { content: 'VERDICT: PASS' } } } } });
+  assert.equal(await askHttp(provider(server), question()), 'VERDICT: PASS');
+});
+
 test('what goes wrong over HTTP is said without the key', async (t) => {
   const server = await replyServer(t);
   const ask = (...replies) => {

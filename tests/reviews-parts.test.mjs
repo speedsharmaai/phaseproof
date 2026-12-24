@@ -122,6 +122,12 @@ test('facts of a project: loaded, described and confirmed at a gate', (t) => {
   assert.equal(confirmFacts(root, '03', [facts[0]]), 1);
   assert.match(describeFact(root, facts[0]), /\(checked at the phase 03 gate\)$/);
   assert.equal(judgeFacts(root, ['src/a.ts'], `Facts\n- [${facts[0].id}] holds`).holds.length, 1);
+  assert.equal(confirmFacts(root, '04', [facts[1]]), 1);
+  assert.match(describeFact(root, facts[0]), /\(checked at the phase 03 gate\)$/, 'an earlier gate is kept');
+  assert.match(describeFact(root, facts[1]), /\(checked at the phase 04 gate\)$/);
+  put(root, '.phaseproof/runs/facts.json', '[1]');
+  assert.equal(confirmFacts(root, '05', [facts[0]]), 1);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.phaseproof/runs/facts.json'), 'utf8')), [1]);
   put(root, '.phaseproof/runs/facts.json', '"x"');
   assert.throws(() => confirmFacts(root, '03', [facts[0]]), TypeError);
 });

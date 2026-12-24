@@ -171,6 +171,30 @@ test('every reviewer is asked with the providers as they were when the run began
   assert.deepEqual([server.requests.length, other.requests.length], [1, 0]);
 });
 
+test('reviewers are asked one after the other, and every failure is told in that order', async (t) => {
+  const server = await replyServer(t);
+  const steps = [];
+  server.server.prependListener('request', (request, response) => {
+    steps.push('asked');
+    const end = response.end.bind(response);
+    // Held back, so that a second question asked too early would arrive first.
+    response.end = (body) => setTimeout(() => {
+      steps.push('answered');
+      end(body);
+    }, 150);
+  });
+  const names = ['one', 'two', 'three'];
+  const providers = Object.fromEntries(names.map((name) => [name, { kind: 'http', baseUrl: server.url, keyEnv: null, timeoutMs: 5000 }]));
+  const root = gitProject(t, { roles: { 'code-reviewer': [{ model: 'sonnet' }, ...names.map((provider) => ({ provider, model: 'm' }))] }, providers });
+  for (const name of names) assert.equal(cli(root, 'allow', name).code, 0);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  server.replies.push({ status: 400, body: 'no' }, server.reply(PASS), { status: 400, body: 'no' });
+  const lines = [];
+  await assert.rejects(runReviews(root, { phase: '01', kind: 'code', env: {}, out: (line) => lines.push(line) }), /^Error: one: [^\n]*400[^\n]*\nthree: [^\n]*400[^\n]*$/);
+  assert.deepEqual(steps, names.flatMap(() => ['asked', 'answered']));
+  assert.match(lines[0], /^two +PASS/);
+});
+
 test('who may be asked, and what is asked for', async (t) => {
   const { root, server, lines, ask, signed } = await built(t, { isAllowed: false, required: false });
   await assert.rejects(ask(), /^Error: local: local is not allowed\. The owner runs: \/phaseproof:allow local$/);

@@ -97,6 +97,7 @@ test('flow collections hold text, quotes, aliases and each other', () => {
   assert.deepEqual(flow('[]'), []);
   // A backslash means nothing in single quotes.
   assert.deepEqual(flow("['a\\', b]"), ['a\\', 'b']);
+  assert.deepEqual(flow('["x\\nb", "\\tcd"]'), ['x\nb', '\tcd'], 'only one character is escaped');
   assert.deepEqual(flow('[a\\", "x: y", "\\: "]'), ['a\\"', 'x: y', ': ']);
 });
 
