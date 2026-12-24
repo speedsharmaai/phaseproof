@@ -103,6 +103,10 @@ export type Model = {
   readonly notes: readonly unknown[];
   readonly cases: readonly Case[];
   readonly failures: readonly Failure[];
-  readonly checks: { readonly note: unknown; readonly results: readonly CheckRow[] };
+  readonly checks: {
+    readonly ranAt?: unknown;
+    readonly note: unknown;
+    readonly results: readonly CheckRow[];
+  };
   readonly environment: Environment;
 };

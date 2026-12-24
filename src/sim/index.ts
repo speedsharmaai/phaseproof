@@ -94,7 +94,7 @@ export { compareScreens } from './compare/screens';
 export { describe, judge } from './compare/report';
 export { parseRunArgs } from './scenarios/run-args';
 export { summary } from './scenarios/run-summary';
-export type { RunRecord } from './scenarios/run-record';
+export type { RunRecord, ScenarioEnd } from './scenarios/run-record';
 export { withDefaults } from './environment/env-defaults';
 export { MAX_PER_LINE } from './environment/env-line';
 export { parseEnv } from './environment/env-parse';

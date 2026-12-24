@@ -20,14 +20,19 @@ const usage = (): never => {
   throw new ReportRefusal(USAGE);
 };
 
-// Takes the word after it, when the option has one, from the words still to read.
-const optionOf = (word: string, rest: Iterator<string, unknown>): Option => {
-  if (word === '--no-run' || word === '--zip' || word === '--single-file') return { flag: word };
-  if (word !== '--out' && word !== '--before-image') return usage();
+type Valued = '--out' | '--before-image';
+
+// Takes the word after the option from the words still to read.
+const valueOf = (flag: Valued, rest: Iterator<string, unknown>): Option => {
   const next = rest.next();
   const value = next.done ? '' : next.value;
-  if (!value || (word === '--out' && value.startsWith('--'))) return usage();
-  return { flag: word, value };
+  if (!value || (flag === '--out' && value.startsWith('--'))) return usage();
+  return { flag, value };
+};
+
+const optionOf = (word: string, rest: Iterator<string, unknown>): Option => {
+  if (word === '--no-run' || word === '--zip' || word === '--single-file') return { flag: word };
+  return word === '--out' || word === '--before-image' ? valueOf(word, rest) : usage();
 };
 
 const optionsOf = (args: readonly string[]): readonly Option[] => {

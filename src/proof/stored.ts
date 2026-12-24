@@ -1,5 +1,6 @@
 // Reading a value from a stored file. It can be of any shape, and is taken the way 1.0.4 took it:
 // what that could not read ends in a TypeError here too.
+import type { Fingerprint } from '../gate';
 type Held = Readonly<Record<string, unknown>>;
 
 const isMissing = (value: unknown): value is null | undefined =>
@@ -33,4 +34,17 @@ export const textValue = (value: unknown): string => {
 export const entriesOf = (value: unknown): readonly (readonly [string, unknown])[] => {
   if (isMissing(value)) throw new TypeError('Cannot convert undefined or null to object');
   return Object.entries(Object(value));
+};
+
+// The hashes a check run stored. One that is not text can equal no hash of a file, and counts as
+// changed, as it did.
+export const storedFingerprint = (value: unknown): Fingerprint => {
+  const hashes = (side: unknown): Readonly<Record<string, string>> =>
+    Object.fromEntries(
+      entriesOf(side).map(([path, hash]) => [path, typeof hash === 'string' ? hash : '']),
+    );
+  return {
+    tracked: hashes(field(value, 'tracked')),
+    untracked: hashes(field(value, 'untracked')),
+  };
 };

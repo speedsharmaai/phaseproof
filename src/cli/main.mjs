@@ -16,7 +16,7 @@ import { RootUnreadable, scanStack } from '../stack/io/index.ts';
 import { formatStack } from '../stack/index.ts';
 import { InitRefusal, simInit } from '../lib/sim/init.mjs';
 import { SimRefusal, simDown, simStatus, simUp } from '../lib/sim/run.mjs';
-import { simRun } from '../lib/sim/session.mjs';
+import { runEnv, simRun } from '../lib/sim/session.mjs';
 import { simDrift } from '../lib/sim/drift.mjs';
 import { onlineSetup } from '../lib/sim/online.mjs';
 import { onlineSim } from '../gate/index.ts';
@@ -24,9 +24,8 @@ import { simCompare } from '../lib/sim/compare.mjs';
 import { browserDiagnostics, simPullBrowser } from '../lib/sim/browser.mjs';
 import { ProofRefusal, signProof } from '../lib/sim/proof.mjs';
 import { dockerDiagnostics } from '../lib/sim/env.mjs';
-import { judgeProof } from '../proof/io/record.ts';
-import { proofCommand } from '../proof/command.ts';
-import { ReportRefusal } from '../proof/build.ts';
+import { judgeProof, proofCommand } from '../proof/io/index.ts';
+import { ReportRefusal } from '../proof/index.ts';
 import { ManifestError } from '../lib/sim/manifest.mjs';
 import { DockerError } from '../lib/sim/docker.mjs';
 import {
@@ -658,7 +657,7 @@ const commands = {
     requireActive(root);
     let result;
     try {
-      result = await proofCommand(root, args, out);
+      result = await proofCommand(runEnv(root), args, out);
     } catch (e) {
       if (e instanceof ReportRefusal || e instanceof ManifestError || e instanceof SimRefusal || e instanceof DockerError) refuse(e.message);
       throw e;
