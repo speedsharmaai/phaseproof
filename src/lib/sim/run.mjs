@@ -4,7 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { DockerError, dockerRun, dockerSync, tail } from './docker.mjs';
 import { PROBE_IMAGE, composeArgs, doorSpec, probeName, projectFilter, projectName, renderedArgs, sealedNetwork } from './compose.mjs';
 import { DOOR, ManifestError, loadManifest } from './manifest.mjs';
-import { judgeSeal, probeProblems, reasonText, runProbe } from './seal.mjs';
+import { probeProblems, reasonText, runProbe } from './seal.mjs';
+import * as sim from '../../sim/io/index.ts';
+import { client, stopper } from './bound.mjs';
+import { serviceOf } from '../../sim/index.ts';
 import { archIssues } from './env.mjs';
 import { checkpoint, on, settle } from './signals.mjs';
 import { parseJournal } from './mocks.mjs';
@@ -17,7 +20,7 @@ const refuse = (m) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const serviceOf = (c) => c.Config?.Labels?.['com.docker.compose.service'] ?? '';
+export { serviceOf } from '../../sim/index.ts';
 const recordFile = (root) => ppPath(root, 'runs', `phase-${currentPhase(root)}-sim.json`);
 // The compose model Docker filled in from the environment: with --online it holds the owner's real keys.
 export const composeFile = (root) => ppPath(root, 'cache', `phase-${currentPhase(root)}-sim.compose.json`);
@@ -43,42 +46,12 @@ function load(root) {
   }
 }
 
-// A docker call that did not finish (killed, daemon not answering) is an error and is tried once more: its empty output never means "nothing there".
-function must(root, args) {
-  let r;
-  for (let i = 0; i < 2; i++) {
-    r = dockerSync(root, args);
-    if (r.status === 0) return r;
-  }
-  throw new DockerError(`docker ${args.slice(0, 2).join(' ')} did not finish (exit ${r.status}): ${tail(r.stderr, 2)}`);
-}
-export const containerIds = (root, project) => must(root, ['ps', '-a', '-q', '--filter', projectFilter(project)]).stdout.split('\n').filter(Boolean);
-export const inspect = (root, list) => (list.length ? JSON.parse(must(root, ['inspect', ...list]).stdout || '[]') : []);
+const machine = (root) => ({ root, docker: client(root), stopper: stopper() });
+export const containerIds = (root, project) => sim.containerIds(machine(root), project);
+export const inspect = (root, list) => sim.inspect(machine(root), list);
+export const judgeNow = (root, project, door) => sim.judgeNow(machine(root), project, door);
 
-function networkOf(root, project) {
-  const r = dockerSync(root, ['network', 'inspect', sealedNetwork(project)]);
-  if (r.status !== 0) {
-    if (/no such network|network .* not found/i.test(r.stderr)) return null;
-    return JSON.parse(must(root, ['network', 'inspect', sealedNetwork(project)]).stdout)[0];
-  }
-  return JSON.parse(r.stdout)[0];
-}
-
-export function judgeNow(root, project, door) {
-  const containers = inspect(root, containerIds(root, project));
-  const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === 'volume').map((m) => m.Name)))];
-  const volumes = {};
-  if (names.length) for (const v of JSON.parse(must(root, ['volume', 'inspect', ...names]).stdout || '[]')) volumes[v.Name] = v;
-  const images = {};
-  for (const id of new Set(containers.map((c) => c.Image).filter(Boolean))) {
-    try {
-      images[id] = JSON.parse(dockerSync(root, ['image', 'inspect', id]).stdout || '[]')[0];
-    } catch {
-      // an image that cannot be read is judged as having no digest, so the door is refused
-    }
-  }
-  return { raw: containers, ...judgeSeal({ containers, network: networkOf(root, project), project, door, root, images, volumes }) };
-}
+const must = (root, args) => sim.must(machine(root), args);
 
 export function teardown(root, project) {
   dockerSync(root, ['rm', '-f', '-v', probeName(project)]);

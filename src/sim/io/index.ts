@@ -5,3 +5,13 @@ export { mergedModel } from './environment/overlay';
 export { KILL_AFTER_MS, runProgram, SETTLE_AFTER_EXIT_MS } from './environment/program';
 export { projectName } from './environment/project';
 export { createStopper, type Stopper, type StopPhase, type StopStep } from './environment/stopper';
+export {
+  containerIds,
+  inspect,
+  isCleanBind,
+  judgeNow,
+  must,
+  type Judged,
+} from './environment/inspect';
+export type { Machine } from './environment/machine';
+export { runProbe, type Target } from './environment/probe';

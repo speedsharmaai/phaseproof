@@ -39,3 +39,13 @@ export {
   type ModelService,
   type Services,
 } from './environment/overlay-rules';
+export { probeProblems, type Probe, type ProbeResults } from './environment/probe';
+export {
+  judgeSeal,
+  reasonText,
+  serviceOf,
+  type Inspected,
+  type Seal,
+  type SealReason,
+  type SealRow,
+} from './environment/seal';

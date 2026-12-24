@@ -224,21 +224,21 @@ var firstFit = (text2, head, fits) => {
   const second = text2.indexOf(head, first2 + 1);
   if (second === -1) return second;
   const places = /* @__PURE__ */ new Set([second]);
-  for (const at2 of places) {
-    if (at2 === -1 || fits(at2)) return at2;
-    places.add(text2.indexOf(head, at2 + 1));
+  for (const at3 of places) {
+    if (at3 === -1 || fits(at3)) return at3;
+    places.add(text2.indexOf(head, at3 + 1));
   }
   return -1;
 };
 var cutStart = (text2, secret, services) => {
   const from = Math.max(0, text2.length - secret.length + 1);
   const tail3 = text2.slice(from);
-  const at2 = firstFit(tail3, secret.slice(0, MIN_CUT), (place) => {
+  const at3 = firstFit(tail3, secret.slice(0, MIN_CUT), (place) => {
     const begun = tail3.slice(place);
     if (!secret.startsWith(begun)) return false;
     return !begun.includes("://") || !ordinary("", begun, services);
   });
-  return at2 === -1 ? null : from + at2;
+  return at3 === -1 ? null : from + at3;
 };
 var withCutOff = (spans, text2, cut) => {
   const start3 = cut.secrets.reduce(
@@ -260,7 +260,7 @@ var HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|s
 var blank = (text2, spans) => {
   if (spans.length === 0) return text2;
   const parts = spans.map(
-    ([start3], at2) => `${text2.slice(spans[at2 - 1]?.[1] ?? 0, start3)}${HIDDEN}`
+    ([start3], at3) => `${text2.slice(spans[at3 - 1]?.[1] ?? 0, start3)}${HIDDEN}`
   );
   return `${parts.join("")}${text2.slice(spans.at(-1)?.[1])}`;
 };
@@ -431,15 +431,15 @@ var bulletsIn = (region) => {
   return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
 };
 var entries = (text2, name) => {
-  const lines = visibleText(text2 ?? "").split("\n");
+  const lines2 = visibleText(text2 ?? "").split("\n");
   const head = new RegExp(heading(name));
-  const found2 = lines.flatMap((line, at2) => {
+  const found2 = lines2.flatMap((line, at3) => {
     const match = head.exec(line);
-    return match ? [{ at: at2, value: match[1] ?? "" }] : [];
+    return match ? [{ at: at3, value: match[1] ?? "" }] : [];
   });
-  return found2.map(({ at: at2, value: value2 }, index) => ({
+  return found2.map(({ at: at3, value: value2 }, index) => ({
     value: value2,
-    bullets: () => bulletsIn(lines.slice(at2 + 1, found2[index + 1]?.at))
+    bullets: () => bulletsIn(lines2.slice(at3 + 1, found2[index + 1]?.at))
   }));
 };
 var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
@@ -460,9 +460,9 @@ var amount = (value2, unit) => {
   return Number.isFinite(number) ? Math.round(number) : null;
 };
 var budgetOf = (value2) => {
-  const lines = amount(value2, "lines?|loc");
+  const lines2 = amount(value2, "lines?|loc");
   const files = amount(value2, "files?");
-  return lines !== null || files !== null ? { lines, files } : null;
+  return lines2 !== null || files !== null ? { lines: lines2, files } : null;
 };
 
 // src/phase/providers/describe.ts
@@ -490,12 +490,12 @@ var broken = (why, head) => ({
   entries: [],
   head
 });
-var linkAt = (line, at2, previous) => {
+var linkAt = (line, at3, previous) => {
   const parsed = readOrDefault(() => ({ entry: parseJson(line) }), null);
-  if (!parsed) return { why: `line ${at2 + 1} cannot be read` };
+  if (!parsed) return { why: `line ${at3 + 1} cannot be read` };
   const { entry: entry2 } = parsed;
   if (!isRecord(entry2) || entry2["prev"] !== previous) {
-    return { why: `line ${at2 + 1} does not follow line ${at2}` };
+    return { why: `line ${at3 + 1} does not follow line ${at3}` };
   }
   return { entry: entry2 };
 };
@@ -504,15 +504,15 @@ var checkAnchor = (chain, count2, anchor) => {
   if (count2 === expected2["count"] && chain.head === expected2["head"]) return chain;
   return broken(`${count2} lines found, ${expected2["count"]} expected`, chain.head);
 };
-var readChain = (lines, anchor) => {
-  const heads = ["", ...lines.map((line) => sha256(line))];
-  const links = lines.map((line, at2) => linkAt(line, at2, heads[at2] ?? ""));
+var readChain = (lines2, anchor) => {
+  const heads = ["", ...lines2.map((line) => sha256(line))];
+  const links = lines2.map((line, at3) => linkAt(line, at3, heads[at3] ?? ""));
   const [failed2] = links.flatMap(
-    (link, at2) => "why" in link ? [broken(link.why, heads[at2] ?? "")] : []
+    (link, at3) => "why" in link ? [broken(link.why, heads[at3] ?? "")] : []
   );
   if (failed2) return failed2;
   const entries3 = links.flatMap((link) => "entry" in link ? [link.entry] : []);
-  return checkAnchor({ ok: true, entries: entries3, head: heads.at(-1) ?? "" }, lines.length, anchor);
+  return checkAnchor({ ok: true, entries: entries3, head: heads.at(-1) ?? "" }, lines2.length, anchor);
 };
 var reviewsOf = (entries3, match) => entries3.filter(
   (entry2) => entry2["type"] === "review" && Object.entries(match).every(([key3, value2]) => entry2[key3] === value2)
@@ -789,13 +789,13 @@ var formatRoles = (table2) => {
 var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
 var isRefused = (key3, refused2) => refused2.some((other) => other.startsWith(`${key3}.`));
 var providerProblem = (key3, provider, known) => {
-  const at2 = `${key3}.provider`;
+  const at3 = `${key3}.provider`;
   if (typeof provider !== "string" || !provider) {
-    return [{ key: at2, message: "must name a provider" }];
+    return [{ key: at3, message: "must name a provider" }];
   }
   if (!known || known.includes(provider)) return [];
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
-  return [{ key: at2, message }];
+  return [{ key: at3, message }];
 };
 var unknownFields = (key3, entry2, allowed) => Object.keys(entry2).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key3}.${field2}`, message: allowed.message }));
 var entryProblems = (key3, entry2, known) => {
@@ -834,9 +834,9 @@ var oneOutside = (slot, extra, isRepeat) => {
 var outsideOf = (role2, extras2, context) => {
   const seen = /* @__PURE__ */ new Set();
   const results = [];
-  for (const [at2, extra] of extras2.entries()) {
+  for (const [at3, extra] of extras2.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
-    const slot = { role: role2, key: `roles.${role2}.${at2 + 1}`, context };
+    const slot = { role: role2, key: `roles.${role2}.${at3 + 1}`, context };
     results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
     if (typeof provider === "string") seen.add(provider);
   }
@@ -848,22 +848,22 @@ var outsideOf = (role2, extras2, context) => {
 
 // src/phase/roles/resolve.ts
 var LISTS = ["doc-reviewer", "code-reviewer"];
-var firstReviewer = (row3, entry2, at2) => {
+var firstReviewer = (row3, entry2, at3) => {
   if (!LISTS.includes(row3.role)) {
     const message2 = "is only for doc-reviewer and code-reviewer";
-    return { row: row3, problems: [{ key: `${at2.prefix}.provider`, message: message2 }] };
+    return { row: row3, problems: [{ key: `${at3.prefix}.provider`, message: message2 }] };
   }
   const message = 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"';
   const { provider, model } = entry2;
   const problems = [
-    ...unknownFields(at2.prefix, entry2, { fields: ENTRY_KEYS.first, message }),
-    ...providerProblem(at2.prefix, provider, at2.context.known)
+    ...unknownFields(at3.prefix, entry2, { fields: ENTRY_KEYS.first, message }),
+    ...providerProblem(at3.prefix, provider, at3.context.known)
   ];
   if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
     const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
-    return { row: row3, problems: [...problems, { key: `${at2.prefix}.model`, message: wanted }] };
+    return { row: row3, problems: [...problems, { key: `${at3.prefix}.model`, message: wanted }] };
   }
-  const isSound = problems.length === 0 && !isRefused(at2.prefix, at2.context.refused);
+  const isSound = problems.length === 0 && !isRefused(at3.prefix, at3.context.refused);
   if (!isSound || typeof provider !== "string") return { row: row3, problems };
   return { row: { ...row3, first: { provider, model }, source: "config" }, problems };
 };
@@ -891,12 +891,12 @@ var tierChoice = (row3, entry2, prefix) => {
   const effort = chosenEffort(model.row, entry2["effort"], prefix);
   return { row: effort.row, problems: [...fields2, ...model.problems, ...effort.problems] };
 };
-var headOf = (row3, entry2, at2) => {
+var headOf = (row3, entry2, at3) => {
   if (!isRecord(entry2)) {
     const message = 'must be an object like {"model": "sonnet", "effort": "high"}';
-    return { row: row3, problems: [{ key: at2.prefix, message }] };
+    return { row: row3, problems: [{ key: at3.prefix, message }] };
   }
-  return entry2["provider"] === void 0 ? tierChoice(row3, entry2, at2.prefix) : firstReviewer(row3, entry2, at2);
+  return entry2["provider"] === void 0 ? tierChoice(row3, entry2, at3.prefix) : firstReviewer(row3, entry2, at3);
 };
 var listProblem = (name, entries3) => {
   if (!LISTS.includes(name)) {
@@ -978,8 +978,8 @@ var overBudget = (budget, used) => {
 var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 var SHOWN_LINES = 20;
 var outputTail = (output2, failure2) => {
-  const lines = output2.trimEnd().split(/\r?\n/).slice(-SHOWN_LINES);
-  return [...lines, ...failure2 === void 0 ? [] : [`phaseproof: ${failure2}`]].join("\n").trim();
+  const lines2 = output2.trimEnd().split(/\r?\n/).slice(-SHOWN_LINES);
+  return [...lines2, ...failure2 === void 0 ? [] : [`phaseproof: ${failure2}`]].join("\n").trim();
 };
 var allPassed = (results) => results.length > 0 && results.every((result) => result.code === 0);
 
@@ -1555,8 +1555,8 @@ var resetCounts = (root2, { phase, provider }) => {
 import { appendFileSync, mkdirSync as mkdirSync2 } from "node:fs";
 import { dirname as dirname4 } from "node:path";
 var readLedger = (root2) => {
-  const lines = (readText(ledgerFile(root2)) ?? "").split("\n").filter(Boolean);
-  return readChain(lines, readAllowed(root2)["ledger"] ?? { count: 0, head: "" });
+  const lines2 = (readText(ledgerFile(root2)) ?? "").split("\n").filter(Boolean);
+  return readChain(lines2, readAllowed(root2)["ledger"] ?? { count: 0, head: "" });
 };
 var appendLedger = (root2, entry2) => {
   const ledger = readLedger(root2);
@@ -1769,7 +1769,7 @@ var configChanged = (root2, phase) => {
 };
 
 // src/phase/roles/applied.ts
-var digestOfLines = (lines) => sha256(lines.join("\n"));
+var digestOfLines = (lines2) => sha256(lines2.join("\n"));
 var startIn = (line) => {
   const entry2 = readOrDefault(() => parseJson(line), null);
   return isRecord(entry2) ? entry2 : null;
@@ -1797,14 +1797,14 @@ var seenBy = (approval) => {
   if (typeof count2 !== "number" || !Number.isInteger(count2)) return null;
   return { count: count2, digest: approval["appliedDigest"] };
 };
-var unsignedStartIn = (lines, approval, phase) => {
+var unsignedStartIn = (lines2, approval, phase) => {
   const seen = seenBy(approval);
   if (!seen) return null;
-  const isRewound = lines.length < seen.count || seen.digest && digestOfLines(lines.slice(0, seen.count)) !== seen.digest;
+  const isRewound = lines2.length < seen.count || seen.digest && digestOfLines(lines2.slice(0, seen.count)) !== seen.digest;
   if (isRewound) {
-    return `the record of agent starts (${lines.length} lines) no longer begins with the ${seen.count} lines the approval saw: it was rewound or replaced`;
+    return `the record of agent starts (${lines2.length} lines) no longer begins with the ${seen.count} lines the approval saw: it was rewound or replaced`;
   }
-  for (const line of lines.slice(seen.count)) {
+  for (const line of lines2.slice(seen.count)) {
     const found2 = mismatch(line, approval, phase);
     if (found2) return found2;
   }
@@ -1822,8 +1822,8 @@ var lastStartOf = (text2, role2, phase) => {
 var appliedFile = (root2) => ppPath(root2, "runs", "roles-applied.jsonl");
 var recordLines = (root2) => (readText(appliedFile(root2)) ?? "").split("\n").filter(Boolean);
 var appliedState = (root2) => {
-  const lines = recordLines(root2);
-  return { appliedCount: lines.length, appliedDigest: digestOfLines(lines) };
+  const lines2 = recordLines(root2);
+  return { appliedCount: lines2.length, appliedDigest: digestOfLines(lines2) };
 };
 var unsignedStart = (root2, phase, approval) => unsignedStartIn(recordLines(root2), approval, phase);
 var appliedFor = (root2, role2, phase) => {
@@ -1881,17 +1881,17 @@ var numstat = (output2) => {
 // src/gate/tampering.ts
 var SHOWN = 120;
 var skip = (file, line) => ({ file, line: line.trim().slice(0, SHOWN) });
-var skippedInSection = ([header = "", ...lines]) => {
+var skippedInSection = ([header = "", ...lines2]) => {
   const file = plusPath(header);
   if (!file || !isWatched(file)) return [];
-  return lines.filter((line) => line.startsWith("+") && isSkipLine(file, line.slice(1))).map((line) => skip(file, line.slice(1)));
+  return lines2.filter((line) => line.startsWith("+") && isSkipLine(file, line.slice(1))).map((line) => skip(file, line.slice(1)));
 };
 var skippedInDiff = (diff) => {
-  const lines = diff.split("\n");
-  const starts = lines.flatMap(
-    (line, at2) => line.startsWith("+++ ") && lines[at2 - 1]?.startsWith("--- ") ? [at2] : []
+  const lines2 = diff.split("\n");
+  const starts = lines2.flatMap(
+    (line, at3) => line.startsWith("+++ ") && lines2[at3 - 1]?.startsWith("--- ") ? [at3] : []
   );
-  return starts.flatMap((start3, at2) => skippedInSection(lines.slice(start3, starts[at2 + 1])));
+  return starts.flatMap((start3, at3) => skippedInSection(lines2.slice(start3, starts[at3 + 1])));
 };
 var skippedInNewFile = (file, text2) => {
   const hit = text2.split("\n").find((line) => isSkipLine(file, line));
@@ -2005,7 +2005,7 @@ var objectIds = (root2, paths) => {
 `;
   const result = git(root2, ["hash-object", "--no-filters", "--stdin-paths"], input);
   const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
-  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at2) => [path, oids[at2] ?? ""])) : null;
+  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at3) => [path, oids[at3] ?? ""])) : null;
   return { hashes, hasTimedOut: hasTimedOut(result) };
 };
 var contentHashes = (root2, paths) => {
@@ -2208,7 +2208,7 @@ var hashFiles = (root2, all) => {
 `);
   if (result.status !== 0) return null;
   const oids = result.stdout.trim().split("\n");
-  return new Map(paths.map((path, at2) => [path, oids[at2] ?? ""]));
+  return new Map(paths.map((path, at3) => [path, oids[at3] ?? ""]));
 };
 var removedSince = (root2, base2) => {
   const head = treeTests(root2, "HEAD");
@@ -2328,8 +2328,8 @@ var HOST_CONFIG = {
   antigravity: { ...HOST_PLACES.antigravity, entry: plain }
 };
 var installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].event]: HOST_CONFIG[host].entry(hookCommand("hook.mjs", host, pluginRoot), SHELL_AND_FILES[host]) });
-var getIn = (obj, at2) => at2.reduce((o, k) => isObject(o) ? o[k] : void 0, obj);
-var setIn = (obj, at2, value2) => at2.length ? { ...obj, [at2[0]]: setIn(isObject(obj[at2[0]]) ? obj[at2[0]] : {}, at2.slice(1), value2) } : value2;
+var getIn = (obj, at3) => at3.reduce((o, k) => isObject(o) ? o[k] : void 0, obj);
+var setIn = (obj, at3, value2) => at3.length ? { ...obj, [at3[0]]: setIn(isObject(obj[at3[0]]) ? obj[at3[0]] : {}, at3.slice(1), value2) } : value2;
 function codexGroups() {
   return {
     PreToolUse: { matcher: "apply_patch|Bash", hooks: [{ type: "command", command: hookCommand("hook.mjs"), timeout: 30, statusMessage: "phaseproof is checking this call" }] },
@@ -2394,22 +2394,22 @@ function codexSkills(pluginRoot = PLUGIN_ROOT) {
 var reason = (e) => ({ EACCES: "is read-only for this user", EPERM: "is read-only for this user", EROFS: "is on a read-only disk", EISDIR: "is a folder where a file should be", ENOTDIR: "has a file where a folder should be" })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
 function problemWith(root2, rel) {
   const parts = rel.split("/");
-  let at2 = root2;
+  let at3 = root2;
   for (let i = 0; i < parts.length; i++) {
-    at2 = join13(at2, parts[i]);
+    at3 = join13(at3, parts[i]);
     let st;
     try {
-      st = lstatSync7(at2);
+      st = lstatSync7(at3);
     } catch (e) {
       if (e.code !== "ENOENT") return reason(e);
-      return writableDir(dirname6(at2)) ?? null;
+      return writableDir(dirname6(at3)) ?? null;
     }
     if (st.isSymbolicLink()) return `${parts.slice(0, i + 1).join("/")} is a link`;
     if (i < parts.length - 1 && !st.isDirectory()) return `${parts.slice(0, i + 1).join("/")} is a file where a folder should be`;
     if (i === parts.length - 1) {
       if (!st.isFile()) return "is a folder where a file should be";
       try {
-        accessSync4(at2, constants4.W_OK);
+        accessSync4(at3, constants4.W_OK);
       } catch (e) {
         return reason(e);
       }
@@ -2444,7 +2444,7 @@ function addedKeys(before, spec) {
   }
   return Object.keys(spec.base ?? {}).filter((k) => !(isObject(config) && k in config));
 }
-function mergeHooks(before, groups, file, { at: at2 = ["hooks"], base: base2 = {} } = {}) {
+function mergeHooks(before, groups, file, { at: at3 = ["hooks"], base: base2 = {} } = {}) {
   let config = {};
   if (before !== null) {
     try {
@@ -2452,15 +2452,15 @@ function mergeHooks(before, groups, file, { at: at2 = ["hooks"], base: base2 = {
     } catch {
       throw new Error(`${file} is not valid JSON, so nothing was written. Fix or move it, then run install again`);
     }
-    const here = getIn(config, at2);
-    if (!isObject(config) || here !== void 0 && !isObject(here)) throw new Error(`${file} does not have the shape ${at2.join(".") === "hooks" ? '{"hooks": {...}}' : `this tool reads (an object at ${at2.join(".") || "the top"})`}, so nothing was written. Fix or move it, then run install again`);
+    const here = getIn(config, at3);
+    if (!isObject(config) || here !== void 0 && !isObject(here)) throw new Error(`${file} does not have the shape ${at3.join(".") === "hooks" ? '{"hooks": {...}}' : `this tool reads (an object at ${at3.join(".") || "the top"})`}, so nothing was written. Fix or move it, then run install again`);
   }
-  const events = { ...getIn(config, at2) ?? {} };
+  const events = { ...getIn(config, at3) ?? {} };
   for (const [event, group2] of Object.entries(groups)) {
     if (events[event] !== void 0 && !Array.isArray(events[event])) throw new Error(`${file}: "${event}" is not a list, so nothing was written. Fix or move the file, then run install again`);
     events[event] = [...events[event] ?? [], group2];
   }
-  return `${JSON.stringify(setIn({ ...base2, ...config }, at2, events), null, 2)}
+  return `${JSON.stringify(setIn({ ...base2, ...config }, at3, events), null, 2)}
 `;
 }
 function planCodex(root2, pluginRoot = PLUGIN_ROOT) {
@@ -2557,20 +2557,20 @@ It writes nothing in your home folder.`);
   }
   out(`${host} installed.`);
 }
-function removeBy(config, at2, drop) {
-  const events = Object.fromEntries(Object.entries(getIn(config, at2) ?? {}).map(([event, list2]) => [event, Array.isArray(list2) ? list2.filter((g) => !drop(event, g)) : list2]).filter(([, list2]) => !Array.isArray(list2) || list2.length));
-  if (Object.keys(events).length) return setIn(config, at2, events);
-  if (!at2.length) return {};
-  const { [at2[0]]: _gone, ...rest2 } = config;
+function removeBy(config, at3, drop) {
+  const events = Object.fromEntries(Object.entries(getIn(config, at3) ?? {}).map(([event, list2]) => [event, Array.isArray(list2) ? list2.filter((g) => !drop(event, g)) : list2]).filter(([, list2]) => !Array.isArray(list2) || list2.length));
+  if (Object.keys(events).length) return setIn(config, at3, events);
+  if (!at3.length) return {};
+  const { [at3[0]]: _gone, ...rest2 } = config;
   return rest2;
 }
-var removeGroups = (config, groups, at2 = ["hooks"]) => removeBy(config, at2, (event, g) => groups?.[event] !== void 0 && canonicalJson(g) === canonicalJson(groups[event]));
-function sameJson(text2, value2, at2) {
+var removeGroups = (config, groups, at3 = ["hooks"]) => removeBy(config, at3, (event, g) => groups?.[event] !== void 0 && canonicalJson(g) === canonicalJson(groups[event]));
+function sameJson(text2, value2, at3) {
   try {
     const was = JSON.parse(text2);
-    if (at2.length && isObject(getIn(was, at2)) && !Object.keys(getIn(was, at2)).length) delete was[at2[0]];
+    if (at3.length && isObject(getIn(was, at3)) && !Object.keys(getIn(was, at3)).length) delete was[at3[0]];
     const now = { ...value2 };
-    if (at2.length && isObject(getIn(now, at2)) && !Object.keys(getIn(now, at2)).length) delete now[at2[0]];
+    if (at3.length && isObject(getIn(now, at3)) && !Object.keys(getIn(now, at3)).length) delete now[at3[0]];
     return canonicalJson(was) === canonicalJson(now);
   } catch {
     return false;
@@ -2604,9 +2604,9 @@ function removeOne(root2, f) {
   }
   const whole2 = `${f.prefix}${f.section}
 `;
-  const at2 = now.lastIndexOf(whole2);
-  if (at2 === -1) return `${f.path}: phaseproof's section was edited or removed, so nothing was changed there`;
-  const rest2 = now.slice(0, at2) + now.slice(at2 + whole2.length);
+  const at3 = now.lastIndexOf(whole2);
+  if (at3 === -1) return `${f.path}: phaseproof's section was edited or removed, so nothing was changed there`;
+  const rest2 = now.slice(0, at3) + now.slice(at3 + whole2.length);
   if (!f.existed && !rest2.trim()) rmSync2(abs);
   else writeFileSync2(abs, rest2);
   return unchanged ? null : `${f.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
@@ -2789,14 +2789,14 @@ var brokersOf = (registry, spec, { file, folder }) => {
   if (!broker) return [];
   return registry.find(broker, folder).filter((slot) => isWithin(slot.folder, file));
 };
-var joinAsyncApi = (registry, at2, spec) => {
-  const brokers = brokersOf(registry, spec, at2);
+var joinAsyncApi = (registry, at3, spec) => {
+  const brokers = brokersOf(registry, spec, at3);
   for (const broker of brokers) {
-    for (const channel of spec.channels) addChannel(registry, { broker, file: at2.file }, channel);
+    for (const channel of spec.channels) addChannel(registry, { broker, file: at3.file }, channel);
   }
   if (brokers.length) return [];
   const operations = spec.channels.map((channel) => channel.name);
-  return [{ file: at2.file, title: spec.title, type: spec.type, operations }];
+  return [{ file: at3.file, title: spec.title, type: spec.type, operations }];
 };
 
 // src/stack/join/deploy.ts
@@ -2843,10 +2843,10 @@ var ownerFolders = (manifests) => {
   };
 };
 var imageOf = (written) => String(written ?? "").replace(/^\$\{[A-Za-z_]\w*:?-(.+)\}$/, "$1") || void 0;
-var deployedAs = ({ name, ports: ports2 }, image) => ({
+var deployedAs = ({ name, ports }, image) => ({
   name,
   ...image ? { image } : {},
-  ...ports2?.length ? { ports: ports2 } : {}
+  ...ports?.length ? { ports } : {}
 });
 var deploy = ({ registry, apps }, { type, file, folder, isOwn }, running) => {
   const image = imageOf(running.image);
@@ -2871,15 +2871,15 @@ var deploy = ({ registry, apps }, { type, file, folder, isOwn }, running) => {
 var joinCompose = (registry, apps, composes) => composes.flatMap(
   ({ file, folder, services }) => services.flatMap((service) => {
     const { build: build2, name, line } = service;
-    const at2 = { type: "compose", file, folder };
+    const at3 = { type: "compose", file, folder };
     if (!build2) {
-      deploy({ registry, apps }, { ...at2, isOwn: false }, service);
+      deploy({ registry, apps }, { ...at3, isOwn: false }, service);
       return [];
     }
     const inside2 = folder === "." ? "" : folder;
     const context = posix.normalize(posix.join(inside2, build2.context)) || ".";
     const app = apps.folders.has(context) || apps.names.has(canon(name));
-    deploy({ registry, apps }, { ...at2, isOwn: !app }, { ...service, image: void 0 });
+    deploy({ registry, apps }, { ...at3, isOwn: !app }, { ...service, image: void 0 });
     return [{ service: name, file, line, context, app }];
   })
 );
@@ -2997,9 +2997,9 @@ var fromKeys = ({ registry, seen, keysByName, confirmed }, { name, file, evidenc
   }
   return targets;
 };
-var joinOpenApi = (describing, at2, spec) => {
+var joinOpenApi = (describing, at3, spec) => {
   const { registry } = describing;
-  const { file, folder } = at2;
+  const { file, folder } = at3;
   const evidence2 = { type: "spec", file, line: spec.titleLine, note: spec.title };
   const name = canon(spec.title);
   const related = registry.find(name, folder).filter((slot) => registry.add(slot, evidence2));
@@ -3036,9 +3036,9 @@ var indexKeys = (keys) => {
   return { byKey, unused };
 };
 var hasUnusedKey = ({ unused }, path) => foldersOver(path).some((folder) => Boolean(unused.get(folder)?.size));
-var noteUses = (seen, keys, at2) => {
-  const { file, line } = at2;
-  for (const word of at2.words) {
+var noteUses = (seen, keys, at3) => {
+  const { file, line } = at3;
+  for (const word of at3.words) {
     for (const key3 of keys.byKey.get(word) ?? []) {
       if (seen.uses.has(key3) || !isWithin(key3.folder, file)) continue;
       seen.uses.set(key3, { file, line });
@@ -3130,9 +3130,9 @@ var appsOf = ({ declaring: declaring2, appNames: appNames2, keys }) => {
 var byName = (keys) => {
   const named = /* @__PURE__ */ new Map();
   for (const key3 of keys) {
-    const same2 = named.get(key3.name) ?? [];
-    same2.push(key3);
-    named.set(key3.name, same2);
+    const same = named.get(key3.name) ?? [];
+    same.push(key3);
+    named.set(key3.name, same);
   }
   return named;
 };
@@ -3166,7 +3166,7 @@ var join14 = (joining) => {
 var MAX_PER_FILE = 20;
 var tidy = (unread2) => {
   const reasons = /* @__PURE__ */ new Map();
-  const listed6 = unread2.filter((each) => {
+  const listed7 = unread2.filter((each) => {
     const { file } = each;
     const reason2 = "reason" in each ? each.reason : "";
     const seen = reasons.get(file) ?? /* @__PURE__ */ new Set();
@@ -3178,7 +3178,7 @@ var tidy = (unread2) => {
   const more = [...reasons].flatMap(
     ([file, seen]) => seen.size > MAX_PER_FILE ? [{ file, more: seen.size - MAX_PER_FILE }] : []
   );
-  return [...listed6, ...more];
+  return [...listed7, ...more];
 };
 
 // src/stack/sources/import-lines.ts
@@ -3293,9 +3293,9 @@ var codeOf2 = (line) => {
   if (stop === "" || stop === "#") return { code, open: null };
   return { code: `${code}""`, open: openedBy(line.slice(read3.length)) };
 };
-var withoutStrings = (lines) => {
+var withoutStrings = (lines2) => {
   const code = [];
-  lines.reduce((before, line) => {
+  lines2.reduce((before, line) => {
     const { rest: rest2, open } = afterOpen(line, before);
     if (open !== null) {
       code.push("");
@@ -3317,14 +3317,14 @@ var modulesOf = (statement2) => {
   const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(statement2)?.[1];
   return from === void 0 ? [] : [from];
 };
-var passList = (lines, at2) => {
-  const limit = Math.min(lines.length, at2 + MAX_CONTINUED);
-  const offset = lines.slice(at2 + 1, limit).findIndex((line) => line.includes(")"));
+var passList = (lines2, at3) => {
+  const limit = Math.min(lines2.length, at3 + MAX_CONTINUED);
+  const offset = lines2.slice(at3 + 1, limit).findIndex((line) => line.includes(")"));
   if (offset < 0) return { resumeAt: limit, closedAt: -1 };
-  return { resumeAt: at2 + 1 + offset, closedAt: at2 + 1 + offset };
+  return { resumeAt: at3 + 1 + offset, closedAt: at3 + 1 + offset };
 };
-var pythonImports = (lines) => {
-  const clean = withoutStrings(lines);
+var pythonImports = (lines2) => {
+  const clean = withoutStrings(lines2);
   const seen = /* @__PURE__ */ new Map();
   const step7 = (place, written, index) => {
     if (index < place.resumeAt || !written.includes("import")) return place;
@@ -3341,11 +3341,11 @@ var pythonImports = (lines) => {
 };
 
 // src/stack/sources/search.ts
-var importLines = (lines, wanted, ecosystem) => {
-  const python = ecosystem === "pip" ? new Map(pythonImports(lines).map(({ top: top2, line }) => [top2, line])) : null;
+var importLines = (lines2, wanted, ecosystem) => {
+  const python = ecosystem === "pip" ? new Map(pythonImports(lines2).map(({ top: top2, line }) => [top2, line])) : null;
   const lineOf = ({ module, pattern }) => {
     if (python) return python.get(module ?? "") ?? 0;
-    return lines.findIndex((text2) => pattern?.test(text2)) + 1;
+    return lines2.findIndex((text2) => pattern?.test(text2)) + 1;
   };
   return new Map(
     wanted.flatMap((each) => {
@@ -3355,7 +3355,7 @@ var importLines = (lines, wanted, ecosystem) => {
   );
 };
 var wordsOf = (line) => line.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-var bundlerLine = (lines) => lines.findIndex((text2) => /^\s*Bundler\.require\b/.test(text2)) + 1;
+var bundlerLine = (lines2) => lines2.findIndex((text2) => /^\s*Bundler\.require\b/.test(text2)) + 1;
 
 // src/stack/text.ts
 var MAX_LINE = 4096;
@@ -3371,15 +3371,15 @@ var decode = (bytes) => {
   }
   return bytes.toString("utf8");
 };
-var capLines = (lines) => {
-  const isLong = lines.some((line) => line.length > MAX_LINE);
-  if (!isLong) return { lines, isLong };
-  return { lines: lines.map((line) => line.length > MAX_LINE ? "" : line), isLong };
+var capLines = (lines2) => {
+  const isLong = lines2.some((line) => line.length > MAX_LINE);
+  if (!isLong) return { lines: lines2, isLong };
+  return { lines: lines2.map((line) => line.length > MAX_LINE ? "" : line), isLong };
 };
 var capText = (text2) => {
   if (text2.length <= MAX_LINE) return { text: text2, isLong: false };
-  const { lines, isLong } = capLines(text2.split("\n"));
-  return { text: isLong ? lines.join("\n") : text2, isLong };
+  const { lines: lines2, isLong } = capLines(text2.split("\n"));
+  return { text: isLong ? lines2.join("\n") : text2, isLong };
 };
 
 // src/stack/io/read-file.ts
@@ -3394,18 +3394,18 @@ var readFileText = (file) => {
 
 // src/stack/io/code.ts
 var ownersOf = (declaring2) => {
-  const at2 = /* @__PURE__ */ new Map();
+  const at3 = /* @__PURE__ */ new Map();
   for (const each of declaring2) {
     const { ecosystem, folder } = each.manifest;
     const key3 = `${ecosystem}\0${folder}`;
-    const found2 = at2.get(key3) ?? [];
+    const found2 = at3.get(key3) ?? [];
     found2.push(each);
-    at2.set(key3, found2);
+    at3.set(key3, found2);
   }
   return (ecosystem, path) => {
     const parts = folderOf(path).split("/");
-    const nearest = parts.map((_, depth) => parts.slice(0, parts.length - depth).join("/")).find((folder) => at2.has(`${ecosystem}\0${folder}`));
-    return at2.get(`${ecosystem}\0${nearest ?? "."}`) ?? [];
+    const nearest = parts.map((_, depth) => parts.slice(0, parts.length - depth).join("/")).find((folder) => at3.has(`${ecosystem}\0${folder}`));
+    return at3.get(`${ecosystem}\0${nearest ?? "."}`) ?? [];
   };
 };
 var lookingAt = (source, owners, seen) => {
@@ -3414,22 +3414,22 @@ var lookingAt = (source, owners, seen) => {
   const isRails = source.ecosystem === "gem" && /(?:^|\/)config\/application\.rb$/.test(source.rel) && own2.some((each) => !seen.bundled.has(each));
   return { source, owners: own2, wanted, isRails };
 };
-var noteBundler = (seen, { source, owners }, lines) => {
-  const line = bundlerLine(lines);
+var noteBundler = (seen, { source, owners }, lines2) => {
+  const line = bundlerLine(lines2);
   if (!line) return;
   for (const each of owners) {
     if (!seen.bundled.has(each)) seen.bundled.set(each, { file: source.rel, line });
   }
 };
-var search = ({ seen, keys }, looking, lines) => {
+var search = ({ seen, keys }, looking, lines2) => {
   const { rel, ecosystem } = looking.source;
-  for (const [wanted, line] of importLines(lines, looking.wanted, ecosystem)) {
+  for (const [wanted, line] of importLines(lines2, looking.wanted, ecosystem)) {
     seen.imports.set(wanted, { file: rel, line });
   }
-  for (const [index, text2] of lines.entries()) {
+  for (const [index, text2] of lines2.entries()) {
     noteUses(seen, keys, { file: rel, line: index + 1, words: wordsOf(text2) });
   }
-  if (looking.isRails) noteBundler(seen, looking, lines);
+  if (looking.isRails) noteBundler(seen, looking, lines2);
 };
 var readOne = (pass, looking) => {
   const { rel, abs } = looking.source;
@@ -3439,9 +3439,9 @@ var readOne = (pass, looking) => {
     for (const each of looking.owners) pass.seen.unchecked.add(each);
     return false;
   }
-  const { lines, isLong } = capLines(got.text.split("\n"));
+  const { lines: lines2, isLong } = capLines(got.text.split("\n"));
   if (isLong) pass.unread.push({ file: rel, reason: LONG_LINES });
-  search(pass, looking, lines);
+  search(pass, looking, lines2);
   return true;
 };
 var isNeeded = ({ keys }, { source, wanted, isRails }) => wanted.length > 0 || isRails || hasUnusedKey(keys, source.rel);
@@ -4021,11 +4021,11 @@ var readDocument = (text2, firstLine, budget) => {
 // src/stack/yaml/documents.ts
 var isDivider = (line) => /^---(\s|$)/.test(line) || /^\.\.\.\s*$/.test(line);
 var split = (text2) => {
-  const lines = text2.replace(/\r\n/g, "\n").split("\n");
-  const dividers = lines.flatMap((line, index) => isDivider(line) ? [index] : []);
+  const lines2 = text2.replace(/\r\n/g, "\n").split("\n");
+  const dividers = lines2.flatMap((line, index) => isDivider(line) ? [index] : []);
   return [-1, ...dividers].flatMap((divider, position) => {
-    const rest2 = lines[divider] ?? "";
-    const body = lines.slice(divider + 1, dividers[position] ?? lines.length);
+    const rest2 = lines2[divider] ?? "";
+    const body = lines2.slice(divider + 1, dividers[position] ?? lines2.length);
     if (divider < 0 || !/^---\s+(?!#)\S/.test(rest2)) {
       return [{ firstLine: divider + 2, lines: body }];
     }
@@ -4183,15 +4183,15 @@ var requirement = (found2, { text: text2, line }, isListed) => {
 };
 var readGoMod = (text2) => {
   const found2 = { deps: [], problems: [] };
-  const lines = text2.split("\n").map((raw) => raw.trim());
+  const lines2 = text2.split("\n").map((raw) => raw.trim());
   const step7 = (isListed, current, index) => {
     if (/^require\s*\($/.test(current)) return true;
     if (isListed && current === ")") return false;
     requirement(found2, { text: current, line: index + 1 }, isListed);
     return isListed;
   };
-  lines.reduce(step7, false);
-  const modules = lines.flatMap((line) => /^module\s+(\S+)/.exec(line)?.[1] ?? []);
+  lines2.reduce(step7, false);
+  const modules = lines2.flatMap((line) => /^module\s+(\S+)/.exec(line)?.[1] ?? []);
   return {
     value: { name: modules.at(-1) ?? null, deps: found2.deps },
     problems: found2.problems
@@ -4227,8 +4227,8 @@ var skipArguments = (back) => {
   }
   return { length: spaces + length, spare: MAX_AFTER - spaces - length };
 };
-var wordBefore = (mirror, at2) => {
-  const start3 = mirror.length - at2;
+var wordBefore = (mirror, at3) => {
+  const start3 = mirror.length - at3;
   if (!/^[A-Za-z0-9_) \t\r\n]/.test(mirror.charAt(start3))) return "";
   const back = mirror.slice(start3, start3 + MAX_AFTER + MAX_SPACES + MAX_WORD);
   const { length, spare } = skipArguments(back);
@@ -4251,10 +4251,10 @@ var isRuntime = (blocks) => {
   return blocks.length === 2 && isForAll && inner === "dependencies";
 };
 var CODE = /^(?:[^\n/]|\/(?![/*]))*/;
-var codeAt = (text2, at2) => CODE.exec(text2.slice(at2, at2 + MAX_STATEMENT))?.[0] ?? "";
-var statement = (script, at2, line) => {
+var codeAt = (text2, at3) => CODE.exec(text2.slice(at3, at3 + MAX_STATEMENT))?.[0] ?? "";
+var statement = (script, at3, line) => {
   if (!isRuntime(script.blocks)) return;
-  const code = codeAt(script.text, at2);
+  const code = codeAt(script.text, at3);
   if (!RUNTIME.test(code)) return;
   const pkg = COORDINATES.exec(code.replace(RUNTIME, ""))?.[1];
   if (pkg !== void 0) script.deps.push({ pkg, line });
@@ -4262,19 +4262,19 @@ var statement = (script, at2, line) => {
     script.problems.push(problemAt(line, "version catalog not read"));
   }
 };
-var mark = ({ blocks, mirror }, { text: text2, at: at2 }) => {
-  if (text2 === "{") blocks.push(wordBefore(mirror, at2));
+var mark = ({ blocks, mirror }, { text: text2, at: at3 }) => {
+  if (text2 === "{") blocks.push(wordBefore(mirror, at3));
   if (text2 === "}") blocks.pop();
   return text2 === "{" || text2 === "}" || text2 === ";";
 };
 var step2 = (script, place, piece) => {
-  const { text: text2, at: at2 } = piece;
+  const { text: text2, at: at3 } = piece;
   if (text2 === "\n") return { line: place.line + 1, isStart: true };
   if (text2.startsWith("/*")) {
     return { ...place, line: place.line + text2.split("\n").length - 1 };
   }
   if (text2.startsWith("//")) return place;
-  if (place.isStart) statement(script, at2, place.line);
+  if (place.isStart) statement(script, at3, place.line);
   const isStart = mark(script, piece);
   return isStart === place.isStart ? place : { line: place.line, isStart };
 };
@@ -4302,9 +4302,9 @@ var noteKey = (sections, path, key3) => {
   }
 };
 var standsUnder = (tokens2, brace) => tokens2[brace - 1]?.text === ":" ? unescaped(tokens2[brace - 2]?.text) : null;
-var followBrackets = (path, tokens2, at2) => {
-  const text2 = tokens2[at2]?.text;
-  if (text2 === "{") path.push(standsUnder(tokens2, at2));
+var followBrackets = (path, tokens2, at3) => {
+  const text2 = tokens2[at3]?.text;
+  if (text2 === "{") path.push(standsUnder(tokens2, at3));
   else if (text2 === "[") path.push(null);
   else if (text2 === "}" || text2 === "]") path.pop();
 };
@@ -4370,10 +4370,10 @@ var pieceOf = (piece) => {
   if (piece === "\n") return { kind: "text", text: piece, lines: 1 };
   if (!piece.startsWith("<")) return { kind: "text", text: piece, lines: 0 };
   if (isOpen(piece)) return { kind: "unclosed" };
-  const lines = piece.includes("\n") ? piece.split("\n").length - 1 : 0;
-  if (piece.startsWith("<!--")) return { kind: "comment", lines };
-  if (piece.startsWith("<![CDATA[")) return { kind: "text", text: piece.slice(9, -3), lines };
-  return { kind: "tag", inner: piece.slice(1, -1), lines };
+  const lines2 = piece.includes("\n") ? piece.split("\n").length - 1 : 0;
+  if (piece.startsWith("<!--")) return { kind: "comment", lines: lines2 };
+  if (piece.startsWith("<![CDATA[")) return { kind: "text", text: piece.slice(9, -3), lines: lines2 };
+  return { kind: "tag", inner: piece.slice(1, -1), lines: lines2 };
 };
 var xmlPieces = (text2) => (text2.match(PIECE4) ?? []).map(pieceOf);
 
@@ -4404,8 +4404,8 @@ var openInside = (open, place, tag) => {
   const { dep, line } = place;
   if (!dep) return isOwnName(open) ? { ...place, leaf: { tag, parts: [] } } : place;
   if (open.length !== 4 || !POM_LEAVES.has(tag)) return place;
-  const at2 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
-  return { ...place, dep: at2, leaf: { tag, parts: [] } };
+  const at3 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
+  return { ...place, dep: at3, leaf: { tag, parts: [] } };
 };
 var openTag = ({ open }, place, inner) => {
   const tag = /^[^ \t\r\n/]*/.exec(inner)?.[0] ?? "";
@@ -4413,7 +4413,7 @@ var openTag = ({ open }, place, inner) => {
   open.push(tag);
   return openInside(open, place, tag);
 };
-var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
+var passed = (place, lines2) => lines2 ? { ...place, line: place.line + lines2 } : place;
 var readTag = (found2, before, piece) => {
   const ended = endLeaf(found2, before);
   const place = passed(ended, piece.lines);
@@ -4538,9 +4538,9 @@ var step4 = (found2, place, current) => {
 var uncommented = (line) => line.includes("#") ? line.replace(/(^|\s)#.*$/, "") : line;
 var readPyproject = (text2) => {
   const found2 = { deps: [], problems: [] };
-  const lines = text2.split("\n").map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
+  const lines2 = text2.split("\n").map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
   const start3 = { table: "", depth: 0, name: null };
-  const { name } = lines.reduce((place, line) => step4(found2, place, line), start3);
+  const { name } = lines2.reduce((place, line) => step4(found2, place, line), start3);
   return { value: { name, deps: found2.deps }, problems: found2.problems };
 };
 
@@ -4574,14 +4574,14 @@ var readLine = (raw, line) => {
   return { ...packageOf(raw, line), ...include ? { include } : {} };
 };
 var readRequirements = (text2) => {
-  const lines = text2.split("\n").map((raw, index) => readLine(raw, index + 1));
+  const lines2 = text2.split("\n").map((raw, index) => readLine(raw, index + 1));
   return {
     value: {
       name: null,
-      deps: lines.flatMap(({ dep }) => dep ?? []),
-      includes: lines.flatMap(({ include }) => include ?? [])
+      deps: lines2.flatMap(({ dep }) => dep ?? []),
+      includes: lines2.flatMap(({ include }) => include ?? [])
     },
-    problems: lines.flatMap(({ problem: problem3 }) => problem3 ?? [])
+    problems: lines2.flatMap(({ problem: problem3 }) => problem3 ?? [])
   };
 };
 
@@ -4761,9 +4761,9 @@ var joined = (parts) => ({
   inputs: parts.flatMap((part) => part.inputs)
 });
 var isPlainFile = (root2, rel) => {
-  const end = rel.split("/").reduce((at2, part) => {
-    if (at2 === null) return null;
-    const next = join15(at2, part);
+  const end = rel.split("/").reduce((at3, part) => {
+    if (at3 === null) return null;
+    const next = join15(at3, part);
     return readOrDefault(() => !lstatSync8(next).isSymbolicLink(), false) ? next : null;
   }, root2);
   const isSmall = (file) => {
@@ -5190,13 +5190,13 @@ var hostsTable = () => [
 var KEYS = { "Claude Code": "claude", "Codex CLI": "codex", "GitHub Copilot CLI": "copilot", "Gemini CLI": "gemini", "Antigravity CLI": "antigravity" };
 function formatHosts(rows3, installed = []) {
   const width = (key3) => Math.max(...rows3.map((r) => r[key3].length));
-  const lines = [];
+  const lines2 = [];
   for (const r of rows3) {
     const mark2 = installed.includes(KEYS[r.name]) ? " (installed here)" : "";
-    lines.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark2}`);
-    lines.push(`    ported: ${r.ported}`, `    watch for: ${r.cautions}`, `    checked ${r.checked}`);
+    lines2.push(`${r.name.padEnd(width("name"))}  ${r.level.padEnd(width("level"))}  blocks writes: ${r.blocks}${mark2}`);
+    lines2.push(`    ported: ${r.ported}`, `    watch for: ${r.cautions}`, `    checked ${r.checked}`);
   }
-  return lines.join("\n");
+  return lines2.join("\n");
 }
 var HOOK_TIME = "  - Time: the hook took 0.04 to 0.05 s per call on a repository of 30,000 tracked files (2026-12-13, macOS, Node 22), far under its 30 s limit. A much slower disk or a cold start can still be slower.";
 var FROM_DOCS = `Status: built from the docs on ${READ}, not yet run on a live install.`;
@@ -5262,8 +5262,8 @@ var partMatches = (pattern, part) => {
   if (!part.startsWith(first2) || !part.endsWith(last) || end < first2.length) return false;
   const between2 = part.slice(0, end);
   const reached = rest2.slice(0, -1).reduce((from, piece) => {
-    const at2 = from < 0 ? -1 : between2.indexOf(piece, from);
-    return at2 < 0 ? -1 : at2 + piece.length;
+    const at3 = from < 0 ? -1 : between2.indexOf(piece, from);
+    return at3 < 0 ? -1 : at3 + piece.length;
   }, first2.length);
   return reached >= 0;
 };
@@ -5303,12 +5303,12 @@ var patternsOf = (list2) => list2.split(",").map((pattern) => pattern.trim().rep
 var learning = (line) => {
   const end = line.trimEnd();
   if (!end.endsWith(")")) return null;
-  const at2 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
-  if (at2 === void 0) return null;
-  const head = BULLET2.exec(end.slice(0, at2));
+  const at3 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
+  if (at3 === void 0) return null;
+  const head = BULLET2.exec(end.slice(0, at3));
   if (!head) return null;
-  const text2 = end.slice(head[0].length, at2).trim();
-  return text2 ? { text: text2, list: end.slice(at2 + APPLIES.length, -1) } : null;
+  const text2 = end.slice(head[0].length, at3).trim();
+  return text2 ? { text: text2, list: end.slice(at3 + APPLIES.length, -1) } : null;
 };
 var withId = (fact, body = fact.text) => {
   const whole2 = `${fact.source}
@@ -5316,23 +5316,23 @@ ${body}
 ${fact.patterns.join(",")}`;
   return { ...fact, id: sha256(whole2).slice(0, 10) };
 };
-var learned = (source, lines) => lines.flatMap((line, index) => {
+var learned = (source, lines2) => lines2.flatMap((line, index) => {
   const found2 = learning(line);
   const patterns = found2 ? patternsOf(found2.list) : [];
   if (!found2 || !patterns.length) return [];
   return [withId({ source, line: index + 1, text: found2.text, patterns })];
 });
-var decided = (source, lines) => {
-  const at2 = lines.findIndex((line) => ADR_APPLIES.test(line));
-  const patterns = patternsOf(ADR_APPLIES.exec(lines[at2] ?? "")?.[1] ?? "");
+var decided = (source, lines2) => {
+  const at3 = lines2.findIndex((line) => ADR_APPLIES.test(line));
+  const patterns = patternsOf(ADR_APPLIES.exec(lines2[at3] ?? "")?.[1] ?? "");
   if (!patterns.length) return [];
-  const heading2 = lines.find((line) => /^#\s+\S/.test(line)) ?? source;
+  const heading2 = lines2.find((line) => /^#\s+\S/.test(line)) ?? source;
   const text2 = `decision: ${heading2.replace(/^#\s+/, "")}. Read it before changing this file`;
-  return [withId({ source, line: at2 + 1, text: text2, patterns }, lines.join("\n"))];
+  return [withId({ source, line: at3 + 1, text: text2, patterns }, lines2.join("\n"))];
 };
 var factsIn = (source, text2) => {
-  const lines = text2.replace(/\r/g, "").split("\n");
-  return source === LEARNINGS ? learned(source, lines) : decided(source, lines);
+  const lines2 = text2.replace(/\r/g, "").split("\n");
+  return source === LEARNINGS ? learned(source, lines2) : decided(source, lines2);
 };
 var isAbout = (fact, path) => fact.patterns.some((pattern) => globMatches(pattern, path));
 var specificity = (fact, path) => fact.patterns.filter((pattern) => globMatches(pattern, path)).map((pattern) => (pattern.split("*")[0] ?? "").length).reduce((longest, length) => Math.max(longest, length), 0);
@@ -5354,11 +5354,11 @@ var levelAfter = (level, line) => {
 };
 var factLines = (text2) => {
   const before = { level: null, lines: [] };
-  return text2.split("\n").reduce(({ level, lines }, raw) => {
+  return text2.split("\n").reduce(({ level, lines: lines2 }, raw) => {
     const line = raw.replace(/\*\*|`/g, "");
     const next = levelAfter(level, line);
-    if (next !== null) lines.push(line);
-    return { level: next, lines };
+    if (next !== null) lines2.push(line);
+    return { level: next, lines: lines2 };
   }, before).lines;
 };
 var saidOn = (line, rest2) => {
@@ -5426,8 +5426,8 @@ var confirmFacts = (root2, phase, facts) => {
   if (!facts.length) return 0;
   const record2 = recorded(root2) ?? {};
   if (typeof record2 !== "object") throw new TypeError(`${recordFile(root2)} holds no record`);
-  const at2 = (/* @__PURE__ */ new Date()).toISOString();
-  const entries3 = facts.map(({ id, source, line }) => [id, { phase, at: at2, source, line }]);
+  const at3 = (/* @__PURE__ */ new Date()).toISOString();
+  const entries3 = facts.map(({ id, source, line }) => [id, { phase, at: at3, source, line }]);
   writeJson(
     recordFile(root2),
     Array.isArray(record2) ? record2 : { ...record2, ...Object.fromEntries(entries3) }
@@ -5516,9 +5516,9 @@ var parseVerdict = (text2) => {
   if (typeof text2 !== "string" || !text2.trim()) {
     return { pass: false, reason: "no review report", blockers: [] };
   }
-  const lines = text2.split(/\r?\n/);
-  const blockers = lines.filter((line) => BLOCKER.test(plain2(line)));
-  const verdicts = lines.map(plain2).filter((line) => !TEMPLATE2.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
+  const lines2 = text2.split(/\r?\n/);
+  const blockers = lines2.filter((line) => BLOCKER.test(plain2(line)));
+  const verdicts = lines2.map(plain2).filter((line) => !TEMPLATE2.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
   const reason2 = reasonOf2(verdicts, blockers.length);
   return { pass: reason2 === "pass", reason: reason2, blockers };
 };
@@ -5557,13 +5557,13 @@ var recordHistory = (root2, file) => {
   const text2 = readText(ppPath(root2, "reviews", `phase-${phase}-${kind}.md`));
   if (!text2 || !text2.trim()) return false;
   const review = sha256(text2);
-  const isSame2 = (entry2) => entry2.review === review && entry2.phase === phase && entry2.kind === kind;
-  if (readHistory(root2).some(isSame2)) return false;
+  const isSame3 = (entry2) => entry2.review === review && entry2.phase === phase && entry2.kind === kind;
+  if (readHistory(root2).some(isSame3)) return false;
   const { pass, blockers } = parseVerdict(text2);
   const verdict = pass ? "PASS" : "FAIL";
-  const at2 = (/* @__PURE__ */ new Date()).toISOString();
+  const at3 = (/* @__PURE__ */ new Date()).toISOString();
   const applied = appliedFor(root2, REVIEWER_OF[kind], phase);
-  append(root2, { phase, kind, verdict, blockers: blockers.length, at: at2, review, ...applied });
+  append(root2, { phase, kind, verdict, blockers: blockers.length, at: at3, review, ...applied });
   return true;
 };
 
@@ -6191,8 +6191,8 @@ var assertChanged = (review, entries3, asked) => {
   const { root: root2, phase, kind } = review;
   const { key: key3, reviewer, fingerprint, settings } = asked;
   const last = lastAsked(entries3, key3, settings);
-  const isSame2 = last && last["fingerprint"] === fingerprint;
-  if (!isSame2 && !gitAsked(root2, key3, { fingerprint, settings })) return;
+  const isSame3 = last && last["fingerprint"] === fingerprint;
+  if (!isSame3 && !gitAsked(root2, key3, { fingerprint, settings })) return;
   const name = reviewer.provider;
   const round = last ? ` (round ${last["round"]}, ${last["verdict"]})` : "";
   const file = reviewer.first ? `phase-${phase}-${kind}.md` : outsideName(phase, kind, name);
@@ -6358,9 +6358,9 @@ var approvalFor = (root2, { phase, kind }) => {
 };
 var chosen2 = (root2, wanted) => {
   const { kind, only = null, outsideOnly = false } = wanted;
-  const listed6 = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
+  const listed7 = reviewersFor(root2, kind === "code" ? "code-reviewer" : "doc-reviewer");
   const first2 = outsideOnly ? null : firstReviewer2(root2, kind);
-  const all = first2 ? [first2, ...listed6] : listed6;
+  const all = first2 ? [first2, ...listed7] : listed7;
   if (!only) return all;
   const named = all.filter((reviewer) => reviewer.provider === only);
   if (!named.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
@@ -6516,7 +6516,7 @@ var formatStack = (map) => {
 
 // src/lib/sim/init.mjs
 import { existsSync as existsSync13, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename3, dirname as dirname8, join as join28 } from "node:path";
+import { basename as basename3, dirname as dirname8, join as join29 } from "node:path";
 
 // src/sim/io/environment/diagnostics.ts
 import { existsSync as existsSync12, statfsSync } from "node:fs";
@@ -6587,7 +6587,7 @@ var MIN_COMPOSE = [2, 18, 0];
 var ARCH = { x86_64: "amd64", aarch64: "arm64" };
 var atLeast = (version, minimum) => {
   const got = version.split(".").map(Number);
-  const differs = minimum.findIndex((wanted, at2) => (got[at2] ?? 0) !== wanted);
+  const differs = minimum.findIndex((wanted, at3) => (got[at3] ?? 0) !== wanted);
   return differs === -1 || (got[differs] ?? 0) > (minimum[differs] ?? 0);
 };
 var chipName = (architecture) => ARCH[architecture] ?? architecture;
@@ -6602,7 +6602,7 @@ var composeDiagnostic = (answered, version) => {
 // src/sim/environment/docker-client.ts
 var DockerError = class extends Error {
 };
-var tail2 = (text2, lines = 20) => String(text2).trim().split("\n").slice(-lines).join("\n");
+var tail2 = (text2, lines2 = 20) => String(text2).trim().split("\n").slice(-lines2).join("\n");
 
 // src/sim/io/environment/manifest.ts
 import { readFileSync as readFileSync10 } from "node:fs";
@@ -6690,35 +6690,35 @@ var KEYS3 = ["scenario", "capture", "field", "rule", "by"];
 var MAX_RULES = 100;
 var isShaped = (rule) => isRecord(rule) && Object.keys(rule).every((key3) => KEYS3.includes(key3));
 var targetOf = (rule) => `${rule["scenario"]}/${rule["capture"]}/${rule["field"]}`;
-var nameProblems = (rule, at2) => ["scenario", "capture"].flatMap((key3) => {
+var nameProblems = (rule, at3) => ["scenario", "capture"].flatMap((key3) => {
   const value2 = rule[key3];
   if (typeof value2 === "string" && EXACT.test(value2)) return [];
   const message = `must name one ${key3} exactly: no wildcard, no list, no empty value`;
-  return [problem2(`${at2}.${key3}`, message)];
+  return [problem2(`${at3}.${key3}`, message)];
 });
-var fieldProblems = (rule, at2) => {
+var fieldProblems = (rule, at3) => {
   const field2 = rule["field"];
   if (typeof field2 === "string" && FIELD.test(field2)) return [];
   const message = "must name one field exactly: no wildcard, no path, no empty value, and never the whole capture";
-  return [problem2(`${at2}.field`, message)];
+  return [problem2(`${at3}.field`, message)];
 };
-var sortProblems = (rule, at2) => {
+var sortProblems = (rule, at3) => {
   const by = rule["by"];
   const isSortField = rule["rule"] === "sort" && typeof by === "string" && FIELD.test(by);
   if (by === void 0 || isSortField) return [];
-  return [problem2(`${at2}.by`, "is only for the sort rule and must be one field name")];
+  return [problem2(`${at3}.by`, "is only for the sort rule and must be one field name")];
 };
-var ruleProblems = (rule, at2, first2) => [
-  ...nameProblems(rule, at2),
-  ...fieldProblems(rule, at2),
+var ruleProblems = (rule, at3, first2) => [
+  ...nameProblems(rule, at3),
+  ...fieldProblems(rule, at3),
   ...first2 === -1 ? [] : [
     problem2(
-      at2,
+      at3,
       `names the same scenario, capture and field as noise.${first2}: one rule each, so the first does not silently win`
     )
   ],
-  ...RULES.includes(rule["rule"]) ? [] : [problem2(`${at2}.rule`, `must be one of ${RULES.join(", ")}`)],
-  ...sortProblems(rule, at2)
+  ...RULES.includes(rule["rule"]) ? [] : [problem2(`${at3}.rule`, `must be one of ${RULES.join(", ")}`)],
+  ...sortProblems(rule, at3)
 ];
 var noiseProblems = (noise) => {
   if (!Array.isArray(noise) || noise.length > MAX_RULES) {
@@ -6727,12 +6727,12 @@ var noiseProblems = (noise) => {
   const rules = noise;
   const targets = rules.map((rule) => isShaped(rule) ? targetOf(rule) : null);
   return rules.flatMap((rule, index) => {
-    const at2 = `noise.${index}`;
+    const at3 = `noise.${index}`;
     if (!isShaped(rule)) {
-      return [problem2(at2, "must be an object with scenario, capture, field and rule")];
+      return [problem2(at3, "must be an object with scenario, capture, field and rule")];
     }
     const first2 = targets.indexOf(targetOf(rule));
-    return ruleProblems(rule, at2, first2 < index ? first2 : -1);
+    return ruleProblems(rule, at3, first2 < index ? first2 : -1);
   });
 };
 
@@ -6770,22 +6770,22 @@ var headProblems = (manifest) => {
   ];
 };
 var serviceProblems = (name, service) => {
-  const at2 = `services.${name}`;
+  const at3 = `services.${name}`;
   if (name === DOOR) {
-    return [problem2(at2, `"${DOOR}" is the proxy phaseproof adds; do not list it`)];
+    return [problem2(at3, `"${DOOR}" is the proxy phaseproof adds; do not list it`)];
   }
-  if (!NAME3.test(name)) return [problem2(at2, "is not a valid service name")];
+  if (!NAME3.test(name)) return [problem2(at3, "is not a valid service name")];
   if (!isRecord(service) || service["health"] === void 0) {
     const message2 = `service "${name}" has no health check: set it to "healthcheck" (its compose definition has one) or "exit0" (a job that runs once and finishes)`;
-    return [problem2(`${at2}.health`, message2)];
+    return [problem2(`${at3}.health`, message2)];
   }
   if (HEALTH.includes(service["health"])) return [];
   const message = `service "${name}" has health "${service["health"]}", which is not known: use "healthcheck" or "exit0"`;
-  return [problem2(`${at2}.health`, message)];
+  return [problem2(`${at3}.health`, message)];
 };
-var servicesProblems = (listed6) => {
-  const services = isRecord(listed6) ? listed6 : {};
-  const isEmpty = !isRecord(listed6) || Object.keys(services).length === 0;
+var servicesProblems = (listed7) => {
+  const services = isRecord(listed7) ? listed7 : {};
+  const isEmpty = !isRecord(listed7) || Object.keys(services).length === 0;
   const message = "list every service of the simulation, each with how to tell it is healthy";
   return [
     ...unless(!isEmpty, "services", message),
@@ -6799,28 +6799,28 @@ var doorProblems = (door, services) => {
   }
   const entries3 = Object.entries(door);
   return entries3.flatMap(([name, port], index) => {
-    const at2 = `door.${name}`;
-    const unknown = unless(name in services, at2, `service "${name}" is not in services`);
-    if (!isPort(port)) return [...unknown, problem2(at2, "must be a port number from 1 to 65535")];
+    const at3 = `door.${name}`;
+    const unknown = unless(name in services, at3, `service "${name}" is not in services`);
+    if (!isPort(port)) return [...unknown, problem2(at3, "must be a port number from 1 to 65535")];
     const isTaken = entries3.slice(0, index).some(([, earlier]) => earlier === port);
-    const taken = unless(!isTaken, at2, `port ${port} is already used by another door entry`);
+    const taken = unless(!isTaken, at3, `port ${port} is already used by another door entry`);
     return [...unknown, ...taken];
   });
 };
 var mockShapeProblems = (api, mock, services) => {
-  const at2 = `mocks.${api}`;
-  if (!NAME3.test(api)) return [problem2(at2, "is not a valid API name")];
+  const at3 = `mocks.${api}`;
+  if (!NAME3.test(api)) return [problem2(at3, "is not a valid API name")];
   if (!isRecord(mock) || !(String(mock["service"]) in services)) {
     const message = `must name a service of the simulation that runs the mock for "${api}"`;
-    return [problem2(`${at2}.service`, message)];
+    return [problem2(`${at3}.service`, message)];
   }
   if (!isPort(mock["port"])) {
-    return [problem2(`${at2}.port`, "must be a port number from 1 to 65535")];
+    return [problem2(`${at3}.port`, "must be a port number from 1 to 65535")];
   }
   const spec = mock["spec"];
   return unless(
     spec === void 0 || isPath(spec),
-    `${at2}.spec`,
+    `${at3}.spec`,
     "must be a path inside the project"
   );
 };
@@ -6921,16 +6921,16 @@ var diskDiagnostics = (root2) => {
   return [warn2(`less than 5 GB of disk is free in ${root2}; images and volumes need room`)];
 };
 var simImages = ({ root: root2, docker }, found2) => {
-  const listed6 = attempt(() => {
+  const listed7 = attempt(() => {
     const compose = { root: root2, project: projectName(root2) };
     return docker.sync(composeArgs(compose, loadManifest(root2), ["config", "--images"]));
   });
-  if (!listed6.ok) {
+  if (!listed7.ok) {
     found2.push(warn2(`${MANIFEST2} has problems; sim up will say which`));
     return [PROBE_IMAGE];
   }
-  if (listed6.value.status !== 0) return [PROBE_IMAGE];
-  const images = listed6.value.stdout.split("\n").map((line) => line.trim());
+  if (listed7.value.status !== 0) return [PROBE_IMAGE];
+  const images = listed7.value.stdout.split("\n").map((line) => line.trim());
   return [PROBE_IMAGE, ...images.filter(Boolean)];
 };
 var look = (looking, found2) => {
@@ -7119,8 +7119,8 @@ var servicesOf2 = (text2) => {
   throw new Error("docker compose printed a model with no readable services");
 };
 var mergedModel = ({ root: root2, docker }, files) => {
-  const listed6 = files.flatMap((file) => ["-f", join26(root2, file)]);
-  const asked = ["compose", "-p", projectName(root2), "--project-directory", root2, ...listed6];
+  const listed7 = files.flatMap((file) => ["-f", join26(root2, file)]);
+  const asked = ["compose", "-p", projectName(root2), "--project-directory", root2, ...listed7];
   const result = docker.sync([...asked, "config", "--format", "json"], TIMEOUT_MS);
   if (result.status !== 0) {
     const why = tail2(result.stderr, 1);
@@ -7240,6 +7240,397 @@ var createStopper = (exit) => {
   };
 };
 
+// src/sim/io/environment/inspect.ts
+import { lstatSync as lstatSync11, realpathSync as realpathSync4 } from "node:fs";
+import { isAbsolute as isAbsolute5, join as join27, relative as relative2, sep as sep3 } from "node:path";
+
+// src/sim/environment/seal-fields.ts
+var fieldsOf2 = (value2) => isRecord(value2) ? value2 : {};
+var at = (value2, ...path) => path.reduce((found2, name) => fieldsOf2(found2)[name], value2);
+var listOf3 = (value2) => {
+  if (Array.isArray(value2)) return value2;
+  return value2 === null || value2 === void 0 ? [] : [value2];
+};
+var isNone = (value2) => {
+  if (value2 === null || value2 === void 0) return true;
+  if (Array.isArray(value2)) return value2.length === 0;
+  if (typeof value2 === "object") return Object.keys(value2).length === 0;
+  return value2 === "" || value2 === false || value2 === 0;
+};
+var isSame2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var entriesOf3 = (value2) => Object.entries(value2 ?? {});
+var isIterable = (value2) => typeof value2 === "string" || typeof value2 === "object" && value2 !== null && Symbol.iterator in value2;
+var itemsOf = (value2) => {
+  const list2 = value2 ?? [];
+  if (isIterable(list2)) return [...list2];
+  throw new TypeError("docker inspect holds a field that is not a list");
+};
+var lengthOf2 = (value2) => typeof value2 === "string" || Array.isArray(value2) ? value2.length : Number(at(value2, "length") ?? 0);
+var portsOf = (bindings) => entriesOf3(bindings).map(([port]) => port.split("/")[0] ?? port);
+var namesOf = (list2) => listOf3(list2).join(", ");
+
+// src/sim/environment/seal-door.ts
+var SECOND_NS = 1e9;
+var wrong = (field2, got) => `is the door, but ${field2} is not what phaseproof wrote${got ? ` (${got})` : ""}`;
+var isPinned = (digest) => {
+  if (typeof digest === "string") return digest.endsWith(`@${DOOR_DIGEST}`);
+  throw new TypeError("docker inspect names an image digest that is not text");
+};
+var isFromPinned = (image) => {
+  const digests = at(image, "RepoDigests");
+  return Array.isArray(digests) && digests.some(isPinned);
+};
+var imageReasons = ({ container, door, image }) => {
+  const named = at(container, "Config", "Image");
+  const content = "the image behind it was not pulled from the pinned digest, so it may be built locally or be another image under the same name";
+  return [
+    ...named === door.image ? [] : [wrong("Image", named)],
+    ...isFromPinned(image) ? [] : [wrong("image content", content)]
+  ];
+};
+var isOurHealth = (health, { health: ours }) => isSame2(at(health, "Test"), ours.test) && at(health, "Interval") === 3 * SECOND_NS && at(health, "Timeout") === 3 * SECOND_NS && at(health, "Retries") === ours.retries && isNone(at(health, "StartPeriod"));
+var environmentOf = (container, door, image) => {
+  const given = [...itemsOf(at(container, "Config", "Env"))].sort();
+  const expected2 = [...itemsOf(at(image, "Config", "Env")), `DOOR_CONF=${door.conf}`].sort();
+  return isSame2(given, expected2);
+};
+var startReasons = ({ container, door, image }) => {
+  const config = fieldsOf2(at(container, "Config"));
+  const health = config["Healthcheck"];
+  return [
+    ...isSame2(config["Entrypoint"], door.entrypoint) ? [] : [wrong("Entrypoint", null)],
+    ...isNone(config["Cmd"]) ? [] : [wrong("Cmd", null)],
+    ...environmentOf(container, door, image) ? [] : [wrong("Env", null)],
+    ...isNone(health) || isOurHealth(health, door) ? [] : [wrong("Healthcheck", JSON.stringify(at(health, "Test")))]
+  ];
+};
+var identityReasons = ({ container, image }) => ["User", "WorkingDir"].filter(
+  (field2) => (at(container, "Config", field2) ?? "") !== (at(image, "Config", field2) ?? "")
+).map((field2) => wrong(field2, null));
+var isLoopbackFree = (bindings) => {
+  if (!Array.isArray(bindings)) return false;
+  const first2 = bindings[0];
+  return bindings.length === 1 && at(first2, "HostIp") === "127.0.0.1" && ["", "0"].some((free) => free === at(first2, "HostPort"));
+};
+var portReasons = ({ door }, host) => {
+  const listed7 = [...portsOf(host["PortBindings"])].sort();
+  const wanted = door.ports.map(String).sort();
+  const published = isSame2(listed7, wanted) ? [] : [
+    `publishes ${listed7.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`
+  ];
+  const open = entriesOf3(host["PortBindings"]).filter(([, list2]) => !isLoopbackFree(list2)).map(
+    () => "publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)"
+  );
+  return [...published, ...open];
+};
+var doorReasons = (box, host) => [
+  ...imageReasons(box),
+  ...startReasons(box),
+  ...identityReasons(box),
+  ...isNone(host["CapDrop"]) ? [] : [wrong("CapDrop", null)],
+  ...isSame2(box.networks, box.wantedNetworks) ? [] : [
+    `is attached to ${box.networks.join(", ")}, not to the sealed and front networks alone (field Networks)`
+  ],
+  ...portReasons(box, host)
+];
+
+// src/sim/environment/seal-host.ts
+var NAMESPACES = [
+  ["PidMode", [""]],
+  ["IpcMode", ["", "private", "shareable"]],
+  ["UTSMode", [""]],
+  ["UsernsMode", [""]],
+  ["CgroupnsMode", ["", "private"]]
+];
+var CHECKED2 = /* @__PURE__ */ new Set([
+  ...["Binds", "Mounts", "NetworkMode", "PortBindings", "PublishAllPorts", "Privileged"],
+  ...["CapAdd", "CapDrop", "SecurityOpt", "Devices", "DeviceRequests", "PidMode", "IpcMode"],
+  ...["UTSMode", "UsernsMode", "CgroupnsMode", "MaskedPaths", "ReadonlyPaths"]
+]);
+var NO_REACH = /* @__PURE__ */ new Set([
+  // bookkeeping
+  ...["ContainerIDFile", "LogConfig", "RestartPolicy", "AutoRemove", "VolumeDriver"],
+  ...["ConsoleSize", "Annotations", "ShmSize"],
+  // how it runs
+  ...["Runtime", "Init", "OomKillDisable", "OomScoreAdj", "Isolation"],
+  // limits
+  ...["CpuShares", "Memory", "NanoCpus", "CgroupParent", "BlkioWeight", "BlkioWeightDevice"],
+  ...["BlkioDeviceReadBps", "BlkioDeviceWriteBps", "BlkioDeviceReadIOps"],
+  ...["BlkioDeviceWriteIOps", "CpuPeriod", "CpuQuota", "CpuRealtimePeriod"],
+  ...["CpuRealtimeRuntime", "CpusetCpus", "CpusetMems", "MemoryReservation", "MemorySwap"],
+  ...["MemorySwappiness", "KernelMemory", "KernelMemoryTCP", "PidsLimit", "Ulimits", "CpuCount"],
+  ...["CpuPercent", "IOMaximumIOps", "IOMaximumBandwidth"],
+  // inside its own network namespace, which has no route out
+  ...["Sysctls", "ExtraHosts", "Dns", "DnsOptions", "DnsSearch", "Links"],
+  // narrower or in-memory
+  ...["ReadonlyRootfs", "Tmpfs", "GroupAdd", "StorageOpt"]
+]);
+var MASKED = [
+  ...["/proc/acpi", "/proc/kcore", "/proc/keys", "/proc/latency_stats", "/proc/sched_debug"],
+  ...["/proc/scsi", "/proc/timer_list", "/proc/timer_stats", "/sys/firmware"]
+];
+var READONLY = ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"];
+var missing2 = (list2, wanted) => wanted.filter((path) => !(Array.isArray(list2) && list2.includes(path)));
+var unknownFields2 = (host) => Object.entries(host).filter(([key3, value2]) => !CHECKED2.has(key3) && !NO_REACH.has(key3) && !isNone(value2)).map(([key3, value2]) => {
+  const shown3 = String(JSON.stringify(value2)).slice(0, 80);
+  return `sets HostConfig.${key3}, which phaseproof does not allow (${shown3})`;
+});
+var reachReasons = (host) => {
+  const unmasked = [
+    ...missing2(host["MaskedPaths"], MASKED),
+    ...missing2(host["ReadonlyPaths"], READONLY)
+  ];
+  return [
+    ...isNone(host["Privileged"]) ? [] : ["runs privileged (field Privileged)"],
+    ...unmasked.length ? [
+      `leaves ${unmasked.join(", ")} open, which Docker hides or makes read-only by default (fields MaskedPaths and ReadonlyPaths)`
+    ] : [],
+    ...isNone(host["PublishAllPorts"]) ? [] : ["publishes every port it exposes (field PublishAllPorts)"],
+    ...isNone(host["CapAdd"]) ? [] : [`adds capabilities ${namesOf(host["CapAdd"])} (field CapAdd)`],
+    ...isNone(host["Devices"]) && isNone(host["DeviceRequests"]) ? [] : ["is given host devices (field Devices or DeviceRequests)"]
+  ];
+};
+var isNoNewPrivileges = (option) => /^no-new-privileges(:true)?$/.test(String(option));
+var securityReasons = (host) => {
+  const options = host["SecurityOpt"];
+  if (isNone(options) || Array.isArray(options) && options.every(isNoNewPrivileges)) return [];
+  return [`changes its security options to ${namesOf(options)} (field SecurityOpt)`];
+};
+var namespaceReasons = (host) => NAMESPACES.flatMap(([field2, allowed]) => {
+  const value2 = at(host, field2);
+  const isAllowed2 = allowed.some((mode) => mode === value2);
+  if (value2 === null || value2 === void 0 || isAllowed2) return [];
+  return [`shares a namespace with the host or another container (field ${field2} is "${value2}")`];
+});
+var hostReasons = (host) => [
+  ...unknownFields2(host),
+  ...reachReasons(host),
+  ...securityReasons(host),
+  ...namespaceReasons(host)
+];
+
+// src/sim/environment/seal-mounts.ts
+var PROJECT_LABEL = "com.docker.compose.project";
+var volumeReason = (name, mounting) => {
+  const volume = mounting.volumes[String(name)];
+  if (mounting.isDoor) return `mounts the volume ${name}, which the door never has (field Mounts)`;
+  if (!volume) return `mounts the volume ${name}, which could not be inspected (field Mounts)`;
+  const driver = at(volume, "Driver");
+  const options = at(volume, "Options");
+  if (driver !== "local" || !isNone(options)) {
+    return `mounts the volume ${name}, which is not a plain local volume (driver ${driver}, options ${JSON.stringify(options)}) (field Mounts)`;
+  }
+  const isOwn = at(volume, "Labels", PROJECT_LABEL) === mounting.project;
+  if (isOwn || /^[0-9a-f]{64}$/.test(String(name))) return null;
+  return `mounts the volume ${name}, which is not this project's (field Mounts)`;
+};
+var mountReason = (mount, mounting) => {
+  const type = at(mount, "Type");
+  if (type === "tmpfs") return null;
+  if (type === "volume") return volumeReason(at(mount, "Name"), mounting);
+  if (type !== "bind") return `has a mount of type ${type} (field Mounts)`;
+  const source = at(mount, "Source");
+  if (!mounting.isDoor && mounting.isCleanBind(source)) return null;
+  return `bind-mounts ${source}, which is not inside sim/ without a link on the way (field Mounts)`;
+};
+var mountReasons = (container, binds, mounting) => {
+  const mounts = itemsOf(at(container, "Mounts"));
+  const reasons = mounts.flatMap((mount) => mountReason(mount, mounting) ?? []);
+  const bound = mounts.filter((mount) => at(mount, "Type") === "bind").length;
+  if (!(lengthOf2(binds) > bound)) return reasons;
+  return [...reasons, "has binds that are not in its mount list (field Binds)"];
+};
+
+// src/sim/environment/seal.ts
+var reasonText = ({ container, service, reason: reason2 }) => container ? `service ${service} (container ${container}) ${reason2}` : reason2;
+var serviceOf2 = (container) => String(at(container, "Config", "Labels", "com.docker.compose.service") ?? "");
+var attached = ({ containers, network }) => {
+  const ids = new Set(containers.map((container) => at(container, "Id")));
+  return entriesOf3(at(network, "Containers")).filter(([id]) => !ids.has(id)).map(([id, found2]) => String(at(found2, "Name") ?? id));
+};
+var networkReasons = (inspected) => {
+  const { network, project } = inspected;
+  const sealed = sealedNetwork(project);
+  if (!network) return [`the network ${sealed} does not exist`];
+  return [
+    ...at(network, "Internal") === true ? [] : [`the network ${sealed} is not marked internal (field Internal), so it has a route out`],
+    ...at(network, "Labels", PROJECT_LABEL) === project ? [] : [
+      `the network ${sealed} was not created by this run: it does not carry the label of compose project ${project}`
+    ],
+    ...attached(inspected).map(
+      (name) => `container ${name} is attached to ${sealed} but is not part of this simulation`
+    )
+  ];
+};
+var modeReasons = (host, project, isDoor) => {
+  const sealed = sealedNetwork(project);
+  const mode = host["NetworkMode"] ?? "";
+  const allowed = isDoor ? [sealed, `${project}_front`] : [sealed];
+  if (allowed.some((name) => name === mode)) return [];
+  const wanted = isDoor ? "the sealed or front network" : "the sealed network";
+  return [`has network mode "${mode}", not ${wanted} (field NetworkMode)`];
+};
+var serviceNetworkReasons = (networks, host, project) => {
+  const open = portsOf(host["PortBindings"]);
+  return [
+    ...isSame2(networks, [sealedNetwork(project)]) ? [] : [
+      `is attached to ${networks.join(", ") || "no network"}, not to the sealed network alone (field Networks)`
+    ],
+    ...open.length ? [`publishes port ${open.join(", ")} to the host (field PortBindings)`] : []
+  ];
+};
+var judgeContainer = (container, inspected) => {
+  const { project, door } = inspected;
+  const name = String(at(container, "Name") ?? "").replace(/^\//, "");
+  const labelled = at(container, "Config", "Labels", "com.docker.compose.service");
+  const service = String(labelled ?? name);
+  const settings = entriesOf3(at(container, "NetworkSettings", "Networks"));
+  const networks = settings.map(([network]) => network).sort();
+  const host = Object.fromEntries(entriesOf3(at(container, "HostConfig")));
+  const isDoor = (labelled ?? name) === DOOR;
+  const mounting = { ...inspected, isDoor };
+  const image = inspected.images[String(at(container, "Image"))];
+  const wantedNetworks = [`${project}_front`, sealedNetwork(project)].sort();
+  const reasons = [
+    ...hostReasons(host),
+    ...modeReasons(host, project, isDoor),
+    ...mountReasons(container, host["Binds"], mounting),
+    ...isDoor ? doorReasons({ container, door, image, networks, wantedNetworks }, host) : serviceNetworkReasons(networks, host, project)
+  ];
+  return {
+    row: { name, service, networks },
+    reasons: reasons.map((reason2) => ({ container: name, service, reason: reason2 }))
+  };
+};
+var judgeSeal = (inspected) => {
+  const judged = inspected.containers.map((container) => judgeContainer(container, inspected));
+  const nothing2 = inspected.containers.length ? [] : ["no container was created, so there is nothing to inspect"];
+  const reasons = [
+    ...[...networkReasons(inspected), ...nothing2].map((reason2) => ({
+      container: null,
+      service: null,
+      reason: reason2
+    })),
+    ...judged.flatMap((each) => each.reasons)
+  ];
+  return { sealed: reasons.length === 0, reasons, containers: judged.map((each) => each.row) };
+};
+
+// src/sim/io/environment/inspect.ts
+var must = ({ docker }, args) => {
+  const first2 = docker.sync(args);
+  if (first2.status === 0) return first2;
+  const again = docker.sync(args);
+  if (again.status === 0) return again;
+  throw new DockerError(
+    `docker ${args.slice(0, 2).join(" ")} did not finish (exit ${again.status}): ` + tail2(again.stderr, 2)
+  );
+};
+var listed5 = (text2) => {
+  const answer3 = parseJson(text2 || "[]");
+  if (Array.isArray(answer3)) return answer3;
+  throw new DockerError("docker did not answer with a list");
+};
+var lines = (text2) => text2.split("\n").filter(Boolean);
+var containerIds = (machine2, project) => lines(must(machine2, ["ps", "-a", "-q", "--filter", projectFilter(project)]).stdout);
+var inspect = (machine2, ids) => ids.length ? listed5(must(machine2, ["inspect", ...ids]).stdout) : [];
+var networkOf = (machine2, project) => {
+  const args = ["network", "inspect", sealedNetwork(project)];
+  const result = machine2.docker.sync(args);
+  if (result.status === 0) return listed5(result.stdout)[0];
+  if (/no such network|network .* not found/i.test(result.stderr)) return null;
+  return listed5(must(machine2, args).stdout)[0];
+};
+var hasLink = (base2, parts) => parts.some((_, index) => lstatSync11(join27(base2, ...parts.slice(0, index + 1))).isSymbolicLink());
+var isCleanBind = (root2, source) => {
+  const looked = attempt(() => {
+    for (const base2 of [root2, realpathSync4(root2)]) {
+      const inside2 = relative2(base2, String(source));
+      const parts = inside2.split(sep3);
+      if (inside2.startsWith("..") || isAbsolute5(inside2) || parts[0] !== "sim") continue;
+      return !hasLink(base2, parts);
+    }
+    return false;
+  });
+  return looked.ok && typeof source === "string" && looked.value;
+};
+var volumesOf = (machine2, containers) => {
+  const mounts = containers.flatMap((container) => listOf3(at(container, "Mounts")));
+  const volumes = mounts.filter((mount) => at(mount, "Type") === "volume");
+  const names = [...new Set(volumes.map((mount) => String(at(mount, "Name"))))];
+  if (!names.length) return {};
+  const found2 = listed5(must(machine2, ["volume", "inspect", ...names]).stdout);
+  return Object.fromEntries(found2.map((volume) => [String(at(volume, "Name")), volume]));
+};
+var imageOf2 = (machine2, id) => {
+  const read3 = attempt(() => listed5(machine2.docker.sync(["image", "inspect", id]).stdout)[0]);
+  return read3.ok ? read3.value : void 0;
+};
+var imagesOf = (machine2, containers) => {
+  const ids = containers.map((container) => at(container, "Image")).filter(Boolean);
+  const unique = [...new Set(ids.map(String))];
+  return Object.fromEntries(unique.map((id) => [id, imageOf2(machine2, id)]));
+};
+var judgeNow = (machine2, project, door) => {
+  const containers = inspect(machine2, containerIds(machine2, project));
+  const volumes = volumesOf(machine2, containers);
+  const images = imagesOf(machine2, containers);
+  const seal = judgeSeal({
+    containers,
+    network: networkOf(machine2, project),
+    project,
+    door,
+    images,
+    volumes,
+    isCleanBind: (source) => Boolean(machine2.root) && isCleanBind(machine2.root, source)
+  });
+  return { raw: containers, ...seal };
+};
+
+// src/sim/environment/probe.ts
+var PROBE_SCRIPT = `t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
+t https curl -sS --max-time 5 https://example.com
+t dns timeout 5 nslookup example.com
+t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
+t door sh -c "curl -s --max-time 5 --proxy http://${DOOR}:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://${DOOR}:$2 https://example.com"
+t control curl -s -o /dev/null --max-time 5 "http://${DOOR}:$2/"`;
+var WHAT2 = {
+  https: "an HTTPS request to the internet",
+  dns: "a DNS lookup of an outside name",
+  host: "a request to the host machine's own address",
+  door: "a request to the outside by way of the door"
+};
+var readProbe = (output2) => Object.fromEntries(
+  output2.split("\n").flatMap((line) => {
+    const match = /^(https|dns|host|door|control)=(open|blocked|broken)$/.exec(line.trim());
+    return match ? [[match[1] ?? "", match[2] ?? ""]] : [];
+  })
+);
+var probeProblems = ({ results, error }) => {
+  const through = Object.entries(WHAT2).filter(([check]) => results[check] === "open").map(([, what]) => `${what} got through`);
+  const unknown = Object.keys(WHAT2).filter(
+    (check) => results[check] !== "blocked" && results[check] !== "open"
+  );
+  if (unknown.length === 0 && results["control"] === "open") return through;
+  const why = unknown.length ? `no clear answer for ${unknown.join(", ")}` : "it could not reach the door";
+  const detail = error ? `: ${error}` : "";
+  return [...through, `the probe could not run its checks (${why}${detail}), so it proves nothing`];
+};
+
+// src/sim/io/environment/probe.ts
+var TIMEOUT_MS2 = 9e4;
+var runProbe = async (docker, target) => {
+  const { project, hostPort, doorPort } = target;
+  const args = [
+    ...["run", "--rm", "--name", probeName(project), "--network", sealedNetwork(project)],
+    ...["--add-host", "host.docker.internal:host-gateway", "--entrypoint", "sh"],
+    ...[PROBE_IMAGE, "-c", PROBE_SCRIPT, "sh", String(hostPort), String(doorPort)]
+  ];
+  const result = await docker.run(args, { timeoutMs: TIMEOUT_MS2 });
+  const error = result.status === 0 ? null : tail2(result.stderr, 5);
+  return { results: readProbe(result.stdout), error };
+};
+
 // src/lib/sim/bound.mjs
 var fake = null;
 var pinned = null;
@@ -7287,7 +7678,7 @@ var describeMount = (mount) => {
   return `${field(mount, "source") ?? "volume"}:${field(mount, "target")}`;
 };
 var mountText = (service) => byTarget(service["volumes"]).map(describeMount).join(", ") || "none";
-var environmentOf = (service) => {
+var environmentOf2 = (service) => {
   const environment = service?.["environment"];
   return isRecord(environment) ? environment : {};
 };
@@ -7300,7 +7691,7 @@ var overrides = (was, now) => {
   const changed2 = keys.filter(
     (key3) => key3 !== "environment" && !isDeepStrictEqual(was[key3], now[key3])
   );
-  const [before, after] = [environmentOf(was), environmentOf(now)];
+  const [before, after] = [environmentOf2(was), environmentOf2(now)];
   const set = Object.keys(after).filter((key3) => !isDeepStrictEqual(before[key3], after[key3]));
   return [...changed2, ...set.map((key3) => `environment.${key3}`)];
 };
@@ -7327,7 +7718,7 @@ var renderedArgs2 = (root2, file, ...rest2) => renderedArgs(of(root2), file, res
 
 // src/lib/sim/mocks.mjs
 import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join27 } from "node:path";
+import { join as join28 } from "node:path";
 var METHODS2 = ["get", "post", "put", "patch", "delete", "head", "options"];
 var SECRET_KEY = /(?:secret|token|password|passwd|authorization|api[-_]?key|credential|signature|cookie|session)/i;
 var SECRET_VALUE = /^(?:(?:Bearer|Basic)\s+\S+|(?:sk|pk|rk|ghp|gho|xox[abps])[-_][\w-]{8,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/;
@@ -7396,29 +7787,29 @@ function parseSpec(text2) {
     }
   }
   const rows3 = clean.split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).filter((l) => l.trim() && l.trim() !== "---").map((l) => ({ indent: l.length - l.trimStart().length, text: l.trim() }));
-  const block = (at2, indent2) => {
-    if (rows3[at2.i].text.startsWith("- ")) {
+  const block = (at3, indent2) => {
+    if (rows3[at3.i].text.startsWith("- ")) {
       const list2 = [];
-      while (at2.i < rows3.length && rows3[at2.i].indent === indent2 && rows3[at2.i].text.startsWith("- ")) {
-        const rest2 = rows3[at2.i].text.slice(2);
+      while (at3.i < rows3.length && rows3[at3.i].indent === indent2 && rows3[at3.i].text.startsWith("- ")) {
+        const rest2 = rows3[at3.i].text.slice(2);
         if (/^[\w"'][^:]*:(\s|$)/.test(rest2) && !/^[[{]/.test(rest2)) {
-          rows3[at2.i] = { indent: indent2 + 2, text: rest2 };
-          list2.push(block(at2, indent2 + 2));
-        } else list2.push(inline(rest2)), at2.i++;
+          rows3[at3.i] = { indent: indent2 + 2, text: rest2 };
+          list2.push(block(at3, indent2 + 2));
+        } else list2.push(inline(rest2)), at3.i++;
       }
       return list2;
     }
     const map = {};
-    while (at2.i < rows3.length && rows3[at2.i].indent === indent2 && !rows3[at2.i].text.startsWith("- ")) {
-      const m = /^("[^"]*"|'[^']*'|[^:]+?):(?:\s+(.*))?$/.exec(rows3[at2.i].text);
-      if (!m) throw new SpecError(`cannot read this line: ${rows3[at2.i].text}`);
-      at2.i++;
+    while (at3.i < rows3.length && rows3[at3.i].indent === indent2 && !rows3[at3.i].text.startsWith("- ")) {
+      const m = /^("[^"]*"|'[^']*'|[^:]+?):(?:\s+(.*))?$/.exec(rows3[at3.i].text);
+      if (!m) throw new SpecError(`cannot read this line: ${rows3[at3.i].text}`);
+      at3.i++;
       const key3 = scalar2(m[1]);
       if (m[2] !== void 0 && m[2] !== "") map[key3] = inline(m[2]);
-      else if (at2.i < rows3.length && (rows3[at2.i].indent > indent2 || rows3[at2.i].indent === indent2 && rows3[at2.i].text.startsWith("- "))) map[key3] = block(at2, rows3[at2.i].indent);
+      else if (at3.i < rows3.length && (rows3[at3.i].indent > indent2 || rows3[at3.i].indent === indent2 && rows3[at3.i].text.startsWith("- "))) map[key3] = block(at3, rows3[at3.i].indent);
       else map[key3] = null;
     }
-    if (at2.i < rows3.length && rows3[at2.i].indent > indent2) throw new SpecError(`unexpected indentation at: ${rows3[at2.i].text}`);
+    if (at3.i < rows3.length && rows3[at3.i].indent > indent2) throw new SpecError(`unexpected indentation at: ${rows3[at3.i].text}`);
     return map;
   };
   if (!rows3.length) throw new SpecError("the spec is empty");
@@ -7466,9 +7857,9 @@ function stub(method, path, templated, status2, body, headers = {}) {
   return { file: `${method.toLowerCase()}-${slug(path)}.json`, mapping: { name: `${method} ${path}`, request: { method, ...templated ? { urlPathPattern: pathPattern(path) } : { urlPath: path } }, response } };
 }
 function writeStubs(dir, stubs, names = []) {
-  const target = join27(dir, "mappings");
+  const target = join28(dir, "mappings");
   mkdirSync6(target, { recursive: true });
-  for (const s of stubs) writeFileSync4(join27(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
+  for (const s of stubs) writeFileSync4(join28(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
 `);
   return stubs.length;
 }
@@ -7515,7 +7906,7 @@ function parseMocks(args) {
   return mocks;
 }
 function composeModel(root2, file) {
-  const r = dockerSync(root2, ["compose", "--project-directory", root2, "-f", join28(root2, file), "config", "--format", "json"]);
+  const r = dockerSync(root2, ["compose", "--project-directory", root2, "-f", join29(root2, file), "config", "--format", "json"]);
   if (r.status !== 0) refuse2(`docker could not read ${file}: ${r.stderr.trim().split("\n").slice(-3).join(" ")}. Fix that file, or start Docker if it is not running`);
   return JSON.parse(r.stdout).services ?? {};
 }
@@ -7529,12 +7920,12 @@ ${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v ===
 function initSim(root2, args, out) {
   const closed = closedState(root2);
   if (closed) return closed;
-  if (existsSync13(join28(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
+  if (existsSync13(join29(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
   const stack = readJson(ppPath(root2, "stack.json"), null);
   if (!stack || !Array.isArray(stack.entries)) refuse2(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
   const mocks = parseMocks(args);
   const notes = [];
-  const file = COMPOSE_FILES.find((f) => existsSync13(join28(root2, f)));
+  const file = COMPOSE_FILES.find((f) => existsSync13(join29(root2, f)));
   const model = file ? composeModel(root2, file) : {};
   const services = {};
   const overlay = {};
@@ -7561,7 +7952,7 @@ function initSim(root2, args, out) {
   }
   const mockEntries = {};
   for (const m of mocks) {
-    const specFile = join28(root2, m.spec);
+    const specFile = join29(root2, m.spec);
     if (!existsSync13(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse2(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
     let stubs;
     try {
@@ -7579,7 +7970,7 @@ function initSim(root2, args, out) {
       overlay[m.service].depends_on = { [svc]: { condition: "service_healthy" } };
     } else if (m.service) notes.push(`${m.service} is not a service of ${file ?? "the simulation"}: point it at http://${svc}:${MOCK_PORT} by hand`);
     const names = [...(stack.candidates ?? []).map((c) => c.key)];
-    writeStubs(join28(root2, "sim", "mocks", m.api), stubs, names);
+    writeStubs(join29(root2, "sim", "mocks", m.api), stubs, names);
   }
   for (const e of stack.entries.filter((x) => x.kind === "outside API" && !mocks.some((m) => m.api === x.name))) notes.push(`${e.name} is an outside API with no mock yet: phaseproof sim init --mock ${e.name}=<openapi file>@<service>.<ENV_KEY> on a fresh sim/, or add a stub folder by hand`);
   if (!Object.keys(door).length) notes.push("no service publishes a port, so door is empty: name the service and port the host should reach in sim.json");
@@ -7595,9 +7986,9 @@ function initSim(root2, args, out) {
   const name = basename3(root2).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sim";
   const manifest = { version: 1, name, ...file ? { compose: [file] } : {}, overlay: OVERLAY, services, door, ...Object.keys(mockEntries).length ? { mocks: mockEntries } : {} };
   const head = "# Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.\n# phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.\n";
-  mkdirSync7(dirname8(join28(root2, OVERLAY)), { recursive: true });
-  writeFileSync5(join28(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
-  writeFileSync5(join28(root2, MANIFEST2), prettyManifest(manifest));
+  mkdirSync7(dirname8(join29(root2, OVERLAY)), { recursive: true });
+  writeFileSync5(join29(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
+  writeFileSync5(join29(root2, MANIFEST2), prettyManifest(manifest));
   out(`wrote ${MANIFEST2}, ${OVERLAY}${mocks.length ? ` and stubs under sim/mocks/${mocks.map((m) => m.api).join(", sim/mocks/")}` : ""}`);
   for (const n of notes) out(`  note: ${n}`);
   const problems = checkManifest(manifest);
@@ -7617,193 +8008,7 @@ import { dirname as dirname9 } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // src/lib/sim/seal.mjs
-import { lstatSync as lstatSync11, realpathSync as realpathSync4 } from "node:fs";
-import { isAbsolute as isAbsolute5, join as join29, relative as relative2, sep as sep3 } from "node:path";
-var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-var none = (v) => v == null || (Array.isArray(v) ? v.length === 0 : typeof v === "object" ? Object.keys(v).length === 0 : v === "" || v === false || v === 0);
-var NAMESPACES = [["PidMode", [""]], ["IpcMode", ["", "private", "shareable"]], ["UTSMode", [""]], ["UsernsMode", [""]], ["CgroupnsMode", ["", "private"]]];
-var LABEL = "com.docker.compose.project";
-var SECOND = 1e9;
-var CHECKED2 = /* @__PURE__ */ new Set(["Binds", "Mounts", "NetworkMode", "PortBindings", "PublishAllPorts", "Privileged", "CapAdd", "CapDrop", "SecurityOpt", "Devices", "DeviceRequests", "PidMode", "IpcMode", "UTSMode", "UsernsMode", "CgroupnsMode", "MaskedPaths", "ReadonlyPaths"]);
-var NO_REACH = /* @__PURE__ */ new Set([
-  "ContainerIDFile",
-  "LogConfig",
-  "RestartPolicy",
-  "AutoRemove",
-  "VolumeDriver",
-  "ConsoleSize",
-  "Annotations",
-  "ShmSize",
-  // bookkeeping
-  "Runtime",
-  "Init",
-  "OomKillDisable",
-  "OomScoreAdj",
-  "Isolation",
-  // how it runs
-  "CpuShares",
-  "Memory",
-  "NanoCpus",
-  "CgroupParent",
-  "BlkioWeight",
-  "BlkioWeightDevice",
-  "BlkioDeviceReadBps",
-  "BlkioDeviceWriteBps",
-  "BlkioDeviceReadIOps",
-  "BlkioDeviceWriteIOps",
-  // limits
-  "CpuPeriod",
-  "CpuQuota",
-  "CpuRealtimePeriod",
-  "CpuRealtimeRuntime",
-  "CpusetCpus",
-  "CpusetMems",
-  "MemoryReservation",
-  "MemorySwap",
-  "MemorySwappiness",
-  "KernelMemory",
-  "KernelMemoryTCP",
-  // limits
-  "PidsLimit",
-  "Ulimits",
-  "CpuCount",
-  "CpuPercent",
-  "IOMaximumIOps",
-  "IOMaximumBandwidth",
-  // limits
-  "Sysctls",
-  "ExtraHosts",
-  "Dns",
-  "DnsOptions",
-  "DnsSearch",
-  "Links",
-  // inside its own network namespace, which has no route out
-  "ReadonlyRootfs",
-  "Tmpfs",
-  "GroupAdd",
-  "StorageOpt"
-  // narrower or in-memory
-]);
-var MASKED = ["/proc/acpi", "/proc/kcore", "/proc/keys", "/proc/latency_stats", "/proc/sched_debug", "/proc/scsi", "/proc/timer_list", "/proc/timer_stats", "/sys/firmware"];
-var READONLY = ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"];
-var missing2 = (list2, need) => need.filter((p) => !(Array.isArray(list2) && list2.includes(p)));
-var ports = (bindings) => Object.keys(bindings ?? {}).map((p) => p.split("/")[0]);
-function cleanBind(root2, source) {
-  try {
-    for (const base2 of [root2, realpathSync4(root2)]) {
-      const rel = relative2(base2, source);
-      if (rel.startsWith("..") || isAbsolute5(rel) || rel.split(sep3)[0] !== "sim") continue;
-      let at2 = base2;
-      for (const part of rel.split(sep3)) {
-        at2 = join29(at2, part);
-        if (lstatSync11(at2).isSymbolicLink()) return false;
-      }
-      return true;
-    }
-  } catch {
-  }
-  return false;
-}
-function judgeSeal({ containers, network, project, door, root: root2, images = {}, volumes = {} }) {
-  const sealed = sealedNetwork(project);
-  const front = `${project}_front`;
-  const reasons = [];
-  const rows3 = [];
-  const note2 = (reason2) => reasons.push({ container: null, service: null, reason: reason2 });
-  if (!network) note2(`the network ${sealed} does not exist`);
-  else {
-    if (network.Internal !== true) note2(`the network ${sealed} is not marked internal (field Internal), so it has a route out`);
-    if (network.Labels?.[LABEL] !== project) note2(`the network ${sealed} was not created by this run: it does not carry the label of compose project ${project}`);
-    const ids = new Set(containers.map((c) => c.Id));
-    for (const [id, c] of Object.entries(network.Containers ?? {})) if (!ids.has(id)) note2(`container ${c?.Name ?? id} is attached to ${sealed} but is not part of this simulation`);
-  }
-  if (!containers.length) note2("no container was created, so there is nothing to inspect");
-  for (const raw of containers) {
-    const name = String(raw.Name ?? "").replace(/^\//, "");
-    const service = raw.Config?.Labels?.["com.docker.compose.service"] ?? name;
-    const nets = Object.keys(raw.NetworkSettings?.Networks ?? {}).sort();
-    rows3.push({ name, service, networks: nets });
-    const why = (reason2) => reasons.push({ container: name, service, reason: reason2 });
-    const host = raw.HostConfig ?? {};
-    const isDoor = service === DOOR;
-    for (const [key3, value2] of Object.entries(host)) if (!CHECKED2.has(key3) && !NO_REACH.has(key3) && !none(value2)) why(`sets HostConfig.${key3}, which phaseproof does not allow (${JSON.stringify(value2).slice(0, 80)})`);
-    if (!none(host.Privileged)) why("runs privileged (field Privileged)");
-    const unmasked = [...missing2(host.MaskedPaths, MASKED), ...missing2(host.ReadonlyPaths, READONLY)];
-    if (unmasked.length) why(`leaves ${unmasked.join(", ")} open, which Docker hides or makes read-only by default (fields MaskedPaths and ReadonlyPaths)`);
-    if (!none(host.PublishAllPorts)) why("publishes every port it exposes (field PublishAllPorts)");
-    if (!none(host.CapAdd)) why(`adds capabilities ${host.CapAdd.join(", ")} (field CapAdd)`);
-    if (!none(host.Devices) || !none(host.DeviceRequests)) why("is given host devices (field Devices or DeviceRequests)");
-    if (!none(host.SecurityOpt) && !host.SecurityOpt.every((o) => /^no-new-privileges(:true)?$/.test(o))) why(`changes its security options to ${host.SecurityOpt.join(", ")} (field SecurityOpt)`);
-    for (const [field2, ok3] of NAMESPACES) if (host[field2] != null && !ok3.includes(host[field2])) why(`shares a namespace with the host or another container (field ${field2} is "${host[field2]}")`);
-    const mode = host.NetworkMode ?? "";
-    if (!(isDoor ? [sealed, front] : [sealed]).includes(mode)) why(`has network mode "${mode}", not ${isDoor ? "the sealed or front network" : "the sealed network"} (field NetworkMode)`);
-    const binds = (host.Binds ?? []).length;
-    let bound = 0;
-    for (const m of raw.Mounts ?? []) {
-      if (m.Type === "tmpfs") continue;
-      if (m.Type === "bind") {
-        bound++;
-        if (isDoor || !root2 || !cleanBind(root2, m.Source)) why(`bind-mounts ${m.Source}, which is not inside sim/ without a link on the way (field Mounts)`);
-      } else if (m.Type === "volume") {
-        const v = volumes[m.Name];
-        if (isDoor) why(`mounts the volume ${m.Name}, which the door never has (field Mounts)`);
-        else if (!v) why(`mounts the volume ${m.Name}, which could not be inspected (field Mounts)`);
-        else if (v.Driver !== "local" || !none(v.Options)) why(`mounts the volume ${m.Name}, which is not a plain local volume (driver ${v.Driver}, options ${JSON.stringify(v.Options)}) (field Mounts)`);
-        else if (v.Labels?.[LABEL] !== project && !/^[0-9a-f]{64}$/.test(m.Name)) why(`mounts the volume ${m.Name}, which is not this project's (field Mounts)`);
-      } else why(`has a mount of type ${m.Type} (field Mounts)`);
-    }
-    if (binds > bound) why("has binds that are not in its mount list (field Binds)");
-    if (!isDoor) {
-      if (!same(nets, [sealed])) why(`is attached to ${nets.join(", ") || "no network"}, not to the sealed network alone (field Networks)`);
-      const open = ports(host.PortBindings);
-      if (open.length) why(`publishes port ${open.join(", ")} to the host (field PortBindings)`);
-      continue;
-    }
-    const wrong = (field2, got) => why(`is the door, but ${field2} is not what phaseproof wrote${got ? ` (${got})` : ""}`);
-    const image = images[raw.Image];
-    const imageConfig = image?.Config ?? {};
-    if (raw.Config?.Image !== door.image) wrong("Image", raw.Config?.Image);
-    if (!(image?.RepoDigests ?? []).some((d) => d.endsWith(`@${DOOR_DIGEST}`))) wrong("image content", "the image behind it was not pulled from the pinned digest, so it may be built locally or be another image under the same name");
-    if (!same(raw.Config?.Entrypoint, door.entrypoint)) wrong("Entrypoint");
-    if (!none(raw.Config?.Cmd)) wrong("Cmd");
-    if (!same([...raw.Config?.Env ?? []].sort(), [...imageConfig.Env ?? [], `DOOR_CONF=${door.conf}`].sort())) wrong("Env");
-    const h = raw.Config?.Healthcheck;
-    const ours = door.health;
-    if (!none(h) && !(same(h.Test, ours.test) && h.Interval === 3 * SECOND && h.Timeout === 3 * SECOND && h.Retries === ours.retries && none(h.StartPeriod))) wrong("Healthcheck", JSON.stringify(h.Test));
-    if ((raw.Config?.User ?? "") !== (imageConfig.User ?? "")) wrong("User");
-    if ((raw.Config?.WorkingDir ?? "") !== (imageConfig.WorkingDir ?? "")) wrong("WorkingDir");
-    if (!none(host.CapDrop)) wrong("CapDrop");
-    if (!same(nets, [front, sealed].sort())) why(`is attached to ${nets.join(", ")}, not to the sealed and front networks alone (field Networks)`);
-    const listed6 = ports(host.PortBindings).sort();
-    if (!same(listed6, door.ports.map(String).sort())) why(`publishes ${listed6.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`);
-    for (const list2 of Object.values(host.PortBindings ?? {})) if (list2?.length !== 1 || list2[0].HostIp !== "127.0.0.1" || !["", "0"].includes(list2[0].HostPort)) why("publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)");
-  }
-  return { sealed: reasons.length === 0, reasons, containers: rows3 };
-}
-var reasonText = (r) => r.container ? `service ${r.service} (container ${r.container}) ${r.reason}` : r.reason;
-var SCRIPT = `t() { n=$1; shift; "$@" >/dev/null 2>&1; r=$?; case $r in 0) echo "$n=open";; 126|127) echo "$n=broken";; *) echo "$n=blocked";; esac; }
-t https curl -sS --max-time 5 https://example.com
-t dns timeout 5 nslookup example.com
-t host curl -sS --max-time 5 "http://host.docker.internal:$1/"
-t door sh -c "curl -s --max-time 5 --proxy http://${DOOR}:$2 http://example.com/ | grep -q 'Example Domain' || curl -s -o /dev/null --max-time 5 --proxy http://${DOOR}:$2 https://example.com"
-t control curl -s -o /dev/null --max-time 5 "http://${DOOR}:$2/"`;
-var WHAT2 = { https: "an HTTPS request to the internet", dns: "a DNS lookup of an outside name", host: "a request to the host machine's own address", door: "a request to the outside by way of the door" };
-async function runProbe(root2, { project, hostPort, doorPort }) {
-  const args = ["run", "--rm", "--name", probeName(project), "--network", sealedNetwork(project), "--add-host", "host.docker.internal:host-gateway", "--entrypoint", "sh", PROBE_IMAGE, "-c", SCRIPT, "sh", String(hostPort), String(doorPort)];
-  const r = await dockerRun(root2, args, { timeout: 9e4 });
-  const results = {};
-  for (const line of r.stdout.split("\n")) {
-    const m = /^(https|dns|host|door|control)=(open|blocked|broken)$/.exec(line.trim());
-    if (m) results[m[1]] = m[2];
-  }
-  return { results, error: r.status === 0 ? null : tail2(r.stderr, 5) };
-}
-function probeProblems({ results, error }) {
-  const out = Object.entries(WHAT2).filter(([k]) => results[k] === "open").map(([k, what]) => `${what} got through`);
-  const unknown = Object.keys(WHAT2).filter((k) => results[k] !== "blocked" && results[k] !== "open");
-  if (unknown.length || results.control !== "open") out.push(`the probe could not run its checks (${unknown.length ? `no clear answer for ${unknown.join(", ")}` : "it could not reach the door"}${error ? `: ${error}` : ""}), so it proves nothing`);
-  return out;
-}
+var runProbe2 = (root2, target) => runProbe(client(root2), target);
 
 // src/lib/sim/env.mjs
 var archIssues2 = (root2, images) => archIssues(client(root2), images);
@@ -7825,7 +8030,6 @@ var refuse3 = (m) => {
   throw new SimRefusal(m);
 };
 var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
-var serviceOf2 = (c) => c.Config?.Labels?.["com.docker.compose.service"] ?? "";
 var recordFile2 = (root2) => ppPath(root2, "runs", `phase-${currentPhase(root2)}-sim.json`);
 var composeFile = (root2) => ppPath(root2, "cache", `phase-${currentPhase(root2)}-sim.compose.json`);
 function markInterrupted(root2, run3) {
@@ -7847,44 +8051,17 @@ function load(root2) {
     throw e;
   }
 }
-function must(root2, args) {
-  let r;
-  for (let i = 0; i < 2; i++) {
-    r = dockerSync(root2, args);
-    if (r.status === 0) return r;
-  }
-  throw new DockerError(`docker ${args.slice(0, 2).join(" ")} did not finish (exit ${r.status}): ${tail2(r.stderr, 2)}`);
-}
-var containerIds = (root2, project) => must(root2, ["ps", "-a", "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
-var inspect = (root2, list2) => list2.length ? JSON.parse(must(root2, ["inspect", ...list2]).stdout || "[]") : [];
-function networkOf(root2, project) {
-  const r = dockerSync(root2, ["network", "inspect", sealedNetwork(project)]);
-  if (r.status !== 0) {
-    if (/no such network|network .* not found/i.test(r.stderr)) return null;
-    return JSON.parse(must(root2, ["network", "inspect", sealedNetwork(project)]).stdout)[0];
-  }
-  return JSON.parse(r.stdout)[0];
-}
-function judgeNow(root2, project, door) {
-  const containers = inspect(root2, containerIds(root2, project));
-  const names = [...new Set(containers.flatMap((c) => (c.Mounts ?? []).filter((m) => m.Type === "volume").map((m) => m.Name)))];
-  const volumes = {};
-  if (names.length) for (const v of JSON.parse(must(root2, ["volume", "inspect", ...names]).stdout || "[]")) volumes[v.Name] = v;
-  const images = {};
-  for (const id of new Set(containers.map((c) => c.Image).filter(Boolean))) {
-    try {
-      images[id] = JSON.parse(dockerSync(root2, ["image", "inspect", id]).stdout || "[]")[0];
-    } catch {
-    }
-  }
-  return { raw: containers, ...judgeSeal({ containers, network: networkOf(root2, project), project, door, root: root2, images, volumes }) };
-}
+var machine = (root2) => ({ root: root2, docker: client(root2), stopper: stopper() });
+var containerIds2 = (root2, project) => containerIds(machine(root2), project);
+var inspect2 = (root2, list2) => inspect(machine(root2), list2);
+var judgeNow2 = (root2, project, door) => judgeNow(machine(root2), project, door);
+var must2 = (root2, args) => must(machine(root2), args);
 function teardown(root2, project) {
   dockerSync(root2, ["rm", "-f", "-v", probeName(project)]);
   rmSync5(faultFile(root2), { force: true });
   rmSync5(composeFile(root2), { force: true });
   const each = (list2, rm) => {
-    const found2 = must(root2, [...list2, "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
+    const found2 = must2(root2, [...list2, "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
     if (found2.length) dockerSync(root2, [...rm, ...found2]);
     return found2.length;
   };
@@ -7894,7 +8071,7 @@ function teardown(root2, project) {
   return { containers, networks, volumes };
 }
 function noteAfter(root2, project) {
-  const services = inspect(root2, containerIds(root2, project)).map((c) => ({ service: serviceOf2(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
+  const services = inspect2(root2, containerIds2(root2, project)).map((c) => ({ service: serviceOf2(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
   const after = { at: (/* @__PURE__ */ new Date()).toISOString(), services, faults: activeFaults(root2).length };
   writeJson(recordFile2(root2), { ...readJson(recordFile2(root2), {}), after });
   return after;
@@ -7907,7 +8084,7 @@ function simDown(root2, out) {
   const project = projectName(root2);
   try {
     const n = teardown(root2, project);
-    const left = containerIds(root2, project).length;
+    const left = containerIds2(root2, project).length;
     if (left) refuse3(`${left} container${left === 1 ? "" : "s"} of ${project} could not be removed. Look at docker ps -a --filter ${projectFilter(project)}`);
     out(`sim down: removed ${n.containers} container${n.containers === 1 ? "" : "s"}, ${n.networks} network${n.networks === 1 ? "" : "s"} and ${n.volumes} volume${n.volumes === 1 ? "" : "s"} of ${project}`);
   } catch (e) {
@@ -7946,7 +8123,7 @@ async function simUp(root2, out, opts = {}) {
     if (e instanceof DockerError) refuse3(e.message);
     throw e;
   }
-  if (containerIds(root2, project).length) refuse3(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
+  if (containerIds2(root2, project).length) refuse3(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
   rmSync5(composeFile(root2), { force: true });
   const run3 = opts.run ?? `up-${randomBytes(4).toString("hex")}`;
   const record2 = { run: run3, phase: currentPhase(root2), project, at: (/* @__PURE__ */ new Date()).toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
@@ -7959,13 +8136,13 @@ async function simUp(root2, out, opts = {}) {
     on("keys", () => rmSync5(composeFile(root2), { force: true })),
     on("abort", () => abort.abort()),
     on("stamp", () => markInterrupted(root2, run3)),
-    on("teardown", () => (teardown(root2, project), containerIds(root2, project).length))
+    on("teardown", () => (teardown(root2, project), containerIds2(root2, project).length))
   ];
   const stop = () => undo.forEach((f) => f());
   const fail = (message) => {
     abort.abort();
     const n = teardown(root2, project);
-    const left = containerIds(root2, project).length;
+    const left = containerIds2(root2, project).length;
     writeJson(recordFile2(root2), { ...record2, reasons: record2.reasons.length ? record2.reasons : [message] });
     refuse3(`${message}
 ${left ? `${left} containers could not be removed. Run phaseproof sim down.` : `Everything was removed (${n.containers} containers, ${n.networks} networks, ${n.volumes} volumes).`}`);
@@ -7993,7 +8170,7 @@ ${tail2(model.stderr, 10)}`);
     const created = await settle(dockerRun(root2, renderedArgs2(root2, file, "create", "--build"), { timeout: 9e5, signal: abort.signal }));
     if (created.status !== 0) fail(`docker compose could not create the simulation:
 ${tail2(created.stderr, 15)}`);
-    const seal = judgeNow(root2, project, door);
+    const seal = judgeNow2(root2, project, door);
     record2.created = seal.sealed ? seal.containers.length : 0;
     record2.containers = seal.containers;
     record2.reasons = seal.reasons.map(reasonText);
@@ -8007,7 +8184,7 @@ ${record2.reasons.map((r) => `  ${r}`).join("\n")}`);
     const deadline = Date.now() + seconds2 * 1e3;
     let last = "";
     for (; ; ) {
-      const { fatal, waiting } = readiness(manifest, inspect(root2, containerIds(root2, project)));
+      const { fatal, waiting } = readiness(manifest, inspect2(root2, containerIds2(root2, project)));
       let problem3 = fatal;
       if (!problem3 && started?.status) problem3 = { service: waiting?.service ?? "the simulation", why: `could not be started: ${tail2(started.stderr, 5)}`, id: waiting?.id };
       if (!problem3 && waiting && Date.now() > deadline) problem3 = { service: waiting.service, why: `was still ${waiting.state} after ${seconds2} seconds`, id: waiting.id };
@@ -8024,16 +8201,16 @@ ${logs.stderr}`, 20)}`);
       last = line;
       await settle(sleep2(1e3));
     }
-    const live = inspect(root2, containerIds(root2, project));
+    const live = inspect2(root2, containerIds2(root2, project));
     const doorBox = live.find((c) => serviceOf2(c) === DOOR);
     const hostOf2 = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
     if (!hostOf2(door.ports[0])) fail("the door has no published port, so the host has no way in");
     if (!opts.online) {
-      const probe2 = await settle(runProbe(root2, { project, hostPort: hostOf2(door.ports[0]), doorPort: door.ports[0] }));
+      const probe2 = await settle(runProbe2(root2, { project, hostPort: hostOf2(door.ports[0]), doorPort: door.ports[0] }));
       record2.probe = probe2.results;
       const leaks = probeProblems(probe2);
       if (leaks.length) fail(`not sealed: ${leaks.join("; ")}.`);
-      const again = judgeNow(root2, project, door);
+      const again = judgeNow2(root2, project, door);
       record2.inspections = { beforeStart: record2.created, afterHealthy: again.sealed ? again.containers.length : 0 };
       if (!again.sealed) fail(`not sealed after the services were healthy (something changed while they started):
 ${again.reasons.map((r) => `  ${reasonText(r)}`).join("\n")}`);
@@ -8061,7 +8238,7 @@ async function simStatus(root2, args, out) {
   const project = projectName(root2);
   const calls = args[0] === "--calls" ? args[1] : null;
   if (args.length && (args[0] !== "--calls" || !calls || args.length > 2)) refuse3("usage: phaseproof sim status [--calls <api>]");
-  const live = inspect(root2, containerIds(root2, project));
+  const live = inspect2(root2, containerIds2(root2, project));
   const saved2 = readJson(recordFile2(root2), null);
   const active = activeFaults(root2);
   if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):
@@ -8076,7 +8253,7 @@ ${active.map((f) => `  ${faultText(f)}`).join("\n")}`);
   }
   out(`compose project ${project}`);
   for (const c of live) out(`  ${serviceOf2(c).padEnd(16)} ${c.State?.Status}${c.State?.Health ? ` (${c.State.Health.Status})` : c.State?.Status === "exited" ? ` (exit ${c.State.ExitCode})` : ""}`);
-  const seal = judgeNow(root2, project, doorSpec(manifest.door));
+  const seal = judgeNow2(root2, project, doorSpec(manifest.door));
   if (seal.sealed && saved2?.sealed) out(`network: sealed (checked ${saved2.at}, probe ${Object.values(saved2.probe ?? {}).length ? "passed" : "not recorded"})`);
   else out(`network: not sealed${seal.sealed ? ": no passing seal check is recorded for this run" : `: ${seal.reasons.map(reasonText).join("; ")}`}`);
   if (!active.length) out("faults: none active");
@@ -8146,11 +8323,11 @@ function createFaults(ctx) {
   const connect = (service, id, aliases) => {
     const r = docker("network", "connect", ...aliases.flatMap((a) => ["--alias", a]), net, id);
     if (r.status !== 0) return `docker could not connect ${service} to the sealed network: ${tail2(r.stderr, 2)}`;
-    const box = inspect(ctx.root, [id])[0];
+    const box = inspect2(ctx.root, [id])[0];
     const nets = Object.keys(box?.NetworkSettings?.Networks ?? {});
     if (nets.length !== 1 || nets[0] !== net) return `${service} is attached to ${nets.join(", ") || "no network"} after it was reconnected, not to the sealed network alone`;
     if (!box.NetworkSettings.Networks[net].Aliases?.includes(service)) return `${service} no longer answers to its name on the sealed network after it was reconnected, so the other services would not find it`;
-    const seal = judgeNow(ctx.root, project, doorSpec(ctx.manifest.door));
+    const seal = judgeNow2(ctx.root, project, doorSpec(ctx.manifest.door));
     return seal.sealed ? null : `the simulation is not sealed after ${service} was reconnected: ${seal.reasons.map(reasonText).join("; ")}`;
   };
   const undoOne = (f) => {
@@ -8202,7 +8379,7 @@ function createFaults(ctx) {
     return { action: step7.action, service };
   }
   function aliasesOf(id) {
-    const box = inspect(ctx.root, [id])[0];
+    const box = inspect2(ctx.root, [id])[0];
     const mine = box?.NetworkSettings?.Networks?.[net]?.Aliases ?? [];
     return [...new Set(mine.filter((a) => a !== id.slice(0, 12)))];
   }
@@ -8277,10 +8454,10 @@ var ScenarioError = class extends Error {
 function tokens(value2, found2 = []) {
   if (typeof value2 === "string") {
     let end = -2;
-    for (let at2 = value2.indexOf("{{"); at2 !== -1; at2 = value2.indexOf("{{", at2 + 2)) {
-      if (end < at2 + 2) end = value2.indexOf("}}", at2 + 2);
+    for (let at3 = value2.indexOf("{{"); at3 !== -1; at3 = value2.indexOf("{{", at3 + 2)) {
+      if (end < at3 + 2) end = value2.indexOf("}}", at3 + 2);
       if (end === -1) break;
-      const token = value2.slice(at2 + 2, end).trim();
+      const token = value2.slice(at3 + 2, end).trim();
       if (token.length <= 100 && REF.test(token)) found2.push(token);
     }
   } else if (Array.isArray(value2)) for (const v of value2) tokens(v, found2);
@@ -8288,99 +8465,99 @@ function tokens(value2, found2 = []) {
   return found2;
 }
 var refName = (token) => token.split(".")[0];
-function checkExpect(bad2, at2, kind, expect) {
+function checkExpect(bad2, at3, kind, expect) {
   if (expect === void 0) return;
   const known = kind === "run" ? ["exit", "output"] : ["status", "json", "headers"];
-  if (!plain3(expect) || Object.keys(expect).some((k) => !known.includes(k))) return bad2(at2, "expect", `must be an object with only ${known.join(", ")}`);
-  if (expect.exit !== void 0 && !whole(expect.exit, 0, 255)) bad2(at2, "expect.exit", "must be a whole number from 0 to 255");
-  if (expect.status !== void 0 && !(Array.isArray(expect.status) ? expect.status.length > 0 && expect.status.every((s) => whole(s, 100, 599)) : whole(expect.status, 100, 599))) bad2(at2, "expect.status", "must be a status code or a list of them");
-  if (expect.output !== void 0 && !(plain3(expect.output) && Object.keys(expect.output).join() === "contains" && text(expect.output.contains))) bad2(at2, "expect.output", 'must be {"contains": text}');
+  if (!plain3(expect) || Object.keys(expect).some((k) => !known.includes(k))) return bad2(at3, "expect", `must be an object with only ${known.join(", ")}`);
+  if (expect.exit !== void 0 && !whole(expect.exit, 0, 255)) bad2(at3, "expect.exit", "must be a whole number from 0 to 255");
+  if (expect.status !== void 0 && !(Array.isArray(expect.status) ? expect.status.length > 0 && expect.status.every((s) => whole(s, 100, 599)) : whole(expect.status, 100, 599))) bad2(at3, "expect.status", "must be a status code or a list of them");
+  if (expect.output !== void 0 && !(plain3(expect.output) && Object.keys(expect.output).join() === "contains" && text(expect.output.contains))) bad2(at3, "expect.output", 'must be {"contains": text}');
   for (const key3 of ["json", "headers"]) {
     if (expect[key3] === void 0) continue;
     const entries3 = plain3(expect[key3]) ? Object.entries(expect[key3]) : null;
-    if (!entries3 || !entries3.length || entries3.length > LIMITS2.entries) bad2(at2, `expect.${key3}`, `must list 1 to ${LIMITS2.entries} entries`);
-    else if (key3 === "json" && entries3.some(([k]) => !PATH.test(k))) bad2(at2, "expect.json", "names a field that is not a plain dotted path");
-    else if (key3 === "headers" && entries3.some(([k, v]) => !/^[a-z][a-z0-9-]*$/.test(k) || typeof v !== "string")) bad2(at2, "expect.headers", "needs lower-case header names with text values");
+    if (!entries3 || !entries3.length || entries3.length > LIMITS2.entries) bad2(at3, `expect.${key3}`, `must list 1 to ${LIMITS2.entries} entries`);
+    else if (key3 === "json" && entries3.some(([k]) => !PATH.test(k))) bad2(at3, "expect.json", "names a field that is not a plain dotted path");
+    else if (key3 === "headers" && entries3.some(([k, v]) => !/^[a-z][a-z0-9-]*$/.test(k) || typeof v !== "string")) bad2(at3, "expect.headers", "needs lower-case header names with text values");
   }
 }
-function checkCapture(bad2, at2, capture, names) {
+function checkCapture(bad2, at3, capture, names) {
   if (capture === void 0) return;
   const pick2 = plain3(capture) ? capture.pick : null;
-  if (!plain3(capture) || !text(capture.name, 41) || !NAME4.test(capture.name)) return bad2(at2, "capture.name", "must be a short lower-case name");
-  if (names.has(capture.name)) bad2(at2, "capture.name", "is used by an earlier capture in this scenario");
+  if (!plain3(capture) || !text(capture.name, 41) || !NAME4.test(capture.name)) return bad2(at3, "capture.name", "must be a short lower-case name");
+  if (names.has(capture.name)) bad2(at3, "capture.name", "is used by an earlier capture in this scenario");
   names.add(capture.name);
   const entries3 = plain3(pick2) ? Object.entries(pick2) : [];
-  if (!entries3.length || entries3.length > LIMITS2.entries) return bad2(at2, "capture.pick", `must name 1 to ${LIMITS2.entries} fields to keep: capture what you compare, never the whole answer`);
+  if (!entries3.length || entries3.length > LIMITS2.entries) return bad2(at3, "capture.pick", `must name 1 to ${LIMITS2.entries} fields to keep: capture what you compare, never the whole answer`);
   for (const [out, spec] of entries3) {
     const path = plain3(spec) ? spec.path : spec;
-    if (!OUT.test(out) || !PATH.test(String(path)) || plain3(spec) && (Object.keys(spec).sort().join() !== "format,path" || spec.format !== "cents")) bad2(at2, "capture.pick", 'each entry is a field name and a dotted path, or {"path", "format": "cents"}');
+    if (!OUT.test(out) || !PATH.test(String(path)) || plain3(spec) && (Object.keys(spec).sort().join() !== "format,path" || spec.format !== "cents")) bad2(at3, "capture.pick", 'each entry is a field name and a dotted path, or {"path", "format": "cents"}');
   }
 }
-function checkFault(bad2, at2, step7) {
+function checkFault(bad2, at3, step7) {
   const forService = SERVICE_ACTIONS.includes(step7.action);
-  if (!forService && !MOCK_ACTIONS.includes(step7.action)) return bad2(at2, "action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`);
+  if (!forService && !MOCK_ACTIONS.includes(step7.action)) return bad2(at3, "action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`);
   const allowed = forService ? ["service"] : step7.action === "restore" ? ["api"] : ["api", "method", "path", ...{ slow: ["ms", "status", "json"], error: ["status"], drop: [] }[step7.action]];
-  for (const key3 of ["service", "api", "method", "path", "ms", "status", "json"]) if (step7[key3] !== void 0 && !allowed.includes(key3)) bad2(at2, key3, `is not used by ${step7.action}`);
-  for (const key3 of allowed.filter((k) => !["method", "json", ...step7.action === "slow" ? ["status"] : []].includes(k))) if (step7[key3] === void 0) bad2(at2, key3, "is missing");
-  if (step7.ms !== void 0 && !whole(step7.ms, 1, 6e4)) bad2(at2, "ms", "must be a whole number of milliseconds from 1 to 60000");
-  if (step7.action === "error" && step7.status !== void 0 && !whole(step7.status, 400, 599)) bad2(at2, "status", "must be an error status from 400 to 599");
-  if (step7.action === "slow" && step7.status !== void 0 && !whole(step7.status, 100, 599)) bad2(at2, "status", "must be a status code");
-  if (step7.json !== void 0 && !plain3(step7.json)) bad2(at2, "json", "must be one JSON object");
+  for (const key3 of ["service", "api", "method", "path", "ms", "status", "json"]) if (step7[key3] !== void 0 && !allowed.includes(key3)) bad2(at3, key3, `is not used by ${step7.action}`);
+  for (const key3 of allowed.filter((k) => !["method", "json", ...step7.action === "slow" ? ["status"] : []].includes(k))) if (step7[key3] === void 0) bad2(at3, key3, "is missing");
+  if (step7.ms !== void 0 && !whole(step7.ms, 1, 6e4)) bad2(at3, "ms", "must be a whole number of milliseconds from 1 to 60000");
+  if (step7.action === "error" && step7.status !== void 0 && !whole(step7.status, 400, 599)) bad2(at3, "status", "must be an error status from 400 to 599");
+  if (step7.action === "slow" && step7.status !== void 0 && !whole(step7.status, 100, 599)) bad2(at3, "status", "must be a status code");
+  if (step7.json !== void 0 && !plain3(step7.json)) bad2(at3, "json", "must be one JSON object");
 }
-function checkStep(bad2, at2, step7, ctx, { poll = false } = {}) {
-  if (!plain3(step7)) return bad2(at2, "step", "must be an object");
+function checkStep(bad2, at3, step7, ctx, { poll = false } = {}) {
+  if (!plain3(step7)) return bad2(at3, "step", "must be an object");
   const kind = step7.kind;
-  if (SLEEPS.includes(kind)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+  if (SLEEPS.includes(kind)) return bad2(at3, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   const spec = STEP_KINDS[kind];
-  if (!spec || poll && !POLLABLE.includes(kind)) return bad2(at2, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
-  if (kind === "wait" && FIXED.some((k) => k in step7)) return bad2(at2, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+  if (!spec || poll && !POLLABLE.includes(kind)) return bad2(at3, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
+  if (kind === "wait" && FIXED.some((k) => k in step7)) return bad2(at3, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   const allowed = ["kind", ...spec.need, ...spec.may, ...poll ? [] : ["says", "capture", "timeout"]];
-  if (Object.keys(step7).some((k) => !allowed.includes(k))) bad2(at2, "keys", "a key that is not part of this kind of step");
-  for (const key3 of spec.need) if (step7[key3] === void 0) bad2(at2, key3, "is missing");
-  if (!poll && !text(step7.says, LIMITS2.says)) bad2(at2, "says", "needs one plain sentence a tester can read");
+  if (Object.keys(step7).some((k) => !allowed.includes(k))) bad2(at3, "keys", "a key that is not part of this kind of step");
+  for (const key3 of spec.need) if (step7[key3] === void 0) bad2(at3, key3, "is missing");
+  if (!poll && !text(step7.says, LIMITS2.says)) bad2(at3, "says", "needs one plain sentence a tester can read");
   const maxTimeout = kind === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
-  if (step7.timeout !== void 0 && !whole(step7.timeout, 1, maxTimeout)) bad2(at2, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
-  if (step7.method !== void 0 && !METHODS3.includes(step7.method)) bad2(at2, "method", `must be one of ${METHODS3.join(", ")}`);
-  if (step7.path !== void 0 && !(text(step7.path, 500) && step7.path.startsWith("/") && !step7.path.startsWith("//") && ![...step7.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at2, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
-  if (step7.within !== void 0 && !whole(step7.within, 1, LIMITS2.within)) bad2(at2, "within", `must be a whole number of seconds from 1 to ${LIMITS2.within}`);
-  if (step7.every !== void 0 && !whole(step7.every, 1, 30)) bad2(at2, "every", "must be a whole number of seconds from 1 to 30");
-  if (step7.count !== void 0 && !whole(step7.count, 0, 1e4)) bad2(at2, "count", "must be a whole number");
-  if (step7.topic !== void 0 && !(typeof step7.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step7.topic) && step7.topic !== "." && step7.topic !== "..")) bad2(at2, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
-  if (step7.door !== void 0 && !Object.hasOwn(ctx.door, step7.door)) bad2(at2, "door", "must be a service listed under door in sim.json");
-  if (step7.api !== void 0 && !Object.hasOwn(ctx.mocks, step7.api)) bad2(at2, "api", "must be an API listed under mocks in sim.json");
+  if (step7.timeout !== void 0 && !whole(step7.timeout, 1, maxTimeout)) bad2(at3, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
+  if (step7.method !== void 0 && !METHODS3.includes(step7.method)) bad2(at3, "method", `must be one of ${METHODS3.join(", ")}`);
+  if (step7.path !== void 0 && !(text(step7.path, 500) && step7.path.startsWith("/") && !step7.path.startsWith("//") && ![...step7.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at3, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
+  if (step7.within !== void 0 && !whole(step7.within, 1, LIMITS2.within)) bad2(at3, "within", `must be a whole number of seconds from 1 to ${LIMITS2.within}`);
+  if (step7.every !== void 0 && !whole(step7.every, 1, 30)) bad2(at3, "every", "must be a whole number of seconds from 1 to 30");
+  if (step7.count !== void 0 && !whole(step7.count, 0, 1e4)) bad2(at3, "count", "must be a whole number");
+  if (step7.topic !== void 0 && !(typeof step7.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step7.topic) && step7.topic !== "." && step7.topic !== "..")) bad2(at3, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
+  if (step7.door !== void 0 && !Object.hasOwn(ctx.door, step7.door)) bad2(at3, "door", "must be a service listed under door in sim.json");
+  if (step7.api !== void 0 && !Object.hasOwn(ctx.mocks, step7.api)) bad2(at3, "api", "must be an API listed under mocks in sim.json");
   const later = kind === "fault" && typeof step7.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step7.service);
-  if (step7.service !== void 0 && !later && !(typeof step7.service === "string" && Object.hasOwn(ctx.services, step7.service))) bad2(at2, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
-  if (kind === "request" && step7.headers !== void 0 && !(plain3(step7.headers) && Object.keys(step7.headers).length <= 20 && Object.values(step7.headers).every((v) => typeof v === "string"))) bad2(at2, "headers", "must be an object of up to 20 text values");
+  if (step7.service !== void 0 && !later && !(typeof step7.service === "string" && Object.hasOwn(ctx.services, step7.service))) bad2(at3, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
+  if (kind === "request" && step7.headers !== void 0 && !(plain3(step7.headers) && Object.keys(step7.headers).length <= 20 && Object.values(step7.headers).every((v) => typeof v === "string"))) bad2(at3, "headers", "must be an object of up to 20 text values");
   if (kind === "run") {
     const argv = step7.argv;
-    if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS2.argv || !argv.every((a) => typeof a === "string" && a.length <= LIMITS2.text)) bad2(at2, "argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`);
-    else if (argv[0].startsWith("-") || argv[0] === "") bad2(at2, "argv", "must start with the name of a tool, not an option");
-    else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes("sleep"))) bad2(at2, "argv", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
+    if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS2.argv || !argv.every((a) => typeof a === "string" && a.length <= LIMITS2.text)) bad2(at3, "argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`);
+    else if (argv[0].startsWith("-") || argv[0] === "") bad2(at3, "argv", "must start with the name of a tool, not an option");
+    else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes("sleep"))) bad2(at3, "argv", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
   }
-  if (kind === "realtime" && !(typeof step7.send === "string" ? step7.send.length <= LIMITS2.text : plain3(step7.send))) bad2(at2, "send", "must be text or one JSON object");
-  if (kind === "realtime" && plain3(step7.match) && !Object.keys(step7.match).length) bad2(at2, "match", "must name at least one field of the message to wait for");
+  if (kind === "realtime" && !(typeof step7.send === "string" ? step7.send.length <= LIMITS2.text : plain3(step7.send))) bad2(at3, "send", "must be text or one JSON object");
+  if (kind === "realtime" && plain3(step7.match) && !Object.keys(step7.match).length) bad2(at3, "match", "must name at least one field of the message to wait for");
   if (kind === "browser") {
-    if (!(typeof step7.test === "string" && TEST_FILE2.test(step7.test))) bad2(at2, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
-    if (!ctx.browser) bad2(at2, "kind", 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
-    else if (step7.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step7.viewport)) bad2(at2, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
+    if (!(typeof step7.test === "string" && TEST_FILE2.test(step7.test))) bad2(at3, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
+    if (!ctx.browser) bad2(at3, "kind", 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
+    else if (step7.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step7.viewport)) bad2(at3, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
   }
-  if (kind === "send" && !(typeof step7.message === "string" ? step7.message.length <= LIMITS2.text : plain3(step7.message))) bad2(at2, "message", "must be text or one JSON object");
-  for (const key3 of ["match", "body"]) if (kind !== "request" && step7[key3] !== void 0 && !(plain3(step7[key3]) && Object.keys(step7[key3]).length <= LIMITS2.entries && Object.keys(step7[key3]).every((k) => PATH.test(k)))) bad2(at2, key3, "must be an object of dotted field paths");
-  checkExpect(bad2, at2, kind, step7.expect);
-  if (kind === "called" && step7.status !== void 0 && !whole(step7.status, 100, 599)) bad2(at2, "status", "must be a status code");
-  if (kind === "fault") checkFault(bad2, at2, step7);
+  if (kind === "send" && !(typeof step7.message === "string" ? step7.message.length <= LIMITS2.text : plain3(step7.message))) bad2(at3, "message", "must be text or one JSON object");
+  for (const key3 of ["match", "body"]) if (kind !== "request" && step7[key3] !== void 0 && !(plain3(step7[key3]) && Object.keys(step7[key3]).length <= LIMITS2.entries && Object.keys(step7[key3]).every((k) => PATH.test(k)))) bad2(at3, key3, "must be an object of dotted field paths");
+  checkExpect(bad2, at3, kind, step7.expect);
+  if (kind === "called" && step7.status !== void 0 && !whole(step7.status, 100, 599)) bad2(at3, "status", "must be a status code");
+  if (kind === "fault") checkFault(bad2, at3, step7);
   if (kind === "wait") {
-    if (!(plain3(step7.poll) && POLLABLE.includes(step7.poll.kind))) bad2(at2, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
-    else checkStep(bad2, `${at2} poll`, step7.poll, ctx, { poll: true });
-    if (plain3(step7.poll) && step7.poll.expect === void 0 && step7.poll.kind !== "called") bad2(at2, "poll", "needs an expect, the condition to wait for");
+    if (!(plain3(step7.poll) && POLLABLE.includes(step7.poll.kind))) bad2(at3, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
+    else checkStep(bad2, `${at3} poll`, step7.poll, ctx, { poll: true });
+    if (plain3(step7.poll) && step7.poll.expect === void 0 && step7.poll.kind !== "called") bad2(at3, "poll", "needs an expect, the condition to wait for");
   }
   for (const token of tokens(step7)) {
-    if (!ctx.caps.has(refName(token))) bad2(at2, "capture", "a {{reference}} names a capture that no earlier step makes");
+    if (!ctx.caps.has(refName(token))) bad2(at3, "capture", "a {{reference}} names a capture that no earlier step makes");
   }
 }
 function checkScenario(sc, ctx) {
   const problems = [];
-  const bad2 = (at2, key3, message) => problems.push({ at: at2, key: key3, message });
+  const bad2 = (at3, key3, message) => problems.push({ at: at3, key: key3, message });
   if (!plain3(sc)) return [{ at: "file", key: "scenario", message: "must hold one JSON object" }];
   if (Object.keys(sc).some((k) => !SCENARIO_KEYS.includes(k))) bad2("file", "keys", "a key that is not part of a scenario");
   if (!text(sc.title, 120)) bad2("file", "title", "is missing");
@@ -8393,9 +8570,9 @@ function checkScenario(sc, ctx) {
   const names = /* @__PURE__ */ new Set();
   const seen = { ...ctx, caps: names };
   [...steps, ...Array.isArray(cleanup) ? cleanup : []].forEach((step7, i) => {
-    const at2 = i < steps.length ? `step ${i + 1}` : `cleanup ${i - steps.length + 1}`;
-    checkStep(bad2, at2, step7, seen);
-    if (plain3(step7)) checkCapture(bad2, at2, step7.capture, names);
+    const at3 = i < steps.length ? `step ${i + 1}` : `cleanup ${i - steps.length + 1}`;
+    checkStep(bad2, at3, step7, seen);
+    if (plain3(step7)) checkCapture(bad2, at3, step7.capture, names);
   });
   return problems;
 }
@@ -8408,7 +8585,7 @@ function loadScenarios(root2, manifest) {
   } catch {
   }
   if (names.length > LIMITS2.files) throw new ScenarioError(`${SCENARIOS}: files: more than ${LIMITS2.files} scenarios`);
-  const lines = [];
+  const lines2 = [];
   const found2 = [];
   for (const file of names) {
     const rel = `${SCENARIOS}/${file}`;
@@ -8427,28 +8604,28 @@ function loadScenarios(root2, manifest) {
       if (problems.length) throw new ScenarioError(formatScenarioProblems(rel, problems));
       found2.push({ name, file: rel, scenario: sc });
     } catch (e) {
-      if (e instanceof ScenarioError) lines.push(e.message);
-      else lines.push(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "cannot be read"}`);
+      if (e instanceof ScenarioError) lines2.push(e.message);
+      else lines2.push(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "cannot be read"}`);
     }
   }
-  if (lines.length) throw new ScenarioError(lines.join("\n"));
+  if (lines2.length) throw new ScenarioError(lines2.join("\n"));
   return found2;
 }
 function checkNoiseAgainst(manifest, scenarios) {
   const hidden = /* @__PURE__ */ new Map();
-  const lines = [];
+  const lines2 = [];
   for (const [i, rule] of (manifest.noise ?? []).entries()) {
     const sc = scenarios.find((s) => s.name === rule.scenario);
     const step7 = sc && [...sc.scenario.steps, ...sc.scenario.cleanup ?? []].find((s) => s.capture?.name === rule.capture);
-    if (!step7) lines.push(`sim/sim.json: noise.${i}.capture: names a capture that no scenario makes`);
-    else if (!Object.hasOwn(step7.capture.pick, rule.field)) lines.push(`sim/sim.json: noise.${i}.field: is not one of the fields that capture keeps`);
+    if (!step7) lines2.push(`sim/sim.json: noise.${i}.capture: names a capture that no scenario makes`);
+    else if (!Object.hasOwn(step7.capture.pick, rule.field)) lines2.push(`sim/sim.json: noise.${i}.field: is not one of the fields that capture keeps`);
     else if (rule.rule === "ignore") {
       const key3 = `${rule.scenario}/${rule.capture}`;
       hidden.set(key3, { pick: Object.keys(step7.capture.pick), fields: [...hidden.get(key3)?.fields ?? [], rule.field] });
     }
   }
-  for (const [key3, { pick: pick2, fields: fields2 }] of hidden) if (pick2.every((f) => fields2.includes(f))) lines.push(`sim/sim.json: noise: the rules for ${key3} ignore every field it keeps, which hides the whole capture`);
-  return lines;
+  for (const [key3, { pick: pick2, fields: fields2 }] of hidden) if (pick2.every((f) => fields2.includes(f))) lines2.push(`sim/sim.json: noise: the rules for ${key3} ignore every field it keeps, which hides the whole capture`);
+  return lines2;
 }
 
 // src/lib/sim/steps.mjs
@@ -8730,7 +8907,7 @@ function referencesFor(refs, mode, scenario, step7, into) {
   }
   return n;
 }
-var must2 = (root2, args) => {
+var must3 = (root2, args) => {
   const r = dockerSync(root2, args);
   if (r.status !== 0) throw new BrowserFail("docker", `docker ${args[0]} did not finish (exit ${r.status}): ${tail2(r.stderr, 2)}`);
   return r;
@@ -8742,7 +8919,7 @@ function mountProblem(container) {
   return null;
 }
 function sealOrFail(ctx, project, name, when3) {
-  const seal = judgeNow(ctx.root, project, doorSpec(ctx.manifest.door));
+  const seal = judgeNow2(ctx.root, project, doorSpec(ctx.manifest.door));
   const why = seal.reasons.map((r) => `${r.container ? `${r.container}: ` : ""}${r.reason}`);
   const mine = seal.raw.find((c) => c.Name === `/${name}`);
   const mount = mine ? mountProblem(mine) : `the browser container ${name} is not among the containers of the project`;
@@ -8779,13 +8956,13 @@ async function inContainer(ctx, step7, raw, env, refsIn, seconds2) {
     "/work/tests/playwright.config.mjs"
   ];
   try {
-    must2(root2, args);
+    must3(root2, args);
     sealOrFail(ctx, project, name, "before starting");
-    if (refsIn) must2(root2, ["cp", `${refsIn}${process.platform === "win32" ? "\\" : "/"}.`, `${name}:/out/refs`]);
+    if (refsIn) must3(root2, ["cp", `${refsIn}${process.platform === "win32" ? "\\" : "/"}.`, `${name}:/out/refs`]);
     const r = await settle(dockerRun(root2, ["start", "-a", name], { timeout: seconds2 * 1e3, maxBytes: MAX_LOG }));
     if (r.cut) dockerSync(root2, ["kill", name]);
     sealOrFail(ctx, project, name, "after");
-    must2(root2, ["cp", `${name}:/out/.`, raw]);
+    must3(root2, ["cp", `${name}:/out/.`, raw]);
     return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
   } finally {
@@ -8924,12 +9101,12 @@ var StepFail = class extends Error {
 };
 var own = (o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k);
 function getPath(value2, path) {
-  let at2 = value2;
+  let at3 = value2;
   for (const part of String(path).split(".")) {
-    if (!own(at2, part)) return void 0;
-    at2 = at2[part];
+    if (!own(at3, part)) return void 0;
+    at3 = at3[part];
   }
-  return at2;
+  return at3;
 }
 function lookup(caps, token) {
   const [name, ...rest2] = token.split(".");
@@ -8944,18 +9121,18 @@ function fill(value2, caps) {
     let out = "";
     let from = 0;
     let end = -2;
-    for (let at2 = value2.indexOf("{{"); at2 !== -1; at2 = value2.indexOf("{{", from)) {
-      if (end < at2 + 2) end = value2.indexOf("}}", at2 + 2);
+    for (let at3 = value2.indexOf("{{"); at3 !== -1; at3 = value2.indexOf("{{", from)) {
+      if (end < at3 + 2) end = value2.indexOf("}}", at3 + 2);
       if (end === -1) break;
-      const token = value2.slice(at2 + 2, end).trim();
+      const token = value2.slice(at3 + 2, end).trim();
       if (token.length > 100 || !REF.test(token)) {
-        out += value2.slice(from, at2 + 2);
-        from = at2 + 2;
+        out += value2.slice(from, at3 + 2);
+        from = at3 + 2;
         continue;
       }
       const found2 = lookup(caps, token);
-      if (at2 === 0 && end + 2 === value2.length) return found2;
-      out += value2.slice(from, at2) + String(found2);
+      if (at3 === 0 && end + 2 === value2.length) return found2;
+      out += value2.slice(from, at3) + String(found2);
       from = end + 2;
     }
     return out + value2.slice(from);
@@ -9362,7 +9539,7 @@ function keepCalls(ctx, scenario) {
       out[api] = { error: "the mock did not return its request journal" };
       continue;
     }
-    const calls = scrub(list2.map(keptCall).sort((a, b) => a.at - b.at).map(({ at: at2, ...rest2 }) => rest2), ctx.secrets);
+    const calls = scrub(list2.map(keptCall).sort((a, b) => a.at - b.at).map(({ at: at3, ...rest2 }) => rest2), ctx.secrets);
     const text2 = `${JSON.stringify(calls)}
 `;
     mkdirSync12(join34(ctx.dir, scenario), { recursive: true });
@@ -9371,16 +9548,16 @@ function keepCalls(ctx, scenario) {
   }
   return out;
 }
-function leaves(value2, rules, at2 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
+function leaves(value2, rules, at3 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
   if (depth > 20) return out;
   const v = normalise(value2, rule);
-  if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at2}.${i}`, null, out, depth + 1));
+  if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at3}.${i}`, null, out, depth + 1));
   else if (v !== null && typeof v === "object") {
     for (const [k, item] of Object.entries(v)) {
-      const rule2 = at2 === "" ? rules.get(k) : null;
-      if (rule2?.rule !== "ignore") leaves(item, rules, at2 ? `${at2}.${k}` : k, rule2, out, depth + 1);
+      const rule2 = at3 === "" ? rules.get(k) : null;
+      if (rule2?.rule !== "ignore") leaves(item, rules, at3 ? `${at3}.${k}` : k, rule2, out, depth + 1);
     }
-  } else out.set(at2, v);
+  } else out.set(at3, v);
   return out;
 }
 function differences(mock, real, rules) {
@@ -9407,20 +9584,20 @@ var group = (calls) => {
 function driftLines(scenario, api, sealed, online, noise) {
   const rules = new Map(noise.filter((r) => r.scenario === scenario && r.capture === api).map((r) => [r.field, r]));
   const [a, b] = [group(sealed), group(online)];
-  const lines = [];
+  const lines2 = [];
   for (const key3 of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
     const [mine, theirs] = [a.get(key3) ?? [], b.get(key3) ?? []];
     for (let i = 0; i < Math.max(mine.length, theirs.length); i++) {
       const label = `${scenario}  ${api}  ${key3}`;
-      if (!theirs[i]) lines.push({ same: false, text: `${label}: differs: the sealed run made this call and the online run did not` });
-      else if (!mine[i]) lines.push({ same: false, text: `${label}: differs: the online run made this call and the sealed run did not` });
+      if (!theirs[i]) lines2.push({ same: false, text: `${label}: differs: the sealed run made this call and the online run did not` });
+      else if (!mine[i]) lines2.push({ same: false, text: `${label}: differs: the online run made this call and the sealed run did not` });
       else {
         const found2 = differences(mine[i], theirs[i], rules);
-        lines.push({ same: !found2.length, text: `${label}: ${found2.length ? `differs: ${found2.slice(0, MAX_SHOWN).join("; ")}${found2.length > MAX_SHOWN ? ` (and ${found2.length - MAX_SHOWN} more)` : ""}` : "same"}` });
+        lines2.push({ same: !found2.length, text: `${label}: ${found2.length ? `differs: ${found2.slice(0, MAX_SHOWN).join("; ")}${found2.length > MAX_SHOWN ? ` (and ${found2.length - MAX_SHOWN} more)` : ""}` : "same"}` });
       }
     }
   }
-  return lines;
+  return lines2;
 }
 var runsDir = (root2) => ppPath(root2, "runs", "sim");
 function lastRun(root2, online) {
@@ -9449,7 +9626,7 @@ function simDrift(root2, args, out) {
   const online = lastRun(root2, true);
   if (!sealed) throw new SimRefusal("no sealed run with a mocked API is recorded. Run phaseproof sim run first");
   if (!online) throw new SimRefusal("no online run is recorded. The owner types phaseproof sim run --online [scenario...] in a terminal, with the same scenarios, then this again");
-  const lines = [];
+  const lines2 = [];
   const missing3 = [];
   for (const scenario of online.scenarios.filter((s) => s.calls)) {
     const twin = sealed.scenarios.find((s) => s.name === scenario.name);
@@ -9458,16 +9635,16 @@ function simDrift(root2, args, out) {
       continue;
     }
     for (const [api, calls] of Object.entries(scenario.calls)) {
-      if (calls.error || !twin.calls[api] || twin.calls[api].error) lines.push({ same: false, text: `${scenario.name}  ${api}: not compared: ${calls.error ?? twin.calls[api]?.error ?? "the sealed run has no record of this mock"}` });
-      else for (const line of driftLines(scenario.name, api, keptFor(root2, sealed, scenario.name, api, twin.calls[api]), keptFor(root2, online, scenario.name, api, calls), manifest.noise ?? [])) lines.push(line);
+      if (calls.error || !twin.calls[api] || twin.calls[api].error) lines2.push({ same: false, text: `${scenario.name}  ${api}: not compared: ${calls.error ?? twin.calls[api]?.error ?? "the sealed run has no record of this mock"}` });
+      else for (const line of driftLines(scenario.name, api, keptFor(root2, sealed, scenario.name, api, twin.calls[api]), keptFor(root2, online, scenario.name, api, calls), manifest.noise ?? [])) lines2.push(line);
     }
   }
   out(`drift: sealed run ${sealed.run} against online run ${online.run}`);
   if (sealed.commit !== online.commit || sealed.sim?.after !== online.sim?.after) out(`note: the two runs are not of the same code: the sealed run was at commit ${String(sealed.commit).slice(0, 12)} with sim/ ${String(sealed.sim?.after).slice(0, 8)}, the online run at commit ${String(online.commit).slice(0, 12)} with sim/ ${String(online.sim?.after).slice(0, 8)}. A difference may come from that and not from the API`);
-  for (const l of lines) out(`  ${l.text}`);
+  for (const l of lines2) out(`  ${l.text}`);
   if (missing3.length) out(`not compared (the last sealed run did not run them): ${missing3.join(", ")}`);
-  const bad2 = lines.filter((l) => !l.same).length;
-  out(`${lines.length} call${lines.length === 1 ? "" : "s"} compared, ${bad2} differ. Nothing was changed: if the real API is right, update the mock in sim/ and the owner approves again.`);
+  const bad2 = lines2.filter((l) => !l.same).length;
+  out(`${lines2.length} call${lines2.length === 1 ? "" : "s"} compared, ${bad2} differ. Nothing was changed: if the real API is right, update the mock in sim/ and the owner approves again.`);
 }
 
 // src/lib/sim/online.mjs
@@ -9622,12 +9799,12 @@ function opensUnclosed(line, pairs2, from, to) {
 }
 function nextStarts(line, pairs2) {
   const closed = new Set(pairs2.map(([, to]) => to + 1));
-  const begins = (at2) => {
-    const before = line[at2 - 1];
-    if (/[\s;(]/.test(before) || closed.has(at2)) return true;
-    if (QUOTES.has(before)) return DECLARES.test(line.slice(Math.max(0, at2 - 60), at2 - 1));
-    if (before === "{") return line[at2 - 2] !== "$";
-    return (before === "&" || before === "|") && line[at2 - 2] === before;
+  const begins = (at3) => {
+    const before = line[at3 - 1];
+    if (/[\s;(]/.test(before) || closed.has(at3)) return true;
+    if (QUOTES.has(before)) return DECLARES.test(line.slice(Math.max(0, at3 - 60), at3 - 1));
+    if (before === "{") return line[at3 - 2] !== "$";
+    return (before === "&" || before === "|") && line[at3 - 2] === before;
   };
   const comment = commentAt(line, pairs2);
   const found2 = [];
@@ -9703,10 +9880,10 @@ function parseEnv(text2, { shell = false, crowded = () => {
 }, assigned = () => {
 } } = {}) {
   const out = [];
-  const lines = text2.replace(/\r\n/g, "\n").split("\n");
+  const lines2 = text2.replace(/\r\n/g, "\n").split("\n");
   let open = { until: -1, at: 0, quote: "" };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  for (let i = 0; i < lines2.length; i++) {
+    const line = lines2[i];
     const inside2 = i <= open.until;
     const closes = inside2 && i === open.until ? open.at : -1;
     if (!inside2 && line.trimStart().startsWith("#")) continue;
@@ -9717,7 +9894,7 @@ function parseEnv(text2, { shell = false, crowded = () => {
     if (line.trimStart().startsWith("#")) continue;
     const next = nextStarts(line, pairs2);
     if (next.length === MAX_PER_LINE) crowded();
-    const following = lines.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
+    const following = lines2.slice(i + 1, i + 1 + MAX_QUOTED_LINES);
     const seen = /* @__PURE__ */ new Set();
     let after = 0;
     let pair = 0;
@@ -9946,8 +10123,8 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     } catch {
     }
   };
-  const listed6 = manifest?.redact ?? [];
-  for (const v of listed6) add(v);
+  const listed7 = manifest?.redact ?? [];
+  for (const v of listed7) add(v);
   const env = envFiles(root2);
   const unread2 = [...env.unreadable];
   const crowded = /* @__PURE__ */ new Set();
@@ -9978,7 +10155,7 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
     dropped: Math.max(0, all.length - MAX_SECRETS),
     skipped: env.skipped,
     unsearched: env.unsearched,
-    short: listed6.filter((v) => v.length < MIN_LENGTH).length,
+    short: listed7.filter((v) => v.length < MIN_LENGTH).length,
     unread: unread2,
     crowded: [...crowded],
     unclear: unclearIn
@@ -10039,7 +10216,7 @@ ${e.message}`);
   const outside = (manifest.compose ?? []).find((f) => f.startsWith(`${SIM_DIR}/`));
   if (outside) refuse4(`proof is required, but ${outside} is listed as one of the project's own compose files and sits under sim/. The project's services belong outside sim/`);
   const docker = dockerIdentity(root2);
-  const lines = [];
+  const lines2 = [];
   if (existsSync17(join36(root2, overlay))) {
     if (!docker.daemonId) refuse4("proof is required: approve reads the merged compose configuration to check the overlay, and Docker is not answering. Start Docker, then approve again");
     let base2;
@@ -10052,9 +10229,9 @@ ${e.message}`);
     }
     const problems = overlayProblems(base2, merged2);
     if (problems.length) refuse4(`the overlay is refused: service ${problems[0].service}, key ${problems[0].key}: ${problems[0].message}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ""}`);
-    lines.push(...overlaySummary(base2, merged2));
+    lines2.push(...overlaySummary(base2, merged2));
   }
-  return { files, docker: docker.daemonId ? docker : null, lines };
+  return { files, docker: docker.daemonId ? docker : null, lines: lines2 };
 }
 
 // src/lib/sim/session.mjs
@@ -10180,7 +10357,7 @@ async function runOnce(root2, o, out) {
     release();
     refuse5(`a fault is still active from an earlier run (${stuck.map((f) => `${f.action} ${f.service ?? f.api}`).join(", ")}). Run phaseproof sim down to clear it, then run this again`);
   }
-  if (containerIds(root2, project).length) {
+  if (containerIds2(root2, project).length) {
     release();
     refuse5(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
   }
@@ -10192,7 +10369,7 @@ async function runOnce(root2, o, out) {
     on("keys", () => rmSync8(composeFile(root2), { force: true })),
     on("faults", () => ctx?.faults?.undoAll("interrupt")),
     on("stamp", () => markInterrupted(root2, runId)),
-    on("teardown", () => (teardown(root2, project), containerIds(root2, project).length)),
+    on("teardown", () => (teardown(root2, project), containerIds2(root2, project).length)),
     on("worktree", () => own2?.remove())
   ];
   const stopGuard = () => undo.forEach((f) => f());
@@ -10269,7 +10446,7 @@ async function runOnce(root2, o, out) {
       results.push({ file, def: sha256(text2), ...result, ...Object.keys(calls).length ? { calls } : {} });
     }
     noteAfter(root2, project);
-    const end = judgeNow(root2, project, doorSpec(manifest.door));
+    const end = judgeNow2(root2, project, doorSpec(manifest.door));
     const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf2(c) === service)?.Image ?? null }]));
     const after = { code: fp(), sim: simNow() };
     const used = Object.fromEntries(end.raw.map((c) => [serviceOf2(c), { image: c.Config?.Image ?? null, id: c.Image ?? null }]));
@@ -10386,7 +10563,7 @@ function compareScenario(name, [b1, b2, a], rules) {
   const [c1, c2, c3] = [b1, b2, a].map((r) => captures(r, name));
   const changed2 = [];
   const noisy = [];
-  const same2 = [];
+  const same = [];
   for (const cap of Object.keys(c3)) {
     for (const field2 of new Set([c1, c2, c3].flatMap((c) => Object.keys(c[cap] ?? {})))) {
       const rule = rules.find((r) => r.scenario === name && r.capture === cap && r.field === field2);
@@ -10394,12 +10571,12 @@ function compareScenario(name, [b1, b2, a], rules) {
       const [x, y, z] = [c1, c2, c3].map((c) => normalise(c[cap]?.[field2], rule));
       if (!isDeepStrictEqual4(x, y)) noisy.push({ capture: cap, field: field2, was: x, then: y });
       else if (!isDeepStrictEqual4(x, z)) changed2.push({ capture: cap, field: field2, before: x, after: z });
-      else same2.push({ capture: cap, field: field2, before: x, after: z });
+      else same.push({ capture: cap, field: field2, before: x, after: z });
     }
   }
   const shots = compareScreens(name, [b1, b2, a]);
   const moved = shots.some((s) => ["changed", "new", "gone"].includes(s.status));
-  return { name, status: noisy.length || shots.some((s) => s.status === "noisy") ? "noisy" : changed2.length || moved ? "changed" : "unchanged", changed: changed2, noisy, same: same2, ...shots.length ? { screens: shots } : {} };
+  return { name, status: noisy.length || shots.some((s) => s.status === "noisy") ? "noisy" : changed2.length || moved ? "changed" : "unchanged", changed: changed2, noisy, same, ...shots.length ? { screens: shots } : {} };
 }
 var screenLine = (name, s) => `${name} / ${s.name}: ${s.status}${s.diff ? `  difference image: ${s.diff}` : ""}${s.status === "noisy" ? "  it differs between two runs of the same before image" : ""}`;
 function describe2(r) {
@@ -10413,15 +10590,15 @@ function describeCaptures(r) {
   if (r.changed.length === 1) return [`${r.name}: changed  before ${show2(r.changed[0].before)}  after ${show2(r.changed[0].after)}`];
   return [`${r.name}: changed`, ...r.changed.map((c) => `  ${c.capture}.${c.field}  before ${show2(c.before)}  after ${show2(c.after)}`)];
 }
-function judge2(results, listed6, runs) {
+function judge2(results, listed7, runs) {
   const problems = [];
   const names = results.map((r) => r.name);
   for (const r of results) {
     if (r.status === "failed") problems.push(`${r.name} did not pass: ${r.note}`);
     if (r.status === "noisy") problems.push(`${r.name} is noisy, so a change in it cannot be trusted`);
-    if (r.status === "changed" && !listed6.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
+    if (r.status === "changed" && !listed7.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
   }
-  for (const name of listed6) {
+  for (const name of listed7) {
     if (!names.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
     else if (results.find((r) => r.name === name).status === "unchanged") problems.push(`${name} is listed under **Changes behaviour:** and did not change`);
   }
@@ -10435,7 +10612,7 @@ async function compare(root2, args, out) {
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
-  const listed6 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
+  const listed7 = scopeList(scopeText(root2, phase), SCOPE_LINES.changesBehaviour);
   const started = Date.now();
   const runs = [];
   let tree = null;
@@ -10458,14 +10635,14 @@ async function compare(root2, args, out) {
   const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const r of results) for (const line of describe2(r)) out(line);
-  const problems = judge2(results, listed6, runs);
+  const problems = judge2(results, listed7, runs);
   const count2 = (s) => results.filter((r) => r.status === s).length;
   out(`${count2("changed")} changed, ${count2("unchanged")} unchanged, ${count2("noisy")} noisy, ${count2("failed")} failed, in ${Math.round((Date.now() - started) / 1e3)} s`);
   out(`before: ${Object.entries(runs[0].record.images).map(([s, i]) => `${s} ${i.ref ? `is ${i.ref} (${String(i.id).slice(0, 19)}), an image supplied, not built here` : i.how}`).join("; ")}`);
-  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed6, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
+  const record2 = { phase, runs: runs.map((r) => r.record.run), listed: listed7, ...notRun.length ? { notRun } : {}, results: results.map((r) => ({ name: r.name, status: r.status, fields: [...r.changed, ...r.noisy].map((c) => `${c.capture}.${c.field}`), ...r.screens ? { screens: r.screens } : {} })), problems };
   writeJson(join38(RUNS(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
   writeJson(lastCompareFile(root2, phase), record2);
-  return { phase, runs, results, problems, listed: listed6 };
+  return { phase, runs, results, problems, listed: listed7 };
 }
 async function simCompare(root2, args, out) {
   const { problems } = await compare(root2, args, out);
@@ -10486,7 +10663,7 @@ var sealedFacts = (runs) => {
   };
 };
 function writeProof(root2, approval, compared3) {
-  const { phase, runs, results, problems, listed: listed6 } = compared3;
+  const { phase, runs, results, problems, listed: listed7 } = compared3;
   const after = runs.at(-1).record;
   const images = (record3) => Object.fromEntries(Object.entries(record3.images).map(([service, i]) => [service, { id: i.id, how: i.how, ...i.ref ? { ref: i.ref } : {} }]));
   const record2 = {
@@ -10500,7 +10677,7 @@ function writeProof(root2, approval, compared3) {
     approval: approvalId(approval),
     images: { before: images(runs[0].record), after: images(after) },
     runs: runs.map((r) => r.record.run),
-    changed: listed6.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
+    changed: listed7.filter((name) => results.some((r) => r.name === name && r.status === "changed"))
   };
   writeJson(proofFile(root2, phase), record2);
   return record2;
@@ -10565,7 +10742,7 @@ function shown2(value2, hide) {
   return Object.fromEntries(Object.entries(value2).map(([k, v]) => [k, k === "kind" || k === "action" ? v : k === "expect" || k === "poll" ? shown2(v, hide) : hide.deep(v)]));
 }
 var seconds = (n) => `${n} second${n === 1 ? "" : "s"}`;
-var at = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
+var at2 = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
 var FAULTS = { stop: "is stopped", start: "is started again", pause: "is paused", resume: "carries on", disconnect: "is cut off from the network", connect: "is connected again", slow: "answers slowly", error: "answers with an error", drop: "drops the connection", restore: "answers normally again" };
 function expected(step7, hide = AS_IS) {
   const e = step7.expect ?? {};
@@ -10604,7 +10781,7 @@ function happened(step7, seen, hide = AS_IS) {
   switch (kind) {
     case "request": {
       const parts = [`status ${seen.status}`];
-      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at(seen.json, path), hide)}`);
+      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at2(seen.json, path), hide)}`);
       return `The answer had ${parts.join(", ")}.`;
     }
     case "run":
@@ -10680,12 +10857,12 @@ function compared2(root2, runs, name, rules, stored) {
     throw e;
   }
 }
-function caseStatus(ran2, cmp, listed6) {
+function caseStatus(ran2, cmp, listed7) {
   if (!ran2.ok) return ["failed", "A step failed on the new code."];
   if (cmp.status === "failed") return ["failed", cmp.note ?? "A run failed."];
   if (cmp.status === "noisy") return ["noisy", "The old code gave different results on two runs, so a change here cannot be judged."];
-  if (cmp.status === "changed" && !listed6) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
-  if (cmp.status === "unchanged" && listed6) return ["unexpected", "The plan for this phase says this should change, and it did not."];
+  if (cmp.status === "changed" && !listed7) return ["unexpected", "The behaviour changed, and the plan for this phase does not say it should."];
+  if (cmp.status === "unchanged" && listed7) return ["unexpected", "The plan for this phase says this should change, and it did not."];
   return ["passed", cmp.status === "changed" ? "It changed, as the plan for this phase says it should." : null];
 }
 function caseOf(root2, runs, result, context) {
@@ -10747,7 +10924,7 @@ function stackOf(root2, hide) {
   }
   return map.entries.slice(0, 60).map((e) => ({ kind: String(e.kind), name: hide.text(String(e.name)), folder: hide.text(String(e.folder)) }));
 }
-function environmentOf2(root2, runs, manifest, hide) {
+function environmentOf3(root2, runs, manifest, hide) {
   const [before, , after] = runs.map((r) => r.record);
   const used = after.used ?? {};
   const services = [.../* @__PURE__ */ new Set([...Object.keys(used), ...Object.keys(after.images)])].sort();
@@ -10780,8 +10957,8 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
   } catch {
   }
   const assets = [];
-  const listed6 = record2.listed ?? [];
-  const context = { assets, listed: listed6, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
+  const listed7 = record2.listed ?? [];
+  const context = { assets, listed: listed7, current, hide, noise: manifest.noise ?? [], stored: new Map((record2.results ?? []).map((r) => [r.name, r])) };
   const cases = after.scenarios.map((result) => caseOf(root2, runs, result, context));
   const problems = record2.problems ?? [];
   const notRun = record2.notRun ?? [];
@@ -10807,13 +10984,13 @@ function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {})
       unsealed: [...sealed.containers ? [] : ["The simulation could reach outside its own network."], ...sealed.browser === false ? ["A browser step ran on this machine, not inside the sealed network."] : []],
       commit: after.commit ?? "",
       date: after.at ?? "",
-      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed6], hide),
+      problems: problemsShown(problems, [...after.scenarios.map((s) => s.name), ...listed7], hide),
       notRun: notRun.map((n) => hide.text(n)),
       notes,
       cases,
       failures: failureRows(cases),
       checks: checksOf(root2, phase, hide),
-      environment: environmentOf2(root2, runs, manifest, hide)
+      environment: environmentOf3(root2, runs, manifest, hide)
     }
   };
 }
@@ -10984,11 +11161,11 @@ var DATE = 33;
 var UTF8 = 2048;
 var fields = (values) => {
   const b = Buffer.alloc(values.reduce((n, [size]) => n + size, 0));
-  let at2 = 0;
+  let at3 = 0;
   for (const [size, value2] of values) {
-    if (size === 2) b.writeUInt16LE(value2, at2);
-    else b.writeUInt32LE(value2, at2);
-    at2 += size;
+    if (size === 2) b.writeUInt16LE(value2, at3);
+    else b.writeUInt32LE(value2, at3);
+    at3 += size;
   }
   return b;
 };
@@ -11317,7 +11494,7 @@ function requireLockable(root2, phase) {
   if (issues.length) refuse6(issues[0]);
   return lockedTests(root2, phase);
 }
-var listed5 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
+var listed6 = (paths, max = 10) => `${paths.slice(0, max).join(", ")}${paths.length > max ? ` and ${paths.length - max} more` : ""}`;
 function testWarnings(root2, phase, approval) {
   try {
     const base2 = approval.base ?? approval.head ?? null;
@@ -11415,31 +11592,31 @@ var commands = {
     const approved = existsSync19(approvalFile(root2, phase));
     const block = readJson(blockFile(root2, phase), null);
     const size = (readJson(approvalFile(root2, phase), {}) ?? {}).size;
-    const lines = [
+    const lines2 = [
       `phase ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : " (no phase folder yet)"}${size === "quick" ? ", approved as quick" : ""}`,
       `  docs review  ${docs.pass ? "pass" : size === "quick" ? `skipped, the owner approved it as quick (${docs.reason})` : docs.reason}`,
-      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed5(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
+      `  approved     ${approved ? scopeChanged(root2, phase) ? changedSim(root2, phase).length ? `stale, ${listed6(changedSim(root2, phase), 3)} changed since approval` : "stale, scope changed since approval" : configChanged(root2, phase) ? `stale, ${configWhat(root2)} changed since approval` : "yes" : "no"}`,
       `  checks       ${run3 ? allPassed(run3.results) ? "pass" : "failing" : "not run"}`,
       `  code review  ${code.pass ? "pass" : code.reason}`,
       ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
       `  gate         ${existsSync19(gateFile(root2, phase)) ? "passed" : "open"}`
     ];
     const locked = lockedTests(root2, phase);
-    if (locked.length) lines.push(`  locked tests ${listed5(locked, 5)}`);
+    if (locked.length) lines2.push(`  locked tests ${listed6(locked, 5)}`);
     const budget = scopeBudget(root2, phase);
     const approvalBase = ((a) => a?.base ?? a?.head ?? null)(readJson(approvalFile(root2, phase), {}));
     const used = budget && approvalBase ? measure(root2, approvalBase) : null;
     if (budget && used) {
       const part = (n, max, unit) => max === null ? `${n} ${unit}` : `${n}/${max} ${unit}`;
-      lines.push(`  budget       ${part(used.lines, budget.lines, "lines")}, ${part(used.files, budget.files, "files")}${overBudget(budget, used) ? ", OVER" : ""}`);
+      lines2.push(`  budget       ${part(used.lines, budget.lines, "lines")}, ${part(used.files, budget.files, "files")}${overBudget(budget, used) ? ", OVER" : ""}`);
     }
     const roles = loadRoles(root2);
     const custom = roles.present ? differsFromDefaults(roles.table) : [];
-    if (custom.length) lines.push(`  roles        ${custom.map(describeRole).join(", ")}`);
-    lines.push(...outsideLines(root2, padPhase(phase)));
-    if (installedHosts(root2).length) lines.push(`  hosts        ${installedHosts(root2).join(", ")}${hostProblems(root2).length ? ", NOT IN PLACE: " + hostProblems(root2)[0] : ", hook in place"}`);
-    if (block) lines.push(`  BLOCKED      ${block.reason}, waiting on the owner`);
-    out(lines.join("\n"));
+    if (custom.length) lines2.push(`  roles        ${custom.map(describeRole).join(", ")}`);
+    lines2.push(...outsideLines(root2, padPhase(phase)));
+    if (installedHosts(root2).length) lines2.push(`  hosts        ${installedHosts(root2).join(", ")}${hostProblems(root2).length ? ", NOT IN PLACE: " + hostProblems(root2)[0] : ", hook in place"}`);
+    if (block) lines2.push(`  BLOCKED      ${block.reason}, waiting on the owner`);
+    out(lines2.join("\n"));
   },
   approve(root2, args, out) {
     const { phase: current } = requireActive(root2);
@@ -11484,9 +11661,9 @@ var commands = {
     if (noGit) notes.push(noGit);
     if (quick) notes.push(existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.");
     if (removalAllowance(root2, phase)) notes.push(`The scope allows removing tests: ${removalAllowance(root2, phase)}.`);
-    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed5(locked)}.`);
+    if (locked.length) notes.push(`Locked tests, closed to edits until the gate: ${listed6(locked)}.`);
     const dropped = Object.keys(previous?.locked && typeof previous.locked === "object" ? previous.locked : {}).filter((p) => !locked.includes(p));
-    if (dropped.length) notes.push(`No longer locked: ${listed5(dropped)}.`);
+    if (dropped.length) notes.push(`No longer locked: ${listed6(dropped)}.`);
     if (roles.present) {
       const changed2 = differsFromDefaults(roles.table);
       notes.push(changed2.length ? `Roles signed: ${changed2.map(describeRole).join(", ")}; the others are at their defaults.` : "Roles signed: all seven at their defaults.");
@@ -11534,7 +11711,7 @@ var commands = {
     if (scopeChanged(root2, phase)) {
       const locked = changedLocked(root2, phase);
       const sim = changedSim(root2, phase);
-      refuse6(locked.length ? `locked test ${listed5(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed5(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
+      refuse6(locked.length ? `locked test ${listed6(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again` : sim.length ? `${listed6(sim)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`);
     }
     if (configChanged(root2, phase)) refuse6(`the ${configWhat(root2)} in .phaseproof/config.json changed since phase ${phase} was approved. The owner approves again`);
     const approval = readJson(approvalFile(root2, phase), {}) ?? {};
@@ -11554,7 +11731,7 @@ var commands = {
     if (first2?.stale && !drift.changed.length && !drift.fresh.length) refuse6(`${first2.stale}`);
     if (first2?.via === "fetched" && drift.skipped) refuse6(`code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${firstReviewer2(root2, "code")?.provider ?? "<provider>"}), and then the review is run again: phaseproof review code`);
     if (drift.changed.length) {
-      refuse6(`code changed after the code review was saved: ${listed5(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
+      refuse6(`code changed after the code review was saved: ${listed6(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`);
     }
     const signed = (approval.outside ?? []).filter((o) => o.role === "code-reviewer");
     const outsideJudged = signed.length ? judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed) : { failures: [], warnings: [] };
@@ -11565,7 +11742,7 @@ var commands = {
       if (fp) judged = judgeFacts(root2, [...Object.keys(fp.tracked), ...Object.keys(fp.untracked)], code);
     } catch {
     }
-    const where3 = (facts) => listed5(facts.map((f) => `${f.source}:${f.line}`));
+    const where3 = (facts) => listed6(facts.map((f) => `${f.source}:${f.line}`));
     const broken2 = brokenRulings(code);
     if (broken2.length) {
       const named = judged?.broken.length ? where3(judged.broken) : broken2.map((id) => `[${id}]`).join(", ");
@@ -11575,7 +11752,7 @@ var commands = {
     const over = overBudget(scopeBudget(root2, phase), measure(root2, approval.base ?? approval.head ?? null));
     const changed2 = proven?.record.changed ?? [];
     const warnings2 = [
-      ...changed2.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed5(changed2)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
+      ...changed2.length ? [`scenarios changed as listed under **Changes behaviour:** (${listed6(changed2)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`] : [],
       ...drift.warning ? [drift.warning] : [],
       ...outsideJudged.warnings,
       ...drift.fresh.slice(0, 10).map((f) => `untracked file that appeared after the code review: ${f}`),
@@ -11596,7 +11773,7 @@ var commands = {
       if (after.state !== "passed") refuse6(`${after.why}. ${wrote}`);
       const later = reviewDrift(root2, phase, { approval, reviewText: code });
       if (later.unknown) refuse6(`code could not be compared with the code review: ${later.unknown}`);
-      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed5(later.changed)}. ${wrote}, then review again`);
+      if (later.changed.length) refuse6(`code changed after the code review was saved: ${listed6(later.changed)}. ${wrote}, then review again`);
       if (signed.length) {
         const again = judgeOutside(root2, { phase, kind: "code", fingerprint: fingerprintOf(root2, phase, { kind: "code", base: approval.base ?? approval.head ?? null }) }, signed);
         if (again.failures.length) refuse6(`${again.failures.join("\n")}
@@ -11641,19 +11818,19 @@ ${wrote}, then review again`);
       return;
     }
     if (paths.length) {
-      const lines2 = paths.flatMap((p) => {
+      const lines3 = paths.flatMap((p) => {
         const found2 = factsFor(root2, p, facts);
         return [`${p}:`, ...found2.length ? found2.map((f) => `  ${describeFact(root2, f)}`) : ["  no bound facts"]];
       });
-      return out(lines2.join("\n"));
+      return out(lines3.join("\n"));
     }
     const tracked = spawnSync12("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
     const files = tracked.status === 0 ? tracked.stdout.split("\0").filter(Boolean) : null;
-    const lines = facts.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
+    const lines2 = facts.map((f) => `${describeFact(root2, f)} [${f.patterns.join(", ")}]`);
     if (files) {
-      for (const f of facts) if (!files.some((p) => factsFor(root2, p, [f]).length)) lines.push(`matches no file: ${f.source}:${f.line} ${f.text.slice(0, 80)}`);
+      for (const f of facts) if (!files.some((p) => factsFor(root2, p, [f]).length)) lines2.push(`matches no file: ${f.source}:${f.line} ${f.text.slice(0, 80)}`);
     }
-    out(lines.join("\n"));
+    out(lines2.join("\n"));
   },
   roles(root2, args, out) {
     const { phase } = requireActive(root2);
