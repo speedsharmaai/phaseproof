@@ -1,7 +1,6 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { Unreadable } from '../stack/index.ts';
-import { esc, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from './stack-read.mjs';
+import { Unreadable, readCompose, readComposer, readEnv, readGemfile, readGoMod, readGradle, readHelm, readKube, readNpm, readPom, readPyproject, readRequirements, readSpec } from '../stack/index.ts';
 import { readJson, ppPath } from './project.mjs';
 import TABLE from './stack-packages.json' with { type: 'json' };
 
@@ -12,6 +11,8 @@ const GROUP = { package: 'client', import: 'client', 'key-use': 'client', compos
 const OWN = 3;
 const KNOWN = 2;
 const GUESS = 1;
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 const ALIAS = new Map();
 const PACKAGES = {};
@@ -275,12 +276,11 @@ export function scanStack(root, { stats = {} } = {}) {
   Object.assign(stats, { filesRead: 0, peakHeld: 0 });
 
   const attempt = (f, text, read) => {
-    const problems = [];
     try {
-      const got = read(text, problems);
+      const { value, problems } = read(text);
       inputs.push(f.rel);
       for (const why of problems) unread.push({ file: f.rel, reason: why });
-      return got;
+      return value;
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
       unread.push({ file: f.rel, reason: e.message });
@@ -332,10 +332,9 @@ export function scanStack(root, { stats = {} } = {}) {
           continue;
         }
         inputs.push(rel);
-        const problems = [];
         const capped = capLines(got.text);
         if (capped.long) unread.push({ file: rel, reason: LONG_LINES });
-        const sub = readRequirements(capped.text, problems);
+        const { value: sub, problems } = readRequirements(capped.text);
         for (const why of problems) unread.push({ file: rel, reason: why });
         for (const d of sub.deps) deps.push({ ...d, file: rel });
         for (const d of followIncludes(rel, sub.includes, depth + 1, seen)) deps.push(d);
