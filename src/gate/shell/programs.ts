@@ -40,18 +40,18 @@ const look = (words: readonly string[], at: number, seen: Seen): Looked => {
   return { seen: { ...seen, hasShell: false }, script };
 };
 
+type Walk = { readonly seen: Seen; readonly scripts: string[] };
+
+const walkOn = (words: readonly string[], at: number, { seen, scripts }: Walk): Walk => {
+  const looked = look(words, at, seen);
+  if (looked.script !== undefined) scripts.push(looked.script);
+  return { seen: looked.seen, scripts };
+};
+
 // The scripts the words hand to another shell or to eval, in the order they are read.
 export const nestedScripts = (words: readonly string[]): string[] => {
-  const scripts: string[] = [];
-  words.reduce<Seen>(
-    (seen, _word, at) => {
-      const looked = look(words, at, seen);
-      if (looked.script !== undefined) scripts.push(looked.script);
-      return looked.seen;
-    },
-    { hasShell: false, hasEval: false },
-  );
-  return scripts;
+  const start: Walk = { seen: { hasShell: false, hasEval: false }, scripts: [] };
+  return words.reduce((walk, _word, at) => walkOn(words, at, walk), start).scripts;
 };
 
 const isBeforeShell = (word: string): boolean =>
