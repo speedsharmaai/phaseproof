@@ -398,9 +398,13 @@ for (const [name, argv, marker, when] of CASES) {
   }
 }
 
-test('no file in src/lib/sim installs a signal listener except signals.mjs: every layer goes through the one registry, online included', () => {
-  const dir = fileURLToPath(new URL(`../${SIM_DIR}/`, import.meta.url));
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'signals.mjs')) assert.doesNotMatch(readFileSync(join(dir, file), 'utf8'), /process\.(on|once)\(|SIGINT|SIGHUP/, file);
+test('nothing in the simulation installs a signal listener except the stopper: every layer goes through the one registry, online included', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const files = ['src/sim', SIM_DIR].flatMap((dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir), { recursive: true }) : [])
+    .map((name) => `${dir}/${name.replaceAll('\\', '/')}`).filter((name) => /\.(ts|mjs)$/.test(name)));
+  const stopper = 'src/sim/io/environment/stopper.ts';
+  assert.ok(files.includes(stopper) && files.length > 20, `${files.length} files read`);
+  for (const file of files.filter((f) => f !== stopper)) assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /process\.(on|once|addListener|prependListener)\(|SIGINT|SIGHUP/, file);
 });
 
 // A real `docker` program on PATH: the abort that spawn reports at once is not the exit, and the create that was in flight still makes its container.

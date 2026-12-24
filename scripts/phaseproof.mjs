@@ -201,10 +201,10 @@ var startsOf = (heads) => {
   return new RegExp(`(?=([${first2}][\\s\\S]{${MIN_LENGTH - 1}}))`, "g");
 };
 var longestAt = ({ text: text2, start: start3 }, sizes) => {
-  const hit2 = sizes?.find(
+  const hit = sizes?.find(
     ([length, { set, ends }]) => ends.has(text2.charCodeAt(start3 + length - 1)) && set.has(text2.slice(start3, start3 + length))
   );
-  return hit2 ? hit2[0] : 0;
+  return hit ? hit[0] : 0;
 };
 var knownSpans = (text2, index) => {
   const spans = [];
@@ -976,8 +976,8 @@ var overBudget = (budget, used) => {
 // src/gate/checks.ts
 var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
 var SHOWN_LINES = 20;
-var outputTail = (output, failure2) => {
-  const lines = output.trimEnd().split(/\r?\n/).slice(-SHOWN_LINES);
+var outputTail = (output2, failure2) => {
+  const lines = output2.trimEnd().split(/\r?\n/).slice(-SHOWN_LINES);
   return [...lines, ...failure2 === void 0 ? [] : [`phaseproof: ${failure2}`]].join("\n").trim();
 };
 var allPassed = (results) => results.length > 0 && results.every((result) => result.code === 0);
@@ -1839,9 +1839,9 @@ var reviewRole = (root2, kind) => {
 var firstEntry = (root2, kind) => reviewRole(root2, kind)?.first ?? null;
 
 // src/gate/git-output.ts
-var nulList = (output) => output.split("\0").filter(Boolean);
-var nameStatus = (output) => {
-  const records = nulList(output).values();
+var nulList = (output2) => output2.split("\0").filter(Boolean);
+var nameStatus = (output2) => {
+  const records = nulList(output2).values();
   const entries3 = [];
   for (const code of records) {
     const from = records.next().value ?? "";
@@ -1851,7 +1851,7 @@ var nameStatus = (output) => {
   }
   return entries3;
 };
-var treeEntries = (output) => nulList(output).map((entry2) => {
+var treeEntries = (output2) => nulList(output2).map((entry2) => {
   const tab = entry2.indexOf("	");
   const [, type = "", oid = ""] = entry2.slice(0, tab).split(" ");
   return { path: entry2.slice(tab + 1), type, oid };
@@ -1863,8 +1863,8 @@ var plusPath = (line) => {
   return unquoted2.ok && typeof unquoted2.value === "string" ? sideB(unquoted2.value) : null;
 };
 var sideB = (path) => path.startsWith("b/") ? path.slice(2) : null;
-var numstat = (output) => {
-  const records = output.split("\0").values();
+var numstat = (output2) => {
+  const records = output2.split("\0").values();
   const entries3 = [];
   for (const record2 of records) {
     if (!record2) continue;
@@ -1893,8 +1893,8 @@ var skippedInDiff = (diff) => {
   return starts.flatMap((start3, at2) => skippedInSection(lines.slice(start3, starts[at2 + 1])));
 };
 var skippedInNewFile = (file, text2) => {
-  const hit2 = text2.split("\n").find((line) => isSkipLine(file, line));
-  return hit2 ? [skip(file, hit2)] : [];
+  const hit = text2.split("\n").find((line) => isSkipLine(file, line));
+  return hit ? [skip(file, hit)] : [];
 };
 var deletedIn = (entries3) => entries3.filter(
   ({ code, from, to }) => isTestFile(from) && (code === "D" || code === "R" && !isTestFile(to))
@@ -1977,12 +1977,12 @@ var runCheck = (root2, cmd, timeoutMs) => {
     maxBuffer: MAX_OUTPUT_BYTES2,
     timeout: timeoutMs + GRACE_MS
   });
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  const output2 = `${result.stdout ?? ""}${result.stderr ?? ""}`;
   return {
     cmd,
     code: typeof result.status === "number" ? result.status : 1,
     ms: Date.now() - started,
-    tail: outputTail(output, result.error?.message)
+    tail: outputTail(output2, result.error?.message)
   };
 };
 var runChecks = (root2, commands2, timeoutMs = CHECK_TIMEOUT_MS) => commands2.map((cmd) => runCheck(root2, cmd, timeoutMs));
@@ -2113,7 +2113,7 @@ var withHidden = (drift, hidden) => hidden.length ? {
   ...drift,
   warning: `files marked assume-unchanged or skip-worktree are not compared with the review: ${firstFew(hidden, SHOWN2)}`
 } : drift;
-var hiddenEntries = (output) => output.split("\0").filter((entry2) => /^([a-z]|S) /.test(entry2)).map((entry2) => entry2.slice(2));
+var hiddenEntries = (output2) => output2.split("\0").filter((entry2) => /^([a-z]|S) /.test(entry2)).map((entry2) => entry2.slice(2));
 
 // src/gate/io/review-records.ts
 import { rmSync } from "node:fs";
@@ -3272,11 +3272,11 @@ var afterThree = (line, quotes) => {
   const end = line.indexOf(quotes);
   return end < 0 ? { rest: "", open: quotes } : { rest: line.slice(end + 3), open: null };
 };
-var afterOpen = (line, open2) => {
-  if (open2 === null) return { rest: line, open: open2 };
-  if (open2.length === 3) return afterThree(line, open2);
-  const found2 = TAILS[open2]?.exec(line);
-  if (found2?.[1] === "\\") return { rest: "", open: open2 };
+var afterOpen = (line, open) => {
+  if (open === null) return { rest: line, open };
+  if (open.length === 3) return afterThree(line, open);
+  const found2 = TAILS[open]?.exec(line);
+  if (found2?.[1] === "\\") return { rest: "", open };
   return { rest: line.slice(found2?.[0].length ?? 0), open: null };
 };
 var openedBy = (string) => {
@@ -3295,10 +3295,10 @@ var codeOf2 = (line) => {
 var withoutStrings = (lines) => {
   const code = [];
   lines.reduce((before, line) => {
-    const { rest: rest2, open: open2 } = afterOpen(line, before);
-    if (open2 !== null) {
+    const { rest: rest2, open } = afterOpen(line, before);
+    if (open !== null) {
       code.push("");
-      return open2;
+      return open;
     }
     const read3 = codeOf2(rest2);
     code.push(read3.code);
@@ -4380,37 +4380,37 @@ var xmlPieces = (text2) => (text2.match(PIECE4) ?? []).map(pieceOf);
 var unclosed2 = () => {
   throw new Unreadable("an XML element or comment that is never closed");
 };
-var endLeaf = ({ open: open2 }, place) => {
+var endLeaf = ({ open }, place) => {
   const { leaf, dep, name } = place;
   if (!leaf) return place;
   const value2 = leaf.parts.join("").trim();
   if (dep) return { ...place, leaf: null, dep: { ...dep, [leaf.tag]: value2 } };
-  const isOwn = leaf.tag === "artifactId" && open2.length === 2 && open2[0] === "project";
+  const isOwn = leaf.tag === "artifactId" && open.length === 2 && open[0] === "project";
   return { ...place, leaf: null, name: isOwn ? name ?? value2 : name };
 };
 var closeTag = (found2, place, closing2) => {
-  const { open: open2 } = found2;
-  if (open2.at(-1) !== closing2) throw new Unreadable("XML elements closed out of order");
-  const isDependency = open2.length === 3 && closing2 === "dependency";
-  open2.pop();
+  const { open } = found2;
+  if (open.at(-1) !== closing2) throw new Unreadable("XML elements closed out of order");
+  const isDependency = open.length === 3 && closing2 === "dependency";
+  open.pop();
   if (!place.dep || !isDependency) return place;
   collect(found2, place.dep);
   return { ...place, dep: null };
 };
-var isDependencyAt = (open2) => open2.length === 3 && open2[0] === "project" && open2[1] === "dependencies" && open2[2] === "dependency";
-var isOwnName = (open2) => open2.length === 2 && open2[0] === "project" && open2[1] === "artifactId";
-var openInside = (open2, place, tag) => {
+var isDependencyAt = (open) => open.length === 3 && open[0] === "project" && open[1] === "dependencies" && open[2] === "dependency";
+var isOwnName = (open) => open.length === 2 && open[0] === "project" && open[1] === "artifactId";
+var openInside = (open, place, tag) => {
   const { dep, line } = place;
-  if (!dep) return isOwnName(open2) ? { ...place, leaf: { tag, parts: [] } } : place;
-  if (open2.length !== 4 || !POM_LEAVES.has(tag)) return place;
+  if (!dep) return isOwnName(open) ? { ...place, leaf: { tag, parts: [] } } : place;
+  if (open.length !== 4 || !POM_LEAVES.has(tag)) return place;
   const at2 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
   return { ...place, dep: at2, leaf: { tag, parts: [] } };
 };
-var openTag = ({ open: open2 }, place, inner) => {
+var openTag = ({ open }, place, inner) => {
   const tag = /^[^ \t\r\n/]*/.exec(inner)?.[0] ?? "";
   if (inner.endsWith("/")) return place;
-  open2.push(tag);
-  return openInside(open2, place, tag);
+  open.push(tag);
+  return openInside(open, place, tag);
 };
 var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
 var readTag = (found2, before, piece) => {
@@ -4466,10 +4466,10 @@ var quotedStrings = (line) => {
 };
 var lengthOf = (pattern, line) => pattern.exec(line)?.[0].length ?? 0;
 var tableHead = (line) => {
-  const open2 = lengthOf(/^\[*/, line);
+  const open = lengthOf(/^\[*/, line);
   const close2 = line.length - lengthOf(/(?<!\])\]+$/, line);
-  if (open2 === 0 || close2 === line.length) return null;
-  const name = line.slice(open2, close2).trim();
+  if (open === 0 || close2 === line.length) return null;
+  const name = line.slice(open, close2).trim();
   return name && !name.includes("]") ? name : null;
 };
 var BRACKET = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?|'[^']*'?|[[\]]/g;
@@ -4783,7 +4783,7 @@ var refusal = ({ root: root2, seen, depth }, target) => {
 };
 var followIncludes = (root2, first2, includes) => {
   const seen = /* @__PURE__ */ new Set([first2]);
-  const open2 = (rel, depth) => {
+  const open = (rel, depth) => {
     seen.add(rel);
     const got = readFileText(join15(root2, ...rel.split("/")));
     if (!got.ok) return nothing([{ file: rel, reason: got.reason }]);
@@ -4802,7 +4802,7 @@ var followIncludes = (root2, first2, includes) => {
   const one = (from, include, depth) => {
     const rel = posix2.normalize(posix2.join(folderOf(from), include.path));
     const why = refusal({ root: root2, seen, depth }, { ...include, rel });
-    if (why === null) return open2(rel, depth);
+    if (why === null) return open(rel, depth);
     return nothing(why ? [{ file: from, reason: `line ${include.line}: ${why}` }] : []);
   };
   const follow = (from, list2, depth) => {
@@ -4937,12 +4937,12 @@ var sortedInto = (sorted) => ({
 var surveyStack = (root2) => {
   const walked = walk2(root2);
   const sorted = sortedInto(walked.files.flatMap((file) => sortFile(root2, file)));
-  const { manifests, envs, ...held2 } = holdingsOf(sorted.configs);
+  const { manifests, envs, ...held3 } = holdingsOf(sorted.configs);
   const names = appNames(manifests);
   const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names) };
   const { sources, unrecognised } = sorted;
   const code = readCode({ ...wanted, sources, bigSources: walked.bigSources });
-  const joined2 = join14({ ...wanted, ...held2, appNames: names, seen: code.seen });
+  const joined2 = join14({ ...wanted, ...held3, appNames: names, seen: code.seen });
   const unread2 = [
     ...oversized(walked),
     ...sorted.configs.flatMap((config) => config.unread),
@@ -5587,8 +5587,8 @@ var reviewed = (code) => code.length ? `${plural(code.length, "review")}, ${fail
 var row2 = ({ phase, name, status: status2, gateWarnings }, history) => {
   const code = history.filter((entry2) => entry2.phase === phase && entry2.kind === "code");
   const named = (name || "-").slice(0, 24).padEnd(25);
-  const gate2 = gateWarnings === null ? "" : `; ${plural(gateWarnings, "gate warning")}`;
-  return `${phase.padEnd(6)} ${named} ${status2.padEnd(12)} ${reviewed(code)}${gate2}`;
+  const gate = gateWarnings === null ? "" : `; ${plural(gateWarnings, "gate warning")}`;
+  return `${phase.padEnd(6)} ${named} ${status2.padEnd(12)} ${reviewed(code)}${gate}`;
 };
 var note = (history) => {
   if (!history.length) {
@@ -5637,16 +5637,16 @@ var statusOf = (root2, phase, current) => {
   if (existsSync8(approvalFile(root2, phase))) return "building";
   return phase === current ? "planning" : "not started";
 };
-var warningsIn = (gate2) => {
-  const record2 = isRecord(gate2) ? gate2 : {};
+var warningsIn = (gate) => {
+  const record2 = isRecord(gate) ? gate : {};
   const { warnings: warnings2, testWarnings: testWarnings2 } = record2;
   if (Array.isArray(warnings2)) return warnings2.length;
   return Array.isArray(testWarnings2) ? testWarnings2.length : 0;
 };
 var phaseOf = (root2, [phase, name], current) => {
-  const gate2 = readJson(gateFile(root2, phase), null);
-  if (!gate2) return { phase, name, status: statusOf(root2, phase, current), gateWarnings: null };
-  return { phase, name, status: "gate passed", gateWarnings: warningsIn(gate2) };
+  const gate = readJson(gateFile(root2, phase), null);
+  if (!gate) return { phase, name, status: statusOf(root2, phase, current), gateWarnings: null };
+  return { phase, name, status: "gate passed", gateWarnings: warningsIn(gate) };
 };
 var report2 = (root2) => {
   const state = loadState(root2);
@@ -6164,12 +6164,12 @@ var askHttp = async (provider, question) => {
     throw new Error(`the environment variable ${keyEnv} is not set, so nothing was sent`);
   }
   const url = `${provider.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const answer2 = await sendTwice(provider, { url, key: key3 }, question);
-  const shown3 = key3 ? answer2.body.split(key3).join("***") : answer2.body;
-  if (!answer2.isOk) {
-    throw new Error(refusal2(provider, answer2, { url, model: question.model, shown: shown3 }));
+  const answer3 = await sendTwice(provider, { url, key: key3 }, question);
+  const shown3 = key3 ? answer3.body.split(key3).join("***") : answer3.body;
+  if (!answer3.isOk) {
+    throw new Error(refusal2(provider, answer3, { url, model: question.model, shown: shown3 }));
   }
-  return textIn(provider, answer2.body, shown3);
+  return textIn(provider, answer3.body, shown3);
 };
 
 // src/reviews/io/ask.ts
@@ -6517,179 +6517,290 @@ var formatStack = (map) => {
 import { existsSync as existsSync12, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
 import { basename as basename3, dirname as dirname8, join as join26 } from "node:path";
 
-// src/lib/sim/docker.mjs
-import { spawn as spawn2, spawnSync as spawnSync9 } from "node:child_process";
+// src/sim/io/environment/docker.ts
+import { spawnSync as spawnSync9 } from "node:child_process";
 
-// src/lib/sim/signals.mjs
+// src/sim/environment/docker-client.ts
+var DockerError = class extends Error {
+};
+var tail2 = (text2, lines = 20) => String(text2).trim().split("\n").slice(-lines).join("\n");
+
+// src/sim/io/environment/program.ts
+import { spawn as spawn2 } from "node:child_process";
+var KILL_AFTER_MS = 2e3;
+var SETTLE_AFTER_EXIT_MS = 1500;
+var DEFAULT_TIMEOUT_MS = 6e5;
+var killTree2 = (child, signal) => {
+  attempt(() => {
+    if (process.platform === "win32" || child.pid === void 0) child.kill(signal);
+    else process.kill(-child.pid, signal);
+  });
+};
+var output = () => {
+  const parts = [];
+  const lengths = [];
+  return {
+    add: (chunk) => {
+      const text2 = String(chunk);
+      parts.push(text2);
+      const length = (lengths.at(-1) ?? 0) + text2.length;
+      lengths.push(length);
+      return length;
+    },
+    text: () => parts.join("")
+  };
+};
+var stopRunning = ({ child, killed }) => {
+  killed.abort();
+  killTree2(child, "SIGTERM");
+  setTimeout(() => killTree2(child, "SIGKILL"), KILL_AFTER_MS).unref();
+};
+var cutFor = (running, reason2) => {
+  running.cuts.push(reason2);
+  stopRunning(running);
+};
+var answer2 = (running, code) => {
+  const cut = running.cuts.at(-1);
+  const stdout = running.stdout.text();
+  const stderr = running.stderr.text();
+  return { status: code ?? 1, stdout, stderr, ...cut ? { cut } : {} };
+};
+var listen = (running, options, over) => {
+  const { child } = running;
+  const maxBytes = options.maxBytes ?? Infinity;
+  const timer = setTimeout(
+    () => cutFor(running, "timeout"),
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  );
+  const finish2 = (code) => {
+    clearTimeout(timer);
+    over(answer2(running, code));
+  };
+  child.stdout?.on("data", (chunk) => {
+    if (running.stdout.add(chunk) > maxBytes) cutFor(running, "too-large");
+  });
+  child.stderr?.on("data", (chunk) => running.stderr.add(chunk));
+  child.on("error", (error) => {
+    if (child.pid !== void 0) return;
+    clearTimeout(timer);
+    const { stdout, stderr } = running;
+    over({ status: 1, stdout: stdout.text(), stderr: stderr.text() + error.message });
+  });
+  child.on("close", finish2);
+  child.on("exit", (code) => {
+    if (running.killed.signal.aborted) {
+      setTimeout(() => finish2(code), SETTLE_AFTER_EXIT_MS).unref();
+    }
+  });
+};
+var runProgram = (path, args, options) => new Promise((over) => {
+  const child = spawn2(path, args, {
+    cwd: options.cwd,
+    env: options.env,
+    windowsHide: true,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  const running = {
+    child,
+    stdout: output(),
+    stderr: output(),
+    cuts: [],
+    killed: new AbortController()
+  };
+  listen(running, options, over);
+  const abort = () => stopRunning(running);
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener("abort", abort, { once: true });
+});
+
+// src/sim/io/environment/docker.ts
+var SYNC_TIMEOUT_MS = 6e4;
+var MAX_SYNC_BYTES = 64 * 1024 * 1024;
+var programOf2 = ({ root: root2, pinned: pinned2, fake: fake2 }) => {
+  if (fake2) return "docker";
+  const path = pinned2 ?? resolveProgram(root2, "docker");
+  if (!path) {
+    throw new DockerError(
+      "docker was not found on PATH. phaseproof drives the docker command and installs nothing: install Docker, then run this again"
+    );
+  }
+  if (/\.(cmd|bat)$/i.test(path)) {
+    throw new DockerError(
+      `${path} is a .cmd or .bat file, which phaseproof does not run. Put docker.exe on PATH`
+    );
+  }
+  return path;
+};
+var killGroup = (pid) => {
+  attempt(() => process.kill(-pid, "SIGKILL"));
+};
+var spawnAndWait = ({ root: root2 }, call) => {
+  const options = {
+    cwd: root2,
+    encoding: "utf8",
+    timeout: call.timeoutMs,
+    maxBuffer: MAX_SYNC_BYTES,
+    windowsHide: true,
+    detached: process.platform !== "win32"
+  };
+  return spawnSync9(call.path, call.args, options);
+};
+var textOf = (result) => ({
+  status: result.status ?? 1,
+  stdout: result.stdout ?? "",
+  stderr: result.stderr ?? (result.error ? result.error.message : "")
+});
+var syncCall = (setup, args, timeoutMs) => {
+  const result = spawnAndWait(setup, { path: programOf2(setup), args, timeoutMs });
+  const isCut = Boolean(result.error || result.signal);
+  if (result.pid && process.platform !== "win32" && isCut) killGroup(result.pid);
+  return textOf(result);
+};
+var startCall = async (setup, args, options) => {
+  if (setup.fake) return setup.fake.run(args, options);
+  const signal = options.signal ?? setup.stopper.signal();
+  return runProgram(programOf2(setup), args, { cwd: setup.root, ...options, signal });
+};
+var createDocker = (setup) => ({
+  program: () => programOf2(setup),
+  sync: (args, timeoutMs = SYNC_TIMEOUT_MS) => setup.fake ? setup.fake.sync(args) : syncCall(setup, args, timeoutMs),
+  run: (args, options = {}) => setup.stopper.track(startCall(setup, args, options))
+});
+
+// src/sim/io/environment/stopper.ts
 var SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 var EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
 var ORDER = ["keys", "abort", "faults", "stamp", "teardown", "worktree"];
 var SETTLE_MS = 5e3;
 var SWEEP_MS = 1500;
-var steps = Object.fromEntries(ORDER.map((p) => [p, /* @__PURE__ */ new Set()]));
-var inflight = /* @__PURE__ */ new Set();
-var hit = null;
-var controller = new AbortController();
-var listening = false;
-var open;
-var gate = new Promise((r) => open = r);
-var interrupted = () => hit !== null;
-function track(promise) {
-  inflight.add(promise);
-  const done = () => inflight.delete(promise);
-  promise.then(done, done);
-  return promise;
-}
-var abortSignal = () => controller.signal;
-var checkpoint = () => settle(new Promise((r) => setImmediate(r)));
-async function settle(value2) {
-  const v = await value2;
-  if (hit) await gate;
-  return v;
-}
-async function handler(sig) {
-  if (hit) return;
-  hit = sig;
-  controller.abort();
-  let left = 0;
-  for (const phase of ORDER) {
-    for (const fn of [...steps[phase]]) {
-      try {
-        await fn(sig);
-      } catch {
-      }
-    }
-    if (phase === "abort") await Promise.race([Promise.allSettled([...inflight]), new Promise((r) => setTimeout(r, SETTLE_MS))]);
-    if (phase === "teardown") {
-      await new Promise((r) => setTimeout(r, SWEEP_MS));
-      for (const fn of [...steps.teardown]) {
-        try {
-          left += Number(await fn(sig)) || 0;
-        } catch {
-          left += 1;
-        }
-      }
-    }
-  }
-  if (sig !== "SIGHUP") {
+var wait = (ms) => new Promise((done) => setTimeout(done, ms));
+var whenAborted = (signal) => new Promise((done) => signal.addEventListener("abort", () => done(), { once: true }));
+var runEach = async (steps, signal) => {
+  const results = [];
+  for (const step7 of [...steps]) {
     try {
-      process.stderr.write(left ? `interrupted: ${left} container${left === 1 ? "" : "s"} of the simulation could not be removed. Run phaseproof sim down
-` : "interrupted: what was started has been removed\n");
-    } catch {
+      results.push({ ok: true, value: await step7(signal) });
+    } catch (error) {
+      results.push({ ok: false, error });
     }
   }
-  process.exit(EXIT[sig] ?? 143);
-  hit = null;
-  controller = new AbortController();
-  open();
-  gate = new Promise((r) => open = r);
-}
-function on(phase, fn) {
-  steps[phase].add(fn);
-  if (!listening) {
-    listening = true;
-    for (const sig of SIGNALS) process.on(sig, handler);
+  return results;
+};
+var leftBy = (results) => results.reduce((sum, result) => sum + (result.ok ? Number(result.value) || 0 : 1), 0);
+var cleanUp = async (state, signal) => {
+  const left = [];
+  for (const phase of ORDER) {
+    await runEach(state.steps[phase], signal);
+    if (phase === "abort") {
+      await Promise.race([Promise.allSettled([...state.inflight]), wait(SETTLE_MS)]);
+    }
+    if (phase === "teardown") {
+      await wait(SWEEP_MS);
+      left.push(leftBy(await runEach(state.steps.teardown, signal)));
+    }
   }
+  return left.reduce((sum, count2) => sum + count2, 0);
+};
+var tellWhatIsLeft = (left) => {
+  const text2 = left ? `interrupted: ${left} container${left === 1 ? "" : "s"} of the simulation could not be removed. Run phaseproof sim down
+` : "interrupted: what was started has been removed\n";
+  attempt(() => process.stderr.write(text2));
+};
+var createState = (exit) => ({
+  steps: {
+    keys: /* @__PURE__ */ new Set(),
+    abort: /* @__PURE__ */ new Set(),
+    faults: /* @__PURE__ */ new Set(),
+    stamp: /* @__PURE__ */ new Set(),
+    teardown: /* @__PURE__ */ new Set(),
+    worktree: /* @__PURE__ */ new Set()
+  },
+  inflight: /* @__PURE__ */ new Set(),
+  stop: new AbortController(),
+  spent: new AbortController(),
+  exit
+});
+var listening = (handler) => ({
+  listen: () => {
+    for (const signal of SIGNALS) {
+      if (!process.listeners(signal).includes(handler)) process.on(signal, handler);
+    }
+  },
+  unlisten: () => {
+    for (const signal of SIGNALS) process.off(signal, handler);
+  }
+});
+var signalHandling = (state) => {
+  const handle = async (signal) => {
+    if (state.stop.signal.aborted) return;
+    state.stop.abort();
+    const left = await cleanUp(state, signal);
+    if (signal !== "SIGHUP") tellWhatIsLeft(left);
+    state.exit(EXIT[signal] ?? 143);
+    state.spent.abort();
+    listeners.unlisten();
+  };
+  const listeners = listening(handle);
+  return listeners;
+};
+var registering = (state, listeners) => (phase, step7) => {
+  state.steps[phase].add(step7);
+  listeners.listen();
   return () => {
-    steps[phase].delete(fn);
+    state.steps[phase].delete(step7);
     setImmediate(() => {
-      if (!hit && listening && ORDER.every((p) => !steps[p].size)) {
-        listening = false;
-        for (const sig of SIGNALS) process.off(sig, handler);
-      }
+      const isIdle = ORDER.every((name) => state.steps[name].size === 0);
+      if (!state.stop.signal.aborted && isIdle) listeners.unlisten();
     });
   };
-}
-
-// src/lib/sim/docker.mjs
-var KILL_AFTER_MS = 2e3;
-var DockerError = class extends Error {
 };
+var createStopper = (exit) => {
+  const state = createState(exit);
+  const isStopping = () => state.stop.signal.aborted && !state.spent.signal.aborted;
+  const settle2 = async (value2) => {
+    const settled = await value2;
+    if (isStopping()) await whenAborted(state.spent.signal);
+    return settled;
+  };
+  return {
+    on: registering(state, signalHandling(state)),
+    track: (promise) => {
+      state.inflight.add(promise);
+      const done = () => state.inflight.delete(promise);
+      promise.then(done, done);
+      return promise;
+    },
+    signal: () => state.stop.signal,
+    isStopping,
+    isSpent: () => state.spent.signal.aborted,
+    settle: settle2,
+    checkpoint: () => settle2(new Promise((done) => setImmediate(done)))
+  };
+};
+
+// src/lib/sim/bound.mjs
 var fake = null;
 var pinned = null;
+var held2 = null;
 function usePinnedProgram(path) {
   pinned = path;
   return () => {
     pinned = null;
   };
 }
-function dockerProgram(root2) {
-  if (fake) return "docker";
-  const path = pinned ?? resolveProgram(root2, "docker");
-  if (!path) throw new DockerError("docker was not found on PATH. phaseproof drives the docker command and installs nothing: install Docker, then run this again");
-  if (/\.(cmd|bat)$/i.test(path)) throw new DockerError(`${path} is a .cmd or .bat file, which phaseproof does not run. Put docker.exe on PATH`);
-  return path;
+function stopper() {
+  if (!held2 || held2.isSpent()) held2 = createStopper((code) => process.exit(code));
+  return held2;
 }
-function killTree2(child, sig) {
-  try {
-    if (process.platform === "win32" || child.pid === void 0) child.kill(sig);
-    else process.kill(-child.pid, sig);
-  } catch {
-  }
-}
-var SETTLE_AFTER_EXIT_MS = 1500;
-function dockerSync(root2, args, { timeout = 6e4 } = {}) {
-  if (fake) return fake(args);
-  const r = spawnSync9(dockerProgram(root2), args, { cwd: root2, encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, detached: process.platform !== "win32" });
-  if (r.pid && process.platform !== "win32" && (r.error || r.signal)) {
-    try {
-      process.kill(-r.pid, "SIGKILL");
-    } catch {
-    }
-  }
-  return { status: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? r.error.message : "") };
-}
-function dockerRun(root2, args, options) {
-  return track(runDocker(root2, args, options));
-}
-async function runDocker(root2, args, options = {}) {
-  if (fake) return fake(args, options);
-  return runProgram(dockerProgram(root2), args, { cwd: root2, ...options });
-}
-function runProgram(path, args, { cwd, env: env2, timeout = 6e5, signal = abortSignal(), maxBytes = Infinity } = {}) {
-  return new Promise((resolve7) => {
-    const child = spawn2(path, args, { cwd, env: env2, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    let cut = null;
-    const timer = setTimeout(() => {
-      cut = "timeout";
-      stop();
-    }, timeout);
-    child.stdout.on("data", (d) => {
-      stdout += d;
-      if (stdout.length > maxBytes) {
-        cut = "too-large";
-        stop();
-      }
-    });
-    child.stderr.on("data", (d) => stderr += d);
-    let killed = false;
-    const stop = () => {
-      killed = true;
-      killTree2(child, "SIGTERM");
-      setTimeout(() => killTree2(child, "SIGKILL"), KILL_AFTER_MS).unref();
-    };
-    if (signal?.aborted) stop();
-    else signal?.addEventListener("abort", stop, { once: true });
-    child.on("error", (e) => {
-      if (child.pid === void 0) {
-        clearTimeout(timer);
-        resolve7({ status: 1, stdout, stderr: stderr + e.message });
-      }
-    });
-    let over = false;
-    const finish2 = (code) => {
-      if (over) return;
-      over = true;
-      clearTimeout(timer);
-      resolve7({ status: code ?? 1, stdout, stderr, ...cut ? { cut } : {} });
-    };
-    child.on("close", finish2);
-    child.on("exit", (code) => killed && setTimeout(() => finish2(code), SETTLE_AFTER_EXIT_MS).unref());
-  });
-}
-var tail2 = (text2, n = 20) => String(text2).trim().split("\n").slice(-n).join("\n");
+var client = (root2) => createDocker({ root: root2, stopper: stopper(), fake, pinned });
+
+// src/lib/sim/docker.mjs
+var inMs = ({ timeout, ...rest2 } = {}) => ({ ...rest2, ...timeout === void 0 ? {} : { timeoutMs: timeout } });
+var dockerProgram = (root2) => client(root2).program();
+var dockerSync = (root2, args, { timeout } = {}) => client(root2).sync(args, timeout);
+var dockerRun = (root2, args, options) => client(root2).run(args, inMs(options));
+var runProgram2 = (path, args, options = {}) => runProgram(path, args, { signal: stopper().signal(), ...inMs(options) });
 
 // src/lib/sim/compose.mjs
 import { realpathSync as realpathSync3 } from "node:fs";
@@ -7261,8 +7372,8 @@ function judgeSeal({ containers, network, project, door, root: root2, images = {
     if (binds > bound) why("has binds that are not in its mount list (field Binds)");
     if (!isDoor) {
       if (!same(nets, [sealed])) why(`is attached to ${nets.join(", ") || "no network"}, not to the sealed network alone (field Networks)`);
-      const open2 = ports(host.PortBindings);
-      if (open2.length) why(`publishes port ${open2.join(", ")} to the host (field PortBindings)`);
+      const open = ports(host.PortBindings);
+      if (open.length) why(`publishes port ${open.join(", ")} to the host (field PortBindings)`);
       continue;
     }
     const wrong = (field, got) => why(`is the door, but ${field} is not what phaseproof wrote${got ? ` (${got})` : ""}`);
@@ -7366,6 +7477,14 @@ function dockerDiagnostics(root2) {
   }
   return out;
 }
+
+// src/lib/sim/signals.mjs
+var interrupted = () => stopper().isStopping();
+var track = (promise) => stopper().track(promise);
+var abortSignal = () => stopper().signal();
+var checkpoint = () => stopper().checkpoint();
+var settle = (value2) => stopper().settle(value2);
+var on = (phase, fn) => stopper().on(phase, fn);
 
 // src/lib/sim/run.mjs
 var SimRefusal = class extends Error {
@@ -7936,14 +8055,14 @@ function checkScenario(sc, ctx) {
   if (!text(sc.title, 120)) bad2("file", "title", "is missing");
   if (!text(sc.why, 400)) bad2("file", "why", "is missing: one line on why this scenario matters");
   if (!Array.isArray(sc.manual) || !sc.manual.length || sc.manual.length > LIMITS2.manual || !sc.manual.every((m) => text(m, 300))) bad2("file", "manual", "is missing: the steps a person follows to check this by hand, in plain words");
-  const steps2 = Array.isArray(sc.steps) ? sc.steps : [];
-  if (!steps2.length || steps2.length > LIMITS2.steps) bad2("file", "steps", `needs 1 to ${LIMITS2.steps} steps`);
+  const steps = Array.isArray(sc.steps) ? sc.steps : [];
+  if (!steps.length || steps.length > LIMITS2.steps) bad2("file", "steps", `needs 1 to ${LIMITS2.steps} steps`);
   const cleanup = sc.cleanup === void 0 ? [] : sc.cleanup;
   if (!Array.isArray(cleanup) || cleanup.length > LIMITS2.cleanup) bad2("file", "cleanup", `must be a list of at most ${LIMITS2.cleanup} steps`);
   const names = /* @__PURE__ */ new Set();
   const seen = { ...ctx, caps: names };
-  [...steps2, ...Array.isArray(cleanup) ? cleanup : []].forEach((step7, i) => {
-    const at2 = i < steps2.length ? `step ${i + 1}` : `cleanup ${i - steps2.length + 1}`;
+  [...steps, ...Array.isArray(cleanup) ? cleanup : []].forEach((step7, i) => {
+    const at2 = i < steps.length ? `step ${i + 1}` : `cleanup ${i - steps.length + 1}`;
     checkStep(bad2, at2, step7, seen);
     if (plain4(step7)) checkCapture(bad2, at2, step7.capture, names);
   });
@@ -8344,7 +8463,7 @@ ${r.stderr}` };
 }
 async function onHost(ctx, spec, raw, env2, seconds2) {
   const [program2, ...rest2] = spec.command;
-  const r = await settle(track(runProgram(program2, rest2, { cwd: join31(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
+  const r = await settle(track(runProgram2(program2, rest2, { cwd: join31(ctx.root, BROWSER_DIR), env: { ...process.env, ...env2, PP_OUT: raw }, timeout: seconds2 * 1e3, maxBytes: MAX_LOG })));
   return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
 }
@@ -8634,9 +8753,9 @@ async function marks(ctx, step7) {
   if (!Object.keys(ends).length && r.output.split("\n").filter((l) => l.trim()).length > 1) throw new StepFail("offsets", `could not read where ${step7.topic} ends: its description was not in the expected form`);
   return ends;
 }
-async function noteEnds(ctx, steps2) {
+async function noteEnds(ctx, steps) {
   const ends = {};
-  for (const step7 of steps2.filter((s) => s.kind === "receive")) if (!(key2(step7) in ends)) ends[key2(step7)] = await marks(ctx, step7);
+  for (const step7 of steps.filter((s) => s.kind === "receive")) if (!(key2(step7) in ends)) ends[key2(step7)] = await marks(ctx, step7);
   return ends;
 }
 async function receive(ctx, step7, caps) {
@@ -8763,7 +8882,7 @@ async function browser(ctx, step7) {
   }
 }
 var KINDS2 = { request, run: run2, send: send2, receive, called, fault, realtime, browser };
-async function wait(ctx, step7, caps) {
+async function wait2(ctx, step7, caps) {
   const deadline = Date.now() + step7.within * 1e3;
   let last = null;
   for (; ; ) {
@@ -8816,7 +8935,7 @@ async function runScenario(ctx, name, scenario, out = () => {
     let fail = null;
     ctx.at = { scenario: name, label };
     try {
-      seen = await (step7.kind === "wait" ? wait : KINDS2[step7.kind])(ctx, step7, caps);
+      seen = await (step7.kind === "wait" ? wait2 : KINDS2[step7.kind])(ctx, step7, caps);
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       fail = e;
@@ -9195,25 +9314,25 @@ function withDefaults(value2, crowded = () => {
 }) {
   if (!value2.includes("${")) return [];
   const found2 = [];
-  const open2 = [{ text: "" }];
+  const open = [{ text: "" }];
   for (let i = 0; i < value2.length; i++) {
     EXPANSION.lastIndex = i;
     const m = value2[i] === "$" ? EXPANSION.exec(value2) : null;
     if (m) {
-      open2.push({ as: m[0], name: m[1], default: Boolean(m[2]), text: "" });
+      open.push({ as: m[0], name: m[1], default: Boolean(m[2]), text: "" });
       i += m[0].length - 1;
-    } else if (value2[i] === "}" && open2.length > 1) {
-      const done = open2.pop();
+    } else if (value2[i] === "}" && open.length > 1) {
+      const done = open.pop();
       if (done.default) {
         if (found2.length < MAX_PER_LINE) {
           found2.push(done.text);
           seen(done.name, done.text);
         } else crowded();
       }
-      open2.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
-    } else open2.at(-1).text += value2[i];
+      open.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
+    } else open.at(-1).text += value2[i];
   }
-  const whole2 = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
+  const whole2 = open.map((o) => `${o.as ?? ""}${o.text}`).join("");
   return found2.length ? [...found2, whole2] : [];
 }
 function unclear(text2, end = text2.length, shell = true) {
@@ -9254,11 +9373,11 @@ function parseEnv(text2, { shell = false, crowded = () => {
 } } = {}) {
   const out = [];
   const lines = text2.replace(/\r\n/g, "\n").split("\n");
-  let open2 = { until: -1, at: 0, quote: "" };
+  let open = { until: -1, at: 0, quote: "" };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const inside2 = i <= open2.until;
-    const closes = inside2 && i === open2.until ? open2.at : -1;
+    const inside2 = i <= open.until;
+    const closes = inside2 && i === open.until ? open.at : -1;
     if (!inside2 && line.trimStart().startsWith("#")) continue;
     const pairs2 = quoted2(line);
     const cut = commentAt(line, pairs2, closes + 1);
@@ -9295,9 +9414,9 @@ function parseEnv(text2, { shell = false, crowded = () => {
       const real = !(inside2 && (closes === -1 || start3 <= closes)) && !(pair < pairs2.length && pairs2[pair][0] < start3 - 1) && !(start3 && list2 !== -1 && line.indexOf(")", list2) === -1);
       if (real && (sign === "+=" || plain6.startsWith("(") || continued(line) || unclear(joined2, stop, shell))) unread2(name);
       if (real) assigned(name, values[0], plain6[0]);
-      if (QUOTES.has(plain6[0]) && !inside2 && i > open2.until && closing(plain6.slice(1), plain6[0]) === -1) {
+      if (QUOTES.has(plain6[0]) && !inside2 && i > open.until && closing(plain6.slice(1), plain6[0]) === -1) {
         const n = following.findIndex((l) => closing(l, plain6[0]) !== -1);
-        if (n !== -1) open2 = { until: i + 1 + n, at: closing(following[n], plain6[0]), quote: plain6[0] };
+        if (n !== -1) open = { until: i + 1 + n, at: closing(following[n], plain6[0]), quote: plain6[0] };
       }
       for (const value2 of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
         const id = `${name}=${value2}`;
@@ -9907,9 +10026,9 @@ async function runOnce(root2, o, out) {
   }
 }
 function summary(record2, out) {
-  const steps2 = record2.scenarios.flatMap((s) => s.steps);
+  const steps = record2.scenarios.flatMap((s) => s.steps);
   const failed2 = record2.scenarios.filter((s) => !s.ok).map((s) => s.name);
-  out(`sim run (${record2.role}): ${record2.scenarios.length} scenario${record2.scenarios.length === 1 ? "" : "s"}, ${steps2.length} steps, ${failed2.length ? `FAILED: ${failed2.join(", ")}` : "all ok"}`);
+  out(`sim run (${record2.role}): ${record2.scenarios.length} scenario${record2.scenarios.length === 1 ? "" : "s"}, ${steps.length} steps, ${failed2.length ? `FAILED: ${failed2.join(", ")}` : "all ok"}`);
   out(record2.online ? "network: ON, not sealed. This run is never proof." : `seal: ${record2.seal.start.sealed ? "sealed at the start" : "not sealed at the start"}, ${record2.seal.end.sealed ? "sealed at the end" : "NOT sealed at the end"}`);
   if (record2.browser) out(record2.browser.sealed ? `browser: in a container on the sealed network (Playwright ${record2.browser.playwright}, image ${String(record2.browser.imageId).slice(0, 19)})` : "browser: NOT sealed (it ran on this machine). This run is never proof.");
   if (record2.evidence) {
@@ -10285,7 +10404,7 @@ function caseOf(root2, runs, result, context) {
   const cmp = compared2(root2, runs, name, context.noise, context.stored.get(name));
   const [status2, reason2] = caseStatus(result, cmp, context.listed.includes(name));
   if (cmp.note && cmp.status !== "failed") notes.push(cmp.note);
-  const steps2 = stepsOf(after, result, def, context.hide);
+  const steps = stepsOf(after, result, def, context.hide);
   const beforeFailure = cmp.status === "failed" && result.ok ? cmp.note : null;
   const { hide } = context;
   return {
@@ -10297,7 +10416,7 @@ function caseOf(root2, runs, result, context) {
     reason: reason2,
     beforeFailure,
     ms: result.steps.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0),
-    steps: steps2,
+    steps,
     compare: { status: cmp.status, rows: captureRows(cmp, hide) },
     ...evidenceOf(context.assets, runs, name, cmp.screens, hide),
     notes
@@ -10630,14 +10749,14 @@ function copyAssets(assets, dir) {
   });
 }
 var RETRY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
-var wait2 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+var wait3 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 function renameRetry(from, to, rename = renameSync2, attempts = 6) {
   for (let i = 1; ; i++) {
     try {
       return rename(from, to);
     } catch (e) {
       if (!RETRY.has(e.code) || i >= attempts) throw e;
-      wait2(50 * i);
+      wait3(50 * i);
     }
   }
 }
