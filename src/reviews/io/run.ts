@@ -2,7 +2,7 @@
 import { baseOf } from '../../gate/io';
 import { readJson } from '../../kernel/io';
 import { approvalFile, reviewFile, type Outside } from '../../phase';
-import { assertWritable, configChanged, loadRoles, phaseDir } from '../../phase/io';
+import { assertWritable, configChanged, loadProviders, loadRoles, phaseDir } from '../../phase/io';
 import { MAX_ROUNDS, messageOf, outsideFile, plural } from '../outside';
 import { ask, briefFor, prepare, type Review, type Reviewer } from './ask';
 import { firstReviewer } from './first';
@@ -118,6 +118,7 @@ export const runReviews = async (root: string, wanted: Wanted): Promise<void> =>
   if (!reviewers.length) {
     return out(`no outside ${kind} reviewers are set in the roles. Nothing to do`);
   }
+  const { providers } = loadProviders(root);
   assertWritable(
     root,
     reviewers.map((reviewer) =>
@@ -129,7 +130,7 @@ export const runReviews = async (root: string, wanted: Wanted): Promise<void> =>
   const failures: string[] = [];
   const release = takeLock(root);
   try {
-    await askEach({ root, phase, kind, base, env, out, failures }, reviewers);
+    await askEach({ root, phase, kind, base, providers, env, out, failures }, reviewers);
   } finally {
     release();
   }

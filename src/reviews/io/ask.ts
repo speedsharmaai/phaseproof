@@ -1,15 +1,15 @@
 // Asks one reviewer, after making sure that it may be asked.
-import {
-  loadProviders,
-  allowState,
-  gitAsked,
-  gitCount,
-  readAllowed,
-  readLedger,
-} from '../../phase/io';
+import { allowState, gitAsked, gitCount, readAllowed, readLedger } from '../../phase/io';
 import { codeFingerprint, fingerprintOf } from '../../gate/io';
 import { isRecord } from '../../kernel';
-import { lastAsked, roundsUsed, settingsHash, type Provider, type Ledger } from '../../phase';
+import {
+  lastAsked,
+  roundsUsed,
+  settingsHash,
+  type Provider,
+  type Ledger,
+  type Providers,
+} from '../../phase';
 import type { Fingerprint } from '../../gate';
 import { checkSize, type Brief } from '../brief';
 import { MAX_ROUNDS, outsideName, refusalFor } from '../outside';
@@ -30,6 +30,8 @@ export type Review = {
   readonly phase: string;
   readonly kind: string;
   readonly base: unknown;
+  // Read once, before anyone is asked: a reviewer's own program can write the config.
+  readonly providers: Providers['providers'];
   readonly env: NodeJS.ProcessEnv;
   readonly out: (line: string) => void;
 };
@@ -46,8 +48,8 @@ export type Prepared = {
   readonly seen: Fingerprint | null;
 };
 
-const allowedProvider = (root: string, name: string): Provider => {
-  const provider = loadProviders(root).providers[name];
+const allowedProvider = ({ root, providers }: Review, name: string): Provider => {
+  const provider = providers[name];
   const state = provider ? allowState(root, provider, name) : 'not allowed';
   if (state !== 'allowed' || !provider) throw new Error(refusalFor(name, state));
   return provider;
@@ -99,7 +101,7 @@ const fingerprinted = ({ root, phase, kind, base }: Review): string => {
 export const prepare = (review: Review, reviewer: Reviewer): Prepared => {
   const { root, phase, kind, base } = review;
   const name = reviewer.provider;
-  const provider = allowedProvider(root, name);
+  const provider = allowedProvider(review, name);
   const ledger = readLedger(root);
   if (!ledger.ok) throw new Error(ledger.why);
   const key = { phase, kind, provider: reviewer.first ? `first:${name}` : name };
