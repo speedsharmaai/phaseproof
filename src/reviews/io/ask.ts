@@ -1,7 +1,6 @@
 // Asks one reviewer, after making sure that it may be asked.
 import { allowState, gitAsked, gitCount, readAllowed, readLedger } from '../../phase/io';
 import { codeFingerprint, fingerprintOf } from '../../gate/io';
-import { isRecord } from '../../kernel';
 import {
   lastAsked,
   roundsUsed,
@@ -12,7 +11,8 @@ import {
 } from '../../phase';
 import type { Fingerprint } from '../../gate';
 import { checkSize, type Brief } from '../brief';
-import { MAX_ROUNDS, outsideName, refusalFor } from '../outside';
+import { MAX_ROUNDS, outsideName, programGone, refusalFor } from '../outside';
+import { recordedPath } from '../recorded';
 import { buildBrief } from './brief';
 import { askCommand, type Reply } from './command';
 import { askHttp } from './http';
@@ -121,8 +121,9 @@ export const briefFor = (review: Review, reviewer: Reviewer, provider: Provider)
 };
 
 const programPath = (root: string, name: string): string => {
-  const record = readAllowed(root).providers[name];
-  return String(isRecord(record) ? record['path'] : undefined);
+  const recorded = recordedPath(readAllowed(root).providers[name]);
+  if (recorded.kind === 'path') return recorded.path;
+  throw new Error(programGone(recorded.written, name));
 };
 
 type Call = { readonly reviewer: Reviewer; readonly provider: Provider; readonly brief: string };

@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedProblem, nameOf, savedFinding } from './internals/reviews/judge.mjs';
+import { programGone } from './internals/reviews/outside.mjs';
+import { recordedPath } from './internals/reviews/recorded.mjs';
 import { ledgerFile } from './internals/lib/providers.mjs';
 import { verdictOf } from './internals/reviews/verdict.mjs';
 import { providerDiagnostics } from './internals/reviews/io/diagnostics.mjs';
@@ -12,7 +14,7 @@ import { judgeOutside, thirdRoundFailure } from './internals/reviews/io/judge.mj
 import { reviewersFor, runReviews } from './internals/reviews/io/run.mjs';
 import { headed } from './internals/reviews/io/save.mjs';
 import { describeOutside, outsideInUse, outsideLines, outsideReport } from './internals/reviews/io/status.mjs';
-import { cli, FAIL, gitProject, PASS, put, replyServer, tempProject } from './helpers.mjs';
+import { cli, cliAsync, FAIL, gitProject, PASS, put, replyServer, tempProject } from './helpers.mjs';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const reviewer = { role: 'code-reviewer', provider: 'local', model: 'm', required: true, settings: 's' };
@@ -210,4 +212,58 @@ test('doctor tells a missing key from a set one, and finds a program that left',
   const tool = gitProject(t, { roles: roles(false), providers: { local: { kind: 'command', command: [process.execPath, '-'] } } });
   assert.equal(cli(tool, 'allow', 'local').code, 0);
   assert.deepEqual(providerDiagnostics(tool), [{ level: 'ok', text: 'local is allowed, program found' }]);
+});
+
+// A command reviewer whose allow record has had its `path` edited by hand.
+function edited(t, change) {
+  const roles = { 'code-reviewer': [{ model: 'sonnet' }, { provider: 'tool', model: 'm' }] };
+  const root = gitProject(t, { roles, providers: { tool: { kind: 'command', command: [process.execPath, 'tool.cjs'] } } });
+  put(root, 'tool.cjs', `require('fs').writeFileSync('ran', ''); console.log('VERDICT: PASS');`);
+  assert.equal(cli(root, 'allow', 'tool').code, 0);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  const file = join(root, '.phaseproof/approvals/providers.json');
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  const { path } = record.providers.tool;
+  record.providers.tool.path = change(path);
+  put(root, '.phaseproof/approvals/providers.json', JSON.stringify(record));
+  return { root, path };
+}
+
+test('a recorded program path that is a list is not run', async (t) => {
+  const { root, path } = edited(t, (was) => [was]);
+  const review = await cliAsync(root, 'review', 'code');
+  assert.equal(review.code, 1);
+  assert.ok(review.err.includes(`tool: ${path}, where tool was allowed, is gone`), review.err);
+  assert.equal(existsSync(join(root, 'ran')), false);
+});
+
+test('a record with no program path does not stand for a file named undefined', async (t) => {
+  const { root } = edited(t, () => undefined);
+  put(root, 'undefined', '');
+  // The command line is run from the project folder, which is where a bare name is looked up.
+  const before = process.cwd();
+  process.chdir(root);
+  try {
+    const review = await cliAsync(root, 'review', 'code');
+    assert.equal(review.code, 1);
+    assert.match(review.err, /tool: undefined, where tool was allowed, is gone/);
+  } finally {
+    // Back before the folder is removed: Windows keeps a folder that is still the current one.
+    process.chdir(before);
+  }
+});
+
+test('doctor does not find a program behind a path that is not text', (t) => {
+  for (const change of [(was) => [was], () => undefined]) {
+    const { root } = edited(t, change);
+    assert.deepEqual(providerDiagnostics(root), [{ level: 'warn', text: 'tool: the program recorded by allow is gone. The owner runs /phaseproof:allow tool' }]);
+  }
+});
+
+test('only text is a program path, and anything else is named as it was written', () => {
+  assert.deepEqual(recordedPath({ path: '/bin/x' }), { kind: 'path', path: '/bin/x' });
+  for (const [record, written] of [[{ path: ['/bin/x'] }, ['/bin/x']], [{ path: 5 }, 5], [{}, undefined], [undefined, undefined], ['/bin/x', undefined]]) {
+    assert.deepEqual(recordedPath(record), { kind: 'unusable', written });
+  }
+  assert.equal(programGone(['a', 'b'], 't'), 'a,b, where t was allowed, is gone. The owner runs phaseproof allow t again');
 });

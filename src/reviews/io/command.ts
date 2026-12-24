@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Provider } from '../../phase';
-import { duration } from '../outside';
+import { duration, programGone } from '../outside';
 import { run, type Run } from './process';
 
 export type CommandProvider = Extract<Provider, { readonly kind: 'command' }>;
@@ -70,9 +70,7 @@ export const askCommand = async (
 ): Promise<Reply> => {
   const { name, path } = program;
   if (!existsSync(path)) {
-    throw new Error(
-      `${path}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`,
-    );
+    throw new Error(programGone(path, name));
   }
   const folder = mkdtempSync(join(tmpdir(), 'phaseproof-out-'));
   const before = status(root);

@@ -5658,6 +5658,14 @@ var report2 = (root2) => {
 // src/reviews/io/diagnostics.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
 import { existsSync as existsSync9 } from "node:fs";
+
+// src/reviews/recorded.ts
+var recordedPath = (record2) => {
+  const written = isRecord(record2) ? record2["path"] : void 0;
+  return typeof written === "string" ? { kind: "path", path: written } : { kind: "unusable", written };
+};
+
+// src/reviews/io/diagnostics.ts
 var ok = (text2) => ({ level: "ok", text: text2 });
 var warn = (text2) => ({ level: "warn", text: text2 });
 var PROBE = 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)';
@@ -5667,16 +5675,17 @@ var probe = (name, provider) => {
   const tried = spawnSync5(process.execPath, ["-e", PROBE, host, port || "80"], { timeout: 4e3 });
   return tried.status === 0 ? ok(`${name} is allowed and answering on ${hostname}:${port}`) : warn(`${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server`);
 };
-var updatedSince = ({ path, resolved }) => {
+var updatedSince = (path, record2) => {
+  const resolved = isRecord(record2) ? record2["resolved"] : void 0;
   if (!resolved) return "";
-  const now = realOf(String(path));
+  const now = realOf(path);
   if (now === resolved) return "";
   return `. The program behind ${path} changed since it was allowed (it was ${resolved}, it is now ${now}), usually an update of the tool; it is run from the same path as before`;
 };
 var program = (root2, name) => {
   const record2 = readAllowed(root2).providers[name];
-  const allowed = isRecord(record2) ? record2 : {};
-  return existsSync9(String(allowed["path"] ?? "")) ? ok(`${name} is allowed, program found${updatedSince(allowed)}`) : warn(
+  const recorded2 = recordedPath(record2);
+  return recorded2.kind === "path" && existsSync9(recorded2.path) ? ok(`${name} is allowed, program found${updatedSince(recorded2.path, record2)}`) : warn(
     `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}`
   );
 };
@@ -5762,6 +5771,7 @@ var plural2 = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
 var duration = (ms) => ms >= 6e4 ? plural2(Math.round(ms / 6e4), "minute") : plural2(Math.max(1, Math.round(ms / 1e3)), "second");
 var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
 var messageOf = (error) => String(typeof error === "object" && error && "message" in error ? error.message : void 0);
+var programGone = (written, name) => `${String(written)}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`;
 
 // src/reviews/io/judge.ts
 var findingOn = (records, judging, reviewer) => {
@@ -6065,9 +6075,7 @@ var answer = async (program2, question, { root: root2, out }) => {
 var askCommand = async (root2, program2, question) => {
   const { name, path } = program2;
   if (!existsSync10(path)) {
-    throw new Error(
-      `${path}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`
-    );
+    throw new Error(programGone(path, name));
   }
   const folder = mkdtempSync(join22(tmpdir(), "phaseproof-out-"));
   const before = status(root2);
@@ -6219,8 +6227,9 @@ var briefFor = (review, reviewer, provider) => {
   return brief;
 };
 var programPath = (root2, name) => {
-  const record2 = readAllowed(root2).providers[name];
-  return String(isRecord(record2) ? record2["path"] : void 0);
+  const recorded2 = recordedPath(readAllowed(root2).providers[name]);
+  if (recorded2.kind === "path") return recorded2.path;
+  throw new Error(programGone(recorded2.written, name));
 };
 var ask = async (review, { reviewer, provider, brief }) => {
   const { root: root2, env: env2 } = review;

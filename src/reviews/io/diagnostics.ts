@@ -5,6 +5,7 @@ import { isRecord } from '../../kernel';
 import { realOf } from '../../kernel/io';
 import { isLocalHost, type Provider } from '../../phase';
 import { allowState, loadProviders, loadRoles, readAllowed } from '../../phase/io';
+import { recordedPath } from '../recorded';
 
 export type Diagnosis = { readonly level: 'ok' | 'warn'; readonly text: string };
 
@@ -26,18 +27,19 @@ const probe = (name: string, provider: HttpProvider): Diagnosis => {
     : warn(`${name} is allowed but nothing answers on ${hostname}:${port}. Start the local server`);
 };
 
-const updatedSince = ({ path, resolved }: Readonly<Record<string, unknown>>): string => {
+const updatedSince = (path: string, record: unknown): string => {
+  const resolved = isRecord(record) ? record['resolved'] : undefined;
   if (!resolved) return '';
-  const now = realOf(String(path));
+  const now = realOf(path);
   if (now === resolved) return '';
   return `. The program behind ${path} changed since it was allowed (it was ${resolved}, it is now ${now}), usually an update of the tool; it is run from the same path as before`;
 };
 
 const program = (root: string, name: string): Diagnosis => {
   const record = readAllowed(root).providers[name];
-  const allowed = isRecord(record) ? record : {};
-  return existsSync(String(allowed['path'] ?? ''))
-    ? ok(`${name} is allowed, program found${updatedSince(allowed)}`)
+  const recorded = recordedPath(record);
+  return recorded.kind === 'path' && existsSync(recorded.path)
+    ? ok(`${name} is allowed, program found${updatedSince(recorded.path, record)}`)
     : warn(
         `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}`,
       );

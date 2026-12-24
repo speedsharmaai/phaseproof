@@ -27,3 +27,6 @@ export const refusalFor = (name: string, state: string): string =>
 
 export const messageOf = (error: unknown): string =>
   String(typeof error === 'object' && error && 'message' in error ? error.message : undefined);
+
+export const programGone = (written: unknown, name: string): string =>
+  `${String(written)}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`;
