@@ -1,5 +1,6 @@
-// A property of whatever a file held, or nothing when it did not hold an object.
-import { isRecord } from '../../kernel';
+// A property of whatever a file held. A list counts too: its numbered items are read by name.
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
 
 export const propertyOf = (value: unknown, name: string): unknown =>
-  isRecord(value) ? value[name] : undefined;
+  isObject(value) ? value[name] : undefined;

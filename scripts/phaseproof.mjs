@@ -7298,7 +7298,8 @@ ${lines2.join(",\n")}
 };
 
 // src/sim/scenarios/property.ts
-var propertyOf = (value2, name) => isRecord(value2) ? value2[name] : void 0;
+var isObject2 = (value2) => typeof value2 === "object" && value2 !== null;
+var propertyOf = (value2, name) => isObject2(value2) ? value2[name] : void 0;
 
 // src/sim/environment/online.ts
 var urlOf = (text) => URL.canParse(text) ? new URL(text) : null;

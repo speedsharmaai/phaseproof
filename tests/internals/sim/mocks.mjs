@@ -7,3 +7,4 @@ export { prettyManifest } from '../../../src/sim/environment/init-text.ts';
 export { readFlow } from '../../../src/sim/scenarios/spec-flow.ts';
 export { scalar } from '../../../src/sim/scenarios/spec-value.ts';
 export { propertyOf } from '../../../src/sim/scenarios/property.ts';
+export { stubsFromSpec } from '../../../src/sim/scenarios/stubs.ts';

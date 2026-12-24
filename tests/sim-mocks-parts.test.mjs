@@ -93,3 +93,11 @@ test('the online model opens the networks and passes each mock through, leaving 
   assert.deepEqual(online, { networks: { sealed: { name: 'n' } }, services: { m: { image: 'w', command: ['--proxy-all', 'https://x'] }, app: { image: 'a' } } });
   assert.deepEqual(model, before);
 });
+
+test('answers written as a list are read by their number, as an object of answers is', () => {
+  assert.equal(sim.propertyOf(['x'], '0'), 'x');
+  const answer = { content: { 'application/json': { example: 'the 200th' } } };
+  const responses = [...Array.from({ length: 200 }, () => null), answer];
+  const [stub] = sim.stubsFromSpec({ paths: { '/a': { get: { responses } } } });
+  assert.equal(stub.mapping.response.jsonBody, 'the 200th');
+});
