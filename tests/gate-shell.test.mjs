@@ -9,7 +9,7 @@ import { isPhaseproof, lastPart, nestedScripts, readsStdin } from './internals/g
 import { readWords } from './internals/gate/shell/words.mjs';
 import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from './internals/gate/owner.mjs';
 
-const commands = (text) => readWords(text).segments.map((segment) => segment.words);
+const commands = (text) => readWords(text).pipelines.flat();
 
 test('every character of a command is in exactly one lexeme', () => {
   const text = 'a\\ b "c" $(d) $\'e\' <<< f && g || h |& `i` 😀\\';
@@ -44,8 +44,8 @@ test('a substitution is its own command, and its last words count around it too'
 });
 
 test('pipes share a pipeline and the other separators end it; <<< marks the next word', () => {
-  const pipelines = readWords('a | b && c & d; e || f').segments.map((segment) => segment.pipeline);
-  assert.deepEqual(pipelines, [0, 0, 1, 2, 3, 4]);
+  const { pipelines } = readWords('a | b && c & d; e || f');
+  assert.deepEqual(pipelines, [[['a'], ['b']], [['c']], [['d']], [['e']], [['f']]]);
   assert.deepEqual(commands('bash <<< ; "x y"'), [['bash'], [`${HERE}x y`]]);
 });
 
@@ -56,6 +56,14 @@ test('past 200 substitutions inside each other the reader says it gave up', () =
 
 test('the reader stays quick on a megabyte of anything', { timeout: 10_000 }, () => {
   for (const unit of ['a ', '"', '$(', ')', '\\', '<<a\n', '`', 'x']) readWords(unit.repeat(1_000_000 / unit.length));
+});
+
+test('a here-string marks the next word to be completed, wherever that is', () => {
+  assert.deepEqual(commands('a <<< x y'), [['a', `${HERE}x`, 'y']]);
+  assert.deepEqual(commands('a <<<; b'), [['a'], [`${HERE}b`]]);
+  assert.deepEqual(commands('a <<< p$(q)'), [[`${HERE}q`], ['a', `${HERE}q`, 'p']]);
+  assert.deepEqual(commands('a <<< $(b <<< c)'), [[`${HERE}b`, `${HERE}c`], ['a', `${HERE}b`, `${HERE}c`]]);
+  assert.deepEqual(commands('<<< <<< x'), [[`${HERE}x`]]);
 });
 
 test('the collector joins pieces into words and words into commands', () => {
@@ -69,11 +77,7 @@ test('the collector joins pieces into words and words into commands', () => {
   into.close();
   into.endCommand(true);
   into.add('d');
-  assert.deepEqual(into.finish(), [
-    { words: [`${HERE}c`], pipeline: 0 },
-    { words: ['ab', `${HERE}c`], pipeline: 0 },
-    { words: ['d'], pipeline: 1 },
-  ]);
+  assert.deepEqual(into.finish(), [[[`${HERE}c`], ['ab', `${HERE}c`]], [['d']]]);
 });
 
 test('words are known as phaseproof, as scripts for a shell, and as a shell that reads input', () => {

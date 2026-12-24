@@ -6,7 +6,7 @@
 // when it holds both `phaseproof` and an action word, and allowed otherwise.
 import { attempt } from '../../kernel';
 import { OWNER_WORDS } from '../owner';
-import type { Segment } from './collector';
+import type { Pipelines } from './collector';
 import { nestedScripts, readsStdin, isPhaseproof, lastPart } from './programs';
 import { readWords } from './words';
 
@@ -44,46 +44,33 @@ const inCommand = (words: readonly string[], { actions, depth }: Search): string
   return firstFound(nestedScripts(words), (script) => read(script, deeper));
 };
 
-const fedToShell = (stages: readonly Segment[], { actions, depth }: Search): string | null => {
+type Stages = Pipelines[number];
+
+const fedToShell = (stages: Stages, { actions, depth }: Search): string | null => {
   if (depth >= MAX_DEPTH) return null;
   const feeding = stages.filter((_stage, at) => {
     const next = stages[at + 1];
-    return next !== undefined && readsStdin(next.words);
+    return next !== undefined && readsStdin(next);
   });
   const deeper = { actions, depth: depth + 1 };
-  return firstFound(feeding, (stage) =>
-    read(stage.words.join(' ').replace(/\\[nt]/g, ' '), deeper),
-  );
+  return firstFound(feeding, (stage) => read(stage.join(' ').replace(/\\[nt]/g, ' '), deeper));
 };
 
-const throughXargs = (stages: readonly Segment[], actions: readonly string[]): string | null => {
-  const words = stages.flatMap((stage) => stage.words);
+const throughXargs = (stages: Stages, actions: readonly string[]): string | null => {
+  const words = stages.flat();
   if (!words.some((word) => lastPart(word) === 'xargs') || !words.some(isPhaseproof)) return null;
   const parts = words.flatMap((word) => word.split(/\s+/));
   return parts.find((part) => actions.includes(part.toLowerCase()))?.toLowerCase() ?? null;
 };
 
-const pipelines = (segments: readonly Segment[]): Segment[][] => {
-  const byNumber = new Map<number, Segment[]>();
-  for (const segment of segments) {
-    const stages = byNumber.get(segment.pipeline);
-    if (stages) stages.push(segment);
-    else byNumber.set(segment.pipeline, [segment]);
-  }
-  return [...byNumber.values()];
-};
-
 const read = (command: string, search: Search): string | null => {
   const { actions } = search;
   if (command.length > MAX_READ) return oversized(command, actions);
-  const { segments, hasOverflowed } = readWords(command);
+  const { pipelines, hasOverflowed } = readWords(command);
   if (hasOverflowed) return oversized(command, actions);
   return (
-    firstFound(segments, (segment) => inCommand(segment.words, search)) ??
-    firstFound(
-      pipelines(segments),
-      (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions),
-    )
+    firstFound(pipelines.flat(), (words) => inCommand(words, search)) ??
+    firstFound(pipelines, (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions))
   );
 };
 

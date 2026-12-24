@@ -2,7 +2,7 @@
 // position, no prefixes. Quotes make one word; `;`, `&&`, `||`, `&`, `|`, parentheses and line
 // breaks end a command. `$(...)` and backticks, inside double quotes or outside, are read as a
 // command of their own and their words are also counted in the command around them.
-import { createCollector, type Collector, type Segment } from './collector';
+import { createCollector, type Collector, type Pipelines } from './collector';
 import { withoutHeredocs } from './heredocs';
 import { lexemes } from './lexemes';
 
@@ -70,7 +70,7 @@ const inAnsi: Step = (mode, lexeme, into) => {
 
 // A lone backslash at the very end adds the word "undefined", as it always has. See progress.md.
 const escapedInDouble = (lexeme: string): string => {
-  if (lexeme === '\\') return `${lexeme.at(1)}`;
+  if (lexeme === '\\') return 'undefined';
   return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
 };
 
@@ -161,7 +161,7 @@ const step: Step = (mode, lexeme, into) => {
   return BY_QUOTE[mode.quote](mode, lexeme, into);
 };
 
-export type Reading = { readonly segments: Segment[]; readonly hasOverflowed: boolean };
+export type Reading = { readonly pipelines: Pipelines; readonly hasOverflowed: boolean };
 
 export const readWords = (text: string): Reading => {
   const into = createCollector();
@@ -169,5 +169,5 @@ export const readWords = (text: string): Reading => {
     (mode, lexeme) => step(mode, lexeme, into),
     START,
   );
-  return { segments: into.finish(), hasOverflowed: last.hasOverflowed };
+  return { pipelines: into.finish(), hasOverflowed: last.hasOverflowed };
 };

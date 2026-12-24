@@ -1228,55 +1228,46 @@ var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
 
 // src/gate/shell/collector.ts
 var HERE = "";
-var BREAK = "pipeline break";
-var numbered = (log) => {
-  const breaks = [];
-  return log.flatMap((entry) => {
-    if (entry !== BREAK) return [{ words: entry, pipeline: breaks.length }];
-    breaks.push(entry);
-    return [];
-  });
-};
-var completeWord = ({ pieces, words }, marks) => {
+var completeWord = ({ pieces, words }, waiting) => {
   if (!pieces.length) return;
-  const word = pieces.splice(0).join("");
-  words.push(marks.delete(HERE) ? HERE + word : word);
+  const [mark = ""] = waiting.splice(0);
+  words.push(mark + pieces.splice(0).join(""));
 };
-var completeCommand = ({ words }, log) => {
+var completeCommand = ({ words }, pipelines) => {
   const command2 = words.splice(0);
-  if (command2.length) log.push(command2);
+  if (command2.length) pipelines.at(-1)?.push(command2);
   return command2;
 };
 var createCollector = () => {
   const outer = { pieces: [], words: [] };
   const frames = [outer];
-  const log = [];
-  const marks = /* @__PURE__ */ new Set();
+  const pipelines = [[]];
+  const waiting = [];
   const current = () => frames.at(-1) ?? outer;
-  const endWord2 = () => completeWord(current(), marks);
+  const endWord2 = () => completeWord(current(), waiting);
   const endCommand2 = (endsPipeline) => {
     endWord2();
-    completeCommand(current(), log);
-    if (endsPipeline) log.push(BREAK);
+    completeCommand(current(), pipelines);
+    if (endsPipeline) pipelines.push([]);
   };
   const close2 = () => {
     endWord2();
-    const words = completeCommand(current(), log);
+    const words = completeCommand(current(), pipelines);
     frames.pop();
     for (const word of words) current().words.push(word);
   };
   return {
     add: (text2) => void current().pieces.push(text2),
     endWord: endWord2,
-    feedNextWord: () => void marks.add(HERE),
+    feedNextWord: () => void waiting.push(HERE),
     endCommand: endCommand2,
     open: () => void frames.push({ pieces: [], words: [] }),
     close: close2,
-    // Closes what was left open and answers every command.
+    // Closes what was left open and answers every pipeline.
     finish: () => {
       while (frames.length > 1) close2();
       endCommand2(false);
-      return numbered(log);
+      return pipelines;
     }
   };
 };
@@ -1395,7 +1386,7 @@ var inAnsi = (mode, lexeme, into) => {
   return inSingle(mode, lexeme, into);
 };
 var escapedInDouble = (lexeme) => {
-  if (lexeme === "\\") return `${lexeme.at(1)}`;
+  if (lexeme === "\\") return "undefined";
   return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
 };
 var inDouble = (mode, lexeme, into) => {
@@ -1477,7 +1468,7 @@ var readWords = (text2) => {
     (mode, lexeme) => step(mode, lexeme, into),
     START
   );
-  return { segments: into.finish(), hasOverflowed: last.hasOverflowed };
+  return { pipelines: into.finish(), hasOverflowed: last.hasOverflowed };
 };
 
 // src/gate/shell/owner-word.ts
@@ -1511,38 +1502,23 @@ var fedToShell = (stages, { actions, depth }) => {
   if (depth >= MAX_DEPTH) return null;
   const feeding = stages.filter((_stage, at) => {
     const next = stages[at + 1];
-    return next !== void 0 && readsStdin(next.words);
+    return next !== void 0 && readsStdin(next);
   });
   const deeper = { actions, depth: depth + 1 };
-  return firstFound(
-    feeding,
-    (stage) => read6(stage.words.join(" ").replace(/\\[nt]/g, " "), deeper)
-  );
+  return firstFound(feeding, (stage) => read6(stage.join(" ").replace(/\\[nt]/g, " "), deeper));
 };
 var throughXargs = (stages, actions) => {
-  const words = stages.flatMap((stage) => stage.words);
+  const words = stages.flat();
   if (!words.some((word) => lastPart(word) === "xargs") || !words.some(isPhaseproof)) return null;
   const parts = words.flatMap((word) => word.split(/\s+/));
   return parts.find((part) => actions.includes(part.toLowerCase()))?.toLowerCase() ?? null;
 };
-var pipelines = (segments) => {
-  const byNumber = /* @__PURE__ */ new Map();
-  for (const segment of segments) {
-    const stages = byNumber.get(segment.pipeline);
-    if (stages) stages.push(segment);
-    else byNumber.set(segment.pipeline, [segment]);
-  }
-  return [...byNumber.values()];
-};
 var read6 = (command2, search) => {
   const { actions } = search;
   if (command2.length > MAX_READ) return oversized(command2, actions);
-  const { segments, hasOverflowed } = readWords(command2);
+  const { pipelines, hasOverflowed } = readWords(command2);
   if (hasOverflowed) return oversized(command2, actions);
-  return firstFound(segments, (segment) => inCommand(segment.words, search)) ?? firstFound(
-    pipelines(segments),
-    (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions)
-  );
+  return firstFound(pipelines.flat(), (words) => inCommand(words, search)) ?? firstFound(pipelines, (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions));
 };
 var ownerWord = (command2, actions = OWNER_WORDS) => {
   const text2 = String(command2 ?? "");
