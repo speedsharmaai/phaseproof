@@ -3623,17 +3623,17 @@ var QUIET_KEYS = /* @__PURE__ */ new Set([
   "healthcheck"
 ]);
 var isQuietKey = (key3) => QUIET_KEYS.has(key3) || key3.startsWith("x-");
-var openMap = ({ indent: indent2, line }) => ({
+var openMap = ({ indent: indent2, line }, handOver) => ({
   kind: "map",
+  handOver,
   indent: indent2,
   line,
   isQuiet: false,
   entries: [],
   seen: /* @__PURE__ */ new Set(),
-  merges: [],
-  waiting: []
+  merges: []
 });
-var openBlock = (row3, isQuiet) => isItem(row3.text) ? { kind: "list", indent: row3.indent, line: row3.line, isQuiet, values: [], anchors: [] } : openMap(row3);
+var openBlock = (row3, isQuiet, handOver) => isItem(row3.text) ? { kind: "list", indent: row3.indent, line: row3.line, isQuiet, values: [], handOver } : openMap(row3, handOver);
 var partsOfMerge = (source, line) => {
   const parts = "list" in source ? source.list : [source];
   return parts.map(
@@ -3650,15 +3650,11 @@ var addEntry = (frame, { key: key3, isQuoted, line }, node) => {
   frame.seen.add(key3);
   frame.entries.push({ key: key3, line, value: node });
 };
-var deliver = (frame, node, anchors) => {
-  if (frame.kind === "list") {
-    const anchor = frame.anchors.pop();
-    if (anchor) anchors.named.set(anchor, node);
-    frame.values.push(node);
-    return;
-  }
-  const waiting = frame.waiting.pop();
-  if (!waiting) return;
+var toList = (frame, { anchor, anchors }) => (node) => {
+  if (anchor) anchors.named.set(anchor, node);
+  frame.values.push(node);
+};
+var toKey = (frame, waiting, anchors) => (node) => {
   if (waiting.anchor) anchors.named.set(waiting.anchor, node);
   addEntry(frame, waiting, node);
 };
@@ -3949,38 +3945,38 @@ var blockText = ({ rest: rest2, row: row3, isQuiet }) => {
   if (!isQuiet) bad(row3.line, "block text, which this reader does not read");
   return { line: row3.line, unread: true };
 };
-var read = (reading, frame, value2) => {
-  const { rest: rest2, row: row3, next, isQuiet } = value2;
+var read = (reading, value2) => {
+  const { rest: rest2, row: row3, next, isQuiet, handOver } = value2;
   if (!rest2 && next && isBelow2(value2, next)) {
-    reading.frames.push(openBlock(next, isQuiet));
+    reading.frames.push(openBlock(next, isQuiet, handOver));
     return NOTHING2;
   }
   const isText = /^[|>]/.test(rest2);
   const node = !rest2 ? { line: row3.line, scalar: "" } : isText ? blockText(value2) : sameRow(value2, reading.anchors);
-  deliver(frame, node, reading.anchors);
+  handOver(node);
   return isText ? { skipBelow: row3.indent } : NOTHING2;
 };
 var takeKey = (reading, frame, { row: row3, next }) => {
   if (isItem(row3.text)) bad(row3.line, "a list item where a key was expected");
   const { key: key3, isQuoted, rest: rest2 } = splitKey(row3.text, row3.line);
   const { anchor, rest: after } = takeAnchor(rest2, row3.line);
-  frame.waiting.push({ key: key3, isQuoted, line: row3.line, anchor });
+  const handOver = toKey(frame, { key: key3, isQuoted, line: row3.line, anchor }, reading.anchors);
   const isQuiet = !isQuoted && isQuietKey(key3);
-  return read(reading, frame, { rest: after, row: row3, next, inList: false, isQuiet });
+  return read(reading, { rest: after, row: row3, next, inList: false, isQuiet, handOver });
 };
 var takeItem = (reading, frame, { row: row3, next }) => {
   const rest2 = row3.text === "-" ? "" : row3.text.slice(2).trimStart();
   if (isItem(rest2)) bad(row3.line, "a list inside a list item on one line");
   if (rest2 && looksLikeKey(rest2)) {
     const inner = { ...row3, indent: frame.indent + row3.text.length - rest2.length, text: rest2 };
-    const map = openMap(inner);
+    const map = openMap(inner, toList(frame, { anchor: null, anchors: reading.anchors }));
     reading.frames.push(map);
     return takeKey(reading, map, { row: inner, next });
   }
   const { anchor, rest: after } = takeAnchor(rest2, row3.line);
-  frame.anchors.push(anchor);
-  const value2 = { rest: after, row: row3, next, inList: true, isQuiet: frame.isQuiet };
-  return read(reading, frame, value2);
+  const handOver = toList(frame, { anchor, anchors: reading.anchors });
+  const value2 = { rest: after, row: row3, next, inList: true, isQuiet: frame.isQuiet, handOver };
+  return read(reading, value2);
 };
 var takeRow = (reading, frame, pair) => frame.kind === "list" ? takeItem(reading, frame, pair) : takeKey(reading, frame, pair);
 
@@ -3994,9 +3990,8 @@ var closeFor = (reading, row3) => {
     const closed = reading.frames.pop();
     if (!closed) break;
     const node = finish(closed, row3);
-    const around = reading.frames.at(-1);
-    if (!around) return node;
-    deliver(around, node, reading.anchors);
+    if (!closed.handOver) return node;
+    closed.handOver(node);
   }
   return null;
 };
@@ -4004,7 +3999,7 @@ var readDocument = (text2, firstLine, budget) => {
   const rows3 = rowsOf(text2, firstLine);
   const [first2] = rows3;
   if (!first2) return null;
-  const reading = { frames: [openBlock(first2, false)], anchors: newAnchors(budget) };
+  const reading = { frames: [openBlock(first2, false, null)], anchors: newAnchors(budget) };
   const skipped = /* @__PURE__ */ new Set();
   const step7 = (progress, row3, index) => {
     if (progress.leftover) return progress;
