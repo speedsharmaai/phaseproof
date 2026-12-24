@@ -1,2 +1,2 @@
-export { tail } from '../../../src/sim/index.ts';
-export { createDocker, createStopper, runProgram } from '../../../src/sim/io/index.ts';
+export { MIN_COMPOSE, tail } from '../../../src/sim/index.ts';
+export { createDocker, createStopper, mergedModel, runProgram } from '../../../src/sim/io/index.ts';

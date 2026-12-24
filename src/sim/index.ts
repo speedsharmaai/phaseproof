@@ -1,7 +1,41 @@
 export {
+  composeArgs,
+  doorHealth,
+  doorSpec,
+  DOOR_DIGEST,
+  DOOR_IMAGE,
+  MOCK_IMAGE,
+  probeName,
+  PROBE_IMAGE,
+  projectFilter,
+  renderedArgs,
+  sealedNetwork,
+  type Compose,
+  type Door,
+} from './environment/compose';
+export { MIN_COMPOSE, type Diagnostic } from './environment/diagnostics';
+export {
   DockerError,
   tail,
   type DockerResult,
   type FakeDocker,
   type RunOptions,
 } from './environment/docker-client';
+export { checkManifest } from './environment/manifest';
+export { HSTS_NAMES } from './environment/manifest-browser';
+export {
+  DOOR,
+  formatProblems,
+  MANIFEST,
+  ManifestError,
+  OVERLAY,
+  type Manifest,
+  type Problem,
+} from './environment/manifest-types';
+export {
+  overlayFile,
+  overlayProblems,
+  overlaySummary,
+  type ModelService,
+  type Services,
+} from './environment/overlay-rules';
