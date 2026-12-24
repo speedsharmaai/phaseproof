@@ -48,6 +48,13 @@ test('what each mock answered is kept in the order it was asked, with secrets hi
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'run/s/calls-pay.json'), 'utf8')).map((call) => call.path), ['/<redacted>', '/two']);
 });
 
+test('a docker call that fails to run stops the run and is not recorded as an unreadable journal', (t) => {
+  const root = tempProject(t);
+  const docker = { sync: () => { throw new sim.DockerError('gone'); } };
+  const keeping = { machine: { root, docker }, manifest: { mocks: { pay: { service: 'a', port: 1 } } }, file: 'f', dir: join(root, 'run'), secrets: [] };
+  assert.throws(() => sim.keepCalls(keeping, 's'), sim.DockerError);
+});
+
 test('the identity of docker is empty without the program, and each answer it cannot give is null', () => {
   const none = { program: () => { throw new sim.DockerError('no'); } };
   assert.deepEqual(sim.dockerIdentity(none), { path: null, endpoint: null, daemonId: null });
