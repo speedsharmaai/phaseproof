@@ -3752,8 +3752,8 @@ var readHelm = (text2) => readDocuments(text2, (root2) => ({
   problems: []
 }));
 
-// src/lib/stack-packages.json
-var stack_packages_default = {
+// src/stack/packages.json
+var packages_default = {
   note: "Known client packages. Each service has a kind, the names it goes by (image names and env-key stems) and its packages per manifest type. Add a line here to teach the scanner a new one. kind http never becomes an entry.",
   services: {
     mongodb: { kind: "database", names: ["mongo", "mongodb", "mongoose"], npm: ["mongodb", "mongoose"], pip: ["pymongo", "motor", "mongoengine"], go: ["go.mongodb.org/mongo-driver"], maven: ["org.mongodb:mongodb-driver-sync", "org.mongodb:mongodb-driver-reactivestreams"], composer: ["mongodb/mongodb"], gem: ["mongo", "mongoid"] },
@@ -3789,7 +3789,7 @@ var GUESS = 1;
 var esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var ALIAS = /* @__PURE__ */ new Map();
 var PACKAGES = {};
-for (const [key3, svc] of Object.entries(stack_packages_default.services)) {
+for (const [key3, svc] of Object.entries(packages_default.services)) {
   if (svc.kind !== "http") for (const n of [key3, ...svc.names]) ALIAS.set(n, key3);
   for (const eco of ["npm", "pip", "go", "maven", "composer", "gem"]) for (const p of svc[eco] ?? []) (PACKAGES[eco] ??= /* @__PURE__ */ new Map()).set(p, key3);
 }
@@ -3893,7 +3893,7 @@ var dirOf = (rel) => rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : ".
 var related = (a, b) => a === b || a === "." || b === "." || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 var within2 = (dir, rel) => dir === "." || rel.startsWith(`${dir}/`);
 function importPattern(eco, pkg) {
-  const imports = stack_packages_default.imports;
+  const imports = packages_default.imports;
   switch (eco) {
     case "npm":
       return new RegExp(`(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
@@ -3911,7 +3911,7 @@ function importPattern(eco, pkg) {
       return new RegExp(`^\\s*require\\s+['"]${esc(pkg)}(?:/[^'"]*)?['"]`);
   }
 }
-var pipModule = (pkg) => (stack_packages_default.imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, "_")).split(".")[0];
+var pipModule = (pkg) => (packages_default.imports.pip[pkg.toLowerCase()] ?? pkg.toLowerCase().replace(/-/g, "_")).split(".")[0];
 function pyClean(lines) {
   let triple = null;
   let single = null;
@@ -4157,7 +4157,7 @@ function scanStack(root2, { stats = {} } = {}) {
       const key3 = packageKey(m.eco, d.pkg);
       if (!key3 || d.dev || named.has(d.pkg)) continue;
       named.add(d.pkg);
-      m.pending.push({ dep: d, key: key3, svc: stack_packages_default.services[key3], re: importPattern(m.eco, d.pkg), mod: m.eco === "pip" ? pipModule(d.pkg) : null, found: null });
+      m.pending.push({ dep: d, key: key3, svc: packages_default.services[key3], re: importPattern(m.eco, d.pkg), mod: m.eco === "pip" ? pipModule(d.pkg) : null, found: null });
     }
   }
   const keyIndex = /* @__PURE__ */ new Map();
@@ -4271,7 +4271,7 @@ function scanStack(root2, { stats = {} } = {}) {
     }
     return true;
   };
-  const kindOf = (name) => stack_packages_default.services[name]?.kind;
+  const kindOf = (name) => packages_default.services[name]?.kind;
   const attach2 = (name, folder, evidence2, { kind, rank, display, service, create = true } = {}) => {
     const targets = find(name, folder);
     if (!targets.length && create) targets.push(make(name, folder));
@@ -4306,7 +4306,7 @@ function scanStack(root2, { stats = {} } = {}) {
     const name = canon(w.name);
     const ev = { type, file, line: w.imageLine ?? w.line, note: image };
     const service = { name: w.name, ...image ? { image } : {}, ...w.ports?.length ? { ports: w.ports } : {} };
-    if (infra && stack_packages_default.services[infra].kind !== "http") attach2(infra, folder, [ev], { service });
+    if (infra && packages_default.services[infra].kind !== "http") attach2(infra, folder, [ev], { service });
     else if (own2) attach2(name, folder, [{ ...ev, line: w.line }], { kind: "own service", rank: OWN, display: w.name, service });
   };
   for (const c of composes) {
