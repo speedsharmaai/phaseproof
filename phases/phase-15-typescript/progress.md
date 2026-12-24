@@ -78,7 +78,7 @@ Noticed and left alone, all as in 1.0.3:
 
 ## Section 6: `stack/` and `reviews/`
 
-Eight stacked branches, to merge in this order: `refactor/stack`, `refactor/stack-readers`, `refactor/stack-sources`, `refactor/stack-files`, `refactor/stack-scan`, `refactor/reviews`, `refactor/reviews-outside`, `refactor/reviews-run`. The last also carries two small speed fixes, to the pom and pyproject readers. No logic changed.
+Two pull requests: `stack/`, then `reviews/`. On 2026-12-24 the owner lifted the limit of 1,000 new lines for each pull request in `scope.md`, from this section to the end of the phase, because the queue for macOS machines made each one take up to an hour. The commits stay small, and every section is still reviewed whole. The second pull request also carries two small speed fixes, to the pom and pyproject readers. No logic changed.
 
 - `src/stack/` has the readers under `readers/`, what each file holds under `sources/`, the joined map under `join/` and the walk under `io/`. The YAML reader works on rows and flow pieces.
 - `src/reviews/` has verdicts, rulings, facts, history, the report, the brief and the outside reviewers. Asking over HTTP and running a program are under `reviews/io/`.
