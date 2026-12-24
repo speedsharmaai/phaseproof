@@ -6,6 +6,7 @@ import { stripComment } from './internals/stack/yaml/comment.mjs';
 import { readDocument } from './internals/stack/yaml/document.mjs';
 import { parseDocs, parseYaml } from './internals/stack/yaml/documents.mjs';
 import { readFlow } from './internals/stack/yaml/flow.mjs';
+import { openMap, toKey, toList } from './internals/stack/yaml/frames.mjs';
 import { bad, entry, listNode, mapNode, sizeOf, Unreadable } from './internals/stack/yaml/node.mjs';
 import { escaped, unquote } from './internals/stack/yaml/quoted.mjs';
 import { isItem, rowsOf } from './internals/stack/yaml/rows.mjs';
@@ -173,4 +174,16 @@ test('documents are divided by --- and ...', () => {
   assert.deepEqual(parseDocs('a: 1\n---\n\n...\n--- |\nskipped: 1\n--- # note\nb: 2\n').map((d) => d.error ?? d.node.entries[0].key), [
     'a', 'line 5: content after "---" on the same line', 'b',
   ]);
+});
+
+test('a finished value goes to the list or the key it was read for, under its anchor', () => {
+  const anchors = newAnchors(newBudget());
+  const list = { values: [] };
+  toList(list, { anchor: 'a', anchors })({ line: 1, scalar: 'x' });
+  toList(list, { anchor: null, anchors })({ line: 2, scalar: 'y' });
+  assert.deepEqual(list.values.map((node) => node.scalar), ['x', 'y']);
+  const map = openMap({ indent: 0, line: 1 }, null);
+  toKey(map, { key: 'k', isQuoted: false, line: 3, anchor: 'b' }, anchors)({ line: 3, scalar: 'z' });
+  assert.deepEqual(map.entries, [{ key: 'k', line: 3, value: { line: 3, scalar: 'z' } }]);
+  assert.deepEqual([...anchors.named.keys()], ['a', 'b']);
 });
