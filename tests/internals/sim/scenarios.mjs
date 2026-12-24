@@ -6,3 +6,4 @@ export { expectBroken } from '../../../src/sim/scenarios/step-expect.ts';
 export { faultBroken } from '../../../src/sim/scenarios/step-fault.ts';
 export { kindBroken } from '../../../src/sim/scenarios/step-kinds.ts';
 export { sharedBroken } from '../../../src/sim/scenarios/step-values.ts';
+export { stepFound } from '../../../src/sim/scenarios/step.ts';

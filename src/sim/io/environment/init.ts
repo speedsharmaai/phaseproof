@@ -28,7 +28,7 @@ const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml
 
 type Setup = { readonly root: string; readonly docker: Docker };
 
-type Stack = { readonly entries: readonly unknown[]; readonly names: readonly string[] };
+type Stack = { readonly entries: readonly unknown[]; readonly candidates: unknown };
 
 const readStack = (root: string): Stack => {
   const stack = readJson(ppPath(root, 'stack.json'), null);
@@ -39,10 +39,17 @@ const readStack = (root: string): Stack => {
         'the project talks to',
     );
   }
-  const candidates = propertyOf(stack, 'candidates') ?? [];
+  return { entries, candidates: propertyOf(stack, 'candidates') ?? [] };
+};
+
+// The keys whose values are hidden in a stub. A scan that does not give them stops the run.
+const secretNames = ({ candidates }: Stack): readonly string[] => {
   if (!Array.isArray(candidates)) throw new TypeError('the stack scan lists no candidates');
-  const names = candidates.map((candidate: unknown) => String(propertyOf(candidate, 'key')));
-  return { entries, names };
+  return candidates.map((candidate: unknown) => {
+    const key = propertyOf(candidate, 'key');
+    if (typeof key !== 'string') throw new TypeError('the stack scan lists a key with no name');
+    return key;
+  });
 };
 
 const composeModel = ({ root, docker }: Setup, file: string): object => {
@@ -83,7 +90,7 @@ const addMock =
     }
     const overlay = withMock(asServices(sofar.overlay), mock);
     const notes = [...sofar.notes, ...handNote(overlay, mock, file)];
-    writeStubs(join(setup.root, 'sim', 'mocks', mock.api), stubs, stack.names);
+    writeStubs(join(setup.root, 'sim', 'mocks', mock.api), stubs, secretNames(stack));
     const services = { ...sofar.services, [`mock-${mock.api}`]: { health: 'healthcheck' } };
     return { services, overlay, notes };
   };

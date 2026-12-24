@@ -6,7 +6,7 @@ import type { MockArg } from './init-args';
 
 const MOCK_PORT = 8080;
 
-type Services = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+type OverlayServices = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 const serviceOf = (api: string): string => `mock-${api}`;
 const addressOf = (api: string): string => `http://${serviceOf(api)}:${MOCK_PORT}`;
@@ -43,7 +43,7 @@ const told = (entry: Readonly<Record<string, unknown>>, { api, envKey }: MockArg
   };
 };
 
-export const withMock = (overlay: Services, mock: MockArg): Services => {
+export const withMock = (overlay: OverlayServices, mock: MockArg): OverlayServices => {
   const added = { ...overlay, [serviceOf(mock.api)]: mockService(mock.api) };
   const { service } = mock;
   if (!service || !Object.hasOwn(added, service)) return added;
@@ -51,7 +51,7 @@ export const withMock = (overlay: Services, mock: MockArg): Services => {
 };
 
 export const handNote = (
-  overlay: Services,
+  overlay: OverlayServices,
   { api, service }: MockArg,
   file: string | undefined,
 ): readonly string[] => {

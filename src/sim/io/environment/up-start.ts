@@ -1,7 +1,7 @@
 // Starts the containers and waits until each service is healthy, or gives up with its last lines.
 import { renderedArgs } from '../../environment/compose';
 import { tail, type DockerResult } from '../../environment/docker-client';
-import { readiness, type Problem, type Readiness } from '../../environment/readiness';
+import { readiness, type Unready, type Readiness } from '../../environment/readiness';
 import { containerIds, inspect } from './inspect';
 import { fail, type Up } from './up-context';
 
@@ -25,14 +25,14 @@ const startContainers = (up: Up, file: string): Waited => {
 };
 
 // `compose start` answered with a failure.
-const startProblem = ({ answers }: Waited, waiting: Readiness['waiting']): Problem | null => {
+const startProblem = ({ answers }: Waited, waiting: Readiness['waiting']): Unready | null => {
   const [started] = answers;
   if (!started?.status) return null;
   const why = `could not be started: ${tail(started.stderr, 5)}`;
   return { service: waiting?.service ?? 'the simulation', why, id: waiting?.id };
 };
 
-const problemIn = (up: Up, waited: Waited, { fatal, waiting }: Readiness): Problem | null => {
+const problemIn = (up: Up, waited: Waited, { fatal, waiting }: Readiness): Unready | null => {
   const found = fatal ?? startProblem(waited, waiting);
   if (found) return found;
   if (!waiting || Date.now() <= waited.deadline) return null;
@@ -40,7 +40,7 @@ const problemIn = (up: Up, waited: Waited, { fatal, waiting }: Readiness): Probl
   return { service: waiting.service, why, id: waiting.id };
 };
 
-const giveUp = (up: Up, { service, why, id }: Problem): never => {
+const giveUp = (up: Up, { service, why, id }: Unready): never => {
   const logs = id
     ? up.machine.docker.sync(['logs', '--tail', '20', String(id)])
     : { stdout: '', stderr: '' };

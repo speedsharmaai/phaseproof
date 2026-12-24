@@ -620,9 +620,9 @@ var headerFinding = (headers) => {
   return headers === void 0 || isTextObject ? [] : [["headers", "must be an object of text values"]];
 };
 var argumentsFinding = (command2) => {
-  const isList2 = Array.isArray(command2) && command2.length > 0 && command2.every((argument) => typeof argument === "string" && argument);
+  const isList = Array.isArray(command2) && command2.length > 0 && command2.every((argument) => typeof argument === "string" && argument);
   const message = 'must be a list of arguments, the program first, like ["codex", "exec", "{prompt}"]';
-  return isList2 ? [] : [["command", message]];
+  return isList ? [] : [["command", message]];
 };
 var commandFindings = ({ command: command2, input }) => {
   const isKnownInput = input === void 0 || input === "stdin" || input === "arg";
@@ -4516,8 +4516,8 @@ var inTable = (found2, place, { text, line }) => {
     enterTable(found2, head, line);
     return { ...place, table: head };
   }
-  const isList2 = place.table === "project" && /^dependencies\s*=/.test(text);
-  const depth = isList2 ? openList(found2, text, line) : place.depth;
+  const isList = place.table === "project" && /^dependencies\s*=/.test(text);
+  const depth = isList ? openList(found2, text, line) : place.depth;
   if (place.table === "tool.poetry.dependencies" && text) poetry(found2, text, line);
   return { ...place, depth };
 };
@@ -7299,11 +7299,7 @@ ${lines2.join(",\n")}
 };
 
 // src/sim/scenarios/property.ts
-var propertyOf = (value2, name) => {
-  if (value2 === null || value2 === void 0) return void 0;
-  const held3 = Reflect.get(new Object(value2), name);
-  return held3;
-};
+var propertyOf = (value2, name) => isRecord(value2) ? value2[name] : void 0;
 
 // src/sim/environment/online.ts
 var urlOf = (text) => URL.canParse(text) ? new URL(text) : null;
@@ -7443,13 +7439,13 @@ var deliver = (flow, value2) => {
     return { at: "done" };
   }
   if (around.kind === "list") around.out.push(value2);
-  else Reflect.set(around.out, around.keys.pop() ?? "", value2);
+  else Object.assign(around.out, { [around.keys.pop() ?? ""]: value2 });
   return { at: "next" };
 };
 var open = (flow, bracket) => {
-  const isList2 = bracket === "[";
-  flow.open.push(isList2 ? { kind: "list", out: [] } : { kind: "map", out: {}, keys: [] });
-  return waiting(isList2 ? "item" : "entry");
+  const isList = bracket === "[";
+  flow.open.push(isList ? { kind: "list", out: [] } : { kind: "map", out: {}, keys: [] });
+  return waiting(isList ? "item" : "entry");
 };
 var close2 = (flow) => deliver(flow, flow.open.pop()?.out);
 var neverClosed = (flow) => {
@@ -7578,11 +7574,11 @@ var settleKey = (frames, row3) => {
   if (key2 === void 0) return;
   const isBelow3 = row3.indent > frame.indent || row3.indent === frame.indent && isItem2(row3);
   if (!isBelow3) {
-    Reflect.set(frame.out, key2, null);
+    Object.assign(frame.out, { [key2]: null });
     return;
   }
   const child = openFrame(row3);
-  Reflect.set(frame.out, key2, child.out);
+  Object.assign(frame.out, { [key2]: child.out });
   frames.push(child);
 };
 var closeBlocks = (frames, row3) => {
@@ -7600,7 +7596,7 @@ var entryRow = (frame, row3) => {
   if (!match) throw new SpecError(`cannot read this line: ${row3.text}`);
   const [, name = "", rest2] = match;
   const key2 = String(scalar2(name));
-  if (rest2 !== void 0 && rest2 !== "") Reflect.set(frame.out, key2, inline(rest2));
+  if (rest2 !== void 0 && rest2 !== "") Object.assign(frame.out, { [key2]: inline(rest2) });
   else frame.waiting.push(key2);
 };
 var itemRow = (frames, frame, row3) => {
@@ -7633,7 +7629,7 @@ var readBlocks = (rows3) => {
   }
   const last = frames.at(-1);
   const key2 = last?.kind === "map" ? last.waiting.pop() : void 0;
-  if (last && key2 !== void 0) Reflect.set(last.out, key2, null);
+  if (last && key2 !== void 0) Object.assign(last.out, { [key2]: null });
   return root2.out;
 };
 var parseSpec = (text) => {
@@ -8050,18 +8046,17 @@ var kindBroken = (step8, listed7) => {
 var SLEEPS = ["sleep", "delay", "pause"];
 var FIXED = ["seconds", "ms", "duration", "for", "sleep"];
 var NO_SLEEP2 = "a fixed sleep is not allowed: use a wait step with a condition and a limit";
-var isList = (value2) => Array.isArray(value2);
+var KINDS2 = new Map(Object.entries(STEP_KINDS));
 var wantedOf2 = ({ kind }, isPoll) => {
   if (SLEEPS.includes(kind)) return [["kind", NO_SLEEP2]];
-  const spec = Reflect.get(STEP_KINDS, String(kind));
-  if (!spec || isPoll && !POLLABLE.includes(kind)) {
+  const name = String(kind);
+  if (!(name in STEP_KINDS) || isPoll && !POLLABLE.includes(kind)) {
     const kinds = isPoll ? POLLABLE : Object.keys(STEP_KINDS);
     return [["kind", `must be one of ${kinds.join(", ")}`]];
   }
-  const need = Reflect.get(spec, "need");
-  const may = Reflect.get(spec, "may");
-  if (!isList(need) || !isList(may)) throw new TypeError("not a kind of step");
-  return { need, may };
+  const wanted = KINDS2.get(name);
+  if (!wanted) throw new TypeError("not a kind of step");
+  return wanted;
 };
 var keyBroken = (step8, { need, may }, isPoll) => {
   const extra = isPoll ? [] : ["says", "capture", "timeout"];
@@ -9535,10 +9530,15 @@ var readStack = (root2) => {
       ".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to"
     );
   }
-  const candidates = propertyOf(stack, "candidates") ?? [];
+  return { entries: entries2, candidates: propertyOf(stack, "candidates") ?? [] };
+};
+var secretNames = ({ candidates }) => {
   if (!Array.isArray(candidates)) throw new TypeError("the stack scan lists no candidates");
-  const names2 = candidates.map((candidate) => String(propertyOf(candidate, "key")));
-  return { entries: entries2, names: names2 };
+  return candidates.map((candidate) => {
+    const key2 = propertyOf(candidate, "key");
+    if (typeof key2 !== "string") throw new TypeError("the stack scan lists a key with no name");
+    return key2;
+  });
 };
 var composeModel = ({ root: root2, docker }, file) => {
   const args = ["compose", "--project-directory", root2, "-f", join29(root2, file)];
@@ -9570,7 +9570,7 @@ var addMock = (setup, stack, file) => (sofar, mock) => {
   }
   const overlay = withMock(asServices(sofar.overlay), mock);
   const notes = [...sofar.notes, ...handNote(overlay, mock, file)];
-  writeStubs(join29(setup.root, "sim", "mocks", mock.api), stubs, stack.names);
+  writeStubs(join29(setup.root, "sim", "mocks", mock.api), stubs, secretNames(stack));
   const services = { ...sofar.services, [`mock-${mock.api}`]: { health: "healthcheck" } };
   return { services, overlay, notes };
 };
@@ -10844,13 +10844,13 @@ async function browser(ctx, step8) {
     throw e;
   }
 }
-var KINDS2 = { request, run: run2, send: send2, receive, called, fault, realtime, browser };
+var KINDS3 = { request, run: run2, send: send2, receive, called, fault, realtime, browser };
 async function wait2(ctx, step8, caps) {
   const deadline = Date.now() + step8.within * 1e3;
   let last = null;
   for (; ; ) {
     try {
-      const seen = await KINDS2[step8.poll.kind](ctx, { ...step8.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1e3)) }, caps);
+      const seen = await KINDS3[step8.poll.kind](ctx, { ...step8.poll, timeout: Math.max(1, Math.ceil((deadline - Date.now()) / 1e3)) }, caps);
       if (Date.now() > deadline) throw new StepFail("timeout", `the condition held, but after the ${step8.within} seconds the scenario allows`);
       return seen;
     } catch (e) {
@@ -10898,7 +10898,7 @@ async function runScenario(ctx, name, scenario, out = () => {
     let fail2 = null;
     ctx.at = { scenario: name, label };
     try {
-      seen = await (step8.kind === "wait" ? wait2 : KINDS2[step8.kind])(ctx, step8, caps);
+      seen = await (step8.kind === "wait" ? wait2 : KINDS3[step8.kind])(ctx, step8, caps);
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
       fail2 = e;

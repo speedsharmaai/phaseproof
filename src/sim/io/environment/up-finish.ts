@@ -8,13 +8,13 @@ import { containerIds, inspect, judgeNow } from './inspect';
 import { runProbe } from './probe';
 import { fail, type Up } from './up-context';
 
-export type Running = {
+export type Reached = {
   readonly count: number;
   // Service name to the port on 127.0.0.1 that reaches it.
   readonly door: Readonly<Record<string, unknown>>;
 };
 
-export const findDoor = (up: Up): Running & { readonly hostPort: unknown } => {
+export const findDoor = (up: Up): Reached & { readonly hostPort: unknown } => {
   const { machine, project, manifest, door } = up;
   const live = inspect(machine, containerIds(machine, project));
   const box = live.find((container) => serviceOf(container) === DOOR);
@@ -50,7 +50,7 @@ export const proveSeal = async (up: Up, hostPort: unknown): Promise<void> => {
   journal.note({ sealed: true, reasons: [] });
 };
 
-export const announce = (up: Up, running: Running, startedAt: number): void => {
+export const announce = (up: Up, running: Reached, startedAt: number): void => {
   const { manifest, options, out } = up;
   const seconds = Math.round((Date.now() - startedAt) / 1000);
   const services = Object.keys(manifest.services).length;

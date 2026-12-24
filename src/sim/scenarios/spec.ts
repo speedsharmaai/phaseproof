@@ -39,11 +39,11 @@ const settleKey = (frames: Frame[], row: Row): void => {
   if (key === undefined) return;
   const isBelow = row.indent > frame.indent || (row.indent === frame.indent && isItem(row));
   if (!isBelow) {
-    Reflect.set(frame.out, key, null);
+    Object.assign(frame.out, { [key]: null });
     return;
   }
   const child = openFrame(row);
-  Reflect.set(frame.out, key, child.out);
+  Object.assign(frame.out, { [key]: child.out });
   frames.push(child);
 };
 
@@ -64,7 +64,7 @@ const entryRow = (frame: Extract<Frame, { readonly kind: 'map' }>, row: Row): vo
   if (!match) throw new SpecError(`cannot read this line: ${row.text}`);
   const [, name = '', rest] = match;
   const key = String(scalar(name));
-  if (rest !== undefined && rest !== '') Reflect.set(frame.out, key, inline(rest));
+  if (rest !== undefined && rest !== '') Object.assign(frame.out, { [key]: inline(rest) });
   else frame.waiting.push(key);
 };
 
@@ -102,7 +102,7 @@ const readBlocks = (rows: readonly Row[]): unknown => {
   }
   const last = frames.at(-1);
   const key = last?.kind === 'map' ? last.waiting.pop() : undefined;
-  if (last && key !== undefined) Reflect.set(last.out, key, null);
+  if (last && key !== undefined) Object.assign(last.out, { [key]: null });
   return root.out;
 };
 

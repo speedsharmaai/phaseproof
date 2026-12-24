@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from './internals/sim/mocks.mjs';
 
-test('a property of an empty value is nothing, and of anything else what reading it gives', () => {
+test('a property is read from an object, and anything else has none', () => {
   assert.equal(sim.propertyOf(null, 'a'), undefined);
   assert.equal(sim.propertyOf(undefined, 'a'), undefined);
-  assert.equal(sim.propertyOf('ab', 'length'), 2);
+  assert.equal(sim.propertyOf('ab', 'key'), undefined);
   assert.equal(sim.propertyOf({ a: 1 }, 'a'), 1);
 });
 

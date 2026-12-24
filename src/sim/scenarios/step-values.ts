@@ -6,7 +6,7 @@ import { isShort, isText, isWhole, when, type Broken } from './values';
 const METHODS: readonly unknown[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 const TOPIC = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/;
 
-type Step = Readonly<Record<string, unknown>>;
+export type Step = Readonly<Record<string, unknown>>;
 
 // What sim.json lists, which a step may name.
 export type Listed = {

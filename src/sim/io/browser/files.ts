@@ -83,12 +83,12 @@ const statOf = (path: string): Stats | null => {
 };
 
 // What one name in a folder is: a file to list, a folder still to read, or nothing to follow.
-type Entry =
+type Listing =
   | { readonly kind: 'file'; readonly file: Found }
   | { readonly kind: 'folder'; readonly folder: Folder }
   | { readonly kind: 'skipped' };
 
-const entryAt = (root: string, path: string, depth: number): Entry => {
+const entryAt = (root: string, path: string, depth: number): Listing => {
   const stats = statOf(join(root, path));
   if (!stats || stats.isSymbolicLink()) return { kind: 'skipped' };
   if (stats.isDirectory() && depth < EVIDENCE_LIMITS.depth) {

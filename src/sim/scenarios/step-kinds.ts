@@ -1,10 +1,8 @@
 // The rules of one kind of step each.
 import { isRecord } from '../../kernel';
 import { LIMITS, PATH } from './limits';
-import { headersBroken, type Listed } from './step-values';
+import { headersBroken, type Listed, type Step } from './step-values';
 import { isShort, when, type Broken } from './values';
-
-type Step = Readonly<Record<string, unknown>>;
 
 const TEST_FILE = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
 const NO_SLEEP = 'a fixed sleep is not allowed: use a wait step with a condition and a limit';

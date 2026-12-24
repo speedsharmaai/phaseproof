@@ -41,7 +41,7 @@ const deliver = (flow: Flow, value: unknown): State => {
     return { at: 'done' };
   }
   if (around.kind === 'list') around.out.push(value);
-  else Reflect.set(around.out, around.keys.pop() ?? '', value);
+  else Object.assign(around.out, { [around.keys.pop() ?? '']: value });
   return { at: 'next' };
 };
 

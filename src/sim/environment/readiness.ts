@@ -3,15 +3,15 @@ import { DOOR, type Manifest } from './manifest-types';
 import { at } from './seal-fields';
 import { serviceOf } from './seal';
 
-export type Problem = { readonly service: string; readonly why: string; readonly id: unknown };
+export type Unready = { readonly service: string; readonly why: string; readonly id: unknown };
 export type Waiting = { readonly service: string; readonly state: unknown; readonly id: unknown };
 
 type Verdict =
   | { readonly kind: 'ready' }
-  | ({ readonly kind: 'fatal' } & Problem)
+  | ({ readonly kind: 'fatal' } & Unready)
   | ({ readonly kind: 'waiting' } & Waiting);
 
-export type Readiness = { readonly fatal: Problem | null; readonly waiting: Waiting | null };
+export type Readiness = { readonly fatal: Unready | null; readonly waiting: Waiting | null };
 
 const READY: Verdict = { kind: 'ready' };
 

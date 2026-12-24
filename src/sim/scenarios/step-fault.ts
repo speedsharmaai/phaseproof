@@ -2,6 +2,7 @@
 import { isRecord } from '../../kernel';
 import { MOCK_ACTIONS, SERVICE_ACTIONS } from './actions';
 import { isWhole, when, type Broken } from './values';
+import type { Step } from './step-values';
 
 const KEYS = ['service', 'api', 'method', 'path', 'ms', 'status', 'json'];
 
@@ -11,8 +12,6 @@ const MOCK_KEYS: Readonly<Record<string, readonly string[]>> = {
   drop: ['api', 'method', 'path'],
   restore: ['api'],
 };
-
-type Step = Readonly<Record<string, unknown>>;
 
 const missingBroken = (step: Step, allowed: readonly string[]): readonly Broken[] => {
   const optional = ['method', 'json', ...(step['action'] === 'slow' ? ['status'] : [])];

@@ -6,7 +6,7 @@ import { DOOR, NAME, isPort, isWholeFrom, problem, type Problem } from './manife
 const HEALTH: readonly unknown[] = ['healthcheck', 'exit0'];
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-type Fields = Readonly<Record<string, unknown>>;
+type Entries = Readonly<Record<string, unknown>>;
 
 const isPath = (value: unknown): boolean =>
   typeof value === 'string' &&
@@ -18,7 +18,7 @@ const isPath = (value: unknown): boolean =>
 const unless = (isFine: boolean, key: string, message: string): readonly Problem[] =>
   isFine ? [] : [problem(key, message)];
 
-export const headProblems = (manifest: Fields): readonly Problem[] => {
+export const headProblems = (manifest: Entries): readonly Problem[] => {
   const { version, name, compose, overlay, timeoutSeconds } = manifest;
   const paths = 'must be a list of paths inside the project';
   return [
@@ -75,7 +75,7 @@ export const servicesProblems = (listed: unknown): readonly Problem[] => {
   ];
 };
 
-export const doorProblems = (door: unknown, services: Fields): readonly Problem[] => {
+export const doorProblems = (door: unknown, services: Entries): readonly Problem[] => {
   if (!isRecord(door) || Object.keys(door).length === 0) {
     const message = 'name at least one service and its port, so the host has a way in';
     return [problem('door', message)];
@@ -91,7 +91,7 @@ export const doorProblems = (door: unknown, services: Fields): readonly Problem[
   });
 };
 
-const mockShapeProblems = (api: string, mock: unknown, services: Fields): readonly Problem[] => {
+const mockShapeProblems = (api: string, mock: unknown, services: Entries): readonly Problem[] => {
   const at = `mocks.${api}`;
   if (!NAME.test(api)) return [problem(at, 'is not a valid API name')];
   if (!isRecord(mock) || !(String(mock['service']) in services)) {
@@ -109,7 +109,7 @@ const mockShapeProblems = (api: string, mock: unknown, services: Fields): readon
   );
 };
 
-const mockEnvProblems = (api: string, mock: unknown, services: Fields): readonly Problem[] => {
+const mockEnvProblems = (api: string, mock: unknown, services: Entries): readonly Problem[] => {
   const env = isRecord(mock) && isRecord(mock['env']) ? mock['env'] : {};
   return Object.entries(env)
     .filter(
@@ -123,7 +123,7 @@ const mockEnvProblems = (api: string, mock: unknown, services: Fields): readonly
     );
 };
 
-export const mocksProblems = (mocks: unknown, services: Fields): readonly Problem[] => {
+export const mocksProblems = (mocks: unknown, services: Entries): readonly Problem[] => {
   const isFine = mocks === undefined || isRecord(mocks);
   const entries = Object.entries(isRecord(mocks) ? mocks : {});
   return [

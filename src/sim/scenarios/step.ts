@@ -5,39 +5,36 @@ import { captureOf, referencesIn } from './references';
 import { expectBroken } from './step-expect';
 import { faultBroken } from './step-fault';
 import { kindBroken } from './step-kinds';
-import { sharedBroken, type Listed } from './step-values';
+import { sharedBroken, type Listed, type Step } from './step-values';
 import { at, isText, isWhole, when, type Broken, type Found } from './values';
 
 const SLEEPS: readonly unknown[] = ['sleep', 'delay', 'pause'];
 const FIXED = ['seconds', 'ms', 'duration', 'for', 'sleep'];
 const NO_SLEEP = 'a fixed sleep is not allowed: use a wait step with a condition and a limit';
 
-type Step = Readonly<Record<string, unknown>>;
-
 export type Context = Listed & {
   // Whether an earlier step makes a capture of this name.
   readonly isEarlier: (name: string) => boolean;
 };
 
-type Place = { readonly label: string; readonly isPoll: boolean };
+type Position = { readonly label: string; readonly isPoll: boolean };
 
 type Wanted = { readonly need: readonly string[]; readonly may: readonly string[] };
 
-const isList = (value: unknown): value is readonly string[] => Array.isArray(value);
+const KINDS: ReadonlyMap<string, Wanted> = new Map(Object.entries(STEP_KINDS));
 
 // What the kind of a step needs, or the reason there is no such kind.
 const wantedOf = ({ kind }: Step, isPoll: boolean): Wanted | readonly Broken[] => {
   if (SLEEPS.includes(kind)) return [['kind', NO_SLEEP]];
-  const spec: unknown = Reflect.get(STEP_KINDS, String(kind));
-  if (!spec || (isPoll && !POLLABLE.includes(kind))) {
+  const name = String(kind);
+  if (!(name in STEP_KINDS) || (isPoll && !POLLABLE.includes(kind))) {
     const kinds = isPoll ? POLLABLE : Object.keys(STEP_KINDS);
     return [['kind', `must be one of ${kinds.join(', ')}`]];
   }
-  const need: unknown = Reflect.get(spec, 'need');
-  const may: unknown = Reflect.get(spec, 'may');
+  const wanted = KINDS.get(name);
   // A name that every object has ("constructor") is not a kind: the file cannot be read.
-  if (!isList(need) || !isList(may)) throw new TypeError('not a kind of step');
-  return { need, may };
+  if (!wanted) throw new TypeError('not a kind of step');
+  return wanted;
 };
 
 const keyBroken = (step: Step, { need, may }: Wanted, isPoll: boolean): readonly Broken[] => {
@@ -83,7 +80,7 @@ const pollFound = (step: Step, context: Context, label: string): readonly Found[
   ];
 };
 
-export const stepFound = (step: unknown, context: Context, place: Place): readonly Found[] => {
+export const stepFound = (step: unknown, context: Context, place: Position): readonly Found[] => {
   const { label, isPoll } = place;
   if (!isRecord(step)) return at(label, [['step', 'must be an object']]);
   const wanted = wantedOf(step, isPoll);

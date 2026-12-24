@@ -13,7 +13,7 @@ const VIEW = /^[a-z][a-z0-9-]{0,20}$/;
 const MODES: readonly unknown[] = ['container', 'host'];
 
 type Section = Readonly<Record<string, unknown>>;
-type Services = Readonly<Record<string, unknown>>;
+type ServiceEntries = Readonly<Record<string, unknown>>;
 
 const versionProblems = ({ playwright }: Section): readonly Problem[] => {
   if (typeof playwright === 'string' && VERSION.test(playwright)) return [];
@@ -23,7 +23,7 @@ const versionProblems = ({ playwright }: Section): readonly Problem[] => {
   return [problem('browser.playwright', message)];
 };
 
-const appProblems = ({ app }: Section, services: Services): readonly Problem[] => {
+const appProblems = ({ app }: Section, services: ServiceEntries): readonly Problem[] => {
   if (!isRecord(app) || !(String(app['service']) in services) || !isPort(app['port'])) {
     const message =
       'must name a service of the simulation and its port, {"service": "...", "port": 3000}: ' +
@@ -95,7 +95,7 @@ const timeoutProblems = ({ timeoutSeconds }: Section): readonly Problem[] => {
   return [problem('browser.timeoutSeconds', message)];
 };
 
-export const browserProblems = (section: unknown, services: Services): readonly Problem[] => {
+export const browserProblems = (section: unknown, services: ServiceEntries): readonly Problem[] => {
   if (!isRecord(section) || Object.keys(section).some((key) => !KEYS.includes(key))) {
     const message =
       'must be an object with playwright, app, viewports, mode, command and timeoutSeconds only';

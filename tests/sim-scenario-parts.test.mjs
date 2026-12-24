@@ -59,3 +59,15 @@ test('each kind of step has its own rules', () => {
   assert.deepEqual(keys(sim.kindBroken({ kind: 'browser', test: 'a/b.spec.mjs', viewport: 'tv' }, LISTED)), ['test', 'viewport']);
   assert.deepEqual(keys(sim.kindBroken({ kind: 'send', message: 1, body: { 'a b': 1 } }, LISTED)), ['message', 'body']);
 });
+
+test('a kind no step has is reported, and a name every object has stops the read', () => {
+  const listed = { services: {}, mocks: {}, door: {}, isEarlier: () => false };
+  const place = { label: 'step 1', isPoll: false };
+  const found = sim.stepFound({ kind: 'nope', says: 'x' }, listed, place);
+  assert.match(JSON.stringify(found), /must be one of/);
+  for (const kind of ['constructor', '__proto__', 'toString']) {
+    assert.throws(() => sim.stepFound({ kind, says: 'x' }, listed, place), TypeError, kind);
+  }
+  const polled = sim.stepFound({ kind: 'constructor' }, listed, { label: 'poll', isPoll: true });
+  assert.match(JSON.stringify(polled), /must be one of/);
+});
