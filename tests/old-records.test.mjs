@@ -7,10 +7,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configHash } from './internals/lib/project.mjs';
 import {
+  allowState,
   changedLocked,
   currentPhase,
   loadApproval,
   loadConfig,
+  loadProviders,
+  readAllowed,
+  readLedger,
   scopeChanged,
   scopeMatches,
 } from './internals/phase/io/index.mjs';
@@ -44,5 +48,23 @@ for (const version of ['0.4.0', '0.9.0', '1.0.2']) {
     const config = loadConfig(projectOf(version));
     assert.deepEqual(config.checks, ['node --test']);
     assert.ok(['extra', 'later'].some((key) => key in config));
+  });
+}
+
+test('a provider allowed by 1.0.2 is still allowed, and its record of reviews still reads', () => {
+  const root = projectOf('1.0.2');
+  const { providers, problems } = loadProviders(root);
+  assert.deepEqual(problems, []);
+  assert.ok('mine' in providers);
+  assert.equal(allowState(root, providers.ollama, 'ollama'), 'allowed');
+  assert.equal(readLedger(root).ok, true);
+  assert.equal(readLedger(root).entries.length, 1);
+});
+
+for (const version of ['0.4.0', '0.9.0']) {
+  test(`a project of ${version}, from before providers, has none allowed`, () => {
+    const root = projectOf(version);
+    assert.deepEqual(loadProviders(root).problems, []);
+    assert.deepEqual(readAllowed(root), { providers: {} });
   });
 }

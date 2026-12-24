@@ -170,9 +170,9 @@ var EDITOR_WRITES = ["create", "str_replace", "insert", "undo_edit"];
 function read4(raw2) {
   const input = JSON.parse(raw2);
   const call = neutral(input, input.toolName ?? input.tool_name, input.toolArgs ?? input.tool_input, TOOLS);
-  const command = call.toolName === "str_replace_editor" ? call.toolInput.command : void 0;
-  if (command === "view") return { ...call, tool: null };
-  return command === void 0 || EDITOR_WRITES.includes(command) ? call : { ...call, unreadable: true };
+  const command2 = call.toolName === "str_replace_editor" ? call.toolInput.command : void 0;
+  if (command2 === "view") return { ...call, tool: null };
+  return command2 === void 0 || EDITOR_WRITES.includes(command2) ? call : { ...call, unreadable: true };
 }
 function answer4(d) {
   if (d?.kind !== "deny") return say2("");
@@ -269,10 +269,10 @@ var ENDS = [
   "ERR_INVALID_ARG_VALUE"
 ];
 var endsTheWalk = (error) => error instanceof Error && "code" in error && ENDS.includes(String(error.code));
-var deepestResolved = (folders, realOf) => {
+var deepestResolved = (folders, realOf2) => {
   const found = [];
   for (const folder of folders) {
-    const result = attempt(() => realOf(folder));
+    const result = attempt(() => realOf2(folder));
     if (result.ok) found.push({ folder, real: result.value });
     else if (endsTheWalk(result.error)) break;
   }
@@ -412,6 +412,184 @@ var scopeList = (text2, name6) => entries(text2, name6).flatMap(({ value, bullet
 var scopeField = (text2, name6) => {
   const match = new RegExp(heading(name6), "m").exec(visibleText(text2 ?? ""));
   return match ? (match[1] ?? "").trim() : null;
+};
+
+// src/phase/providers/describe.ts
+var settingsHash = (settings) => {
+  const written = canonicalJson(settings);
+  if (written === void 0) throw new TypeError("these are not the settings of a provider");
+  return sha256(written);
+};
+
+// src/phase/providers/settings.ts
+var HTTP_TIMEOUT_MS = 3e5;
+var COMMAND_TIMEOUT_MS = 9e5;
+var DEFAULT_MAX_CHARS = 4e5;
+var http = (baseUrl, keyEnv, maxChars) => ({
+  kind: "http",
+  baseUrl,
+  keyEnv,
+  maxChars,
+  timeoutMs: HTTP_TIMEOUT_MS
+});
+var command = (args) => ({
+  kind: "command",
+  command: args,
+  input: "stdin",
+  maxChars: 6e5,
+  timeoutMs: COMMAND_TIMEOUT_MS
+});
+var BUILTIN = {
+  codex: command([
+    "codex",
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-m",
+    "{model}",
+    "-o",
+    "{out}",
+    "-"
+  ]),
+  ollama: http("http://localhost:11434/v1", null, 16e3),
+  lmstudio: http("http://localhost:1234/v1", null, 16e3),
+  openai: http("https://api.openai.com/v1", "OPENAI_API_KEY", 4e5),
+  deepseek: http("https://api.deepseek.com", "DEEPSEEK_API_KEY", 2e5),
+  gemini: http(
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "GEMINI_API_KEY",
+    1e6
+  ),
+  openrouter: http("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", 3e5),
+  groq: http("https://api.groq.com/openai/v1", "GROQ_API_KEY", 6e4),
+  claude: command([
+    "claude",
+    "-p",
+    "--model",
+    "{model}",
+    "--permission-mode",
+    "plan",
+    "--no-session-persistence"
+  ])
+};
+var PROVIDER_FIELDS = {
+  http: ["kind", "baseUrl", "keyEnv", "headers", "maxChars", "timeoutMs"],
+  command: ["kind", "command", "input", "maxChars", "timeoutMs"]
+};
+var withLimits = (settings) => ({
+  maxChars: DEFAULT_MAX_CHARS,
+  timeoutMs: settings.kind === "command" ? COMMAND_TIMEOUT_MS : HTTP_TIMEOUT_MS,
+  ...settings
+});
+
+// src/phase/providers/validate.ts
+var NAME = /^[a-z][a-z0-9-]{0,30}$/;
+var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+var isWholeAboveZero = (value) => typeof value === "number" && Number.isInteger(value) && value > 0;
+var limitFindings = (entry) => [
+  ["maxChars", "must be a whole number above 0 (characters)"],
+  ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
+].filter(([field]) => entry[field] !== void 0 && !isWholeAboveZero(entry[field]));
+var addressFinding = (baseUrl) => {
+  const url = readOrDefault(() => new URL(String(baseUrl)), null);
+  if (!url || !["http:", "https:"].includes(url.protocol)) {
+    return [["baseUrl", `${JSON.stringify(baseUrl)} is not an http or https address`]];
+  }
+  if (!url.username && !url.password) return [];
+  const message = "must not contain a user name or password; keys come from the environment variable named in keyEnv";
+  return [["baseUrl", message]];
+};
+var keyFinding = (keyEnv) => {
+  if (keyEnv === void 0) {
+    const message = "is missing. Name the environment variable that holds the key, or write null when the server needs none";
+    return [["keyEnv", message]];
+  }
+  if (keyEnv === null || typeof keyEnv === "string" && ENV_NAME.test(keyEnv)) return [];
+  return [["keyEnv", "must be the name of an environment variable (not the key itself), or null"]];
+};
+var headerFinding = (headers) => {
+  const isTextObject = isRecord(headers) && Object.values(headers).every((value) => typeof value === "string");
+  return headers === void 0 || isTextObject ? [] : [["headers", "must be an object of text values"]];
+};
+var argumentsFinding = (command2) => {
+  const isList = Array.isArray(command2) && command2.length > 0 && command2.every((argument) => typeof argument === "string" && argument);
+  const message = 'must be a list of arguments, the program first, like ["codex", "exec", "{prompt}"]';
+  return isList ? [] : [["command", message]];
+};
+var commandFindings = ({ command: command2, input }) => {
+  const isKnownInput = input === void 0 || input === "stdin" || input === "arg";
+  const lacksPrompt = input === "arg" && Array.isArray(command2) && !command2.includes("{prompt}");
+  const findings = [...argumentsFinding(command2)];
+  if (!isKnownInput) findings.push(["input", 'must be "stdin" or "arg"']);
+  if (lacksPrompt) findings.push(["command", 'needs a {prompt} argument when input is "arg"']);
+  return findings;
+};
+var kindFindings = (entry) => {
+  if (entry["kind"] !== "http") return commandFindings(entry);
+  return [
+    ...addressFinding(entry["baseUrl"]),
+    ...keyFinding(entry["keyEnv"]),
+    ...headerFinding(entry["headers"])
+  ];
+};
+var fieldFindings = (entry) => {
+  const fields = PROVIDER_FIELDS[String(entry["kind"])];
+  if (!fields) {
+    const kind = JSON.stringify(entry["kind"]);
+    return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
+  }
+  const unknown = Object.keys(entry).filter((field) => !fields.includes(field)).map((field) => {
+    const known = fields.join(", ");
+    return [field, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
+  });
+  return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
+};
+var providerProblems = (name6, entry) => {
+  const unusable = NAME.test(name6) ? [] : [
+    {
+      key: `providers.${name6}`,
+      message: "is not a usable name (lowercase letters, digits and -)"
+    }
+  ];
+  const fields = fieldFindings(entry).map(([field, message]) => ({
+    key: `providers.${name6}.${field}`,
+    message
+  }));
+  return [...unusable, ...fields];
+};
+var isSettings = (entry, name6) => providerProblems(name6, entry).length === 0;
+
+// src/phase/providers/resolve.ts
+var merged = (name6, entry) => {
+  const base = BUILTIN[name6];
+  if (entry === void 0) return { ...base };
+  const isSameKind = entry["kind"] === void 0 || entry["kind"] === base?.kind;
+  return isSameKind ? { ...base, ...entry } : { ...entry };
+};
+var refused = (problems) => ({ state: "refused", problems });
+var resolveOne = (name6, entry) => {
+  if (entry !== void 0 && !isRecord(entry)) {
+    return refused([{ key: `providers.${name6}`, message: "must be an object" }]);
+  }
+  const settings = merged(name6, entry);
+  return isSettings(settings, name6) ? { state: "sound", provider: withLimits(settings) } : refused(providerProblems(name6, settings));
+};
+var resolveProviders = (raw2) => {
+  const given = isRecord(raw2) ? raw2 : {};
+  const notObject = raw2 !== void 0 && !isRecord(raw2) ? [{ key: "providers", message: "must be an object with one entry per provider" }] : [];
+  const names = [.../* @__PURE__ */ new Set([...Object.keys(BUILTIN), ...Object.keys(given)])];
+  const resolved = names.map((name6) => [name6, resolveOne(name6, given[name6])]);
+  return {
+    providers: Object.fromEntries(
+      resolved.flatMap(([name6, one]) => one.state === "sound" ? [[name6, one.provider]] : [])
+    ),
+    problems: [
+      ...notObject,
+      ...resolved.flatMap(([, one]) => one.state === "refused" ? one.problems : [])
+    ]
+  };
 };
 
 // src/phase/io/locks.ts
@@ -632,82 +810,15 @@ var simZone = (root, relativePath, phase = currentPhase(root)) => {
   return relativePath.split("/")[0] === SIM_DIR ? "open" : null;
 };
 
+// src/phase/io/providers/load.ts
+var loadProviders = (root) => {
+  const raw2 = readJson(ppPath(root, "config.json"), {});
+  return resolveProviders(isRecord(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
+};
+
 // src/lib/roles.mjs
 import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
 import { dirname as dirname4, join as join7 } from "node:path";
-
-// src/lib/providers.mjs
-var http = (baseUrl, keyEnv, maxChars) => ({ kind: "http", baseUrl, keyEnv, maxChars, timeoutMs: 3e5 });
-var BUILTIN = {
-  codex: { kind: "command", command: ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-m", "{model}", "-o", "{out}", "-"], input: "stdin", maxChars: 6e5, timeoutMs: 9e5 },
-  ollama: http("http://localhost:11434/v1", null, 16e3),
-  lmstudio: http("http://localhost:1234/v1", null, 16e3),
-  openai: http("https://api.openai.com/v1", "OPENAI_API_KEY", 4e5),
-  deepseek: http("https://api.deepseek.com", "DEEPSEEK_API_KEY", 2e5),
-  gemini: http("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY", 1e6),
-  openrouter: http("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", 3e5),
-  groq: http("https://api.groq.com/openai/v1", "GROQ_API_KEY", 6e4),
-  claude: { kind: "command", command: ["claude", "-p", "--model", "{model}", "--permission-mode", "plan", "--no-session-persistence"], input: "stdin", maxChars: 6e5, timeoutMs: 9e5 }
-};
-var PROVIDER_FIELDS = {
-  http: ["kind", "baseUrl", "keyEnv", "headers", "maxChars", "timeoutMs"],
-  command: ["kind", "command", "input", "maxChars", "timeoutMs"]
-};
-var NAME = /^[a-z][a-z0-9-]{0,30}$/;
-var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-var positive = (v) => Number.isInteger(v) && v > 0;
-function validate(name6, p, problems) {
-  const at = (field, message) => problems.push({ key: `providers.${name6}.${field}`, message });
-  if (!NAME.test(name6)) problems.push({ key: `providers.${name6}`, message: "is not a usable name (lowercase letters, digits and -)" });
-  if (!PROVIDER_FIELDS[p.kind]) return at("kind", `${JSON.stringify(p.kind)} is not a kind. Use "http" or "command"`);
-  for (const field of Object.keys(p)) if (!PROVIDER_FIELDS[p.kind].includes(field)) at(field, `is not a setting of a ${p.kind} provider. Use ${PROVIDER_FIELDS[p.kind].join(", ")}`);
-  if (p.maxChars !== void 0 && !positive(p.maxChars)) at("maxChars", "must be a whole number above 0 (characters)");
-  if (p.timeoutMs !== void 0 && !positive(p.timeoutMs)) at("timeoutMs", "must be a whole number above 0 (milliseconds)");
-  if (p.kind === "http") {
-    let url = null;
-    try {
-      url = new URL(String(p.baseUrl));
-    } catch {
-    }
-    if (!url || !["http:", "https:"].includes(url.protocol)) at("baseUrl", `${JSON.stringify(p.baseUrl)} is not an http or https address`);
-    else if (url.username || url.password) at("baseUrl", "must not contain a user name or password; keys come from the environment variable named in keyEnv");
-    if (p.keyEnv === void 0) at("keyEnv", "is missing. Name the environment variable that holds the key, or write null when the server needs none");
-    else if (p.keyEnv !== null && !(typeof p.keyEnv === "string" && ENV_NAME.test(p.keyEnv))) at("keyEnv", "must be the name of an environment variable (not the key itself), or null");
-    if (p.headers !== void 0 && !(isObject(p.headers) && Object.values(p.headers).every((v) => typeof v === "string"))) at("headers", "must be an object of text values");
-  } else {
-    if (!Array.isArray(p.command) || !p.command.length || !p.command.every((a) => typeof a === "string" && a)) at("command", 'must be a list of arguments, the program first, like ["codex", "exec", "{prompt}"]');
-    if (p.input !== void 0 && !["stdin", "arg"].includes(p.input)) at("input", 'must be "stdin" or "arg"');
-    if (p.input === "arg" && Array.isArray(p.command) && !p.command.includes("{prompt}")) at("command", 'needs a {prompt} argument when input is "arg"');
-  }
-}
-function resolveProviders(raw2) {
-  const problems = [];
-  const given = isObject(raw2) ? raw2 : {};
-  if (raw2 !== void 0 && !isObject(raw2)) problems.push({ key: "providers", message: "must be an object with one entry per provider" });
-  const providers = {};
-  const builtin = BUILTIN;
-  for (const name6 of [.../* @__PURE__ */ new Set([...Object.keys(builtin), ...Object.keys(given)])]) {
-    const entry = given[name6];
-    const base = builtin[name6];
-    if (entry !== void 0 && !isObject(entry)) {
-      problems.push({ key: `providers.${name6}`, message: "must be an object" });
-      continue;
-    }
-    const merged = entry === void 0 ? { ...base } : entry.kind === void 0 || entry.kind === base?.kind ? { ...base, ...entry } : { ...entry };
-    const before = problems.length;
-    validate(name6, merged, problems);
-    if (problems.length === before) providers[name6] = { maxChars: 4e5, timeoutMs: merged.kind === "command" ? 9e5 : 3e5, ...merged };
-  }
-  return { providers, problems };
-}
-function loadProviders(root) {
-  const raw2 = readJson(ppPath(root, "config.json"), {});
-  return resolveProviders(isObject(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
-}
-var settingsHash = (p) => sha256(canonicalJson(p));
-
-// src/lib/roles.mjs
 var ROLES = ["researcher", "explorer", "builder", "doc-reviewer", "design-reviewer", "code-reviewer", "ship-verifier"];
 var MODELS = ["haiku", "sonnet", "opus", "fable"];
 var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -738,14 +849,14 @@ var PRESETS = {
     "ship-verifier": role("opus", "medium")
   }
 };
-var isObject2 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 var list = (values) => values.join(", ");
 var ENTRY_KEYS = Object.freeze({ role: ["model", "effort"], first: ["provider", "model"], outside: ["provider", "model", "required"] });
 var LISTS = ["doc-reviewer", "code-reviewer"];
 var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
 function outsideEntry(name6, i, entry, known, problems) {
   const key = `roles.${name6}.${i}`;
-  if (!isObject2(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
+  if (!isObject(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
   for (const field of Object.keys(entry)) {
     if (!ENTRY_KEYS.outside.includes(field)) problems.push({ key: `${key}.${field}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
   }
@@ -758,8 +869,8 @@ function outsideEntry(name6, i, entry, known, problems) {
 function resolveRoles(raw2, known) {
   const problems = [];
   const outside = [];
-  const given = isObject2(raw2) ? raw2 : {};
-  if (raw2 !== void 0 && !isObject2(raw2)) problems.push({ key: "roles", message: "must be an object with one entry per role" });
+  const given = isObject(raw2) ? raw2 : {};
+  if (raw2 !== void 0 && !isObject(raw2)) problems.push({ key: "roles", message: "must be an object with one entry per role" });
   for (const name6 of Object.keys(given)) {
     if (!ROLES.includes(name6)) problems.push({ key: `roles.${name6}`, message: `is not a role. Roles: ${list(ROLES)}` });
   }
@@ -780,7 +891,7 @@ function resolveRoles(raw2, known) {
       const seen = /* @__PURE__ */ new Set();
       entry.slice(1).forEach((extra, i) => {
         outsideEntry(name6, i + 1, extra, known, problems);
-        if (isObject2(extra) && typeof extra.provider === "string") {
+        if (isObject(extra) && typeof extra.provider === "string") {
           if (seen.has(extra.provider)) problems.push({ key: `${prefix}.${i + 1}.provider`, message: `${extra.provider} is listed twice for ${name6}` });
           seen.add(extra.provider);
           if (typeof extra.model === "string" && !problems.some((p) => p.key.startsWith(`${prefix}.${i + 1}.`))) outside.push({ role: name6, provider: extra.provider, model: extra.model, required: extra.required === true });
@@ -789,7 +900,7 @@ function resolveRoles(raw2, known) {
       prefix = `${prefix}.0`;
       entry = entry[0];
     }
-    if (!isObject2(entry)) {
+    if (!isObject(entry)) {
       problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
       return row;
     }
@@ -825,14 +936,14 @@ function resolveRoles(raw2, known) {
 function readRolesSection(root) {
   try {
     const raw2 = JSON.parse(readFileSync4(join7(root, ".phaseproof", "config.json"), "utf8"));
-    return isObject2(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
+    return isObject(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
   } catch {
     return { present: false };
   }
 }
 function loadRoles(root) {
   const section = readRolesSection(root);
-  const { providers, problems: providerProblems } = loadProviders(root);
+  const { providers, problems: providerProblems2 } = loadProviders(root);
   const resolved = resolveRoles(section.present ? section.raw : void 0, Object.keys(providers));
   const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
   const table = resolved.table.map((r) => {
@@ -840,7 +951,7 @@ function loadRoles(root) {
     const first = r.first && { ...r.first, settings: providers[r.first.provider] ? settingsHash(providers[r.first.provider]) : null };
     return { ...r, ...first ? { first } : {}, ...mine.length ? { outside: mine } : {} };
   });
-  return { present: section.present, table, outside, problems: [...resolved.problems, ...outside.length || table.some((r) => r.first) ? providerProblems : []] };
+  return { present: section.present, table, outside, problems: [...resolved.problems, ...outside.length || table.some((r) => r.first) ? providerProblems2 : []] };
 }
 var signedRoles = (table) => table.map(({ role: name6, model, effort, outside, first }) => {
   const row = outside?.length ? [name6, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name6, model, effort];
@@ -924,8 +1035,8 @@ function configChanged(root, phase) {
 var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
 var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
 var label = (entry) => [entry.action, entry.sub, entry.flag].filter(Boolean).join(" ");
-function ownerAction(command, list2 = [...OWNER_ONLY, ...ONLINE_ONLY]) {
-  const raw2 = String(command ?? "");
+function ownerAction(command2, list2 = [...OWNER_ONLY, ...ONLINE_ONLY]) {
+  const raw2 = String(command2 ?? "");
   for (const e of list2) {
     if (!e.sub && !e.flag && raw2.split(/;|&&|\|\||\n/u).some((piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && new RegExp(`\\b${e.action}\\b`, "iu").test(piece))) return label(e);
     for (const m of raw2.matchAll(new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${e.action}\\b`, "giu"))) {
@@ -1115,12 +1226,12 @@ function readsStdin(list2) {
   if (rest.some((w) => DASH_C.test(w))) return false;
   return rest.includes("-s") || rest.every((w) => w.startsWith("-"));
 }
-function oversized(command, actions) {
-  if (!/phaseproof/i.test(command)) return null;
-  return actions.find((a) => new RegExp(`(?<!\\w)${a}(?!\\w)`, "i").test(command)) ?? null;
+function oversized(command2, actions) {
+  if (!/phaseproof/i.test(command2)) return null;
+  return actions.find((a) => new RegExp(`(?<!\\w)${a}(?!\\w)`, "i").test(command2)) ?? null;
 }
-function read6(command, actions, depth) {
-  const text2 = String(command ?? "");
+function read6(command2, actions, depth) {
+  const text2 = String(command2 ?? "");
   if (text2.length > MAX_READ) return oversized(text2, actions);
   const segments = words(text2);
   if (segments.overflow) return oversized(text2, actions);
@@ -1148,25 +1259,25 @@ function read6(command, actions, depth) {
   }
   return null;
 }
-function ownerWord(command, actions = OWNER_WORDS, depth = 0) {
+function ownerWord(command2, actions = OWNER_WORDS, depth = 0) {
   try {
-    return read6(command, actions, depth);
+    return read6(command2, actions, depth);
   } catch {
-    return oversized(String(command ?? ""), actions);
+    return oversized(String(command2 ?? ""), actions);
   }
 }
 
 // src/lib/install.mjs
 import { accessSync, constants, existsSync as existsSync4, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readdirSync as readdirSync4, rmSync, rmdirSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
 var hostsFile = (root) => ppPath(root, "approvals", "hosts.json");
-var isObject3 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+var isObject2 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 function readHosts(root) {
   const text2 = readText(hostsFile(root));
   if (text2 === null) return { hosts: {}, damaged: existsSync4(hostsFile(root)) };
   const raw2 = readJson(hostsFile(root), null);
-  return isObject3(raw2) && isObject3(raw2.hosts) ? { hosts: raw2.hosts, damaged: false } : { hosts: {}, damaged: true };
+  return isObject2(raw2) && isObject2(raw2.hosts) ? { hosts: raw2.hosts, damaged: false } : { hosts: {}, damaged: true };
 }
-var entriesOf = (record) => Array.isArray(record?.files) ? record.files.filter((f) => isObject3(f) && typeof f.path === "string") : [];
+var entriesOf = (record) => Array.isArray(record?.files) ? record.files.filter((f) => isObject2(f) && typeof f.path === "string") : [];
 function hookConfigFiles(root) {
   return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === "hooks").map((f) => f.path));
 }
@@ -1222,9 +1333,9 @@ function judge(call) {
   const d = judgeAll(call);
   return d.allow || (call.host ?? "claude") === "claude" ? d : { ...d, reason: phrase(d.reason) };
 }
-function judgeAll({ root, host = "claude", write, command, unreadable = false, tool = "file tool" }) {
+function judgeAll({ root, host = "claude", write, command: command2, unreadable = false, tool = "file tool" }) {
   if (!isActive(root)) return allow;
-  if (command !== void 0) return judgeCommand(root, host, command);
+  if (command2 !== void 0) return judgeCommand(root, host, command2);
   if (unreadable && host !== "codex" && host !== "claude") return deny(`the path of this ${tool} call could not be read, so it is refused, open or closed. A write whose path cannot be read could be to a file phaseproof guards.`);
   if (unreadable) return deny('this patch names no file path that can be read, so it is refused. Write it in the plain apply_patch form: "*** Add File: path", "*** Update File: path" (with an optional "*** Move to: path") or "*** Delete File: path".');
   for (const file of write ?? []) {

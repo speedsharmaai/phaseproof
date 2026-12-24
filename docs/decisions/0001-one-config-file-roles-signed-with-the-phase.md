@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** src/lib/roles.mjs, src/lib/providers.mjs, src/lib/project.mjs
+**Applies to:** src/lib/roles.mjs, src/phase/providers/, src/phase/io/providers/, src/lib/project.mjs
 
 ## Context
 

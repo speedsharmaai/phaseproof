@@ -16,3 +16,10 @@ export {
   simZone,
 } from './scope';
 export { changedSim, simDigests } from './sim';
+export { allowProvider, removeProvider } from './providers/allow';
+export { allowState, readAllowed } from './providers/allowed';
+export { bumpCount, gitAsked, gitCount } from './providers/counts';
+export { allowFile, ledgerFile, lockFile } from './providers/files';
+export { appendLedger, readLedger } from './providers/ledger';
+export { loadProviders, providerRows } from './providers/load';
+export { assertWritable, reasonOf } from './providers/writable';
