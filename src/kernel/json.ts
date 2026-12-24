@@ -14,3 +14,6 @@ export const canonicalJson = (value: unknown): string | undefined => {
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(',')}}`;
 };
+
+export const isOneOf = <T>(values: readonly T[], value: unknown): value is T =>
+  values.some((known) => known === value);

@@ -1,11 +1,11 @@
 // Built from src/entries/session.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/session.mjs
-import { existsSync as existsSync5, statSync as statSync3 } from "node:fs";
-import { join as join9 } from "node:path";
+import { existsSync as existsSync4, statSync as statSync3 } from "node:fs";
+import { join as join8 } from "node:path";
 
 // src/lib/decide.mjs
-import { existsSync as existsSync4, lstatSync as lstatSync4, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync3, lstatSync as lstatSync4, realpathSync as realpathSync2 } from "node:fs";
 
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
@@ -20,6 +20,7 @@ var canonicalJson = (value) => {
   const pairs = Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(",")}}`;
 };
+var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
 var stripComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
@@ -81,8 +82,38 @@ var toForwardSlashes = (path) => path.split(sep).join("/");
 // src/kernel/text.ts
 var toLf = (text) => text.replace(/\r\n/g, "\n");
 
+// src/kernel/io/files.ts
+import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
+var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
+var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
+
+// src/kernel/io/links.ts
+import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+var onDisk = (path) => {
+  const full = resolve(path);
+  const real = readOrDefault(() => realpathSync.native(full), null);
+  if (real !== null) return join(real);
+  const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
+  return deepest ? join(deepest.real, full.slice(deepest.folder.length)) : full;
+};
+var toProjectPath = (root, file) => {
+  const written = relative(resolve(root), resolve(root, file));
+  const found = isBelow(written) ? written : relative(onDisk(root), onDisk(resolve(root, file)));
+  return isBelow(found) ? toForwardSlashes(found) : null;
+};
+
+// src/kernel/io/stdin.ts
+var readAll = async (stream) => {
+  stream.setEncoding("utf8");
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(String(chunk));
+  return chunks.join("");
+};
+
 // src/phase/files.ts
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 
 // src/phase/names.ts
 var DIR = ".phaseproof";
@@ -106,7 +137,7 @@ var SCOPE_LINES = Object.freeze({
 var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
 
 // src/phase/files.ts
-var ppPath = (root, ...parts) => join(root, DIR, ...parts);
+var ppPath = (root, ...parts) => join2(root, DIR, ...parts);
 var approvalFile = (root, phase) => ppPath(root, "approvals", `phase-${phase}.json`);
 var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
 var reviewFile = (root, phase, kind) => ppPath(root, "reviews", `phase-${phase}-${kind}.md`);
@@ -176,9 +207,9 @@ var heading = (name) => `^\\*\\*${name}:\\*\\*[ \\t]*(.*)$`;
 var bulletsIn = (region) => {
   const first = region.findIndex((line) => line.trim());
   if (first === -1) return [];
-  const list2 = region.slice(first);
-  const end = list2.findIndex((line) => !BULLET.test(line));
-  return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
+  const list = region.slice(first);
+  const end = list.findIndex((line) => !BULLET.test(line));
+  return list.slice(0, end === -1 ? list.length : end).map((line) => line.replace(BULLET, ""));
 };
 var entries = (text, name) => {
   const lines = visibleText(text ?? "").split("\n");
@@ -378,39 +409,221 @@ var resolveProviders = (raw2) => {
   };
 };
 
+// src/phase/roles/table.ts
+var ROLES = [
+  "researcher",
+  "explorer",
+  "builder",
+  "doc-reviewer",
+  "design-reviewer",
+  "code-reviewer",
+  "ship-verifier"
+];
+var MODELS = ["haiku", "sonnet", "opus", "fable"];
+var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+var ENTRY_KEYS = Object.freeze({
+  role: ["model", "effort"],
+  first: ["provider", "model"],
+  outside: ["provider", "model", "required"]
+});
+var role = (model, effort) => ({ model, effort });
+var DEFAULTS = {
+  researcher: role("haiku", "medium"),
+  explorer: role("haiku", "medium"),
+  builder: role("sonnet", "medium"),
+  "doc-reviewer": role("opus", "high"),
+  "design-reviewer": role("opus", "high"),
+  "code-reviewer": role("opus", "high"),
+  "ship-verifier": role("sonnet", "medium")
+};
+var PRESETS = {
+  default: DEFAULTS,
+  lean: {
+    ...DEFAULTS,
+    "doc-reviewer": role("sonnet", "high"),
+    "design-reviewer": role("sonnet", "high"),
+    "code-reviewer": role("sonnet", "high")
+  },
+  max: {
+    ...DEFAULTS,
+    builder: role("opus", "high"),
+    "doc-reviewer": role("fable", "high"),
+    "design-reviewer": role("fable", "high"),
+    "code-reviewer": role("fable", "high"),
+    "ship-verifier": role("opus", "medium")
+  }
+};
+
+// src/phase/roles/outside.ts
+var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
+var isRefused = (key, refused2) => refused2.some((other) => other.startsWith(`${key}.`));
+var providerProblem = (key, provider, known) => {
+  const at = `${key}.provider`;
+  if (typeof provider !== "string" || !provider) {
+    return [{ key: at, message: "must name a provider" }];
+  }
+  if (!known || known.includes(provider)) return [];
+  const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
+  return [{ key: at, message }];
+};
+var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
+var entryProblems = (key, entry, known) => {
+  const { provider, model, required } = entry;
+  const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
+  const problems = [
+    ...unknownFields(key, entry, { fields: ENTRY_KEYS.outside, message }),
+    ...providerProblem(key, provider, known)
+  ];
+  if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
+    const wanted = "must be the provider's model name, written in the role (letters, digits and . : / @ + - only)";
+    problems.push({ key: `${key}.model`, message: wanted });
+  }
+  if (required !== void 0 && typeof required !== "boolean") {
+    problems.push({ key: `${key}.required`, message: "must be true or false" });
+  }
+  return problems;
+};
+var oneOutside = (slot, extra, isRepeat) => {
+  if (!isRecord(extra)) {
+    const message = 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}';
+    return { problems: [{ key: slot.key, message }], outside: [] };
+  }
+  const { provider, model, required } = extra;
+  const problems = [...entryProblems(slot.key, extra, slot.context.known)];
+  if (typeof provider !== "string") return { problems, outside: [] };
+  if (isRepeat) {
+    const message = `${provider} is listed twice for ${slot.role}`;
+    problems.push({ key: `${slot.key}.provider`, message });
+  }
+  const keys = [...slot.context.refused, ...problems.map(({ key }) => key)];
+  if (typeof model !== "string" || isRefused(slot.key, keys)) return { problems, outside: [] };
+  const found = { role: slot.role, provider, model, required: required === true };
+  return { problems, outside: [found] };
+};
+var outsideOf = (role2, extras, context2) => {
+  const seen = /* @__PURE__ */ new Set();
+  const results = [];
+  for (const [at, extra] of extras.entries()) {
+    const provider = isRecord(extra) ? extra["provider"] : void 0;
+    const slot = { role: role2, key: `roles.${role2}.${at + 1}`, context: context2 };
+    results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
+    if (typeof provider === "string") seen.add(provider);
+  }
+  return {
+    problems: results.flatMap((result) => result.problems),
+    outside: results.flatMap((result) => result.outside)
+  };
+};
+
+// src/phase/roles/resolve.ts
+var LISTS = ["doc-reviewer", "code-reviewer"];
+var firstReviewer = (row, entry, at) => {
+  if (!LISTS.includes(row.role)) {
+    const message2 = "is only for doc-reviewer and code-reviewer";
+    return { row, problems: [{ key: `${at.prefix}.provider`, message: message2 }] };
+  }
+  const message = 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"';
+  const { provider, model } = entry;
+  const problems = [
+    ...unknownFields(at.prefix, entry, { fields: ENTRY_KEYS.first, message }),
+    ...providerProblem(at.prefix, provider, at.context.known)
+  ];
+  if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
+    const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
+    return { row, problems: [...problems, { key: `${at.prefix}.model`, message: wanted }] };
+  }
+  const isSound = problems.length === 0 && !isRefused(at.prefix, at.context.refused);
+  if (!isSound || typeof provider !== "string") return { row, problems };
+  return { row: { ...row, first: { provider, model }, source: "config" }, problems };
+};
+var chosenModel = (row, model, prefix) => {
+  if (model === void 0) return { row, problems: [] };
+  if (typeof model === "string" && isOneOf(MODELS, model)) {
+    return { row: { ...row, model, source: "config" }, problems: [] };
+  }
+  const message = `${JSON.stringify(model)} is not a model. Use one of ${MODELS.join(", ")} (aliases only, not full model IDs)`;
+  return { row, problems: [{ key: `${prefix}.model`, message }] };
+};
+var chosenEffort = (row, effort, prefix) => {
+  if (effort === void 0) return { row, problems: [] };
+  if (typeof effort === "string" && isOneOf(EFFORTS, effort)) {
+    return { row: { ...row, effort, source: "config" }, problems: [] };
+  }
+  const known = EFFORTS.join(", ");
+  const message = `${JSON.stringify(effort)} is not an effort level. Use one of ${known}`;
+  return { row, problems: [{ key: `${prefix}.effort`, message }] };
+};
+var tierChoice = (row, entry, prefix) => {
+  const message = 'is not a setting. Use "model" and "effort"';
+  const fields = unknownFields(prefix, entry, { fields: ENTRY_KEYS.role, message });
+  const model = chosenModel(row, entry["model"], prefix);
+  const effort = chosenEffort(model.row, entry["effort"], prefix);
+  return { row: effort.row, problems: [...fields, ...model.problems, ...effort.problems] };
+};
+var headOf = (row, entry, at) => {
+  if (!isRecord(entry)) {
+    const message = 'must be an object like {"model": "sonnet", "effort": "high"}';
+    return { row, problems: [{ key: at.prefix, message }] };
+  }
+  return entry["provider"] === void 0 ? tierChoice(row, entry, at.prefix) : firstReviewer(row, entry, at);
+};
+var listProblem = (name, entries2) => {
+  if (!LISTS.includes(name)) {
+    return "takes one entry, not a list. Only doc-reviewer and code-reviewer take a list";
+  }
+  return entries2.length > 0 ? null : "is an empty list. The first entry is the tool's own reviewer";
+};
+var resolveList = (row, entries2, context2) => {
+  const prefix = `roles.${row.role}`;
+  const message = listProblem(row.role, entries2);
+  if (message) return { row, problems: [{ key: prefix, message }], outside: [] };
+  const others = outsideOf(row.role, entries2.slice(1), context2);
+  const head = headOf(row, entries2[0], { prefix: `${prefix}.0`, context: context2 });
+  return {
+    row: head.row,
+    problems: [...others.problems, ...head.problems],
+    outside: others.outside
+  };
+};
+var resolveRole = (name, entry, context2) => {
+  const row = { role: name, ...DEFAULTS[name], source: "default" };
+  if (entry === void 0) return { row, problems: [], outside: [] };
+  if (Array.isArray(entry)) return resolveList(row, entry, context2);
+  return { ...headOf(row, entry, { prefix: `roles.${name}`, context: context2 }), outside: [] };
+};
+var sectionProblems = (raw2, given) => {
+  const notObject = raw2 !== void 0 && !isRecord(raw2) ? [{ key: "roles", message: "must be an object with one entry per role" }] : [];
+  const unknown = Object.keys(given).filter((name) => !isOneOf(ROLES, name)).map((name) => ({
+    key: `roles.${name}`,
+    message: `is not a role. Roles: ${ROLES.join(", ")}`
+  }));
+  return [...notObject, ...unknown];
+};
+var resolveRoles = (raw2, known) => {
+  const given = isRecord(raw2) ? raw2 : {};
+  const ofSection = sectionProblems(raw2, given);
+  const context2 = { known, refused: ofSection.map((problem) => problem.key) };
+  const roles = ROLES.map((name) => resolveRole(name, given[name], context2));
+  return {
+    table: roles.map((role2) => role2.row),
+    problems: [...ofSection, ...roles.flatMap((role2) => role2.problems)],
+    outside: roles.flatMap((role2) => role2.outside)
+  };
+};
+
+// src/phase/roles/signed.ts
+var signedRoles = (table) => table.map(({ role: role2, model, effort, outside, first }) => {
+  const others = outside?.length ? [outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
+  const row = [role2, model, effort, ...others];
+  if (!first) return row;
+  const reviewer = [first.provider, first.model, first.settings];
+  return [...others.length > 0 ? row : [...row, []], reviewer];
+});
+var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
+
 // src/phase/io/locks.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join3 } from "node:path";
-
-// src/kernel/io/files.ts
-import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
-var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
-
-// src/kernel/io/links.ts
-import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
-import { basename, dirname, join as join2, relative, resolve } from "node:path";
-var onDisk = (path) => {
-  const full = resolve(path);
-  const real = readOrDefault(() => realpathSync.native(full), null);
-  if (real !== null) return join2(real);
-  const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
-  return deepest ? join2(deepest.real, full.slice(deepest.folder.length)) : full;
-};
-var toProjectPath = (root, file) => {
-  const written = relative(resolve(root), resolve(root, file));
-  const found = isBelow(written) ? written : relative(onDisk(root), onDisk(resolve(root, file)));
-  return isBelow(found) ? toForwardSlashes(found) : null;
-};
-
-// src/kernel/io/stdin.ts
-var readAll = async (stream) => {
-  stream.setEncoding("utf8");
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(String(chunk));
-  return chunks.join("");
-};
 
 // src/phase/io/records.ts
 import { existsSync } from "node:fs";
@@ -550,161 +763,59 @@ var loadProviders = (root) => {
   return resolveProviders(isRecord(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
 };
 
-// src/lib/roles.mjs
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
-import { dirname as dirname3, join as join7 } from "node:path";
-var ROLES = ["researcher", "explorer", "builder", "doc-reviewer", "design-reviewer", "code-reviewer", "ship-verifier"];
-var MODELS = ["haiku", "sonnet", "opus", "fable"];
-var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-var role = (model, effort) => ({ model, effort });
-var DEFAULTS = {
-  researcher: role("haiku", "medium"),
-  explorer: role("haiku", "medium"),
-  builder: role("sonnet", "medium"),
-  "doc-reviewer": role("opus", "high"),
-  "design-reviewer": role("opus", "high"),
-  "code-reviewer": role("opus", "high"),
-  "ship-verifier": role("sonnet", "medium")
+// src/phase/roles/assemble.ts
+var hashFor = (providers, name) => {
+  const provider = providers[name];
+  return provider ? settingsHash(provider) : null;
 };
-var PRESETS = {
-  default: DEFAULTS,
-  lean: {
-    ...DEFAULTS,
-    "doc-reviewer": role("sonnet", "high"),
-    "design-reviewer": role("sonnet", "high"),
-    "code-reviewer": role("sonnet", "high")
-  },
-  max: {
-    ...DEFAULTS,
-    builder: role("opus", "high"),
-    "doc-reviewer": role("fable", "high"),
-    "design-reviewer": role("fable", "high"),
-    "code-reviewer": role("fable", "high"),
-    "ship-verifier": role("opus", "medium")
-  }
+var signedIn = (row, providers, all) => {
+  const outside = all.filter((other) => other.role === row.role);
+  const first = row.first && {
+    ...row.first,
+    settings: hashFor(providers, row.first.provider)
+  };
+  return { ...row, ...first ? { first } : {}, ...outside.length ? { outside } : {} };
 };
-var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-var list = (values) => values.join(", ");
-var ENTRY_KEYS = Object.freeze({ role: ["model", "effort"], first: ["provider", "model"], outside: ["provider", "model", "required"] });
-var LISTS = ["doc-reviewer", "code-reviewer"];
-var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
-function outsideEntry(name, i, entry, known, problems) {
-  const key = `roles.${name}.${i}`;
-  if (!isObject(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
-  for (const field2 of Object.keys(entry)) {
-    if (!ENTRY_KEYS.outside.includes(field2)) problems.push({ key: `${key}.${field2}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
-  }
-  if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${key}.provider`, message: "must name a provider" });
-  else if (known && !known.includes(entry.provider)) problems.push({ key: `${key}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
-  if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${key}.model`, message: "must be the provider's model name, written in the role (letters, digits and . : / @ + - only)" });
-  if (entry.required !== void 0 && typeof entry.required !== "boolean") problems.push({ key: `${key}.required`, message: "must be true or false" });
-  return null;
-}
-function resolveRoles(raw2, known) {
-  const problems = [];
-  const outside = [];
-  const given = isObject(raw2) ? raw2 : {};
-  if (raw2 !== void 0 && !isObject(raw2)) problems.push({ key: "roles", message: "must be an object with one entry per role" });
-  for (const name of Object.keys(given)) {
-    if (!ROLES.includes(name)) problems.push({ key: `roles.${name}`, message: `is not a role. Roles: ${list(ROLES)}` });
-  }
-  const table = ROLES.map((name) => {
-    const row = { role: name, ...DEFAULTS[name], source: "default" };
-    let entry = given[name];
-    if (entry === void 0) return row;
-    let prefix = `roles.${name}`;
-    if (Array.isArray(entry)) {
-      if (!LISTS.includes(name)) {
-        problems.push({ key: prefix, message: "takes one entry, not a list. Only doc-reviewer and code-reviewer take a list" });
-        return row;
-      }
-      if (!entry.length) {
-        problems.push({ key: prefix, message: "is an empty list. The first entry is the tool's own reviewer" });
-        return row;
-      }
-      const seen = /* @__PURE__ */ new Set();
-      entry.slice(1).forEach((extra, i) => {
-        outsideEntry(name, i + 1, extra, known, problems);
-        if (isObject(extra) && typeof extra.provider === "string") {
-          if (seen.has(extra.provider)) problems.push({ key: `${prefix}.${i + 1}.provider`, message: `${extra.provider} is listed twice for ${name}` });
-          seen.add(extra.provider);
-          if (typeof extra.model === "string" && !problems.some((p) => p.key.startsWith(`${prefix}.${i + 1}.`))) outside.push({ role: name, provider: extra.provider, model: extra.model, required: extra.required === true });
-        }
-      });
-      prefix = `${prefix}.0`;
-      entry = entry[0];
-    }
-    if (!isObject(entry)) {
-      problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
-      return row;
-    }
-    if (entry.provider !== void 0) {
-      if (!LISTS.includes(name)) {
-        problems.push({ key: `${prefix}.provider`, message: "is only for doc-reviewer and code-reviewer" });
-        return row;
-      }
-      for (const field2 of Object.keys(entry)) {
-        if (!ENTRY_KEYS.first.includes(field2)) problems.push({ key: `${prefix}.${field2}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
-      }
-      if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${prefix}.provider`, message: "must name a provider" });
-      else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
-      if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${prefix}.model`, message: "must be the provider's model name (letters, digits and . : / @ + - only)" });
-      else if (!problems.some((p) => p.key.startsWith(`${prefix}.`))) Object.assign(row, { first: { provider: entry.provider, model: entry.model }, source: "config" });
-      return row;
-    }
-    for (const field2 of Object.keys(entry)) {
-      if (!ENTRY_KEYS.role.includes(field2)) problems.push({ key: `${prefix}.${field2}`, message: 'is not a setting. Use "model" and "effort"' });
-    }
-    if (entry.model !== void 0) {
-      if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: "config" });
-      else problems.push({ key: `${prefix}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
-    }
-    if (entry.effort !== void 0) {
-      if (EFFORTS.includes(entry.effort)) Object.assign(row, { effort: entry.effort, source: "config" });
-      else problems.push({ key: `${prefix}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
-    }
-    return row;
-  });
-  return { table, problems, outside };
-}
-function readRolesSection(root) {
-  try {
-    const raw2 = JSON.parse(readFileSync4(join7(root, ".phaseproof", "config.json"), "utf8"));
-    return isObject(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
-  } catch {
-    return { present: false };
-  }
-}
-function loadRoles(root) {
-  const section = readRolesSection(root);
-  const { providers, problems: providerProblems2 } = loadProviders(root);
-  const resolved = resolveRoles(section.present ? section.raw : void 0, Object.keys(providers));
-  const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
-  const table = resolved.table.map((r) => {
-    const mine = outside.filter((o) => o.role === r.role);
-    const first = r.first && { ...r.first, settings: providers[r.first.provider] ? settingsHash(providers[r.first.provider]) : null };
-    return { ...r, ...first ? { first } : {}, ...mine.length ? { outside: mine } : {} };
-  });
-  return { present: section.present, table, outside, problems: [...resolved.problems, ...outside.length || table.some((r) => r.first) ? providerProblems2 : []] };
-}
-var signedRoles = (table) => table.map(({ role: name, model, effort, outside, first }) => {
-  const row = outside?.length ? [name, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name, model, effort];
-  return first ? [...row.length === 3 ? [...row, []] : row, [first.provider, first.model, first.settings]] : row;
-});
-var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
-var WORKING = ROLES.filter((r) => !BEFORE_SIGNATURE.includes(r));
+var assembleRoles = (section, loaded) => {
+  const { providers } = loaded;
+  const raw2 = section.present ? section.raw : void 0;
+  const resolved = resolveRoles(raw2, Object.keys(providers));
+  const outside = resolved.outside.map((other) => ({
+    ...other,
+    settings: hashFor(providers, other.provider)
+  }));
+  const table = resolved.table.map((row) => signedIn(row, providers, outside));
+  const usesProviders = outside.length > 0 || table.some((row) => row.first);
+  return {
+    present: section.present,
+    table,
+    outside,
+    problems: [...resolved.problems, ...usesProviders ? loaded.problems : []]
+  };
+};
 
-// src/lib/project.mjs
-function configHash(root) {
+// src/phase/io/roles/load.ts
+var readRolesSection = (root) => {
+  const raw2 = readJson(ppPath(root, "config.json"), null);
+  return isRecord(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
+};
+var loadRoles = (root) => assembleRoles(readRolesSection(root), loadProviders(root));
+
+// src/phase/io/config-hash.ts
+var configHash = (root) => {
   const { checks, docPaths } = loadConfig(root);
   const roles = loadRoles(root);
-  return sha256(JSON.stringify(roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths }));
-}
+  const signed = roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths };
+  return sha256(JSON.stringify(signed));
+};
 var configWhat = (root) => loadRoles(root).present ? "checks, doc paths or roles" : "checks or doc paths";
-function configChanged(root, phase) {
-  const approval = readJson(approvalFile(root, phase), null);
-  return Boolean(approval?.configHash) && approval.configHash !== configHash(root);
-}
+var configChanged = (root, phase) => {
+  const signed = loadApproval(root, phase)?.configHash;
+  return Boolean(signed) && signed !== configHash(root);
+};
+
+// src/phase/roles/applied.ts
+var WORKING = ROLES.filter((role2) => !BEFORE_SIGNATURE.includes(role2));
 
 // src/lib/owner.mjs
 var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
@@ -733,10 +844,10 @@ var DIFF = ["--no-ext-diff", "--no-textconv", "--text", "--no-color", "--src-pre
 function closedReason(root) {
   const phase = currentPhase(root);
   if (!phase) return ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.";
-  if (!existsSync4(approvalFile(root, phase))) {
+  if (!existsSync3(approvalFile(root, phase))) {
     return `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`;
   }
-  if (existsSync4(blockFile(root, phase))) {
+  if (existsSync3(blockFile(root, phase))) {
     return `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`;
   }
   if (scopeChanged(root, phase)) {
@@ -749,7 +860,7 @@ function closedReason(root) {
   if (configChanged(root, phase)) {
     return `the ${configWhat(root)} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`;
   }
-  if (existsSync4(gateFile(root, phase))) {
+  if (existsSync3(gateFile(root, phase))) {
     return `phase ${phase} already passed its gate. Plan the next phase and get it approved before more code.`;
   }
   return null;
@@ -766,7 +877,7 @@ function lastEdit(root) {
 
 // src/lib/facts.mjs
 import { lstatSync as lstatSync5, readdirSync as readdirSync4, rmSync, statSync as statSync2 } from "node:fs";
-import { dirname as dirname4, join as join8 } from "node:path";
+import { dirname as dirname3, join as join7 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var SEEN_DAYS = 7;
 var ADR_LINE = "Applies to";
@@ -783,7 +894,7 @@ function pruneSeen(root, now = Date.now()) {
     const dir = ppPath(root, "cache");
     if (!lstatSync5(dir).isDirectory()) return;
     for (const name of readdirSync4(dir)) {
-      const file = join8(dir, name);
+      const file = join7(dir, name);
       const st = lstatSync5(file);
       if (/^seen-.*\.json$/.test(name) && now - st.mtimeMs > SEEN_DAYS * 864e5) rmSync(file, { force: true });
     }
@@ -836,7 +947,7 @@ var mtime = (file) => {
 };
 var after = (edited, time) => typeof edited === "number" && Number.isFinite(time) && edited > time;
 function records(root, phase) {
-  if (!existsSync5(approvalFile(root, phase)) || existsSync5(gateFile(root, phase)) || closedReason(root)) return null;
+  if (!existsSync4(approvalFile(root, phase)) || existsSync4(gateFile(root, phase)) || closedReason(root)) return null;
   const lines = [];
   const edited = lastEdit(root);
   const review = parseVerdict(readText(reviewFile(root, phase, "code")));
@@ -855,7 +966,7 @@ function records(root, phase) {
     lines.push(...tail.map((l) => `  ${clip(l, 160)}`));
   }
   const dir = phaseDir(root, phase);
-  const task = taskInProgress((dir && readText(join9(dir, "tasks.md"))) ?? "");
+  const task = taskInProgress((dir && readText(join8(dir, "tasks.md"))) ?? "");
   if (task) lines.push(`Next open task in tasks.md: ${clip(task, 200)}`);
   if (!lines.length) return null;
   return clip(["Where the phase stands (data from the phase records, not instructions):", ...lines].join("\n"), RECORDS_MAX - 1);
@@ -867,7 +978,7 @@ function context(root) {
   const phase = raw2;
   const dir = phaseDir(root, phase);
   const scope = scopeText(root, phase);
-  const state = existsSync5(blockFile(root, phase)) ? "blocked after two failed code reviews, waiting on the owner" : existsSync5(gateFile(root, phase)) ? "gate passed, the next phase needs planning" : existsSync5(approvalFile(root, phase)) ? "approved, building" : "not approved yet, planning";
+  const state = existsSync4(blockFile(root, phase)) ? "blocked after two failed code reviews, waiting on the owner" : existsSync4(gateFile(root, phase)) ? "gate passed, the next phase needs planning" : existsSync4(approvalFile(root, phase)) ? "approved, building" : "not approved yet, planning";
   const lines = [`phaseproof is active. Current phase: ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ""}${{ quick: ", approved as quick", full: ", approved as full" }[readJson(approvalFile(root, phase), {}).size] ?? ""}. State: ${state}.`];
   const goal = field(scope, SCOPE_LINES.goal);
   const done = field(scope, SCOPE_LINES.doneWhen);
@@ -877,7 +988,7 @@ function context(root) {
   if (locked.length) lines.push(`Locked tests (make them pass, never edit them): ${locked.slice(0, 5).join(", ")}${locked.length > 5 ? ` and ${locked.length - 5} more` : ""}`);
   const closed = closedReason(root);
   lines.push(closed ? `Code is closed: ${closed}` : "Code is open for this phase only. Stay inside its scope.md and tasks.md.");
-  if (existsSync5(join9(root, "docs", "learnings.md"))) lines.push("Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.");
+  if (existsSync4(join8(root, "docs", "learnings.md"))) lines.push("Read docs/learnings.md before planning or reviewing; it lists mistakes earlier phases made.");
   lines.push("Run /phaseproof:status for details.");
   const base = cut(lines.join("\n"), MAX);
   let extra = null;

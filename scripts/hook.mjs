@@ -203,7 +203,7 @@ var hostArg = (argv) => {
 
 // src/lib/decide.mjs
 import { existsSync as existsSync5, lstatSync as lstatSync5, realpathSync as realpathSync2 } from "node:fs";
-import { join as join8 } from "node:path";
+import { join as join7 } from "node:path";
 import { spawnSync } from "node:child_process";
 
 // src/kernel/hashing.ts
@@ -219,6 +219,7 @@ var canonicalJson = (value) => {
   const pairs = Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(",")}}`;
 };
+var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
 var stripComments = (text2) => text2.replace(/<!--[\s\S]*?(-->|$)/g, "");
@@ -285,8 +286,79 @@ var toLf = (text2) => text2.replace(/\r\n/g, "\n");
 var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
 ` : text2;
 
+// src/kernel/io/files.ts
+import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
+var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
+var writeText = (file, text2) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text2);
+};
+var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
+`);
+var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
+var canTakeLine = (file) => {
+  const found = attempt(() => lstatSync(file).isFile());
+  if (found.ok) return found.value;
+  return isRecord(found.error) && found.error["code"] === "ENOENT";
+};
+var ensureLine = (file, line) => {
+  if (!canTakeLine(file)) return;
+  const text2 = readText(file) ?? "";
+  if (text2.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
+  writeText(file, `${endWithNewline(text2)}${line}
+`);
+};
+
+// src/kernel/io/links.ts
+import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname as dirname2, join, relative, resolve as resolve3 } from "node:path";
+var MAX_LINKS = 40;
+var onDisk = (path) => {
+  const full = resolve3(path);
+  const real = readOrDefault(() => realpathSync.native(full), null);
+  if (real !== null) return join(real);
+  const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
+  return deepest ? join(deepest.real, full.slice(deepest.folder.length)) : full;
+};
+var linkTarget = (path) => readOrDefault(() => {
+  if (!lstatSync2(path).isSymbolicLink()) return null;
+  return resolve3(onDisk(dirname2(path)), readlinkSync(path));
+}, null);
+var followLinks = (path, left) => {
+  const target = left > 0 ? linkTarget(path) : null;
+  return target === null ? path : followLinks(target, left - 1);
+};
+var writeTarget = (root, file) => {
+  const end = followLinks(resolve3(root, file), MAX_LINKS);
+  return join(onDisk(dirname2(end)), basename(end));
+};
+var toProjectPath = (root, file) => {
+  const written = relative(resolve3(root), resolve3(root, file));
+  const found = isBelow(written) ? written : relative(onDisk(root), onDisk(resolve3(root, file)));
+  return isBelow(found) ? toForwardSlashes(found) : null;
+};
+var linkedPath = (root, relativePath) => {
+  const parts = relativePath.split("/");
+  for (const depth of parts.keys()) {
+    const upTo = join(root, ...parts.slice(0, depth + 1));
+    const isLink2 = readOrDefault(() => lstatSync2(upTo).isSymbolicLink(), null);
+    if (isLink2 !== false) return isLink2 === true;
+  }
+  return false;
+};
+
+// src/kernel/io/stdin.ts
+var readAll = async (stream) => {
+  stream.setEncoding("utf8");
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(String(chunk));
+  return chunks.join("");
+};
+
 // src/phase/files.ts
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 
 // src/phase/names.ts
 var DIR = ".phaseproof";
@@ -322,7 +394,7 @@ var inStateDir = (relativePath) => {
 };
 
 // src/phase/files.ts
-var ppPath = (root, ...parts) => join(root, DIR, ...parts);
+var ppPath = (root, ...parts) => join2(root, DIR, ...parts);
 var approvalFile = (root, phase) => ppPath(root, "approvals", `phase-${phase}.json`);
 var gateFile = (root, phase) => ppPath(root, "gates", `phase-${phase}.json`);
 var blockFile = (root, phase) => ppPath(root, "blocks", `phase-${phase}.json`);
@@ -390,9 +462,9 @@ var heading = (name6) => `^\\*\\*${name6}:\\*\\*[ \\t]*(.*)$`;
 var bulletsIn = (region) => {
   const first = region.findIndex((line) => line.trim());
   if (first === -1) return [];
-  const list2 = region.slice(first);
-  const end = list2.findIndex((line) => !BULLET.test(line));
-  return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
+  const list = region.slice(first);
+  const end = list.findIndex((line) => !BULLET.test(line));
+  return list.slice(0, end === -1 ? list.length : end).map((line) => line.replace(BULLET, ""));
 };
 var entries = (text2, name6) => {
   const lines = visibleText(text2 ?? "").split("\n");
@@ -592,80 +664,233 @@ var resolveProviders = (raw2) => {
   };
 };
 
+// src/phase/roles/table.ts
+var ROLES = [
+  "researcher",
+  "explorer",
+  "builder",
+  "doc-reviewer",
+  "design-reviewer",
+  "code-reviewer",
+  "ship-verifier"
+];
+var MODELS = ["haiku", "sonnet", "opus", "fable"];
+var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+var ENTRY_KEYS = Object.freeze({
+  role: ["model", "effort"],
+  first: ["provider", "model"],
+  outside: ["provider", "model", "required"]
+});
+var role = (model, effort) => ({ model, effort });
+var DEFAULTS = {
+  researcher: role("haiku", "medium"),
+  explorer: role("haiku", "medium"),
+  builder: role("sonnet", "medium"),
+  "doc-reviewer": role("opus", "high"),
+  "design-reviewer": role("opus", "high"),
+  "code-reviewer": role("opus", "high"),
+  "ship-verifier": role("sonnet", "medium")
+};
+var PRESETS = {
+  default: DEFAULTS,
+  lean: {
+    ...DEFAULTS,
+    "doc-reviewer": role("sonnet", "high"),
+    "design-reviewer": role("sonnet", "high"),
+    "code-reviewer": role("sonnet", "high")
+  },
+  max: {
+    ...DEFAULTS,
+    builder: role("opus", "high"),
+    "doc-reviewer": role("fable", "high"),
+    "design-reviewer": role("fable", "high"),
+    "code-reviewer": role("fable", "high"),
+    "ship-verifier": role("opus", "medium")
+  }
+};
+
+// src/phase/roles/outside.ts
+var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
+var isRefused = (key, refused2) => refused2.some((other) => other.startsWith(`${key}.`));
+var providerProblem = (key, provider, known) => {
+  const at = `${key}.provider`;
+  if (typeof provider !== "string" || !provider) {
+    return [{ key: at, message: "must name a provider" }];
+  }
+  if (!known || known.includes(provider)) return [];
+  const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
+  return [{ key: at, message }];
+};
+var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field) => !allowed.fields.includes(field)).map((field) => ({ key: `${key}.${field}`, message: allowed.message }));
+var entryProblems = (key, entry, known) => {
+  const { provider, model, required } = entry;
+  const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
+  const problems = [
+    ...unknownFields(key, entry, { fields: ENTRY_KEYS.outside, message }),
+    ...providerProblem(key, provider, known)
+  ];
+  if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
+    const wanted = "must be the provider's model name, written in the role (letters, digits and . : / @ + - only)";
+    problems.push({ key: `${key}.model`, message: wanted });
+  }
+  if (required !== void 0 && typeof required !== "boolean") {
+    problems.push({ key: `${key}.required`, message: "must be true or false" });
+  }
+  return problems;
+};
+var oneOutside = (slot, extra, isRepeat) => {
+  if (!isRecord(extra)) {
+    const message = 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}';
+    return { problems: [{ key: slot.key, message }], outside: [] };
+  }
+  const { provider, model, required } = extra;
+  const problems = [...entryProblems(slot.key, extra, slot.context.known)];
+  if (typeof provider !== "string") return { problems, outside: [] };
+  if (isRepeat) {
+    const message = `${provider} is listed twice for ${slot.role}`;
+    problems.push({ key: `${slot.key}.provider`, message });
+  }
+  const keys = [...slot.context.refused, ...problems.map(({ key }) => key)];
+  if (typeof model !== "string" || isRefused(slot.key, keys)) return { problems, outside: [] };
+  const found = { role: slot.role, provider, model, required: required === true };
+  return { problems, outside: [found] };
+};
+var outsideOf = (role2, extras, context) => {
+  const seen = /* @__PURE__ */ new Set();
+  const results = [];
+  for (const [at, extra] of extras.entries()) {
+    const provider = isRecord(extra) ? extra["provider"] : void 0;
+    const slot = { role: role2, key: `roles.${role2}.${at + 1}`, context };
+    results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
+    if (typeof provider === "string") seen.add(provider);
+  }
+  return {
+    problems: results.flatMap((result) => result.problems),
+    outside: results.flatMap((result) => result.outside)
+  };
+};
+
+// src/phase/roles/resolve.ts
+var LISTS = ["doc-reviewer", "code-reviewer"];
+var firstReviewer = (row, entry, at) => {
+  if (!LISTS.includes(row.role)) {
+    const message2 = "is only for doc-reviewer and code-reviewer";
+    return { row, problems: [{ key: `${at.prefix}.provider`, message: message2 }] };
+  }
+  const message = 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"';
+  const { provider, model } = entry;
+  const problems = [
+    ...unknownFields(at.prefix, entry, { fields: ENTRY_KEYS.first, message }),
+    ...providerProblem(at.prefix, provider, at.context.known)
+  ];
+  if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
+    const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
+    return { row, problems: [...problems, { key: `${at.prefix}.model`, message: wanted }] };
+  }
+  const isSound = problems.length === 0 && !isRefused(at.prefix, at.context.refused);
+  if (!isSound || typeof provider !== "string") return { row, problems };
+  return { row: { ...row, first: { provider, model }, source: "config" }, problems };
+};
+var chosenModel = (row, model, prefix) => {
+  if (model === void 0) return { row, problems: [] };
+  if (typeof model === "string" && isOneOf(MODELS, model)) {
+    return { row: { ...row, model, source: "config" }, problems: [] };
+  }
+  const message = `${JSON.stringify(model)} is not a model. Use one of ${MODELS.join(", ")} (aliases only, not full model IDs)`;
+  return { row, problems: [{ key: `${prefix}.model`, message }] };
+};
+var chosenEffort = (row, effort, prefix) => {
+  if (effort === void 0) return { row, problems: [] };
+  if (typeof effort === "string" && isOneOf(EFFORTS, effort)) {
+    return { row: { ...row, effort, source: "config" }, problems: [] };
+  }
+  const known = EFFORTS.join(", ");
+  const message = `${JSON.stringify(effort)} is not an effort level. Use one of ${known}`;
+  return { row, problems: [{ key: `${prefix}.effort`, message }] };
+};
+var tierChoice = (row, entry, prefix) => {
+  const message = 'is not a setting. Use "model" and "effort"';
+  const fields = unknownFields(prefix, entry, { fields: ENTRY_KEYS.role, message });
+  const model = chosenModel(row, entry["model"], prefix);
+  const effort = chosenEffort(model.row, entry["effort"], prefix);
+  return { row: effort.row, problems: [...fields, ...model.problems, ...effort.problems] };
+};
+var headOf = (row, entry, at) => {
+  if (!isRecord(entry)) {
+    const message = 'must be an object like {"model": "sonnet", "effort": "high"}';
+    return { row, problems: [{ key: at.prefix, message }] };
+  }
+  return entry["provider"] === void 0 ? tierChoice(row, entry, at.prefix) : firstReviewer(row, entry, at);
+};
+var listProblem = (name6, entries2) => {
+  if (!LISTS.includes(name6)) {
+    return "takes one entry, not a list. Only doc-reviewer and code-reviewer take a list";
+  }
+  return entries2.length > 0 ? null : "is an empty list. The first entry is the tool's own reviewer";
+};
+var resolveList = (row, entries2, context) => {
+  const prefix = `roles.${row.role}`;
+  const message = listProblem(row.role, entries2);
+  if (message) return { row, problems: [{ key: prefix, message }], outside: [] };
+  const others = outsideOf(row.role, entries2.slice(1), context);
+  const head = headOf(row, entries2[0], { prefix: `${prefix}.0`, context });
+  return {
+    row: head.row,
+    problems: [...others.problems, ...head.problems],
+    outside: others.outside
+  };
+};
+var resolveRole = (name6, entry, context) => {
+  const row = { role: name6, ...DEFAULTS[name6], source: "default" };
+  if (entry === void 0) return { row, problems: [], outside: [] };
+  if (Array.isArray(entry)) return resolveList(row, entry, context);
+  return { ...headOf(row, entry, { prefix: `roles.${name6}`, context }), outside: [] };
+};
+var sectionProblems = (raw2, given) => {
+  const notObject = raw2 !== void 0 && !isRecord(raw2) ? [{ key: "roles", message: "must be an object with one entry per role" }] : [];
+  const unknown = Object.keys(given).filter((name6) => !isOneOf(ROLES, name6)).map((name6) => ({
+    key: `roles.${name6}`,
+    message: `is not a role. Roles: ${ROLES.join(", ")}`
+  }));
+  return [...notObject, ...unknown];
+};
+var resolveRoles = (raw2, known) => {
+  const given = isRecord(raw2) ? raw2 : {};
+  const ofSection = sectionProblems(raw2, given);
+  const context = { known, refused: ofSection.map((problem) => problem.key) };
+  const roles = ROLES.map((name6) => resolveRole(name6, given[name6], context));
+  return {
+    table: roles.map((role2) => role2.row),
+    problems: [...ofSection, ...roles.flatMap((role2) => role2.problems)],
+    outside: roles.flatMap((role2) => role2.outside)
+  };
+};
+
+// src/phase/roles/signed.ts
+var signedRoles = (table) => table.map(({ role: role2, model, effort, outside, first }) => {
+  const others = outside?.length ? [outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
+  const row = [role2, model, effort, ...others];
+  if (!first) return row;
+  const reviewer = [first.provider, first.model, first.settings];
+  return [...others.length > 0 ? row : [...row, []], reviewer];
+});
+var isChoice = (row) => isRecord(row) && isOneOf(MODELS, row["model"]) && isOneOf(EFFORTS, row["effort"]);
+var signedRow = (approval, role2) => {
+  const rows = isRecord(approval) ? approval["roles"] : null;
+  if (!Array.isArray(rows)) return null;
+  const row = rows.find((entry) => isRecord(entry) && entry["role"] === role2);
+  return isChoice(row) ? row : null;
+};
+var PLUGIN_AGENT = /^phaseproof:([a-z-]+)$/;
+var roleForAgent = (agent) => {
+  const name6 = PLUGIN_AGENT.exec(String(agent ?? ""))?.[1];
+  return isOneOf(ROLES, name6) ? name6 : null;
+};
+var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
+
 // src/phase/io/locks.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join3 } from "node:path";
-
-// src/kernel/io/files.ts
-import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
-var writeText = (file, text2) => {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text2);
-};
-var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
-`);
-var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
-var canTakeLine = (file) => {
-  const found = attempt(() => lstatSync(file).isFile());
-  if (found.ok) return found.value;
-  return isRecord(found.error) && found.error["code"] === "ENOENT";
-};
-var ensureLine = (file, line) => {
-  if (!canTakeLine(file)) return;
-  const text2 = readText(file) ?? "";
-  if (text2.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
-  writeText(file, `${endWithNewline(text2)}${line}
-`);
-};
-
-// src/kernel/io/links.ts
-import { lstatSync as lstatSync2, readdirSync, readlinkSync, realpathSync } from "node:fs";
-import { basename, dirname as dirname2, join as join2, relative, resolve as resolve3 } from "node:path";
-var MAX_LINKS = 40;
-var onDisk = (path) => {
-  const full = resolve3(path);
-  const real = readOrDefault(() => realpathSync.native(full), null);
-  if (real !== null) return join2(real);
-  const deepest = deepestResolved(foldersAbove(full), (folder) => realpathSync.native(folder));
-  return deepest ? join2(deepest.real, full.slice(deepest.folder.length)) : full;
-};
-var linkTarget = (path) => readOrDefault(() => {
-  if (!lstatSync2(path).isSymbolicLink()) return null;
-  return resolve3(onDisk(dirname2(path)), readlinkSync(path));
-}, null);
-var followLinks = (path, left) => {
-  const target = left > 0 ? linkTarget(path) : null;
-  return target === null ? path : followLinks(target, left - 1);
-};
-var writeTarget = (root, file) => {
-  const end = followLinks(resolve3(root, file), MAX_LINKS);
-  return join2(onDisk(dirname2(end)), basename(end));
-};
-var toProjectPath = (root, file) => {
-  const written = relative(resolve3(root), resolve3(root, file));
-  const found = isBelow(written) ? written : relative(onDisk(root), onDisk(resolve3(root, file)));
-  return isBelow(found) ? toForwardSlashes(found) : null;
-};
-var linkedPath = (root, relativePath) => {
-  const parts = relativePath.split("/");
-  for (const depth of parts.keys()) {
-    const upTo = join2(root, ...parts.slice(0, depth + 1));
-    const isLink2 = readOrDefault(() => lstatSync2(upTo).isSymbolicLink(), null);
-    if (isLink2 !== false) return isLink2 === true;
-  }
-  return false;
-};
-
-// src/kernel/io/stdin.ts
-var readAll = async (stream) => {
-  stream.setEncoding("utf8");
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(String(chunk));
-  return chunks.join("");
-};
 
 // src/phase/io/records.ts
 import { existsSync } from "node:fs";
@@ -816,228 +1041,118 @@ var loadProviders = (root) => {
   return resolveProviders(isRecord(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
 };
 
-// src/lib/roles.mjs
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4 } from "node:fs";
-import { dirname as dirname4, join as join7 } from "node:path";
-var ROLES = ["researcher", "explorer", "builder", "doc-reviewer", "design-reviewer", "code-reviewer", "ship-verifier"];
-var MODELS = ["haiku", "sonnet", "opus", "fable"];
-var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-var role = (model, effort) => ({ model, effort });
-var DEFAULTS = {
-  researcher: role("haiku", "medium"),
-  explorer: role("haiku", "medium"),
-  builder: role("sonnet", "medium"),
-  "doc-reviewer": role("opus", "high"),
-  "design-reviewer": role("opus", "high"),
-  "code-reviewer": role("opus", "high"),
-  "ship-verifier": role("sonnet", "medium")
+// src/phase/roles/assemble.ts
+var hashFor = (providers, name6) => {
+  const provider = providers[name6];
+  return provider ? settingsHash(provider) : null;
 };
-var PRESETS = {
-  default: DEFAULTS,
-  lean: {
-    ...DEFAULTS,
-    "doc-reviewer": role("sonnet", "high"),
-    "design-reviewer": role("sonnet", "high"),
-    "code-reviewer": role("sonnet", "high")
-  },
-  max: {
-    ...DEFAULTS,
-    builder: role("opus", "high"),
-    "doc-reviewer": role("fable", "high"),
-    "design-reviewer": role("fable", "high"),
-    "code-reviewer": role("fable", "high"),
-    "ship-verifier": role("opus", "medium")
-  }
+var signedIn = (row, providers, all) => {
+  const outside = all.filter((other) => other.role === row.role);
+  const first = row.first && {
+    ...row.first,
+    settings: hashFor(providers, row.first.provider)
+  };
+  return { ...row, ...first ? { first } : {}, ...outside.length ? { outside } : {} };
 };
-var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-var list = (values) => values.join(", ");
-var ENTRY_KEYS = Object.freeze({ role: ["model", "effort"], first: ["provider", "model"], outside: ["provider", "model", "required"] });
-var LISTS = ["doc-reviewer", "code-reviewer"];
-var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
-function outsideEntry(name6, i, entry, known, problems) {
-  const key = `roles.${name6}.${i}`;
-  if (!isObject(entry)) return problems.push({ key, message: 'must be an object like {"provider": "ollama", "model": "llama3.1:8b", "required": true}' });
-  for (const field of Object.keys(entry)) {
-    if (!ENTRY_KEYS.outside.includes(field)) problems.push({ key: `${key}.${field}`, message: 'is not a setting of an outside reviewer. Use "provider", "model" and "required"' });
-  }
-  if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${key}.provider`, message: "must name a provider" });
-  else if (known && !known.includes(entry.provider)) problems.push({ key: `${key}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
-  if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${key}.model`, message: "must be the provider's model name, written in the role (letters, digits and . : / @ + - only)" });
-  if (entry.required !== void 0 && typeof entry.required !== "boolean") problems.push({ key: `${key}.required`, message: "must be true or false" });
-  return null;
-}
-function resolveRoles(raw2, known) {
-  const problems = [];
-  const outside = [];
-  const given = isObject(raw2) ? raw2 : {};
-  if (raw2 !== void 0 && !isObject(raw2)) problems.push({ key: "roles", message: "must be an object with one entry per role" });
-  for (const name6 of Object.keys(given)) {
-    if (!ROLES.includes(name6)) problems.push({ key: `roles.${name6}`, message: `is not a role. Roles: ${list(ROLES)}` });
-  }
-  const table = ROLES.map((name6) => {
-    const row = { role: name6, ...DEFAULTS[name6], source: "default" };
-    let entry = given[name6];
-    if (entry === void 0) return row;
-    let prefix = `roles.${name6}`;
-    if (Array.isArray(entry)) {
-      if (!LISTS.includes(name6)) {
-        problems.push({ key: prefix, message: "takes one entry, not a list. Only doc-reviewer and code-reviewer take a list" });
-        return row;
-      }
-      if (!entry.length) {
-        problems.push({ key: prefix, message: "is an empty list. The first entry is the tool's own reviewer" });
-        return row;
-      }
-      const seen = /* @__PURE__ */ new Set();
-      entry.slice(1).forEach((extra, i) => {
-        outsideEntry(name6, i + 1, extra, known, problems);
-        if (isObject(extra) && typeof extra.provider === "string") {
-          if (seen.has(extra.provider)) problems.push({ key: `${prefix}.${i + 1}.provider`, message: `${extra.provider} is listed twice for ${name6}` });
-          seen.add(extra.provider);
-          if (typeof extra.model === "string" && !problems.some((p) => p.key.startsWith(`${prefix}.${i + 1}.`))) outside.push({ role: name6, provider: extra.provider, model: extra.model, required: extra.required === true });
-        }
-      });
-      prefix = `${prefix}.0`;
-      entry = entry[0];
-    }
-    if (!isObject(entry)) {
-      problems.push({ key: prefix, message: 'must be an object like {"model": "sonnet", "effort": "high"}' });
-      return row;
-    }
-    if (entry.provider !== void 0) {
-      if (!LISTS.includes(name6)) {
-        problems.push({ key: `${prefix}.provider`, message: "is only for doc-reviewer and code-reviewer" });
-        return row;
-      }
-      for (const field of Object.keys(entry)) {
-        if (!ENTRY_KEYS.first.includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"' });
-      }
-      if (typeof entry.provider !== "string" || !entry.provider) problems.push({ key: `${prefix}.provider`, message: "must name a provider" });
-      else if (known && !known.includes(entry.provider)) problems.push({ key: `${prefix}.provider`, message: `${JSON.stringify(entry.provider)} is not a provider. Known: ${list(known)}` });
-      if (typeof entry.model !== "string" || !OUTSIDE_MODEL.test(entry.model)) problems.push({ key: `${prefix}.model`, message: "must be the provider's model name (letters, digits and . : / @ + - only)" });
-      else if (!problems.some((p) => p.key.startsWith(`${prefix}.`))) Object.assign(row, { first: { provider: entry.provider, model: entry.model }, source: "config" });
-      return row;
-    }
-    for (const field of Object.keys(entry)) {
-      if (!ENTRY_KEYS.role.includes(field)) problems.push({ key: `${prefix}.${field}`, message: 'is not a setting. Use "model" and "effort"' });
-    }
-    if (entry.model !== void 0) {
-      if (MODELS.includes(entry.model)) Object.assign(row, { model: entry.model, source: "config" });
-      else problems.push({ key: `${prefix}.model`, message: `${JSON.stringify(entry.model)} is not a model. Use one of ${list(MODELS)} (aliases only, not full model IDs)` });
-    }
-    if (entry.effort !== void 0) {
-      if (EFFORTS.includes(entry.effort)) Object.assign(row, { effort: entry.effort, source: "config" });
-      else problems.push({ key: `${prefix}.effort`, message: `${JSON.stringify(entry.effort)} is not an effort level. Use one of ${list(EFFORTS)}` });
-    }
-    return row;
-  });
-  return { table, problems, outside };
-}
-function readRolesSection(root) {
-  try {
-    const raw2 = JSON.parse(readFileSync4(join7(root, ".phaseproof", "config.json"), "utf8"));
-    return isObject(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
-  } catch {
-    return { present: false };
-  }
-}
-function loadRoles(root) {
+var assembleRoles = (section, loaded) => {
+  const { providers } = loaded;
+  const raw2 = section.present ? section.raw : void 0;
+  const resolved = resolveRoles(raw2, Object.keys(providers));
+  const outside = resolved.outside.map((other) => ({
+    ...other,
+    settings: hashFor(providers, other.provider)
+  }));
+  const table = resolved.table.map((row) => signedIn(row, providers, outside));
+  const usesProviders = outside.length > 0 || table.some((row) => row.first);
+  return {
+    present: section.present,
+    table,
+    outside,
+    problems: [...resolved.problems, ...usesProviders ? loaded.problems : []]
+  };
+};
+
+// src/phase/io/roles/load.ts
+var readRolesSection = (root) => {
+  const raw2 = readJson(ppPath(root, "config.json"), null);
+  return isRecord(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
+};
+var loadRoles = (root) => assembleRoles(readRolesSection(root), loadProviders(root));
+
+// src/phase/io/config-hash.ts
+var configHash = (root) => {
+  const { checks, docPaths } = loadConfig(root);
+  const roles = loadRoles(root);
+  const signed = roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths };
+  return sha256(JSON.stringify(signed));
+};
+var configWhat = (root) => loadRoles(root).present ? "checks, doc paths or roles" : "checks or doc paths";
+var configChanged = (root, phase) => {
+  const signed = loadApproval(root, phase)?.configHash;
+  return Boolean(signed) && signed !== configHash(root);
+};
+
+// src/phase/io/roles/applied.ts
+import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2 } from "node:fs";
+import { dirname as dirname4 } from "node:path";
+
+// src/phase/roles/applied.ts
+var WORKING = ROLES.filter((role2) => !BEFORE_SIGNATURE.includes(role2));
+
+// src/phase/io/roles/applied.ts
+var appliedFile = (root) => ppPath(root, "runs", "roles-applied.jsonl");
+var readApproval = (root, phase) => phase ? readJson(approvalFile(root, phase), null) : null;
+var configured = (root, role2) => {
   const section = readRolesSection(root);
-  const { providers, problems: providerProblems2 } = loadProviders(root);
-  const resolved = resolveRoles(section.present ? section.raw : void 0, Object.keys(providers));
-  const outside = resolved.outside.map((o) => ({ ...o, settings: providers[o.provider] ? settingsHash(providers[o.provider]) : null }));
-  const table = resolved.table.map((r) => {
-    const mine = outside.filter((o) => o.role === r.role);
-    const first = r.first && { ...r.first, settings: providers[r.first.provider] ? settingsHash(providers[r.first.provider]) : null };
-    return { ...r, ...first ? { first } : {}, ...mine.length ? { outside: mine } : {} };
-  });
-  return { present: section.present, table, outside, problems: [...resolved.problems, ...outside.length || table.some((r) => r.first) ? providerProblems2 : []] };
-}
-var signedRoles = (table) => table.map(({ role: name6, model, effort, outside, first }) => {
-  const row = outside?.length ? [name6, model, effort, outside.map((o) => [o.provider, o.model, o.required, o.settings])] : [name6, model, effort];
-  return first ? [...row.length === 3 ? [...row, []] : row, [first.provider, first.model, first.settings]] : row;
-});
-var appliedFile = (root) => join7(root, ".phaseproof", "runs", "roles-applied.jsonl");
-var PLUGIN_AGENT = /^phaseproof:([a-z-]+)$/;
-function roleForAgent(subagentType) {
-  const m = PLUGIN_AGENT.exec(String(subagentType ?? ""));
-  return m && ROLES.includes(m[1]) ? m[1] : null;
-}
-var readPhase = (phase) => {
-  try {
-    return padPhase(phase);
-  } catch {
-    return null;
-  }
+  if (!section.present) return null;
+  return resolveRoles(section.raw).table.find((row) => row.role === role2) ?? null;
 };
-function readApproval(root, phase) {
-  try {
-    return phase ? JSON.parse(readFileSync4(join7(root, ".phaseproof", "approvals", `phase-${phase}.json`), "utf8")) : null;
-  } catch {
-    return null;
-  }
-}
-var validRow = (r) => Boolean(r) && MODELS.includes(r.model) && EFFORTS.includes(r.effort);
-var signedRow = (approval, name6) => {
-  const row = Array.isArray(approval?.roles) ? approval.roles.find((r) => r?.role === name6) : null;
-  return validRow(row) ? row : null;
-};
-var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
-function runningRow(root, name6, phase) {
-  if (BEFORE_SIGNATURE.includes(name6)) {
-    const section2 = readRolesSection(root);
-    return section2.present ? resolveRoles(section2.raw).table.find((r) => r.role === name6) : null;
-  }
+var runningRow = (root, role2, phase) => {
+  if (BEFORE_SIGNATURE.includes(role2)) return configured(root, role2);
   const approval = readApproval(root, phase);
-  if (approval) return signedRow(approval, name6);
-  const section = readRolesSection(root);
-  return section.present ? resolveRoles(section.raw).table.find((r) => r.role === name6) : null;
-}
-function append(root, entry) {
-  try {
+  return approval ? signedRow(approval, role2) : configured(root, role2);
+};
+var appendOrSkip = (root, entry) => {
+  attempt(() => {
     mkdirSync2(dirname4(appliedFile(root)), { recursive: true });
     appendFileSync(appliedFile(root), `${JSON.stringify(entry)}
 `);
-  } catch {
-  }
-}
-function roleCall(root, toolInput, { phase = null, toolUseId = null, now = /* @__PURE__ */ new Date() } = {}) {
-  const name6 = roleForAgent(toolInput?.subagent_type);
-  if (!name6) return null;
-  phase = readPhase(phase);
-  if (!phase && !BEFORE_SIGNATURE.includes(name6)) {
+  });
+};
+var phaseOrNull = (phase) => {
+  const padded = attempt(() => padPhase(phase));
+  return padded.ok ? padded.value : null;
+};
+var applyRow = (root, { at, phase, role: role2, input, toolUseId }) => {
+  const start = { at, phase, role: role2, agent: input["subagent_type"] };
+  if (!phase && !BEFORE_SIGNATURE.includes(role2)) {
     if (readRolesSection(root).present || existsSync3(appliedFile(root))) {
-      append(root, { at: now.toISOString(), phase: null, role: name6, agent: toolInput.subagent_type, model: toolInput.model ?? null, effort: toolInput.effort ?? null, applied: false, toolUseId });
+      const ran = { model: input["model"] ?? null, effort: input["effort"] ?? null };
+      appendOrSkip(root, { ...start, ...ran, applied: false, toolUseId });
     }
     return null;
   }
-  const row = runningRow(root, name6, phase);
+  const row = runningRow(root, role2, phase);
   if (!row) return null;
   const { model, effort } = row;
-  append(root, { at: now.toISOString(), phase, role: name6, agent: toolInput.subagent_type, model, effort, toolUseId });
-  return { ...toolInput, model, effort };
-}
-var WORKING = ROLES.filter((r) => !BEFORE_SIGNATURE.includes(r));
-
-// src/lib/project.mjs
-function configHash(root) {
-  const { checks, docPaths } = loadConfig(root);
-  const roles = loadRoles(root);
-  return sha256(JSON.stringify(roles.present ? { checks, docPaths, roles: signedRoles(roles.table) } : { checks, docPaths }));
-}
-var configWhat = (root) => loadRoles(root).present ? "checks, doc paths or roles" : "checks or doc paths";
-function configChanged(root, phase) {
-  const approval = readJson(approvalFile(root, phase), null);
-  return Boolean(approval?.configHash) && approval.configHash !== configHash(root);
-}
+  appendOrSkip(root, { ...start, model, effort, toolUseId });
+  return { ...input, model, effort };
+};
+var roleCall = (root, toolInput, { phase = null, toolUseId = null, now = /* @__PURE__ */ new Date() } = {}) => {
+  const role2 = roleForAgent(toolInput?.["subagent_type"]);
+  if (!role2) return null;
+  const at = now.toISOString();
+  const input = { ...toolInput };
+  return applyRow(root, { at, phase: phaseOrNull(phase), role: role2, input, toolUseId });
+};
 
 // src/lib/owner.mjs
 var OWNER_ONLY = [{ action: "approve" }, { action: "allow" }, { action: "install" }, { action: "uninstall" }];
 var ONLINE_ONLY = [{ action: "sim", sub: "run", flag: "--online" }, { action: "sim", sub: "up", flag: "--online" }];
 var label = (entry) => [entry.action, entry.sub, entry.flag].filter(Boolean).join(" ");
-function ownerAction(command2, list2 = [...OWNER_ONLY, ...ONLINE_ONLY]) {
+function ownerAction(command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) {
   const raw2 = String(command2 ?? "");
-  for (const e of list2) {
+  for (const e of list) {
     if (!e.sub && !e.flag && raw2.split(/;|&&|\|\||\n/u).some((piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && new RegExp(`\\b${e.action}\\b`, "iu").test(piece))) return label(e);
     for (const m of raw2.matchAll(new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${e.action}\\b`, "giu"))) {
       const rest = raw2.slice(m.index + m[0].length).split(/[;|&\n]/u)[0].split(/\s+/u).filter(Boolean);
@@ -1187,42 +1302,42 @@ var nameOf = (word) => word.replace(/#.*$/, "").replace(/@[^/]*$/, "").split("/"
 var isPhaseproof = (word) => nameOf(word) === "phaseproof";
 var lastPart = (word) => word.split("/").pop().toLowerCase();
 var DASH_C = /^-[a-z]*c[a-z]*$/i;
-function inSegment(list2, actions, depth) {
-  const at = list2.findIndex(isPhaseproof);
+function inSegment(list, actions, depth) {
+  const at = list.findIndex(isPhaseproof);
   if (at !== -1) {
-    const hit = list2.slice(at + 1).find((w) => actions.includes(w.toLowerCase()));
+    const hit = list.slice(at + 1).find((w) => actions.includes(w.toLowerCase()));
     if (hit) return hit.toLowerCase();
   }
   if (depth >= MAX_DEPTH) return null;
   let sawShell = false;
   let sawEval = false;
-  for (let i = 0; i < list2.length; i++) {
-    if (SHELLS.has(lastPart(list2[i]))) sawShell = true;
-    else if (sawShell && list2[i].startsWith(HERE)) {
-      const found = read6(list2[i].slice(1), actions, depth + 1);
+  for (let i = 0; i < list.length; i++) {
+    if (SHELLS.has(lastPart(list[i]))) sawShell = true;
+    else if (sawShell && list[i].startsWith(HERE)) {
+      const found = read6(list[i].slice(1), actions, depth + 1);
       if (found) return found;
-    } else if (sawShell && DASH_C.test(list2[i])) {
+    } else if (sawShell && DASH_C.test(list[i])) {
       sawShell = false;
-      const script = list2[i + 1] === "--" ? list2[i + 2] : list2[i + 1];
+      const script = list[i + 1] === "--" ? list[i + 2] : list[i + 1];
       const found = script === void 0 ? null : read6(script, actions, depth + 1);
       if (found) return found;
-    } else if (!sawEval && list2[i] === "eval") {
+    } else if (!sawEval && list[i] === "eval") {
       sawEval = true;
-      const found = read6(list2.slice(i + 1).join(" "), actions, depth + 1);
+      const found = read6(list.slice(i + 1).join(" "), actions, depth + 1);
       if (found) return found;
     }
   }
   return null;
 }
 var PREFIXES = /* @__PURE__ */ new Set(["sudo", "doas", "env", "command", "exec", "nohup", "time", "nice"]);
-function readsStdin(list2) {
+function readsStdin(list) {
   let i = 0;
-  while (i < list2.length && !SHELLS.has(lastPart(list2[i]))) {
-    if (!(PREFIXES.has(lastPart(list2[i])) || list2[i].startsWith("-") || /^\w+=/.test(list2[i]))) return false;
+  while (i < list.length && !SHELLS.has(lastPart(list[i]))) {
+    if (!(PREFIXES.has(lastPart(list[i])) || list[i].startsWith("-") || /^\w+=/.test(list[i]))) return false;
     i++;
   }
-  if (i >= list2.length) return false;
-  const rest = list2.slice(i + 1);
+  if (i >= list.length) return false;
+  const rest = list.slice(i + 1);
   if (rest.some((w) => DASH_C.test(w))) return false;
   return rest.includes("-s") || rest.every((w) => w.startsWith("-"));
 }
@@ -1270,14 +1385,14 @@ function ownerWord(command2, actions = OWNER_WORDS, depth = 0) {
 // src/lib/install.mjs
 import { accessSync, constants, existsSync as existsSync4, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readdirSync as readdirSync4, rmSync, rmdirSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
 var hostsFile = (root) => ppPath(root, "approvals", "hosts.json");
-var isObject2 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+var isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 function readHosts(root) {
   const text2 = readText(hostsFile(root));
   if (text2 === null) return { hosts: {}, damaged: existsSync4(hostsFile(root)) };
   const raw2 = readJson(hostsFile(root), null);
-  return isObject2(raw2) && isObject2(raw2.hosts) ? { hosts: raw2.hosts, damaged: false } : { hosts: {}, damaged: true };
+  return isObject(raw2) && isObject(raw2.hosts) ? { hosts: raw2.hosts, damaged: false } : { hosts: {}, damaged: true };
 }
-var entriesOf = (record) => Array.isArray(record?.files) ? record.files.filter((f) => isObject2(f) && typeof f.path === "string") : [];
+var entriesOf = (record) => Array.isArray(record?.files) ? record.files.filter((f) => isObject(f) && typeof f.path === "string") : [];
 function hookConfigFiles(root) {
   return Object.values(readHosts(root).hosts).flatMap((h) => entriesOf(h).filter((f) => f.kind === "hooks").map((f) => f.path));
 }
@@ -1400,7 +1515,7 @@ function lockedReason(root, rel) {
 }
 var realPath = (root, rel) => {
   try {
-    return realpathSync2.native(join8(root, rel));
+    return realpathSync2.native(join7(root, rel));
   } catch {
     return null;
   }
@@ -1416,7 +1531,7 @@ var git = (root, args) => spawnSync("git", ["--no-optional-locks", "-c", "core.q
 function committed(root, rel) {
   const tree = git(root, ["ls-tree", "-r", "--name-only", "-z", "HEAD", "--", "."]);
   if (tree.status === 0) return tree.stdout.split("\0").some((p) => p && samePath(p, rel));
-  if (git(root, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() !== "true") return existsSync5(join8(root, rel));
+  if (git(root, ["rev-parse", "--is-inside-work-tree"]).stdout?.trim() !== "true") return existsSync5(join7(root, rel));
   return git(root, ["rev-parse", "-q", "--verify", "HEAD"]).status === 0;
 }
 function closedReason(root) {
@@ -1446,7 +1561,7 @@ function closedReason(root) {
 
 // src/lib/facts.mjs
 import { lstatSync as lstatSync6, readdirSync as readdirSync5, rmSync as rmSync2, statSync as statSync3 } from "node:fs";
-import { dirname as dirname5, join as join9 } from "node:path";
+import { dirname as dirname5, join as join8 } from "node:path";
 var MAX_SOURCE = 256 * 1024;
 var MAX_PATTERN = 200;
 var PUSH_FACTS = 3;
@@ -1460,7 +1575,7 @@ var FILE_TOOLS2 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit", "Notebo
 var factsRecord = (root) => ppPath(root, "runs", "facts.json");
 var seenFile = (root, session) => ppPath(root, "cache", `seen-${String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80)}.json`);
 var clip = (text2, max) => text2.length > max ? `${text2.slice(0, max - 3)}...` : text2;
-var patternsOf = (list2) => list2.split(",").map((p) => p.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter((p) => p && p.length <= MAX_PATTERN && p.toLowerCase() !== "none");
+var patternsOf = (list) => list.split(",").map((p) => p.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter((p) => p && p.length <= MAX_PATTERN && p.toLowerCase() !== "none");
 function partMatches(p, s) {
   let pi = 0;
   let si = 0;
@@ -1513,16 +1628,16 @@ function learning(line) {
 }
 function readSource(root, rel) {
   try {
-    if (statSync3(join9(root, rel)).size > MAX_SOURCE) return null;
+    if (statSync3(join8(root, rel)).size > MAX_SOURCE) return null;
   } catch {
     return null;
   }
-  return readText(join9(root, rel));
+  return readText(join8(root, rel));
 }
 function sources(root) {
   let adrs = [];
   try {
-    adrs = readdirSync5(join9(root, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
+    adrs = readdirSync5(join8(root, "docs", "decisions")).filter((n) => n.toLowerCase().endsWith(".md")).sort().map((n) => `docs/decisions/${n}`);
   } catch {
   }
   return ["docs/learnings.md", ...adrs];
@@ -1599,8 +1714,8 @@ function boundNote(root, input) {
 }
 
 // src/lib/shell.mjs
-import { existsSync as existsSync6, lstatSync as lstatSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync5, readdirSync as readdirSync6, readlinkSync as readlinkSync3, renameSync, rmSync as rmSync3, statSync as statSync4, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join10, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync6, lstatSync as lstatSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync4, readdirSync as readdirSync6, readlinkSync as readlinkSync3, renameSync, rmSync as rmSync3, statSync as statSync4, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join9, resolve as resolve5 } from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
 var MAX_HASHED_BYTES = 1024 * 1024;
 var MAX_HASHED_FILES = 2e3;
@@ -1631,7 +1746,7 @@ function storeDir(root) {
   return dir;
 }
 var projectKey = (root) => sha256(resolve5(root)).slice(0, 12);
-var snapshotFile = (dir, root, id) => join10(dir, `${projectKey(root)}-${String(id).replace(/[^\w.-]/g, "_")}.json`);
+var snapshotFile = (dir, root, id) => join9(dir, `${projectKey(root)}-${String(id).replace(/[^\w.-]/g, "_")}.json`);
 function repoState(root) {
   const r = git2(root, ["rev-parse", "--show-toplevel", "--show-prefix"]);
   if (r.status !== 0) return null;
@@ -1663,16 +1778,16 @@ function changedPaths(root, state, docPaths) {
 function describe(root, rel, budget) {
   let st;
   try {
-    st = lstatSync7(join10(root, rel));
+    st = lstatSync7(join9(root, rel));
   } catch {
     return { rel, kind: "gone" };
   }
-  if (st.isSymbolicLink()) return { rel, kind: "link", target: readlinkSync3(join10(root, rel)) };
+  if (st.isSymbolicLink()) return { rel, kind: "link", target: readlinkSync3(join9(root, rel)) };
   if (!st.isFile()) return { rel, kind: "other" };
   if (!budget || st.size > MAX_HASHED_BYTES || budget.left < st.size) return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
   try {
     budget.left -= st.size;
-    return { rel, kind: "file", hash: sha256(readFileSync5(join10(root, rel))) };
+    return { rel, kind: "file", hash: sha256(readFileSync4(join9(root, rel))) };
   } catch {
     return { rel, kind: "file", size: st.size, mtime: st.mtimeMs };
   }
@@ -1682,8 +1797,8 @@ function prune(dir) {
   for (const name6 of readdirSync6(dir)) {
     if (!OWN_FILE.test(name6)) continue;
     try {
-      const st = lstatSync7(join10(dir, name6));
-      if (st.isFile() && Date.now() - st.mtimeMs > SNAPSHOT_TTL_MS) rmSync3(join10(dir, name6), { force: true });
+      const st = lstatSync7(join9(dir, name6));
+      if (st.isFile() && Date.now() - st.mtimeMs > SNAPSHOT_TTL_MS) rmSync3(join9(dir, name6), { force: true });
     } catch {
     }
   }

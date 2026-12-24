@@ -18,6 +18,7 @@ import {
   lockedTests,
   phaseDir,
   proofRequired,
+  roleCall,
   scopeBudget,
   scopeChanged,
   scopeHash,
@@ -138,4 +139,15 @@ test('sim/ is open before a proof phase is approved, and closed after', () => {
   write(root, APPROVAL, '{}');
   assert.equal(simZone(root, 'Sim/a'), 'signed');
   assert.equal(simZone(root, 'sim/a', null), null);
+});
+
+test('an approval file that is not an approval leaves an agent call alone', () => {
+  const builder = { subagent_type: 'phaseproof:builder' };
+  const root = project({
+    '.phaseproof/config.json': '{"roles":{"builder":{"model":"opus"}}}',
+    '.phaseproof/approvals/phase-01.json': '[]',
+  });
+  assert.equal(roleCall(root, builder, { phase: '01' }), null);
+  assert.equal(loadApproval(root, '01'), null);
+  assert.equal(roleCall(root, builder, { phase: '02' }).model, 'opus');
 });

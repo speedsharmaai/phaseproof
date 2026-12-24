@@ -34,11 +34,25 @@ Noticed and left alone:
 - On Node 20.9, 8 tests fail before and after this section (13 before; the other 5 used `import.meta.dirname`, which the test build now fills in). On 20.19 all pass.
 - Node's own coverage, run on the bundles, marks whole import blocks as not covered.
 
-## Section 4, part 1: `kernel/` and the graph check
+## Section 4: `kernel/` and `phase/`
 
-- `src/kernel/` holds what takes values (hashing, JSON, paths, markdown, redaction); `src/kernel/io/` holds files, links and git. `tokens` is not there yet: nothing needs them before section 5. The clock and the environment come with their first users, in the next part.
-- `node tooling/check-graph.ts` runs in CI. A folder's public files are `index.ts` and `io/index.ts`, and only a file in `io/` or an entry may import from `io/`.
-- `lib/` counts as above every converted folder, so a converted folder cannot use it.
+Four stacked branches, to merge in this order, because together they pass the 1,000 line limit: `refactor/kernel-and-phase` (kernel and the graph check), `refactor/phase`, `refactor/providers`, `refactor/roles`. No logic changed.
+
+- `src/kernel/` holds what takes values (hashing, JSON, paths, markdown, redaction); `src/kernel/io/` holds files, links, git, stdin and finding a program. `src/phase/` holds the records, scope, hashes, hosts, providers and roles, with reading and writing under `io/`.
+- The first Check box is still open. `tokens` is not there, because nothing needs it before section 5. There is no wrapper for the clock or the environment: the `io/` files read `process.env` and `new Date()` themselves.
+- `node tooling/check-graph.ts` runs in CI. A folder's public files are `index.ts` and `io/index.ts`, and only a file in `io/` or an entry may import from `io/`. `lib/` counts as above every converted folder.
 - `src/lib/hosts.mjs` now imports nothing, because the website build loads it with plain Node. The rest of `src/` no longer loads without a build: the new files import each other without extensions.
-- The list of folders that are still JavaScript in the lint config is as long as before. `lib/` empties over sections 4 to 9.
+- `lib/project.mjs`, `roles.mjs` and `providers.mjs` are now lists of re-exports. The list of JavaScript folders in the lint config is as long as before, since `lib/` empties over sections 4 to 9.
+- 0.4 and 0.9 had no roles or providers, so their records only show that such a project still has neither.
+- `scripts/hook.mjs` grew from 69,843 to 81,092 bytes (minified: 42,916 to 46,474), so most of it is layout and longer names. The other 3.5 KB was not broken down. Its median start on a write was 55 and 61 ms before, 56 and 57 ms after (two rounds of 30 alternating runs on a loaded machine, taken before the review fixes). That does not settle section 5's 5 ms limit against section 1's quiet-machine 50 to 53 ms.
 
+Found by the review, and fixed:
+
+- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.mjs` runs the built hook on it.
+- `.js` and `.mts` files in `src/` were neither linted nor checked for imports. The graph check now refuses them.
+- A running total has no other shape under the rules than a list: the redactor keeps one entry for each stretch it hid.
+
+Noticed and left alone:
+
+- A provider in the config whose `kind` is the name of a built in object property (`"toString"`, `"constructor"`) crashes the check with a TypeError instead of being reported as a problem (`src/phase/providers/validate.ts`, `fieldFindings`).
+- `canonicalJson` recurses on JSON it did not write, as 1.0.3 did. It overflows past about 2,500 levels.

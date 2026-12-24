@@ -5,18 +5,21 @@ import { cpSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configHash } from './internals/lib/project.mjs';
+import { signedRow } from './internals/phase/index.mjs';
 import {
   allowState,
   changedLocked,
+  configHash,
   currentPhase,
   loadApproval,
   loadConfig,
   loadProviders,
+  loadRoles,
   readAllowed,
   readLedger,
   scopeChanged,
   scopeMatches,
+  unsignedStart,
 } from './internals/phase/io/index.mjs';
 
 const RECORDS = fileURLToPath(new URL('./fixtures/records/', import.meta.url));
@@ -51,6 +54,17 @@ for (const version of ['0.4.0', '0.9.0', '1.0.2']) {
   });
 }
 
+test('roles signed by 1.0.2 are read, and still match the config', () => {
+  const root = projectOf('1.0.2');
+  const approval = loadApproval(root, '01');
+  const { present, table } = loadRoles(root);
+  assert.equal(present, true);
+  assert.deepEqual(signedRow(approval, 'code-reviewer').effort, 'max');
+  const chosen = table.map(({ role, model, effort }) => ({ role, model, effort }));
+  assert.deepEqual(chosen, approval.roles);
+  assert.equal(unsignedStart(root, '01', approval), null);
+});
+
 test('a provider allowed by 1.0.2 is still allowed, and its record of reviews still reads', () => {
   const root = projectOf('1.0.2');
   const { providers, problems } = loadProviders(root);
@@ -62,9 +76,11 @@ test('a provider allowed by 1.0.2 is still allowed, and its record of reviews st
 });
 
 for (const version of ['0.4.0', '0.9.0']) {
-  test(`a project of ${version}, from before providers, has none allowed`, () => {
+  test(`a project of ${version}, from before roles and providers, has neither`, () => {
     const root = projectOf(version);
+    assert.equal(loadRoles(root).present, false);
     assert.deepEqual(loadProviders(root).problems, []);
     assert.deepEqual(readAllowed(root), { providers: {} });
+    assert.equal(signedRow(loadApproval(root, '01'), 'builder'), null);
   });
 }
