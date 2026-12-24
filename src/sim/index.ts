@@ -51,3 +51,7 @@ export {
 } from './environment/seal';
 export { SimRefusal, WARNING } from './environment/refusal';
 export { journalRequests, parseJournal, type Seen } from './scenarios/journal';
+export { MAX_DEPTH, REDACTED, redact, SECRET_KEY } from './scenarios/redact';
+export { parseSpec } from './scenarios/spec';
+export { SpecError } from './scenarios/spec-value';
+export { stubsFromCalls, stubsFromSpec, type Stub } from './scenarios/stubs';
