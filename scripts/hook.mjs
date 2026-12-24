@@ -1228,10 +1228,11 @@ var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
 
 // src/gate/shell/collector.ts
 var HERE = "";
-var completeWord = ({ pieces, words }, waiting) => {
+var completeWord = ({ pieces, words }, { completed, fed }) => {
   if (!pieces.length) return;
-  const mark = waiting.delete(HERE) ? HERE : "";
-  words.push(mark + pieces.splice(0).join(""));
+  const word = pieces.splice(0).join("");
+  words.push(fed.has(completed.length) ? HERE + word : word);
+  completed.push(word);
 };
 var completeCommand = ({ words }, pipelines) => {
   const command2 = words.splice(0);
@@ -1242,9 +1243,9 @@ var createCollector = () => {
   const outer = { pieces: [], words: [] };
   const frames = [outer];
   const pipelines = [[]];
-  const waiting = /* @__PURE__ */ new Set();
+  const order = { completed: [], fed: /* @__PURE__ */ new Set() };
   const current = () => frames.at(-1) ?? outer;
-  const endWord2 = () => completeWord(current(), waiting);
+  const endWord2 = () => completeWord(current(), order);
   const endCommand2 = (endsPipeline) => {
     endWord2();
     completeCommand(current(), pipelines);
@@ -1259,7 +1260,7 @@ var createCollector = () => {
   return {
     add: (text2) => void current().pieces.push(text2),
     endWord: endWord2,
-    feedNextWord: () => void waiting.add(HERE),
+    feedNextWord: () => void order.fed.add(order.completed.length),
     endCommand: endCommand2,
     open: () => void frames.push({ pieces: [], words: [] }),
     close: close2,
