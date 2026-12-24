@@ -11921,16 +11921,16 @@ var simDrift = (root2, args, out) => {
 // src/sim/io/compare/keep-calls.ts
 import { mkdirSync as mkdirSync14, writeFileSync as writeFileSync9 } from "node:fs";
 import { join as join42 } from "node:path";
-var journalOf2 = (keeping, mock) => {
+var answerOf = (keeping, mock) => {
   const { machine: machine3, file } = keeping;
   const compose = { root: machine3.root, project: projectName(machine3.root) };
   const url = `http://localhost:${mock.port}/__admin/requests`;
   const args = ["exec", "-T", mock.service, "curl", "-s", url];
-  return parseJson(machine3.docker.sync(renderedArgs(compose, file, args)).stdout);
+  return machine3.docker.sync(renderedArgs(compose, file, args)).stdout;
 };
-var requestsOf2 = (keeping, mock) => {
+var requestsOf2 = (answer3) => {
   const read3 = attempt(() => {
-    const journal = journalOf2(keeping, mock);
+    const journal = parseJson(answer3);
     if (journal === null) throw new TypeError("the journal is not an object");
     return { list: propertyOf(journal, "requests") ?? [] };
   });
@@ -11941,7 +11941,7 @@ var inOrder = (list2) => {
   return list2.map(keptCall).toSorted((a, b) => Number(a["at"]) - Number(b["at"])).map((call2) => Object.fromEntries(Object.entries(call2).filter(([key]) => key !== "at")));
 };
 var keepOne = (keeping, mock, { scenario, api }) => {
-  const journal = requestsOf2(keeping, mock);
+  const journal = requestsOf2(answerOf(keeping, mock));
   if (!journal) return { error: "the mock did not return its request journal" };
   const calls = inOrder(journal.list);
   const text = `${JSON.stringify(scrub(calls, keeping.secrets))}

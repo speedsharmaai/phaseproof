@@ -21,17 +21,18 @@ export type Keeping = {
 
 export type KeptCalls = { readonly hash: string; readonly n: number } | { readonly error: string };
 
-const journalOf = (keeping: Keeping, mock: MockEntry): unknown => {
+// A call that cannot be run stops the run. An answer that is not a journal is said in the record.
+const answerOf = (keeping: Keeping, mock: MockEntry): string => {
   const { machine, file } = keeping;
   const compose = { root: machine.root, project: projectName(machine.root) };
   const url = `http://localhost:${mock.port}/__admin/requests`;
   const args = ['exec', '-T', mock.service, 'curl', '-s', url];
-  return parseJson(machine.docker.sync(renderedArgs(compose, file, args)).stdout);
+  return machine.docker.sync(renderedArgs(compose, file, args)).stdout;
 };
 
-const requestsOf = (keeping: Keeping, mock: MockEntry): { readonly list: unknown } | null => {
+const requestsOf = (answer: string): { readonly list: unknown } | null => {
   const read = attempt(() => {
-    const journal = journalOf(keeping, mock);
+    const journal = parseJson(answer);
     if (journal === null) throw new TypeError('the journal is not an object');
     return { list: propertyOf(journal, 'requests') ?? [] };
   });
@@ -49,7 +50,7 @@ const inOrder = (list: unknown): readonly Kept[] => {
 type Place = { readonly scenario: string; readonly api: string };
 
 const keepOne = (keeping: Keeping, mock: MockEntry, { scenario, api }: Place): KeptCalls => {
-  const journal = requestsOf(keeping, mock);
+  const journal = requestsOf(answerOf(keeping, mock));
   if (!journal) return { error: 'the mock did not return its request journal' };
   const calls = inOrder(journal.list);
   const text = `${JSON.stringify(scrub(calls, keeping.secrets))}\n`;
