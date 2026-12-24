@@ -1,157 +1,21 @@
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { buildBrief, checkSize } from './brief.mjs';
+import { existsSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { codeFingerprint, fingerprintOf, recordReview } from '../gate/io/index.ts';
-import { firstReviewer, recordHistory } from '../reviews/io/index.ts';
-import { realOf, allowFile, allowState, gitAsked, ledgerFile, reasonOf, lockFile, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
+import { askCommand, askHttp, buildBrief, firstReviewer, recordHistory, takeLock } from '../reviews/io/index.ts';
+import { realOf, allowFile, allowState, gitAsked, ledgerFile, reasonOf, appendLedger, assertWritable, bumpCount, gitCount, hostOf, isLocalHost, lastAsked, loadProviders, readAllowed, readLedger, reviewsOf, roundsUsed, settingsHash, where } from './providers.mjs';
 import { approvalFile, configChanged, phaseDir, ppPath, readJson, readText, reviewFile, sha256 } from './project.mjs';
 import { loadRoles } from './roles.mjs';
-import { parseVerdict } from '../reviews/index.ts';
+import { checkSize, MAX_ROUNDS, parseVerdict } from '../reviews/index.ts';
 
-export const MAX_ROUNDS = 3;
 export const outsideFile = (root, phase, kind, provider) => ppPath(root, 'reviews', `phase-${phase}-${kind}.${provider}.md`);
 const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-const minutes = (ms) => (ms >= 60000 ? plural(Math.round(ms / 60000), 'minute') : plural(Math.max(1, Math.round(ms / 1000)), 'second'));
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
 export function verdictOf(fileText) {
   const reply = typeof fileText === 'string' ? fileText.slice(fileText.indexOf('\n') + 1) : '';
   const v = parseVerdict(reply);
   return { ...v, verdict: v.pass ? 'PASS' : /^no (VERDICT line|review report)/.test(v.reason) ? 'NONE' : 'FAIL' };
 }
 
-export { fingerprintOf };
-
-async function callHttp(p, model, brief, env) {
-  const key = p.keyEnv ? env[p.keyEnv] : null;
-  if (p.keyEnv && !key) throw new Error(`the environment variable ${p.keyEnv} is not set, so nothing was sent`);
-  const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-  const redact = (s) => (key ? s.split(key).join('***') : s);
-  for (let attempt = 0; ; attempt++) {
-    const timer = new AbortController();
-    const stop = setTimeout(() => timer.abort(), p.timeoutMs);
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}), ...p.headers },
-        body: JSON.stringify({ model, messages: [{ role: 'user', content: brief }], stream: false }),
-        signal: timer.signal,
-        redirect: 'error',
-      });
-      const body = await res.text();
-      if ((res.status === 429 || res.status >= 500) && attempt === 0) {
-        await sleep(Math.min(60, Math.max(0, Number(res.headers.get('retry-after')) || 2)) * 1000);
-        continue;
-      }
-      if (res.status === 401 || res.status === 403) throw new Error(`${hostOf(p)} refused the key (HTTP ${res.status}). Check the value of ${p.keyEnv ?? 'the key variable'}`);
-      if (res.status === 404) throw new Error(`${url} answered 404. Check baseUrl and that the model "${model}" exists there`);
-      if (!res.ok) throw new Error(`${hostOf(p)} answered HTTP ${res.status}: ${redact(body).slice(0, 200)}`);
-      let text;
-      try {
-        text = JSON.parse(body)?.choices?.[0]?.message?.content;
-      } catch {
-        throw new Error(`${hostOf(p)} answered with something that is not JSON: ${redact(body).slice(0, 100)}`);
-      }
-      if (typeof text !== 'string' || !text.trim()) throw new Error(`${hostOf(p)} answered without any text`);
-      return text;
-    } catch (e) {
-      if (timer.signal.aborted) throw new Error(`${hostOf(p)} did not answer within ${minutes(p.timeoutMs)}`);
-      if (e instanceof TypeError) throw new Error(`cannot reach ${hostOf(p)} (${e.cause?.code ?? e.message}). Is it running?`);
-      throw e;
-    } finally {
-      clearTimeout(stop);
-    }
-  }
-}
-
-function killTree(child) {
-  try {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
-    else process.kill(-child.pid, 'SIGKILL');
-  } catch {
-    child.kill('SIGKILL');
-  }
-}
-
-const status = (root) => {
-  const r = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 256 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : null;
-};
-
-async function callCommand(root, name, p, path, model, brief, env) {
-  if (!existsSync(path)) throw new Error(`${path}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`);
-  const dir = mkdtempSync(join(tmpdir(), 'phaseproof-out-'));
-  const out = join(dir, 'reply.md');
-  const args = p.command.slice(1).map((a) => a.replaceAll('{model}', model).replaceAll('{out}', out).replaceAll('{prompt}', brief));
-  const before = status(root);
-  try {
-    const run = await new Promise((done, fail) => {
-      const child = spawn(path, args, { cwd: root, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-      let stdout = '';
-      let stderr = '';
-      let late = false;
-      const timer = setTimeout(() => {
-        late = true;
-        killTree(child);
-        setTimeout(() => done({ late, code: null, stdout, stderr }), 1500);
-      }, p.timeoutMs);
-      child.stdout.on('data', (d) => (stdout = (stdout + d).slice(-2000000)));
-      child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-20000)));
-      child.stdin.on('error', () => {});
-      child.stdin.end(p.input === 'arg' ? '' : brief);
-      child.on('error', (e) => {
-        clearTimeout(timer);
-        fail(e);
-      });
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        done({ late, code, stdout, stderr });
-      });
-    });
-    if (run.late) throw new Error(`${name} did not finish within ${minutes(p.timeoutMs)} and was stopped`);
-    if (run.code !== 0) throw new Error(`${name} exited with code ${run.code}: ${run.stderr.trim().split('\n').slice(-3).join(' | ').slice(0, 300)}`);
-    const reply = existsSync(out) ? readFileSync(out, 'utf8') : run.stdout;
-    if (!reply.trim()) throw new Error(`${name} finished without any text`);
-    const after = status(root);
-    return { reply, changed: before !== null && after !== null && before !== after };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-export function takeLock(root) {
-  const file = lockFile(root);
-  mkdirSync(ppPath(root, 'runs'), { recursive: true });
-  const take = () => {
-    const fd = openSync(file, 'wx');
-    writeSync(fd, String(process.pid));
-    closeSync(fd);
-  };
-  try {
-    take();
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    const pid = Number(readText(file));
-    let alive = Number.isInteger(pid) && pid > 0;
-    try {
-      if (alive) process.kill(pid, 0);
-    } catch (k) {
-      alive = k.code === 'EPERM';
-    }
-    if (alive) throw new Error(`another phaseproof review or allow is already running (process ${pid}). Wait for it`);
-    unlinkSync(file);
-    take();
-  }
-  return () => {
-    try {
-      rmSync(file, { force: true });
-    } catch {
-      // the lock is stale once this process ends; a read-only folder must not hide the review's own result
-    }
-  };
-}
+export { fingerprintOf, MAX_ROUNDS, takeLock };
 
 const withLock = (root, fn) => {
   const release = takeLock(root);
@@ -207,7 +71,7 @@ export async function runReviews(root, { phase, kind, only = null, outsideOnly =
         checkSize(brief, p.maxChars, r.provider);
         const started = Date.now();
         const record = readAllowed(root).providers[r.provider];
-        const { reply, changed } = p.kind === 'http' ? { reply: await callHttp(p, r.model, brief.text, env), changed: false } : await callCommand(root, r.provider, p, record.path, r.model, brief.text, env);
+        const { reply, changed } = p.kind === 'http' ? { reply: await askHttp(p, { model: r.model, brief: brief.text, env }), changed: false } : await askCommand(root, { name: r.provider, provider: p, path: record.path }, { model: r.model, brief: brief.text, env });
         const file = `<!-- outside review: provider=${r.provider} model=${r.model} at=${new Date().toISOString()} -->\n${reply}`;
         const v = verdictOf(file);
         const round = used + 1;

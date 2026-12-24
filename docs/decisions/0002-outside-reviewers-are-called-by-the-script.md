@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** src/phase/providers/, src/phase/io/providers/, src/lib/brief.mjs, src/gate/, PRIVACY.md
+**Applies to:** src/phase/providers/, src/phase/io/providers/, src/reviews/brief.ts, src/reviews/io/brief.ts, src/gate/, PRIVACY.md
 
 ## Context
 

@@ -37,9 +37,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run) => {
+var attempt = (run2) => {
   try {
-    return { ok: true, value: run() };
+    return { ok: true, value: run2() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -1649,6 +1649,9 @@ var recordHistory = (root, file) => {
   append(root, { phase, kind, verdict, blockers: blockers.length, at, review, ...applied });
   return true;
 };
+
+// src/reviews/io/brief.ts
+var MAX_NEW_FILE = 8 * 1024 * 1024;
 
 // src/hosts/antigravity.ts
 var antigravity_exports = {};

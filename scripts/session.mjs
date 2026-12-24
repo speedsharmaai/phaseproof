@@ -36,9 +36,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run) => {
+var attempt = (run2) => {
   try {
-    return { ok: true, value: run() };
+    return { ok: true, value: run2() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -1104,6 +1104,9 @@ var pruneSeen = (root, nowMs = Date.now()) => {
   attempt(() => prune(ppPath(root, "cache"), nowMs));
 };
 
+// src/reviews/io/brief.ts
+var MAX_NEW_FILE = 8 * 1024 * 1024;
+
 // src/cli/session.mjs
 var MAX = 1500;
 var RECORDS_MAX = 1e3;
@@ -1143,10 +1146,10 @@ function records(root, phase) {
     lines.push(...review.blockers.slice(0, 3).map((b) => `  ${clip2(b.trim(), 200)}`));
     if (review.blockers.length > 3) lines.push(`  and ${review.blockers.length - 3} more`);
   }
-  const run = readJson(runFile(root, phase), null);
-  const failing = Array.isArray(run?.results) ? run.results.filter((r) => r && r.code !== 0) : [];
+  const run2 = readJson(runFile(root, phase), null);
+  const failing = Array.isArray(run2?.results) ? run2.results.filter((r) => r && r.code !== 0) : [];
   if (failing.length) {
-    const later = after(edited.at, Date.parse(run.ranAt)) ? " (code was edited after this run; run check again)" : "";
+    const later = after(edited.at, Date.parse(run2.ranAt)) ? " (code was edited after this run; run check again)" : "";
     lines.push(`Last check run failed${later}: ${failing.slice(0, 3).map((r) => clip2(String(r.cmd), 120)).join(", ")}`);
     const tail = String(failing[0].tail ?? "").split("\n").filter((l) => l.trim()).slice(-5);
     lines.push(...tail.map((l) => `  ${clip2(l, 160)}`));
