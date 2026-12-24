@@ -3,17 +3,23 @@ import { rmSync } from 'node:fs';
 import { isRecord } from '../../kernel';
 import { readJson } from '../../kernel/io';
 import { loadConfig } from '../../phase/io';
-import { isSame, MAX_HASHED_TOTAL, recordedEntry, type Recorded, type Repo } from '../snapshot';
+import {
+  isSame,
+  MAX_HASHED_TOTAL,
+  recordedEntry,
+  type Repo,
+  type SnapshotEntry,
+} from '../snapshot';
 import type { Changes } from '../violation';
 import { describeFiles } from './describe';
 import { changedPaths, committedCode, headHashes, readRepo } from './repo';
 import { isLink, snapshotFile, storeDir } from './snapshot';
 
-type Before = ReadonlyMap<string, Recorded>;
+type Before = ReadonlyMap<unknown, SnapshotEntry>;
 
-const hasHash = (entry: Recorded | undefined): boolean => entry?.['hash'] !== undefined;
+const hasHash = (entry: SnapshotEntry | undefined): boolean => entry?.['hash'] !== undefined;
 
-const differs = (before: Before, path: string, now: Recorded): boolean => {
+const differs = (before: Before, path: unknown, now: SnapshotEntry): boolean => {
   const recorded = before.get(path);
   return !recorded || !isSame(recorded, now);
 };
@@ -22,7 +28,7 @@ const differs = (before: Before, path: string, now: Recorded): boolean => {
 const changedSince = (root: string, before: Before, after: Compared): string[] => {
   const paths = [...after.paths].sort();
   const known = paths.filter((path) => before.has(path));
-  const wantsHash = (path: string): boolean => hasHash(before.get(path));
+  const wantsHash = (path: unknown): boolean => hasHash(before.get(path));
   const now = describeFiles(root, known, { total: after.total, wantsHash });
   const byPath = new Map(now.map((entry) => [entry.rel, entry]));
   return paths.filter((path) => {
@@ -32,8 +38,8 @@ const changedSince = (root: string, before: Before, after: Compared): string[] =
 };
 
 // Files that are not dirty any more and are not what they were either.
-const goneSince = (root: string, before: Before, paths: readonly string[]): string[] => {
-  const now = new Set(paths);
+const goneSince = (root: string, before: Before, paths: readonly string[]): unknown[] => {
+  const now = new Set<unknown>(paths);
   return [...before.keys()].filter((path) => {
     if (now.has(path)) return false;
     const wantsHash = (): boolean => hasHash(before.get(path));
@@ -43,7 +49,7 @@ const goneSince = (root: string, before: Before, paths: readonly string[]): stri
 };
 
 // Of those, the ones whose old content is not what is committed now: that work is lost.
-const discardedSince = (repo: Repo, before: Before, gone: readonly string[]): string[] => {
+const discardedSince = (repo: Repo, before: Before, gone: readonly unknown[]): unknown[] => {
   const inHead = headHashes(
     repo,
     gone.filter((path) => hasHash(before.get(path))),

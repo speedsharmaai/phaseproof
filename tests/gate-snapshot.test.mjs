@@ -20,9 +20,11 @@ test('files are compared by content where both have it, else by size and time', 
   assert.ok(isSame({ kind: 'gone' }, { kind: 'gone' }));
 });
 
-test('a snapshot entry that names no file is refused', () => {
+test('a stored entry is filed under what it names, and only an empty one is refused', () => {
   assert.deepEqual(recordedEntry({ rel: 'a', kind: 'gone' }), ['a', { rel: 'a', kind: 'gone' }]);
-  for (const bad of [null, undefined, 5, ['a'], { rel: 1 }]) assert.throws(() => recordedEntry(bad), /names no file/);
+  assert.deepEqual(recordedEntry({ rel: 5 }), [5, { rel: 5 }]);
+  for (const bad of [5, 'x', ['a'], false]) assert.deepEqual(recordedEntry(bad), [undefined, {}]);
+  for (const bad of [null, undefined]) assert.throws(() => recordedEntry(bad), /is empty/);
 });
 
 test('paths of the repository are kept when they are code inside the project', () => {

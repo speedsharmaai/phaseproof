@@ -2,16 +2,19 @@
 // then that many bytes and a line break.
 import { sha256 } from '../kernel';
 
-export const blobHashes = (output: Buffer, paths: readonly string[]): Map<string, string> => {
-  const found = new Map<string, string>();
-  paths.reduce((at, path) => {
-    const lineEnd = output.indexOf(0x0a, at);
-    if (lineEnd < 0) return output.length;
-    const [, type, size] = output.subarray(at, lineEnd).toString('utf8').split(' ');
-    const start = lineEnd + 1;
-    if (type !== 'blob') return start;
-    found.set(path, sha256(output.subarray(start, start + Number(size))));
-    return start + Number(size) + 1;
-  }, 0);
-  return found;
+// Where the next header starts, and the hashes found so far.
+type Read = { readonly next: number; readonly hashes: Map<unknown, string> };
+
+const readOne = (output: Buffer, { next, hashes }: Read, path: unknown): Read => {
+  const lineEnd = output.indexOf(0x0a, next);
+  if (lineEnd < 0) return { next: output.length, hashes };
+  const [, type, size] = output.subarray(next, lineEnd).toString('utf8').split(' ');
+  const start = lineEnd + 1;
+  if (type !== 'blob') return { next: start, hashes };
+  hashes.set(path, sha256(output.subarray(start, start + Number(size))));
+  return { next: start + Number(size) + 1, hashes };
 };
+
+export const blobHashes = (output: Buffer, paths: readonly unknown[]): Map<unknown, string> =>
+  paths.reduce<Read>((read, path) => readOne(output, read, path), { next: 0, hashes: new Map() })
+    .hashes;

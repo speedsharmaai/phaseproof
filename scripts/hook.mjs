@@ -1839,15 +1839,12 @@ var codePaths = ({ prefix }, docPaths, topPaths) => {
 };
 var MAX_HASHED_BYTES = 1024 * 1024;
 var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var withinBudget = (files, total) => {
-  const chosen = /* @__PURE__ */ new Set();
-  files.reduce((left, { path, size }) => {
-    if (size > MAX_HASHED_BYTES || left < size) return left;
-    chosen.add(path);
-    return left - size;
-  }, total);
-  return chosen;
+var spend = ({ left, chosen }, { path, size }) => {
+  if (size > MAX_HASHED_BYTES || left < size) return { left, chosen };
+  chosen.add(path);
+  return { left: left - size, chosen };
 };
+var withinBudget = (files, total) => files.reduce(spend, { left: total, chosen: /* @__PURE__ */ new Set() }).chosen;
 var SNAPSHOT_FILE = /^[0-9a-f]{12}-[\w.-]+\.json(\.tmp)?$/;
 var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
 var isSnapshotName = (name6) => SNAPSHOT_FILE.test(name6);
@@ -1891,6 +1888,7 @@ import { join as join10, resolve as resolve5 } from "node:path";
 import { lstatSync as lstatSync6, readFileSync as readFileSync4, readlinkSync as readlinkSync3 } from "node:fs";
 import { join as join9 } from "node:path";
 var look2 = (root, path) => {
+  if (typeof path !== "string") return { path, entry: { rel: path, kind: "gone" } };
   const file = join9(root, path);
   const found = attempt(() => lstatSync6(file));
   if (!found.ok) return { path, entry: { rel: path, kind: "gone" } };
@@ -1909,10 +1907,12 @@ var hashed = (root, entry) => {
 var describeFiles = (root, paths, { total, wantsHash }) => {
   const looked = paths.map((path) => look2(root, path));
   const candidates = looked.flatMap(
-    ({ path, entry }) => entry.kind === "file" && "size" in entry && wantsHash(path) ? [{ path, size: entry.size }] : []
+    ({ entry }) => entry.kind === "file" && "size" in entry && wantsHash(entry.rel) ? [{ path: entry.rel, size: entry.size }] : []
   );
   const chosen = total === null ? /* @__PURE__ */ new Set() : withinBudget(candidates, total);
-  return looked.map(({ path, entry }) => chosen.has(path) ? hashed(root, entry) : entry);
+  return looked.map(
+    ({ entry }) => entry.kind === "file" && chosen.has(entry.rel) ? hashed(root, entry) : entry
+  );
 };
 
 // src/gate/io/snapshot.ts

@@ -51,5 +51,5 @@ export const foldedFingerprint = ({ tracked, untracked }: Fingerprint): string =
   return sha256(JSON.stringify([entries.sort(([a], [b]) => (a < b ? -1 : 1)), []]));
 };
 
-export const firstFew = (paths: readonly string[], shown: number): string =>
+export const firstFew = (paths: readonly unknown[], shown: number): string =>
   `${paths.slice(0, shown).join(', ')}${paths.length > shown ? ` and ${paths.length - shown} more` : ''}`;

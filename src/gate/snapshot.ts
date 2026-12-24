@@ -3,16 +3,17 @@ import { inStateDir, isDoc } from '../phase';
 import { isRecord } from '../kernel';
 
 export type Entry =
-  | { readonly rel: string; readonly kind: 'gone' }
+  // A damaged record can name something that is not a path, and nothing is there.
+  | { readonly rel: unknown; readonly kind: 'gone' }
   | { readonly rel: string; readonly kind: 'link'; readonly target: string }
   | { readonly rel: string; readonly kind: 'other' }
   | { readonly rel: string; readonly kind: 'file'; readonly size: number; readonly mtime: number }
   | { readonly rel: string; readonly kind: 'file'; readonly hash: string };
 
-export type Recorded = Readonly<Record<string, unknown>>;
+export type SnapshotEntry = Readonly<Record<string, unknown>>;
 
 // A file is compared by its content where both sides have it, else by size and time.
-export const isSame = (before: Recorded, now: Recorded): boolean => {
+export const isSame = (before: SnapshotEntry, now: SnapshotEntry): boolean => {
   if (before['kind'] !== now['kind']) return false;
   if (before['kind'] === 'link') return before['target'] === now['target'];
   if (before['kind'] !== 'file') return true;
@@ -22,13 +23,12 @@ export const isSame = (before: Recorded, now: Recorded): boolean => {
   return before['size'] === now['size'] && before['mtime'] === now['mtime'];
 };
 
-// An entry that names no file fails the comparison, as it always has: the report is dropped.
-export const recordedEntry = (entry: unknown): readonly [string, Recorded] => {
-  const path = isRecord(entry) ? entry['rel'] : undefined;
-  if (!isRecord(entry) || typeof path !== 'string') {
-    throw new TypeError('a snapshot entry names no file');
-  }
-  return [path, entry];
+// What a stored entry is filed under. One that names no file is filed all the same and matches no
+// file; only an empty one (null) stops the report. Both are what 1.0.3 did with a damaged record.
+export const recordedEntry = (entry: unknown): readonly [unknown, SnapshotEntry] => {
+  if (entry === null || entry === undefined) throw new TypeError('a snapshot entry is empty');
+  const fields = isRecord(entry) ? entry : {};
+  return [fields['rel'], fields];
 };
 
 export type Repo = { readonly top: string; readonly prefix: string; readonly head: string | null };
@@ -52,16 +52,17 @@ export const MAX_HASHED_TOTAL = 64 * 1024 * 1024;
 
 type Sized = { readonly path: string; readonly size: number };
 
-// Which files get a content hash: in order, while they fit in what is left of the total.
-export const withinBudget = (files: readonly Sized[], total: number): Set<string> => {
-  const chosen = new Set<string>();
-  files.reduce((left, { path, size }) => {
-    if (size > MAX_HASHED_BYTES || left < size) return left;
-    chosen.add(path);
-    return left - size;
-  }, total);
-  return chosen;
+type Budget = { readonly left: number; readonly chosen: Set<string> };
+
+const spend = ({ left, chosen }: Budget, { path, size }: Sized): Budget => {
+  if (size > MAX_HASHED_BYTES || left < size) return { left, chosen };
+  chosen.add(path);
+  return { left: left - size, chosen };
 };
+
+// Which files get a content hash: in order, while they fit in what is left of the total.
+export const withinBudget = (files: readonly Sized[], total: number): Set<string> =>
+  files.reduce(spend, { left: total, chosen: new Set<string>() }).chosen;
 
 const SNAPSHOT_FILE = /^[0-9a-f]{12}-[\w.-]+\.json(\.tmp)?$/;
 const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
