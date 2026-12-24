@@ -903,7 +903,7 @@ var inAnsi = (mode, lexeme, into) => {
   return inSingle(mode, lexeme, into);
 };
 var escapedInDouble = (lexeme) => {
-  if (lexeme === "\\") return `${lexeme.at(1)}`;
+  if (lexeme === "\\") return "undefined";
   return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
 };
 var inDouble = (mode, lexeme, into) => {
