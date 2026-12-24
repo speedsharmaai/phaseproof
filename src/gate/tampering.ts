@@ -1,6 +1,5 @@
 // Tests that are gone or switched off since the approval, from what git and the disk say.
-import type { NameStatus } from './git-output';
-import { plusPath } from './git-output';
+import { plusPath, type NameStatus } from './git-output';
 import { isSkipLine, isWatched } from './skips';
 import { isTestFile } from './test-files';
 

@@ -5,8 +5,15 @@ import { attempt, readOrDefault } from '../../kernel';
 import { pluginFile } from '../../phase/io';
 import { nameStatus, nulList, treeEntries, type NameStatus } from '../git-output';
 import { isWatched } from '../skips';
-import { allowedRemovals, isCommitId, removedTests, skippedInDiff } from '../tampering';
-import { skippedInNewFile, type Skip, type Tampering } from '../tampering';
+import {
+  allowedRemovals,
+  isCommitId,
+  removedTests,
+  skippedInDiff,
+  skippedInNewFile,
+  type Skip,
+  type Tampering,
+} from '../tampering';
 import { isTestFile, TEST_GLOBS } from '../test-files';
 import { spawnGit } from './git';
 import { isRegularFile } from './locks';

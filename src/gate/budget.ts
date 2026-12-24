@@ -1,6 +1,5 @@
 // How big a phase has grown, against the budget its scope gives.
-import { isDoc } from '../phase';
-import type { Budget } from '../phase';
+import { isDoc, type Budget } from '../phase';
 
 export type Size = { readonly lines: number; readonly files: number };
 
