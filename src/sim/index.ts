@@ -87,3 +87,6 @@ export {
 export { fill, getPath, pick, type Captures } from './scenarios/fill';
 export { cutTo, NODE_22, StepFail } from './scenarios/step-fail';
 export { scrub } from './scenarios/scrub';
+export { differences, keptCall, normalise } from './compare/calls';
+export { driftLines, type Line } from './compare/drift-lines';
+export { ProofRefusal } from './environment/refusal';

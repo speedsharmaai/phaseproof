@@ -6,3 +6,4 @@ export const WARNING = 'with the network on, these containers can reach anything
 export const refuse = (message: string): never => {
   throw new SimRefusal(message);
 };
+export class ProofRefusal extends Error {}

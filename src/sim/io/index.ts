@@ -41,3 +41,7 @@ export { runBrowser, type BrowserContext, type BrowserStep } from './browser/ste
 export { checkFiles } from './browser/test-files';
 export type { Step, StepContext } from './scenarios/context';
 export { runScenario, type Played, type Scenario } from './scenarios/play';
+export { simDrift } from './compare/drift';
+export { keepCalls, type KeptCalls } from './compare/keep-calls';
+export { dockerIdentity, type DockerIdentity } from './environment/identity';
+export { signProof, type Signature } from './environment/sign';
