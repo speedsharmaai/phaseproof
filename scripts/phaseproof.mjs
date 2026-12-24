@@ -5682,13 +5682,9 @@ ${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v ===
   }` : JSON.stringify(v)}`).join(",\n")}
 }
 `;
-var closedWords = (root2) => {
+function initSim(root2, args, out) {
   const closed = closedState(root2);
-  return closed ? sentence(closed) : null;
-};
-function simInit(root2, args, out) {
-  const closed = closedWords(root2);
-  if (closed) refuse2(closed);
+  if (closed) return closed;
   if (existsSync10(join23(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
   const stack = readJson(ppPath(root2, "stack.json"), null);
   if (!stack || !Array.isArray(stack.entries)) refuse2(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
@@ -5764,6 +5760,11 @@ function simInit(root2, args, out) {
   if (problems.length) out(`${formatProblems(problems)}
 sim up refuses until these are fixed.`);
   else out("next: read sim/, then run phaseproof sim up");
+  return null;
+}
+function simInit(root2, args, out) {
+  const closed = initSim(root2, args, out);
+  if (closed) refuse2(sentence(closed));
 }
 
 // src/lib/sim/run.mjs
