@@ -49,3 +49,5 @@ export {
   type SealReason,
   type SealRow,
 } from './environment/seal';
+export { SimRefusal, WARNING } from './environment/refusal';
+export { journalRequests, parseJournal, type Seen } from './scenarios/journal';

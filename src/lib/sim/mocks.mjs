@@ -161,7 +161,4 @@ export function writeStubs(dir, stubs, names = []) {
   return stubs.length;
 }
 
-export function parseJournal(text) {
-  const list = JSON.parse(text).requests ?? [];
-  return list.map((r) => ({ method: r.request?.method ?? '?', url: r.request?.url ?? '?', status: r.response?.status ?? r.responseDefinition?.status ?? null }));
-}
+export { parseJournal } from '../../sim/index.ts';

@@ -15,3 +15,14 @@ export {
 } from './environment/inspect';
 export type { Machine } from './environment/machine';
 export { runProbe, type Target } from './environment/probe';
+export {
+  activeFaults,
+  composeFile,
+  faultFile,
+  markInterrupted,
+  noteAfter,
+} from './environment/records';
+export { simStatus } from './environment/status';
+export { simDown, teardown, type Removed } from './environment/teardown';
+export { simUp, type Simulation } from './environment/up';
+export type { UpOptions } from './environment/up-context';

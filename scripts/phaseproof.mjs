@@ -1,7 +1,7 @@
 // Built from src/entries/phaseproof.ts by `node tooling/build.ts`. Change the source, not this file.
 
 // src/cli/main.mjs
-import { existsSync as existsSync19, mkdirSync as mkdirSync15, rmSync as rmSync11 } from "node:fs";
+import { existsSync as existsSync19, mkdirSync as mkdirSync15, rmSync as rmSync13 } from "node:fs";
 import { join as join42 } from "node:path";
 import { spawnSync as spawnSync12 } from "node:child_process";
 
@@ -5020,12 +5020,12 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   const out = [];
   const ok3 = (text2) => out.push({ level: "ok", text: text2 });
   const warn3 = (text2) => out.push({ level: "warn", text: text2 });
-  const fail = (text2) => out.push({ level: "FAIL", text: text2 });
+  const fail2 = (text2) => out.push({ level: "FAIL", text: text2 });
   const major = Number(String(node).split(".")[0]);
   if (major >= 20) ok3(`Node ${node}`);
-  else fail(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`);
+  else fail2(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`);
   if (existsSync7(join18(pluginRoot, "hooks", "hooks.json"))) ok3("plugin hooks file found");
-  else fail(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`);
+  else fail2(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`);
   const forced = env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
   const forceOn = Boolean(forced) && forced !== "0" && forced.toLowerCase() !== "false";
   if (forceOn) warn3(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set, so Claude Code ignores the reviewers' model: opus and runs them on ${env.CLAUDE_CODE_SUBAGENT_MODEL || "the session model"}. Unset it to keep reviews on a stronger model than the builder`);
@@ -5043,11 +5043,11 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   }
   const phase = loadState(root2)?.phase;
   if (typeof phase !== "string" || !/^\d{1,3}$/.test(phase)) {
-    fail(".phaseproof/state.json has no valid phase number (open it with the Read tool; a shell command that names it is refused)");
+    fail2(".phaseproof/state.json has no valid phase number (open it with the Read tool; a shell command that names it is refused)");
     return out;
   }
   ok3(`tracking phase ${phase} in ${root2}`);
-  if (!parses(ppPath(root2, "config.json"))) fail(".phaseproof/config.json cannot be read as JSON (a trailing comma, or not a file), so its checks and doc paths are ignored");
+  if (!parses(ppPath(root2, "config.json"))) fail2(".phaseproof/config.json cannot be read as JSON (a trailing comma, or not a file), so its checks and doc paths are ignored");
   const raw = readJson(ppPath(root2, "config.json"), {}) ?? {};
   if (raw.checks !== void 0 && !strings(raw.checks)) warn3('"checks" in .phaseproof/config.json is not a list of commands, so it is ignored');
   if (raw.docPaths !== void 0 && !strings(raw.docPaths)) warn3('"docPaths" in .phaseproof/config.json is not a list of paths, so the defaults are used');
@@ -5061,10 +5061,10 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
   }
   const { checks } = loadConfig(root2);
   const runs = gateRuns(root2, phase);
-  if (!checks.length && !runs.length) fail('no checks configured and no **Gate runs:** in the scope, so the gate cannot pass. Add your test commands to "checks" in .phaseproof/config.json');
+  if (!checks.length && !runs.length) fail2('no checks configured and no **Gate runs:** in the scope, so the gate cannot pass. Add your test commands to "checks" in .phaseproof/config.json');
   else ok3(`gate runs ${checks.length + runs.length} command${checks.length + runs.length === 1 ? "" : "s"}`);
   const dirs = phaseDirs(root2, phase);
-  if (dirs.length > 1) fail(`phase ${phase} has ${dirs.length} folders. Keep one`);
+  if (dirs.length > 1) fail2(`phase ${phase} has ${dirs.length} folders. Keep one`);
   else if (!dirs.length) warn3(`phase ${phase} has no folder yet. Plan it with /phaseproof:phase ${phase} <name>`);
   else {
     const scope = scopeText(root2, phase);
@@ -5078,7 +5078,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     }
   }
   const approved = existsSync7(approvalFile(root2, phase));
-  for (const issue of lockIssues(root2, phase)) (approved ? warn3 : fail)(issue);
+  for (const issue of lockIssues(root2, phase)) (approved ? warn3 : fail2)(issue);
   if (approved) {
     if (scopeChanged(root2, phase)) warn3(`phase ${phase} changed since approval, so code is closed until the owner approves again`);
     if (configChanged(root2, phase)) warn3(`the ${configWhat(root2)} changed since phase ${phase} was approved, so code is closed until the owner approves again`);
@@ -6014,7 +6014,7 @@ var start = ({ path, args, cwd, env }) => spawn(path, args, {
   stdio: ["pipe", "pipe", "pipe"],
   windowsHide: true
 });
-var run = (wanted) => new Promise((done, fail) => {
+var run = (wanted) => new Promise((done, fail2) => {
   const child = start(wanted);
   const stdout = tail(KEPT_OUTPUT);
   const stderr = tail(KEPT_ERRORS);
@@ -6034,7 +6034,7 @@ var run = (wanted) => new Promise((done, fail) => {
   child.stdin.end(wanted.input);
   child.on("error", (error) => {
     clearTimeout(timer);
-    fail(error);
+    fail2(error);
   });
   child.on("close", closedInTime);
 });
@@ -6514,8 +6514,8 @@ var formatStack = (map) => {
 };
 
 // src/lib/sim/init.mjs
-import { existsSync as existsSync13, mkdirSync as mkdirSync7, readFileSync as readFileSync11, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename3, dirname as dirname8, join as join29 } from "node:path";
+import { existsSync as existsSync14, mkdirSync as mkdirSync8, readFileSync as readFileSync11, writeFileSync as writeFileSync6 } from "node:fs";
+import { basename as basename3, dirname as dirname9, join as join29 } from "node:path";
 
 // src/sim/io/environment/diagnostics.ts
 import { existsSync as existsSync12, statfsSync } from "node:fs";
@@ -7630,6 +7630,611 @@ var runProbe = async (docker, target) => {
   return { results: readProbe(result.stdout), error };
 };
 
+// src/sim/io/environment/records.ts
+import { rmSync as rmSync5 } from "node:fs";
+var recordFile2 = (root2) => ppPath(root2, "runs", `phase-${currentPhase(root2)}-sim.json`);
+var composeFile = (root2) => ppPath(root2, "cache", `phase-${currentPhase(root2)}-sim.compose.json`);
+var faultFile = (root2) => ppPath(root2, "runs", "sim-faults.json");
+var removeComposeFile = (root2) => rmSync5(composeFile(root2), { force: true });
+var activeFaults = (root2) => {
+  const list2 = readJson(faultFile(root2), []);
+  return Array.isArray(list2) ? list2 : [];
+};
+var savedRecord = (root2, fallback) => readJson(recordFile2(root2), fallback);
+var markInterrupted = (root2, run3) => {
+  const saved2 = savedRecord(root2, null);
+  if (!isRecord(saved2) || !run3 || saved2["run"] !== run3) return;
+  writeJson(recordFile2(root2), { ...saved2, interrupted: (/* @__PURE__ */ new Date()).toISOString() });
+};
+var noteAfter = (machine2, project) => {
+  const { root: root2 } = machine2;
+  const services = inspect(machine2, containerIds(machine2, project)).map((container) => ({
+    service: serviceOf2(container),
+    state: at(container, "State", "Status"),
+    health: at(container, "State", "Health", "Status") ?? null
+  }));
+  const after = { at: (/* @__PURE__ */ new Date()).toISOString(), services, faults: activeFaults(root2).length };
+  const saved2 = savedRecord(root2, {});
+  writeJson(recordFile2(root2), { ...isRecord(saved2) ? saved2 : {}, after });
+  return after;
+};
+
+// src/sim/io/environment/status.ts
+import { existsSync as existsSync13 } from "node:fs";
+
+// src/sim/environment/refusal.ts
+var SimRefusal = class extends Error {
+};
+var WARNING = "with the network on, these containers can reach anything this machine can";
+var refuse2 = (message) => {
+  throw new SimRefusal(message);
+};
+
+// src/sim/environment/status.ts
+var faultText = (fault2) => {
+  if (fault2 === null) throw new TypeError("the record of active faults holds an empty entry");
+  const target = at(fault2, "service") ?? `the ${at(fault2, "api")} mock`;
+  const since = `since ${at(fault2, "since")}, scenario ${at(fault2, "scenario") || "none"}`;
+  return `${at(fault2, "action")} ${target} (${since})`;
+};
+var isWhole = (service) => {
+  const health = at(service, "health");
+  if ((health ?? at(service, "state")) === "healthy") return true;
+  return at(service, "state") === "exited" && health === null;
+};
+var wholeText = (after) => {
+  const listed7 = at(after, "services");
+  if (!Array.isArray(listed7)) throw new TypeError("the record names no services");
+  const services = listed7;
+  const bad2 = services.filter((service) => !isWhole(service));
+  const named = bad2.map(
+    (service) => `${at(service, "service")} (${at(service, "health") ?? at(service, "state")})`
+  );
+  const health = bad2.length ? `NOT healthy: ${named.join(", ")}` : "all healthy";
+  const faults = at(after, "faults");
+  return `at the end of the last run: ${services.length} services, ${health}; ` + (faults ? `${faults} faults still active` : "no active faults");
+};
+var sealText = (saved2) => {
+  const reasons = listOf3(at(saved2, "reasons"));
+  const why = reasons.length ? `: ${reasons.join("; ")}` : "";
+  return `last run: ${at(saved2, "sealed") ? "sealed" : "not sealed"} at ${at(saved2, "at")}${why}`;
+};
+var lastRunText = (saved2) => {
+  const interrupted2 = isRecord(saved2) ? saved2["interrupted"] : void 0;
+  if (interrupted2) {
+    return `last run: interrupted at ${interrupted2}, before it finished; what it left was removed`;
+  }
+  return saved2 ? sealText(saved2) : "no run is recorded";
+};
+var stateText = (container) => {
+  const health = at(container, "State", "Health");
+  if (health) return ` (${at(health, "Status")})`;
+  if (at(container, "State", "Status") !== "exited") return "";
+  return ` (exit ${at(container, "State", "ExitCode")})`;
+};
+var containerLine = (container) => `  ${serviceOf2(container).padEnd(16)} ${at(container, "State", "Status")}${stateText(container)}`;
+
+// src/sim/scenarios/journal.ts
+var fieldOf = (value2, name) => isRecord(value2) ? value2[name] : void 0;
+var journalRequests = (text2) => {
+  const journal = parseJson(text2);
+  if (journal === null) throw new TypeError("the journal is not an object");
+  const requests = fieldOf(journal, "requests") ?? [];
+  if (!Array.isArray(requests)) throw new TypeError("the journal lists no requests");
+  return requests;
+};
+var seenOf = (entry2) => {
+  if (entry2 === null) throw new TypeError("the journal holds an empty request");
+  const request2 = fieldOf(entry2, "request");
+  const status2 = fieldOf(fieldOf(entry2, "response"), "status") ?? fieldOf(fieldOf(entry2, "responseDefinition"), "status") ?? null;
+  return {
+    method: fieldOf(request2, "method") ?? "?",
+    url: fieldOf(request2, "url") ?? "?",
+    status: status2
+  };
+};
+var parseJournal = (text2) => journalRequests(text2).map(seenOf);
+
+// src/sim/io/environment/load.ts
+var loadOrRefuse = (root2) => {
+  try {
+    return loadManifest(root2);
+  } catch (error) {
+    if (error instanceof ManifestError) refuse2(error.message);
+    throw error;
+  }
+};
+
+// src/sim/io/environment/status.ts
+var USAGE = "usage: phaseproof sim status [--calls <api>]";
+var callsAsked = (args) => {
+  const calls = args[0] === "--calls" ? args[1] : null;
+  if (args.length && (args[0] !== "--calls" || !calls || args.length > 2)) refuse2(USAGE);
+  return calls ?? null;
+};
+var stoppedStatus = (status2, calls) => {
+  const { machine: machine2, out, project, saved: saved2 } = status2;
+  if (existsSync13(composeFile(machine2.root))) {
+    out(
+      "a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it"
+    );
+  }
+  out(`no simulation is running (compose project ${project})`);
+  out(lastRunText(saved2));
+  const after = at(saved2, "after");
+  if (after) out(wholeText(after));
+  if (calls) refuse2(`the mock for ${calls} is not running`);
+};
+var networkText = (status2) => {
+  const { machine: machine2, project, manifest, saved: saved2 } = status2;
+  const seal = judgeNow(machine2, project, doorSpec(manifest.door));
+  if (seal.sealed && at(saved2, "sealed")) {
+    const probed = Object.values(fieldsOf2(at(saved2, "probe"))).length;
+    return `network: sealed (checked ${at(saved2, "at")}, probe ${probed ? "passed" : "not recorded"})`;
+  }
+  const why = seal.sealed ? ": no passing seal check is recorded for this run" : `: ${seal.reasons.map(reasonText).join("; ")}`;
+  return `network: not sealed${why}`;
+};
+var mockBox = ({ manifest, live }, api) => {
+  const mocks = manifest.mocks ?? {};
+  const mock = mocks[api];
+  const box = mock && live.find((container) => serviceOf2(container) === mock.service);
+  if (box) return box;
+  return refuse2(
+    `${api} is not a mocked API of this simulation (mocks: ${Object.keys(mocks).join(", ") || "none"}), or its container is not running`
+  );
+};
+var journalOf = (status2, api) => {
+  const box = mockBox(status2, api);
+  const url = `http://localhost:${status2.manifest.mocks?.[api]?.port}/__admin/requests`;
+  const result = status2.machine.docker.sync(["exec", String(at(box, "Id")), "curl", "-s", url]);
+  try {
+    return parseJournal(result.stdout);
+  } catch (error) {
+    const said = error ? tail2(result.stderr || result.stdout, 2) : "";
+    return refuse2(`the ${api} mock did not return its request journal (${said})`);
+  }
+};
+var runningStatus = (status2, calls) => {
+  const { out, project, live, faults } = status2;
+  out(`compose project ${project}`);
+  for (const container of live) out(containerLine(container));
+  out(networkText(status2));
+  if (!faults.length) out("faults: none active");
+  if (!calls) return;
+  const seen = journalOf(status2, calls);
+  out(`${calls}: ${seen.length} request${seen.length === 1 ? "" : "s"}`);
+  for (const { method, url, status: code } of seen) out(`  ${method} ${url} -> ${code}`);
+};
+var simStatus = (machine2, args, out) => {
+  const manifest = loadOrRefuse(machine2.root);
+  const project = projectName(machine2.root);
+  const calls = callsAsked(args);
+  const live = inspect(machine2, containerIds(machine2, project));
+  const saved2 = readJson(recordFile2(machine2.root), null);
+  const faults = activeFaults(machine2.root);
+  if (faults.length) {
+    const listed7 = faults.map((fault2) => `  ${faultText(fault2)}`).join("\n");
+    out(
+      `ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):
+${listed7}`
+    );
+  }
+  const status2 = { machine: machine2, out, manifest, project, saved: saved2, live, faults };
+  if (live.length) runningStatus(status2, calls);
+  else stoppedStatus(status2, calls);
+};
+
+// src/sim/io/environment/teardown.ts
+import { rmSync as rmSync6 } from "node:fs";
+var removeAll = (machine2, project, { list: list2, remove: remove2 }) => {
+  const asked = [...list2, "-q", "--filter", projectFilter(project)];
+  const found2 = lines(must(machine2, asked).stdout);
+  if (found2.length) machine2.docker.sync([...remove2, ...found2]);
+  return found2.length;
+};
+var teardown = (machine2, project) => {
+  machine2.docker.sync(["rm", "-f", "-v", probeName(project)]);
+  rmSync6(faultFile(machine2.root), { force: true });
+  rmSync6(composeFile(machine2.root), { force: true });
+  const each = (kind) => removeAll(machine2, project, kind);
+  const containers = each({ list: ["ps", "-a"], remove: ["rm", "-f", "-v"] });
+  const networks = each({ list: ["network", "ls"], remove: ["network", "rm"] });
+  const volumes = each({ list: ["volume", "ls"], remove: ["volume", "rm"] });
+  return { containers, networks, volumes };
+};
+var plural2 = (count2, word) => `${count2} ${word}${count2 === 1 ? "" : "s"}`;
+var simDown = (machine2, out) => {
+  const project = projectName(machine2.root);
+  try {
+    const removed = teardown(machine2, project);
+    const left = containerIds(machine2, project).length;
+    if (left) {
+      refuse2(
+        `${plural2(left, "container")} of ${project} could not be removed. Look at docker ps -a --filter ${projectFilter(project)}`
+      );
+    }
+    out(
+      `sim down: removed ${plural2(removed.containers, "container")}, ${plural2(removed.networks, "network")} and ${plural2(removed.volumes, "volume")} of ${project}`
+    );
+  } catch (error) {
+    if (error instanceof DockerError) refuse2(error.message);
+    throw error;
+  }
+};
+
+// src/sim/io/environment/up.ts
+import { randomBytes } from "node:crypto";
+
+// src/sim/io/environment/up-context.ts
+var fail = (up, message) => {
+  const { machine: machine2, project, journal } = up;
+  up.abort.abort();
+  const removed = teardown(machine2, project);
+  const left = containerIds(machine2, project).length;
+  const { reasons } = journal.record();
+  journal.save({ reasons: reasons.length ? reasons : [message] });
+  const after = left ? `${left} containers could not be removed. Run phaseproof sim down.` : `Everything was removed (${removed.containers} containers, ${removed.networks} networks, ${removed.volumes} volumes).`;
+  return refuse2(`${message}
+${after}`);
+};
+
+// src/sim/io/environment/up-create.ts
+var CREATE_TIMEOUT_MS = 9e5;
+var createContainers = async (up, file) => {
+  const { machine: machine2, project, abort } = up;
+  const { root: root2, docker, stopper: stopper2 } = machine2;
+  up.out(
+    "creating the containers: images are pulled and built now, with the network on, and nothing runs yet"
+  );
+  const args = renderedArgs({ root: root2, project }, file, ["create", "--build"]);
+  const options = { timeoutMs: CREATE_TIMEOUT_MS, signal: abort.signal };
+  const created = await stopper2.settle(docker.run(args, options));
+  if (created.status === 0) return;
+  fail(up, `docker compose could not create the simulation:
+${tail2(created.stderr, 15)}`);
+};
+var noteSeal = (up, seal) => {
+  const reasons = seal.reasons.map(reasonText);
+  up.journal.note({
+    created: seal.sealed ? seal.containers.length : 0,
+    containers: seal.containers,
+    reasons
+  });
+  if (!seal.sealed && !up.options.online) {
+    const listed7 = reasons.map((reason2) => `  ${reason2}`).join("\n");
+    fail(up, `not sealed, and nothing was started:
+${listed7}`);
+  }
+};
+var sealBeforeStart = (up) => {
+  const seal = judgeNow(up.machine, up.project, up.door);
+  noteSeal(up, seal);
+  if (up.options.online) {
+    up.journal.note({
+      reasons: ["the network is on (--online), so this simulation is not sealed"]
+    });
+  } else {
+    up.out(
+      `inspected ${seal.containers.length} containers before starting: every field checked against what phaseproof allows`
+    );
+  }
+  const images = seal.raw.map((container) => at(container, "Config", "Image")).filter(Boolean);
+  for (const text2 of archIssues(up.machine.docker, images.map(String))) up.out(`warning: ${text2}`);
+};
+
+// src/sim/io/environment/up-finish.ts
+var findDoor = (up) => {
+  const { machine: machine2, project, manifest, door } = up;
+  const live = inspect(machine2, containerIds(machine2, project));
+  const box = live.find((container) => serviceOf2(container) === DOOR);
+  const hostOf2 = (port) => {
+    const bindings = at(box, "NetworkSettings", "Ports", `${port}/tcp`);
+    return at(listOf3(bindings)[0], "HostPort");
+  };
+  const hostPort = hostOf2(door.ports[0]);
+  if (!hostPort) fail(up, "the door has no published port, so the host has no way in");
+  const ways = Object.entries(manifest.door).map(([service, port]) => [service, hostOf2(port)]);
+  return { count: live.length, door: Object.fromEntries(ways), hostPort };
+};
+var proveSeal = async (up, hostPort) => {
+  const { machine: machine2, project, door, journal } = up;
+  const target = { project, hostPort, doorPort: door.ports[0] };
+  const probe2 = await machine2.stopper.settle(runProbe(machine2.docker, target));
+  journal.note({ probe: probe2.results });
+  const leaks = probeProblems(probe2);
+  if (leaks.length) fail(up, `not sealed: ${leaks.join("; ")}.`);
+  const again = judgeNow(machine2, project, door);
+  const beforeStart = journal.record().created ?? 0;
+  const afterHealthy = again.sealed ? again.containers.length : 0;
+  journal.note({ inspections: { beforeStart, afterHealthy } });
+  if (!again.sealed) {
+    const listed7 = again.reasons.map((reason2) => `  ${reasonText(reason2)}`).join("\n");
+    fail(
+      up,
+      "not sealed after the services were healthy (something changed while they started):\n" + listed7
+    );
+  }
+  journal.note({ sealed: true, reasons: [] });
+};
+var announce = (up, running, startedAt) => {
+  const { manifest, options, out } = up;
+  const seconds2 = Math.round((Date.now() - startedAt) / 1e3);
+  const services = Object.keys(manifest.services).length;
+  out(`sim up: ${running.count} containers running, ${services} services healthy in ${seconds2} s`);
+  out(
+    options.online ? `network: ON. ${WARNING}` : "network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)"
+  );
+  for (const service of Object.keys(manifest.door)) {
+    out(`door: ${service} http://127.0.0.1:${running.door[service]}`);
+  }
+};
+
+// src/sim/io/environment/up-model.ts
+import { mkdirSync as mkdirSync6, rmSync as rmSync7, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname8 } from "node:path";
+var pullProbeImage = async (up) => {
+  const { docker, stopper: stopper2 } = up.machine;
+  if (docker.sync(["image", "inspect", PROBE_IMAGE]).status === 0) return;
+  up.out(`pulling ${PROBE_IMAGE} (the network is on until the containers are created)`);
+  const pulled = await stopper2.settle(docker.run(["pull", PROBE_IMAGE]));
+  if (pulled.status !== 0) fail(up, `could not pull ${PROBE_IMAGE}: ${tail2(pulled.stderr, 3)}`);
+};
+var modelOf = (text2) => {
+  const model = parseJson(text2);
+  if (isRecord(model)) return model;
+  throw new TypeError("docker compose printed no model");
+};
+var withoutPorts = (model) => {
+  if (!isRecord(model["services"])) return model;
+  const services = Object.entries(model["services"]).map(([name, service]) => {
+    if (name === DOOR || !isRecord(service)) return [name, service];
+    const kept2 = Object.entries(service).filter(([key3]) => key3 !== "ports");
+    return [name, Object.fromEntries(kept2)];
+  });
+  return { ...model, services: Object.fromEntries(services) };
+};
+var renderModel = async (up) => {
+  const { machine: machine2, manifest, project, abort, options } = up;
+  const { root: root2, docker, stopper: stopper2 } = machine2;
+  const args = composeArgs({ root: root2, project }, manifest, ["config", "--format", "json"]);
+  const result = await stopper2.settle(docker.run(args, { signal: abort.signal }));
+  if (result.status !== 0) {
+    fail(up, `docker compose could not read the compose files:
+${tail2(result.stderr, 10)}`);
+  }
+  const model = modelOf(result.stdout);
+  if (at(fieldsOf2(model["services"]), DOOR, "build")) {
+    fail(
+      up,
+      "the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file"
+    );
+  }
+  return withoutPorts(options.rewrite ? options.rewrite(model) : model);
+};
+var writeModel = (root2, model) => {
+  const file = composeFile(root2);
+  ensureLine(ppPath(root2, ".gitignore"), "cache/");
+  mkdirSync6(dirname8(file), { recursive: true });
+  rmSync7(file, { force: true });
+  writeFileSync4(file, `${JSON.stringify(model)}
+`, { mode: 384 });
+  return file;
+};
+
+// src/sim/io/environment/up-record.ts
+var openJournal = (root2, project, run3) => {
+  const first2 = {
+    run: run3,
+    phase: currentPhase(root2),
+    project,
+    at: (/* @__PURE__ */ new Date()).toISOString(),
+    sealed: false,
+    network: sealedNetwork(project),
+    containers: [],
+    reasons: [],
+    probe: null
+  };
+  const facts = [];
+  const record2 = () => facts.reduce((all, more) => ({ ...all, ...more }), first2);
+  return {
+    note: (more) => void facts.push(more),
+    record: record2,
+    save: (changes2 = {}) => writeJson(recordFile2(root2), { ...record2(), ...changes2 })
+  };
+};
+
+// src/sim/environment/readiness.ts
+var READY = { kind: "ready" };
+var stopped = ({ service, box }, why) => ({
+  kind: "fatal",
+  service,
+  why,
+  id: at(box, "Id")
+});
+var waits = ({ service, box }, state) => ({
+  kind: "waiting",
+  service,
+  state,
+  id: at(box, "Id")
+});
+var jobVerdict = (one) => {
+  const state = at(one.box, "State", "Status");
+  const code = at(one.box, "State", "ExitCode");
+  if (state !== "exited") return waits(one, state);
+  return code === 0 ? READY : stopped(one, `exited with code ${code}`);
+};
+var serverVerdict = (one) => {
+  const state = at(one.box, "State", "Status");
+  if (state === "exited" || state === "dead") {
+    return stopped(one, `stopped with exit code ${at(one.box, "State", "ExitCode")}`);
+  }
+  if (!at(one.box, "State", "Health")) {
+    if (state !== "running") return waits(one, state);
+    return stopped(
+      one,
+      "has no health check in its compose definition, but sim.json says it has one"
+    );
+  }
+  const health = at(one.box, "State", "Health", "Status");
+  return health === "healthy" ? READY : waits(one, health);
+};
+var verdictOf2 = (one) => {
+  if (!one.box) return stopped(one, "was not created by docker compose");
+  return one.health === "exit0" ? jobVerdict(one) : serverVerdict(one);
+};
+var readiness = (manifest, containers) => {
+  const boxes = new Map(containers.map((box) => [serviceOf2(box), box]));
+  const listed7 = Object.entries(manifest.services).map(([service, v]) => [service, v.health]);
+  const verdicts = [...listed7, [DOOR, "healthcheck"]].map(
+    ([service = "", health]) => verdictOf2({ service, health, box: boxes.get(service) })
+  );
+  return {
+    fatal: verdicts.find((verdict) => verdict.kind === "fatal") ?? null,
+    waiting: verdicts.find((verdict) => verdict.kind === "waiting") ?? null
+  };
+};
+
+// src/sim/io/environment/up-start.ts
+var POLL_MS = 1e3;
+var sleep2 = (ms) => new Promise((done) => setTimeout(done, ms));
+var startContainers = (up, file) => {
+  const { machine: machine2, project, abort, seconds: seconds2 } = up;
+  const args = renderedArgs({ root: machine2.root, project }, file, ["start"]);
+  const answers = [];
+  const options = { timeoutMs: seconds2 * 1e3, signal: abort.signal };
+  void machine2.docker.run(args, options).then((result) => answers.push(result));
+  return { answers, deadline: Date.now() + seconds2 * 1e3 };
+};
+var startProblem = ({ answers }, waiting) => {
+  const [started] = answers;
+  if (!started?.status) return null;
+  const why = `could not be started: ${tail2(started.stderr, 5)}`;
+  return { service: waiting?.service ?? "the simulation", why, id: waiting?.id };
+};
+var problemIn = (up, waited, { fatal, waiting }) => {
+  const found2 = fatal ?? startProblem(waited, waiting);
+  if (found2) return found2;
+  if (!waiting || Date.now() <= waited.deadline) return null;
+  const why = `was still ${waiting.state} after ${up.seconds} seconds`;
+  return { service: waiting.service, why, id: waiting.id };
+};
+var giveUp = (up, { service, why, id }) => {
+  const logs = id ? up.machine.docker.sync(["logs", "--tail", "20", String(id)]) : { stdout: "", stderr: "" };
+  const last = tail2(`${logs.stdout}
+${logs.stderr}`, 20);
+  return fail(up, `service ${service} ${why}.
+last 20 log lines of ${service}:
+${last}`);
+};
+var startAndWait = async (up, file) => {
+  const { machine: machine2, project, manifest } = up;
+  const waited = startContainers(up, file);
+  const printed = [];
+  for (; ; ) {
+    const state = readiness(manifest, inspect(machine2, containerIds(machine2, project)));
+    const problem3 = problemIn(up, waited, state);
+    if (problem3) giveUp(up, problem3);
+    if (!state.waiting) return;
+    const line = `waiting on ${state.waiting.service} (${state.waiting.state})`;
+    if (line !== printed.at(-1)) {
+      printed.push(line);
+      up.out(line);
+    }
+    await machine2.stopper.settle(sleep2(POLL_MS));
+  }
+};
+
+// src/sim/io/environment/up.ts
+var DAEMON_TIMEOUT_MS = 3e4;
+var DEFAULT_SECONDS = 120;
+var requireDaemon = ({ docker }) => {
+  try {
+    const daemon = docker.sync(["version", "--format", "{{.Server.Version}}"], DAEMON_TIMEOUT_MS);
+    if (daemon.status !== 0) {
+      refuse2(
+        "Docker is installed but the daemon is not answering. Start Docker Desktop or the docker service, then run this again"
+      );
+    }
+  } catch (error) {
+    if (error instanceof DockerError) refuse2(error.message);
+    throw error;
+  }
+};
+var prepare2 = (machine2, out, options) => {
+  const manifest = loadOrRefuse(machine2.root);
+  const project = projectName(machine2.root);
+  requireDaemon(machine2);
+  if (containerIds(machine2, project).length) {
+    refuse2(
+      `a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`
+    );
+  }
+  removeComposeFile(machine2.root);
+  const run3 = options.run ?? `up-${randomBytes(4).toString("hex")}`;
+  const journal = openJournal(machine2.root, project, run3);
+  journal.save();
+  return {
+    machine: machine2,
+    out,
+    options,
+    manifest,
+    project,
+    door: doorSpec(manifest.door),
+    seconds: Math.round(manifest.timeoutSeconds ?? DEFAULT_SECONDS),
+    abort: new AbortController(),
+    journal
+  };
+};
+var registerCleanup = ({ machine: machine2, project, abort, journal }) => {
+  const { root: root2, stopper: stopper2 } = machine2;
+  const { run: run3 } = journal.record();
+  const undo = [
+    stopper2.on("keys", () => removeComposeFile(root2)),
+    stopper2.on("abort", () => abort.abort()),
+    stopper2.on("stamp", () => markInterrupted(root2, run3)),
+    stopper2.on("teardown", () => {
+      teardown(machine2, project);
+      return containerIds(machine2, project).length;
+    })
+  ];
+  return () => {
+    for (const takeBack of undo) takeBack();
+  };
+};
+var bringUp = async (up, startedAt) => {
+  await pullProbeImage(up);
+  const rendered = await renderModel(up);
+  const file = writeModel(up.machine.root, rendered);
+  await createContainers(up, file);
+  sealBeforeStart(up);
+  await startAndWait(up, file);
+  const running = findDoor(up);
+  if (!up.options.online) await proveSeal(up, running.hostPort);
+  up.journal.save();
+  announce(up, running, startedAt);
+  const { project, manifest } = up;
+  const { door } = running;
+  return { project, file, rendered, manifest, door, probe: up.journal.record().probe };
+};
+var simUp = async (machine2, out, options = {}) => {
+  const up = prepare2(machine2, out, options);
+  const startedAt = Date.now();
+  const stop = registerCleanup(up);
+  try {
+    return await bringUp(up, startedAt);
+  } catch (error) {
+    await machine2.stopper.checkpoint();
+    if (error instanceof DockerError) fail(up, error.message);
+    if (!(error instanceof SimRefusal)) teardown(machine2, up.project);
+    throw error;
+  } finally {
+    await machine2.stopper.checkpoint();
+    stop();
+    await machine2.stopper.checkpoint();
+  }
+};
+
 // src/lib/sim/bound.mjs
 var fake = null;
 var pinned = null;
@@ -7712,11 +8317,10 @@ var runProgram2 = (path, args, options = {}) => runProgram(path, args, { signal:
 
 // src/lib/sim/compose.mjs
 var of = (root2) => ({ root: root2, project: projectName(root2) });
-var composeArgs2 = (root2, manifest, ...rest2) => composeArgs(of(root2), manifest, rest2);
 var renderedArgs2 = (root2, file, ...rest2) => renderedArgs(of(root2), file, rest2);
 
 // src/lib/sim/mocks.mjs
-import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join28 } from "node:path";
 var METHODS2 = ["get", "post", "put", "patch", "delete", "head", "options"];
 var SECRET_KEY = /(?:secret|token|password|passwd|authorization|api[-_]?key|credential|signature|cookie|session)/i;
@@ -7857,14 +8461,10 @@ function stub(method, path, templated, status2, body, headers = {}) {
 }
 function writeStubs(dir, stubs, names = []) {
   const target = join28(dir, "mappings");
-  mkdirSync6(target, { recursive: true });
-  for (const s of stubs) writeFileSync4(join28(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
+  mkdirSync7(target, { recursive: true });
+  for (const s of stubs) writeFileSync5(join28(target, s.file), `${JSON.stringify(redact(s.mapping, names))}
 `);
   return stubs.length;
-}
-function parseJournal(text2) {
-  const list2 = JSON.parse(text2).requests ?? [];
-  return list2.map((r) => ({ method: r.request?.method ?? "?", url: r.request?.url ?? "?", status: r.response?.status ?? r.responseDefinition?.status ?? null }));
 }
 
 // src/lib/sim/infra.json
@@ -7881,7 +8481,7 @@ var COMPOSE_FILES = ["docker-compose.yml", "docker-compose.yaml", "compose.yml",
 var MOCK_PORT = 8080;
 var InitRefusal = class extends Error {
 };
-var refuse2 = (m) => {
+var refuse3 = (m) => {
   throw new InitRefusal(m);
 };
 var dollars = (s) => s.replaceAll("$", "$$$$");
@@ -7899,14 +8499,14 @@ function parseMocks(args) {
   const mocks = [];
   for (let i = 0; i < args.length; i++) {
     const m = args[i] === "--mock" ? /^([A-Za-z0-9_-]+)=([^@]+?)(?:@(.+)\.([A-Za-z_]\w*))?$/.exec(args[++i] ?? "") : null;
-    if (!m) refuse2("usage: phaseproof sim init [--mock <api>=<openapi file>@<service>.<ENV_KEY>]...");
+    if (!m) refuse3("usage: phaseproof sim init [--mock <api>=<openapi file>@<service>.<ENV_KEY>]...");
     mocks.push({ api: m[1], spec: m[2], service: m[3], envKey: m[4] });
   }
   return mocks;
 }
 function composeModel(root2, file) {
   const r = dockerSync(root2, ["compose", "--project-directory", root2, "-f", join29(root2, file), "config", "--format", "json"]);
-  if (r.status !== 0) refuse2(`docker could not read ${file}: ${r.stderr.trim().split("\n").slice(-3).join(" ")}. Fix that file, or start Docker if it is not running`);
+  if (r.status !== 0) refuse3(`docker could not read ${file}: ${r.stderr.trim().split("\n").slice(-3).join(" ")}. Fix that file, or start Docker if it is not running`);
   return JSON.parse(r.stdout).services ?? {};
 }
 var entries2 = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`);
@@ -7919,12 +8519,12 @@ ${Object.entries(m).map(([k, v]) => `  ${JSON.stringify(k)}: ${v && typeof v ===
 function initSim(root2, args, out) {
   const closed = closedState(root2);
   if (closed) return closed;
-  if (existsSync13(join29(root2, "sim"))) refuse2("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
+  if (existsSync14(join29(root2, "sim"))) refuse3("sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start");
   const stack = readJson(ppPath(root2, "stack.json"), null);
-  if (!stack || !Array.isArray(stack.entries)) refuse2(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
+  if (!stack || !Array.isArray(stack.entries)) refuse3(".phaseproof/stack.json was not found. Run phaseproof stack first, so init knows what the project talks to");
   const mocks = parseMocks(args);
   const notes = [];
-  const file = COMPOSE_FILES.find((f) => existsSync13(join29(root2, f)));
+  const file = COMPOSE_FILES.find((f) => existsSync14(join29(root2, f)));
   const model = file ? composeModel(root2, file) : {};
   const services = {};
   const overlay = {};
@@ -7952,14 +8552,14 @@ function initSim(root2, args, out) {
   const mockEntries = {};
   for (const m of mocks) {
     const specFile = join29(root2, m.spec);
-    if (!existsSync13(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse2(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
+    if (!existsSync14(specFile) || m.spec.split(/[\\/]/).includes("..")) refuse3(`the spec ${m.spec} for ${m.api} is not a file inside the project`);
     let stubs;
     try {
       stubs = stubsFromSpec(parseSpec(readFileSync11(specFile, "utf8")));
     } catch (e) {
-      refuse2(`cannot read ${m.spec}: ${e.message}`);
+      refuse3(`cannot read ${m.spec}: ${e.message}`);
     }
-    if (!stubs.length) refuse2(`${m.spec} lists no operations, so there is nothing to mock for ${m.api}`);
+    if (!stubs.length) refuse3(`${m.spec} lists no operations, so there is nothing to mock for ${m.api}`);
     const svc = `mock-${m.api}`;
     mockEntries[m.api] = { service: svc, port: MOCK_PORT, spec: m.spec, ...m.service ? { env: { [m.service]: m.envKey } } : {} };
     services[svc] = { health: "healthcheck" };
@@ -7985,9 +8585,9 @@ function initSim(root2, args, out) {
   const name = basename3(root2).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sim";
   const manifest = { version: 1, name, ...file ? { compose: [file] } : {}, overlay: OVERLAY, services, door, ...Object.keys(mockEntries).length ? { mocks: mockEntries } : {} };
   const head = "# Written by phaseproof sim init. Every service sits on the sealed (internal) network; the door is the one way in.\n# phaseproof removes the published ports of every other service when it reads this file together with the compose file of the project.\n";
-  mkdirSync7(dirname8(join29(root2, OVERLAY)), { recursive: true });
-  writeFileSync5(join29(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
-  writeFileSync5(join29(root2, MANIFEST2), prettyManifest(manifest));
+  mkdirSync8(dirname9(join29(root2, OVERLAY)), { recursive: true });
+  writeFileSync6(join29(root2, OVERLAY), `${head}${yamlOf({ services: overlay, networks: { sealed: { internal: true }, front: {} } })}`);
+  writeFileSync6(join29(root2, MANIFEST2), prettyManifest(manifest));
   out(`wrote ${MANIFEST2}, ${OVERLAY}${mocks.length ? ` and stubs under sim/mocks/${mocks.map((m) => m.api).join(", sim/mocks/")}` : ""}`);
   for (const n of notes) out(`  note: ${n}`);
   const problems = checkManifest(manifest);
@@ -7998,281 +8598,27 @@ sim up refuses until these are fixed.`);
 }
 function simInit(root2, args, out) {
   const closed = initSim(root2, args, out);
-  if (closed) refuse2(sentence(closed));
+  if (closed) refuse3(sentence(closed));
 }
 
 // src/lib/sim/run.mjs
-import { existsSync as existsSync14, mkdirSync as mkdirSync8, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
-import { dirname as dirname9 } from "node:path";
-import { randomBytes } from "node:crypto";
-
-// src/lib/sim/seal.mjs
-var runProbe2 = (root2, target) => runProbe(client(root2), target);
-
-// src/lib/sim/env.mjs
-var archIssues2 = (root2, images) => archIssues(client(root2), images);
-var dockerDiagnostics2 = (root2) => dockerDiagnostics({ root: root2, docker: client(root2) });
-
-// src/lib/sim/signals.mjs
-var interrupted = () => stopper().isStopping();
-var track = (promise) => stopper().track(promise);
-var abortSignal = () => stopper().signal();
-var checkpoint = () => stopper().checkpoint();
-var settle = (value2) => stopper().settle(value2);
-var on = (phase, fn) => stopper().on(phase, fn);
-
-// src/lib/sim/run.mjs
-var SimRefusal = class extends Error {
-};
-var WARNING = "with the network on, these containers can reach anything this machine can";
-var refuse3 = (m) => {
-  throw new SimRefusal(m);
-};
-var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
-var recordFile2 = (root2) => ppPath(root2, "runs", `phase-${currentPhase(root2)}-sim.json`);
-var composeFile = (root2) => ppPath(root2, "cache", `phase-${currentPhase(root2)}-sim.compose.json`);
-function markInterrupted(root2, run3) {
-  const file = recordFile2(root2);
-  const saved2 = readJson(file, null);
-  if (saved2 && run3 && saved2.run === run3) writeJson(file, { ...saved2, interrupted: (/* @__PURE__ */ new Date()).toISOString() });
-}
-var faultFile = (root2) => ppPath(root2, "runs", "sim-faults.json");
-var activeFaults = (root2) => {
-  const list2 = readJson(faultFile(root2), []);
-  return Array.isArray(list2) ? list2 : [];
-};
-var faultText = (f) => `${f.action} ${f.service ?? `the ${f.api} mock`} (since ${f.since}, scenario ${f.scenario || "none"})`;
-function load(root2) {
-  try {
-    return loadManifest(root2);
-  } catch (e) {
-    if (e instanceof ManifestError) refuse3(e.message);
-    throw e;
-  }
-}
 var machine = (root2) => ({ root: root2, docker: client(root2), stopper: stopper() });
 var containerIds2 = (root2, project) => containerIds(machine(root2), project);
 var inspect2 = (root2, list2) => inspect(machine(root2), list2);
 var judgeNow2 = (root2, project, door) => judgeNow(machine(root2), project, door);
-var must2 = (root2, args) => must(machine(root2), args);
-function teardown(root2, project) {
-  dockerSync(root2, ["rm", "-f", "-v", probeName(project)]);
-  rmSync5(faultFile(root2), { force: true });
-  rmSync5(composeFile(root2), { force: true });
-  const each = (list2, rm) => {
-    const found2 = must2(root2, [...list2, "-q", "--filter", projectFilter(project)]).stdout.split("\n").filter(Boolean);
-    if (found2.length) dockerSync(root2, [...rm, ...found2]);
-    return found2.length;
-  };
-  const containers = each(["ps", "-a"], ["rm", "-f", "-v"]);
-  const networks = each(["network", "ls"], ["network", "rm"]);
-  const volumes = each(["volume", "ls"], ["volume", "rm"]);
-  return { containers, networks, volumes };
+var teardown2 = (root2, project) => teardown(machine(root2), project);
+var noteAfter2 = (root2, project) => noteAfter(machine(root2), project);
+var simDown2 = (root2, out) => simDown(machine(root2), out);
+async function simUp2(root2, out, { rewrite, ...options } = {}) {
+  const changed2 = rewrite && ((model) => (rewrite(model), model));
+  return simUp(machine(root2), out, { ...options, rewrite: changed2 });
 }
-function noteAfter(root2, project) {
-  const services = inspect2(root2, containerIds2(root2, project)).map((c) => ({ service: serviceOf2(c), state: c.State?.Status, health: c.State?.Health?.Status ?? null }));
-  const after = { at: (/* @__PURE__ */ new Date()).toISOString(), services, faults: activeFaults(root2).length };
-  writeJson(recordFile2(root2), { ...readJson(recordFile2(root2), {}), after });
-  return after;
-}
-var wholeText = (a) => {
-  const bad2 = a.services.filter((s) => (s.health ?? s.state) !== "healthy" && !(s.state === "exited" && s.health === null));
-  return `at the end of the last run: ${a.services.length} services, ${bad2.length ? `NOT healthy: ${bad2.map((s) => `${s.service} (${s.health ?? s.state})`).join(", ")}` : "all healthy"}; ${a.faults ? `${a.faults} faults still active` : "no active faults"}`;
-};
-function simDown(root2, out) {
-  const project = projectName(root2);
-  try {
-    const n = teardown(root2, project);
-    const left = containerIds2(root2, project).length;
-    if (left) refuse3(`${left} container${left === 1 ? "" : "s"} of ${project} could not be removed. Look at docker ps -a --filter ${projectFilter(project)}`);
-    out(`sim down: removed ${n.containers} container${n.containers === 1 ? "" : "s"}, ${n.networks} network${n.networks === 1 ? "" : "s"} and ${n.volumes} volume${n.volumes === 1 ? "" : "s"} of ${project}`);
-  } catch (e) {
-    if (e instanceof DockerError) refuse3(e.message);
-    throw e;
-  }
-}
-function readiness(manifest, containers) {
-  const by = new Map(containers.map((c) => [serviceOf2(c), c]));
-  let fatal = null;
-  let waiting = null;
-  const all = [...Object.entries(manifest.services).map(([s, v]) => [s, v.health]), [DOOR, "healthcheck"]];
-  for (const [service, health] of all) {
-    const c = by.get(service);
-    const st = c?.State ?? {};
-    const stop = (why) => fatal ??= { service, why, id: c?.Id };
-    if (!c) stop("was not created by docker compose");
-    else if (health === "exit0") {
-      if (st.Status === "exited" && st.ExitCode !== 0) stop(`exited with code ${st.ExitCode}`);
-      else if (st.Status !== "exited") waiting ??= { service, state: st.Status, id: c.Id };
-    } else if (st.Status === "exited" || st.Status === "dead") stop(`stopped with exit code ${st.ExitCode}`);
-    else if (!st.Health) {
-      if (st.Status === "running") stop("has no health check in its compose definition, but sim.json says it has one");
-      else waiting ??= { service, state: st.Status, id: c.Id };
-    } else if (st.Health.Status !== "healthy") waiting ??= { service, state: st.Health.Status, id: c.Id };
-  }
-  return { fatal, waiting };
-}
-async function simUp(root2, out, opts = {}) {
-  const manifest = load(root2);
-  const project = projectName(root2);
-  try {
-    const daemon = dockerSync(root2, ["version", "--format", "{{.Server.Version}}"], { timeout: 3e4 });
-    if (daemon.status !== 0) refuse3("Docker is installed but the daemon is not answering. Start Docker Desktop or the docker service, then run this again");
-  } catch (e) {
-    if (e instanceof DockerError) refuse3(e.message);
-    throw e;
-  }
-  if (containerIds2(root2, project).length) refuse3(`a simulation of this project already exists (compose project ${project}). Run phaseproof sim down first`);
-  rmSync5(composeFile(root2), { force: true });
-  const run3 = opts.run ?? `up-${randomBytes(4).toString("hex")}`;
-  const record2 = { run: run3, phase: currentPhase(root2), project, at: (/* @__PURE__ */ new Date()).toISOString(), sealed: false, network: sealedNetwork(project), containers: [], reasons: [], probe: null };
-  writeJson(recordFile2(root2), record2);
-  const door = doorSpec(manifest.door);
-  const seconds2 = Math.round(manifest.timeoutSeconds ?? 120);
-  const t0 = Date.now();
-  const abort = new AbortController();
-  const undo = [
-    on("keys", () => rmSync5(composeFile(root2), { force: true })),
-    on("abort", () => abort.abort()),
-    on("stamp", () => markInterrupted(root2, run3)),
-    on("teardown", () => (teardown(root2, project), containerIds2(root2, project).length))
-  ];
-  const stop = () => undo.forEach((f) => f());
-  const fail = (message) => {
-    abort.abort();
-    const n = teardown(root2, project);
-    const left = containerIds2(root2, project).length;
-    writeJson(recordFile2(root2), { ...record2, reasons: record2.reasons.length ? record2.reasons : [message] });
-    refuse3(`${message}
-${left ? `${left} containers could not be removed. Run phaseproof sim down.` : `Everything was removed (${n.containers} containers, ${n.networks} networks, ${n.volumes} volumes).`}`);
-  };
-  try {
-    if (dockerSync(root2, ["image", "inspect", PROBE_IMAGE]).status !== 0) {
-      out(`pulling ${PROBE_IMAGE} (the network is on until the containers are created)`);
-      const pulled = await settle(dockerRun(root2, ["pull", PROBE_IMAGE]));
-      if (pulled.status !== 0) fail(`could not pull ${PROBE_IMAGE}: ${tail2(pulled.stderr, 3)}`);
-    }
-    const model = await settle(dockerRun(root2, composeArgs2(root2, manifest, "config", "--format", "json"), { signal: abort.signal }));
-    if (model.status !== 0) fail(`docker compose could not read the compose files:
-${tail2(model.stderr, 10)}`);
-    const rendered = JSON.parse(model.stdout);
-    if (rendered.services?.[DOOR]?.build) fail("the door has a build section in the compose files, so it would be an image built here and not the pinned one. Remove it from the overlay or the project compose file");
-    opts.rewrite?.(rendered);
-    for (const [name, service] of Object.entries(rendered.services ?? {})) if (name !== DOOR) delete service.ports;
-    const file = composeFile(root2);
-    ensureLine(ppPath(root2, ".gitignore"), "cache/");
-    mkdirSync8(dirname9(file), { recursive: true });
-    rmSync5(file, { force: true });
-    writeFileSync6(file, `${JSON.stringify(rendered)}
-`, { mode: 384 });
-    out("creating the containers: images are pulled and built now, with the network on, and nothing runs yet");
-    const created = await settle(dockerRun(root2, renderedArgs2(root2, file, "create", "--build"), { timeout: 9e5, signal: abort.signal }));
-    if (created.status !== 0) fail(`docker compose could not create the simulation:
-${tail2(created.stderr, 15)}`);
-    const seal = judgeNow2(root2, project, door);
-    record2.created = seal.sealed ? seal.containers.length : 0;
-    record2.containers = seal.containers;
-    record2.reasons = seal.reasons.map(reasonText);
-    if (!seal.sealed && !opts.online) fail(`not sealed, and nothing was started:
-${record2.reasons.map((r) => `  ${r}`).join("\n")}`);
-    if (opts.online) record2.reasons = ["the network is on (--online), so this simulation is not sealed"];
-    else out(`inspected ${seal.containers.length} containers before starting: every field checked against what phaseproof allows`);
-    for (const text2 of archIssues2(root2, seal.raw.map((c) => c.Config?.Image).filter(Boolean))) out(`warning: ${text2}`);
-    let started = null;
-    dockerRun(root2, renderedArgs2(root2, file, "start"), { timeout: seconds2 * 1e3, signal: abort.signal }).then((r) => started = r);
-    const deadline = Date.now() + seconds2 * 1e3;
-    let last = "";
-    for (; ; ) {
-      const { fatal, waiting } = readiness(manifest, inspect2(root2, containerIds2(root2, project)));
-      let problem3 = fatal;
-      if (!problem3 && started?.status) problem3 = { service: waiting?.service ?? "the simulation", why: `could not be started: ${tail2(started.stderr, 5)}`, id: waiting?.id };
-      if (!problem3 && waiting && Date.now() > deadline) problem3 = { service: waiting.service, why: `was still ${waiting.state} after ${seconds2} seconds`, id: waiting.id };
-      if (problem3) {
-        const logs = problem3.id ? dockerSync(root2, ["logs", "--tail", "20", problem3.id]) : { stdout: "", stderr: "" };
-        fail(`service ${problem3.service} ${problem3.why}.
-last 20 log lines of ${problem3.service}:
-${tail2(`${logs.stdout}
-${logs.stderr}`, 20)}`);
-      }
-      if (!waiting) break;
-      const line = `waiting on ${waiting.service} (${waiting.state})`;
-      if (line !== last) out(line);
-      last = line;
-      await settle(sleep2(1e3));
-    }
-    const live = inspect2(root2, containerIds2(root2, project));
-    const doorBox = live.find((c) => serviceOf2(c) === DOOR);
-    const hostOf2 = (port) => doorBox?.NetworkSettings?.Ports?.[`${port}/tcp`]?.[0]?.HostPort;
-    if (!hostOf2(door.ports[0])) fail("the door has no published port, so the host has no way in");
-    if (!opts.online) {
-      const probe2 = await settle(runProbe2(root2, { project, hostPort: hostOf2(door.ports[0]), doorPort: door.ports[0] }));
-      record2.probe = probe2.results;
-      const leaks = probeProblems(probe2);
-      if (leaks.length) fail(`not sealed: ${leaks.join("; ")}.`);
-      const again = judgeNow2(root2, project, door);
-      record2.inspections = { beforeStart: record2.created, afterHealthy: again.sealed ? again.containers.length : 0 };
-      if (!again.sealed) fail(`not sealed after the services were healthy (something changed while they started):
-${again.reasons.map((r) => `  ${reasonText(r)}`).join("\n")}`);
-      record2.sealed = true;
-      record2.reasons = [];
-    }
-    writeJson(recordFile2(root2), record2);
-    out(`sim up: ${live.length} containers running, ${Object.keys(manifest.services).length} services healthy in ${Math.round((Date.now() - t0) / 1e3)} s`);
-    out(opts.online ? `network: ON. ${WARNING}` : "network: sealed (every container inspected before it started; probe: https, dns, host, door all blocked)");
-    for (const [service, port] of Object.entries(manifest.door)) out(`door: ${service} http://127.0.0.1:${hostOf2(port)}`);
-    return { project, file, rendered, manifest, door: Object.fromEntries(Object.entries(manifest.door).map(([service, port]) => [service, hostOf2(port)])), probe: record2.probe };
-  } catch (e) {
-    await checkpoint();
-    if (e instanceof DockerError) fail(e.message);
-    if (!(e instanceof SimRefusal)) teardown(root2, project);
-    throw e;
-  } finally {
-    await checkpoint();
-    stop();
-    await checkpoint();
-  }
-}
-async function simStatus(root2, args, out) {
-  const manifest = load(root2);
-  const project = projectName(root2);
-  const calls = args[0] === "--calls" ? args[1] : null;
-  if (args.length && (args[0] !== "--calls" || !calls || args.length > 2)) refuse3("usage: phaseproof sim status [--calls <api>]");
-  const live = inspect2(root2, containerIds2(root2, project));
-  const saved2 = readJson(recordFile2(root2), null);
-  const active = activeFaults(root2);
-  if (active.length) out(`ACTIVE FAULTS (a run was cut off before it could undo them; phaseproof sim down clears them):
-${active.map((f) => `  ${faultText(f)}`).join("\n")}`);
-  if (!live.length) {
-    if (existsSync14(composeFile(root2))) out("a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it");
-    out(`no simulation is running (compose project ${project})`);
-    out(saved2?.interrupted ? `last run: interrupted at ${saved2.interrupted}, before it finished; what it left was removed` : saved2 ? `last run: ${saved2.sealed ? "sealed" : "not sealed"} at ${saved2.at}${saved2.reasons?.length ? `: ${saved2.reasons.join("; ")}` : ""}` : "no run is recorded");
-    if (saved2?.after) out(wholeText(saved2.after));
-    if (calls) refuse3(`the mock for ${calls} is not running`);
-    return;
-  }
-  out(`compose project ${project}`);
-  for (const c of live) out(`  ${serviceOf2(c).padEnd(16)} ${c.State?.Status}${c.State?.Health ? ` (${c.State.Health.Status})` : c.State?.Status === "exited" ? ` (exit ${c.State.ExitCode})` : ""}`);
-  const seal = judgeNow2(root2, project, doorSpec(manifest.door));
-  if (seal.sealed && saved2?.sealed) out(`network: sealed (checked ${saved2.at}, probe ${Object.values(saved2.probe ?? {}).length ? "passed" : "not recorded"})`);
-  else out(`network: not sealed${seal.sealed ? ": no passing seal check is recorded for this run" : `: ${seal.reasons.map(reasonText).join("; ")}`}`);
-  if (!active.length) out("faults: none active");
-  if (!calls) return;
-  const mock = manifest.mocks?.[calls];
-  const box = mock && live.find((c) => serviceOf2(c) === mock.service);
-  if (!box) refuse3(`${calls} is not a mocked API of this simulation (mocks: ${Object.keys(manifest.mocks ?? {}).join(", ") || "none"}), or its container is not running`);
-  const r = dockerSync(root2, ["exec", box.Id, "curl", "-s", `http://localhost:${mock.port}/__admin/requests`]);
-  let seen;
-  try {
-    seen = parseJournal(r.stdout);
-  } catch {
-    refuse3(`the ${calls} mock did not return its request journal (${tail2(r.stderr || r.stdout, 2)})`);
-  }
-  out(`${calls}: ${seen.length} request${seen.length === 1 ? "" : "s"}`);
-  for (const s of seen) out(`  ${s.method} ${s.url} -> ${s.status}`);
+async function simStatus2(root2, args, out) {
+  simStatus(machine(root2), args, out);
 }
 
 // src/lib/sim/session.mjs
-import { mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync3, realpathSync as realpathSync5, rmSync as rmSync8, writeFileSync as writeFileSync10 } from "node:fs";
+import { mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync3, realpathSync as realpathSync5, rmSync as rmSync10, writeFileSync as writeFileSync10 } from "node:fs";
 import { randomBytes as randomBytes2 } from "node:crypto";
 import { tmpdir as tmpdir2 } from "node:os";
 import { isAbsolute as isAbsolute6, join as join37, relative as relative3, resolve as resolve5 } from "node:path";
@@ -8352,7 +8698,7 @@ function createFaults(ctx) {
     save2();
     return entry2;
   };
-  const fail = (f, why, message) => {
+  const fail2 = (f, why, message) => {
     active.splice(active.indexOf(f), 1);
     log.splice(log.findIndex((l) => l.id === f.id), 1);
     save2();
@@ -8374,7 +8720,7 @@ function createFaults(ctx) {
     if (was) throw new FaultError("order", `${service} already has a ${was.action} fault active`);
     const f = begin({ action: step7.action, service, ...step7.action === "disconnect" ? { aliases: aliasesOf(id) } : {} });
     const r = step7.action === "disconnect" ? docker("network", "disconnect", net, id) : docker(...DOCKER[step7.action](id));
-    if (r.status !== 0) fail(f, "docker", `docker could not ${step7.action} ${service}: ${tail2(r.stderr, 2)}`);
+    if (r.status !== 0) fail2(f, "docker", `docker could not ${step7.action} ${service}: ${tail2(r.stderr, 2)}`);
     return { action: step7.action, service };
   }
   function aliasesOf(id) {
@@ -8395,7 +8741,7 @@ function createFaults(ctx) {
     const f = begin({ action: step7.action, api: step7.api, mapping: randomUUID() });
     const mapping = { id: f.mapping, priority: 1, request: { urlPathPattern: `${escape(step7.path)}(/.*)?`, ...step7.method ? { method: step7.method } : {} }, response };
     const code = admin(step7.api, "POST", "mappings", mapping);
-    if (code !== "201") fail(f, "mock", `the ${step7.api} mock did not accept the fault (answered ${code})`);
+    if (code !== "201") fail2(f, "mock", `the ${step7.api} mock did not accept the fault (answered ${code})`);
     return { action: step7.action, api: step7.api, path: step7.path };
   }
   const faults = {
@@ -8627,17 +8973,25 @@ function checkNoiseAgainst(manifest, scenarios) {
   return lines2;
 }
 
+// src/lib/sim/signals.mjs
+var interrupted = () => stopper().isStopping();
+var track = (promise) => stopper().track(promise);
+var abortSignal = () => stopper().signal();
+var checkpoint = () => stopper().checkpoint();
+var settle = (value2) => stopper().settle(value2);
+var on = (phase, fn) => stopper().on(phase, fn);
+
 // src/lib/sim/steps.mjs
 import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync8 } from "node:fs";
 import { join as join33 } from "node:path";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // src/lib/sim/browser.mjs
-import { copyFileSync, existsSync as existsSync16, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync7, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
+import { copyFileSync, existsSync as existsSync16, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync9, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
 import { join as join32 } from "node:path";
 
 // src/lib/sim/evidence.mjs
-import { closeSync as closeSync3, constants as constants5, existsSync as existsSync15, lstatSync as lstatSync13, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync6, writeSync as writeSync2 } from "node:fs";
+import { closeSync as closeSync3, constants as constants5, existsSync as existsSync15, lstatSync as lstatSync13, mkdirSync as mkdirSync9, openSync as openSync3, readFileSync as readFileSync13, readSync as readSync2, readdirSync as readdirSync10, rmSync as rmSync8, writeSync as writeSync2 } from "node:fs";
 import { createHash as createHash2 } from "node:crypto";
 import { join as join31 } from "node:path";
 var KEEP_RUNS = 3;
@@ -8666,7 +9020,7 @@ function copyHashed(from, to) {
   let target;
   let size = 0;
   try {
-    rmSync6(to, { force: true });
+    rmSync8(to, { force: true });
     target = openSync3(to, "wx");
     for (let n = readSync2(source, buffer, 0, buffer.length, null); n > 0; n = readSync2(source, buffer, 0, buffer.length, null)) {
       hash2.update(buffer.subarray(0, n));
@@ -8776,13 +9130,13 @@ function keepNewest(root2, phase, run3, cacheDir, protect = []) {
   } catch {
   }
   for (const name of names) {
-    if (name !== run3 && !protect.includes(name) && !existsSync15(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync6(join31(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (name !== run3 && !protect.includes(name) && !existsSync15(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync8(join31(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   const list2 = (readJson(orderFile(root2), []) ?? []).filter((r) => r && typeof r.run === "string" && RUN_ID.test(r.run));
   if (!list2.some((r) => r.run === run3)) list2.push({ phase: String(phase), run: run3 });
   const mine = list2.filter((r) => r.phase === String(phase));
   const old = mine.slice(0, Math.max(0, mine.length - KEEP_RUNS)).filter((r) => !protect.includes(r.run));
-  for (const r of old) rmSync6(join31(cacheDir, r.run, "evidence"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (const r of old) rmSync8(join31(cacheDir, r.run, "evidence"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   writeJson(orderFile(root2), list2.filter((r) => !old.some((o) => o.run === r.run)));
   return old.map((r) => r.run);
 }
@@ -8798,7 +9152,7 @@ var PINNED = {
   "1.65.2": { tag: "v1.65.2-noble", digest: "sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5", size: "about 1 GB to download and about 3.6 GB on disk" }
 };
 var BROWSER_DIR = "sim/browser";
-var DEFAULT_SECONDS = 180;
+var DEFAULT_SECONDS2 = 180;
 var DEFAULT_VIEWPORTS = { desktop: { width: 1280, height: 720 } };
 var MAX_JSON = 1024 * 1024;
 var MAX_LOG = 4 * 1024 * 1024;
@@ -8807,7 +9161,7 @@ function browserSpec(manifest) {
   const b = manifest.browser;
   if (!b) return null;
   const viewports = b.viewports ?? DEFAULT_VIEWPORTS;
-  return { version: b.playwright, mode: b.mode ?? "container", app: b.app, viewports, first: Object.keys(viewports)[0], command: b.command, seconds: b.timeoutSeconds ?? DEFAULT_SECONDS };
+  return { version: b.playwright, mode: b.mode ?? "container", app: b.app, viewports, first: Object.keys(viewports)[0], command: b.command, seconds: b.timeoutSeconds ?? DEFAULT_SECONDS2 };
 }
 var usesBrowser = (scenarios) => scenarios.some((s) => [...s.scenario.steps, ...s.scenario.cleanup ?? []].some((x) => x.kind === "browser"));
 function readSmallJson(path, what) {
@@ -8880,7 +9234,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund && mkdir -p /out/refs /out/shot
 ${tail2(`${built.stdout}
 ${built.stderr}`, 12)}`);
   } finally {
-    rmSync7(context, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync9(context, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   const id = dockerSync(root2, ["image", "inspect", "--format", "{{.Id}}", name]);
   if (id.status !== 0 || !id.stdout.trim()) throw new BrowserFail("build", "the browser image was built but docker cannot show its id");
@@ -8906,7 +9260,7 @@ function referencesFor(refs, mode, scenario, step7, into) {
   }
   return n;
 }
-var must3 = (root2, args) => {
+var must2 = (root2, args) => {
   const r = dockerSync(root2, args);
   if (r.status !== 0) throw new BrowserFail("docker", `docker ${args[0]} did not finish (exit ${r.status}): ${tail2(r.stderr, 2)}`);
   return r;
@@ -8955,13 +9309,13 @@ async function inContainer(ctx, step7, raw, env, refsIn, seconds2) {
     "/work/tests/playwright.config.mjs"
   ];
   try {
-    must3(root2, args);
+    must2(root2, args);
     sealOrFail(ctx, project, name, "before starting");
-    if (refsIn) must3(root2, ["cp", `${refsIn}${process.platform === "win32" ? "\\" : "/"}.`, `${name}:/out/refs`]);
+    if (refsIn) must2(root2, ["cp", `${refsIn}${process.platform === "win32" ? "\\" : "/"}.`, `${name}:/out/refs`]);
     const r = await settle(dockerRun(root2, ["start", "-a", name], { timeout: seconds2 * 1e3, maxBytes: MAX_LOG }));
     if (r.cut) dockerSync(root2, ["kill", name]);
     sealOrFail(ctx, project, name, "after");
-    must3(root2, ["cp", `${name}:/out/.`, raw]);
+    must2(root2, ["cp", `${name}:/out/.`, raw]);
     return { status: r.status, cut: r.cut, log: `${r.stdout}
 ${r.stderr}` };
   } finally {
@@ -8983,7 +9337,7 @@ async function runBrowser(ctx, step7) {
   const seconds2 = step7.timeout ?? spec.seconds;
   const raw = join32(ctx.dir, "browser-raw", `${scenario}.${label}`);
   const refsIn = join32(ctx.dir, "browser-refs", `${scenario}.${label}`);
-  rmSync7(raw, { recursive: true, force: true });
+  rmSync9(raw, { recursive: true, force: true });
   mkdirSync10(raw, { recursive: true });
   const host = spec.mode === "host";
   const refs = referencesFor(ctx.refs, spec.mode, scenario, label, refsIn);
@@ -9014,8 +9368,8 @@ async function runBrowser(ctx, step7) {
     if (e instanceof EvidenceError) throw new BrowserFail("evidence", e.message);
     throw e;
   } finally {
-    rmSync7(raw, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    rmSync7(refsIn, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync9(raw, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync9(refsIn, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   ctx.evidence.push(...found2);
   if (ran2.cut === "too-large") throw new BrowserFail("too-large", `the browser printed more than ${MAX_LOG / 1024 / 1024} MB of output and was stopped`);
@@ -9183,8 +9537,8 @@ async function request(ctx, step7, caps) {
     })());
     work.catch(() => {
     });
-    const giveUp = new Promise((_, reject) => control.signal.addEventListener("abort", () => setTimeout(() => reject(new Error("aborted")), ABORT_WAIT_MS), { once: true }));
-    await Promise.race([work, giveUp]);
+    const giveUp2 = new Promise((_, reject) => control.signal.addEventListener("abort", () => setTimeout(() => reject(new Error("aborted")), ABORT_WAIT_MS), { once: true }));
+    await Promise.race([work, giveUp2]);
   } catch (e) {
     if (e instanceof StepFail) throw e;
     throw new StepFail(timedOut ? "timeout" : "unreachable", `the request did not complete (${e?.cause?.code ?? e?.name ?? "error"})`);
@@ -9439,24 +9793,24 @@ async function runScenario(ctx, name, scenario, out = () => {
     const started = /* @__PURE__ */ new Date();
     const t0 = Date.now();
     let seen = null;
-    let fail = null;
+    let fail2 = null;
     ctx.at = { scenario: name, label };
     try {
       seen = await (step7.kind === "wait" ? wait2 : KINDS2[step7.kind])(ctx, step7, caps);
     } catch (e) {
       if (!(e instanceof StepFail)) throw e;
-      fail = e;
+      fail2 = e;
     }
     await settle();
     const kept2 = seen && step7.capture ? pick(seen, step7.capture.pick) : null;
     if (kept2) caps[step7.capture.name] = kept2;
     const clean = (v) => scrub(v, ctx.secrets);
-    const hash2 = store(label, { kind: step7.kind, says: step7.says, ok: !fail, ...fail ? { why: fail.why, detail: clean(fail.message) } : {}, seen: seen ? clean(seen) : null, capture: kept2 ? clean(kept2) : null });
-    const result = { n, label, kind: step7.kind, says: step7.says, ok: !fail, ms: Date.now() - t0, at: started.toISOString(), hash: hash2, ...step7.capture ? { capture: step7.capture.name } : {}, ...fail ? { why: fail.why } : {} };
-    say2(`  ${fail ? "FAIL" : "ok  "} ${label.replace("-", " ")}. ${step7.says}${fail ? `
-         ${clean(fail.message)}` : ""}`);
+    const hash2 = store(label, { kind: step7.kind, says: step7.says, ok: !fail2, ...fail2 ? { why: fail2.why, detail: clean(fail2.message) } : {}, seen: seen ? clean(seen) : null, capture: kept2 ? clean(kept2) : null });
+    const result = { n, label, kind: step7.kind, says: step7.says, ok: !fail2, ms: Date.now() - t0, at: started.toISOString(), hash: hash2, ...step7.capture ? { capture: step7.capture.name } : {}, ...fail2 ? { why: fail2.why } : {} };
+    say2(`  ${fail2 ? "FAIL" : "ok  "} ${label.replace("-", " ")}. ${step7.says}${fail2 ? `
+         ${clean(fail2.message)}` : ""}`);
     results.push(result);
-    return !fail;
+    return !fail2;
   };
   try {
     ctx.ends = await noteEnds(ctx, [...scenario.steps, ...scenario.cleanup ?? []]);
@@ -10239,20 +10593,20 @@ var CACHE = (root2) => ppPath(root2, "cache", "sim");
 var refuse5 = (m) => {
   throw new SimRefusal(m);
 };
-var USAGE = "usage: phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [--online] [scenario...]";
+var USAGE2 = "usage: phaseproof sim run [--ref base|head] [--before-image <service>=<image>]... [--online] [scenario...]";
 var guarded = (cleanup) => on("worktree", cleanup);
 function parseRunArgs(args) {
   const o = { ref: "head", images: {}, names: [] };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--ref") {
       o.ref = args[++i];
-      if (!["base", "head"].includes(o.ref)) refuse5(USAGE);
+      if (!["base", "head"].includes(o.ref)) refuse5(USAGE2);
     } else if (args[i] === "--before-image") {
       const m = /^([A-Za-z0-9][A-Za-z0-9_.-]*)=([A-Za-z0-9][\w./:@-]*)$/.exec(args[++i] ?? "");
-      if (!m || Object.hasOwn(o.images, m[1])) refuse5(USAGE);
+      if (!m || Object.hasOwn(o.images, m[1])) refuse5(USAGE2);
       o.images[m[1]] = m[2];
     } else if (args[i] === "--online") o.online = true;
-    else if (args[i].startsWith("-")) refuse5(USAGE);
+    else if (args[i].startsWith("-")) refuse5(USAGE2);
     else o.names.push(args[i]);
   }
   if (o.online && (o.ref === "base" || Object.keys(o.images).length)) refuse5("--online runs the code as it is, with the network on. It cannot go with --ref base, --before-image or compare");
@@ -10265,7 +10619,7 @@ function addWorktree(root2, base2) {
   const git5 = (args) => spawnSync10("git", ["-c", `core.hooksPath=${join37(dir, "no-hooks")}`, ...args], { cwd: root2, encoding: "utf8", timeout: 12e4 });
   const remove2 = () => {
     git5(["worktree", "remove", "--force", tree]);
-    rmSync8(dir, { recursive: true, force: true });
+    rmSync10(dir, { recursive: true, force: true });
     git5(["worktree", "prune"]);
   };
   const r = git5(["worktree", "add", "--detach", tree, base2]);
@@ -10282,7 +10636,7 @@ var within2 = (root2, path) => {
   }
   return null;
 };
-function load2(root2, names = []) {
+function load(root2, names = []) {
   let manifest;
   let scenarios;
   try {
@@ -10340,7 +10694,7 @@ function imageIds(root2, supplied) {
   return out;
 }
 async function runOnce(root2, o, out) {
-  const { manifest, scenarios } = load2(root2, o.names);
+  const { manifest, scenarios } = load(root2, o.names);
   const online = o.online ?? null;
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
@@ -10365,10 +10719,10 @@ async function runOnce(root2, o, out) {
   let own2 = null;
   let ctx = null;
   const undo = [
-    on("keys", () => rmSync8(composeFile(root2), { force: true })),
+    on("keys", () => rmSync10(composeFile(root2), { force: true })),
     on("faults", () => ctx?.faults?.undoAll("interrupt")),
     on("stamp", () => markInterrupted(root2, runId)),
-    on("teardown", () => (teardown(root2, project), containerIds2(root2, project).length)),
+    on("teardown", () => (teardown2(root2, project), containerIds2(root2, project).length)),
     on("worktree", () => own2?.remove())
   ];
   const stopGuard = () => undo.forEach((f) => f());
@@ -10418,7 +10772,7 @@ async function runOnce(root2, o, out) {
       }
     }
     out(online ? "building and starting the simulation with the network on" : `building and starting the ${tag} simulation${useTree ? ` from the base commit ${base2.slice(0, 12)}` : ""} (images are built with the network on, then it is sealed)`);
-    const up = await settle(simUp(root2, () => {
+    const up = await settle(simUp2(root2, () => {
     }, { run: runId, rewrite: (model) => {
       rewrite(model);
       online?.rewrite(model);
@@ -10444,7 +10798,7 @@ async function runOnce(root2, o, out) {
       writeFileSync10(join37(ctx.dir, name, "scenario.json"), text2);
       results.push({ file, def: sha256(text2), ...result, ...Object.keys(calls).length ? { calls } : {} });
     }
-    noteAfter(root2, project);
+    noteAfter2(root2, project);
     const end = judgeNow2(root2, project, doorSpec(manifest.door));
     const images = Object.fromEntries(Object.entries(built).map(([service, how]) => [service, { ...how, id: end.raw.find((c) => serviceOf2(c) === service)?.Image ?? null }]));
     const after = { code: fp(), sim: simNow() };
@@ -10487,7 +10841,7 @@ async function runOnce(root2, o, out) {
   } finally {
     await checkpoint();
     try {
-      teardown(root2, project);
+      teardown2(root2, project);
     } finally {
       own2?.remove();
     }
@@ -10607,7 +10961,7 @@ function judge2(results, listed7, runs) {
 var lastCompareFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-compare.json`);
 async function compare(root2, args, out) {
   const o = parseRunArgs(["--ref", "base", ...args]);
-  const { manifest } = load2(root2, o.names);
+  const { manifest } = load(root2, o.names);
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
@@ -10649,11 +11003,14 @@ async function simCompare(root2, args, out) {
 ${problems.map((p) => `  ${p}`).join("\n")}`);
 }
 
+// src/lib/sim/env.mjs
+var dockerDiagnostics2 = (root2) => dockerDiagnostics({ root: root2, docker: client(root2) });
+
 // src/lib/proof/record.mjs
-import { rmSync as rmSync9 } from "node:fs";
+import { rmSync as rmSync11 } from "node:fs";
 var proofFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-proof.json`);
 var approvalId = (approval) => sha256(JSON.stringify(approval));
-var dropProof = (root2, phase) => rmSync9(proofFile(root2, phase), { force: true });
+var dropProof = (root2, phase) => rmSync11(proofFile(root2, phase), { force: true });
 var sealedFacts = (runs) => {
   const browsers = runs.map((r) => r.record.browser).filter(Boolean);
   return {
@@ -10997,7 +11354,7 @@ var reportId = (record2) => sha256(JSON.stringify([record2.runs, record2.phase])
 var templateText = (name) => readFileSync18(pluginFile("templates", "proof", name), "utf8").replace(/\r\n/g, "\n");
 
 // src/lib/proof/output.mjs
-import { copyFileSync as copyFileSync2, existsSync as existsSync18, lstatSync as lstatSync16, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync10, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
+import { copyFileSync as copyFileSync2, existsSync as existsSync18, lstatSync as lstatSync16, mkdirSync as mkdirSync14, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, readdirSync as readdirSync14, realpathSync as realpathSync6, renameSync as renameSync2, rmSync as rmSync12, rmdirSync as rmdirSync2, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname10, isAbsolute as isAbsolute7, join as join40, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 import { spawnSync as spawnSync11 } from "node:child_process";
 
@@ -11012,7 +11369,7 @@ var clip2 = (value2, max) => {
 };
 var t = (value2, max = 600) => esc(clip2(value2, max));
 var json = (value2, max = 4e3) => esc(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
-var plural2 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var duration2 = (ms) => !Number.isFinite(ms) ? "" : ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
 var when2 = (iso) => {
   const d = new Date(iso);
@@ -11079,7 +11436,7 @@ function top(model) {
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
-<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural2(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
+<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
@@ -11132,7 +11489,7 @@ ${model.cases.map((c, i) => `<li><a href="#case-${i + 1}">${i + 1}. ${t(c.title,
 ${model.cases.map((c, i) => caseBlock(c, i, src)).join("\n")}
 ${rest(model)}
 <footer>
-<p>${plural2(replaced, "replacement")} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
+<p>${plural3(replaced, "replacement")} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 <p>${LIMIT}</p>
 <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
 <p>Report ${esc(reportId2)}. Made by phaseproof. Nothing here is loaded from the internet.</p>
@@ -11196,7 +11553,7 @@ function zip(entries3, { maxBytes = 4294967294, maxEntries = 65534 } = {}) {
 var SINGLE_LIMIT = 25 * 1024 * 1024;
 var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
-var remove = (path) => rmSync10(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+var remove = (path) => rmSync12(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 var proofDir = (root2) => ppPath(root2, "proof");
 var reportDir = (root2, phase) => join40(proofDir(root2), `phase-${phase}`);
 var zipFile = (root2, phase) => join40(proofDir(root2), `proof-phase-${phase}.zip`);
@@ -11216,7 +11573,7 @@ function copyAssets(assets, dir) {
       if (lstatSync16(a.from).isFile() && copyHashed(a.from, to).sha256 === a.sha256) return name;
     } catch {
     }
-    rmSync10(to, { force: true });
+    rmSync12(to, { force: true });
     return null;
   });
 }
@@ -11232,19 +11589,19 @@ function renameRetry(from, to, rename = renameSync2, attempts = 6) {
     }
   }
 }
-var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var plural4 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 function redactionNotes(found2, hide) {
   const notes = [];
   const named = (files) => hide.text(`${files.slice(0, 10).join(", ")}${files.length > 10 ? ` and ${files.length - 10} more` : ""}`);
   const share = "so values from there may show on this page. Read it through before you share it.";
-  if (found2.unread.length) notes.push(`${plural3(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
+  if (found2.unread.length) notes.push(`${plural4(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
   for (const { file, names } of found2.unclear) {
     notes.push(hide.text(`${file}: the value of ${names.slice(0, 30).join(", ")}${names.length > 30 ? ` and ${names.length - 30} more` : ""} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`));
   }
-  if (found2.skipped.length) notes.push(`${plural3(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
-  if (found2.crowded.length) notes.push(`${plural3(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
-  if (found2.unsearched) notes.push(`${plural3(found2.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
-  if (found2.dropped) notes.push(`${plural3(found2.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
+  if (found2.skipped.length) notes.push(`${plural4(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
+  if (found2.crowded.length) notes.push(`${plural4(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
+  if (found2.unsearched) notes.push(`${plural4(found2.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
+  if (found2.dropped) notes.push(`${plural4(found2.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
   if (found2.short) notes.push(`${found2.short} ${found2.short === 1 ? "entry" : "entries"} under "redact" in sim.json ${found2.short === 1 ? "is" : "are"} shorter than ${MIN_LENGTH} characters and ${found2.short === 1 ? "is" : "are"} not used.`);
   return notes;
 }
@@ -11279,8 +11636,8 @@ function writeReport(root2, phase, record2, { fresh = false, rename } = {}) {
     writeFileSync11(join40(staging, "index.html"), render(page.model, { ...page, src: (n) => files[n] }));
     const dir = reportDir(root2, phase);
     remove(dir);
-    rmSync10(zipFile(root2, phase), { force: true });
-    rmSync10(singleFile(root2, phase), { force: true });
+    rmSync12(zipFile(root2, phase), { force: true });
+    rmSync12(singleFile(root2, phase), { force: true });
     renameRetry(staging, dir, rename);
     const kept2 = [...new Set(files.filter(Boolean))].sort();
     return { dir, files: ["index.html", ...kept2], built, page, assetFiles: files };
@@ -11340,7 +11697,7 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
 }
 function writeOut(root2, wanted, report3, cwd) {
   const dir = checkOut(root2, wanted, report3.files, cwd);
-  for (const f of marked(dir) ?? []) rmSync10(join40(dir, f), { force: true });
+  for (const f of marked(dir) ?? []) rmSync12(join40(dir, f), { force: true });
   mkdirSync14(dir, { recursive: true });
   writeFileSync11(join40(dir, MARKER), `${JSON.stringify({ files: report3.files })}
 `);
@@ -11356,7 +11713,7 @@ function writeOut(root2, wanted, report3, cwd) {
 }
 
 // src/lib/proof/command.mjs
-var USAGE2 = "usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...";
+var USAGE3 = "usage: phaseproof proof [--no-run] [--zip] [--single-file] [--out <folder>] [--before-image <service>=<image>]...";
 function parseProofArgs(args) {
   const o = { run: true, zip: false, single: false, out: null, before: [] };
   for (let i = 0; i < args.length; i++) {
@@ -11365,7 +11722,7 @@ function parseProofArgs(args) {
     else if (args[i] === "--single-file") o.single = true;
     else if (args[i] === "--out" && args[i + 1] && !args[i + 1].startsWith("--") && o.out === null) o.out = args[++i];
     else if (args[i] === "--before-image" && args[i + 1]) o.before.push(args[i], args[++i]);
-    else throw new ReportRefusal(USAGE2);
+    else throw new ReportRefusal(USAGE3);
   }
   if (!o.run && o.before.length) throw new ReportRefusal("--no-run starts nothing, so it takes no --before-image");
   return o;
@@ -11414,7 +11771,7 @@ verdict: ${model.verdict}${model.sealed ? "" : ", NOT SEALED"}. ${model.cases.fi
 }
 
 // src/cli/main.mjs
-var USAGE3 = `usage: phaseproof <command>
+var USAGE4 = `usage: phaseproof <command>
 
   init [--check "<cmd>"]... [--phase NN]
                               start tracking this project (checks run before every gate)
@@ -11654,7 +12011,7 @@ var commands = {
     addUnionMerge(root2);
     writeJson(approvalFile(root2, phase), { phase, approvedAt: (/* @__PURE__ */ new Date()).toISOString(), head, base: base2, size: quick ? "quick" : "full", scopeHash: scope, docsReview: docs, configHash: configHash(root2), ...roles.present ? { roles: roles.table.map(({ role: role2, model, effort }) => ({ role: role2, model, effort })), ...appliedState(root2) } : {}, ...outside.length ? { outside } : {}, locked: lockedDigests(root2, phase), ...proof ? { proof: { files: proof.files, docker: proof.docker } } : {}, ...installedHosts(root2).length ? { hosts: installedHosts(root2) } : {} });
     const unblocked = existsSync19(blockFile(root2, phase));
-    if (unblocked) rmSync11(blockFile(root2, phase));
+    if (unblocked) rmSync13(blockFile(root2, phase));
     const notes = [];
     const noGit = gitNote(root2);
     if (noGit) notes.push(noGit);
@@ -11942,7 +12299,7 @@ ${wrote}, then review again`);
   async sim(root2, args, out, io = {}) {
     requireActive(root2);
     const [sub, ...rest2] = args;
-    const known = { init: () => simInit(root2, rest2, out), up: async () => simUp(root2, out, rest2.length ? { online: true, rewrite: (await onlineSetup(root2, out, io)).rewrite } : {}), down: () => simDown(root2, out), status: () => simStatus(root2, rest2, out), run: () => simRun(root2, rest2, out, io), compare: () => simCompare(root2, rest2, out), drift: () => simDrift(root2, rest2, out), "pull-browser": () => simPullBrowser(root2, rest2, out) };
+    const known = { init: () => simInit(root2, rest2, out), up: async () => simUp2(root2, out, rest2.length ? { online: true, rewrite: (await onlineSetup(root2, out, io)).rewrite } : {}), down: () => simDown2(root2, out), status: () => simStatus2(root2, rest2, out), run: () => simRun(root2, rest2, out, io), compare: () => simCompare(root2, rest2, out), drift: () => simDrift(root2, rest2, out), "pull-browser": () => simPullBrowser(root2, rest2, out) };
     if (!Object.hasOwn(known, sub) || ["down", "drift"].includes(sub) && rest2.length || sub === "up" && rest2.length && (rest2.length > 1 || rest2[0] !== "--online")) refuse6("usage: phaseproof sim init | up | down | status [--calls <api>] | run [--ref base|head] [--before-image <service>=<image>] [scenario...] | compare [--before-image <service>=<image>] [scenario...] | drift | pull-browser [--check]. The owner alone types: sim up --online, sim run --online [scenario...]");
     try {
       await known[sub]();
@@ -11997,7 +12354,7 @@ function main(argv, { root: root2 = process.cwd(), out = console.log, err = cons
     return 1;
   }
   if (!cmd) {
-    (name ? err : out)(USAGE3);
+    (name ? err : out)(USAGE4);
     return name ? 2 : 0;
   }
   if (shortName && OWNER_COMMANDS.has(name) && !terminal()) {
