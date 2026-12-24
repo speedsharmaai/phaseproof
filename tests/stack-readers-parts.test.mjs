@@ -129,6 +129,11 @@ test('a pom is cut into its pieces, and stops at what is never closed', () => {
     ['text', 'a', 0], ['text', '\n', 1], ['comment', undefined, 1], ['text', 'y', 0], ['tag', 'b\n', 1],
   ]);
   assert.equal(xmlPieces('<!-- '.repeat(100_000)).length, 1);
+  for (const open of ['<!-->', '<!--->', '<!-- a>', '<![CDATA[ a>']) assert.deepEqual(xmlPieces(`${open}<b>`), [{ kind: 'unclosed' }], open);
+  for (const open of ['<!-->', '<!--->']) assert.deepEqual(xmlPieces(open), [{ kind: 'unclosed' }], open);
+  assert.deepEqual(xmlPieces('<a').map((piece) => piece.kind), ['unclosed']);
+  assert.deepEqual(xmlPieces('<!----><![CDATA[]]>').map((piece) => piece.kind), ['comment', 'text']);
+  assert.deepEqual(xmlPieces(''), []);
 });
 
 test('the runtime dependencies of a pom', () => {

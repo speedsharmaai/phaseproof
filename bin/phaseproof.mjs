@@ -4368,24 +4368,22 @@ var collect = ({ deps, problems }, found2) => {
 };
 
 // src/stack/readers/xml.ts
-var PIECE4 = /<!--[\s\S]*?-->|<!--|<!\[CDATA\[[\s\S]*?\]\]>|<!\[CDATA\[|<[^>]*>|<|\n|[^<\n]+/g;
-var UNCLOSED = /* @__PURE__ */ new Set(["<!--", "<![CDATA[", "<"]);
-var upToUnclosed = function* (text2) {
-  for (const [piece] of text2.matchAll(PIECE4)) {
-    yield piece;
-    if (UNCLOSED.has(piece)) return;
-  }
+var PIECE4 = /<!--[\s\S]*?-->|<!--[\s\S]*|<!\[CDATA\[[\s\S]*?\]\]>|<!\[CDATA\[[\s\S]*|<[^>]*>|<[^>]*|\n|[^<\n]+/g;
+var isOpen = (piece) => {
+  if (piece.startsWith("<!--")) return piece.length < 7 || !piece.endsWith("-->");
+  if (piece.startsWith("<![CDATA[")) return !piece.endsWith("]]>");
+  return !piece.endsWith(">");
 };
 var pieceOf = (piece) => {
-  if (UNCLOSED.has(piece)) return { kind: "unclosed" };
   if (piece === "\n") return { kind: "text", text: piece, lines: 1 };
   if (!piece.startsWith("<")) return { kind: "text", text: piece, lines: 0 };
+  if (isOpen(piece)) return { kind: "unclosed" };
   const lines = piece.includes("\n") ? piece.split("\n").length - 1 : 0;
   if (piece.startsWith("<!--")) return { kind: "comment", lines };
   if (piece.startsWith("<![CDATA[")) return { kind: "text", text: piece.slice(9, -3), lines };
   return { kind: "tag", inner: piece.slice(1, -1), lines };
 };
-var xmlPieces = (text2) => Array.from(upToUnclosed(text2), pieceOf);
+var xmlPieces = (text2) => (text2.match(PIECE4) ?? []).map(pieceOf);
 
 // src/stack/readers/pom.ts
 var unclosed2 = () => {
@@ -4423,9 +4421,10 @@ var openTag = ({ open: open2 }, place, inner) => {
   open2.push(tag);
   return openInside(open2, place, tag);
 };
+var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
 var readTag = (found2, before, piece) => {
   const ended = endLeaf(found2, before);
-  const place = { ...ended, line: ended.line + piece.lines };
+  const place = passed(ended, piece.lines);
   const { inner } = piece;
   if (inner.startsWith("?") || inner.startsWith("!")) return place;
   if (inner.startsWith("/")) return closeTag(found2, place, inner.slice(1).trim());
@@ -4433,7 +4432,6 @@ var readTag = (found2, before, piece) => {
   const isNew = isDependencyAt(found2.open) && !inner.endsWith("/");
   return isNew ? { ...next, dep: { line: ended.line } } : next;
 };
-var passed = (place, lines) => lines ? { ...place, line: place.line + lines } : place;
 var step3 = (found2, place, piece) => {
   switch (piece.kind) {
     case "unclosed":
