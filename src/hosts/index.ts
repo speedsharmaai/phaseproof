@@ -15,6 +15,7 @@ export const hostArg = (argv: readonly string[]): string | undefined => {
 };
 
 export { phrase } from './codex';
+export { describeViolation, ownerNotice } from './report-words';
 export type { Adapter, Answer, Decision, HostCall } from './call';
 export { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken, type Judged } from './promise';
 export { reasonFor, sentence } from './wording';

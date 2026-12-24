@@ -354,18 +354,6 @@ var read5 = (raw2) => {
 };
 var answer5 = (decision) => decision?.kind === "deny" ? say2("", 2, phrase(decision.reason)) : say2("");
 
-// src/hosts/promise.ts
-var ALLOWED = { allow: true };
-var SILENT = { text: "", code: 0, err: "" };
-var allowWhenBroken = (judge2) => {
-  const judged = attempt(judge2);
-  return judged.ok ? judged.value : ALLOWED;
-};
-var silentWhenBroken = (answer6) => {
-  const answered = attempt(answer6);
-  return answered.ok ? answered.value : SILENT;
-};
-
 // src/phase/documents.ts
 var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
 var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
@@ -1269,6 +1257,18 @@ var judgeCommand = (host, command2) => {
     return refuse({ kind: "reviews-command", facts: {} });
   }
   return ownerVerdict(text3);
+};
+
+// src/hosts/promise.ts
+var ALLOWED = { allow: true };
+var SILENT = { text: "", code: 0, err: "" };
+var allowWhenBroken = (judge2) => {
+  const judged = attempt(judge2);
+  return judged.ok ? judged.value : ALLOWED;
+};
+var silentWhenBroken = (answer6) => {
+  const answered = attempt(answer6);
+  return answered.ok ? answered.value : SILENT;
 };
 
 // src/hosts/closed-words.ts

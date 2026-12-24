@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { blobHashes } from './internals/gate/blobs.mjs';
 import { statusPaths } from './internals/gate/git-output.mjs';
 import { codePaths, isExpired, isSame, isSnapshotName, MAX_HASHED_BYTES, recordedEntry, snapshotName, withinBudget } from './internals/gate/snapshot.mjs';
-import { describeViolation, ownerNotice } from './internals/gate/violation.mjs';
+import { describeViolation, ownerNotice } from './internals/hosts/report-words.mjs';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 

@@ -1,7 +1,7 @@
 export { countsForBudget, overBudget, type Size } from './budget';
 export { allPassed, CHECK_TIMEOUT_MS, type CheckResult } from './checks';
 export type { LastEdit } from './edit-record';
-export { driftSince, isFingerprint, type Drift, type Fingerprint } from './fingerprint';
+export { driftSince, firstFew, isFingerprint, type Drift, type Fingerprint } from './fingerprint';
 export type { ReviewDrift } from './review-drift';
 export { isSkipLine } from './skips';
 export type { Skip, Tampering } from './tampering';
@@ -10,7 +10,7 @@ export { ONLINE_ONLY, onlineSim, OWNER_ONLY, ownerAction, ownerSkill } from './o
 export type { OwnerEntry } from './owner';
 export type { Pipelines } from './shell/collector';
 export { MAX_READ, ownerWord } from './shell/owner-word';
-export { describeViolation, ownerNotice, type Changes } from './violation';
+export type { Changes } from './violation';
 export { judgeCommand } from './command';
 export { ALLOW } from './refusal';
 export type { Closed, ClosedFacts, Refusal, RefusalFacts, Verdict } from './refusal';
