@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Provider } from '../../phase';
+import type { Question } from '../question';
 import { duration, programGone } from '../outside';
 import { run, type Run } from './process';
 
@@ -14,12 +15,6 @@ export type Program = {
   readonly provider: CommandProvider;
   // Where the program was found when the owner allowed it.
   readonly path: string;
-};
-
-export type Question = {
-  readonly model: string;
-  readonly brief: string;
-  readonly env: NodeJS.ProcessEnv;
 };
 
 export type Reply = { readonly reply: string; readonly changed: boolean };

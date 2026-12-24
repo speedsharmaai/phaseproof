@@ -1,15 +1,10 @@
 // Asks a reviewer that is reached over HTTP.
 import { isRecord, parseJson, attempt } from '../../kernel';
 import { hostOf, type Provider } from '../../phase';
+import type { Question } from '../question';
 import { duration } from '../outside';
 
 export type HttpProvider = Extract<Provider, { readonly kind: 'http' }>;
-
-export type Question = {
-  readonly model: string;
-  readonly brief: string;
-  readonly env: NodeJS.ProcessEnv;
-};
 
 type Answer = {
   readonly status: number;

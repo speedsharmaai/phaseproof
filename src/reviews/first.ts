@@ -6,12 +6,12 @@ export const stale = (kind: string): string =>
     ? 'the docs changed after the docs review. Run: phaseproof review docs'
     : 'code changed after the code review was saved. Run: phaseproof review code';
 
-type Asked = { readonly phase: string; readonly kind: string; readonly review: string };
+type FirstText = { readonly phase: string; readonly kind: string; readonly review: string };
 
 // The last record of this very text as the first review of the phase.
 export const fetchedEntry = (
   entries: readonly LedgerEntry[],
-  { phase, kind, review }: Asked,
+  { phase, kind, review }: FirstText,
 ): LedgerEntry | undefined =>
   entries
     .filter(

@@ -6,7 +6,7 @@ import { reviewFile, where } from '../../phase';
 import { appendLedger, bumpCount, ledgerFile, reasonOf } from '../../phase/io';
 import { outsideFile } from '../outside';
 import { verdictOf, type Outcome } from '../verdict';
-import type { Prepared, Review, Reviewer } from './ask';
+import type { Prepared, Reviewer, ReviewRun } from './ask';
 import { recordHistory } from './history';
 
 export type Received = {
@@ -22,7 +22,7 @@ export const headed = ({ provider, model }: Reviewer, reply: string): string =>
 const because = (error: unknown): string => reasonOf(error).replace(/^is /, '');
 
 // Each answers why it failed, or null. The caller tells every failure at the end.
-const appendRecord = (review: Review, received: Received, verdict: string): string | null => {
+const appendRecord = (review: ReviewRun, received: Received, verdict: string): string | null => {
   const { root, phase, kind } = review;
   const { reviewer, prepared, file } = received;
   const { key, round, fingerprint, settings, provider } = prepared;
@@ -48,7 +48,7 @@ const appendRecord = (review: Review, received: Received, verdict: string): stri
   }
 };
 
-const saveFile = (review: Review, received: Received, verdict: string): string | null => {
+const saveFile = (review: ReviewRun, received: Received, verdict: string): string | null => {
   const { root, phase, kind } = review;
   const { reviewer, prepared, file } = received;
   const target = reviewer.first
@@ -65,13 +65,13 @@ const saveFile = (review: Review, received: Received, verdict: string): string |
   }
 };
 
-export type Saved = {
+export type Kept = {
   readonly outcome: Outcome;
   readonly isCounted: boolean;
   readonly failure: string | null;
 };
 
-export const save = (review: Review, received: Received): Saved => {
+export const save = (review: ReviewRun, received: Received): Kept => {
   const { prepared, file } = received;
   const { key, fingerprint, settings } = prepared;
   const outcome = verdictOf(file);

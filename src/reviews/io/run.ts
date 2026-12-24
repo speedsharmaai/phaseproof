@@ -4,10 +4,10 @@ import { readJson } from '../../kernel/io';
 import { approvalFile, reviewFile, type Outside } from '../../phase';
 import { assertWritable, configChanged, loadProviders, loadRoles, phaseDir } from '../../phase/io';
 import { MAX_ROUNDS, messageOf, outsideFile, plural } from '../outside';
-import { ask, briefFor, prepare, type Review, type Reviewer } from './ask';
+import { ask, briefFor, prepare, type ReviewRun, type Reviewer } from './ask';
 import { firstReviewer } from './first';
 import { takeLock } from './lock';
-import { headed, save, type Saved } from './save';
+import { headed, save, type Kept } from './save';
 
 export const reviewersFor = (root: string, role: string): readonly Outside[] => {
   const roles = loadRoles(root);
@@ -18,14 +18,14 @@ export const reviewersFor = (root: string, role: string): readonly Outside[] => 
 
 type Told = {
   readonly name: string;
-  readonly saved: Saved;
+  readonly saved: Kept;
   readonly round: number;
   readonly seconds: string;
   readonly leftOut: number;
   readonly isChanged: boolean;
 };
 
-const tell = (out: Review['out'], told: Told): void => {
+const tell = (out: ReviewRun['out'], told: Told): void => {
   const { name, saved, round, seconds, leftOut, isChanged } = told;
   const { verdict, blockers } = saved.outcome;
   const left = leftOut ? `, ${plural(leftOut, 'file')} left out of the brief` : '';
@@ -46,7 +46,7 @@ const tell = (out: Review['out'], told: Told): void => {
 };
 
 // Answers what went wrong after the reply came.
-const reviewOne = async (review: Review, reviewer: Reviewer): Promise<string | null> => {
+const reviewOne = async (review: ReviewRun, reviewer: Reviewer): Promise<string | null> => {
   const prepared = prepare(review, reviewer);
   const { provider, round } = prepared;
   const brief = briefFor(review, reviewer, provider);
@@ -103,7 +103,7 @@ const chosen = (root: string, wanted: Wanted): readonly Reviewer[] => {
   return named;
 };
 
-const failureOf = async (review: Review, reviewer: Reviewer): Promise<string | null> => {
+const failureOf = async (review: ReviewRun, reviewer: Reviewer): Promise<string | null> => {
   try {
     return await reviewOne(review, reviewer);
   } catch (error) {
@@ -112,7 +112,7 @@ const failureOf = async (review: Review, reviewer: Reviewer): Promise<string | n
 };
 
 // One at a time, in order.
-const askEach = (review: Review, reviewers: readonly Reviewer[]): Promise<readonly string[]> =>
+const askEach = (review: ReviewRun, reviewers: readonly Reviewer[]): Promise<readonly string[]> =>
   reviewers.reduce(async (before: Promise<readonly string[]>, reviewer) => {
     const failures = await before;
     const failure = await failureOf(review, reviewer);

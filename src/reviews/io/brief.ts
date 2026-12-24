@@ -79,7 +79,7 @@ const codeParts = (root: string, base: string): readonly Part[] => {
   return [...diffs, ...added];
 };
 
-export type Reviewing = {
+export type BriefRequest = {
   readonly kind: string;
   readonly phase: string;
   readonly provider: { readonly kind: string };
@@ -108,7 +108,7 @@ const changed = (root: string, base: unknown): Gathered => {
 };
 
 // The instructions and the phase's own documents.
-const documents = (root: string, { kind, phase }: Reviewing): readonly Section[] => {
+const documents = (root: string, { kind, phase }: BriefRequest): readonly Section[] => {
   const agent = readText(pluginFile('agents', `${AGENT_OF[kind]}.md`));
   if (!agent) {
     throw new Error(
@@ -126,7 +126,7 @@ const documents = (root: string, { kind, phase }: Reviewing): readonly Section[]
   ];
 };
 
-export const buildBrief = (root: string, reviewing: Reviewing): Brief => {
+export const buildBrief = (root: string, reviewing: BriefRequest): Brief => {
   const { kind, phase, provider, base = null } = reviewing;
   const own = documents(root, reviewing);
   const { sections, left } = kind === 'docs' ? learned(root) : changed(root, base);

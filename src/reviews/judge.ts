@@ -3,7 +3,7 @@ import { sha256 } from '../kernel';
 import { where, type LedgerEntry, type Outside, type Provider } from '../phase';
 import { verdictOf } from './verdict';
 
-export type Asked = {
+export type Provenance = {
   readonly reviewer: Outside;
   readonly kind: string;
   readonly last: LedgerEntry | undefined;
@@ -24,7 +24,7 @@ export const askedProblem = ({
   last,
   provider,
   isAllowed,
-}: Asked): string | null => {
+}: Provenance): string | null => {
   const { provider: name, model, settings } = reviewer;
   if (!last) return `has not reviewed this ${kind}. Run: phaseproof review ${kind}`;
   if (!provider || !isAllowed()) {
@@ -40,7 +40,7 @@ export const askedProblem = ({
   return null;
 };
 
-export type Saved = {
+export type StoredReview = {
   readonly reviewer: Outside;
   readonly kind: string;
   readonly last: LedgerEntry;
@@ -68,7 +68,13 @@ const saidNo = (reviewer: Outside, text: string): Finding => {
 };
 
 // What is wrong with the review that was saved.
-export const savedFinding = ({ reviewer, kind, last, text, fingerprint }: Saved): Finding => {
+export const savedFinding = ({
+  reviewer,
+  kind,
+  last,
+  text,
+  fingerprint,
+}: StoredReview): Finding => {
   if (!text || sha256(text) !== last['review']) {
     return failing(
       `its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${reviewer.provider} to ask again`,

@@ -26,7 +26,7 @@ export const firstReviewer = (root: string, kind: string): FirstReviewer | null 
 export const strictFirst = (root: string, kind: string): boolean =>
   hostsOther(root) || Boolean(firstEntry(root, kind));
 
-type Review = {
+type Candidate = {
   readonly phase: string;
   readonly kind: string;
   readonly review: string;
@@ -35,7 +35,7 @@ type Review = {
 };
 
 // What the script's own record of this text says.
-const fetched = (kind: string, entry: Readonly<Record<string, unknown>>, now: Review['now']) => {
+const fetched = (kind: string, entry: Readonly<Record<string, unknown>>, now: Candidate['now']) => {
   const current = entry['fingerprint'] === now();
   const via = 'fetched';
   if (kind === 'code') return { ok: true, via, stale: current ? null : stale(kind) } as const;
@@ -43,7 +43,7 @@ const fetched = (kind: string, entry: Readonly<Record<string, unknown>>, now: Re
 };
 
 // What the record a session's file tool left says, or null when it is not about this text.
-const saved = (root: string, { phase, kind, review, now }: Review): FirstReview | null => {
+const saved = (root: string, { phase, kind, review, now }: Candidate): FirstReview | null => {
   const file = kind === 'docs' ? docsRecordFile(root, phase) : reviewRecordFile(root, phase);
   const record = readJson(file, null);
   if (!isRecord(record) || record['review'] !== review) return null;
@@ -57,7 +57,7 @@ const saved = (root: string, { phase, kind, review, now }: Review): FirstReview 
 const lookUp = (
   root: string,
   entries: Parameters<typeof fetchedEntry>[0],
-  asked: Review,
+  asked: Candidate,
 ): FirstReview => {
   const { kind } = asked;
   const entry = fetchedEntry(entries, asked);
@@ -67,12 +67,12 @@ const lookUp = (
   return own ?? { ok: false, why: notFetched(kind, hasFirst) };
 };
 
-type Reviewing = { readonly phase: string; readonly kind: string };
+type PhaseReview = { readonly phase: string; readonly kind: string };
 type Text = { readonly text: string; readonly approval: unknown };
 
 export const firstReview = (
   root: string,
-  { phase, kind }: Reviewing,
+  { phase, kind }: PhaseReview,
   { text, approval }: Text,
 ): FirstReview => {
   const ledger = readLedger(root);

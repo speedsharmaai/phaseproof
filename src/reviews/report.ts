@@ -1,4 +1,5 @@
 // The table of phases and their reviews that `report` prints.
+import { plural } from './outside';
 import type { Entry } from './history';
 
 export type Phase = {
@@ -8,8 +9,6 @@ export type Phase = {
   // What the gate recorded, when it has passed.
   readonly gateWarnings: number | null;
 };
-
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const failedIn = (entries: readonly Entry[]): number =>
   entries.filter((entry) => entry.verdict === 'FAIL').length;

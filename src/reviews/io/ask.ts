@@ -25,7 +25,7 @@ export type Reviewer = {
   readonly first?: boolean;
 };
 
-export type Review = {
+export type ReviewRun = {
   readonly root: string;
   readonly phase: string;
   readonly kind: string;
@@ -48,7 +48,7 @@ export type Prepared = {
   readonly seen: Fingerprint | null;
 };
 
-const allowedProvider = ({ root, providers }: Review, name: string): Provider => {
+const allowedProvider = ({ root, providers }: ReviewRun, name: string): Provider => {
   const provider = providers[name];
   const state = provider ? allowState(root, provider, name) : 'not allowed';
   if (state !== 'allowed' || !provider) throw new Error(refusalFor(name, state));
@@ -59,7 +59,7 @@ type Entries = Extract<Ledger, { readonly ok: true }>['entries'];
 
 type Named = { readonly key: Key; readonly name: string };
 
-const roundOf = (review: Review, entries: Entries, { key, name }: Named): number => {
+const roundOf = (review: ReviewRun, entries: Entries, { key, name }: Named): number => {
   const used = Math.max(roundsUsed(entries, key), gitCount(review.root, key));
   if (used < MAX_ROUNDS) return used + 1;
   throw new Error(
@@ -68,7 +68,7 @@ const roundOf = (review: Review, entries: Entries, { key, name }: Named): number
 };
 
 // The same question about the same input would get the same answer, and costs a round.
-const assertChanged = (review: Review, entries: Entries, asked: Asked): void => {
+const assertChanged = (review: ReviewRun, entries: Entries, asked: RoundInput): void => {
   const { root, phase, kind } = review;
   const { key, reviewer, fingerprint, settings } = asked;
   const last = lastAsked(entries, key, settings);
@@ -82,14 +82,14 @@ const assertChanged = (review: Review, entries: Entries, asked: Asked): void => 
   );
 };
 
-type Asked = {
+type RoundInput = {
   readonly key: Key;
   readonly reviewer: Reviewer;
   readonly fingerprint: string;
   readonly settings: string;
 };
 
-const fingerprinted = ({ root, phase, kind, base }: Review): string => {
+const fingerprinted = ({ root, phase, kind, base }: ReviewRun): string => {
   const fingerprint = fingerprintOf(root, phase, { kind, base });
   if (fingerprint) return fingerprint;
   throw new Error(
@@ -98,7 +98,7 @@ const fingerprinted = ({ root, phase, kind, base }: Review): string => {
 };
 
 // Everything that can refuse the question, before anything is sent.
-export const prepare = (review: Review, reviewer: Reviewer): Prepared => {
+export const prepare = (review: ReviewRun, reviewer: Reviewer): Prepared => {
   const { root, phase, kind, base } = review;
   const name = reviewer.provider;
   const provider = allowedProvider(review, name);
@@ -113,7 +113,7 @@ export const prepare = (review: Review, reviewer: Reviewer): Prepared => {
   return { provider, key, round, fingerprint, settings, seen };
 };
 
-export const briefFor = (review: Review, reviewer: Reviewer, provider: Provider): Brief => {
+export const briefFor = (review: ReviewRun, reviewer: Reviewer, provider: Provider): Brief => {
   const { root, phase, kind, base } = review;
   const brief = buildBrief(root, { kind, phase, provider, base });
   checkSize(brief, provider.maxChars, reviewer.provider);
@@ -128,7 +128,10 @@ const programPath = (root: string, name: string): string => {
 
 type Call = { readonly reviewer: Reviewer; readonly provider: Provider; readonly brief: string };
 
-export const ask = async (review: Review, { reviewer, provider, brief }: Call): Promise<Reply> => {
+export const ask = async (
+  review: ReviewRun,
+  { reviewer, provider, brief }: Call,
+): Promise<Reply> => {
   const { root, env } = review;
   const question = { model: reviewer.model, brief, env };
   if (provider.kind === 'http') {

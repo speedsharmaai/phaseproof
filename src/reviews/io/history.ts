@@ -13,10 +13,10 @@ export const historyFile = (root: string): string => ppPath(root, 'runs', 'revie
 
 export const readHistory = (root: string): Entry[] => entriesIn(readText(historyFile(root)) ?? '');
 
-type Saved = { readonly phase: string; readonly kind: ReviewKind };
+type ReviewFile = { readonly phase: string; readonly kind: ReviewKind };
 
 // The review a path names, in a project phaseproof is on in.
-const savedReview = (root: string, file: unknown): Saved | null => {
+const savedReview = (root: string, file: unknown): ReviewFile | null => {
   const path = toProjectPath(root, String(file ?? ''));
   const found = path ? REVIEW.exec(path) : null;
   if (!found || !isActive(root)) return null;

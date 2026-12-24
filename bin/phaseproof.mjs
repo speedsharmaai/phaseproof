@@ -5574,8 +5574,17 @@ var recordHistory = (root2, file) => {
 import { existsSync as existsSync8, readdirSync as readdirSync8, statSync as statSync8 } from "node:fs";
 import { join as join20 } from "node:path";
 
+// src/reviews/outside.ts
+var MAX_ROUNDS = 3;
+var outsideName = (phase, kind, provider) => `phase-${phase}-${kind}.${provider}.md`;
+var outsideFile = (root2, { phase, kind }, provider) => ppPath(root2, "reviews", outsideName(phase, kind, provider));
+var plural = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
+var duration = (ms) => ms >= 6e4 ? plural(Math.round(ms / 6e4), "minute") : plural(Math.max(1, Math.round(ms / 1e3)), "second");
+var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
+var messageOf = (error) => String(typeof error === "object" && error && "message" in error ? error.message : void 0);
+var programGone = (written, name) => `${String(written)}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`;
+
 // src/reviews/report.ts
-var plural = (count2, word) => `${count2} ${word}${count2 === 1 ? "" : "s"}`;
 var failedIn = (entries3) => entries3.filter((entry2) => entry2.verdict === "FAIL").length;
 var blockersIn = (entries3) => entries3.reduce((total, entry2) => total + entry2.blockers, 0);
 var reviewed = (code) => code.length ? `${plural(code.length, "review")}, ${failedIn(code)} failed, ${plural(blockersIn(code), "blocker finding")}` : "-";
@@ -5749,7 +5758,13 @@ var saidNo = (reviewer, text2) => {
   const warning = reviewer.required ? null : `${nameOf2(reviewer)} says ${said}${list2}`;
   return { why, warning };
 };
-var savedFinding = ({ reviewer, kind, last, text: text2, fingerprint }) => {
+var savedFinding = ({
+  reviewer,
+  kind,
+  last,
+  text: text2,
+  fingerprint
+}) => {
   if (!text2 || sha256(text2) !== last["review"]) {
     return failing(
       `its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${reviewer.provider} to ask again`
@@ -5760,16 +5775,6 @@ var savedFinding = ({ reviewer, kind, last, text: text2, fingerprint }) => {
   }
   return saidNo(reviewer, text2);
 };
-
-// src/reviews/outside.ts
-var MAX_ROUNDS = 3;
-var outsideName = (phase, kind, provider) => `phase-${phase}-${kind}.${provider}.md`;
-var outsideFile = (root2, { phase, kind }, provider) => ppPath(root2, "reviews", outsideName(phase, kind, provider));
-var plural2 = (count2, unit) => `${count2} ${unit}${count2 === 1 ? "" : "s"}`;
-var duration = (ms) => ms >= 6e4 ? plural2(Math.round(ms / 6e4), "minute") : plural2(Math.max(1, Math.round(ms / 1e3)), "second");
-var refusalFor = (name, state) => state === "not allowed" ? `${name} is not allowed. The owner runs: /phaseproof:allow ${name}` : `${name}'s settings changed since the owner allowed it. The owner looks at the change and runs: /phaseproof:allow ${name}`;
-var messageOf = (error) => String(typeof error === "object" && error && "message" in error ? error.message : void 0);
-var programGone = (written, name) => `${String(written)}, where ${name} was allowed, is gone. The owner runs phaseproof allow ${name} again`;
 
 // src/reviews/io/judge.ts
 var findingOn = (records, judging, reviewer) => {
@@ -6304,9 +6309,9 @@ var reviewersFor = (root2, role2) => {
 var tell = (out, told) => {
   const { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged } = told;
   const { verdict, blockers } = saved2.outcome;
-  const left = leftOut ? `, ${plural2(leftOut, "file")} left out of the brief` : "";
+  const left = leftOut ? `, ${plural(leftOut, "file")} left out of the brief` : "";
   out(
-    `${name.padEnd(10)} ${verdict.padEnd(5)} ${plural2(blockers.length, "blocker")}, ${seconds2}s, round ${round}/${MAX_ROUNDS}${left}`
+    `${name.padEnd(10)} ${verdict.padEnd(5)} ${plural(blockers.length, "blocker")}, ${seconds2}s, round ${round}/${MAX_ROUNDS}${left}`
   );
   for (const blocker of blockers.slice(0, 3)) out(`           ${blocker.trim()}`);
   if (!saved2.isCounted) {
@@ -6424,7 +6429,7 @@ var outsideReport = (root2) => {
     groups.set(key3, group2);
   }
   return [...groups].map(
-    ([key3, list2]) => `outside: phase ${key3}: ${plural2(list2.length, "review")}, last ${list2.at(-1)?.["verdict"]}`
+    ([key3, list2]) => `outside: phase ${key3}: ${plural(list2.length, "review")}, last ${list2.at(-1)?.["verdict"]}`
   );
 };
 var describeOutside = (root2, reviewer) => {
@@ -10420,7 +10425,7 @@ var clip2 = (value2, max) => {
 };
 var t = (value2, max = 600) => esc(clip2(value2, max));
 var json = (value2, max = 4e3) => esc(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
-var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var plural2 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var duration2 = (ms) => !Number.isFinite(ms) ? "" : ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
 var when2 = (iso) => {
   const d = new Date(iso);
@@ -10487,7 +10492,7 @@ function top(model) {
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
-<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural3(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
+<div class="verdict${incomplete ? " incomplete" : failed2 ? " fail" : ""}" role="status"><strong>${incomplete ? "NOT COMPLETE" : failed2 ? "FAILED" : "PASSED"}</strong><p>${passed2} of ${plural2(model.cases.length + notRun.length, "test case")} passed.</p>${notRun.length ? `<p>Did not run: ${t(notRun.join(", "))}. This is not a full test of the phase.</p>` : ""}${problems}</div>
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
@@ -10540,7 +10545,7 @@ ${model.cases.map((c, i) => `<li><a href="#case-${i + 1}">${i + 1}. ${t(c.title,
 ${model.cases.map((c, i) => caseBlock(c, i, src)).join("\n")}
 ${rest(model)}
 <footer>
-<p>${plural3(replaced, "replacement")} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
+<p>${plural2(replaced, "replacement")} made to keep secrets out of this page. Hidden values show as &lt;redacted&gt;.</p>
 <p>${LIMIT}</p>
 <p>This cannot see inside a screenshot or a video: look at them before you pass the report on.</p>
 <p>Report ${esc(reportId2)}. Made by phaseproof. Nothing here is loaded from the internet.</p>
@@ -10640,19 +10645,19 @@ function renameRetry(from, to, rename = renameSync2, attempts = 6) {
     }
   }
 }
-var plural4 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 function redactionNotes(found2, hide) {
   const notes = [];
   const named = (files) => hide.text(`${files.slice(0, 10).join(", ")}${files.length > 10 ? ` and ${files.length - 10} more` : ""}`);
   const share = "so values from there may show on this page. Read it through before you share it.";
-  if (found2.unread.length) notes.push(`${plural4(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
+  if (found2.unread.length) notes.push(`${plural3(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
   for (const { file, names } of found2.unclear) {
     notes.push(hide.text(`${file}: the value of ${names.slice(0, 30).join(", ")}${names.length > 30 ? ` and ${names.length - 30} more` : ""} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`));
   }
-  if (found2.skipped.length) notes.push(`${plural4(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
-  if (found2.crowded.length) notes.push(`${plural4(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
-  if (found2.unsearched) notes.push(`${plural4(found2.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
-  if (found2.dropped) notes.push(`${plural4(found2.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
+  if (found2.skipped.length) notes.push(`${plural3(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
+  if (found2.crowded.length) notes.push(`${plural3(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
+  if (found2.unsearched) notes.push(`${plural3(found2.unsearched, "folder")} not searched for env files, over the limit, ${share}`);
+  if (found2.dropped) notes.push(`${plural3(found2.dropped, "secret value")} skipped, over the limit of ${MAX_SECRETS}, and may show on this page. The "redact" list of sim.json is never skipped.`);
   if (found2.short) notes.push(`${found2.short} ${found2.short === 1 ? "entry" : "entries"} under "redact" in sim.json ${found2.short === 1 ? "is" : "are"} shorter than ${MIN_LENGTH} characters and ${found2.short === 1 ? "is" : "are"} not used.`);
   return notes;
 }
