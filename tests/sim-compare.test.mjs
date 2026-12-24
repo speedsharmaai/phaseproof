@@ -171,8 +171,10 @@ test('the worktree and the containers are removed when the run fails, and when i
   rig.failOn = null;
   const exit = process.exit;
   let code = null;
+  let treesAtExit = 0;
   process.exit = (c) => {
     code = c;
+    treesAtExit = git(rig.root, 'worktree', 'list').trim().split('\n').length;
   };
   t.after(() => (process.exit = exit));
   rig.mutate = () => {
@@ -181,6 +183,7 @@ test('the worktree and the containers are removed when the run fails, and when i
   rig.calls.length = 0;
   await runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out());
   assert.equal(code, 130);
+  assert.equal(treesAtExit, 1, 'the interrupt removed the worktree before it left');
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')), 'the interrupt removed the containers');
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
 });
