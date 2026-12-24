@@ -60,6 +60,7 @@ const folderOf = (cwd: unknown): string => {
   throw new TypeError('the hook message names no folder to read the path from');
 };
 
-// A full path needs no folder, so a message with an unusable one still names it.
+// The folder is asked for even with a full path: on Windows one without a drive takes the
+// folder's. A message with an unusable folder still names a full path.
 export const fileAt = (cwd: unknown, path: string): string =>
-  isAbsolute(path) ? resolve(path) : resolve(folderOf(cwd ?? '.'), path);
+  typeof cwd !== 'string' && isAbsolute(path) ? resolve(path) : resolve(folderOf(cwd ?? '.'), path);

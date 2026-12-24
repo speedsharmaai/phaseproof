@@ -12,7 +12,7 @@ import { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken } from './internals/
 import { reasonFor, sentence } from './internals/hosts/wording.mjs';
 import { run } from './internals/hook.mjs';
 import { initSim, simInit } from './internals/lib/sim/init.mjs';
-import { cli, put, tempProject } from './helpers.mjs';
+import { approvedProject, cli, put, tempProject } from './helpers.mjs';
 
 const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'];
 
@@ -72,6 +72,25 @@ test('an exception inside the gate lets the call through', () => {
   assert.deepEqual(silentWhenBroken(thrown), { text: '', code: 0, err: '' });
   const answered = { text: 'x', code: 2 };
   assert.equal(silentWhenBroken(() => answered), answered);
+});
+
+// A provider whose kind is "toString" crashes the check of the settings (see progress.md). Comparing
+// the signed settings with these runs that check: a real exception from inside the gate.
+test('a gate that throws lets the call through on every tool', (t) => {
+  const root = approvedProject(t);
+  const config = { providers: { x: { kind: 'toString' } }, roles: { 'code-reviewer': [{ provider: 'x', model: 'm' }] } };
+  put(root, '.phaseproof/config.json', JSON.stringify(config));
+  assert.throws(() => judge({ root, write: ['src/a.js'] }), TypeError);
+  // As 1.0.3 answers. Codex's after-shell record asks why code is closed, which throws again, so
+  // only the outer promise answers it.
+  const expected = {
+    claude: { text: '', code: 0 },
+    codex: SILENT,
+    copilot: SILENT,
+    gemini: SILENT,
+    antigravity: { text: '{"decision":"allow"}', code: 0, err: '' },
+  };
+  for (const host of NAMES) assert.deepEqual(run(writeBy(host, root), root, host), expected[host], host);
 });
 
 test('a message without fields is told apart from no message', () => {

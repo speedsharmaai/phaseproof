@@ -1533,7 +1533,7 @@ var folderOf = (cwd) => {
   if (typeof cwd === "string") return cwd;
   throw new TypeError("the hook message names no folder to read the path from");
 };
-var fileAt = (cwd, path) => isAbsolute2(path) ? resolve4(path) : resolve4(folderOf(cwd ?? "."), path);
+var fileAt = (cwd, path) => typeof cwd !== "string" && isAbsolute2(path) ? resolve4(path) : resolve4(folderOf(cwd ?? "."), path);
 
 // src/hosts/codex.ts
 var name = "codex";
