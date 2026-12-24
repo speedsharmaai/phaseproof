@@ -124,3 +124,9 @@ test('the run records are read only when all three are named and hold what a rep
   assert.throws(() => loadRuns(root, { runs: ['a', 'bad', 'a'] }), /the record of run bad is missing or damaged/);
   assert.throws(() => loadRuns(root, null), /the record of the last run is damaged/);
 });
+
+test('a text and a whole value each go through their own redaction', () => {
+  const hide = hideWith({ text: (s) => `text(${s})`, whole: (s) => `whole(${s})`, deep: (v) => [v] });
+  assert.deepEqual([hide.text('a'), hide.whole('b'), hide.deep('c')], ['text(a)', 'whole(b)', ['c']]);
+});
+

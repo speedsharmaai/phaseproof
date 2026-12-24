@@ -20,3 +20,4 @@ export { hideWith, redactionNotes } from '../../../src/proof/redact.ts';
 export { stepsOf } from '../../../src/proof/steps.ts';
 export { storedFingerprint } from '../../../src/proof/stored.ts';
 export { expected, happened, shown } from '../../../src/proof/words.ts';
+export { simHash } from '../../../src/phase/index.ts';

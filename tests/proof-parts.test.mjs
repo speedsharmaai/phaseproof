@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import { approvalId, asJson, badge, changedBadge, clip, crc32, duration, entriesOf, evidence, field, htmlOf, isProofRecord, lines, listOf, markup, needed, parseProofArgs, plainProblem, proofOf, ReportRefusal, sealedFacts, stepItem, table, textValue, USAGE, when, zip } from './internals/proof/index.mjs';
+import { put, tempProject } from './helpers.mjs';
+import { approvalId, asJson, badge, changedBadge, clip, crc32, duration, entriesOf, evidence, field, htmlOf, isProofRecord, lines, listOf, markup, needed, parseProofArgs, plainProblem, proofOf, ReportRefusal, judgeProof, simHash, writeProof, sealedFacts, stepItem, table, textValue, USAGE, when, zip } from './internals/proof/index.mjs';
 
 const refuses = (args, message = USAGE) => assert.throws(() => parseProofArgs(args), (e) => e instanceof ReportRefusal && e.message === message, args.join(' '));
 
@@ -108,3 +109,19 @@ test('a record of the wrong shape is not taken for a proof record', () => {
   for (const change of wrong) assert.ok(!isProofRecord({ ...record, ...change }, '01'), JSON.stringify(change));
   assert.ok(!isProofRecord(null, '01') && !isProofRecord([], '01'));
 });
+
+test('a proof run of a sim/ the owner did not sign is stale, and one of the signed sim/ is judged on its runs', (t) => {
+  const root = tempProject(t);
+  const moved = { fingerprint: { before: 'a', after: 'b' } };
+  const judged = (sim) => {
+    const approval = { phase: '01', proof: { files: {} } };
+    put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify(approval));
+    writeProof(root, approval, compared({ ...moved, sim: { after: sim } }));
+    return judgeProof(root, '01');
+  };
+  const other = judged('other');
+  assert.equal(other.state, 'stale');
+  assert.match(other.why, /^the proof run used a different sim\//);
+  assert.equal(judged(simHash({})).state, 'failed');
+});
+
