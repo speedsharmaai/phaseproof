@@ -47,15 +47,16 @@ const settleKey = (frames: Frame[], row: Row): void => {
   frames.push(child);
 };
 
-// Closes every block this row is not part of.
+// Closes every block this row is not part of. Only the blocks that close are looked at.
 const closeBlocks = (frames: Frame[], row: Row): void => {
-  for (const frame of [...frames].reverse()) {
-    if (accepts(frame, row)) return;
-    if (frame.kind === 'map' && row.indent > frame.indent) {
-      throw new SpecError(`unexpected indentation at: ${row.text}`);
-    }
-    frames.pop();
+  const at = frames.findLastIndex(
+    (frame) => accepts(frame, row) || (frame.kind === 'map' && row.indent > frame.indent),
+  );
+  const stays = frames[at];
+  if (stays && !accepts(stays, row)) {
+    throw new SpecError(`unexpected indentation at: ${row.text}`);
   }
+  frames.splice(at + 1);
 };
 
 const entryRow = (frame: Extract<Frame, { readonly kind: 'map' }>, row: Row): void => {

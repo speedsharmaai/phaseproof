@@ -58,3 +58,15 @@ export { MAX_DEPTH, REDACTED, redact, SECRET_KEY } from './scenarios/redact';
 export { parseSpec } from './scenarios/spec';
 export { SpecError } from './scenarios/spec-value';
 export { stubsFromCalls, stubsFromSpec, type Stub } from './scenarios/stubs';
+export { MOCK_ACTIONS, SERVICE_ACTIONS } from './scenarios/actions';
+export {
+  BROWSER_TIMEOUT,
+  LIMITS,
+  REF,
+  SCENARIO_KEYS,
+  SCENARIOS,
+  STEP_KINDS,
+} from './scenarios/limits';
+export { checkNoiseAgainst, type Loaded } from './scenarios/noise';
+export { captureOf } from './scenarios/references';
+export { checkScenario, formatScenarioProblems, ScenarioError } from './scenarios/scenario';

@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // src/kernel/json.ts
-var parseJson = (text2) => JSON.parse(text2);
+var parseJson = (text) => JSON.parse(text);
 var isRecord = (value2) => Boolean(value2) && typeof value2 === "object" && !Array.isArray(value2);
 var canonicalJson = (value2) => {
   if (Array.isArray(value2)) return `[${value2.map(canonicalJson).join(",")}]`;
@@ -28,15 +28,15 @@ var canonicalJson = (value2) => {
 var isOneOf = (values, value2) => values.some((known) => known === value2);
 
 // src/kernel/markdown.ts
-var stripComments = (text2) => text2.replace(/<!--[\s\S]*?(-->|$)/g, "");
-var strip = (text2, reach) => {
-  if (reach === 0) return stripComments(text2);
-  const half = strip(text2, reach - 1);
-  return half === text2 ? half : strip(half, reach - 1);
+var stripComments = (text) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
+var strip = (text, reach) => {
+  if (reach === 0) return stripComments(text);
+  const half = strip(text, reach - 1);
+  return half === text ? half : strip(half, reach - 1);
 };
-var stripUntilStable = (text2, reach) => {
-  const next = strip(text2, reach);
-  return next === text2 ? text2 : stripUntilStable(next, reach + 1);
+var stripUntilStable = (text, reach) => {
+  const next = strip(text, reach);
+  return next === text ? text : stripUntilStable(next, reach + 1);
 };
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
@@ -57,7 +57,7 @@ var readOrDefault = (read3, fallback) => {
 };
 
 // src/kernel/paths.ts
-var nfc = (text2) => text2.normalize("NFC");
+var nfc = (text) => text.normalize("NFC");
 var foldName = (name) => nfc(name).toUpperCase().toLowerCase();
 var isBelow = (relativePath) => Boolean(relativePath) && !relativePath.startsWith("..") && !isAbsolute(relativePath);
 var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
@@ -122,13 +122,13 @@ var ordinary = (name, value2, services = []) => {
 // src/kernel/redaction/variants.ts
 var MIN_LENGTH = 6;
 var ESCAPED_SETS = [/[&<>']/g, /[\u0080-\uffff]/g, /[&<>'\u007f-\uffff]/g];
-var hexEscaped = (text2, set, isUpper) => text2.replace(set, (char) => {
+var hexEscaped = (text, set, isUpper) => text.replace(set, (char) => {
   const hex = char.charCodeAt(0).toString(16).padStart(4, "0");
   return `\\u${isUpper ? hex.toUpperCase() : hex}`;
 });
-var unicodeForms = (json2) => [.../* @__PURE__ */ new Set([json2, json2.replaceAll('\\"', "\\u0022")])].flatMap((text2) => [
-  text2,
-  ...ESCAPED_SETS.flatMap((set) => [false, true].map((upper) => hexEscaped(text2, set, upper)))
+var unicodeForms = (json2) => [.../* @__PURE__ */ new Set([json2, json2.replaceAll('\\"', "\\u0022")])].flatMap((text) => [
+  text,
+  ...ESCAPED_SETS.flatMap((set) => [false, true].map((upper) => hexEscaped(text, set, upper)))
 ]);
 var jsonForms = (secret) => {
   const json2 = JSON.stringify(secret).slice(1, -1);
@@ -151,10 +151,10 @@ var urlForms = (secret) => {
 var htmlForm = (secret) => secret.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 var urlSafe = (base64) => base64.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 var base64At = (bytes, offset) => {
-  const whole2 = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64");
+  const whole = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64");
   const first2 = Math.ceil(offset * 8 / 6);
-  const inner = whole2.slice(first2, Math.floor((offset + bytes.length) * 8 / 6));
-  const forms = offset === 0 ? [whole2, inner] : [inner];
+  const inner = whole.slice(first2, Math.floor((offset + bytes.length) * 8 / 6));
+  const forms = offset === 0 ? [whole, inner] : [inner];
   return forms.flatMap((form) => [form, urlSafe(form)]);
 };
 var variants = (secret) => {
@@ -200,16 +200,16 @@ var startsOf = (heads) => {
   const first2 = [...firsts].map((code) => `\\u${code}`).join("");
   return new RegExp(`(?=([${first2}][\\s\\S]{${MIN_LENGTH - 1}}))`, "g");
 };
-var longestAt = ({ text: text2, start: start3 }, sizes) => {
+var longestAt = ({ text, start: start3 }, sizes) => {
   const hit = sizes?.find(
-    ([length, { set, ends }]) => ends.has(text2.charCodeAt(start3 + length - 1)) && set.has(text2.slice(start3, start3 + length))
+    ([length, { set, ends }]) => ends.has(text.charCodeAt(start3 + length - 1)) && set.has(text.slice(start3, start3 + length))
   );
   return hit ? hit[0] : 0;
 };
-var knownSpans = (text2, index) => {
+var knownSpans = (text, index) => {
   const spans = [];
-  for (const { index: start3, 1: head = "" } of text2.matchAll(index.starts)) {
-    const length = longestAt({ text: text2, start: start3 }, index.byHead.get(head));
+  for (const { index: start3, 1: head = "" } of text.matchAll(index.starts)) {
+    const length = longestAt({ text, start: start3 }, index.byHead.get(head));
     if (length === 0) continue;
     const last = spans.at(-1);
     if (last && start3 < last[1]) spans.splice(-1, 1, [last[0], Math.max(last[1], start3 + length)]);
@@ -217,38 +217,38 @@ var knownSpans = (text2, index) => {
   }
   return spans;
 };
-var firstFit = (text2, head, fits) => {
-  const first2 = text2.indexOf(head);
+var firstFit = (text, head, fits) => {
+  const first2 = text.indexOf(head);
   if (first2 === -1 || fits(first2)) return first2;
-  const second = text2.indexOf(head, first2 + 1);
+  const second = text.indexOf(head, first2 + 1);
   if (second === -1) return second;
   const places = /* @__PURE__ */ new Set([second]);
-  for (const at3 of places) {
-    if (at3 === -1 || fits(at3)) return at3;
-    places.add(text2.indexOf(head, at3 + 1));
+  for (const at4 of places) {
+    if (at4 === -1 || fits(at4)) return at4;
+    places.add(text.indexOf(head, at4 + 1));
   }
   return -1;
 };
-var cutStart = (text2, secret, services) => {
-  const from = Math.max(0, text2.length - secret.length + 1);
-  const tail3 = text2.slice(from);
-  const at3 = firstFit(tail3, secret.slice(0, MIN_CUT), (place) => {
+var cutStart = (text, secret, services) => {
+  const from = Math.max(0, text.length - secret.length + 1);
+  const tail3 = text.slice(from);
+  const at4 = firstFit(tail3, secret.slice(0, MIN_CUT), (place) => {
     const begun = tail3.slice(place);
     if (!secret.startsWith(begun)) return false;
     return !begun.includes("://") || !ordinary("", begun, services);
   });
-  return at3 === -1 ? null : from + at3;
+  return at4 === -1 ? null : from + at4;
 };
-var withCutOff = (spans, text2, cut) => {
+var withCutOff = (spans, text, cut) => {
   const start3 = cut.secrets.reduce(
-    (least, secret) => Math.min(least, cutStart(text2, secret, cut.services) ?? text2.length),
-    text2.length
+    (least, secret) => Math.min(least, cutStart(text, secret, cut.services) ?? text.length),
+    text.length
   );
-  if (start3 === text2.length) return spans;
+  if (start3 === text.length) return spans;
   const before = spans.filter((span) => span[0] < start3);
   const last = before.at(-1);
-  if (!last || last[1] <= start3) return [...before, [start3, text2.length]];
-  return [...before.slice(0, -1), [last[0], text2.length]];
+  if (!last || last[1] <= start3) return [...before, [start3, text.length]];
+  return [...before.slice(0, -1), [last[0], text.length]];
 };
 
 // src/kernel/redaction/redactor.ts
@@ -256,24 +256,24 @@ var HIDDEN = "<redacted>";
 var MAX_SECRETS = 2e3;
 var MAX_NESTING = 100;
 var HEADER_LINE = /\b(authorization|proxy-authorization|x-api-key|x-auth-token|set-cookie|cookie)(["']?[ \t]{0,4}[:=][ \t]{0,4}["']?)((?:bearer|basic|token)[ \t]{1,4})?(?![ \t]|(?:bearer|basic|token)[ \t])([^\s"'<>,][^\r\n"'<>,]{5,})/gi;
-var blank = (text2, spans) => {
-  if (spans.length === 0) return text2;
+var blank = (text, spans) => {
+  if (spans.length === 0) return text;
   const parts = spans.map(
-    ([start3], at3) => `${text2.slice(spans[at3 - 1]?.[1] ?? 0, start3)}${HIDDEN}`
+    ([start3], at4) => `${text.slice(spans[at4 - 1]?.[1] ?? 0, start3)}${HIDDEN}`
   );
-  return `${parts.join("")}${text2.slice(spans.at(-1)?.[1])}`;
+  return `${parts.join("")}${text.slice(spans.at(-1)?.[1])}`;
 };
 var hider = (secrets, services, hidden) => {
   const usable = secrets.filter((secret) => secret.length >= MIN_LENGTH).slice(0, MAX_SECRETS);
   const index = indexValues(usable.flatMap(variants));
-  const known = (text2, isCut = true) => {
-    const found2 = knownSpans(text2, index);
-    const spans = isCut ? withCutOff(found2, text2, { secrets: usable, services }) : found2;
+  const known = (text, isCut = true) => {
+    const found2 = knownSpans(text, index);
+    const spans = isCut ? withCutOff(found2, text, { secrets: usable, services }) : found2;
     hidden(spans);
-    return blank(text2, spans);
+    return blank(text, spans);
   };
-  const clean = (text2, isCut) => {
-    const searched = known(text2, isCut);
+  const clean = (text, isCut) => {
+    const searched = known(text, isCut);
     hidden(
       Array.from(searched.matchAll(HEADER_LINE), ({ index: index2, 0: line }) => [
         index2,
@@ -305,8 +305,8 @@ var makeRedactor = (secrets, services = []) => {
     for (const span of spans) stretches.push(span);
   });
   return {
-    text: (text2) => hide.clean(text2, true),
-    whole: (text2) => hide.clean(text2, false),
+    text: (text) => hide.clean(text, true),
+    whole: (text) => hide.clean(text, false),
     deep: (value2) => deepClean(hide, value2, 0),
     get count() {
       return stretches.length;
@@ -315,9 +315,9 @@ var makeRedactor = (secrets, services = []) => {
 };
 
 // src/kernel/text.ts
-var toLf = (text2) => text2.replace(/\r\n/g, "\n");
-var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
-` : text2;
+var toLf = (text) => text.replace(/\r\n/g, "\n");
+var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
+` : text;
 
 // src/phase/names.ts
 var DIR = ".phaseproof";
@@ -361,11 +361,11 @@ var runFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-checks.jso
 var blockFile = (root2, phase) => ppPath(root2, "blocks", `phase-${phase}.json`);
 
 // src/phase/hashes.ts
-var unticked = (text2) => toLf(text2).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
 var hashOf = (signed, normalize) => {
   const parts = [
-    ...signed.docs.map(({ name, text: text2 }) => `${name}
-${normalize(name, text2)}`),
+    ...signed.docs.map(({ name, text }) => `${name}
+${normalize(name, text)}`),
     ...signed.locked.map(({ path, digest }) => `locked ${path}
 ${digest}`),
     ...signed.sim ? [`sim
@@ -374,8 +374,8 @@ ${JSON.stringify(Object.entries(signed.sim))}`] : []
   return sha256(parts.join("\n---\n"));
 };
 var scopeHashesOf = (signed) => ({
-  folded: hashOf(signed, (name, text2) => name === "tasks.md" ? unticked(text2) : toLf(text2)),
-  raw: hashOf(signed, (_name, text2) => text2)
+  folded: hashOf(signed, (name, text) => name === "tasks.md" ? unticked(text) : toLf(text)),
+  raw: hashOf(signed, (_name, text) => text)
 });
 var simHash = (files) => sha256(JSON.stringify(Object.entries(files).sort(([a], [b]) => a < b ? -1 : 1)));
 
@@ -429,26 +429,26 @@ var bulletsIn = (region) => {
   const end = list2.findIndex((line) => !BULLET.test(line));
   return list2.slice(0, end === -1 ? list2.length : end).map((line) => line.replace(BULLET, ""));
 };
-var entries = (text2, name) => {
-  const lines2 = visibleText(text2 ?? "").split("\n");
+var entries = (text, name) => {
+  const lines2 = visibleText(text ?? "").split("\n");
   const head = new RegExp(heading(name));
-  const found2 = lines2.flatMap((line, at3) => {
+  const found2 = lines2.flatMap((line, at4) => {
     const match = head.exec(line);
-    return match ? [{ at: at3, value: match[1] ?? "" }] : [];
+    return match ? [{ at: at4, value: match[1] ?? "" }] : [];
   });
-  return found2.map(({ at: at3, value: value2 }, index) => ({
+  return found2.map(({ at: at4, value: value2 }, index) => ({
     value: value2,
-    bullets: () => bulletsIn(lines2.slice(at3 + 1, found2[index + 1]?.at))
+    bullets: () => bulletsIn(lines2.slice(at4 + 1, found2[index + 1]?.at))
   }));
 };
 var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value2) => Boolean(value2) && value2.toLowerCase() !== "none";
-var scopeList = (text2, name) => entries(text2, name).flatMap(({ value: value2, bullets }) => [...value2.split(","), ...value2.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
-var scopeCommands = (text2, name) => entries(text2, name).flatMap(({ value: value2, bullets }) => value2.trim() ? [value2] : bullets()).map(
+var scopeList = (text, name) => entries(text, name).flatMap(({ value: value2, bullets }) => [...value2.split(","), ...value2.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
+var scopeCommands = (text, name) => entries(text, name).flatMap(({ value: value2, bullets }) => value2.trim() ? [value2] : bullets()).map(
   (command2) => command2.trim().replace(/^`([^`]*)`$/, "$1").trim()
 ).filter(isSomething);
-var scopeField = (text2, name) => {
-  const match = new RegExp(heading(name), "m").exec(visibleText(text2 ?? ""));
+var scopeField = (text, name) => {
+  const match = new RegExp(heading(name), "m").exec(visibleText(text ?? ""));
   return match ? (match[1] ?? "").trim() : null;
 };
 var amount = (value2, unit) => {
@@ -489,12 +489,12 @@ var broken = (why, head) => ({
   entries: [],
   head
 });
-var linkAt = (line, at3, previous) => {
-  const parsed = readOrDefault(() => ({ entry: parseJson(line) }), null);
-  if (!parsed) return { why: `line ${at3 + 1} cannot be read` };
-  const { entry: entry2 } = parsed;
+var linkAt = (line, at4, previous) => {
+  const parsed2 = readOrDefault(() => ({ entry: parseJson(line) }), null);
+  if (!parsed2) return { why: `line ${at4 + 1} cannot be read` };
+  const { entry: entry2 } = parsed2;
   if (!isRecord(entry2) || entry2["prev"] !== previous) {
-    return { why: `line ${at3 + 1} does not follow line ${at3}` };
+    return { why: `line ${at4 + 1} does not follow line ${at4}` };
   }
   return { entry: entry2 };
 };
@@ -505,9 +505,9 @@ var checkAnchor = (chain, count2, anchor) => {
 };
 var readChain = (lines2, anchor) => {
   const heads = ["", ...lines2.map((line) => sha256(line))];
-  const links = lines2.map((line, at3) => linkAt(line, at3, heads[at3] ?? ""));
+  const links = lines2.map((line, at4) => linkAt(line, at4, heads[at4] ?? ""));
   const [failed2] = links.flatMap(
-    (link, at3) => "why" in link ? [broken(link.why, heads[at3] ?? "")] : []
+    (link, at4) => "why" in link ? [broken(link.why, heads[at4] ?? "")] : []
   );
   if (failed2) return failed2;
   const entries2 = links.flatMap((link) => "entry" in link ? [link.entry] : []);
@@ -619,9 +619,9 @@ var headerFinding = (headers) => {
   return headers === void 0 || isTextObject ? [] : [["headers", "must be an object of text values"]];
 };
 var argumentsFinding = (command2) => {
-  const isList = Array.isArray(command2) && command2.length > 0 && command2.every((argument) => typeof argument === "string" && argument);
+  const isList2 = Array.isArray(command2) && command2.length > 0 && command2.every((argument) => typeof argument === "string" && argument);
   const message = 'must be a list of arguments, the program first, like ["codex", "exec", "{prompt}"]';
-  return isList ? [] : [["command", message]];
+  return isList2 ? [] : [["command", message]];
 };
 var commandFindings = ({ command: command2, input }) => {
   const isKnownInput = input === void 0 || input === "stdin" || input === "arg";
@@ -684,8 +684,8 @@ var resolveOne = (name, entry2) => {
 var resolveProviders = (raw) => {
   const given = isRecord(raw) ? raw : {};
   const notObject = raw !== void 0 && !isRecord(raw) ? [{ key: "providers", message: "must be an object with one entry per provider" }] : [];
-  const names = [.../* @__PURE__ */ new Set([...Object.keys(BUILTIN), ...Object.keys(given)])];
-  const resolved = names.map((name) => [name, resolveOne(name, given[name])]);
+  const names2 = [.../* @__PURE__ */ new Set([...Object.keys(BUILTIN), ...Object.keys(given)])];
+  const resolved = names2.map((name) => [name, resolveOne(name, given[name])]);
   return {
     providers: Object.fromEntries(
       resolved.flatMap(([name, one]) => one.state === "sound" ? [[name, one.provider]] : [])
@@ -788,13 +788,13 @@ var formatRoles = (table2) => {
 var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
 var isRefused = (key2, refused2) => refused2.some((other) => other.startsWith(`${key2}.`));
 var providerProblem = (key2, provider, known) => {
-  const at3 = `${key2}.provider`;
+  const at4 = `${key2}.provider`;
   if (typeof provider !== "string" || !provider) {
-    return [{ key: at3, message: "must name a provider" }];
+    return [{ key: at4, message: "must name a provider" }];
   }
   if (!known || known.includes(provider)) return [];
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
-  return [{ key: at3, message }];
+  return [{ key: at4, message }];
 };
 var unknownFields = (key2, entry2, allowed) => Object.keys(entry2).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key2}.${field2}`, message: allowed.message }));
 var entryProblems = (key2, entry2, known) => {
@@ -833,9 +833,9 @@ var oneOutside = (slot, extra, isRepeat) => {
 var outsideOf = (role2, extras2, context) => {
   const seen = /* @__PURE__ */ new Set();
   const results = [];
-  for (const [at3, extra] of extras2.entries()) {
+  for (const [at4, extra] of extras2.entries()) {
     const provider = isRecord(extra) ? extra["provider"] : void 0;
-    const slot = { role: role2, key: `roles.${role2}.${at3 + 1}`, context };
+    const slot = { role: role2, key: `roles.${role2}.${at4 + 1}`, context };
     results.push(oneOutside(slot, extra, typeof provider === "string" && seen.has(provider)));
     if (typeof provider === "string") seen.add(provider);
   }
@@ -847,22 +847,22 @@ var outsideOf = (role2, extras2, context) => {
 
 // src/phase/roles/resolve.ts
 var LISTS = ["doc-reviewer", "code-reviewer"];
-var firstReviewer = (row3, entry2, at3) => {
+var firstReviewer = (row3, entry2, at4) => {
   if (!LISTS.includes(row3.role)) {
     const message2 = "is only for doc-reviewer and code-reviewer";
-    return { row: row3, problems: [{ key: `${at3.prefix}.provider`, message: message2 }] };
+    return { row: row3, problems: [{ key: `${at4.prefix}.provider`, message: message2 }] };
   }
   const message = 'is not a setting of a first reviewer that names a provider. Use "provider" and "model"';
   const { provider, model } = entry2;
   const problems = [
-    ...unknownFields(at3.prefix, entry2, { fields: ENTRY_KEYS.first, message }),
-    ...providerProblem(at3.prefix, provider, at3.context.known)
+    ...unknownFields(at4.prefix, entry2, { fields: ENTRY_KEYS.first, message }),
+    ...providerProblem(at4.prefix, provider, at4.context.known)
   ];
   if (typeof model !== "string" || !OUTSIDE_MODEL.test(model)) {
     const wanted = "must be the provider's model name (letters, digits and . : / @ + - only)";
-    return { row: row3, problems: [...problems, { key: `${at3.prefix}.model`, message: wanted }] };
+    return { row: row3, problems: [...problems, { key: `${at4.prefix}.model`, message: wanted }] };
   }
-  const isSound = problems.length === 0 && !isRefused(at3.prefix, at3.context.refused);
+  const isSound = problems.length === 0 && !isRefused(at4.prefix, at4.context.refused);
   if (!isSound || typeof provider !== "string") return { row: row3, problems };
   return { row: { ...row3, first: { provider, model }, source: "config" }, problems };
 };
@@ -890,12 +890,12 @@ var tierChoice = (row3, entry2, prefix) => {
   const effort = chosenEffort(model.row, entry2["effort"], prefix);
   return { row: effort.row, problems: [...fields2, ...model.problems, ...effort.problems] };
 };
-var headOf = (row3, entry2, at3) => {
+var headOf = (row3, entry2, at4) => {
   if (!isRecord(entry2)) {
     const message = 'must be an object like {"model": "sonnet", "effort": "high"}';
-    return { row: row3, problems: [{ key: at3.prefix, message }] };
+    return { row: row3, problems: [{ key: at4.prefix, message }] };
   }
-  return entry2["provider"] === void 0 ? tierChoice(row3, entry2, at3.prefix) : firstReviewer(row3, entry2, at3);
+  return entry2["provider"] === void 0 ? tierChoice(row3, entry2, at4.prefix) : firstReviewer(row3, entry2, at4);
 };
 var listProblem = (name, entries2) => {
   if (!LISTS.includes(name)) {
@@ -960,9 +960,9 @@ var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
 
 // src/gate/budget.ts
 var countsForBudget = (relativePath, docPaths) => relativePath !== ".phaseproof" && !relativePath.startsWith(".phaseproof/") && !isDoc(relativePath, docPaths);
-var linesIn = (text2) => {
-  if (!text2 || text2.includes("\0")) return 0;
-  return text2.split("\n").length - (text2.endsWith("\n") ? 1 : 0);
+var linesIn = (text) => {
+  if (!text || text.includes("\0")) return 0;
+  return text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 };
 var overBudget = (budget, used) => {
   if (!budget || !used) return null;
@@ -1230,9 +1230,9 @@ import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "nod
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
 var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
-var writeText = (file, text2) => {
+var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text2);
+  writeFileSync(file, text);
 };
 var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
 `);
@@ -1244,9 +1244,9 @@ var canTakeLine = (file) => {
 };
 var ensureLine = (file, line) => {
   if (!canTakeLine(file)) return;
-  const text2 = readText(file) ?? "";
-  if (text2.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
-  writeText(file, `${endWithNewline(text2)}${line}
+  const text = readText(file) ?? "";
+  if (text.split(/\r?\n/).some((existing) => existing.trim() === line)) return;
+  writeText(file, `${endWithNewline(text)}${line}
 `);
 };
 
@@ -1420,8 +1420,8 @@ var entryDigest = (file) => {
   return found2.size > MAX_BYTES ? `too-large:${found2.size}` : contentDigest(file, found2);
 };
 var walk = (state, folder) => {
-  const names = readOrDefault(() => readdirSync2(join6(state.root, folder)).sort(), []);
-  for (const name of names) {
+  const names2 = readOrDefault(() => readdirSync2(join6(state.root, folder)).sort(), []);
+  for (const name of names2) {
     const path = `${folder}/${name}`;
     state.seen.push(path);
     if (state.seen.length > MAX_FILES) {
@@ -1809,8 +1809,8 @@ var unsignedStartIn = (lines2, approval, phase) => {
   }
   return null;
 };
-var lastStartOf = (text2, role2, phase) => {
-  const starts = text2.split("\n").map(startIn);
+var lastStartOf = (text, role2, phase) => {
+  const starts = text.split("\n").map(startIn);
   const found2 = starts.findLast(
     (entry2) => entry2?.["role"] === role2 && entry2["phase"] === phase && isChoice(entry2)
   );
@@ -1826,8 +1826,8 @@ var appliedState = (root2) => {
 };
 var unsignedStart = (root2, phase, approval) => unsignedStartIn(recordLines(root2), approval, phase);
 var appliedFor = (root2, role2, phase) => {
-  const text2 = readText(appliedFile(root2));
-  return text2 === null ? null : lastStartOf(text2, role2, phase);
+  const text = readText(appliedFile(root2));
+  return text === null ? null : lastStartOf(text, role2, phase);
 };
 
 // src/phase/io/roles/first.ts
@@ -1888,12 +1888,12 @@ var skippedInSection = ([header = "", ...lines2]) => {
 var skippedInDiff = (diff) => {
   const lines2 = diff.split("\n");
   const starts = lines2.flatMap(
-    (line, at3) => line.startsWith("+++ ") && lines2[at3 - 1]?.startsWith("--- ") ? [at3] : []
+    (line, at4) => line.startsWith("+++ ") && lines2[at4 - 1]?.startsWith("--- ") ? [at4] : []
   );
-  return starts.flatMap((start3, at3) => skippedInSection(lines2.slice(start3, starts[at3 + 1])));
+  return starts.flatMap((start3, at4) => skippedInSection(lines2.slice(start3, starts[at4 + 1])));
 };
-var skippedInNewFile = (file, text2) => {
-  const hit = text2.split("\n").find((line) => isSkipLine(file, line));
+var skippedInNewFile = (file, text) => {
+  const hit = text.split("\n").find((line) => isSkipLine(file, line));
   return hit ? [skip(file, hit)] : [];
 };
 var deletedIn = (entries2) => entries2.filter(
@@ -2004,7 +2004,7 @@ var objectIds = (root2, paths) => {
 `;
   const result = git(root2, ["hash-object", "--no-filters", "--stdin-paths"], input);
   const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
-  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at3) => [path, oids[at3] ?? ""])) : null;
+  const hashes = oids.length === paths.length ? Object.fromEntries(paths.map((path, at4) => [path, oids[at4] ?? ""])) : null;
   return { hashes, hasTimedOut: hasTimedOut(result) };
 };
 var contentHashes = (root2, paths) => {
@@ -2012,8 +2012,8 @@ var contentHashes = (root2, paths) => {
   const others = looked.flatMap(
     ([path, found2]) => found2 === null ? [] : [[path, found2]]
   );
-  const plain5 = looked.filter(([, found2]) => found2 === null).map(([path]) => path);
-  const read3 = objectIds(root2, plain5);
+  const plain4 = looked.filter(([, found2]) => found2 === null).map(([path]) => path);
+  const read3 = objectIds(root2, plain4);
   const hashes = read3.hashes && { ...Object.fromEntries(others), ...read3.hashes };
   return { hashes, hasTimedOut: read3.hasTimedOut };
 };
@@ -2136,10 +2136,10 @@ var shortened = (base2) => {
 var recordReview = (root2, file, seen = null) => {
   const phase = savedReview(root2, file, CODE_REVIEW);
   if (phase === null) return false;
-  const text2 = readText(reviewFile(root2, phase, "code"));
+  const text = readText(reviewFile(root2, phase, "code"));
   const base2 = baseOf(loadApproval(root2, phase));
-  if (!text2 || !base2) return false;
-  const review = sha256(text2);
+  if (!text || !base2) return false;
+  const review = sha256(text);
   rmSync(reviewRecordFile(root2, phase), { force: true });
   const fingerprint = seen ?? codeFingerprint(root2, base2);
   const record2 = { phase, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), base: base2, review };
@@ -2176,9 +2176,9 @@ var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", s
 var git2 = (root2, args, input) => spawnGit(root2, ["--literal-pathspecs", ...CONFIG, ...args], input === void 0 ? {} : { input });
 var testDiff = (root2, flags) => {
   const order2 = `-O${pluginFile("scripts", "lib", "empty.order")}`;
-  const plain5 = ["--no-ext-diff", "--no-textconv", "--text", "--no-color"];
+  const plain4 = ["--no-ext-diff", "--no-textconv", "--text", "--no-color"];
   const prefixes = ["--src-prefix=a/", "--dst-prefix=b/", "--relative", order2, "-M75%"];
-  const args = ["diff", ...plain5, ...prefixes, ...flags, "--", ...TEST_GLOBS];
+  const args = ["diff", ...plain4, ...prefixes, ...flags, "--", ...TEST_GLOBS];
   return spawnGit(root2, ["--glob-pathspecs", ...CONFIG, ...args]);
 };
 var listed = (root2, args) => {
@@ -2207,7 +2207,7 @@ var hashFiles = (root2, all) => {
 `);
   if (result.status !== 0) return null;
   const oids = result.stdout.trim().split("\n");
-  return new Map(paths.map((path, at3) => [path, oids[at3] ?? ""]));
+  return new Map(paths.map((path, at4) => [path, oids[at4] ?? ""]));
 };
 var removedSince = (root2, base2) => {
   const head = treeTests(root2, "HEAD");
@@ -2233,8 +2233,8 @@ var skippedInUntracked = (root2, untracked) => {
   const committed = new Set((treeTests(root2, "HEAD") ?? /* @__PURE__ */ new Map()).values());
   const hashes = hashFiles(root2, fresh) ?? /* @__PURE__ */ new Map();
   return fresh.filter((path) => !committed.has(hashes.get(path))).flatMap((path) => {
-    const text2 = readOrDefault(() => readFileSync5(join12(root2, path), "utf8"), null);
-    return text2 === null ? [] : skippedInNewFile(path, text2);
+    const text = readOrDefault(() => readFileSync5(join12(root2, path), "utf8"), null);
+    return text === null ? [] : skippedInNewFile(path, text);
   });
 };
 var skipsSince = (root2, base2) => {
@@ -2327,8 +2327,8 @@ var HOST_CONFIG = {
   antigravity: { ...HOST_PLACES.antigravity, entry: plain }
 };
 var installGroups = (host, pluginRoot = PLUGIN_ROOT) => ({ [HOST_CONFIG[host].event]: HOST_CONFIG[host].entry(hookCommand("hook.mjs", host, pluginRoot), SHELL_AND_FILES[host]) });
-var getIn = (obj, at3) => at3.reduce((o, k) => isObject(o) ? o[k] : void 0, obj);
-var setIn = (obj, at3, value2) => at3.length ? { ...obj, [at3[0]]: setIn(isObject(obj[at3[0]]) ? obj[at3[0]] : {}, at3.slice(1), value2) } : value2;
+var getIn = (obj, at4) => at4.reduce((o, k) => isObject(o) ? o[k] : void 0, obj);
+var setIn = (obj, at4, value2) => at4.length ? { ...obj, [at4[0]]: setIn(isObject(obj[at4[0]]) ? obj[at4[0]] : {}, at4.slice(1), value2) } : value2;
 function codexGroups() {
   return {
     PreToolUse: { matcher: "apply_patch|Bash", hooks: [{ type: "command", command: hookCommand("hook.mjs"), timeout: 30, statusMessage: "phaseproof is checking this call" }] },
@@ -2393,22 +2393,22 @@ function codexSkills(pluginRoot = PLUGIN_ROOT) {
 var reason = (e) => ({ EACCES: "is read-only for this user", EPERM: "is read-only for this user", EROFS: "is on a read-only disk", EISDIR: "is a folder where a file should be", ENOTDIR: "has a file where a folder should be" })[e.code] ?? `cannot be used (${e.code ?? e.message})`;
 function problemWith(root2, rel) {
   const parts = rel.split("/");
-  let at3 = root2;
+  let at4 = root2;
   for (let i = 0; i < parts.length; i++) {
-    at3 = join13(at3, parts[i]);
+    at4 = join13(at4, parts[i]);
     let st;
     try {
-      st = lstatSync7(at3);
+      st = lstatSync7(at4);
     } catch (e) {
       if (e.code !== "ENOENT") return reason(e);
-      return writableDir(dirname6(at3)) ?? null;
+      return writableDir(dirname6(at4)) ?? null;
     }
     if (st.isSymbolicLink()) return `${parts.slice(0, i + 1).join("/")} is a link`;
     if (i < parts.length - 1 && !st.isDirectory()) return `${parts.slice(0, i + 1).join("/")} is a file where a folder should be`;
     if (i === parts.length - 1) {
       if (!st.isFile()) return "is a folder where a file should be";
       try {
-        accessSync4(at3, constants4.W_OK);
+        accessSync4(at4, constants4.W_OK);
       } catch (e) {
         return reason(e);
       }
@@ -2443,7 +2443,7 @@ function addedKeys(before, spec) {
   }
   return Object.keys(spec.base ?? {}).filter((k) => !(isObject(config) && k in config));
 }
-function mergeHooks(before, groups, file, { at: at3 = ["hooks"], base: base2 = {} } = {}) {
+function mergeHooks(before, groups, file, { at: at4 = ["hooks"], base: base2 = {} } = {}) {
   let config = {};
   if (before !== null) {
     try {
@@ -2451,15 +2451,15 @@ function mergeHooks(before, groups, file, { at: at3 = ["hooks"], base: base2 = {
     } catch {
       throw new Error(`${file} is not valid JSON, so nothing was written. Fix or move it, then run install again`);
     }
-    const here = getIn(config, at3);
-    if (!isObject(config) || here !== void 0 && !isObject(here)) throw new Error(`${file} does not have the shape ${at3.join(".") === "hooks" ? '{"hooks": {...}}' : `this tool reads (an object at ${at3.join(".") || "the top"})`}, so nothing was written. Fix or move it, then run install again`);
+    const here = getIn(config, at4);
+    if (!isObject(config) || here !== void 0 && !isObject(here)) throw new Error(`${file} does not have the shape ${at4.join(".") === "hooks" ? '{"hooks": {...}}' : `this tool reads (an object at ${at4.join(".") || "the top"})`}, so nothing was written. Fix or move it, then run install again`);
   }
-  const events = { ...getIn(config, at3) ?? {} };
+  const events = { ...getIn(config, at4) ?? {} };
   for (const [event, group2] of Object.entries(groups)) {
     if (events[event] !== void 0 && !Array.isArray(events[event])) throw new Error(`${file}: "${event}" is not a list, so nothing was written. Fix or move the file, then run install again`);
     events[event] = [...events[event] ?? [], group2];
   }
-  return `${JSON.stringify(setIn({ ...base2, ...config }, at3, events), null, 2)}
+  return `${JSON.stringify(setIn({ ...base2, ...config }, at4, events), null, 2)}
 `;
 }
 function planCodex(root2, pluginRoot = PLUGIN_ROOT) {
@@ -2477,9 +2477,9 @@ function planCodex(root2, pluginRoot = PLUGIN_ROOT) {
 function staleEntry(root2, host) {
   const spec = HOST_CONFIG[host];
   const events = getIn(readJson(join13(root2, spec.path), null), spec.at);
-  const names = (g) => [...JSON.stringify(g).replaceAll('\\"', '"').matchAll(/hook\.mjs\S*\s+--host ([\w-]+)/g)].map((m) => m[1]);
+  const names2 = (g) => [...JSON.stringify(g).replaceAll('\\"', '"').matchAll(/hook\.mjs\S*\s+--host ([\w-]+)/g)].map((m) => m[1]);
   for (const list2 of isObject(events) ? Object.values(events) : []) {
-    if (Array.isArray(list2) && list2.some((g) => names(g).includes(host))) throw new Error(`${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`);
+    if (Array.isArray(list2) && list2.some((g) => names2(g).includes(host))) throw new Error(`${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`);
   }
 }
 function planConfig(root2, host) {
@@ -2524,19 +2524,19 @@ It writes nothing in your home folder.`);
     for (const f of files) {
       const abs = join13(root2, f.path);
       const before = readText(abs);
-      let text2;
+      let text;
       let entry2;
       if (f.kind === "hooks") {
-        text2 = mergeHooks(before, groups, f.path, spec);
+        text = mergeHooks(before, groups, f.path, spec);
         entry2 = { kind: "hooks", existed: before !== null, before, added: addedKeys(before, spec), groups, at: spec.at, part: sha256(canonicalJson(groups)) };
       } else if (f.skill) {
-        text2 = f.skill.text;
+        text = f.skill.text;
         entry2 = { kind: "skill", existed: false };
       } else {
         const section = agentsSection();
         const prefix = before === null || before === "" ? "" : `${before.endsWith("\n") ? "" : "\n"}
 `;
-        text2 = `${before ?? ""}${prefix}${section}
+        text = `${before ?? ""}${prefix}${section}
 `;
         entry2 = { kind: "section", existed: before !== null, prefix, section, part: sha256(section) };
       }
@@ -2544,9 +2544,9 @@ It writes nothing in your home folder.`);
         mkdirSync3(join13(root2, d));
         dirs.push(d);
       }
-      writeFileSync2(abs, text2);
+      writeFileSync2(abs, text);
       written.push({ path: f.path, before });
-      record2.files.push({ path: f.path, ...entry2, after: sha256(text2) });
+      record2.files.push({ path: f.path, ...entry2, after: sha256(text) });
     }
     record2.dirs = dirs;
     writeJson(hostsFile(root2), { hosts: { ...known.hosts, [host]: record2 } });
@@ -2556,20 +2556,20 @@ It writes nothing in your home folder.`);
   }
   out(`${host} installed.`);
 }
-function removeBy(config, at3, drop) {
-  const events = Object.fromEntries(Object.entries(getIn(config, at3) ?? {}).map(([event, list2]) => [event, Array.isArray(list2) ? list2.filter((g) => !drop(event, g)) : list2]).filter(([, list2]) => !Array.isArray(list2) || list2.length));
-  if (Object.keys(events).length) return setIn(config, at3, events);
-  if (!at3.length) return {};
-  const { [at3[0]]: _gone, ...rest2 } = config;
+function removeBy(config, at4, drop) {
+  const events = Object.fromEntries(Object.entries(getIn(config, at4) ?? {}).map(([event, list2]) => [event, Array.isArray(list2) ? list2.filter((g) => !drop(event, g)) : list2]).filter(([, list2]) => !Array.isArray(list2) || list2.length));
+  if (Object.keys(events).length) return setIn(config, at4, events);
+  if (!at4.length) return {};
+  const { [at4[0]]: _gone, ...rest2 } = config;
   return rest2;
 }
-var removeGroups = (config, groups, at3 = ["hooks"]) => removeBy(config, at3, (event, g) => groups?.[event] !== void 0 && canonicalJson(g) === canonicalJson(groups[event]));
-function sameJson(text2, value2, at3) {
+var removeGroups = (config, groups, at4 = ["hooks"]) => removeBy(config, at4, (event, g) => groups?.[event] !== void 0 && canonicalJson(g) === canonicalJson(groups[event]));
+function sameJson(text, value2, at4) {
   try {
-    const was = JSON.parse(text2);
-    if (at3.length && isObject(getIn(was, at3)) && !Object.keys(getIn(was, at3)).length) delete was[at3[0]];
+    const was = JSON.parse(text);
+    if (at4.length && isObject(getIn(was, at4)) && !Object.keys(getIn(was, at4)).length) delete was[at4[0]];
     const now = { ...value2 };
-    if (at3.length && isObject(getIn(now, at3)) && !Object.keys(getIn(now, at3)).length) delete now[at3[0]];
+    if (at4.length && isObject(getIn(now, at4)) && !Object.keys(getIn(now, at4)).length) delete now[at4[0]];
     return canonicalJson(was) === canonicalJson(now);
   } catch {
     return false;
@@ -2601,11 +2601,11 @@ function removeOne(root2, f) {
 `);
     return `${f.path} was edited since install; phaseproof's entries were taken out and the rest was kept`;
   }
-  const whole2 = `${f.prefix}${f.section}
+  const whole = `${f.prefix}${f.section}
 `;
-  const at3 = now.lastIndexOf(whole2);
-  if (at3 === -1) return `${f.path}: phaseproof's section was edited or removed, so nothing was changed there`;
-  const rest2 = now.slice(0, at3) + now.slice(at3 + whole2.length);
+  const at4 = now.lastIndexOf(whole);
+  if (at4 === -1) return `${f.path}: phaseproof's section was edited or removed, so nothing was changed there`;
+  const rest2 = now.slice(0, at4) + now.slice(at4 + whole.length);
   if (!f.existed && !rest2.trim()) rmSync2(abs);
   else writeFileSync2(abs, rest2);
   return unchanged ? null : `${f.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
@@ -2703,8 +2703,8 @@ var asListed = (ecosystem, pkg) => {
 };
 var packageKey = (ecosystem, pkg) => PACKAGES.get(ecosystem)?.get(asListed(ecosystem, pkg));
 var importedAs = (ecosystem, pkg) => {
-  const names = packages_default.imports[ecosystem];
-  return names[pkg];
+  const names2 = packages_default.imports[ecosystem];
+  return names2[pkg];
 };
 
 // src/stack/join/attach.ts
@@ -2788,14 +2788,14 @@ var brokersOf = (registry, spec, { file, folder }) => {
   if (!broker) return [];
   return registry.find(broker, folder).filter((slot) => isWithin(slot.folder, file));
 };
-var joinAsyncApi = (registry, at3, spec) => {
-  const brokers = brokersOf(registry, spec, at3);
+var joinAsyncApi = (registry, at4, spec) => {
+  const brokers = brokersOf(registry, spec, at4);
   for (const broker of brokers) {
-    for (const channel of spec.channels) addChannel(registry, { broker, file: at3.file }, channel);
+    for (const channel of spec.channels) addChannel(registry, { broker, file: at4.file }, channel);
   }
   if (brokers.length) return [];
   const operations = spec.channels.map((channel) => channel.name);
-  return [{ file: at3.file, title: spec.title, type: spec.type, operations }];
+  return [{ file: at4.file, title: spec.title, type: spec.type, operations }];
 };
 
 // src/stack/join/deploy.ts
@@ -2870,15 +2870,15 @@ var deploy = ({ registry, apps }, { type, file, folder, isOwn }, running) => {
 var joinCompose = (registry, apps, composes) => composes.flatMap(
   ({ file, folder, services }) => services.flatMap((service) => {
     const { build: build2, name, line } = service;
-    const at3 = { type: "compose", file, folder };
+    const at4 = { type: "compose", file, folder };
     if (!build2) {
-      deploy({ registry, apps }, { ...at3, isOwn: false }, service);
+      deploy({ registry, apps }, { ...at4, isOwn: false }, service);
       return [];
     }
     const inside2 = folder === "." ? "" : folder;
     const context = posix.normalize(posix.join(inside2, build2.context)) || ".";
     const app = apps.folders.has(context) || apps.names.has(canon(name));
-    deploy({ registry, apps }, { ...at3, isOwn: !app }, { ...service, image: void 0 });
+    deploy({ registry, apps }, { ...at4, isOwn: !app }, { ...service, image: void 0 });
     return [{ service: name, file, line, context, app }];
   })
 );
@@ -2996,9 +2996,9 @@ var fromKeys = ({ registry, seen, keysByName, confirmed }, { name, file, evidenc
   }
   return targets;
 };
-var joinOpenApi = (describing, at3, spec) => {
+var joinOpenApi = (describing, at4, spec) => {
   const { registry } = describing;
-  const { file, folder } = at3;
+  const { file, folder } = at4;
   const evidence2 = { type: "spec", file, line: spec.titleLine, note: spec.title };
   const name = canon(spec.title);
   const related = registry.find(name, folder).filter((slot) => registry.add(slot, evidence2));
@@ -3035,9 +3035,9 @@ var indexKeys = (keys) => {
   return { byKey, unused };
 };
 var hasUnusedKey = ({ unused }, path) => foldersOver(path).some((folder) => Boolean(unused.get(folder)?.size));
-var noteUses = (seen, keys, at3) => {
-  const { file, line } = at3;
-  for (const word of at3.words) {
+var noteUses = (seen, keys, at4) => {
+  const { file, line } = at4;
+  for (const word of at4.words) {
     for (const key2 of keys.byKey.get(word) ?? []) {
       if (seen.uses.has(key2) || !isWithin(key2.folder, file)) continue;
       seen.uses.set(key2, { file, line });
@@ -3181,7 +3181,7 @@ var tidy = (unread2) => {
 };
 
 // src/stack/sources/import-lines.ts
-var escaped2 = (text2) => text2.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+var escaped2 = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var npm = (pkg) => `(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${escaped2(pkg)}(?:/[^'"]*)?['"]`;
 var go = (pkg) => `^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${escaped2(pkg)}(?:/[^"]*)?"\\s*$`;
 var maven = (pkg) => {
@@ -3316,11 +3316,11 @@ var modulesOf = (statement2) => {
   const from = /^from\s+([A-Za-z_]\w*)(?:\.[\w.]*)?\s+import\b/.exec(statement2)?.[1];
   return from === void 0 ? [] : [from];
 };
-var passList = (lines2, at3) => {
-  const limit = Math.min(lines2.length, at3 + MAX_CONTINUED);
-  const offset = lines2.slice(at3 + 1, limit).findIndex((line) => line.includes(")"));
+var passList = (lines2, at4) => {
+  const limit = Math.min(lines2.length, at4 + MAX_CONTINUED);
+  const offset = lines2.slice(at4 + 1, limit).findIndex((line) => line.includes(")"));
   if (offset < 0) return { resumeAt: limit, closedAt: -1 };
-  return { resumeAt: at3 + 1 + offset, closedAt: at3 + 1 + offset };
+  return { resumeAt: at4 + 1 + offset, closedAt: at4 + 1 + offset };
 };
 var pythonImports = (lines2) => {
   const clean = withoutStrings(lines2);
@@ -3344,7 +3344,7 @@ var importLines = (lines2, wanted, ecosystem) => {
   const python = ecosystem === "pip" ? new Map(pythonImports(lines2).map(({ top: top2, line }) => [top2, line])) : null;
   const lineOf = ({ module, pattern }) => {
     if (python) return python.get(module ?? "") ?? 0;
-    return lines2.findIndex((text2) => pattern?.test(text2)) + 1;
+    return lines2.findIndex((text) => pattern?.test(text)) + 1;
   };
   return new Map(
     wanted.flatMap((each) => {
@@ -3354,7 +3354,7 @@ var importLines = (lines2, wanted, ecosystem) => {
   );
 };
 var wordsOf = (line) => line.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-var bundlerLine = (lines2) => lines2.findIndex((text2) => /^\s*Bundler\.require\b/.test(text2)) + 1;
+var bundlerLine = (lines2) => lines2.findIndex((text) => /^\s*Bundler\.require\b/.test(text)) + 1;
 
 // src/stack/text.ts
 var MAX_LINE = 4096;
@@ -3375,10 +3375,10 @@ var capLines = (lines2) => {
   if (!isLong) return { lines: lines2, isLong };
   return { lines: lines2.map((line) => line.length > MAX_LINE ? "" : line), isLong };
 };
-var capText = (text2) => {
-  if (text2.length <= MAX_LINE) return { text: text2, isLong: false };
-  const { lines: lines2, isLong } = capLines(text2.split("\n"));
-  return { text: isLong ? lines2.join("\n") : text2, isLong };
+var capText = (text) => {
+  if (text.length <= MAX_LINE) return { text, isLong: false };
+  const { lines: lines2, isLong } = capLines(text.split("\n"));
+  return { text: isLong ? lines2.join("\n") : text, isLong };
 };
 
 // src/stack/io/read-file.ts
@@ -3387,24 +3387,24 @@ var BINARY = "it looks binary, or it is in an encoding that is not read (UTF-8 a
 var readFileText = (file) => {
   const bytes = attempt(() => readFileSync6(file));
   if (!bytes.ok) return { ok: false, reason: "the file could not be opened" };
-  const text2 = decode(bytes.value).replace(/\r\n/g, "\n");
-  return text2.includes("\0") ? { ok: false, reason: BINARY } : { ok: true, text: text2 };
+  const text = decode(bytes.value).replace(/\r\n/g, "\n");
+  return text.includes("\0") ? { ok: false, reason: BINARY } : { ok: true, text };
 };
 
 // src/stack/io/code.ts
 var ownersOf = (declaring2) => {
-  const at3 = /* @__PURE__ */ new Map();
+  const at4 = /* @__PURE__ */ new Map();
   for (const each of declaring2) {
     const { ecosystem, folder } = each.manifest;
     const key2 = `${ecosystem}\0${folder}`;
-    const found2 = at3.get(key2) ?? [];
+    const found2 = at4.get(key2) ?? [];
     found2.push(each);
-    at3.set(key2, found2);
+    at4.set(key2, found2);
   }
   return (ecosystem, path) => {
     const parts = folderOf(path).split("/");
-    const nearest = parts.map((_, depth) => parts.slice(0, parts.length - depth).join("/")).find((folder) => at3.has(`${ecosystem}\0${folder}`));
-    return at3.get(`${ecosystem}\0${nearest ?? "."}`) ?? [];
+    const nearest = parts.map((_, depth) => parts.slice(0, parts.length - depth).join("/")).find((folder) => at4.has(`${ecosystem}\0${folder}`));
+    return at4.get(`${ecosystem}\0${nearest ?? "."}`) ?? [];
   };
 };
 var lookingAt = (source, owners, seen) => {
@@ -3425,8 +3425,8 @@ var search = ({ seen, keys }, looking, lines2) => {
   for (const [wanted, line] of importLines(lines2, looking.wanted, ecosystem)) {
     seen.imports.set(wanted, { file: rel, line });
   }
-  for (const [index, text2] of lines2.entries()) {
-    noteUses(seen, keys, { file: rel, line: index + 1, words: wordsOf(text2) });
+  for (const [index, text] of lines2.entries()) {
+    noteUses(seen, keys, { file: rel, line: index + 1, words: wordsOf(text) });
   }
   if (looking.isRails) noteBundler(seen, looking, lines2);
 };
@@ -3601,18 +3601,18 @@ var stripComment = (line) => {
 
 // src/stack/yaml/rows.ts
 var rowOf2 = (raw, line) => {
-  const text2 = raw.replace(/\r$/, "");
-  const body = stripComment(text2).trimEnd();
+  const text = raw.replace(/\r$/, "");
+  const body = stripComment(text).trimEnd();
   if (!body.trim()) return null;
   return {
     indent: body.length - body.trimStart().length,
     text: body.trimStart(),
     line,
-    hasTab: /^ *\t/.test(text2)
+    hasTab: /^ *\t/.test(text)
   };
 };
-var rowsOf = (text2, firstLine) => text2.split("\n").flatMap((raw, index) => rowOf2(raw, firstLine + index) ?? []);
-var isItem = (text2) => text2 === "-" || text2.startsWith("- ");
+var rowsOf = (text, firstLine) => text.split("\n").flatMap((raw, index) => rowOf2(raw, firstLine + index) ?? []);
+var isItem = (text) => text === "-" || text.startsWith("- ");
 
 // src/stack/yaml/frames.ts
 var QUIET_KEYS = /* @__PURE__ */ new Set([
@@ -3681,11 +3681,11 @@ var QUOTED = /^(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|'([^']*(?:''[^']*)*)'(?!'))/;
 var ESCAPES = { n: "\n", t: "	" };
 var escaped3 = (character) => ESCAPES[character] ?? character;
 var decode2 = (double, single) => double === void 0 ? (single ?? "").replaceAll("''", "'") : double.replace(/\\([\s\S])/g, (_, character) => escaped3(character));
-var unquote = (text2, line) => {
-  const found2 = QUOTED.exec(text2);
+var unquote = (text, line) => {
+  const found2 = QUOTED.exec(text);
   if (!found2) return bad(line, "a quote that is never closed");
-  const [whole2, double, single] = found2;
-  if (text2.slice(whole2.length).trim()) bad(line, "text after a closing quote");
+  const [whole, double, single] = found2;
+  if (text.slice(whole.length).trim()) bad(line, "text after a closing quote");
   return decode2(double, single);
 };
 
@@ -3787,7 +3787,7 @@ var readKey = (flow, state, piece) => {
 // src/stack/yaml/flow.ts
 var COLON = /:(?![^ \t,}])/;
 var PIECE2 = /[[\]{},"'\\]|[ \t]+|[^[\]{},"'\\ \t]+/g;
-var pieces = (text2) => text2.split(COLON).flatMap((part, index) => [...index ? [SEPARATOR] : [], ...part.match(PIECE2) ?? []]);
+var pieces = (text) => text.split(COLON).flatMap((part, index) => [...index ? [SEPARATOR] : [], ...part.match(PIECE2) ?? []]);
 var startValue = (flow, piece) => {
   if (piece === "[" || piece === "{") return openCollection(flow, piece);
   if (piece === '"' || piece === "'") return openQuote(piece, "value");
@@ -3826,9 +3826,9 @@ var endPlain = (flow, parts, piece) => {
   if (piece === "[" || piece === "{") {
     return bad(flow.line, "a [ ] or { } collection in the middle of text");
   }
-  const text2 = parts.join("").trim();
-  if (/:(\s|$)/.test(text2)) bad(flow.line, 'a value with ": " in it');
-  return readNext(flow, attachScalar(flow, text2), piece);
+  const text = parts.join("").trim();
+  if (/:(\s|$)/.test(text)) bad(flow.line, 'a value with ": " in it');
+  return readNext(flow, attachScalar(flow, text), piece);
 };
 var readPlain = (flow, state, piece) => {
   if (["", ",", "[", "]", "{", "}"].includes(piece)) return endPlain(flow, state.parts, piece);
@@ -3886,9 +3886,9 @@ var within = (flow, state, piece) => {
   }
 };
 var step = (flow, state, piece) => "parts" in state ? within(flow, state, piece) : between(flow, state, piece);
-var readFlow = (text2, line, anchors) => {
+var readFlow = (text, line, anchors) => {
   const flow = { line, anchors, open: [] };
-  const all = pieces(text2);
+  const all = pieces(text);
   const opened = openCollection(flow, all[0] ?? END2);
   const read3 = (state, piece, index) => index ? step(flow, state, piece) : state;
   const end = step(flow, all.reduce(read3, opened), END2);
@@ -3896,26 +3896,26 @@ var readFlow = (text2, line, anchors) => {
 };
 
 // src/stack/yaml/scalars.ts
-var looksLikeKey = (text2) => /^(?:"[^"]*"|'[^']*'|[^\s'"[{][^:]*?):(?:\s|$)/.test(text2);
-var splitKey = (text2, line) => {
-  const colon = text2.search(/:(\s|$)/);
+var looksLikeKey = (text) => /^(?:"[^"]*"|'[^']*'|[^\s'"[{][^:]*?):(?:\s|$)/.test(text);
+var splitKey = (text, line) => {
+  const colon = text.search(/:(\s|$)/);
   if (colon < 0) bad(line, 'expected "key: value"');
-  const written = text2.slice(0, colon).trim();
+  const written = text.slice(0, colon).trim();
   const isQuoted = /^["']/.test(written);
   if (!isQuoted && (/^[?[{&*!|>%@`]/.test(written) || /["']/.test(written))) {
     bad(line, "a key this reader does not understand");
   }
   const key2 = isQuoted ? unquote(written, line) : written;
-  return { key: key2, isQuoted, rest: text2.slice(colon + 1).trim() };
+  return { key: key2, isQuoted, rest: text.slice(colon + 1).trim() };
 };
-var readInline = (text2, line, anchors) => {
-  if (/^["']/.test(text2)) return { line, scalar: unquote(text2, line) };
-  if (/^[[{]/.test(text2)) return readFlow(text2, line, anchors);
-  if (/^[&*!%@`]/.test(text2)) {
+var readInline = (text, line, anchors) => {
+  if (/^["']/.test(text)) return { line, scalar: unquote(text, line) };
+  if (/^[[{]/.test(text)) return readFlow(text, line, anchors);
+  if (/^[&*!%@`]/.test(text)) {
     bad(line, "a tag, or an anchor or alias in a place this reader does not read");
   }
-  if (/:(\s|$)/.test(text2)) bad(line, 'a value with ": " in it');
-  return { line, scalar: text2 };
+  if (/:(\s|$)/.test(text)) bad(line, 'a value with ": " in it');
+  return { line, scalar: text };
 };
 
 // src/stack/yaml/values.ts
@@ -3948,10 +3948,10 @@ var read = (reading, value2) => {
     reading.frames.push(openBlock(next, isQuiet, handOver));
     return NOTHING2;
   }
-  const isText = /^[|>]/.test(rest2);
-  const node = !rest2 ? { line: row3.line, scalar: "" } : isText ? blockText(value2) : sameRow(value2, reading.anchors);
+  const isText2 = /^[|>]/.test(rest2);
+  const node = !rest2 ? { line: row3.line, scalar: "" } : isText2 ? blockText(value2) : sameRow(value2, reading.anchors);
   handOver(node);
-  return isText ? { skipBelow: row3.indent } : NOTHING2;
+  return isText2 ? { skipBelow: row3.indent } : NOTHING2;
 };
 var takeKey = (reading, frame, { row: row3, next }) => {
   if (isItem(row3.text)) bad(row3.line, "a list item where a key was expected");
@@ -3992,8 +3992,8 @@ var closeFor = (reading, row3) => {
   }
   return null;
 };
-var readDocument = (text2, firstLine, budget) => {
-  const rows3 = rowsOf(text2, firstLine);
+var readDocument = (text, firstLine, budget) => {
+  const rows3 = rowsOf(text, firstLine);
   const [first2] = rows3;
   if (!first2) return null;
   const reading = { frames: [openBlock(first2, false, null)], anchors: newAnchors(budget) };
@@ -4019,8 +4019,8 @@ var readDocument = (text2, firstLine, budget) => {
 
 // src/stack/yaml/documents.ts
 var isDivider = (line) => /^---(\s|$)/.test(line) || /^\.\.\.\s*$/.test(line);
-var split = (text2) => {
-  const lines2 = text2.replace(/\r\n/g, "\n").split("\n");
+var split = (text) => {
+  const lines2 = text.replace(/\r\n/g, "\n").split("\n");
   const dividers = lines2.flatMap((line, index) => isDivider(line) ? [index] : []);
   return [-1, ...dividers].flatMap((divider, position) => {
     const rest2 = lines2[divider] ?? "";
@@ -4041,15 +4041,15 @@ var read2 = (part, budget) => {
     return { node: null, error: error.message };
   }
 };
-var parseDocs = (text2) => {
+var parseDocs = (text) => {
   const budget = newBudget();
-  return split(text2).map((part) => read2(part, budget)).filter((document) => document.node || document.error);
+  return split(text).map((part) => read2(part, budget)).filter((document) => document.node || document.error);
 };
 
 // src/stack/readers/read.ts
 var problemAt = (line, why) => `line ${line}: ${why}`;
-var readDocuments = (text2, read3) => {
-  const documents2 = parseDocs(text2).map(({ node, error }) => {
+var readDocuments = (text, read3) => {
+  const documents2 = parseDocs(text).map(({ node, error }) => {
     if (error) return { value: [], problems: [error] };
     return node ? read3(node) : { value: [], problems: [] };
   });
@@ -4089,7 +4089,7 @@ var servicesOf = (root2) => {
   }
   return { value: [], problems: [problemAt(found2.line, "services is not a map of names")] };
 };
-var readCompose = (text2) => readDocuments(text2, servicesOf);
+var readCompose = (text) => readDocuments(text, servicesOf);
 
 // src/stack/readers/workloads.ts
 var WORKLOADS = /^(Deployment|StatefulSet|DaemonSet|Job|CronJob)$/;
@@ -4105,7 +4105,7 @@ var containersOf = (node) => {
     return [{ ...found2, image: scalar(image.value), imageLine: image.line, kind }];
   });
 };
-var readKube = (text2) => readDocuments(text2, (node) => ({ value: [...containersOf(node)], problems: [] }));
+var readKube = (text) => readDocuments(text, (node) => ({ value: [...containersOf(node)], problems: [] }));
 var chartOf = ({ key: key2, line, value: chart }) => {
   const image = entry(chart, "image");
   if (!image || scalar(value(chart, "enabled")) === "false") return [];
@@ -4114,38 +4114,38 @@ var chartOf = ({ key: key2, line, value: chart }) => {
   const imageLine = entry(image.value, "repository")?.line ?? image.line;
   return [{ name: key2, line, image: repository, imageLine }];
 };
-var readHelm = (text2) => readDocuments(text2, (root2) => ({
+var readHelm = (text) => readDocuments(text, (root2) => ({
   value: "entries" in root2 ? root2.entries.flatMap(chartOf) : [],
   problems: []
 }));
 
 // src/stack/readers/gem-lines.ts
 var groupNames = (line) => {
-  const text2 = line.trim();
-  if (!/^group(?![A-Za-z0-9_])/.test(text2)) return null;
-  const rest2 = text2.slice(5).trimEnd();
+  const text = line.trim();
+  if (!/^group(?![A-Za-z0-9_])/.test(text)) return null;
+  const rest2 = text.slice(5).trimEnd();
   if (!/(?<![A-Za-z0-9_])do$/.test(rest2)) return null;
   const inner = rest2.slice(0, -2).trim();
-  const names = inner.startsWith("(") ? inner.slice(1).trim() : inner;
-  return names.endsWith(")") ? names.slice(0, -1) : names;
+  const names2 = inner.startsWith("(") ? inner.slice(1).trim() : inner;
+  return names2.endsWith(")") ? names2.slice(0, -1) : names2;
 };
 var gemOf = (line) => {
-  const text2 = line.trimStart();
-  const head = /^gem(?![A-Za-z0-9_])[ \t\r\n]*(?:\([ \t\r\n]*)?(["'])/.exec(text2);
+  const text = line.trimStart();
+  const head = /^gem(?![A-Za-z0-9_])[ \t\r\n]*(?:\([ \t\r\n]*)?(["'])/.exec(text);
   if (!head) return null;
   const [opening, quote = ""] = head;
-  const end = text2.indexOf(quote, opening.length);
-  const pkg = end < 0 ? "" : text2.slice(opening.length, end);
-  return pkg && !/["']/.test(pkg) ? { pkg, rest: text2.slice(end + 1) } : null;
+  const end = text.indexOf(quote, opening.length);
+  const pkg = end < 0 ? "" : text.slice(opening.length, end);
+  return pkg && !/["']/.test(pkg) ? { pkg, rest: text.slice(end + 1) } : null;
 };
 var isEnd = (line) => /^\s*end(?![A-Za-z0-9_])/.test(line);
 
 // src/stack/readers/gemfile.ts
 var GROUP_KEY = /(?:^|[\s,({])[:"']?groups?["']?\s*(?:=>|:(?!:))/;
 var NOT_REQUIRED = /\brequire:\s*false\b|:require\s*=>\s*false\b/;
-var enter = (blocks, line, names) => {
+var enter = (blocks, line, names2) => {
   const indent2 = line.length - line.trimStart().length;
-  const isRuntime3 = /\bdefault\b/.test(names);
+  const isRuntime3 = /\bdefault\b/.test(names2);
   const isUnloaded = !isRuntime3 || Boolean(blocks.at(-1)?.isUnloaded);
   blocks.push({ indent: indent2, isRuntime: isRuntime3, isUnloaded });
 };
@@ -4157,13 +4157,13 @@ var dependency = ({ pkg, rest: rest2 }, line, isUnloaded) => {
   const isGrouped = GROUP_KEY.test(rest2) && !/\bdefault\b/.test(rest2);
   return { pkg, line, dev: isGrouped || isUnloaded, noRequire: NOT_REQUIRED.test(rest2) };
 };
-var readGemfile = (text2) => {
+var readGemfile = (text) => {
   const blocks = [];
-  const deps = text2.split("\n").flatMap((raw, index) => {
+  const deps = text.split("\n").flatMap((raw, index) => {
     const line = raw.replace(/\s#.*$/, "");
-    const names = groupNames(line);
-    if (names === null) leave(blocks, line);
-    else enter(blocks, line, names);
+    const names2 = groupNames(line);
+    if (names2 === null) leave(blocks, line);
+    else enter(blocks, line, names2);
     const gem2 = gemOf(line);
     return gem2 ? [dependency(gem2, index + 1, Boolean(blocks.at(-1)?.isUnloaded))] : [];
   });
@@ -4171,18 +4171,18 @@ var readGemfile = (text2) => {
 };
 
 // src/stack/readers/go-mod.ts
-var requirement = (found2, { text: text2, line }, isListed) => {
+var requirement = (found2, { text, line }, isListed) => {
   const pattern = isListed ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/;
-  const pkg = pattern.exec(text2)?.[1];
+  const pkg = pattern.exec(text)?.[1];
   if (pkg !== void 0) {
-    if (!/\/\/\s*indirect/.test(text2)) found2.deps.push({ pkg, line });
-  } else if (isListed && text2 && !text2.startsWith("//")) {
+    if (!/\/\/\s*indirect/.test(text)) found2.deps.push({ pkg, line });
+  } else if (isListed && text && !text.startsWith("//")) {
     found2.problems.push(problemAt(line, "a require line this reader cannot parse"));
   }
 };
-var readGoMod = (text2) => {
+var readGoMod = (text) => {
   const found2 = { deps: [], problems: [] };
-  const lines2 = text2.split("\n").map((raw) => raw.trim());
+  const lines2 = text.split("\n").map((raw) => raw.trim());
   const step8 = (isListed, current, index) => {
     if (/^require\s*\($/.test(current)) return true;
     if (isListed && current === ")") return false;
@@ -4202,12 +4202,12 @@ var MAX_SPACES = 200;
 var MAX_STEPS = 400;
 var MAX_AFTER = 600;
 var MAX_WORD = 64;
-var mirrored = (text2) => text2.split("").reverse().join("");
-var blanks = (text2, limit) => Math.min(/^[ \t\r\n]*/.exec(text2)?.[0].length ?? 0, limit);
-var matching = (text2) => {
-  if (!text2.includes("(")) return null;
+var mirrored = (text) => text.split("").reverse().join("");
+var blanks = (text, limit) => Math.min(/^[ \t\r\n]*/.exec(text)?.[0].length ?? 0, limit);
+var matching = (text) => {
+  if (!text.includes("(")) return null;
   const depths = [];
-  for (const found2 of text2.matchAll(/[()]/g)) {
+  for (const found2 of text.matchAll(/[()]/g)) {
     if (found2[0] === ")") depths.push(found2.index);
     else {
       depths.pop();
@@ -4226,8 +4226,8 @@ var skipArguments = (back) => {
   }
   return { length: spaces + length, spare: MAX_AFTER - spaces - length };
 };
-var wordBefore = (mirror, at3) => {
-  const start3 = mirror.length - at3;
+var wordBefore = (mirror, at4) => {
+  const start3 = mirror.length - at4;
   if (!/^[A-Za-z0-9_) \t\r\n]/.test(mirror.charAt(start3))) return "";
   const back = mirror.slice(start3, start3 + MAX_AFTER + MAX_SPACES + MAX_WORD);
   const { length, spare } = skipArguments(back);
@@ -4237,7 +4237,7 @@ var wordBefore = (mirror, at3) => {
 
 // src/stack/readers/gradle-pieces.ts
 var PIECE3 = /\n|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n]*(?:\\[\s\S]?[^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S]?[^'\\\n]*)*'?|[{};]|[^\n/"'{};\t\r ]+|\//g;
-var gradlePieces = (text2) => Array.from(text2.matchAll(PIECE3), (found2) => ({ text: found2[0], at: found2.index }));
+var gradlePieces = (text) => Array.from(text.matchAll(PIECE3), (found2) => ({ text: found2[0], at: found2.index }));
 
 // src/stack/readers/gradle.ts
 var RUNTIME = /^["']?(?:implementation|api|runtimeOnly|compile|runtime)["']?\b/;
@@ -4250,10 +4250,10 @@ var isRuntime = (blocks) => {
   return blocks.length === 2 && isForAll && inner === "dependencies";
 };
 var CODE = /^(?:[^\n/]|\/(?![/*]))*/;
-var codeAt = (text2, at3) => CODE.exec(text2.slice(at3, at3 + MAX_STATEMENT))?.[0] ?? "";
-var statement = (script, at3, line) => {
+var codeAt = (text, at4) => CODE.exec(text.slice(at4, at4 + MAX_STATEMENT))?.[0] ?? "";
+var statement = (script, at4, line) => {
   if (!isRuntime(script.blocks)) return;
-  const code = codeAt(script.text, at3);
+  const code = codeAt(script.text, at4);
   if (!RUNTIME.test(code)) return;
   const pkg = COORDINATES.exec(code.replace(RUNTIME, ""))?.[1];
   if (pkg !== void 0) script.deps.push({ pkg, line });
@@ -4261,32 +4261,32 @@ var statement = (script, at3, line) => {
     script.problems.push(problemAt(line, "version catalog not read"));
   }
 };
-var mark = ({ blocks, mirror }, { text: text2, at: at3 }) => {
-  if (text2 === "{") blocks.push(wordBefore(mirror, at3));
-  if (text2 === "}") blocks.pop();
-  return text2 === "{" || text2 === "}" || text2 === ";";
+var mark = ({ blocks, mirror }, { text, at: at4 }) => {
+  if (text === "{") blocks.push(wordBefore(mirror, at4));
+  if (text === "}") blocks.pop();
+  return text === "{" || text === "}" || text === ";";
 };
 var step2 = (script, place, piece) => {
-  const { text: text2, at: at3 } = piece;
-  if (text2 === "\n") return { line: place.line + 1, isStart: true };
-  if (text2.startsWith("/*")) {
-    return { ...place, line: place.line + text2.split("\n").length - 1 };
+  const { text, at: at4 } = piece;
+  if (text === "\n") return { line: place.line + 1, isStart: true };
+  if (text.startsWith("/*")) {
+    return { ...place, line: place.line + text.split("\n").length - 1 };
   }
-  if (text2.startsWith("//")) return place;
-  if (place.isStart) statement(script, at3, place.line);
+  if (text.startsWith("//")) return place;
+  if (place.isStart) statement(script, at4, place.line);
   const isStart = mark(script, piece);
   return isStart === place.isStart ? place : { line: place.line, isStart };
 };
-var readGradle = (text2) => {
-  const script = { text: text2, mirror: mirrored(text2), blocks: [], deps: [], problems: [] };
+var readGradle = (text) => {
+  const script = { text, mirror: mirrored(text), blocks: [], deps: [], problems: [] };
   const start3 = { line: 1, isStart: true };
-  gradlePieces(text2).reduce((place, piece) => step2(script, place, piece), start3);
+  gradlePieces(text).reduce((place, piece) => step2(script, place, piece), start3);
   return { value: { name: null, deps: script.deps }, problems: script.problems };
 };
 
 // src/stack/readers/package-json.ts
 var TOKEN = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|[{}[\]:]|[^\s"{}[\]:]+/g;
-var tokensOf = (text2) => text2.split("\n").flatMap(
+var tokensOf = (text) => text.split("\n").flatMap(
   (line, index) => (line.match(TOKEN) ?? []).map((token) => ({ text: token, line: index + 1 }))
 );
 var unescaped = (quoted4) => (quoted4 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
@@ -4300,33 +4300,33 @@ var noteKey = (sections, path, key2) => {
     if (keys && !keys.has(name)) keys.set(name, key2.line);
   }
 };
-var standsUnder = (tokens2, brace) => tokens2[brace - 1]?.text === ":" ? unescaped(tokens2[brace - 2]?.text) : null;
-var followBrackets = (path, tokens2, at3) => {
-  const text2 = tokens2[at3]?.text;
-  if (text2 === "{") path.push(standsUnder(tokens2, at3));
-  else if (text2 === "[") path.push(null);
-  else if (text2 === "}" || text2 === "]") path.pop();
+var standsUnder = (tokens, brace) => tokens[brace - 1]?.text === ":" ? unescaped(tokens[brace - 2]?.text) : null;
+var followBrackets = (path, tokens, at4) => {
+  const text = tokens[at4]?.text;
+  if (text === "{") path.push(standsUnder(tokens, at4));
+  else if (text === "[") path.push(null);
+  else if (text === "}" || text === "]") path.pop();
 };
-var sectionsOf = (text2) => {
-  const tokens2 = tokensOf(text2);
+var sectionsOf = (text) => {
+  const tokens = tokensOf(text);
   const sections = /* @__PURE__ */ new Map();
   const path = [];
-  for (const [index, token] of tokens2.entries()) {
-    const isKey = token.text.startsWith('"') && tokens2[index + 1]?.text === ":";
+  for (const [index, token] of tokens.entries()) {
+    const isKey = token.text.startsWith('"') && tokens[index + 1]?.text === ":";
     if (isKey) noteKey(sections, path, token);
-    else followBrackets(path, tokens2, index);
+    else followBrackets(path, tokens, index);
   }
   return sections;
 };
-var objectOf = (text2) => {
-  const parsed = attempt(() => parseJson(text2));
-  if (!parsed.ok) throw new Unreadable("not valid JSON");
-  if (!isRecord(parsed.value)) throw new Unreadable("not a JSON object");
-  return parsed.value;
+var objectOf = (text) => {
+  const parsed2 = attempt(() => parseJson(text));
+  if (!parsed2.ok) throw new Unreadable("not valid JSON");
+  if (!isRecord(parsed2.value)) throw new Unreadable("not a JSON object");
+  return parsed2.value;
 };
-var jsonManifest = (text2, section) => {
-  const json2 = objectOf(text2);
-  const found2 = sectionsOf(text2).get(section);
+var jsonManifest = (text, section) => {
+  const json2 = objectOf(text);
+  const found2 = sectionsOf(text).get(section);
   const block = json2[section] === void 0 ? {} : json2[section];
   if (!isRecord(block)) throw new Unreadable(`${section} is not an object of names and versions`);
   const deps = Object.keys(block).map((pkg) => ({
@@ -4336,9 +4336,9 @@ var jsonManifest = (text2, section) => {
   const name = typeof json2["name"] === "string" ? json2["name"] : null;
   return { value: { name, deps }, problems: [] };
 };
-var readNpm = (text2) => jsonManifest(text2, "dependencies");
-var readComposer = (text2) => {
-  const { value: value2, problems } = jsonManifest(text2, "require");
+var readNpm = (text) => jsonManifest(text, "dependencies");
+var readComposer = (text) => {
+  const { value: value2, problems } = jsonManifest(text, "require");
   const deps = value2.deps.filter(({ pkg }) => pkg !== "php" && !pkg.startsWith("ext-"));
   return { value: { ...value2, deps }, problems };
 };
@@ -4374,7 +4374,7 @@ var pieceOf = (piece) => {
   if (piece.startsWith("<![CDATA[")) return { kind: "text", text: piece.slice(9, -3), lines: lines2 };
   return { kind: "tag", inner: piece.slice(1, -1), lines: lines2 };
 };
-var xmlPieces = (text2) => (text2.match(PIECE4) ?? []).map(pieceOf);
+var xmlPieces = (text) => (text.match(PIECE4) ?? []).map(pieceOf);
 
 // src/stack/readers/pom.ts
 var unclosed2 = () => {
@@ -4403,8 +4403,8 @@ var openInside = (open2, place, tag) => {
   const { dep, line } = place;
   if (!dep) return isOwnName(open2) ? { ...place, leaf: { tag, parts: [] } } : place;
   if (open2.length !== 4 || !POM_LEAVES.has(tag)) return place;
-  const at3 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
-  return { ...place, dep: at3, leaf: { tag, parts: [] } };
+  const at4 = tag === "artifactId" ? { ...dep, artifactLine: line } : dep;
+  return { ...place, dep: at4, leaf: { tag, parts: [] } };
 };
 var openTag = ({ open: open2 }, place, inner) => {
   const tag = /^[^ \t\r\n/]*/.exec(inner)?.[0] ?? "";
@@ -4437,17 +4437,17 @@ var step3 = (found2, place, piece) => {
       return passed(place, piece.lines);
   }
 };
-var readPom = (text2) => {
+var readPom = (text) => {
   const found2 = { open: [], deps: [], problems: [] };
   const start3 = { line: 1, dep: null, leaf: null, name: null };
-  const { name } = xmlPieces(text2).reduce((place, piece) => step3(found2, place, piece), start3);
+  const { name } = xmlPieces(text).reduce((place, piece) => step3(found2, place, piece), start3);
   if (found2.open.length) unclosed2();
   return { value: { name, deps: found2.deps }, problems: found2.problems };
 };
 
 // src/stack/readers/pip-name.ts
 var REQUIREMENT = /^([A-Za-z0-9][A-Za-z0-9._-]*)[ \t\r\n]*(?:\[[^\]]*\][ \t\r\n]*)?(?=$|[;@(<>=!~])/;
-var pipName = (text2) => REQUIREMENT.exec(text2)?.[1] ?? null;
+var pipName = (text) => REQUIREMENT.exec(text)?.[1] ?? null;
 
 // src/stack/readers/toml.ts
 var STRING2 = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
@@ -4480,27 +4480,27 @@ var bracketDepth = (line) => {
 };
 
 // src/stack/readers/pyproject.ts
-var listed3 = (found2, text2, line) => {
-  for (const each of quotedStrings(text2)) {
+var listed3 = (found2, text, line) => {
+  for (const each of quotedStrings(text)) {
     if (/extra\s*==/.test(each)) continue;
     const pkg = pipName(each.trim());
     if (pkg === null) found2.problems.push(problemAt(line, "a dependency this reader cannot parse"));
     else found2.deps.push({ pkg, line });
   }
 };
-var poetry = (found2, text2, line) => {
-  const pkg = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(text2)?.[1];
+var poetry = (found2, text, line) => {
+  const pkg = /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/.exec(text)?.[1];
   if (pkg === void 0) {
     found2.problems.push(problemAt(line, "a dependency line this reader cannot parse"));
-  } else if (pkg.toLowerCase() !== "python" && !/\boptional\s*=\s*true\b/.test(text2)) {
+  } else if (pkg.toLowerCase() !== "python" && !/\boptional\s*=\s*true\b/.test(text)) {
     found2.deps.push({ pkg, line });
   }
 };
-var openList = (found2, text2, line) => {
-  if (!text2.includes("[")) {
+var openList = (found2, text, line) => {
+  if (!text.includes("[")) {
     throw new Unreadable(problemAt(line, "dependencies that are not a list"));
   }
-  const list2 = text2.slice(text2.indexOf("["));
+  const list2 = text.slice(text.indexOf("["));
   listed3(found2, list2, line);
   return bracketDepth(list2);
 };
@@ -4509,19 +4509,19 @@ var enterTable = (found2, table2, line) => {
   const why = "a dependency written as its own table, which this reader does not read";
   found2.problems.push(problemAt(line, why));
 };
-var inTable = (found2, place, { text: text2, line }) => {
-  const head = tableHead(text2);
+var inTable = (found2, place, { text, line }) => {
+  const head = tableHead(text);
   if (head !== null) {
     enterTable(found2, head, line);
     return { ...place, table: head };
   }
-  const isList = place.table === "project" && /^dependencies\s*=/.test(text2);
-  const depth = isList ? openList(found2, text2, line) : place.depth;
-  if (place.table === "tool.poetry.dependencies" && text2) poetry(found2, text2, line);
+  const isList2 = place.table === "project" && /^dependencies\s*=/.test(text);
+  const depth = isList2 ? openList(found2, text, line) : place.depth;
+  if (place.table === "tool.poetry.dependencies" && text) poetry(found2, text, line);
   return { ...place, depth };
 };
-var nameOf = ({ table: table2, name }, text2) => {
-  const found2 = /^name\s*=\s*["']([^"']+)["']/.exec(text2)?.[1];
+var nameOf = ({ table: table2, name }, text) => {
+  const found2 = /^name\s*=\s*["']([^"']+)["']/.exec(text)?.[1];
   const isOwn = table2 === "project" || table2 === "tool.poetry";
   return found2 !== void 0 && isOwn ? found2 : name;
 };
@@ -4535,9 +4535,9 @@ var step4 = (found2, place, current) => {
   return { ...next, name: nameOf(next, current.text) };
 };
 var uncommented = (line) => line.includes("#") ? line.replace(/(^|\s)#.*$/, "") : line;
-var readPyproject = (text2) => {
+var readPyproject = (text) => {
   const found2 = { deps: [], problems: [] };
-  const lines2 = text2.split("\n").map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
+  const lines2 = text.split("\n").map((raw, index) => ({ text: uncommented(raw).trim(), line: index + 1 }));
   const start3 = { table: "", depth: 0, name: null };
   const { name } = lines2.reduce((place, line) => step4(found2, place, line), start3);
   return { value: { name, deps: found2.deps }, problems: found2.problems };
@@ -4546,10 +4546,10 @@ var readPyproject = (text2) => {
 // src/stack/readers/requirements.ts
 var EGG = /[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)/;
 var FETCHED = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|git\+|file:|\.{0,2}\/|\.$)/;
-var includeOf = (text2, line) => {
-  const file = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(text2)?.[1];
+var includeOf = (text, line) => {
+  const file = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(text)?.[1];
   if (file !== void 0) return { path: file, line };
-  const constraint = /^(?:-c|--constraint)[\s=]*(\S+)/.exec(text2)?.[1];
+  const constraint = /^(?:-c|--constraint)[\s=]*(\S+)/.exec(text)?.[1];
   return constraint === void 0 ? null : { path: constraint, line, constraint: true };
 };
 var fetched = (raw, line) => {
@@ -4559,21 +4559,21 @@ var fetched = (raw, line) => {
 };
 var packageOf = (raw, line) => {
   const written = raw.replace(/\s#.*$/, "").trim();
-  const text2 = written.replace(
+  const text = written.replace(
     /^(?:-e|--editable)[\s=]+/,
     (flag) => written.length > flag.length ? "" : flag
   );
-  if (!text2 || /^[#-]/.test(text2) || /extra\s*==/.test(text2)) return {};
-  if (FETCHED.test(text2)) return fetched(raw, line);
-  const pkg = pipName(text2);
+  if (!text || /^[#-]/.test(text) || /extra\s*==/.test(text)) return {};
+  if (FETCHED.test(text)) return fetched(raw, line);
+  const pkg = pipName(text);
   return pkg === null ? {} : { dep: { pkg, line } };
 };
 var readLine = (raw, line) => {
   const include = includeOf(raw.replace(/\s#.*$/, "").trim(), line);
   return { ...packageOf(raw, line), ...include ? { include } : {} };
 };
-var readRequirements = (text2) => {
-  const lines2 = text2.split("\n").map((raw, index) => readLine(raw, index + 1));
+var readRequirements = (text) => {
+  const lines2 = text.split("\n").map((raw, index) => readLine(raw, index + 1));
   return {
     value: {
       name: null,
@@ -4597,8 +4597,8 @@ var READERS = {
 };
 var isReadWhole = (kind) => kind === MANIFEST.npm || kind === MANIFEST.composer || kind === MANIFEST.pom;
 var unreadLines = (file, problems) => problems.map((reason2) => ({ file, reason: reason2 }));
-var manifestFinding = (file, kind, text2) => {
-  const { value: value2, problems } = READERS[kind](text2);
+var manifestFinding = (file, kind, text) => {
+  const { value: value2, problems } = READERS[kind](text);
   const { name, deps, includes } = value2;
   const ecosystem = ECOSYSTEM_OF[kind];
   return {
@@ -4618,7 +4618,7 @@ var held = (file, { value: value2, problems }, holding) => ({
   inputs: [file],
   holding: holding(value2)
 });
-var composeFinding = (file, text2) => held(file, readCompose(text2), (services) => ({
+var composeFinding = (file, text) => held(file, readCompose(text), (services) => ({
   kind: "compose",
   compose: { file, folder: folderOf(file), services }
 }));
@@ -4626,9 +4626,9 @@ var workloadsFinding = (file, type, read3) => held(file, read3, (workloads) => (
   kind: "workloads",
   workloads: { file, folder: folderOf(file), type, workloads }
 }));
-var helmFinding = (file, text2) => workloadsFinding(file, "helm", readHelm(text2));
-var kubeFinding = (file, text2) => {
-  if (!text2.includes("{{")) return workloadsFinding(file, "kubernetes", readKube(text2));
+var helmFinding = (file, text) => workloadsFinding(file, "helm", readHelm(text));
+var kubeFinding = (file, text) => {
+  if (!text.includes("{{")) return workloadsFinding(file, "kubernetes", readKube(text));
   const reason2 = "a Helm template, which needs rendering first";
   return { unread: [{ file, reason: reason2 }], inputs: [] };
 };
@@ -4640,7 +4640,7 @@ var CLOSERS2 = {
   "`": /(?<!\\)`/
 };
 var ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(["'`]?)/;
-var readEnv = (text2) => {
+var readEnv = (text) => {
   const keys = [];
   const step8 = (awaited, line, index) => {
     if (awaited) return awaited.test(line) ? null : awaited;
@@ -4651,7 +4651,7 @@ var readEnv = (text2) => {
     const closer = CLOSERS2[quote];
     return closer && !closer.test(line.slice(assignment.length)) ? closer : null;
   };
-  text2.split("\n").reduce(step8, null);
+  text.split("\n").reduce(step8, null);
   return keys;
 };
 
@@ -4699,11 +4699,11 @@ var specsOf = (root2) => {
   if (entry(root2, "asyncapi")) return [eventsOf(root2)];
   return entry(root2, "openapi") || entry(root2, "swagger") ? [requestsOf(root2)] : [];
 };
-var readSpec = (text2) => readDocuments(text2, (root2) => ({ value: specsOf(root2), problems: [] }));
+var readSpec = (text) => readDocuments(text, (root2) => ({ value: specsOf(root2), problems: [] }));
 
 // src/stack/sources/described.ts
-var specFinding = (file, text2) => {
-  const { value: value2, problems } = readSpec(text2);
+var specFinding = (file, text) => {
+  const { value: value2, problems } = readSpec(text);
   const specs = value2.map((spec) => ({ file, folder: folderOf(file), spec }));
   return {
     unread: unreadLines(file, problems),
@@ -4711,38 +4711,38 @@ var specFinding = (file, text2) => {
     holding: { kind: "specs", specs }
   };
 };
-var envFinding = (file, text2) => ({
+var envFinding = (file, text) => ({
   unread: [],
   inputs: [],
-  holding: { kind: "env", env: { file, folder: folderOf(file), keys: readEnv(text2) } }
+  holding: { kind: "env", env: { file, folder: folderOf(file), keys: readEnv(text) } }
 });
 
 // src/stack/sources/config.ts
 var NOTHING3 = { unread: [], inputs: [] };
-var isCompose = (name, text2) => /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i.test(name) || !/^values/i.test(name) && /^services[ \t]*:/m.test(text2) && !/^apiVersion[ \t]*:/m.test(text2);
-var isKube = (text2) => /^apiVersion[ \t]*:/m.test(text2) && /^kind[ \t]*:/m.test(text2);
-var yamlFinding = (file, name, text2) => {
-  if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text2)) return specFinding(file, text2);
-  if (isCompose(name, text2)) return composeFinding(file, text2);
-  if (/^values.*\.ya?ml$/i.test(name)) return helmFinding(file, text2);
-  return isKube(text2) ? kubeFinding(file, text2) : NOTHING3;
+var isCompose = (name, text) => /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i.test(name) || !/^values/i.test(name) && /^services[ \t]*:/m.test(text) && !/^apiVersion[ \t]*:/m.test(text);
+var isKube = (text) => /^apiVersion[ \t]*:/m.test(text) && /^kind[ \t]*:/m.test(text);
+var yamlFinding = (file, name, text) => {
+  if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text)) return specFinding(file, text);
+  if (isCompose(name, text)) return composeFinding(file, text);
+  if (/^values.*\.ya?ml$/i.test(name)) return helmFinding(file, text);
+  return isKube(text) ? kubeFinding(file, text) : NOTHING3;
 };
-var found = (file, name, text2) => {
-  if (isEnvFile(name)) return envFinding(file, text2);
+var found = (file, name, text) => {
+  if (isEnvFile(name)) return envFinding(file, text);
   const kind = manifestKind(name);
-  return kind ? manifestFinding(file, kind, text2) : yamlFinding(file, name, text2);
+  return kind ? manifestFinding(file, kind, text) : yamlFinding(file, name, text);
 };
-var attempted = (file, name, text2) => {
+var attempted = (file, name, text) => {
   try {
-    return found(file, name, text2);
+    return found(file, name, text);
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
     return { unread: [{ file, reason: error.message }], inputs: [] };
   }
 };
-var configFinding = (file, text2) => {
+var configFinding = (file, text) => {
   const name = file.slice(file.lastIndexOf("/") + 1);
-  const capped = isReadWhole(manifestKind(name)) ? { text: text2, isLong: false } : capText(text2);
+  const capped = isReadWhole(manifestKind(name)) ? { text, isLong: false } : capText(text);
   const finding = attempted(file, name, capped.text);
   if (!capped.isLong) return finding;
   return { ...finding, unread: [{ file, reason: LONG_LINES }, ...finding.unread] };
@@ -4760,9 +4760,9 @@ var joined = (parts) => ({
   inputs: parts.flatMap((part) => part.inputs)
 });
 var isPlainFile = (root2, rel) => {
-  const end = rel.split("/").reduce((at3, part) => {
-    if (at3 === null) return null;
-    const next = join15(at3, part);
+  const end = rel.split("/").reduce((at4, part) => {
+    if (at4 === null) return null;
+    const next = join15(at4, part);
     return readOrDefault(() => !lstatSync8(next).isSymbolicLink(), false) ? next : null;
   }, root2);
   const isSmall = (file) => {
@@ -4787,8 +4787,8 @@ var followIncludes = (root2, first2, includes) => {
     seen.add(rel);
     const got = readFileText(join15(root2, ...rel.split("/")));
     if (!got.ok) return nothing([{ file: rel, reason: got.reason }]);
-    const { text: text2, isLong } = capText(got.text);
-    const { value: value2, problems } = readRequirements(text2);
+    const { text, isLong } = capText(got.text);
+    const { value: value2, problems } = readRequirements(text);
     const own2 = {
       deps: value2.deps.map((dep) => ({ ...dep, file: rel })),
       unread: [
@@ -4938,11 +4938,11 @@ var surveyStack = (root2) => {
   const walked = walk2(root2);
   const sorted = sortedInto(walked.files.flatMap((file) => sortFile(root2, file)));
   const { manifests, envs, ...held3 } = holdingsOf(sorted.configs);
-  const names = appNames(manifests);
-  const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names) };
+  const names2 = appNames(manifests);
+  const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names2) };
   const { sources, unrecognised } = sorted;
   const code = readCode({ ...wanted, sources, bigSources: walked.bigSources });
-  const joined2 = join14({ ...wanted, ...held3, appNames: names, seen: code.seen });
+  const joined2 = join14({ ...wanted, ...held3, appNames: names2, seen: code.seen });
   const unread2 = [
     ...oversized(walked),
     ...sorted.configs.flatMap((config) => config.unread),
@@ -5018,9 +5018,9 @@ function parses(file) {
 }
 function doctor(root2, { node = process.versions.node, pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || PLUGIN_ROOT, env = process.env } = {}) {
   const out = [];
-  const ok3 = (text2) => out.push({ level: "ok", text: text2 });
-  const warn3 = (text2) => out.push({ level: "warn", text: text2 });
-  const fail2 = (text2) => out.push({ level: "FAIL", text: text2 });
+  const ok3 = (text) => out.push({ level: "ok", text });
+  const warn3 = (text) => out.push({ level: "warn", text });
+  const fail2 = (text) => out.push({ level: "FAIL", text });
   const major = Number(String(node).split(".")[0]);
   if (major >= 20) ok3(`Node ${node}`);
   else fail2(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`);
@@ -5112,7 +5112,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
 }
 
 // src/hosts/codex.ts
-var phrase = (text2) => String(text2).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
+var phrase = (text) => String(text).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
 
 // src/hosts/closed-words.ts
 var listOf2 = (files) => {
@@ -5261,8 +5261,8 @@ var partMatches = (pattern, part) => {
   if (!part.startsWith(first2) || !part.endsWith(last) || end < first2.length) return false;
   const between2 = part.slice(0, end);
   const reached = rest2.slice(0, -1).reduce((from, piece) => {
-    const at3 = from < 0 ? -1 : between2.indexOf(piece, from);
-    return at3 < 0 ? -1 : at3 + piece.length;
+    const at4 = from < 0 ? -1 : between2.indexOf(piece, from);
+    return at4 < 0 ? -1 : at4 + piece.length;
   }, first2.length);
   return reached >= 0;
 };
@@ -5295,25 +5295,25 @@ var BULLET2 = /^\s*(?:[-*+]|\d+[.)])\s+/;
 var APPLIES = "(applies to:";
 var MAX_PATTERN = 200;
 var TEXT_MAX = 250;
-var clip = (text2, max) => text2.length > max ? `${text2.slice(0, max - 3)}...` : text2;
+var clip = (text, max) => text.length > max ? `${text.slice(0, max - 3)}...` : text;
 var patternsOf = (list2) => list2.split(",").map((pattern) => pattern.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter(
   (pattern) => pattern && pattern.length <= MAX_PATTERN && pattern.toLowerCase() !== "none"
 );
 var learning = (line) => {
   const end = line.trimEnd();
   if (!end.endsWith(")")) return null;
-  const at3 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
-  if (at3 === void 0) return null;
-  const head = BULLET2.exec(end.slice(0, at3));
+  const at4 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
+  if (at4 === void 0) return null;
+  const head = BULLET2.exec(end.slice(0, at4));
   if (!head) return null;
-  const text2 = end.slice(head[0].length, at3).trim();
-  return text2 ? { text: text2, list: end.slice(at3 + APPLIES.length, -1) } : null;
+  const text = end.slice(head[0].length, at4).trim();
+  return text ? { text, list: end.slice(at4 + APPLIES.length, -1) } : null;
 };
 var withId = (fact, body = fact.text) => {
-  const whole2 = `${fact.source}
+  const whole = `${fact.source}
 ${body}
 ${fact.patterns.join(",")}`;
-  return { ...fact, id: sha256(whole2).slice(0, 10) };
+  return { ...fact, id: sha256(whole).slice(0, 10) };
 };
 var learned = (source, lines2) => lines2.flatMap((line, index) => {
   const found2 = learning(line);
@@ -5322,15 +5322,15 @@ var learned = (source, lines2) => lines2.flatMap((line, index) => {
   return [withId({ source, line: index + 1, text: found2.text, patterns })];
 });
 var decided = (source, lines2) => {
-  const at3 = lines2.findIndex((line) => ADR_APPLIES.test(line));
-  const patterns = patternsOf(ADR_APPLIES.exec(lines2[at3] ?? "")?.[1] ?? "");
+  const at4 = lines2.findIndex((line) => ADR_APPLIES.test(line));
+  const patterns = patternsOf(ADR_APPLIES.exec(lines2[at4] ?? "")?.[1] ?? "");
   if (!patterns.length) return [];
   const heading2 = lines2.find((line) => /^#\s+\S/.test(line)) ?? source;
-  const text2 = `decision: ${heading2.replace(/^#\s+/, "")}. Read it before changing this file`;
-  return [withId({ source, line: at3 + 1, text: text2, patterns }, lines2.join("\n"))];
+  const text = `decision: ${heading2.replace(/^#\s+/, "")}. Read it before changing this file`;
+  return [withId({ source, line: at4 + 1, text, patterns }, lines2.join("\n"))];
 };
-var factsIn = (source, text2) => {
-  const lines2 = text2.replace(/\r/g, "").split("\n");
+var factsIn = (source, text) => {
+  const lines2 = text.replace(/\r/g, "").split("\n");
   return source === LEARNINGS ? learned(source, lines2) : decided(source, lines2);
 };
 var isAbout = (fact, path) => fact.patterns.some((pattern) => globMatches(pattern, path));
@@ -5351,9 +5351,9 @@ var levelAfter = (level, line) => {
   if (/^(?:#{1,6}\s+)?facts\b[^a-z]*$/i.test(line.trim())) return hashes ?? 0;
   return isClosed(level, hashes) ? null : level;
 };
-var factLines = (text2) => {
+var factLines = (text) => {
   const before = { level: null, lines: [] };
-  return text2.split("\n").reduce(({ level, lines: lines2 }, raw) => {
+  return text.split("\n").reduce(({ level, lines: lines2 }, raw) => {
     const line = raw.replace(/\*\*|`/g, "");
     const next = levelAfter(level, line);
     if (next !== null) lines2.push(line);
@@ -5404,8 +5404,8 @@ var decisions = (root2) => readOrDefault(
   []
 );
 var loadFacts = (root2) => [LEARNINGS, ...decisions(root2)].flatMap((source) => {
-  const text2 = readSource(root2, source);
-  return text2 ? factsIn(source, text2) : [];
+  const text = readSource(root2, source);
+  return text ? factsIn(source, text) : [];
 });
 var factsFor = (root2, path, facts = loadFacts(root2)) => about(facts, path);
 var factsCovering = (root2, paths, facts = loadFacts(root2)) => covering(facts, paths);
@@ -5425,8 +5425,8 @@ var confirmFacts = (root2, phase, facts) => {
   if (!facts.length) return 0;
   const record2 = recorded(root2) ?? {};
   if (typeof record2 !== "object") throw new TypeError(`${recordFile(root2)} holds no record`);
-  const at3 = (/* @__PURE__ */ new Date()).toISOString();
-  const entries2 = facts.map(({ id, source, line }) => [id, { phase, at: at3, source, line }]);
+  const at4 = (/* @__PURE__ */ new Date()).toISOString();
+  const entries2 = facts.map(({ id, source, line }) => [id, { phase, at: at4, source, line }]);
   writeJson(
     recordFile(root2),
     Array.isArray(record2) ? record2 : { ...record2, ...Object.fromEntries(entries2) }
@@ -5472,11 +5472,11 @@ var lookUp = (root2, entries2, asked) => {
   const own2 = hasFirst ? null : saved(root2, asked);
   return own2 ?? { ok: false, why: notFetched(kind, hasFirst) };
 };
-var firstReview = (root2, { phase, kind }, { text: text2, approval }) => {
+var firstReview = (root2, { phase, kind }, { text, approval }) => {
   const ledger = readLedger(root2);
   if (!ledger.ok) return { ok: false, why: ledger.why };
   const now = () => fingerprintOf(root2, phase, { kind, base: baseOf(approval) });
-  return lookUp(root2, ledger.entries, { phase, kind, review: sha256(text2), now });
+  return lookUp(root2, ledger.entries, { phase, kind, review: sha256(text), now });
 };
 
 // src/reviews/io/history.ts
@@ -5499,7 +5499,7 @@ var entryIn = (line) => {
   if (verdict !== "PASS" && verdict !== "FAIL") return null;
   return { ...entry2, phase, kind, verdict, blockers: countOf(blockers) };
 };
-var entriesIn = (text2) => text2.split("\n").flatMap((line) => entryIn(line) ?? []);
+var entriesIn = (text) => text.split("\n").flatMap((line) => entryIn(line) ?? []);
 
 // src/reviews/verdict.ts
 var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
@@ -5511,11 +5511,11 @@ var reasonOf2 = (verdicts, blockers) => {
   if (verdicts.includes("FAIL")) return "verdict is FAIL";
   return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
 };
-var parseVerdict = (text2) => {
-  if (typeof text2 !== "string" || !text2.trim()) {
+var parseVerdict = (text) => {
+  if (typeof text !== "string" || !text.trim()) {
     return { pass: false, reason: "no review report", blockers: [] };
   }
-  const lines2 = text2.split(/\r?\n/);
+  const lines2 = text.split(/\r?\n/);
   const blockers = lines2.filter((line) => BLOCKER.test(plain2(line)));
   const verdicts = lines2.map(plain2).filter((line) => !TEMPLATE2.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
   const reason2 = reasonOf2(verdicts, blockers.length);
@@ -5553,16 +5553,16 @@ var recordHistory = (root2, file) => {
   const saved2 = savedReview2(root2, file);
   if (!saved2) return false;
   const { phase, kind } = saved2;
-  const text2 = readText(ppPath(root2, "reviews", `phase-${phase}-${kind}.md`));
-  if (!text2 || !text2.trim()) return false;
-  const review = sha256(text2);
+  const text = readText(ppPath(root2, "reviews", `phase-${phase}-${kind}.md`));
+  if (!text || !text.trim()) return false;
+  const review = sha256(text);
   const isSame3 = (entry2) => entry2.review === review && entry2.phase === phase && entry2.kind === kind;
   if (readHistory(root2).some(isSame3)) return false;
-  const { pass, blockers } = parseVerdict(text2);
+  const { pass, blockers } = parseVerdict(text);
   const verdict = pass ? "PASS" : "FAIL";
-  const at3 = (/* @__PURE__ */ new Date()).toISOString();
+  const at4 = (/* @__PURE__ */ new Date()).toISOString();
   const applied = appliedFor(root2, REVIEWER_OF[kind], phase);
-  append(root2, { phase, kind, verdict, blockers: blockers.length, at: at3, review, ...applied });
+  append(root2, { phase, kind, verdict, blockers: blockers.length, at: at4, review, ...applied });
   return true;
 };
 
@@ -5626,8 +5626,8 @@ var phaseFolder = (root2, folder) => {
 };
 var folders = (root2) => {
   const found2 = /* @__PURE__ */ new Map();
-  const names = readOrDefault(() => readdirSync8(join20(root2, "phases")).sort(), []);
-  for (const folder of names.flatMap((each) => phaseFolder(root2, each) ?? [])) {
+  const names2 = readOrDefault(() => readdirSync8(join20(root2, "phases")).sort(), []);
+  for (const folder of names2.flatMap((each) => phaseFolder(root2, each) ?? [])) {
     if (!found2.has(folder.number)) found2.set(folder.number, folder.name);
   }
   return found2;
@@ -5669,8 +5669,8 @@ var recordedPath = (record2) => {
 };
 
 // src/reviews/io/diagnostics.ts
-var ok = (text2) => ({ level: "ok", text: text2 });
-var warn = (text2) => ({ level: "warn", text: text2 });
+var ok = (text) => ({ level: "ok", text });
+var warn = (text) => ({ level: "warn", text });
 var PROBE = 'const s=require("net").connect(+process.argv[2],process.argv[1]);s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(1));setTimeout(()=>process.exit(1),1500)';
 var probe = (name, provider) => {
   const { hostname, port } = new URL(provider.baseUrl);
@@ -5708,11 +5708,11 @@ var diagnose = (root2, { name, provider }, env) => {
 var providerDiagnostics = (root2, env = process.env) => {
   const { providers } = loadProviders(root2);
   const { outside, table: table2 } = loadRoles(root2);
-  const names = /* @__PURE__ */ new Set([
+  const names2 = /* @__PURE__ */ new Set([
     ...outside.map((reviewer) => reviewer.provider),
     ...table2.flatMap((row3) => row3.first?.provider ?? [])
   ]);
-  return [...names].flatMap((name) => {
+  return [...names2].flatMap((name) => {
     const provider = providers[name];
     return provider ? [diagnose(root2, { name, provider }, env)] : [];
   });
@@ -5743,8 +5743,8 @@ var askedProblem = ({
 };
 var failing = (why) => ({ why, warning: null });
 var nameOf2 = ({ required, provider, model }) => `${required ? "required" : "advisory"} outside reviewer ${provider} (${model})`;
-var saidNo = (reviewer, text2) => {
-  const { verdict, blockers } = verdictOf(text2);
+var saidNo = (reviewer, text) => {
+  const { verdict, blockers } = verdictOf(text);
   if (verdict === "PASS") return { why: null, warning: null };
   const first2 = blockers[0] ? `: ${blockers[0].trim()}` : "";
   const why = verdict === "NONE" ? "gave no VERDICT line" : `says FAIL${first2}`;
@@ -5758,10 +5758,10 @@ var savedFinding = ({
   reviewer,
   kind,
   last,
-  text: text2,
+  text,
   fingerprint
 }) => {
-  if (!text2 || sha256(text2) !== last["review"]) {
+  if (!text || sha256(text) !== last["review"]) {
     return failing(
       `its review file is missing or does not match what the script saved. Run: phaseproof review ${kind}; if that says nothing changed, the owner runs /phaseproof:allow ${reviewer.provider} to ask again`
     );
@@ -5769,7 +5769,7 @@ var savedFinding = ({
   if (last["fingerprint"] !== fingerprint) {
     return failing(`its review is older than the ${kind}. Run: phaseproof review ${kind}`);
   }
-  return saidNo(reviewer, text2);
+  return saidNo(reviewer, text);
 };
 
 // src/reviews/io/judge.ts
@@ -5782,8 +5782,8 @@ var findingOn = (records, judging, reviewer) => {
   const isAllowed2 = () => provider !== void 0 && allowState(root2, provider, reviewer.provider) === "allowed";
   const problem3 = askedProblem({ reviewer, kind, last, provider, isAllowed: isAllowed2 });
   if (problem3 !== null || !last) return { why: problem3, warning: null };
-  const text2 = readText(outsideFile(root2, judging, reviewer.provider));
-  return savedFinding({ reviewer, kind, last, text: text2, fingerprint });
+  const text = readText(outsideFile(root2, judging, reviewer.provider));
+  return savedFinding({ reviewer, kind, last, text, fingerprint });
 };
 var judgeOutside = (root2, judging, reviewers) => {
   const ledger = readLedger(root2);
@@ -5859,11 +5859,11 @@ var instructionsOf = (agent) => agent.replace(/^---[\s\S]*?\n---\n/, "").trim();
 var count = (value2) => value2.toLocaleString("en-US");
 var assemble = ({ providerKind, title, sections, left }) => {
   const headed3 = sections.map(
-    ({ path, text: text3, isDiff }) => `===== ${isDiff ? `diff: ${path}` : path} =====
-${text3}`
+    ({ path, text: text2, isDiff }) => `===== ${isDiff ? `diff: ${path}` : path} =====
+${text2}`
   );
   const kept2 = left.map(({ path, why }) => `${path} (${why})`).join("\n");
-  const text2 = [
+  const text = [
     preface(providerKind),
     title,
     ...headed3,
@@ -5872,7 +5872,7 @@ ${kept2}` : "",
     "Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it."
   ].filter(Boolean).join("\n\n");
   const largest = [...sections].sort((first2, second) => second.text.length - first2.text.length).slice(0, 3).map((section) => `${section.path} (${count(section.text.length)})`);
-  return { text: text2, left, largest };
+  return { text, left, largest };
 };
 var checkSize = (brief, limit, name) => {
   if (brief.text.length <= limit) return;
@@ -5938,8 +5938,8 @@ var codeParts = (root2, base2) => {
   return [...diffs, ...added];
 };
 var learned2 = (root2) => {
-  const text2 = readText(join21(root2, "docs/learnings.md"));
-  return { sections: text2 ? [{ path: "docs/learnings.md", text: text2 }] : [], left: [] };
+  const text = readText(join21(root2, "docs/learnings.md"));
+  return { sections: text ? [{ path: "docs/learnings.md", text }] : [], left: [] };
 };
 var changed = (root2, base2) => {
   if (!base2) throw new Error("phase has no approval base to take the diff from");
@@ -5992,12 +5992,12 @@ var KEPT_ERRORS = 2e4;
 var KILL_WAIT_MS = 1500;
 var tail = (limit) => {
   const chunks = [];
-  const text2 = () => chunks.join("").slice(-limit);
+  const text = () => chunks.join("").slice(-limit);
   const add = (chunk) => {
     chunks.push(String(chunk));
-    if (chunks.length > 64) chunks.splice(0, chunks.length, text2());
+    if (chunks.length > 64) chunks.splice(0, chunks.length, text());
   };
-  return { add, text: text2 };
+  return { add, text };
 };
 var killTree = (child) => {
   const killed = attempt(() => {
@@ -6136,16 +6136,16 @@ var member = (value2, name) => isRecord(value2) ? value2[name] : void 0;
 var firstOf = (value2) => Array.isArray(value2) ? value2[0] : member(value2, "0");
 var textIn = (provider, body, shown3) => {
   const host = hostOf(provider);
-  const parsed = attempt(() => parseJson(body));
-  if (!parsed.ok) {
+  const parsed2 = attempt(() => parseJson(body));
+  if (!parsed2.ok) {
     throw new Error(`${host} answered with something that is not JSON: ${shown3.slice(0, 100)}`);
   }
-  const choice = firstOf(member(parsed.value, "choices"));
-  const text2 = member(member(choice, "message"), "content");
-  if (typeof text2 !== "string" || !text2.trim()) {
+  const choice = firstOf(member(parsed2.value, "choices"));
+  const text = member(member(choice, "message"), "content");
+  if (typeof text !== "string" || !text.trim()) {
     throw new Error(`${host} answered without any text`);
   }
-  return text2;
+  return text;
 };
 var refusal2 = (provider, { status: status2 }, sent) => {
   const host = hostOf(provider);
@@ -6447,7 +6447,7 @@ function hostDiagnostics(root2) {
   const hosts = installedHosts(root2);
   if (!hosts.length) return [];
   const out = [{ level: "ok", text: `hosts installed in this project: ${hosts.join(", ")}` }];
-  for (const text2 of hostProblems(root2)) out.push({ level: "FAIL", text: text2 });
+  for (const text of hostProblems(root2)) out.push({ level: "FAIL", text });
   if (hosts.includes("codex")) out.push({ level: "warn", text: "Codex runs project hooks only for a trusted project and after you review them with /hooks. phaseproof cannot check that; if code is not closed in Codex, look there first" });
   for (const kind of ["docs", "code"]) {
     const first2 = firstReviewer2(root2, kind);
@@ -6572,13 +6572,13 @@ var doorSpec = (door) => {
 };
 
 // src/sim/environment/diagnostics.ts
-var warn2 = (text2) => ({ level: "warn", text: text2 });
-var ok2 = (text2) => ({ level: "ok", text: text2 });
+var warn2 = (text) => ({ level: "warn", text });
+var ok2 = (text) => ({ level: "ok", text });
 var MIN_COMPOSE = [2, 18, 0];
 var ARCH = { x86_64: "amd64", aarch64: "arm64" };
 var atLeast = (version, minimum) => {
   const got = version.split(".").map(Number);
-  const differs = minimum.findIndex((wanted, at3) => (got[at3] ?? 0) !== wanted);
+  const differs = minimum.findIndex((wanted, at4) => (got[at4] ?? 0) !== wanted);
   return differs === -1 || (got[differs] ?? 0) > (minimum[differs] ?? 0);
 };
 var chipName = (architecture) => ARCH[architecture] ?? architecture;
@@ -6593,7 +6593,7 @@ var composeDiagnostic = (answered, version) => {
 // src/sim/environment/docker-client.ts
 var DockerError = class extends Error {
 };
-var tail2 = (text2, lines2 = 20) => String(text2).trim().split("\n").slice(-lines2).join("\n");
+var tail2 = (text, lines2 = 20) => String(text).trim().split("\n").slice(-lines2).join("\n");
 
 // src/sim/environment/manifest-browser.ts
 var HSTS_NAMES = [
@@ -6677,35 +6677,35 @@ var KEYS3 = ["scenario", "capture", "field", "rule", "by"];
 var MAX_RULES = 100;
 var isShaped = (rule) => isRecord(rule) && Object.keys(rule).every((key2) => KEYS3.includes(key2));
 var targetOf = (rule) => `${rule["scenario"]}/${rule["capture"]}/${rule["field"]}`;
-var nameProblems = (rule, at3) => ["scenario", "capture"].flatMap((key2) => {
+var nameProblems = (rule, at4) => ["scenario", "capture"].flatMap((key2) => {
   const value2 = rule[key2];
   if (typeof value2 === "string" && EXACT.test(value2)) return [];
   const message = `must name one ${key2} exactly: no wildcard, no list, no empty value`;
-  return [problem2(`${at3}.${key2}`, message)];
+  return [problem2(`${at4}.${key2}`, message)];
 });
-var fieldProblems = (rule, at3) => {
+var fieldProblems = (rule, at4) => {
   const field2 = rule["field"];
   if (typeof field2 === "string" && FIELD.test(field2)) return [];
   const message = "must name one field exactly: no wildcard, no path, no empty value, and never the whole capture";
-  return [problem2(`${at3}.field`, message)];
+  return [problem2(`${at4}.field`, message)];
 };
-var sortProblems = (rule, at3) => {
+var sortProblems = (rule, at4) => {
   const by = rule["by"];
   const isSortField = rule["rule"] === "sort" && typeof by === "string" && FIELD.test(by);
   if (by === void 0 || isSortField) return [];
-  return [problem2(`${at3}.by`, "is only for the sort rule and must be one field name")];
+  return [problem2(`${at4}.by`, "is only for the sort rule and must be one field name")];
 };
-var ruleProblems = (rule, at3, first2) => [
-  ...nameProblems(rule, at3),
-  ...fieldProblems(rule, at3),
+var ruleProblems = (rule, at4, first2) => [
+  ...nameProblems(rule, at4),
+  ...fieldProblems(rule, at4),
   ...first2 === -1 ? [] : [
     problem2(
-      at3,
+      at4,
       `names the same scenario, capture and field as noise.${first2}: one rule each, so the first does not silently win`
     )
   ],
-  ...RULES.includes(rule["rule"]) ? [] : [problem2(`${at3}.rule`, `must be one of ${RULES.join(", ")}`)],
-  ...sortProblems(rule, at3)
+  ...RULES.includes(rule["rule"]) ? [] : [problem2(`${at4}.rule`, `must be one of ${RULES.join(", ")}`)],
+  ...sortProblems(rule, at4)
 ];
 var noiseProblems = (noise) => {
   if (!Array.isArray(noise) || noise.length > MAX_RULES) {
@@ -6714,12 +6714,12 @@ var noiseProblems = (noise) => {
   const rules = noise;
   const targets = rules.map((rule) => isShaped(rule) ? targetOf(rule) : null);
   return rules.flatMap((rule, index) => {
-    const at3 = `noise.${index}`;
+    const at4 = `noise.${index}`;
     if (!isShaped(rule)) {
-      return [problem2(at3, "must be an object with scenario, capture, field and rule")];
+      return [problem2(at4, "must be an object with scenario, capture, field and rule")];
     }
     const first2 = targets.indexOf(targetOf(rule));
-    return ruleProblems(rule, at3, first2 < index ? first2 : -1);
+    return ruleProblems(rule, at4, first2 < index ? first2 : -1);
   });
 };
 
@@ -6757,18 +6757,18 @@ var headProblems = (manifest) => {
   ];
 };
 var serviceProblems = (name, service) => {
-  const at3 = `services.${name}`;
+  const at4 = `services.${name}`;
   if (name === DOOR) {
-    return [problem2(at3, `"${DOOR}" is the proxy phaseproof adds; do not list it`)];
+    return [problem2(at4, `"${DOOR}" is the proxy phaseproof adds; do not list it`)];
   }
-  if (!NAME3.test(name)) return [problem2(at3, "is not a valid service name")];
+  if (!NAME3.test(name)) return [problem2(at4, "is not a valid service name")];
   if (!isRecord(service) || service["health"] === void 0) {
     const message2 = `service "${name}" has no health check: set it to "healthcheck" (its compose definition has one) or "exit0" (a job that runs once and finishes)`;
-    return [problem2(`${at3}.health`, message2)];
+    return [problem2(`${at4}.health`, message2)];
   }
   if (HEALTH.includes(service["health"])) return [];
   const message = `service "${name}" has health "${service["health"]}", which is not known: use "healthcheck" or "exit0"`;
-  return [problem2(`${at3}.health`, message)];
+  return [problem2(`${at4}.health`, message)];
 };
 var servicesProblems = (listed7) => {
   const services = isRecord(listed7) ? listed7 : {};
@@ -6786,28 +6786,28 @@ var doorProblems = (door, services) => {
   }
   const entries2 = Object.entries(door);
   return entries2.flatMap(([name, port], index) => {
-    const at3 = `door.${name}`;
-    const unknown = unless(name in services, at3, `service "${name}" is not in services`);
-    if (!isPort(port)) return [...unknown, problem2(at3, "must be a port number from 1 to 65535")];
+    const at4 = `door.${name}`;
+    const unknown = unless(name in services, at4, `service "${name}" is not in services`);
+    if (!isPort(port)) return [...unknown, problem2(at4, "must be a port number from 1 to 65535")];
     const isTaken = entries2.slice(0, index).some(([, earlier]) => earlier === port);
-    const taken = unless(!isTaken, at3, `port ${port} is already used by another door entry`);
+    const taken = unless(!isTaken, at4, `port ${port} is already used by another door entry`);
     return [...unknown, ...taken];
   });
 };
 var mockShapeProblems = (api, mock, services) => {
-  const at3 = `mocks.${api}`;
-  if (!NAME3.test(api)) return [problem2(at3, "is not a valid API name")];
+  const at4 = `mocks.${api}`;
+  if (!NAME3.test(api)) return [problem2(at4, "is not a valid API name")];
   if (!isRecord(mock) || !(String(mock["service"]) in services)) {
     const message = `must name a service of the simulation that runs the mock for "${api}"`;
-    return [problem2(`${at3}.service`, message)];
+    return [problem2(`${at4}.service`, message)];
   }
   if (!isPort(mock["port"])) {
-    return [problem2(`${at3}.port`, "must be a port number from 1 to 65535")];
+    return [problem2(`${at4}.port`, "must be a port number from 1 to 65535")];
   }
   const spec = mock["spec"];
   return unless(
     spec === void 0 || isPath(spec),
-    `${at3}.spec`,
+    `${at4}.spec`,
     "must be a path inside the project"
   );
 };
@@ -7229,8 +7229,8 @@ var refuse2 = (message) => {
 
 // src/sim/scenarios/journal.ts
 var fieldOf = (value2, name) => isRecord(value2) ? value2[name] : void 0;
-var journalRequests = (text2) => {
-  const journal = parseJson(text2);
+var journalRequests = (text) => {
+  const journal = parseJson(text);
   if (journal === null) throw new TypeError("the journal is not an object");
   const requests = fieldOf(journal, "requests") ?? [];
   if (!Array.isArray(requests)) throw new TypeError("the journal lists no requests");
@@ -7246,7 +7246,7 @@ var seenOf = (entry2) => {
     status: status2
   };
 };
-var parseJournal = (text2) => journalRequests(text2).map(seenOf);
+var parseJournal = (text) => journalRequests(text).map(seenOf);
 
 // src/sim/environment/init-args.ts
 var InitRefusal = class extends Error {
@@ -7268,28 +7268,28 @@ var parseMocks = (args) => Array.from(
 );
 
 // src/sim/environment/init-text.ts
-var dollars = (text2) => text2.replaceAll("$", "$$$$");
+var dollars = (text) => text.replaceAll("$", "$$$$");
 var keyOf = (name) => /^[\w.-]+$/.test(name) ? name : JSON.stringify(name);
 var yamlOf = (value2, depth = 0) => {
   const pad = "  ".repeat(depth);
   return Object.entries(value2).map(([name, held3]) => {
     if (isRecord(held3)) return `${pad}${keyOf(name)}:
 ${yamlOf(held3, depth + 1)}`;
-    const text2 = JSON.stringify(
+    const text = JSON.stringify(
       held3,
       (_, part) => typeof part === "string" ? dollars(part) : part
     );
-    return `${pad}${keyOf(name)}: ${text2}
+    return `${pad}${keyOf(name)}: ${text}
 `;
   }).join("");
 };
 var entriesText = (value2) => Object.entries(value2).map(([name, held3]) => `${JSON.stringify(name)}: ${JSON.stringify(held3)}`).join(",\n    ");
 var prettyManifest = (manifest) => {
   const lines2 = Object.entries(manifest).map(([name, held3]) => {
-    const text2 = isRecord(held3) ? `{
+    const text = isRecord(held3) ? `{
     ${entriesText(held3)}
   }` : JSON.stringify(held3);
-    return `  ${JSON.stringify(name)}: ${text2}`;
+    return `  ${JSON.stringify(name)}: ${text}`;
   });
   return `{
 ${lines2.join(",\n")}
@@ -7305,7 +7305,7 @@ var propertyOf = (value2, name) => {
 };
 
 // src/sim/environment/online.ts
-var urlOf = (text2) => URL.canParse(text2) ? new URL(text2) : null;
+var urlOf = (text) => URL.canParse(text) ? new URL(text) : null;
 var addressOf = (api, key2, env) => {
   if (!key2) {
     throw new SimRefusal(
@@ -7396,20 +7396,20 @@ var walk3 = (value2, place) => {
     Object.entries(value2).map(([name, held3]) => entryOf2(name, held3, place))
   );
 };
-var redact = (value2, names = []) => {
-  const named = new Set(names.map((name) => name.toLowerCase()));
+var redact = (value2, names2 = []) => {
+  const named = new Set(names2.map((name) => name.toLowerCase()));
   return walk3(value2, { named, isHeaders: false, depth: 0 });
 };
 
 // src/sim/scenarios/spec-value.ts
 var SpecError = class extends Error {
 };
-var quoted2 = (text2) => {
-  if (text2.length < 2 || !text2.endsWith(text2.charAt(0))) {
-    throw new SpecError(`a quote that is never closed: ${text2}`);
+var quoted2 = (text) => {
+  if (text.length < 2 || !text.endsWith(text.charAt(0))) {
+    throw new SpecError(`a quote that is never closed: ${text}`);
   }
-  if (text2.startsWith('"')) return parseJson(text2.replace(/\\(?!["\\/bfnrtu])/g, "\\\\"));
-  return text2.slice(1, -1).replaceAll("''", "'");
+  if (text.startsWith('"')) return parseJson(text.replace(/\\(?!["\\/bfnrtu])/g, "\\\\"));
+  return text.slice(1, -1).replaceAll("''", "'");
 };
 var WORDS3 = /* @__PURE__ */ new Map([
   ["true", true],
@@ -7419,13 +7419,13 @@ var WORDS3 = /* @__PURE__ */ new Map([
   ["", null]
 ]);
 var scalar2 = (raw) => {
-  const text2 = raw.trim();
-  if (/^["']/.test(text2)) return quoted2(text2);
-  if (/^[|>&*!%@`]/.test(text2)) {
+  const text = raw.trim();
+  if (/^["']/.test(text)) return quoted2(text);
+  if (/^[|>&*!%@`]/.test(text)) {
     throw new SpecError("block text, anchors and tags are not read; give the spec as JSON");
   }
-  if (WORDS3.has(text2)) return WORDS3.get(text2);
-  return /^-?\d+(?:\.\d+)?$/.test(text2) ? Number(text2) : text2;
+  if (WORDS3.has(text)) return WORDS3.get(text);
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : text;
 };
 
 // src/sim/scenarios/spec-flow.ts
@@ -7446,9 +7446,9 @@ var deliver = (flow, value2) => {
   return { at: "next" };
 };
 var open = (flow, bracket) => {
-  const isList = bracket === "[";
-  flow.open.push(isList ? { kind: "list", out: [] } : { kind: "map", out: {}, keys: [] });
-  return waiting(isList ? "item" : "entry");
+  const isList2 = bracket === "[";
+  flow.open.push(isList2 ? { kind: "list", out: [] } : { kind: "map", out: {}, keys: [] });
+  return waiting(isList2 ? "item" : "entry");
 };
 var close2 = (flow) => deliver(flow, flow.open.pop()?.out);
 var neverClosed = (flow) => {
@@ -7550,8 +7550,8 @@ var step6 = (flow, state, piece) => {
       return inQuotes(flow, state, piece);
   }
 };
-var readFlow2 = (text2) => {
-  const pieces2 = text2.match(PIECE5) ?? [];
+var readFlow2 = (text) => {
+  const pieces2 = text.match(PIECE5) ?? [];
   const flow = { open: [], top: [] };
   const start3 = waiting("value");
   const end = pieces2.reduce((state, piece, index) => {
@@ -7565,8 +7565,8 @@ var readFlow2 = (text2) => {
 };
 
 // src/sim/scenarios/spec.ts
-var inline = (text2) => /^[[{]/.test(text2) ? readFlow2(text2) : scalar2(text2);
-var rowsOf2 = (text2) => text2.split("\n").map((line) => line.replace(/(^|\s)#.*$/, "")).filter((line) => line.trim() && line.trim() !== "---").map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }));
+var inline = (text) => /^[[{]/.test(text) ? readFlow2(text) : scalar2(text);
+var rowsOf2 = (text) => text.split("\n").map((line) => line.replace(/(^|\s)#.*$/, "")).filter((line) => line.trim() && line.trim() !== "---").map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }));
 var isItem2 = (row3) => row3.text.startsWith("- ");
 var openFrame = (row3) => isItem2(row3) ? { kind: "list", indent: row3.indent, out: [] } : { kind: "map", indent: row3.indent, out: {}, waiting: [] };
 var accepts2 = (frame, row3) => row3.indent === frame.indent && frame.kind === "list" === isItem2(row3);
@@ -7585,13 +7585,14 @@ var settleKey = (frames, row3) => {
   frames.push(child);
 };
 var closeBlocks = (frames, row3) => {
-  for (const frame of [...frames].reverse()) {
-    if (accepts2(frame, row3)) return;
-    if (frame.kind === "map" && row3.indent > frame.indent) {
-      throw new SpecError(`unexpected indentation at: ${row3.text}`);
-    }
-    frames.pop();
+  const at4 = frames.findLastIndex(
+    (frame) => accepts2(frame, row3) || frame.kind === "map" && row3.indent > frame.indent
+  );
+  const stays = frames[at4];
+  if (stays && !accepts2(stays, row3)) {
+    throw new SpecError(`unexpected indentation at: ${row3.text}`);
   }
+  frames.splice(at4 + 1);
 };
 var entryRow = (frame, row3) => {
   const match = /^("[^"]*"|'[^']*'|[^:]+?):(?:\s+(.*))?$/.exec(row3.text);
@@ -7634,8 +7635,8 @@ var readBlocks = (rows3) => {
   if (last && key2 !== void 0) Reflect.set(last.out, key2, null);
   return root2.out;
 };
-var parseSpec = (text2) => {
-  const clean = text2.replace(/\r\n/g, "\n");
+var parseSpec = (text) => {
+  const clean = text.replace(/\r\n/g, "\n");
   if (!/^\s*[{[]/.test(clean)) return readBlocks(rowsOf2(clean));
   try {
     return parseJson(clean);
@@ -7685,6 +7686,534 @@ var stubsFromSpec = (spec) => Object.entries(propertyOf(spec, "paths") ?? {}).fl
   })
 );
 
+// src/sim/scenarios/actions.ts
+var SERVICE_ACTIONS = [
+  ...["stop", "start", "pause", "resume", "disconnect", "connect"]
+];
+var MOCK_ACTIONS = ["slow", "error", "drop", "restore"];
+
+// src/sim/scenarios/limits.ts
+var SCENARIOS = "sim/scenarios";
+var LIMITS2 = {
+  steps: 40,
+  cleanup: 10,
+  within: 300,
+  argv: 30,
+  text: 2e3,
+  says: 200,
+  manual: 30,
+  entries: 30,
+  files: 50,
+  bytes: 128 * 1024,
+  timeout: 120
+};
+var BROWSER_TIMEOUT = 600;
+var MAX_NESTING2 = 1e3;
+var NAME4 = /^[a-z0-9][a-z0-9-]{0,60}$/;
+var REF = /^[a-z][a-z0-9-]{0,40}(\.[A-Za-z0-9_-]+)*$/;
+var PATH = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,7}$/;
+var STEP_KINDS = {
+  request: { need: ["method", "path"], may: ["door", "headers", "body", "expect"] },
+  run: { need: ["service", "argv"], may: ["expect"] },
+  send: { need: ["service", "topic", "message"], may: [] },
+  receive: { need: ["service", "topic", "within"], may: ["match"] },
+  called: { need: ["api", "method", "path", "count"], may: ["body", "status"] },
+  fault: { need: ["action"], may: ["service", "api", "method", "path", "ms", "status", "json"] },
+  realtime: { need: ["path", "send", "match", "within"], may: ["door"] },
+  browser: { need: ["test"], may: ["viewport"] },
+  wait: { need: ["within", "poll"], may: ["every"] }
+};
+var SCENARIO_KEYS = ["title", "why", "manual", "steps", "cleanup"];
+var POLLABLE = ["request", "run", "called"];
+
+// src/sim/scenarios/noise.ts
+var listOf4 = (value2) => Array.isArray(value2) ? value2 : [];
+var keptBy = (rule, scenarios) => {
+  const found2 = scenarios.find((each) => each.name === rule.scenario)?.scenario;
+  const steps = [...listOf4(found2?.["steps"]), ...listOf4(found2?.["cleanup"])];
+  const step8 = steps.find((each) => {
+    const capture = propertyOf(each, "capture");
+    return propertyOf(capture, "name") === rule.capture && isRecord(each);
+  });
+  const pick2 = propertyOf(propertyOf(step8, "capture"), "pick");
+  return step8 === void 0 ? null : new Object(pick2);
+};
+var keyOf2 = (rule) => `${rule.scenario}/${rule.capture}`;
+var ruleLine = (rule, index, pick2) => {
+  if (!pick2)
+    return [`sim/sim.json: noise.${index}.capture: names a capture that no scenario makes`];
+  if (Object.hasOwn(pick2, String(rule.field))) return [];
+  return [`sim/sim.json: noise.${index}.field: is not one of the fields that capture keeps`];
+};
+var hiddenLines = (rules, scenarios) => {
+  const ignored = rules.filter(
+    (rule) => rule.rule === "ignore" && Object.hasOwn(keptBy(rule, scenarios) ?? {}, String(rule.field))
+  );
+  const byCapture = new Map(ignored.map((rule) => [keyOf2(rule), rule]));
+  return [...byCapture].flatMap(([key2, rule]) => {
+    const fields2 = new Set(
+      ignored.filter((other) => keyOf2(other) === key2).map((other) => other.field)
+    );
+    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field2) => fields2.has(field2));
+    if (!isAll) return [];
+    return [
+      `sim/sim.json: noise: the rules for ${key2} ignore every field it keeps, which hides the whole capture`
+    ];
+  });
+};
+var checkNoiseAgainst = (manifest, scenarios) => {
+  const rules = manifest.noise ?? [];
+  return [
+    ...rules.flatMap((rule, index) => ruleLine(rule, index, keptBy(rule, scenarios))),
+    ...hiddenLines(rules, scenarios)
+  ];
+};
+
+// src/sim/scenarios/references.ts
+var firstFrom = (places, from, span) => {
+  const { low, high } = span;
+  if (low >= high) return places[low] ?? -1;
+  const middle = low + high >> 1;
+  const rest2 = (places[middle] ?? 0) < from ? { low: middle + 1, high } : { low, high: middle };
+  return firstFrom(places, from, rest2);
+};
+var inText = (text) => {
+  const ends = [...text.matchAll(/\}(?=\})/g)].map((match) => match.index);
+  return [...text.matchAll(/\{\{/g)].flatMap(({ index }) => {
+    const end = firstFrom(ends, index + 2, { low: 0, high: ends.length });
+    if (end < 0) return [];
+    const token = text.slice(index + 2, end).trim();
+    return token.length <= 100 && REF.test(token) ? [token] : [];
+  });
+};
+var referencesIn = (value2, depth = 0) => {
+  if (typeof value2 === "string") return inText(value2);
+  if (!Array.isArray(value2) && !isRecord(value2)) return [];
+  if (depth > MAX_NESTING2) throw new RangeError("the file is nested too deeply");
+  const inner = Array.isArray(value2) ? value2 : Object.values(value2);
+  return inner.flatMap((each) => referencesIn(each, depth + 1));
+};
+var captureOf = (token) => token.split(".")[0] ?? token;
+
+// src/sim/scenarios/values.ts
+var when = (isBroken, key2, message) => isBroken ? [[key2, message]] : [];
+var at2 = (place, broken2) => broken2.map(([key2, message]) => ({ at: place, key: key2, message }));
+var isText = (value2, max = LIMITS2.text) => typeof value2 === "string" && value2.trim() !== "" && value2.length <= max;
+var isWhole = (value2, min, max) => typeof value2 === "number" && Number.isInteger(value2) && value2 >= min && value2 <= max;
+var isShort = (value2, max) => isRecord(value2) && Object.keys(value2).length <= max;
+
+// src/sim/scenarios/step-expect.ts
+var isStatus = (value2) => isWhole(value2, 100, 599);
+var isStatusList = (value2) => Array.isArray(value2) ? value2.length > 0 && value2.every(isStatus) : isStatus(value2);
+var isContains = (value2) => isRecord(value2) && Object.keys(value2).join() === "contains" && isText(value2["contains"]);
+var namesBadPath = (entries2) => entries2.some(([name]) => !PATH.test(name));
+var namesBadHeader = (entries2) => entries2.some(([name, value2]) => !/^[a-z][a-z0-9-]*$/.test(name) || typeof value2 !== "string");
+var listBroken = (key2, value2) => {
+  if (value2 === void 0) return [];
+  const entries2 = isRecord(value2) ? Object.entries(value2) : [];
+  if (!entries2.length || entries2.length > LIMITS2.entries) {
+    return [[`expect.${key2}`, `must list 1 to ${LIMITS2.entries} entries`]];
+  }
+  if (key2 === "json") {
+    return when(
+      namesBadPath(entries2),
+      "expect.json",
+      "names a field that is not a plain dotted path"
+    );
+  }
+  return when(
+    namesBadHeader(entries2),
+    "expect.headers",
+    "needs lower-case header names with text values"
+  );
+};
+var expectBroken = (kind, expect) => {
+  if (expect === void 0) return [];
+  const known = kind === "run" ? ["exit", "output"] : ["status", "json", "headers"];
+  if (!isRecord(expect) || Object.keys(expect).some((key2) => !known.includes(key2))) {
+    return [["expect", `must be an object with only ${known.join(", ")}`]];
+  }
+  const { exit, status: status2, output: output2, json: json2, headers } = expect;
+  return [
+    ...when(
+      exit !== void 0 && !isWhole(exit, 0, 255),
+      "expect.exit",
+      "must be a whole number from 0 to 255"
+    ),
+    ...when(
+      status2 !== void 0 && !isStatusList(status2),
+      "expect.status",
+      "must be a status code or a list of them"
+    ),
+    ...when(
+      output2 !== void 0 && !isContains(output2),
+      "expect.output",
+      'must be {"contains": text}'
+    ),
+    ...listBroken("json", json2),
+    ...listBroken("headers", headers)
+  ];
+};
+
+// src/sim/scenarios/step-fault.ts
+var KEYS4 = ["service", "api", "method", "path", "ms", "status", "json"];
+var MOCK_KEYS = {
+  slow: ["api", "method", "path", "ms", "status", "json"],
+  error: ["api", "method", "path", "status"],
+  drop: ["api", "method", "path"],
+  restore: ["api"]
+};
+var missingBroken = (step8, allowed) => {
+  const optional = ["method", "json", ...step8["action"] === "slow" ? ["status"] : []];
+  return allowed.filter((key2) => !optional.includes(key2) && step8[key2] === void 0).map((key2) => [key2, "is missing"]);
+};
+var valueBroken = ({ action, ms, status: status2, json: json2 }) => [
+  ...when(
+    ms !== void 0 && !isWhole(ms, 1, 6e4),
+    "ms",
+    "must be a whole number of milliseconds from 1 to 60000"
+  ),
+  ...when(
+    action === "error" && status2 !== void 0 && !isWhole(status2, 400, 599),
+    "status",
+    "must be an error status from 400 to 599"
+  ),
+  ...when(
+    action === "slow" && status2 !== void 0 && !isWhole(status2, 100, 599),
+    "status",
+    "must be a status code"
+  ),
+  ...when(json2 !== void 0 && !isRecord(json2), "json", "must be one JSON object")
+];
+var faultBroken = (step8) => {
+  const action = typeof step8["action"] === "string" ? step8["action"] : "";
+  const forService = SERVICE_ACTIONS.includes(action);
+  if (!forService && !MOCK_ACTIONS.includes(action)) {
+    return [["action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`]];
+  }
+  const allowed = forService ? ["service"] : MOCK_KEYS[action] ?? [];
+  return [
+    ...KEYS4.filter((key2) => step8[key2] !== void 0 && !allowed.includes(key2)).map(
+      (key2) => [key2, `is not used by ${action}`]
+    ),
+    ...missingBroken(step8, allowed),
+    ...valueBroken(step8)
+  ];
+};
+
+// src/sim/scenarios/step-values.ts
+var METHODS3 = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
+var TOPIC = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/;
+var isPath2 = (path) => isText(path, 500) && path.startsWith("/") && !path.startsWith("//") && ![...path].some((letter) => letter <= " " || letter === "#" || letter === "\\");
+var isTopic = (topic) => typeof topic === "string" && TOPIC.test(topic) && topic !== "." && topic !== "..";
+var timeoutBroken = ({ kind, timeout }) => {
+  const most = kind === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
+  return when(
+    timeout !== void 0 && !isWhole(timeout, 1, most),
+    "timeout",
+    `must be a whole number of seconds from 1 to ${most}`
+  );
+};
+var bounds = ({ within: within3, every, count: count2 }) => [
+  ...when(
+    within3 !== void 0 && !isWhole(within3, 1, LIMITS2.within),
+    "within",
+    `must be a whole number of seconds from 1 to ${LIMITS2.within}`
+  ),
+  ...when(
+    every !== void 0 && !isWhole(every, 1, 30),
+    "every",
+    "must be a whole number of seconds from 1 to 30"
+  ),
+  ...when(count2 !== void 0 && !isWhole(count2, 0, 1e4), "count", "must be a whole number")
+];
+var isListedService = ({ kind, service }, services) => {
+  if (typeof service !== "string") return false;
+  if (kind === "fault" && /^\{\{[^{}]{1,100}\}\}$/.test(service)) return true;
+  return Object.hasOwn(services, service);
+};
+var names = (step8, listed7) => {
+  const { door, api, service } = step8;
+  return [
+    ...when(
+      door !== void 0 && !Object.hasOwn(listed7.door, String(door)),
+      "door",
+      "must be a service listed under door in sim.json"
+    ),
+    ...when(
+      api !== void 0 && !Object.hasOwn(listed7.mocks, String(api)),
+      "api",
+      "must be an API listed under mocks in sim.json"
+    ),
+    ...when(
+      service !== void 0 && !isListedService(step8, listed7.services),
+      "service",
+      "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project"
+    )
+  ];
+};
+var sharedBroken = (step8, listed7) => {
+  const { method, path, topic } = step8;
+  return [
+    ...timeoutBroken(step8),
+    ...when(
+      method !== void 0 && !METHODS3.includes(method),
+      "method",
+      `must be one of ${METHODS3.join(", ")}`
+    ),
+    ...when(
+      path !== void 0 && !isPath2(path),
+      "path",
+      'must start with one "/" and hold no spaces, "#" or backslashes'
+    ),
+    ...bounds(step8),
+    ...when(
+      topic !== void 0 && !isTopic(topic),
+      "topic",
+      'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"'
+    ),
+    ...names(step8, listed7)
+  ];
+};
+var isHeaders = (headers) => isShort(headers, 20) && isRecord(headers) && Object.values(headers).every((value2) => typeof value2 === "string");
+var headersBroken = ({ kind, headers }) => when(
+  kind === "request" && headers !== void 0 && !isHeaders(headers),
+  "headers",
+  "must be an object of up to 20 text values"
+);
+
+// src/sim/scenarios/step-kinds.ts
+var TEST_FILE2 = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
+var NO_SLEEP = "a fixed sleep is not allowed: use a wait step with a condition and a limit";
+var isArgument2 = (argument) => typeof argument === "string" && argument.length <= LIMITS2.text;
+var argvBroken = (argv) => {
+  const listed7 = Array.isArray(argv) ? argv : [];
+  if (!listed7.length || listed7.length > LIMITS2.argv || !listed7.every(isArgument2)) {
+    return [["argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`]];
+  }
+  const [tool = ""] = listed7;
+  if (tool.startsWith("-") || tool === "") {
+    return [["argv", "must start with the name of a tool, not an option"]];
+  }
+  const sleeps = listed7.some((argument) => argument.split(/[^A-Za-z0-9_]+/).includes("sleep"));
+  return when(sleeps, "argv", NO_SLEEP);
+};
+var isMessage = (value2) => typeof value2 === "string" ? value2.length <= LIMITS2.text : isRecord(value2);
+var realtimeBroken = ({ send: send3, match }) => [
+  ...when(!isMessage(send3), "send", "must be text or one JSON object"),
+  ...when(
+    isRecord(match) && !Object.keys(match).length,
+    "match",
+    "must name at least one field of the message to wait for"
+  )
+];
+var viewportBroken = (viewport, browser2) => {
+  if (!browser2) {
+    const needed = 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes';
+    return [["kind", needed]];
+  }
+  const sizes = (isRecord(browser2) ? browser2["viewports"] : void 0) ?? { desktop: 1 };
+  return when(
+    viewport !== void 0 && !Object.hasOwn(new Object(sizes), String(viewport)),
+    "viewport",
+    "must be one of the sizes listed under browser.viewports in sim.json"
+  );
+};
+var browserBroken = ({ test, viewport }, { browser: browser2 }) => [
+  ...when(
+    !(typeof test === "string" && TEST_FILE2.test(test)),
+    "test",
+    "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder"
+  ),
+  ...viewportBroken(viewport, browser2)
+];
+var fieldsBroken = (step8) => ["match", "body"].flatMap((key2) => {
+  const value2 = step8[key2];
+  const isPaths = isRecord(value2) && isShort(value2, LIMITS2.entries) && Object.keys(value2).every((name) => PATH.test(name));
+  const isBad = step8["kind"] !== "request" && value2 !== void 0 && !isPaths;
+  return when(isBad, key2, "must be an object of dotted field paths");
+});
+var kindBroken = (step8, listed7) => {
+  const { kind, message } = step8;
+  return [
+    ...headersBroken(step8),
+    ...kind === "run" ? argvBroken(step8["argv"]) : [],
+    ...kind === "realtime" ? realtimeBroken(step8) : [],
+    ...kind === "browser" ? browserBroken(step8, listed7) : [],
+    ...when(kind === "send" && !isMessage(message), "message", "must be text or one JSON object"),
+    ...fieldsBroken(step8)
+  ];
+};
+
+// src/sim/scenarios/step.ts
+var SLEEPS = ["sleep", "delay", "pause"];
+var FIXED = ["seconds", "ms", "duration", "for", "sleep"];
+var NO_SLEEP2 = "a fixed sleep is not allowed: use a wait step with a condition and a limit";
+var isList = (value2) => Array.isArray(value2);
+var wantedOf2 = ({ kind }, isPoll) => {
+  if (SLEEPS.includes(kind)) return [["kind", NO_SLEEP2]];
+  const spec = Reflect.get(STEP_KINDS, String(kind));
+  if (!spec || isPoll && !POLLABLE.includes(kind)) {
+    const kinds = isPoll ? POLLABLE : Object.keys(STEP_KINDS);
+    return [["kind", `must be one of ${kinds.join(", ")}`]];
+  }
+  const need = Reflect.get(spec, "need");
+  const may = Reflect.get(spec, "may");
+  if (!isList(need) || !isList(may)) throw new TypeError("not a kind of step");
+  return { need, may };
+};
+var keyBroken = (step8, { need, may }, isPoll) => {
+  const extra = isPoll ? [] : ["says", "capture", "timeout"];
+  const allowed = ["kind", ...need, ...may, ...extra];
+  return [
+    ...when(
+      Object.keys(step8).some((key2) => !allowed.includes(key2)),
+      "keys",
+      "a key that is not part of this kind of step"
+    ),
+    ...need.filter((key2) => step8[key2] === void 0).map((key2) => [key2, "is missing"]),
+    ...when(
+      !isPoll && !isText(step8["says"], LIMITS2.says),
+      "says",
+      "needs one plain sentence a tester can read"
+    )
+  ];
+};
+var calledBroken = ({ kind, status: status2 }) => when(
+  kind === "called" && status2 !== void 0 && !isWhole(status2, 100, 599),
+  "status",
+  "must be a status code"
+);
+var referenceBroken = (step8, isEarlier) => referencesIn(step8).filter((token) => !isEarlier(captureOf(token))).map(() => ["capture", "a {{reference}} names a capture that no earlier step makes"]);
+var pollFound = (step8, context, label) => {
+  const poll = step8["poll"];
+  const isPollable = isRecord(poll) && POLLABLE.includes(poll["kind"]);
+  const inner = isPollable ? stepFound(poll, context, { label: `${label} poll`, isPoll: true }) : at2(label, [["poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`]]);
+  const isAimless = isRecord(poll) && poll["expect"] === void 0 && poll["kind"] !== "called";
+  return [
+    ...inner,
+    ...at2(label, when(isAimless, "poll", "needs an expect, the condition to wait for"))
+  ];
+};
+var stepFound = (step8, context, place) => {
+  const { label, isPoll } = place;
+  if (!isRecord(step8)) return at2(label, [["step", "must be an object"]]);
+  const wanted = wantedOf2(step8, isPoll);
+  if (!("need" in wanted)) return at2(label, wanted);
+  const { kind } = step8;
+  if (kind === "wait" && FIXED.some((key2) => key2 in step8)) return at2(label, [["kind", NO_SLEEP2]]);
+  return [
+    ...at2(label, [
+      ...keyBroken(step8, wanted, isPoll),
+      ...sharedBroken(step8, context),
+      ...kindBroken(step8, context),
+      ...expectBroken(kind, step8["expect"]),
+      ...calledBroken(step8),
+      ...kind === "fault" ? faultBroken(step8) : []
+    ]),
+    ...kind === "wait" ? pollFound(step8, context, label) : [],
+    ...at2(label, referenceBroken(step8, context.isEarlier))
+  ];
+};
+
+// src/sim/scenarios/step-capture.ts
+var OUT = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
+var captureName = (step8) => {
+  const capture = isRecord(step8) ? step8["capture"] : void 0;
+  if (!isRecord(capture)) return null;
+  const name = capture["name"];
+  return isText(name, 41) && NAME4.test(name) ? name : null;
+};
+var isPick = ([out, spec]) => {
+  const path = isRecord(spec) ? spec["path"] : spec;
+  if (!OUT.test(out) || !PATH.test(String(path))) return false;
+  if (!isRecord(spec)) return true;
+  return Object.keys(spec).sort().join() === "format,path" && spec["format"] === "cents";
+};
+var pickBroken = (pick2) => {
+  const entries2 = isRecord(pick2) ? Object.entries(pick2) : [];
+  if (!entries2.length || entries2.length > LIMITS2.entries) {
+    return [
+      [
+        "capture.pick",
+        `must name 1 to ${LIMITS2.entries} fields to keep: capture what you compare, never the whole answer`
+      ]
+    ];
+  }
+  const message = 'each entry is a field name and a dotted path, or {"path", "format": "cents"}';
+  return entries2.filter((entry2) => !isPick(entry2)).map(() => ["capture.pick", message]);
+};
+var captureBroken = (step8, isEarlier) => {
+  const capture = isRecord(step8) ? step8["capture"] : void 0;
+  if (capture === void 0) return [];
+  const name = captureName(step8);
+  if (name === null || !isRecord(capture)) {
+    return [["capture.name", "must be a short lower-case name"]];
+  }
+  return [
+    ...when(isEarlier(name), "capture.name", "is used by an earlier capture in this scenario"),
+    ...pickBroken(capture["pick"])
+  ];
+};
+
+// src/sim/scenarios/scenario.ts
+var ScenarioError = class extends Error {
+};
+var isManual = (manual) => Array.isArray(manual) && manual.length > 0 && manual.length <= LIMITS2.manual && manual.every((line) => isText(line, 300));
+var headBroken = (scenario) => [
+  ...when(
+    Object.keys(scenario).some((key2) => !SCENARIO_KEYS.includes(key2)),
+    "keys",
+    "a key that is not part of a scenario"
+  ),
+  ...when(!isText(scenario["title"], 120), "title", "is missing"),
+  ...when(
+    !isText(scenario["why"], 400),
+    "why",
+    "is missing: one line on why this scenario matters"
+  ),
+  ...when(
+    !isManual(scenario["manual"]),
+    "manual",
+    "is missing: the steps a person follows to check this by hand, in plain words"
+  )
+];
+var listedSteps = (value2) => Array.isArray(value2) ? value2 : [];
+var countBroken = (steps, cleanup) => [
+  ...when(
+    !steps.length || steps.length > LIMITS2.steps,
+    "steps",
+    `needs 1 to ${LIMITS2.steps} steps`
+  ),
+  ...when(
+    !Array.isArray(cleanup) || cleanup.length > LIMITS2.cleanup,
+    "cleanup",
+    `must be a list of at most ${LIMITS2.cleanup} steps`
+  )
+];
+var checkScenario = (scenario, listed7) => {
+  if (!isRecord(scenario)) {
+    return at2("file", [["scenario", "must hold one JSON object"]]);
+  }
+  const steps = listedSteps(scenario["steps"]);
+  const cleanup = scenario["cleanup"] === void 0 ? [] : scenario["cleanup"];
+  const all = [...steps, ...listedSteps(cleanup)];
+  const names2 = all.map((step8, index) => [captureName(step8), index]);
+  const madeAt = new Map([...names2].reverse());
+  const found2 = all.flatMap((step8, index) => {
+    const label = index < steps.length ? `step ${index + 1}` : `cleanup ${index - steps.length + 1}`;
+    const isEarlier = (name) => (madeAt.get(name) ?? index) < index;
+    const context = { ...listed7, isEarlier };
+    return [
+      ...stepFound(step8, context, { label, isPoll: false }),
+      ...at2(label, captureBroken(step8, isEarlier))
+    ];
+  });
+  const head = [...headBroken(scenario), ...countBroken(steps, cleanup)];
+  return [...at2("file", head), ...found2];
+};
+var formatScenarioProblems = (file, problems) => problems.map(({ at: place, key: key2, message }) => `${file}: ${place}: ${key2}: ${message}`).join("\n");
+
 // src/sim/io/environment/diagnostics.ts
 import { existsSync as existsSync12, statfsSync } from "node:fs";
 import { join as join25 } from "node:path";
@@ -7700,12 +8229,12 @@ var loadManifest = (root2) => {
       { cause: read3.error }
     );
   }
-  const parsed = attempt(() => parseJson(read3.value));
-  if (!parsed.ok) {
-    const why = parsed.error instanceof Error ? parsed.error.message : String(parsed.error);
-    throw new ManifestError(`${MANIFEST2} is not valid JSON (${why})`, { cause: parsed.error });
+  const parsed2 = attempt(() => parseJson(read3.value));
+  if (!parsed2.ok) {
+    const why = parsed2.error instanceof Error ? parsed2.error.message : String(parsed2.error);
+    throw new ManifestError(`${MANIFEST2} is not valid JSON (${why})`, { cause: parsed2.error });
   }
-  const manifest = parsed.value;
+  const manifest = parsed2.value;
   if (isManifest(manifest)) return manifest;
   throw new ManifestError(formatProblems(checkManifest(manifest)));
 };
@@ -7799,9 +8328,9 @@ var output = () => {
   const lengths = [];
   return {
     add: (chunk) => {
-      const text2 = String(chunk);
-      parts.push(text2);
-      const length = (lengths.at(-1) ?? 0) + text2.length;
+      const text = String(chunk);
+      parts.push(text);
+      const length = (lengths.at(-1) ?? 0) + text.length;
       lengths.push(length);
       return length;
     },
@@ -7930,8 +8459,8 @@ var createDocker = (setup) => ({
 import { join as join26 } from "node:path";
 var TIMEOUT_MS = 6e4;
 var isServices = (value2) => isRecord(value2) && Object.values(value2).every(isRecord);
-var servicesOf2 = (text2) => {
-  const model = parseJson(text2);
+var servicesOf2 = (text) => {
+  const model = parseJson(text);
   const services = isRecord(model) ? model["services"] ?? {} : void 0;
   if (isServices(services)) return services;
   throw new Error("docker compose printed a model with no readable services");
@@ -7982,9 +8511,9 @@ var cleanUp = async (state, signal) => {
   return left.reduce((sum, count2) => sum + count2, 0);
 };
 var tellWhatIsLeft = (left) => {
-  const text2 = left ? `interrupted: ${left} container${left === 1 ? "" : "s"} of the simulation could not be removed. Run phaseproof sim down
+  const text = left ? `interrupted: ${left} container${left === 1 ? "" : "s"} of the simulation could not be removed. Run phaseproof sim down
 ` : "interrupted: what was started has been removed\n";
-  attempt(() => process.stderr.write(text2));
+  attempt(() => process.stderr.write(text));
 };
 var createState = (exit) => ({
   steps: {
@@ -8070,12 +8599,12 @@ var must = ({ docker }, args) => {
     `docker ${args.slice(0, 2).join(" ")} did not finish (exit ${again.status}): ` + tail2(again.stderr, 2)
   );
 };
-var listed5 = (text2) => {
-  const answer3 = parseJson(text2 || "[]");
+var listed5 = (text) => {
+  const answer3 = parseJson(text || "[]");
   if (Array.isArray(answer3)) return answer3;
   throw new DockerError("docker did not answer with a list");
 };
-var lines = (text2) => text2.split("\n").filter(Boolean);
+var lines = (text) => text.split("\n").filter(Boolean);
 var containerIds = (machine2, project) => lines(must(machine2, ["ps", "-a", "-q", "--filter", projectFilter(project)]).stdout);
 var inspect = (machine2, ids) => ids.length ? listed5(must(machine2, ["inspect", ...ids]).stdout) : [];
 var networkOf = (machine2, project) => {
@@ -8101,9 +8630,9 @@ var isCleanBind = (root2, source) => {
 var volumesOf = (machine2, containers) => {
   const mounts = containers.flatMap((container) => listOf3(at(container, "Mounts")));
   const volumes = mounts.filter((mount) => at(mount, "Type") === "volume");
-  const names = [...new Set(volumes.map((mount) => String(at(mount, "Name"))))];
-  if (!names.length) return {};
-  const found2 = listed5(must(machine2, ["volume", "inspect", ...names]).stdout);
+  const names2 = [...new Set(volumes.map((mount) => String(at(mount, "Name"))))];
+  if (!names2.length) return {};
+  const found2 = listed5(must(machine2, ["volume", "inspect", ...names2]).stdout);
   return Object.fromEntries(found2.map((volume) => [String(at(volume, "Name")), volume]));
 };
 var imageOf2 = (machine2, id) => {
@@ -8184,7 +8713,7 @@ var faultText = (fault2) => {
   const since = `since ${at(fault2, "since")}, scenario ${at(fault2, "scenario") || "none"}`;
   return `${at(fault2, "action")} ${target} (${since})`;
 };
-var isWhole = (service) => {
+var isWhole2 = (service) => {
   const health = at(service, "health");
   if ((health ?? at(service, "state")) === "healthy") return true;
   return at(service, "state") === "exited" && health === null;
@@ -8193,7 +8722,7 @@ var wholeText = (after) => {
   const listed7 = at(after, "services");
   if (!Array.isArray(listed7)) throw new TypeError("the record names no services");
   const services = listed7;
-  const bad2 = services.filter((service) => !isWhole(service));
+  const bad2 = services.filter((service) => !isWhole2(service));
   const named = bad2.map(
     (service) => `${at(service, "service")} (${at(service, "health") ?? at(service, "state")})`
   );
@@ -8406,7 +8935,7 @@ var sealBeforeStart = (up) => {
     );
   }
   const images = seal.raw.map((container) => at(container, "Config", "Image")).filter(Boolean);
-  for (const text2 of archIssues(up.machine.docker, images.map(String))) up.out(`warning: ${text2}`);
+  for (const text of archIssues(up.machine.docker, images.map(String))) up.out(`warning: ${text}`);
 };
 
 // src/sim/io/environment/up-finish.ts
@@ -8466,8 +8995,8 @@ var pullProbeImage = async (up) => {
   const pulled = await stopper2.settle(docker.run(["pull", PROBE_IMAGE]));
   if (pulled.status !== 0) fail(up, `could not pull ${PROBE_IMAGE}: ${tail2(pulled.stderr, 3)}`);
 };
-var modelOf = (text2) => {
-  const model = parseJson(text2);
+var modelOf = (text) => {
+  const model = parseJson(text);
   if (isRecord(model)) return model;
   throw new TypeError("docker compose printed no model");
 };
@@ -8872,8 +9401,8 @@ var infraService = (image) => {
 };
 var fromStack = (entries2) => {
   const wanted = entries2.filter((entry2) => KEPT.has(propertyOf(entry2, "kind")));
-  const names = wanted.map((entry2) => String(propertyOf(entry2, "name")));
-  const known = names.flatMap((name) => {
+  const names2 = wanted.map((entry2) => String(propertyOf(entry2, "name")));
+  const known = names2.flatMap((name) => {
     const image = imageOf3(name);
     return image ? [[name, image]] : [];
   });
@@ -8881,7 +9410,7 @@ var fromStack = (entries2) => {
     services: known.map(([name]) => [name, { health: "healthcheck" }]),
     overlay: known.map(([name, image]) => [name, infraService(image)]),
     door: [],
-    notes: names.filter((name) => !imageOf3(name)).map(
+    notes: names2.filter((name) => !imageOf3(name)).map(
       (name) => `no image is known for ${name}: add its service to ${OVERLAY} and sim.json by hand`
     )
   };
@@ -8890,12 +9419,12 @@ var fromStack = (entries2) => {
 // src/sim/io/scenarios/stubs.ts
 import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join28 } from "node:path";
-var writeStubs = (dir, stubs, names = []) => {
+var writeStubs = (dir, stubs, names2 = []) => {
   const target = join28(dir, "mappings");
   mkdirSync7(target, { recursive: true });
   for (const stub of stubs) {
-    const text2 = JSON.stringify(redact(stub.mapping, names));
-    writeFileSync5(join28(target, stub.file), `${text2}
+    const text = JSON.stringify(redact(stub.mapping, names2));
+    writeFileSync5(join28(target, stub.file), `${text}
 `);
   }
   return stubs.length;
@@ -8913,8 +9442,8 @@ var readStack = (root2) => {
   }
   const candidates = propertyOf(stack, "candidates") ?? [];
   if (!Array.isArray(candidates)) throw new TypeError("the stack scan lists no candidates");
-  const names = candidates.map((candidate) => String(propertyOf(candidate, "key")));
-  return { entries: entries2, names };
+  const names2 = candidates.map((candidate) => String(propertyOf(candidate, "key")));
+  return { entries: entries2, names: names2 };
 };
 var composeModel = ({ root: root2, docker }, file) => {
   const args = ["compose", "--project-directory", root2, "-f", join29(root2, file)];
@@ -9025,6 +9554,69 @@ var onlineSetup = async (root2, out, io = {}) => {
   return { addresses, rewrite: (model) => onlineModel(model, addresses, manifest) };
 };
 
+// src/sim/io/scenarios/load.ts
+import { lstatSync as lstatSync12, readdirSync as readdirSync9, readFileSync as readFileSync12 } from "node:fs";
+import { join as join30 } from "node:path";
+var namesIn = (root2) => {
+  const read3 = attempt(() => readdirSync9(join30(root2, SCENARIOS)));
+  const names2 = read3.ok ? read3.value : [];
+  return names2.filter((name) => name.endsWith(".json")).sort();
+};
+var parsed = (path, file) => {
+  const text = readFileSync12(path, "utf8");
+  try {
+    return parseJson(text);
+  } catch (error) {
+    const why = error instanceof RangeError ? "is nested too deeply" : "is not valid JSON";
+    throw new ScenarioError(`${file}: file: ${why}`, { cause: error });
+  }
+};
+var load = (root2, file, listed7) => {
+  const rel = `${SCENARIOS}/${file}`;
+  const name = file.slice(0, -".json".length);
+  const path = join30(root2, rel);
+  const stats = lstatSync12(path);
+  if (!stats.isFile() || stats.size > LIMITS2.bytes) {
+    throw new ScenarioError(
+      `${rel}: file: must be a plain file of at most ${LIMITS2.bytes / 1024} KB`
+    );
+  }
+  if (!NAME4.test(name)) {
+    throw new ScenarioError(`${rel}: file: the name must be lower-case letters, digits and "-"`);
+  }
+  const scenario = parsed(path, rel);
+  const problems = checkScenario(scenario, listed7);
+  if (problems.length || !isRecord(scenario)) {
+    throw new ScenarioError(formatScenarioProblems(rel, problems));
+  }
+  return { name, file: rel, scenario };
+};
+var outcomeOf2 = (root2, file, listed7) => {
+  try {
+    return { kind: "loaded", found: load(root2, file, listed7) };
+  } catch (error) {
+    if (error instanceof ScenarioError) return { kind: "refused", line: error.message };
+    const why = error instanceof RangeError ? "is nested too deeply" : "cannot be read";
+    return { kind: "refused", line: `${SCENARIOS}/${file}: file: ${why}` };
+  }
+};
+var loadScenarios = (root2, manifest) => {
+  const listed7 = {
+    door: manifest.door ?? {},
+    mocks: manifest.mocks ?? {},
+    services: manifest.services ?? {},
+    browser: manifest.browser
+  };
+  const names2 = namesIn(root2);
+  if (names2.length > LIMITS2.files) {
+    throw new ScenarioError(`${SCENARIOS}: files: more than ${LIMITS2.files} scenarios`);
+  }
+  const outcomes = names2.map((file) => outcomeOf2(root2, file, listed7));
+  const lines2 = outcomes.flatMap((outcome) => outcome.kind === "refused" ? [outcome.line] : []);
+  if (lines2.length) throw new ScenarioError(lines2.join("\n"));
+  return outcomes.flatMap((outcome) => outcome.kind === "loaded" ? [outcome.found] : []);
+};
+
 // src/lib/sim/bound.mjs
 var fake = null;
 var pinned = null;
@@ -9082,9 +9674,18 @@ var runProgram2 = (path, args, options = {}) => runProgram(path, args, { signal:
 var of = (root2) => ({ root: root2, project: projectName(root2) });
 var renderedArgs2 = (root2, file, ...rest2) => renderedArgs(of(root2), file, rest2);
 
-// src/lib/sim/scenario.mjs
-import { lstatSync as lstatSync12, readdirSync as readdirSync9, readFileSync as readFileSync12 } from "node:fs";
-import { join as join30 } from "node:path";
+// src/lib/sim/signals.mjs
+var interrupted = () => stopper().isStopping();
+var track = (promise) => stopper().track(promise);
+var abortSignal = () => stopper().signal();
+var checkpoint = () => stopper().checkpoint();
+var settle = (value2) => stopper().settle(value2);
+var on = (phase, fn) => stopper().on(phase, fn);
+
+// src/lib/sim/steps.mjs
+import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync8 } from "node:fs";
+import { join as join33 } from "node:path";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 
 // src/lib/sim/faults.mjs
 import { randomUUID } from "node:crypto";
@@ -9094,13 +9695,11 @@ var FaultError = class extends Error {
     this.why = why;
   }
 };
-var SERVICE_ACTIONS = ["stop", "start", "pause", "resume", "disconnect", "connect"];
-var MOCK_ACTIONS = ["slow", "error", "drop", "restore"];
 var UNDO = { stop: "start", pause: "resume", disconnect: "connect" };
 var STARTS = Object.fromEntries(Object.entries(UNDO).map(([a, b]) => [b, a]));
 var DOCKER = { stop: (id) => ["kill", id], start: (id) => ["start", id], pause: (id) => ["pause", id], resume: (id) => ["unpause", id] };
 var escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var when = () => (/* @__PURE__ */ new Date()).toISOString();
+var when2 = () => (/* @__PURE__ */ new Date()).toISOString();
 function createFaults(ctx) {
   const project = projectName(ctx.root);
   const net = sealedNetwork(project);
@@ -9147,10 +9746,10 @@ function createFaults(ctx) {
   const ended = (f, by) => {
     active.splice(active.indexOf(f), 1);
     save2();
-    Object.assign(log.find((l) => l.id === f.id), { endedAt: when(), endedBy: by });
+    Object.assign(log.find((l) => l.id === f.id), { endedAt: when2(), endedBy: by });
   };
   const begin = (f) => {
-    const entry2 = { ...f, id: randomUUID(), since: when(), scenario: faults.scenario };
+    const entry2 = { ...f, id: randomUUID(), since: when2(), scenario: faults.scenario };
     active.push(entry2);
     log.push({ id: entry2.id, scenario: entry2.scenario, action: entry2.action, target: entry2.service ?? entry2.api, startedAt: entry2.since, endedAt: null, endedBy: null });
     save2();
@@ -9224,226 +9823,6 @@ function createFaults(ctx) {
   return faults;
 }
 
-// src/lib/sim/scenario.mjs
-var SCENARIOS = "sim/scenarios";
-var LIMITS2 = { steps: 40, cleanup: 10, within: 300, argv: 30, text: 2e3, says: 200, manual: 30, entries: 30, files: 50, bytes: 128 * 1024, timeout: 120 };
-var NAME4 = /^[a-z0-9][a-z0-9-]{0,60}$/;
-var OUT = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
-var REF = /^[a-z][a-z0-9-]{0,40}(\.[A-Za-z0-9_-]+)*$/;
-var PATH = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,7}$/;
-var METHODS3 = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
-var STEP_KINDS = {
-  request: { need: ["method", "path"], may: ["door", "headers", "body", "expect"] },
-  run: { need: ["service", "argv"], may: ["expect"] },
-  send: { need: ["service", "topic", "message"], may: [] },
-  receive: { need: ["service", "topic", "within"], may: ["match"] },
-  called: { need: ["api", "method", "path", "count"], may: ["body", "status"] },
-  fault: { need: ["action"], may: ["service", "api", "method", "path", "ms", "status", "json"] },
-  realtime: { need: ["path", "send", "match", "within"], may: ["door"] },
-  browser: { need: ["test"], may: ["viewport"] },
-  wait: { need: ["within", "poll"], may: ["every"] }
-};
-var SCENARIO_KEYS = ["title", "why", "manual", "steps", "cleanup"];
-var TEST_FILE2 = /^[a-z0-9][a-z0-9._-]{0,60}\.spec\.mjs$/;
-var BROWSER_TIMEOUT = 600;
-var POLLABLE = ["request", "run", "called"];
-var SLEEPS = ["sleep", "delay", "pause"];
-var FIXED = ["seconds", "ms", "duration", "for", "sleep"];
-var plain3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var text = (v, max = LIMITS2.text) => typeof v === "string" && v.trim() !== "" && v.length <= max;
-var whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
-var ScenarioError = class extends Error {
-};
-function tokens(value2, found2 = []) {
-  if (typeof value2 === "string") {
-    let end = -2;
-    for (let at3 = value2.indexOf("{{"); at3 !== -1; at3 = value2.indexOf("{{", at3 + 2)) {
-      if (end < at3 + 2) end = value2.indexOf("}}", at3 + 2);
-      if (end === -1) break;
-      const token = value2.slice(at3 + 2, end).trim();
-      if (token.length <= 100 && REF.test(token)) found2.push(token);
-    }
-  } else if (Array.isArray(value2)) for (const v of value2) tokens(v, found2);
-  else if (plain3(value2)) for (const v of Object.values(value2)) tokens(v, found2);
-  return found2;
-}
-var refName = (token) => token.split(".")[0];
-function checkExpect(bad2, at3, kind, expect) {
-  if (expect === void 0) return;
-  const known = kind === "run" ? ["exit", "output"] : ["status", "json", "headers"];
-  if (!plain3(expect) || Object.keys(expect).some((k) => !known.includes(k))) return bad2(at3, "expect", `must be an object with only ${known.join(", ")}`);
-  if (expect.exit !== void 0 && !whole(expect.exit, 0, 255)) bad2(at3, "expect.exit", "must be a whole number from 0 to 255");
-  if (expect.status !== void 0 && !(Array.isArray(expect.status) ? expect.status.length > 0 && expect.status.every((s) => whole(s, 100, 599)) : whole(expect.status, 100, 599))) bad2(at3, "expect.status", "must be a status code or a list of them");
-  if (expect.output !== void 0 && !(plain3(expect.output) && Object.keys(expect.output).join() === "contains" && text(expect.output.contains))) bad2(at3, "expect.output", 'must be {"contains": text}');
-  for (const key2 of ["json", "headers"]) {
-    if (expect[key2] === void 0) continue;
-    const entries2 = plain3(expect[key2]) ? Object.entries(expect[key2]) : null;
-    if (!entries2 || !entries2.length || entries2.length > LIMITS2.entries) bad2(at3, `expect.${key2}`, `must list 1 to ${LIMITS2.entries} entries`);
-    else if (key2 === "json" && entries2.some(([k]) => !PATH.test(k))) bad2(at3, "expect.json", "names a field that is not a plain dotted path");
-    else if (key2 === "headers" && entries2.some(([k, v]) => !/^[a-z][a-z0-9-]*$/.test(k) || typeof v !== "string")) bad2(at3, "expect.headers", "needs lower-case header names with text values");
-  }
-}
-function checkCapture(bad2, at3, capture, names) {
-  if (capture === void 0) return;
-  const pick2 = plain3(capture) ? capture.pick : null;
-  if (!plain3(capture) || !text(capture.name, 41) || !NAME4.test(capture.name)) return bad2(at3, "capture.name", "must be a short lower-case name");
-  if (names.has(capture.name)) bad2(at3, "capture.name", "is used by an earlier capture in this scenario");
-  names.add(capture.name);
-  const entries2 = plain3(pick2) ? Object.entries(pick2) : [];
-  if (!entries2.length || entries2.length > LIMITS2.entries) return bad2(at3, "capture.pick", `must name 1 to ${LIMITS2.entries} fields to keep: capture what you compare, never the whole answer`);
-  for (const [out, spec] of entries2) {
-    const path = plain3(spec) ? spec.path : spec;
-    if (!OUT.test(out) || !PATH.test(String(path)) || plain3(spec) && (Object.keys(spec).sort().join() !== "format,path" || spec.format !== "cents")) bad2(at3, "capture.pick", 'each entry is a field name and a dotted path, or {"path", "format": "cents"}');
-  }
-}
-function checkFault(bad2, at3, step8) {
-  const forService = SERVICE_ACTIONS.includes(step8.action);
-  if (!forService && !MOCK_ACTIONS.includes(step8.action)) return bad2(at3, "action", `must be one of ${[...SERVICE_ACTIONS, ...MOCK_ACTIONS].join(", ")}`);
-  const allowed = forService ? ["service"] : step8.action === "restore" ? ["api"] : ["api", "method", "path", ...{ slow: ["ms", "status", "json"], error: ["status"], drop: [] }[step8.action]];
-  for (const key2 of ["service", "api", "method", "path", "ms", "status", "json"]) if (step8[key2] !== void 0 && !allowed.includes(key2)) bad2(at3, key2, `is not used by ${step8.action}`);
-  for (const key2 of allowed.filter((k) => !["method", "json", ...step8.action === "slow" ? ["status"] : []].includes(k))) if (step8[key2] === void 0) bad2(at3, key2, "is missing");
-  if (step8.ms !== void 0 && !whole(step8.ms, 1, 6e4)) bad2(at3, "ms", "must be a whole number of milliseconds from 1 to 60000");
-  if (step8.action === "error" && step8.status !== void 0 && !whole(step8.status, 400, 599)) bad2(at3, "status", "must be an error status from 400 to 599");
-  if (step8.action === "slow" && step8.status !== void 0 && !whole(step8.status, 100, 599)) bad2(at3, "status", "must be a status code");
-  if (step8.json !== void 0 && !plain3(step8.json)) bad2(at3, "json", "must be one JSON object");
-}
-function checkStep(bad2, at3, step8, ctx, { poll = false } = {}) {
-  if (!plain3(step8)) return bad2(at3, "step", "must be an object");
-  const kind = step8.kind;
-  if (SLEEPS.includes(kind)) return bad2(at3, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
-  const spec = STEP_KINDS[kind];
-  if (!spec || poll && !POLLABLE.includes(kind)) return bad2(at3, "kind", `must be one of ${poll ? POLLABLE.join(", ") : Object.keys(STEP_KINDS).join(", ")}`);
-  if (kind === "wait" && FIXED.some((k) => k in step8)) return bad2(at3, "kind", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
-  const allowed = ["kind", ...spec.need, ...spec.may, ...poll ? [] : ["says", "capture", "timeout"]];
-  if (Object.keys(step8).some((k) => !allowed.includes(k))) bad2(at3, "keys", "a key that is not part of this kind of step");
-  for (const key2 of spec.need) if (step8[key2] === void 0) bad2(at3, key2, "is missing");
-  if (!poll && !text(step8.says, LIMITS2.says)) bad2(at3, "says", "needs one plain sentence a tester can read");
-  const maxTimeout = kind === "browser" ? BROWSER_TIMEOUT : LIMITS2.timeout;
-  if (step8.timeout !== void 0 && !whole(step8.timeout, 1, maxTimeout)) bad2(at3, "timeout", `must be a whole number of seconds from 1 to ${maxTimeout}`);
-  if (step8.method !== void 0 && !METHODS3.includes(step8.method)) bad2(at3, "method", `must be one of ${METHODS3.join(", ")}`);
-  if (step8.path !== void 0 && !(text(step8.path, 500) && step8.path.startsWith("/") && !step8.path.startsWith("//") && ![...step8.path].some((c) => c <= " " || c === "#" || c === "\\"))) bad2(at3, "path", 'must start with one "/" and hold no spaces, "#" or backslashes');
-  if (step8.within !== void 0 && !whole(step8.within, 1, LIMITS2.within)) bad2(at3, "within", `must be a whole number of seconds from 1 to ${LIMITS2.within}`);
-  if (step8.every !== void 0 && !whole(step8.every, 1, 30)) bad2(at3, "every", "must be a whole number of seconds from 1 to 30");
-  if (step8.count !== void 0 && !whole(step8.count, 0, 1e4)) bad2(at3, "count", "must be a whole number");
-  if (step8.topic !== void 0 && !(typeof step8.topic === "string" && /^[A-Za-z0-9._][A-Za-z0-9._-]{0,248}$/.test(step8.topic) && step8.topic !== "." && step8.topic !== "..")) bad2(at3, "topic", 'must be a plain Kafka topic name: letters, digits, ".", "_" and "-", 1 to 249 characters, not starting with "-"');
-  if (step8.door !== void 0 && !Object.hasOwn(ctx.door, step8.door)) bad2(at3, "door", "must be a service listed under door in sim.json");
-  if (step8.api !== void 0 && !Object.hasOwn(ctx.mocks, step8.api)) bad2(at3, "api", "must be an API listed under mocks in sim.json");
-  const later = kind === "fault" && typeof step8.service === "string" && /^\{\{[^{}]{1,100}\}\}$/.test(step8.service);
-  if (step8.service !== void 0 && !later && !(typeof step8.service === "string" && Object.hasOwn(ctx.services, step8.service))) bad2(at3, "service", "must be a service of this simulation, listed in sim.json: a step never runs on the host or in another project");
-  if (kind === "request" && step8.headers !== void 0 && !(plain3(step8.headers) && Object.keys(step8.headers).length <= 20 && Object.values(step8.headers).every((v) => typeof v === "string"))) bad2(at3, "headers", "must be an object of up to 20 text values");
-  if (kind === "run") {
-    const argv = step8.argv;
-    if (!Array.isArray(argv) || !argv.length || argv.length > LIMITS2.argv || !argv.every((a) => typeof a === "string" && a.length <= LIMITS2.text)) bad2(at3, "argv", `must be a list of 1 to ${LIMITS2.argv} text arguments`);
-    else if (argv[0].startsWith("-") || argv[0] === "") bad2(at3, "argv", "must start with the name of a tool, not an option");
-    else if (argv.some((a) => a.split(/[^A-Za-z0-9_]+/).includes("sleep"))) bad2(at3, "argv", "a fixed sleep is not allowed: use a wait step with a condition and a limit");
-  }
-  if (kind === "realtime" && !(typeof step8.send === "string" ? step8.send.length <= LIMITS2.text : plain3(step8.send))) bad2(at3, "send", "must be text or one JSON object");
-  if (kind === "realtime" && plain3(step8.match) && !Object.keys(step8.match).length) bad2(at3, "match", "must name at least one field of the message to wait for");
-  if (kind === "browser") {
-    if (!(typeof step8.test === "string" && TEST_FILE2.test(step8.test))) bad2(at3, "test", "must be the name of one file in sim/browser/ ending in .spec.mjs, with no folder");
-    if (!ctx.browser) bad2(at3, "kind", 'needs a "browser" section in sim.json: the Playwright version, the app address and the sizes');
-    else if (step8.viewport !== void 0 && !Object.hasOwn(ctx.browser.viewports ?? { desktop: 1 }, step8.viewport)) bad2(at3, "viewport", "must be one of the sizes listed under browser.viewports in sim.json");
-  }
-  if (kind === "send" && !(typeof step8.message === "string" ? step8.message.length <= LIMITS2.text : plain3(step8.message))) bad2(at3, "message", "must be text or one JSON object");
-  for (const key2 of ["match", "body"]) if (kind !== "request" && step8[key2] !== void 0 && !(plain3(step8[key2]) && Object.keys(step8[key2]).length <= LIMITS2.entries && Object.keys(step8[key2]).every((k) => PATH.test(k)))) bad2(at3, key2, "must be an object of dotted field paths");
-  checkExpect(bad2, at3, kind, step8.expect);
-  if (kind === "called" && step8.status !== void 0 && !whole(step8.status, 100, 599)) bad2(at3, "status", "must be a status code");
-  if (kind === "fault") checkFault(bad2, at3, step8);
-  if (kind === "wait") {
-    if (!(plain3(step8.poll) && POLLABLE.includes(step8.poll.kind))) bad2(at3, "poll", `must be a ${POLLABLE.join(", ")} step to repeat until it holds`);
-    else checkStep(bad2, `${at3} poll`, step8.poll, ctx, { poll: true });
-    if (plain3(step8.poll) && step8.poll.expect === void 0 && step8.poll.kind !== "called") bad2(at3, "poll", "needs an expect, the condition to wait for");
-  }
-  for (const token of tokens(step8)) {
-    if (!ctx.caps.has(refName(token))) bad2(at3, "capture", "a {{reference}} names a capture that no earlier step makes");
-  }
-}
-function checkScenario(sc, ctx) {
-  const problems = [];
-  const bad2 = (at3, key2, message) => problems.push({ at: at3, key: key2, message });
-  if (!plain3(sc)) return [{ at: "file", key: "scenario", message: "must hold one JSON object" }];
-  if (Object.keys(sc).some((k) => !SCENARIO_KEYS.includes(k))) bad2("file", "keys", "a key that is not part of a scenario");
-  if (!text(sc.title, 120)) bad2("file", "title", "is missing");
-  if (!text(sc.why, 400)) bad2("file", "why", "is missing: one line on why this scenario matters");
-  if (!Array.isArray(sc.manual) || !sc.manual.length || sc.manual.length > LIMITS2.manual || !sc.manual.every((m) => text(m, 300))) bad2("file", "manual", "is missing: the steps a person follows to check this by hand, in plain words");
-  const steps = Array.isArray(sc.steps) ? sc.steps : [];
-  if (!steps.length || steps.length > LIMITS2.steps) bad2("file", "steps", `needs 1 to ${LIMITS2.steps} steps`);
-  const cleanup = sc.cleanup === void 0 ? [] : sc.cleanup;
-  if (!Array.isArray(cleanup) || cleanup.length > LIMITS2.cleanup) bad2("file", "cleanup", `must be a list of at most ${LIMITS2.cleanup} steps`);
-  const names = /* @__PURE__ */ new Set();
-  const seen = { ...ctx, caps: names };
-  [...steps, ...Array.isArray(cleanup) ? cleanup : []].forEach((step8, i) => {
-    const at3 = i < steps.length ? `step ${i + 1}` : `cleanup ${i - steps.length + 1}`;
-    checkStep(bad2, at3, step8, seen);
-    if (plain3(step8)) checkCapture(bad2, at3, step8.capture, names);
-  });
-  return problems;
-}
-var formatScenarioProblems = (file, problems) => problems.map((p) => `${file}: ${p.at}: ${p.key}: ${p.message}`).join("\n");
-function loadScenarios(root2, manifest) {
-  const ctx = { door: manifest.door ?? {}, mocks: manifest.mocks ?? {}, services: manifest.services ?? {}, browser: manifest.browser };
-  let names = [];
-  try {
-    names = readdirSync9(join30(root2, SCENARIOS)).filter((n) => n.endsWith(".json")).sort();
-  } catch {
-  }
-  if (names.length > LIMITS2.files) throw new ScenarioError(`${SCENARIOS}: files: more than ${LIMITS2.files} scenarios`);
-  const lines2 = [];
-  const found2 = [];
-  for (const file of names) {
-    const rel = `${SCENARIOS}/${file}`;
-    const name = file.slice(0, -5);
-    try {
-      const st = lstatSync12(join30(root2, rel));
-      if (!st.isFile() || st.size > LIMITS2.bytes) throw new ScenarioError(`${rel}: file: must be a plain file of at most ${LIMITS2.bytes / 1024} KB`);
-      if (!NAME4.test(name)) throw new ScenarioError(`${rel}: file: the name must be lower-case letters, digits and "-"`);
-      let sc;
-      try {
-        sc = JSON.parse(readFileSync12(join30(root2, rel), "utf8"));
-      } catch (e) {
-        throw new ScenarioError(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "is not valid JSON"}`);
-      }
-      const problems = checkScenario(sc, ctx);
-      if (problems.length) throw new ScenarioError(formatScenarioProblems(rel, problems));
-      found2.push({ name, file: rel, scenario: sc });
-    } catch (e) {
-      if (e instanceof ScenarioError) lines2.push(e.message);
-      else lines2.push(`${rel}: file: ${e instanceof RangeError ? "is nested too deeply" : "cannot be read"}`);
-    }
-  }
-  if (lines2.length) throw new ScenarioError(lines2.join("\n"));
-  return found2;
-}
-function checkNoiseAgainst(manifest, scenarios) {
-  const hidden = /* @__PURE__ */ new Map();
-  const lines2 = [];
-  for (const [i, rule] of (manifest.noise ?? []).entries()) {
-    const sc = scenarios.find((s) => s.name === rule.scenario);
-    const step8 = sc && [...sc.scenario.steps, ...sc.scenario.cleanup ?? []].find((s) => s.capture?.name === rule.capture);
-    if (!step8) lines2.push(`sim/sim.json: noise.${i}.capture: names a capture that no scenario makes`);
-    else if (!Object.hasOwn(step8.capture.pick, rule.field)) lines2.push(`sim/sim.json: noise.${i}.field: is not one of the fields that capture keeps`);
-    else if (rule.rule === "ignore") {
-      const key2 = `${rule.scenario}/${rule.capture}`;
-      hidden.set(key2, { pick: Object.keys(step8.capture.pick), fields: [...hidden.get(key2)?.fields ?? [], rule.field] });
-    }
-  }
-  for (const [key2, { pick: pick2, fields: fields2 }] of hidden) if (pick2.every((f) => fields2.includes(f))) lines2.push(`sim/sim.json: noise: the rules for ${key2} ignore every field it keeps, which hides the whole capture`);
-  return lines2;
-}
-
-// src/lib/sim/signals.mjs
-var interrupted = () => stopper().isStopping();
-var track = (promise) => stopper().track(promise);
-var abortSignal = () => stopper().signal();
-var checkpoint = () => stopper().checkpoint();
-var settle = (value2) => stopper().settle(value2);
-var on = (phase, fn) => stopper().on(phase, fn);
-
-// src/lib/sim/steps.mjs
-import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync8 } from "node:fs";
-import { join as join33 } from "node:path";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-
 // src/lib/sim/browser.mjs
 import { copyFileSync, existsSync as existsSync16, lstatSync as lstatSync14, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync14, readdirSync as readdirSync11, rmSync as rmSync9, statfsSync as statfsSync2, writeFileSync as writeFileSync7 } from "node:fs";
 import { join as join32 } from "node:path";
@@ -9496,13 +9875,13 @@ function walk4(root2) {
   const todo = [["", 0]];
   while (todo.length) {
     const [rel, depth] = todo.pop();
-    let names;
+    let names2;
     try {
-      names = readdirSync10(join31(root2, rel)).sort();
+      names2 = readdirSync10(join31(root2, rel)).sort();
     } catch {
       continue;
     }
-    for (const name of names) {
+    for (const name of names2) {
       const path = rel ? `${rel}/${name}` : name;
       if (found2.length >= LIMITS3.entries) throw new EvidenceError(`the browser left more than ${LIMITS3.entries} files`);
       let st;
@@ -9520,28 +9899,28 @@ function walk4(root2) {
   return found2.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 function readShots(raw) {
-  let text2;
+  let text;
   try {
     const st = lstatSync13(join31(raw, "shots", "index.json"));
     if (!st.isFile() || st.size > LIMITS3.index) throw new EvidenceError(`shots/index.json is larger than ${LIMITS3.index / 1024} KB`);
-    text2 = readFileSync13(join31(raw, "shots", "index.json"), "utf8");
+    text = readFileSync13(join31(raw, "shots", "index.json"), "utf8");
   } catch (e) {
     if (e instanceof EvidenceError) throw e;
     return [];
   }
   let list2;
   try {
-    list2 = JSON.parse(text2);
+    list2 = JSON.parse(text);
   } catch {
     throw new EvidenceError("shots/index.json is not valid JSON");
   }
   if (!Array.isArray(list2) || list2.length > LIMITS3.shots) throw new EvidenceError(`shots/index.json must be a list of at most ${LIMITS3.shots} screenshots`);
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   for (const s of list2) {
     const ok3 = s !== null && typeof s === "object" && typeof s.name === "string" && SHOT.test(s.name) && s.file === `${s.name}.png` && VERDICTS.includes(s.verdict) && (s.diff === void 0 || s.diff === `${s.name}.diff.png`);
     if (!ok3) throw new EvidenceError("shots/index.json has an entry that is not {name, file, verdict, diff}");
-    if (names.has(s.name)) throw new EvidenceError(`two screenshots are both called ${s.name}: each needs its own name`);
-    names.add(s.name);
+    if (names2.has(s.name)) throw new EvidenceError(`two screenshots are both called ${s.name}: each needs its own name`);
+    names2.add(s.name);
   }
   return list2;
 }
@@ -9582,12 +9961,12 @@ function collect2(raw, evidence2, { scenario, step: step8 }) {
 var RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 var orderFile = (root2) => ppPath(root2, "runs", "sim-evidence.json");
 function keepNewest(root2, phase, run3, cacheDir, protect = []) {
-  let names = [];
+  let names2 = [];
   try {
-    if (!lstatSync13(cacheDir).isSymbolicLink()) names = readdirSync10(cacheDir);
+    if (!lstatSync13(cacheDir).isSymbolicLink()) names2 = readdirSync10(cacheDir);
   } catch {
   }
-  for (const name of names) {
+  for (const name of names2) {
     if (name !== run3 && !protect.includes(name) && !existsSync15(ppPath(root2, "runs", "sim", `${name}.json`))) rmSync8(join31(cacheDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   const list2 = (readJson(orderFile(root2), []) ?? []).filter((r) => r && typeof r.run === "string" && RUN_ID.test(r.run));
@@ -9623,16 +10002,16 @@ function browserSpec(manifest) {
 }
 var usesBrowser = (scenarios) => scenarios.some((s) => [...s.scenario.steps, ...s.scenario.cleanup ?? []].some((x) => x.kind === "browser"));
 function readSmallJson(path, what) {
-  let text2;
+  let text;
   try {
     if (lstatSync14(path).size > MAX_JSON) throw new BrowserFail("files", `${what} is larger than 1 MB`);
-    text2 = readFileSync14(path, "utf8");
+    text = readFileSync14(path, "utf8");
   } catch (e) {
     if (e instanceof BrowserFail) throw e;
     throw new BrowserFail("files", `${what} was not found`);
   }
   try {
-    return JSON.parse(text2);
+    return JSON.parse(text);
   } catch {
     throw new BrowserFail("files", `${what} is not valid JSON`);
   }
@@ -9729,7 +10108,7 @@ function mountProblem(container) {
   if (mounts[0].Type !== "bind" || mounts[0].Destination !== "/work/tests" || mounts[0].RW !== false) return "the sim/browser mount must be read-only, a bind of the test files at /work/tests";
   return null;
 }
-function sealOrFail(ctx, project, name, when3) {
+function sealOrFail(ctx, project, name, when4) {
   const seal = judgeNow2(ctx.root, project, doorSpec(ctx.manifest.door));
   const why = seal.reasons.map((r) => `${r.container ? `${r.container}: ` : ""}${r.reason}`);
   const mine = seal.raw.find((c) => c.Name === `/${name}`);
@@ -9737,7 +10116,7 @@ function sealOrFail(ctx, project, name, when3) {
   if (mount) why.push(mount);
   if (!why.length) return;
   dockerSync(ctx.root, ["rm", "-f", "-v", name]);
-  throw new BrowserFail("seal", `not sealed ${when3} the browser:
+  throw new BrowserFail("seal", `not sealed ${when4} the browser:
 ${why.map((w) => `  ${w}`).join("\n")}`);
 }
 async function inContainer(ctx, step8, raw, env, refsIn, seconds2) {
@@ -9838,7 +10217,7 @@ ${lastChars(ctx, tail2(ran2.log, 15), 1500)}`);
 }
 var REALTIME = /"kind"\s*:\s*"realtime"/;
 var MIN_FREE_GB = 8;
-var lastChars = (ctx, text2, max) => text2.length > max ? (ctx.hide?.(text2) ?? text2).slice(-max) : text2;
+var lastChars = (ctx, text, max) => text.length > max ? (ctx.hide?.(text) ?? text).slice(-max) : text;
 async function simPullBrowser(root2, args, out) {
   if (args.length > 1 || args[0] !== void 0 && args[0] !== "--check") throw new SimRefusal("usage: phaseproof sim pull-browser [--check]");
   let spec;
@@ -9864,15 +10243,15 @@ state: ${here ? "present on this machine" : "not present on this machine"}`);
 }
 function browserDiagnostics(root2, { node = process.versions.node } = {}) {
   const out = [];
-  const warn3 = (text2) => out.push({ level: "warn", text: text2 });
+  const warn3 = (text) => out.push({ level: "warn", text });
   const dir = join32(root2, "sim", "scenarios");
-  let names = [];
+  let names2 = [];
   try {
-    names = readdirSync11(dir).filter((n) => n.endsWith(".json")).slice(0, 50);
+    names2 = readdirSync11(dir).filter((n) => n.endsWith(".json")).slice(0, 50);
   } catch {
     return out;
   }
-  const using = names.filter((n) => {
+  const using = names2.filter((n) => {
     try {
       return lstatSync14(join32(dir, n)).size <= 128 * 1024 && REALTIME.test(readFileSync14(join32(dir, n), "utf8"));
     } catch {
@@ -9912,12 +10291,12 @@ var StepFail = class extends Error {
 };
 var own = (o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k);
 function getPath(value2, path) {
-  let at3 = value2;
+  let at4 = value2;
   for (const part of String(path).split(".")) {
-    if (!own(at3, part)) return void 0;
-    at3 = at3[part];
+    if (!own(at4, part)) return void 0;
+    at4 = at4[part];
   }
-  return at3;
+  return at4;
 }
 function lookup(caps, token) {
   const [name, ...rest2] = token.split(".");
@@ -9932,18 +10311,18 @@ function fill(value2, caps) {
     let out = "";
     let from = 0;
     let end = -2;
-    for (let at3 = value2.indexOf("{{"); at3 !== -1; at3 = value2.indexOf("{{", from)) {
-      if (end < at3 + 2) end = value2.indexOf("}}", at3 + 2);
+    for (let at4 = value2.indexOf("{{"); at4 !== -1; at4 = value2.indexOf("{{", from)) {
+      if (end < at4 + 2) end = value2.indexOf("}}", at4 + 2);
       if (end === -1) break;
-      const token = value2.slice(at3 + 2, end).trim();
+      const token = value2.slice(at4 + 2, end).trim();
       if (token.length > 100 || !REF.test(token)) {
-        out += value2.slice(from, at3 + 2);
-        from = at3 + 2;
+        out += value2.slice(from, at4 + 2);
+        from = at4 + 2;
         continue;
       }
       const found2 = lookup(caps, token);
-      if (at3 === 0 && end + 2 === value2.length) return found2;
-      out += value2.slice(from, at3) + String(found2);
+      if (at4 === 0 && end + 2 === value2.length) return found2;
+      out += value2.slice(from, at4) + String(found2);
       from = end + 2;
     }
     return out + value2.slice(from);
@@ -10018,7 +10397,7 @@ async function request(ctx, step8, caps) {
   for (const [name, part] of Object.entries(want.headers ?? {})) if (!String(seen.headers[name] ?? "").includes(fill(part, caps))) throw new StepFail("header", `header ${name} does not hold the expected text`);
   return seen;
 }
-var cutTo = (ctx, text2, max) => text2.length > max ? (ctx.hide?.(text2) ?? text2).slice(0, max) : text2;
+var cutTo = (ctx, text, max) => text.length > max ? (ctx.hide?.(text) ?? text).slice(0, max) : text;
 var lastLine = (ctx, error, max = 200) => {
   const line = error.trim().split("\n").pop();
   return line.length > max ? cutTo(ctx, (ctx.hide?.(error) ?? error).trim().split("\n").pop(), max) : line;
@@ -10038,7 +10417,7 @@ async function run2(ctx, step8, caps) {
   if (want.output && !r.output.includes(fill(want.output.contains, caps))) throw new StepFail("output", "the output does not hold the expected text");
   return seen;
 }
-var jsonLines = (text2) => text2.split("\n").flatMap((l) => {
+var jsonLines = (text) => text.split("\n").flatMap((l) => {
   try {
     return l.trim() ? [JSON.parse(l)] : [];
   } catch {
@@ -10047,13 +10426,13 @@ var jsonLines = (text2) => text2.split("\n").flatMap((l) => {
 });
 async function send2(ctx, step8, caps) {
   const message = fill(step8.message, caps);
-  const text2 = typeof message === "string" ? message : JSON.stringify(message);
-  const r = await exec(ctx, step8.service, ["sh", "-c", 'printf "%s\\n" "$1" | rpk topic produce --allow-auto-topic-creation "$2"', "sh", text2, step8.topic], { seconds: step8.timeout });
+  const text = typeof message === "string" ? message : JSON.stringify(message);
+  const r = await exec(ctx, step8.service, ["sh", "-c", 'printf "%s\\n" "$1" | rpk topic produce --allow-auto-topic-creation "$2"', "sh", text, step8.topic], { seconds: step8.timeout });
   if (r.exit !== 0) throw new StepFail("exit", `could not put the message on ${step8.topic}: ${lastLine(ctx, r.error)}`);
   return { topic: step8.topic, sent: true };
 }
 var key = (step8) => `${step8.service}/${step8.topic}`;
-var rows2 = (text2) => text2.split("\n").flatMap((l) => {
+var rows2 = (text) => text.split("\n").flatMap((l) => {
   const m = /^(\d+) (\d+)(?: (.*))?$/.exec(l.trim());
   return m ? [{ p: Number(m[1]), o: Number(m[2]), v: m[3] }] : [];
 });
@@ -10147,7 +10526,7 @@ async function realtime(ctx, step8, caps) {
   if (typeof globalThis.WebSocket !== "function") throw new StepFail("node22", `${NODE_22}. This is Node ${process.versions.node}`);
   const { port, path } = doorTarget(ctx, step8, caps);
   const sent = fill(step8.send, caps);
-  const text2 = typeof sent === "string" ? sent : JSON.stringify(sent);
+  const text = typeof sent === "string" ? sent : JSON.stringify(sent);
   return new Promise((resolve7, reject) => {
     let socket;
     let frames = 0;
@@ -10176,7 +10555,7 @@ async function realtime(ctx, step8, caps) {
     socket.onclose = closed;
     socket.onopen = () => {
       socket.onerror = closed;
-      socket.send(text2);
+      socket.send(text);
     };
     socket.onmessage = (event) => {
       if (typeof event.data !== "string" || event.data.length > MAX_BODY) return;
@@ -10227,21 +10606,21 @@ function pick(seen, spec) {
   }
   return out;
 }
-function scrub(value2, secrets = [], names = []) {
-  let text2 = JSON.stringify(redact(value2, names));
-  for (const secret of secrets) text2 = text2.split(JSON.stringify(secret).slice(1, -1)).join("<redacted>");
-  return JSON.parse(text2);
+function scrub(value2, secrets = [], names2 = []) {
+  let text = JSON.stringify(redact(value2, names2));
+  for (const secret of secrets) text = text.split(JSON.stringify(secret).slice(1, -1)).join("<redacted>");
+  return JSON.parse(text);
 }
 async function runScenario(ctx, name, scenario, out = () => {
 }) {
   const caps = /* @__PURE__ */ Object.create(null);
   const results = [];
   const store = (label, doc) => {
-    const text2 = `${JSON.stringify(doc)}
+    const text = `${JSON.stringify(doc)}
 `;
     mkdirSync11(join33(ctx.dir, name), { recursive: true });
-    writeFileSync8(join33(ctx.dir, name, `${label}.json`), text2);
-    return sha256(text2);
+    writeFileSync8(join33(ctx.dir, name, `${label}.json`), text);
+    return sha256(text);
   };
   const say2 = (line) => {
     if (!interrupted()) out(line);
@@ -10315,12 +10694,12 @@ function normalise(value2, rule) {
   if (rule?.rule === "sort" && Array.isArray(value2)) return [...value2].sort((a, b) => order(rule.by ? getPath(a, rule.by) : a, rule.by ? getPath(b, rule.by) : b));
   return value2;
 }
-function depthOf(text2) {
+function depthOf(text) {
   let depth = 0;
   let deepest = 0;
   let inString = false;
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2[i];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
     if (inString) {
       if (c === "\\") i++;
       else if (c === '"') inString = false;
@@ -10330,10 +10709,10 @@ function depthOf(text2) {
   }
   return deepest;
 }
-var parse2 = (text2) => {
-  if (typeof text2 !== "string" || !text2 || text2.length > MAX_BODY2 || depthOf(text2) > MAX_DEPTH3) return null;
+var parse2 = (text) => {
+  if (typeof text !== "string" || !text || text.length > MAX_BODY2 || depthOf(text) > MAX_DEPTH3) return null;
   try {
-    return JSON.parse(text2);
+    return JSON.parse(text);
   } catch {
     return null;
   }
@@ -10350,25 +10729,25 @@ function keepCalls(ctx, scenario) {
       out[api] = { error: "the mock did not return its request journal" };
       continue;
     }
-    const calls = scrub(list2.map(keptCall).sort((a, b) => a.at - b.at).map(({ at: at3, ...rest2 }) => rest2), ctx.secrets);
-    const text2 = `${JSON.stringify(calls)}
+    const calls = scrub(list2.map(keptCall).sort((a, b) => a.at - b.at).map(({ at: at4, ...rest2 }) => rest2), ctx.secrets);
+    const text = `${JSON.stringify(calls)}
 `;
     mkdirSync12(join34(ctx.dir, scenario), { recursive: true });
-    writeFileSync9(join34(ctx.dir, scenario, `calls-${api}.json`), text2);
-    out[api] = { hash: sha256(text2), n: calls.length };
+    writeFileSync9(join34(ctx.dir, scenario, `calls-${api}.json`), text);
+    out[api] = { hash: sha256(text), n: calls.length };
   }
   return out;
 }
-function leaves(value2, rules, at3 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
+function leaves(value2, rules, at4 = "", rule = null, out = /* @__PURE__ */ new Map(), depth = 0) {
   if (depth > 20) return out;
   const v = normalise(value2, rule);
-  if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at3}.${i}`, null, out, depth + 1));
+  if (Array.isArray(v)) v.forEach((item, i) => leaves(item, rules, `${at4}.${i}`, null, out, depth + 1));
   else if (v !== null && typeof v === "object") {
     for (const [k, item] of Object.entries(v)) {
-      const rule2 = at3 === "" ? rules.get(k) : null;
-      if (rule2?.rule !== "ignore") leaves(item, rules, at3 ? `${at3}.${k}` : k, rule2, out, depth + 1);
+      const rule2 = at4 === "" ? rules.get(k) : null;
+      if (rule2?.rule !== "ignore") leaves(item, rules, at4 ? `${at4}.${k}` : k, rule2, out, depth + 1);
     }
-  } else out.set(at3, v);
+  } else out.set(at4, v);
   return out;
 }
 function differences(mock, real, rules) {
@@ -10382,11 +10761,11 @@ function differences(mock, real, rules) {
   for (const path of b.keys()) if (!a.has(path)) found2.push(`${path} is only in the real API`);
   return found2;
 }
-var keyOf2 = (c) => `${String(c.method).toUpperCase()} ${c.path.replace(IN_PATH, "<id>")}`;
+var keyOf3 = (c) => `${String(c.method).toUpperCase()} ${c.path.replace(IN_PATH, "<id>")}`;
 var group = (calls) => {
   const by = /* @__PURE__ */ new Map();
   for (const c of calls) {
-    const key2 = keyOf2(c);
+    const key2 = keyOf3(c);
     if (by.has(key2)) by.get(key2).push(c);
     else by.set(key2, [c]);
   }
@@ -10412,23 +10791,23 @@ function driftLines(scenario, api, sealed, online, noise) {
 }
 var runsDir = (root2) => ppPath(root2, "runs", "sim");
 function lastRun(root2, online) {
-  let names = [];
+  let names2 = [];
   try {
-    names = readdirSync12(runsDir(root2)).filter((n) => n.endsWith(".json") && !n.startsWith("compare-"));
+    names2 = readdirSync12(runsDir(root2)).filter((n) => n.endsWith(".json") && !n.startsWith("compare-"));
   } catch {
   }
-  const all = names.map((n) => readJson(join34(runsDir(root2), n), null)).filter((r) => r && r.run && Array.isArray(r.scenarios) && Boolean(r.online) === online && r.scenarios.some((s) => s.calls));
+  const all = names2.map((n) => readJson(join34(runsDir(root2), n), null)).filter((r) => r && r.run && Array.isArray(r.scenarios) && Boolean(r.online) === online && r.scenarios.some((s) => s.calls));
   return all.filter((r) => online || r.seal?.end?.sealed === true).sort((x, y) => String(x.at).localeCompare(String(y.at))).at(-1) ?? null;
 }
 function keptFor(root2, run3, scenario, api, calls) {
-  let text2;
+  let text;
   try {
-    text2 = readFileSync15(join34(ppPath(root2, "cache", "sim"), run3.run, scenario, `calls-${api}.json`), "utf8");
+    text = readFileSync15(join34(ppPath(root2, "cache", "sim"), run3.run, scenario, `calls-${api}.json`), "utf8");
   } catch {
     throw new SimRefusal(`what the ${api} mock answered in ${scenario} is missing from .phaseproof/cache/sim/ for run ${run3.run}. Run it again`);
   }
-  if (sha256(text2) !== calls.hash) throw new SimRefusal(`what the ${api} mock answered in ${scenario} does not match the hash in the record of run ${run3.run}, so it was changed after the run. Run it again`);
-  return JSON.parse(text2);
+  if (sha256(text) !== calls.hash) throw new SimRefusal(`what the ${api} mock answered in ${scenario} does not match the hash in the record of run ${run3.run}, so it was changed after the run. Run it again`);
+  return JSON.parse(text);
 }
 function simDrift(root2, args, out) {
   if (args.length) throw new SimRefusal("usage: phaseproof sim drift");
@@ -10483,18 +10862,18 @@ var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]
 var SEPARATOR2 = /[\s;&|]/;
 var ESCAPED = { n: "\n", t: "	", r: "\r", "\n": "" };
 var unescaped2 = (value2) => value2.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c);
-function beforeNext(text2) {
-  let end = text2.length;
+function beforeNext(text) {
+  let end = text.length;
   for (; ; ) {
-    if (end && SEPARATOR2.test(text2[end - 1])) end--;
-    else if (text2.startsWith("export", end - 6) && end >= 6 && !NAME_CHAR.test(text2[end - 7] ?? "")) end -= 6;
-    else return text2.slice(0, end).trim();
+    if (end && SEPARATOR2.test(text[end - 1])) end--;
+    else if (text.startsWith("export", end - 6) && end >= 6 && !NAME_CHAR.test(text[end - 7] ?? "")) end -= 6;
+    else return text.slice(0, end).trim();
   }
 }
-function closing(text2, quote) {
-  for (let i = 0; i < text2.length; i++) {
-    if (text2[i] === "\\") i++;
-    else if (text2[i] === quote) return i;
+function closing(text, quote) {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === quote) return i;
   }
   return -1;
 }
@@ -10503,9 +10882,9 @@ function readings(rest2, following) {
   const quote = value2[0];
   if (quote !== '"' && quote !== "'" && quote !== "`") {
     const comment = value2.search(/\s#/);
-    const plain5 = comment === -1 ? value2 : value2.slice(0, comment).trim();
-    const cut = plain5.indexOf(";");
-    return [plain5, value2, ...cut > 0 ? [plain5.slice(0, cut).trim()] : [], ...plain5.includes("\\") ? [unescaped2(plain5)] : []];
+    const plain4 = comment === -1 ? value2 : value2.slice(0, comment).trim();
+    const cut = plain4.indexOf(";");
+    return [plain4, value2, ...cut > 0 ? [plain4.slice(0, cut).trim()] : [], ...plain4.includes("\\") ? [unescaped2(plain4)] : []];
   }
   let body = value2.slice(1);
   let end = closing(body, quote);
@@ -10567,12 +10946,12 @@ function opensUnclosed(line, pairs2, from, to) {
 }
 function nextStarts(line, pairs2) {
   const closed = new Set(pairs2.map(([, to]) => to + 1));
-  const begins = (at3) => {
-    const before = line[at3 - 1];
-    if (/[\s;(]/.test(before) || closed.has(at3)) return true;
-    if (QUOTES.has(before)) return DECLARES.test(line.slice(Math.max(0, at3 - 60), at3 - 1));
-    if (before === "{") return line[at3 - 2] !== "$";
-    return (before === "&" || before === "|") && line[at3 - 2] === before;
+  const begins = (at4) => {
+    const before = line[at4 - 1];
+    if (/[\s;(]/.test(before) || closed.has(at4)) return true;
+    if (QUOTES.has(before)) return DECLARES.test(line.slice(Math.max(0, at4 - 60), at4 - 1));
+    if (before === "{") return line[at4 - 2] !== "$";
+    return (before === "&" || before === "|") && line[at4 - 2] === before;
   };
   const comment = commentAt(line, pairs2);
   const found2 = [];
@@ -10608,23 +10987,23 @@ function withDefaults(value2, crowded = () => {
       open2.at(-1).text += done.default ? done.text : `${done.as}${done.text}}`;
     } else open2.at(-1).text += value2[i];
   }
-  const whole2 = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
-  return found2.length ? [...found2, whole2] : [];
+  const whole = open2.map((o) => `${o.as ?? ""}${o.text}`).join("");
+  return found2.length ? [...found2, whole] : [];
 }
-function unclear(text2, end = text2.length, shell = true) {
+function unclear(text, end = text.length, shell = true) {
   let quote = null;
-  for (let i = 0; i < text2.length; i++) {
-    const c = text2[i];
-    const before = text2[i - 1];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const before = text[i - 1];
     if (quote === "'") {
       if (c !== "'") continue;
     } else if (quote) {
       if (c === "\\") i++;
-      else if (c === "`" || c === "$" && text2[i + 1] === "(") return true;
+      else if (c === "`" || c === "$" && text[i + 1] === "(") return true;
       if (c !== quote) continue;
     } else {
       if (i >= end || c === "\n" || c === "#" && /\s/.test(before ?? "")) return false;
-      if (c === "`" || c === "$" && (text2[i + 1] === "(" || text2[i + 1] === "'")) return true;
+      if (c === "`" || c === "$" && (text[i + 1] === "(" || text[i + 1] === "'")) return true;
       if (shell && (c === "\\" || (c === ">" || c === "<") && i && !/\s/.test(before))) return true;
       if ((c === '"' || c === "'") && (shell || !i)) {
         if (i && !/\s/.test(before)) return true;
@@ -10633,7 +11012,7 @@ function unclear(text2, end = text2.length, shell = true) {
       continue;
     }
     quote = null;
-    if (text2[i + 1] !== void 0 && !/[\s;&|)]/.test(text2[i + 1])) return true;
+    if (text[i + 1] !== void 0 && !/[\s;&|)]/.test(text[i + 1])) return true;
   }
   return false;
 }
@@ -10642,13 +11021,13 @@ var continued = (line) => {
   while (line[line.length - 1 - slashes] === "\\") slashes++;
   return slashes % 2 === 1;
 };
-function parseEnv(text2, { shell = false, crowded = () => {
+function parseEnv(text, { shell = false, crowded = () => {
 }, unread: unread2 = () => {
 }, written = () => {
 }, assigned = () => {
 } } = {}) {
   const out = [];
-  const lines2 = text2.replace(/\r\n/g, "\n").split("\n");
+  const lines2 = text.replace(/\r\n/g, "\n").split("\n");
   let open2 = { until: -1, at: 0, quote: "" };
   for (let i = 0; i < lines2.length; i++) {
     const line = lines2[i];
@@ -10677,22 +11056,22 @@ function parseEnv(text2, { shell = false, crowded = () => {
       while (after < next.length && next[after] <= from) after++;
       const values = readings(rest2, following);
       if (after < next.length) values.push(beforeNext(line.slice(from, next[after])));
-      const plain5 = rest2.trim();
+      const plain4 = rest2.trim();
       const command2 = shell || !OPENS_ASSIGNED.test(line) || /[;({]|&&|\|\|/.test(line.slice(0, start3));
-      if (!/^["'`]/.test(plain5)) {
-        values.push(beforeNext(plain5));
-        if (command2) values.push(plain5.split(/[\s;&|)]/, 1)[0]);
+      if (!/^["'`]/.test(plain4)) {
+        values.push(beforeNext(plain4));
+        if (command2) values.push(plain4.split(/[\s;&|)]/, 1)[0]);
       }
-      const joined2 = /^\s*["']/.test(rest2) ? [plain5, ...following].join("\n") : plain5;
+      const joined2 = /^\s*["']/.test(rest2) ? [plain4, ...following].join("\n") : plain4;
       const stop = after < next.length ? next[after] - from - (rest2.length - rest2.trimStart().length) : joined2.length;
       while (pair < pairs2.length && pairs2[pair][1] < start3) pair++;
       const list2 = line.lastIndexOf("=(", start3 - 2);
       const real = !(inside2 && (closes === -1 || start3 <= closes)) && !(pair < pairs2.length && pairs2[pair][0] < start3 - 1) && !(start3 && list2 !== -1 && line.indexOf(")", list2) === -1);
-      if (real && (sign === "+=" || plain5.startsWith("(") || continued(line) || unclear(joined2, stop, shell))) unread2(name);
-      if (real) assigned(name, values[0], plain5[0]);
-      if (QUOTES.has(plain5[0]) && !inside2 && i > open2.until && closing(plain5.slice(1), plain5[0]) === -1) {
-        const n = following.findIndex((l) => closing(l, plain5[0]) !== -1);
-        if (n !== -1) open2 = { until: i + 1 + n, at: closing(following[n], plain5[0]), quote: plain5[0] };
+      if (real && (sign === "+=" || plain4.startsWith("(") || continued(line) || unclear(joined2, stop, shell))) unread2(name);
+      if (real) assigned(name, values[0], plain4[0]);
+      if (QUOTES.has(plain4[0]) && !inside2 && i > open2.until && closing(plain4.slice(1), plain4[0]) === -1) {
+        const n = following.findIndex((l) => closing(l, plain4[0]) !== -1);
+        if (n !== -1) open2 = { until: i + 1 + n, at: closing(following[n], plain4[0]), quote: plain4[0] };
       }
       for (const value2 of values.flatMap((v) => [v, ...withDefaults(v, crowded)])) {
         const id = `${name}=${value2}`;
@@ -10707,11 +11086,11 @@ var BETWEEN = /[\s"'`${}()[\];&|<>,@:/?=]+/;
 var keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
 var ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
 var PART = /(?<![A-Za-z0-9_.-])-*([A-Za-z_][A-Za-z0-9_.-]*)[ \t]?=[ \t]?\\*["']?(?=([^&;"'\r\n]{0,2048}))/g;
-var decoded = (text2) => {
+var decoded = (text) => {
   try {
-    return decodeURIComponent(text2);
+    return decodeURIComponent(text);
   } catch {
-    return text2;
+    return text;
   }
 };
 var FLAG = /(?<![A-Za-z0-9_.-])--?([A-Za-z][A-Za-z0-9_.-]*)[ \t]+(?:\\*["']([^"'\r\n]{1,2048})|([^\s"'&;-][^\s"'&;]{0,2047}))/g;
@@ -10733,9 +11112,9 @@ function secretParts(line, crowded = () => {
   const found2 = [];
   let parts = 0;
   const wanted = (dotted) => {
-    const names = dotted.split(".");
-    while (names.length > 1 && WHICH_ONE.test(names.at(-1))) names.pop();
-    const name = names.at(-1);
+    const names2 = dotted.split(".");
+    while (names2.length > 1 && WHICH_ONE.test(names2.at(-1))) names2.pop();
+    const name = names2.at(-1);
     if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) return false;
     if (++parts <= MAX_PER_LINE) return true;
     crowded();
@@ -10758,9 +11137,9 @@ function secretParts(line, crowded = () => {
   return found2;
 }
 var URL_PASSWORD = /:\/\/[^\s/?#:@]*:([^\s/?#]*)@/g;
-function urlPasswords(text2) {
+function urlPasswords(text) {
   const found2 = [];
-  for (const [, password] of text2.matchAll(URL_PASSWORD)) found2.push(password, decoded(password));
+  for (const [, password] of text.matchAll(URL_PASSWORD)) found2.push(password, decoded(password));
   return found2;
 }
 var REFERENCE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-=]([^{}$]*))?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
@@ -10769,19 +11148,19 @@ var VARIABLE_STYLE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
 var MAX_ROUNDS2 = 5;
 var MAX_FILLED = 16 * 1024;
 function fillReferences(value2, known) {
-  let text2 = value2;
+  let text = value2;
   let room = MAX_FILLED;
-  for (let round = 0; round < MAX_ROUNDS2 && text2.includes("$"); round++) {
-    const next = text2.replace(REFERENCE, (whole2, braced, otherwise, bare) => {
+  for (let round = 0; round < MAX_ROUNDS2 && text.includes("$"); round++) {
+    const next = text.replace(REFERENCE, (whole, braced, otherwise, bare) => {
       const found2 = known.get(braced ?? bare) || otherwise;
-      if (found2 === void 0 || found2.length > room) return whole2;
+      if (found2 === void 0 || found2.length > room) return whole;
       room -= found2.length;
       return found2;
     });
-    if (next === text2) break;
-    text2 = next;
+    if (next === text) break;
+    text = next;
   }
-  return text2;
+  return text;
 }
 function loose(name, filled, services) {
   const parts = filled.split(LEFT);
@@ -10792,7 +11171,7 @@ function loose(name, filled, services) {
     return touching.some((run3) => run3.length >= MIN_LENGTH && !keyLike(run3) && !ordinary(name, run3, services));
   });
 }
-function readEnv2(text2, { shell = false, services = [], crowded = () => {
+function readEnv2(text, { shell = false, services = [], crowded = () => {
 }, unread: unread2 = () => {
 } } = {}) {
   const pieces2 = [];
@@ -10809,20 +11188,20 @@ function readEnv2(text2, { shell = false, services = [], crowded = () => {
       pieces2.push(...[d, d.replace(/^["']|["']$/g, "")].filter((v) => !ordinary(owner, v, services) || !ordinary(name, v, services)));
     });
   };
-  const names = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set();
   const assigned = (name, value2, quote) => {
-    names.add(name);
+    names2.add(name);
     known.set(name, value2);
     if (quote !== "'" && value2.includes("$")) given.push([name, value2]);
   };
-  const values = parseEnv(text2, { shell, crowded, unread: unread2, written, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
+  const values = parseEnv(text, { shell, crowded, unread: unread2, written, assigned }).filter(([name, v]) => !ordinary(name, v, services)).map(([, v]) => v);
   for (const [name, value2] of given) {
     const filled = fillReferences(value2, known);
     if (filled !== value2 && !ordinary(name, filled, services)) values.push(filled);
     if (filled !== value2) values.push(...secretParts(filled, crowded));
     if (loose(name, filled, services)) unread2(name);
   }
-  return [...values, ...pieces2.filter((piece) => !(names.has(piece) && VARIABLE_STYLE.test(piece)))];
+  return [...values, ...pieces2.filter((piece) => !(names2.has(piece) && VARIABLE_STYLE.test(piece)))];
 }
 function envFiles(root2) {
   const files = [];
@@ -10869,10 +11248,10 @@ var PEM_MARK = /-----(?:BEGIN|END) [^-\r\n]*-----/g;
 function linesOf(value2) {
   const found2 = /* @__PURE__ */ new Set();
   const rounds = /^[A-Za-z]:\\/.test(value2) ? 1 : 3;
-  for (let text2 = value2, n = 0; n < rounds; n++, text2 = unescaped2(text2)) {
-    const body = text2.replace(PEM_MARK, " ");
-    const isKey = body !== text2;
-    if (!/[\r\n]/.test(text2) && (!isKey || /\\[nr]/.test(text2))) continue;
+  for (let text = value2, n = 0; n < rounds; n++, text = unescaped2(text)) {
+    const body = text.replace(PEM_MARK, " ");
+    const isKey = body !== text;
+    if (!/[\r\n]/.test(text) && (!isKey || /\\[nr]/.test(text))) continue;
     for (const line of body.split(isKey ? /\s+/ : /[\r\n]+/)) if (line.trim().length >= 8) found2.add(line.trim());
   }
   return [...found2];
@@ -10898,11 +11277,11 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
   const crowded = /* @__PURE__ */ new Set();
   const unclearIn = [];
   for (const rel of env.files) {
-    let text2;
+    let text;
     try {
       const file = join35(root2, rel);
       if (!statSync9(file).isFile() || statSync9(file).size > MAX_ENV_BYTES) throw new Error("too large");
-      text2 = readFileSync16(file, "utf8");
+      text = readFileSync16(file, "utf8");
     } catch (e) {
       try {
         if (lstatSync15(join35(root2, rel)).isFile() || e.code !== "ENOENT") unread2.push(rel);
@@ -10911,9 +11290,9 @@ function collectSecrets(root2, { manifest = {}, scenarios = [] } = {}) {
       }
       continue;
     }
-    const names = /* @__PURE__ */ new Set();
-    const read3 = readEnv2(text2, { shell: rel.split("/").pop() === ".envrc", services, crowded: () => crowded.add(rel), unread: (name) => names.add(name) });
-    if (names.size) unclearIn.push({ file: rel, names: [...names] });
+    const names2 = /* @__PURE__ */ new Set();
+    const read3 = readEnv2(text, { shell: rel.split("/").pop() === ".envrc", services, crowded: () => crowded.add(rel), unread: (name) => names2.add(name) });
+    if (names2.size) unclearIn.push({ file: rel, names: [...names2] });
     for (const value2 of read3) add(value2);
   }
   for (const v of headerValues({ scenarios }, [])) add(v);
@@ -11051,7 +11430,7 @@ var within2 = (root2, path) => {
   }
   return null;
 };
-function load(root2, names = []) {
+function load2(root2, names2 = []) {
   let manifest;
   let scenarios;
   try {
@@ -11064,9 +11443,9 @@ function load(root2, names = []) {
     throw e;
   }
   if (!scenarios.length) refuse4("sim/scenarios/ has no scenario. Write one, or copy a template from templates/scenarios/");
-  const unknown = names.filter((n) => !scenarios.some((s) => s.name === n));
+  const unknown = names2.filter((n) => !scenarios.some((s) => s.name === n));
   if (unknown.length) refuse4(`no such scenario in sim/scenarios/: ${unknown.slice(0, 3).join(", ")}. Scenarios: ${scenarios.map((s) => s.name).join(", ")}`);
-  return { manifest, scenarios: names.length ? scenarios.filter((s) => names.includes(s.name)) : scenarios };
+  return { manifest, scenarios: names2.length ? scenarios.filter((s) => names2.includes(s.name)) : scenarios };
 }
 function holdToSignature(root2, phase, approval) {
   const proof = approval.proof;
@@ -11109,7 +11488,7 @@ function imageIds(root2, supplied) {
   return out;
 }
 async function runOnce(root2, o, out) {
-  const { manifest, scenarios } = load(root2, o.names);
+  const { manifest, scenarios } = load2(root2, o.names);
   const online = o.online ?? null;
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
@@ -11207,11 +11586,11 @@ async function runOnce(root2, o, out) {
       }
       const result = await settle(runScenario(ctx, name, scenario, out));
       const calls = keepCalls(ctx, name);
-      const text2 = `${JSON.stringify(scenario)}
+      const text = `${JSON.stringify(scenario)}
 `;
       mkdirSync13(join37(ctx.dir, name), { recursive: true });
-      writeFileSync10(join37(ctx.dir, name, "scenario.json"), text2);
-      results.push({ file, def: sha256(text2), ...result, ...Object.keys(calls).length ? { calls } : {} });
+      writeFileSync10(join37(ctx.dir, name, "scenario.json"), text);
+      results.push({ file, def: sha256(text), ...result, ...Object.keys(calls).length ? { calls } : {} });
     }
     noteAfter2(root2, project);
     const end = judgeNow2(root2, project, doorSpec(manifest.door));
@@ -11298,14 +11677,14 @@ function captures(run3, name) {
   const out = {};
   for (const step8 of found2?.steps ?? []) {
     if (!step8.capture) continue;
-    let text2;
+    let text;
     try {
-      text2 = readFileSync17(join38(run3.dir, name, `${step8.label}.json`), "utf8");
+      text = readFileSync17(join38(run3.dir, name, `${step8.label}.json`), "utf8");
     } catch {
       throw new SimRefusal(`what ${name} step ${step8.n} saw is missing from .phaseproof/cache/sim/. Run it again`);
     }
-    if (sha256(text2) !== step8.hash) throw new SimRefusal(`what ${name} step ${step8.n} saw does not match the hash in its record, so it was changed after the run. Run it again`);
-    out[step8.capture] = JSON.parse(text2).capture ?? {};
+    if (sha256(text) !== step8.hash) throw new SimRefusal(`what ${name} step ${step8.n} saw does not match the hash in its record, so it was changed after the run. Run it again`);
+    out[step8.capture] = JSON.parse(text).capture ?? {};
   }
   return out;
 }
@@ -11360,14 +11739,14 @@ function describeCaptures(r) {
 }
 function judge2(results, listed7, runs) {
   const problems = [];
-  const names = results.map((r) => r.name);
+  const names2 = results.map((r) => r.name);
   for (const r of results) {
     if (r.status === "failed") problems.push(`${r.name} did not pass: ${r.note}`);
     if (r.status === "noisy") problems.push(`${r.name} is noisy, so a change in it cannot be trusted`);
     if (r.status === "changed" && !listed7.includes(r.name)) problems.push(`${r.name} changed, and **Changes behaviour:** in the scope does not list it`);
   }
   for (const name of listed7) {
-    if (!names.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
+    if (!names2.includes(name)) problems.push(`**Changes behaviour:** lists ${name}, which is not a scenario that ran`);
     else if (results.find((r) => r.name === name).status === "unchanged") problems.push(`${name} is listed under **Changes behaviour:** and did not change`);
   }
   for (const { record: record2 } of runs) if (!record2.counts) problems.push(`the ${record2.role} run ${record2.run} cannot count as proof: ${record2.why.join("; ")}`);
@@ -11376,7 +11755,7 @@ function judge2(results, listed7, runs) {
 var lastCompareFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-compare.json`);
 async function compare(root2, args, out) {
   const o = parseRunArgs(["--ref", "base", ...args]);
-  const { manifest } = load(root2, o.names);
+  const { manifest } = load2(root2, o.names);
   const phase = currentPhase(root2);
   const approval = phase ? readJson(approvalFile(root2, phase), null) : null;
   if (!approval) throw new SimRefusal('compare needs an approved phase: its base commit is what "before" is built from, and its scope says what should change');
@@ -11398,9 +11777,9 @@ async function compare(root2, args, out) {
     stop();
     await checkpoint();
   }
-  const names = runs[2].record.scenarios.map((s) => s.name);
-  const notRun = loadScenarios(root2, manifest).map((s) => s.name).filter((name) => !names.includes(name));
-  const results = names.map((name) => compareScenario(name, runs, manifest.noise ?? []));
+  const names2 = runs[2].record.scenarios.map((s) => s.name);
+  const notRun = loadScenarios(root2, manifest).map((s) => s.name).filter((name) => !names2.includes(name));
+  const results = names2.map((name) => compareScenario(name, runs, manifest.noise ?? []));
   out("--- compared");
   for (const r of results) for (const line of describe2(r)) out(line);
   const problems = judge2(results, listed7, runs);
@@ -11496,10 +11875,10 @@ function loadRuns(root2, compared3) {
   });
 }
 function kept(run3, scenario, file, hash2) {
-  const text2 = readText(join39(run3.dir, scenario, file));
-  if (text2 === null || sha256(text2) !== hash2) return null;
+  const text = readText(join39(run3.dir, scenario, file));
+  if (text === null || sha256(text) !== hash2) return null;
   try {
-    return JSON.parse(text2);
+    return JSON.parse(text);
   } catch {
     return null;
   }
@@ -11513,7 +11892,7 @@ function shown2(value2, hide) {
   return Object.fromEntries(Object.entries(value2).map(([k, v]) => [k, k === "kind" || k === "action" ? v : k === "expect" || k === "poll" ? shown2(v, hide) : hide.deep(v)]));
 }
 var seconds = (n) => `${n} second${n === 1 ? "" : "s"}`;
-var at2 = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
+var at3 = (value2, path) => path.split(".").reduce((o, k) => o !== null && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : void 0, value2);
 var FAULTS = { stop: "is stopped", start: "is started again", pause: "is paused", resume: "carries on", disconnect: "is cut off from the network", connect: "is connected again", slow: "answers slowly", error: "answers with an error", drop: "drops the connection", restore: "answers normally again" };
 function expected2(step8, hide = AS_IS) {
   const e = step8.expect ?? {};
@@ -11552,7 +11931,7 @@ function happened(step8, seen, hide = AS_IS) {
   switch (kind) {
     case "request": {
       const parts = [`status ${seen.status}`];
-      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at2(seen.json, path), hide)}`);
+      for (const path of Object.keys(inner.expect?.json ?? {})) parts.push(`${hide.text(path)} is ${val(at3(seen.json, path), hide)}`);
       return `The answer had ${parts.join(", ")}.`;
     }
     case "run":
@@ -11713,9 +12092,9 @@ function phaseTitle(scope, folder) {
   const first2 = /^#[ \t]+(.*)$/.exec(String(scope ?? "").split("\n")[0].trim())?.[1] ?? "";
   return first2.replace(/^phase[ \t]+\d+[ \t]*[-:.]?[ \t]*/i, "").trim() || folder;
 }
-function problemsShown(problems, names, hide) {
-  const swaps = [...new Set(names)].sort((a, b) => b.length - a.length).map((n) => [n, hide.text(n)]).filter(([n, to]) => n !== to);
-  return problems.map((p) => swaps.reduce((text2, [n, to]) => text2.replaceAll(n, to), p));
+function problemsShown(problems, names2, hide) {
+  const swaps = [...new Set(names2)].sort((a, b) => b.length - a.length).map((n) => [n, hide.text(n)]).filter(([n, to]) => n !== to);
+  return problems.map((p) => swaps.reduce((text, [n, to]) => text.replaceAll(n, to), p));
 }
 function buildModel(root2, phase, record2, { hide = AS_IS, fresh = false } = {}) {
   const runs = loadRuns(root2, record2);
@@ -11779,18 +12158,18 @@ var LIMIT = "Secrets are found by where they stand and what they look like. One 
 var ESCAPES2 = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 var esc = (value2) => String(value2 ?? "").replace(/[&<>"']/g, (c) => ESCAPES2[c]);
 var clip2 = (value2, max) => {
-  const text2 = String(value2 ?? "");
-  return text2.length > max ? `${text2.slice(0, max)} ... (cut, ${text2.length} characters in all)` : text2;
+  const text = String(value2 ?? "");
+  return text.length > max ? `${text.slice(0, max)} ... (cut, ${text.length} characters in all)` : text;
 };
 var t = (value2, max = 600) => esc(clip2(value2, max));
 var json = (value2, max = 4e3) => esc(clip2(typeof value2 === "string" ? value2 : JSON.stringify(value2, null, 2) ?? "", max));
 var plural3 = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 var duration2 = (ms) => !Number.isFinite(ms) ? "" : ms < 1e3 ? `${ms} ms` : `${(ms / 1e3).toFixed(1)} s`;
-var when2 = (iso) => {
+var when3 = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? clip2(iso, 40) : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 };
-var plain4 = (problem3) => String(problem3).replace("**Changes behaviour:** in the scope does not list it", "the plan for this phase does not say it should").replaceAll("**", "");
+var plain3 = (problem3) => String(problem3).replace("**Changes behaviour:** in the scope does not list it", "the plan for this phase does not say it should").replaceAll("**", "");
 var STATUS = { passed: ["Passed", ""], failed: ["Failed", " bad"], noisy: ["Cannot judge", " warn"], unexpected: ["Not as planned", " bad"] };
 var badge = (status2) => `<span class="badge${(STATUS[status2] ?? STATUS.failed)[1]}">${(STATUS[status2] ?? STATUS.failed)[0]}</span>`;
 var changedBadge = (status2) => status2 === "same" ? '<span class="badge">Same</span>' : `<span class="badge warn">${esc(status2 === "new" ? "New" : status2 === "gone" ? "Gone" : status2 === "noisy" ? "Unstable" : "Changed")}</span>`;
@@ -11847,7 +12226,7 @@ function top(model) {
   const incomplete = model.verdict === "INCOMPLETE";
   const notRun = model.notRun ?? [];
   const passed2 = model.cases.filter((c) => c.status === "passed").length;
-  const problems = failed2 && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain4(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
+  const problems = failed2 && model.problems.length ? `<ul>${model.problems.slice(0, 30).map((p) => `<li>${t(plain3(p))}</li>`).join("")}${model.problems.length > 30 ? `<li>and ${model.problems.length - 30} more</li>` : ""}</ul>` : "";
   return `<p class="eyebrow">phaseproof report &middot; phase ${esc(model.phase)}</p>
 <h1>${t(model.name, 120)}</h1>
 ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
@@ -11855,7 +12234,7 @@ ${model.goal ? `<p class="lead">${t(model.goal, 600)}</p>` : ""}
 ${model.sealed ? "" : `<div class="unsealed" role="alert"><strong>NOT SEALED</strong><p>This run could touch the real internet, so it does not count as proof. ${model.unsealed.map((u) => t(u)).join(" ")}</p></div>`}
 ${model.notes.map((n) => `<p class="note">${t(n)}</p>`).join("")}
 <dl class="facts">
-<div><dt>Date</dt><dd>${esc(when2(model.date))}</dd></div>
+<div><dt>Date</dt><dd>${esc(when3(model.date))}</dd></div>
 <div><dt>Commit</dt><dd><code>${t(String(model.commit).slice(0, 12), 20)}</code></dd></div>
 <div><dt>Test cases</dt><dd>${passed2} passed, ${model.cases.length - passed2} failed${notRun.length ? `, ${notRun.length} not run` : ""}</dd></div>
 <div><dt>Sealed from the internet</dt><dd>${model.sealed ? "Yes, checked at the start and the end" : "<strong>NO</strong>"}</dd></div>
@@ -11876,7 +12255,7 @@ ${env.browser ? `<h4>Browser</h4><p>${t(env.browser.how)}${env.browser.image ? `
 <h4>Images</h4>${images || "<p>No images are recorded.</p>"}
 ${env.stack.length ? `<h4>What the project talks to</h4>${table(["Kind", "Name", "Folder"], env.stack.map((e) => [t(e.kind, 60), t(e.name, 120), t(e.folder, 200)]), false)}` : ""}`;
 }
-var hash = (text2) => `'sha256-${createHash3("sha256").update(text2).digest("base64")}'`;
+var hash = (text) => `'sha256-${createHash3("sha256").update(text).digest("base64")}'`;
 function render(model, { css, js, src, reportId: reportId2, replaced }) {
   const style = `
 ${css}`;
@@ -11932,11 +12311,11 @@ var DATE = 33;
 var UTF8 = 2048;
 var fields = (values) => {
   const b = Buffer.alloc(values.reduce((n, [size]) => n + size, 0));
-  let at3 = 0;
+  let at4 = 0;
   for (const [size, value2] of values) {
-    if (size === 2) b.writeUInt16LE(value2, at3);
-    else b.writeUInt32LE(value2, at3);
-    at3 += size;
+    if (size === 2) b.writeUInt16LE(value2, at4);
+    else b.writeUInt32LE(value2, at4);
+    at4 += size;
   }
   return b;
 };
@@ -12010,8 +12389,8 @@ function redactionNotes(found2, hide) {
   const named = (files) => hide.text(`${files.slice(0, 10).join(", ")}${files.length > 10 ? ` and ${files.length - 10} more` : ""}`);
   const share = "so values from there may show on this page. Read it through before you share it.";
   if (found2.unread.length) notes.push(`${plural4(found2.unread.length, "env file")} could not be read (${named(found2.unread)}), ${share}`);
-  for (const { file, names } of found2.unclear) {
-    notes.push(hide.text(`${file}: the value of ${names.slice(0, 30).join(", ")}${names.length > 30 ? ` and ${names.length - 30} more` : ""} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`));
+  for (const { file, names: names2 } of found2.unclear) {
+    notes.push(hide.text(`${file}: the value of ${names2.slice(0, 30).join(", ")}${names2.length > 30 ? ` and ${names2.length - 30} more` : ""} is written in a way this report does not fully read, so it may show on this page. If it is a secret, add its value to "redact" in sim.json.`));
   }
   if (found2.skipped.length) notes.push(`${plural4(found2.skipped.length, "env file")} skipped, over the limit of ${MAX_ENV_FILES} (${named(found2.skipped)}), ${share}`);
   if (found2.crowded.length) notes.push(`${plural4(found2.crowded.length, "env file")} ${found2.crowded.length === 1 ? "has" : "have"} a line with more than ${MAX_PER_LINE} assignments (${named(found2.crowded)}), ${share}`);
@@ -12033,8 +12412,8 @@ function redactedModel(root2, phase, record2, fresh) {
     scenarios = loadScenarios(root2, manifest);
   } catch {
   }
-  const plain5 = buildModel(root2, phase, record2, { fresh }).model;
-  const found2 = collectSecrets(root2, { manifest, scenarios: [scenarios, plain5] });
+  const plain4 = buildModel(root2, phase, record2, { fresh }).model;
+  const found2 = collectSecrets(root2, { manifest, scenarios: [scenarios, plain4] });
   const redactor = makeRedactor(found2.secrets, Object.keys(manifest.services ?? {}));
   const built = buildModel(root2, phase, record2, { fresh, hide: redactor });
   const notes = redactionNotes(found2, redactor);
@@ -12102,11 +12481,11 @@ function checkOut(root2, wanted, files, cwd = process.cwd()) {
   }
   if (!existsSync18(dir)) return dir;
   if (!statSync10(dir).isDirectory()) no("that is a file, not a folder");
-  const names = readdirSync14(dir);
-  if (!names.length) return dir;
+  const names2 = readdirSync14(dir);
+  if (!names2.length) return dir;
   const before = marked(dir);
   if (!before) no("that folder holds files phaseproof did not write, and it never clears such a folder. Give a new or empty one");
-  if (names.includes("assets") && !lstatSync16(join40(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
+  if (names2.includes("assets") && !lstatSync16(join40(dir, "assets")).isDirectory()) no("its assets entry is not a plain folder");
   for (const f of files) if (!before.includes(f) && existsSync18(join40(dir, f))) no(`${f} there is not from an earlier report, so it is not overwritten`);
   return dir;
 }
@@ -12307,14 +12686,14 @@ function addUnionMerge(root2) {
   ensureLine(ppPath(root2, ".gitignore"), "proof/");
 }
 function requireReview(root2, phase, kind) {
-  const text2 = readText(reviewFile(root2, phase, kind));
-  const v = parseVerdict(text2);
+  const text = readText(reviewFile(root2, phase, kind));
+  const v = parseVerdict(text);
   if (!v.pass) refuse5(`${kind} review for phase ${phase}: ${v.reason} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
-  return text2;
+  return text;
 }
-function requireFirst(root2, phase, kind, text2, approval = null) {
+function requireFirst(root2, phase, kind, text, approval = null) {
   if (!strictFirst(root2, kind)) return null;
-  const found2 = firstReview(root2, { phase, kind }, { text: text2, approval });
+  const found2 = firstReview(root2, { phase, kind }, { text, approval });
   if (!found2.ok) refuse5(`${kind} review for phase ${phase}: ${found2.why} (.phaseproof/reviews/phase-${phase}-${kind}.md)`);
   return found2;
 }
@@ -12334,7 +12713,7 @@ function checkResults(root2, phase) {
   writeJson(runFile(root2, phase), { phase, ranAt: (/* @__PURE__ */ new Date()).toISOString(), head: gitHead(root2), results, ...fingerprint ? { base: base2, fingerprint } : {} });
   return results;
 }
-var indent = (text2) => text2.split("\n").map((line) => `      ${line}`).join("\n");
+var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
 var describe3 = (results) => results.map((r) => `  ${r.code === 0 ? "ok  " : "FAIL"} ${r.cmd} (${r.ms} ms)${r.code !== 0 && r.tail ? `
 ${indent(r.tail)}` : ""}`).join("\n");
 var commands = {
@@ -12736,7 +13115,7 @@ ${wrote}, then review again`);
   },
   doctor(root2, _args, out) {
     const found2 = [...doctor(root2), ...providerDiagnostics(root2), ...hostDiagnostics(root2), ...dockerDiagnostics2(root2), ...browserDiagnostics(root2)];
-    out(found2.map(({ level, text: text2 }) => `${level.padEnd(4)} ${text2}`).join("\n"));
+    out(found2.map(({ level, text }) => `${level.padEnd(4)} ${text}`).join("\n"));
     const failures = found2.filter((f) => f.level === "FAIL").length;
     if (failures) refuse5(`${failures} problem${failures === 1 ? "" : "s"} to fix`);
   },

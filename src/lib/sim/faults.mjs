@@ -12,8 +12,7 @@ export class FaultError extends Error {
   }
 }
 
-export const SERVICE_ACTIONS = ['stop', 'start', 'pause', 'resume', 'disconnect', 'connect'];
-export const MOCK_ACTIONS = ['slow', 'error', 'drop', 'restore'];
+export { MOCK_ACTIONS, SERVICE_ACTIONS } from '../../sim/index.ts';
 // What each action that starts a fault is undone by, and the other way round.
 const UNDO = { stop: 'start', pause: 'resume', disconnect: 'connect' };
 const STARTS = Object.fromEntries(Object.entries(UNDO).map(([a, b]) => [b, a]));

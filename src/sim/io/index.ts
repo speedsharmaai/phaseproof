@@ -29,3 +29,4 @@ export type { UpOptions } from './environment/up-context';
 export { initSim } from './environment/init';
 export { askYes, onlineSetup, type Online, type OnlineIo } from './environment/online';
 export { writeStubs } from './scenarios/stubs';
+export { loadScenarios } from './scenarios/load';
