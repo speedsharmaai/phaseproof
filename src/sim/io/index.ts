@@ -30,3 +30,7 @@ export { initSim } from './environment/init';
 export { askYes, onlineSetup, type Online, type OnlineIo } from './environment/online';
 export { writeStubs } from './scenarios/stubs';
 export { loadScenarios } from './scenarios/load';
+export { collect, readShots, type Entry } from './browser/collect';
+export { copyHashed, hashFile, walk } from './browser/files';
+export { keepNewest } from './browser/keep';
+export { createFaults, type FaultContext, type Faults, type FaultStep } from './scenarios/faults';

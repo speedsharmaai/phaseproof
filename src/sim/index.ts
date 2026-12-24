@@ -70,3 +70,5 @@ export {
 export { checkNoiseAgainst, type Loaded } from './scenarios/noise';
 export { captureOf } from './scenarios/references';
 export { checkScenario, formatScenarioProblems, ScenarioError } from './scenarios/scenario';
+export { EvidenceError, EVIDENCE_LIMITS, KEEP_RUNS, LARGE_VIDEO } from './browser/evidence';
+export { FaultError, type Fault, type FaultEntry } from './scenarios/fault-types';
