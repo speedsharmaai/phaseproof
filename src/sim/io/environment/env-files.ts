@@ -22,33 +22,40 @@ const entriesOf = (folder: string): Dirent[] | null => {
   return read.ok ? read.value.sort((x, y) => (x.name < y.name ? -1 : 1)) : null;
 };
 
-type Lists = {
-  readonly files: string[];
-  readonly skipped: string[];
-  // The folders still to read, and those read.
-  readonly folders: string[];
+// The names of a folder's entries the test takes, as paths from the root.
+const paths = (rel: string, entries: readonly Dirent[], takes: (entry: Dirent) => boolean) =>
+  entries.filter(takes).map(({ name }) => (rel ? `${rel}/${name}` : name));
+
+const isSearched = (entry: Dirent): boolean => entry.isDirectory() && !SKIP_DIRS.has(entry.name);
+
+const isEnvFile = (entry: Dirent): boolean => !entry.isDirectory() && ENV_FILE.test(entry.name);
+
+type Looked = {
+  readonly folders: readonly string[];
+  readonly files: readonly string[];
+  readonly unreadable: readonly string[];
 };
 
-const take = ({ files, skipped, folders }: Lists, rel: string, entry: Dirent): void => {
-  const path = rel ? `${rel}/${entry.name}` : entry.name;
-  if (entry.isDirectory()) {
-    if (!SKIP_DIRS.has(entry.name)) folders.push(path);
-  } else if (ENV_FILE.test(entry.name)) {
-    (files.length < MAX_ENV_FILES ? files : skipped).push(path);
-  }
+const lookInto = (root: string, rel: string): Looked => {
+  const entries = entriesOf(join(root, rel));
+  if (!entries) return { folders: [], files: [], unreadable: [`${rel || '.'}/`] };
+  const folders = paths(rel, entries, isSearched);
+  return { folders, files: paths(rel, entries, isEnvFile), unreadable: [] };
 };
 
 export const envFiles = (root: string): EnvFiles => {
   // A queue, so the nearest folders are read first: the loop reaches what is added to it.
-  const lists: Lists = { files: [], skipped: [], folders: [''] };
+  const folders = [''];
+  const found: string[] = [];
   const unreadable: string[] = [];
-  for (const [at, rel] of lists.folders.entries()) {
+  for (const [at, rel] of folders.entries()) {
     if (at >= MAX_DIRS) break;
-    const entries = entriesOf(join(root, rel));
-    if (!entries) unreadable.push(`${rel || '.'}/`);
-    for (const entry of entries ?? []) take(lists, rel, entry);
+    const looked = lookInto(root, rel);
+    for (const folder of looked.folders) folders.push(folder);
+    for (const file of looked.files) found.push(file);
+    for (const folder of looked.unreadable) unreadable.push(folder);
   }
-  const { files, skipped, folders } = lists;
   const unsearched = Math.max(0, folders.length - MAX_DIRS);
-  return { files: files.sort(), skipped, unreadable, unsearched };
+  const files = found.slice(0, MAX_ENV_FILES).sort();
+  return { files, skipped: found.slice(MAX_ENV_FILES), unreadable, unsearched };
 };

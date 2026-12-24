@@ -80,46 +80,54 @@ export type EnvReading = {
 type Gathering = {
   readonly services: readonly string[];
   readonly crowded: Crowded;
-  readonly pieces: string[];
 };
 
-// The pieces of one line that could be a secret, however the line is written.
-const piecesOf = ({ services, crowded, pieces }: Gathering, line: string, name: string): void => {
-  const flat = line.replace(ESCAPE, ' ');
-  for (const form of flat === line ? [line] : [line, flat]) {
-    for (const piece of form.split(BETWEEN)) {
-      if (keyLike(piece) && !ordinary(name, piece, services)) pieces.push(piece);
-    }
-    for (const part of secretParts(form, crowded)) pieces.push(part);
-  }
-  for (const password of urlPasswords(line)) pieces.push(password);
+// The defaults written on a line, with and without their quotes.
+const defaultsOf = ({ services, crowded }: Gathering, line: string, name: string): string[] => {
+  const found: string[] = [];
   withDefaults(line, crowded, (owner, fallback) => {
     const bare = fallback.replace(/^["']|["']$/g, '');
     for (const value of [fallback, bare]) {
       const isOrdinary =
         ordinary(String(owner), value, services) && ordinary(name, value, services);
-      if (!isOrdinary) pieces.push(value);
+      if (!isOrdinary) found.push(value);
     }
   });
+  return found;
+};
+
+// The pieces of one line that could be a secret, however the line is written.
+const piecesOf = (gathering: Gathering, line: string, name: string): readonly string[] => {
+  const { services, crowded } = gathering;
+  const flat = line.replace(ESCAPE, ' ');
+  const forms = flat === line ? [line] : [line, flat];
+  const inForms = forms.flatMap((form) => [
+    ...form.split(BETWEEN).filter((p) => keyLike(p) && !ordinary(name, p, services)),
+    ...secretParts(form, crowded),
+  ]);
+  return [...inForms, ...urlPasswords(line), ...defaultsOf(gathering, line, name)];
 };
 
 type Given = readonly [name: string, value: string];
 
-type Collected = Gathering & {
-  readonly names: Set<string>;
-  readonly known: Map<string, string>;
+// What the assignments of a file say, as they are read.
+const assignments = () => {
+  const names = new Set<string>();
+  const known = new Map<string, string>();
   // The values with a reference in them.
-  readonly given: Given[];
+  const given: Given[] = [];
+  const note = (name: string, value: string, quote: string | undefined): void => {
+    names.add(name);
+    known.set(name, value);
+    if (quote !== "'" && value.includes('$')) given.push([name, value]);
+  };
+  return { names, known, given, note };
 };
 
-const note = (into: Collected, [name, value]: Given, quote: string | undefined): void => {
-  into.names.add(name);
-  into.known.set(name, value);
-  if (quote !== "'" && value.includes('$')) into.given.push([name, value]);
-};
+type Known = Gathering & { readonly known: ReadonlyMap<string, string> };
 
 const referred = (
-  { known, services, crowded }: Collected,
+  { known, services, crowded }: Known,
   [name, value]: Given,
   unread: (name: string) => void,
 ): readonly string[] => {
@@ -135,27 +143,22 @@ export const readEnv = (
   text: string,
   { shell = false, services = [], crowded = () => {}, unread = () => {} }: EnvReading = {},
 ): string[] => {
-  const into: Collected = {
-    services,
-    crowded,
-    pieces: [],
-    names: new Set(),
-    known: new Map(),
-    given: [],
-  };
+  const gathering = { services, crowded };
+  const { names, known, given, note } = assignments();
+  const pieces: string[] = [];
   const values = parseEnv(text, {
     shell,
     crowded,
     unread,
-    written: (line, name) => piecesOf(into, line, name),
-    assigned: (name, value, quote) => note(into, [name, value], quote),
+    written: (line, name) => {
+      for (const piece of piecesOf(gathering, line, name)) pieces.push(piece);
+    },
+    assigned: note,
   })
     .filter(([name, value]) => !ordinary(name, value, services))
     .map(([, value]) => value);
-  const filledIn = into.given.flatMap((given) => referred(into, given, unread));
+  const filledIn = given.flatMap((one) => referred({ ...gathering, known }, one, unread));
   // OAUTH2_CLIENT_SECRET mixes letters and digits too, and a note has to be able to say it.
-  const pieces = into.pieces.filter(
-    (piece) => !(into.names.has(piece) && VARIABLE_STYLE.test(piece)),
-  );
-  return [...values, ...filledIn, ...pieces];
+  const kept = pieces.filter((piece) => !(names.has(piece) && VARIABLE_STYLE.test(piece)));
+  return [...values, ...filledIn, ...kept];
 };
