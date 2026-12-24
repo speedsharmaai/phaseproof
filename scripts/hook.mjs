@@ -48,9 +48,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run2) => {
+var attempt = (run3) => {
   try {
-    return { ok: true, value: run2() };
+    return { ok: true, value: run3() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -2208,6 +2208,9 @@ var boundNote = (root, input) => readOrDefault(() => {
   return noteOn(root, path, session);
 }, null);
 
+// src/reviews/io/brief.ts
+var MAX_NEW_FILE = 8 * 1024 * 1024;
+
 // src/cli/hook.mjs
 function agentStart(root, call) {
   if (!isActive(root)) return null;
@@ -2230,7 +2233,7 @@ function answerCall(adapter, raw2, projectDir, host) {
   const note = host === "claude" && isActive(root) ? boundNote(root, call.input) : null;
   return adapter.answer(note ? { kind: "context", text: note } : null);
 }
-function run(raw2, projectDir = void 0, host = "claude") {
+function run2(raw2, projectDir = void 0, host = "claude") {
   const adapter = HOSTS[host];
   if (!adapter) return SILENT;
   return silentWhenBroken(() => answerCall(adapter, raw2, projectDir, host));
@@ -2238,7 +2241,7 @@ function run(raw2, projectDir = void 0, host = "claude") {
 
 // src/entries/hook.ts
 var raw = await readAll(process.stdin);
-var { text: text2, code, err } = run(raw, void 0, hostArg(process.argv.slice(2)));
+var { text: text2, code, err } = run2(raw, void 0, hostArg(process.argv.slice(2)));
 process.stdout.write(text2);
 if (err) process.stderr.write(err);
 process.exitCode = code;
