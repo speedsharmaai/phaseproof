@@ -77,6 +77,8 @@ test('what is added for one value: itself, its key lines and the password in its
   assert.deepEqual([...s.hideable(12345678901)], []);
   const url = s.hideable('postgres://me:p%40ssw0rd123@host/db');
   assert.ok(url.includes('p@ssw0rd123') && url.includes('p%40ssw0rd123'));
+  // A space keeps the text search off it, so only the URL parser finds this one.
+  assert.ok(s.hideable('postgres://me:pass word123@host/db').includes('pass word123'));
   assert.ok(s.linesOf('-----BEGIN KEY-----\\nabcdefgh12345\\n-----END KEY-----').includes('abcdefgh12345'));
   assert.deepEqual([...s.linesOf('C:\\new\\temp\\folder')], []);
   const headers = s.headerValues({ a: [{ headers: { Authorization: 'Bearer abc.def.123', Cookie: 's=sessionvalue', Accept: 'no' } }] });
