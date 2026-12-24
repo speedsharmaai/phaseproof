@@ -91,3 +91,13 @@ Noticed and left alone, as in 1.0.3:
 - A manifest in a folder whose name is one character is never counted as the owner of the files under it, because its name is no longer than `.`.
 - A `facts.json` that holds a single value instead of an object makes confirming a fact crash with a TypeError.
 
+## Section 7: `sim/`
+
+Stacked branches, to merge in this order: `refactor/sim`, `refactor/sim-manifest`, `refactor/sim-seal`, `refactor/sim-run`, `refactor/sim-mocks`, `refactor/sim-init`, `refactor/sim-scenarios`, `refactor/sim-faults`, `refactor/sim-compare`. A few fixes to lower parts are commits on top of them, so rebuild `scripts/` and `bin/` rather than merging those files.
+
+- `src/sim/` has `environment/`, `scenarios/`, `compare/` and `browser/`; what touches Docker or the disk is under `sim/io/`. Finding a project's secrets is there now, and `proof/redact.mjs` passes it on.
+- The code in `sim/` is handed its Docker client and its stopper. `lib/sim/bound.mjs` still holds one stopper, and the client a test swaps in with `useDocker`, for `proof/` and the commands. Both of those tasks stay open until sections 8 and 9.
+- Old and new were compared on generated and damaged input, on the exact docker arguments, and on the order of calls when a run is interrupted, fails or throws. The conversion had made a docker call that could not run look like an unreadable journal; fixed.
+- The recorder that compares interrupted runs has to run one case per process: a replaced `process.exit` leaves the old module's handlers behind for the next case.
+- A nesting limit of 1,000 takes the place of running out of stack, and `[}` in the YAML of a mock's spec, which never ended, is now refused.
+- A long line of quotes in an env file is read in about 4 times the time it took, still in proportion to its length.
