@@ -90,3 +90,8 @@ export { scrub } from './scenarios/scrub';
 export { differences, keptCall, normalise } from './compare/calls';
 export { driftLines, type Line } from './compare/drift-lines';
 export { ProofRefusal } from './environment/refusal';
+export { compareScreens } from './compare/screens';
+export { describe, judge } from './compare/report';
+export { parseRunArgs } from './scenarios/run-args';
+export { summary } from './scenarios/run-summary';
+export type { RunRecord } from './scenarios/run-record';

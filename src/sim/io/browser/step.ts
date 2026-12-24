@@ -20,7 +20,8 @@ export type BrowserContext = {
   // The folder of this run, under the cache.
   readonly dir: string;
   readonly spec: BrowserSpec;
-  readonly image: BuiltImage;
+  // Built for container mode only.
+  readonly image: BuiltImage | null;
   readonly references?: References | null | undefined;
   readonly hide?: ((text: string) => string) | undefined;
   readonly at: { readonly scenario: string; readonly label: string };
@@ -95,6 +96,7 @@ const start = async (
   const { spec, image, nextRun } = context;
   try {
     if (spec.mode === 'host') return await onHost(launch, spec.command);
+    if (!image) throw new TypeError('container mode has no image');
     return await inContainer({ ...launch, image, refsIn, run: nextRun() });
   } catch (error) {
     if (error instanceof DockerError) throw new BrowserFail('docker', error.message);

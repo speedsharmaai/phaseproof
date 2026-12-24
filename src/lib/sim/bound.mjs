@@ -28,4 +28,4 @@ export function stopper() {
   return held;
 }
 
-export const client = (root) => createDocker({ root, stopper: stopper(), fake, pinned });
+export const client = (root, signed = null) => createDocker({ root, stopper: stopper(), fake, pinned: signed ?? pinned });
