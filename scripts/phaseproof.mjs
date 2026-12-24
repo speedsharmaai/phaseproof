@@ -5355,14 +5355,13 @@ var levelAfter = (level, line) => {
   return isClosed(level, hashes) ? null : level;
 };
 var factLines = (text2) => {
-  const inside2 = [];
-  text2.split("\n").reduce((level, raw) => {
+  const before = { level: null, lines: [] };
+  return text2.split("\n").reduce(({ level, lines }, raw) => {
     const line = raw.replace(/\*\*|`/g, "");
     const next = levelAfter(level, line);
-    if (next !== null) inside2.push(line);
-    return next;
-  }, null);
-  return inside2;
+    if (next !== null) lines.push(line);
+    return { level: next, lines };
+  }, before).lines;
 };
 var saidOn = (line, rest2) => {
   if (TEMPLATE.test(rest2)) return void 0;

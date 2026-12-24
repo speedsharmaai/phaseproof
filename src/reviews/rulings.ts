@@ -23,15 +23,16 @@ const levelAfter = (level: Level, line: string): Level => {
   return isClosed(level, hashes) ? null : level;
 };
 
+type Section = { readonly level: Level; readonly lines: string[] };
+
 const factLines = (text: string): readonly string[] => {
-  const inside: string[] = [];
-  text.split('\n').reduce((level: Level, raw) => {
+  const before: Section = { level: null, lines: [] };
+  return text.split('\n').reduce(({ level, lines }: Section, raw) => {
     const line = raw.replace(/\*\*|`/g, '');
     const next = levelAfter(level, line);
-    if (next !== null) inside.push(line);
-    return next;
-  }, null);
-  return inside;
+    if (next !== null) lines.push(line);
+    return { level: next, lines };
+  }, before).lines;
 };
 
 // "broken" counts wherever it stands on the line, the others only right after the fact.
