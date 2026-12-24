@@ -80,6 +80,15 @@ test('a stored starting commit that is not one reports no committed code', (t) =
   }
 });
 
+test('the doc paths are those from when the command started, which it cannot widen', (t) => {
+  const root = closedRepo(t);
+  const result = changedBy(root, 'widen', () => {
+    put(root, '.phaseproof/config.json', JSON.stringify({ checks: [], docPaths: ['src/'] }));
+    put(root, 'src/a.js', 'changed\n');
+  });
+  assert.deepEqual(result?.changed, ['src/a.js']);
+});
+
 test('dirtyCodeFiles skips docs, markdown and phaseproof records, and parses renames', (t) => {
   const root = closedRepo(t);
   put(root, 'src/new.js', 'new\n');
