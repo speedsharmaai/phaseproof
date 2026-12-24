@@ -1,10 +1,10 @@
 // The proof record on disk, and the one judgement the gate and status make of it.
+import { field } from '../../kernel';
 import { rmSync } from 'node:fs';
 import { fingerprintOf } from '../../gate/io';
 import { gitHead, readJson, readText, writeJson } from '../../kernel/io';
 import { approvalFile, ppPath, simHash } from '../../phase';
 import { approvalId, isProofRecord, proofOf, type Compared, type ProofRecord } from '../record';
-import { field } from '../stored';
 
 export const proofFile = (root: string, phase: string): string =>
   ppPath(root, 'runs', `phase-${phase}-proof.json`);

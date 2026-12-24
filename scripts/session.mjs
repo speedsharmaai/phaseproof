@@ -427,7 +427,7 @@ var isWholeAboveZero = (value) => typeof value === "number" && Number.isInteger(
 var limitFindings = (entry) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
-].filter(([field2]) => entry[field2] !== void 0 && !isWholeAboveZero(entry[field2]));
+].filter(([field3]) => entry[field3] !== void 0 && !isWholeAboveZero(entry[field3]));
 var addressFinding = (baseUrl) => {
   const url = readOrDefault(() => new URL(String(baseUrl)), null);
   if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -476,9 +476,9 @@ var fieldFindings = (entry) => {
     const kind = JSON.stringify(entry["kind"]);
     return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry).filter((field2) => !fields.includes(field2)).map((field2) => {
+  const unknown = Object.keys(entry).filter((field3) => !fields.includes(field3)).map((field3) => {
     const known = fields.join(", ");
-    return [field2, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
+    return [field3, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };
@@ -489,8 +489,8 @@ var providerProblems = (name, entry) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields = fieldFindings(entry).map(([field2, message]) => ({
-    key: `providers.${name}.${field2}`,
+  const fields = fieldFindings(entry).map(([field3, message]) => ({
+    key: `providers.${name}.${field3}`,
     message
   }));
   return [...unusable, ...fields];
@@ -601,7 +601,7 @@ var providerProblem = (key, provider, known) => {
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at, message }];
 };
-var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
+var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field3) => !allowed.fields.includes(field3)).map((field3) => ({ key: `${key}.${field3}`, message: allowed.message }));
 var entryProblems = (key, entry, known) => {
   const { provider, model, required } = entry;
   const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -998,7 +998,7 @@ var BY_QUOTE = {
 var MAX_READ = 64 * 1024;
 
 // src/hosts/closed-words.ts
-var listOf = (files) => {
+var listOf2 = (files) => {
   const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
   return `${files.slice(0, 5).join(", ")}${more}`;
 };
@@ -1007,7 +1007,7 @@ var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
     return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
   }
   if (simFiles.length) {
-    return `${listOf(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
+    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
   }
   return `phase ${phase} scope changed after it was approved.`;
 };
@@ -1113,7 +1113,7 @@ var RECORDS_MAX = 1e3;
 var cut = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
 var clip2 = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
 var FIELD_MAX = 300;
-var field = (text, name) => {
+var field2 = (text, name) => {
   const value = scopeField(text, name);
   return value ? clip2(value, FIELD_MAX) : null;
 };
@@ -1169,8 +1169,8 @@ function context(root) {
   const scope = scopeText(root, phase);
   const state = existsSync4(blockFile(root, phase)) ? "blocked after two failed code reviews, waiting on the owner" : existsSync4(gateFile(root, phase)) ? "gate passed, the next phase needs planning" : existsSync4(approvalFile(root, phase)) ? "approved, building" : "not approved yet, planning";
   const lines = [`phaseproof is active. Current phase: ${phase}${dir ? ` (${dir.split(/[\\/]/).pop()})` : ""}${{ quick: ", approved as quick", full: ", approved as full" }[readJson(approvalFile(root, phase), {}).size] ?? ""}. State: ${state}.`];
-  const goal = field(scope, SCOPE_LINES.goal);
-  const done = field(scope, SCOPE_LINES.doneWhen);
+  const goal = field2(scope, SCOPE_LINES.goal);
+  const done = field2(scope, SCOPE_LINES.doneWhen);
   if (goal) lines.push(`Goal: ${goal}`);
   if (done) lines.push(`Done when: ${done}`);
   const locked = lockedTests(root, phase);

@@ -2,7 +2,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attempt, sha256, toLf } from '../../kernel';
+import { attempt, field, sha256, toLf } from '../../kernel';
 import { ppPath } from '../../phase';
 import { pluginFile } from '../../phase/io';
 import { copyHashed } from '../../sim/io';
@@ -10,7 +10,6 @@ import type { Asset } from '../evidence';
 import type { Model } from '../model';
 import { render } from '../page/render';
 import { ReportRefusal } from '../refusal';
-import { field } from '../stored';
 import { zip } from '../zip';
 import { redactedModel, type Redacted } from './model';
 import type { Request } from './read';

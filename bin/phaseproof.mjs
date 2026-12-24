@@ -320,6 +320,32 @@ var makeRedactor = (secrets, services = []) => {
   };
 };
 
+// src/kernel/stored.ts
+var isMissing = (value2) => value2 === null || value2 === void 0;
+var field = (value2, key) => {
+  if (isMissing(value2)) return void 0;
+  const held3 = Object(value2);
+  return held3[key];
+};
+var needed = (value2, key) => {
+  if (isMissing(value2)) {
+    throw new TypeError(`Cannot read properties of ${value2} (reading '${key}')`);
+  }
+  return field(value2, key);
+};
+var listOf = (value2) => {
+  if (!Array.isArray(value2)) throw new TypeError("not a list");
+  return value2;
+};
+var textValue = (value2) => {
+  if (typeof value2 !== "string") throw new TypeError("not a text");
+  return value2;
+};
+var entriesOf = (value2) => {
+  if (isMissing(value2)) throw new TypeError("Cannot convert undefined or null to object");
+  return Object.entries(Object(value2));
+};
+
 // src/kernel/text.ts
 var toLf = (text) => text.replace(/\r\n/g, "\n");
 var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
@@ -3100,7 +3126,7 @@ var addImported = (registry, declared2, found2) => {
   registry.add(slot, imported(found2));
   if (service?.sdk) registry.learn(slot, { sdk: wanted.dep.pkg });
 };
-var listOf = ({ seen, lists }, { declaring: declaring2, wanted }, isFound) => {
+var listOf2 = ({ seen, lists }, { declaring: declaring2, wanted }, isFound) => {
   const { file } = wanted.dep;
   if (isFound || file && !isWithin(declaring2.manifest.folder, file)) return null;
   return seen.unchecked.has(declaring2) ? lists.notChecked : lists.unused;
@@ -3110,7 +3136,7 @@ var take = (joining, declared2) => {
   const found2 = foundImport(joining.seen, declaring2, wanted);
   const kind = serviceNamed(wanted.key)?.kind ?? KIND.outsideApi;
   if (found2 && kind !== HTTP) return addImported(joining.registry, declared2, found2);
-  listOf(joining, declared2, found2 !== void 0)?.push(listed2(declared2, kind));
+  listOf2(joining, declared2, found2 !== void 0)?.push(listed2(declared2, kind));
 };
 var joinPackages = (registry, declaring2, seen) => {
   const lists = { unused: [], notChecked: [] };
@@ -4671,7 +4697,7 @@ var METHODS = /* @__PURE__ */ new Set([
   "head",
   "options"
 ]);
-var entriesOf = (node) => node && "entries" in node ? node.entries : [];
+var entriesOf2 = (node) => node && "entries" in node ? node.entries : [];
 var baseOf2 = (root2) => {
   const info = entry(root2, "info");
   const title = entry(info?.value, "title");
@@ -4680,25 +4706,25 @@ var baseOf2 = (root2) => {
 var channelOf = ({ key, line, value: channel }) => ({
   name: key,
   line,
-  operations: entriesOf(channel).filter((each) => each.key === "publish" || each.key === "subscribe").map((each) => ({
+  operations: entriesOf2(channel).filter((each) => each.key === "publish" || each.key === "subscribe").map((each) => ({
     op: `${each.key} ${scalar(value(each.value, "operationId")) ?? ""}`.trim(),
     line: each.line
   }))
 });
 var eventsOf = (root2) => {
-  const [server] = entriesOf(value(root2, "servers"));
+  const [server] = entriesOf2(value(root2, "servers"));
   return {
     ...baseOf2(root2),
     type: "asyncapi",
     protocol: (scalar(value(server?.value, "protocol")) ?? "").toLowerCase(),
-    channels: entriesOf(value(root2, "channels")).map(channelOf)
+    channels: entriesOf2(value(root2, "channels")).map(channelOf)
   };
 };
 var requestsOf = (root2) => ({
   ...baseOf2(root2),
   type: "openapi",
-  operations: entriesOf(value(root2, "paths")).flatMap(
-    (path) => entriesOf(path.value).filter((method) => METHODS.has(method.key)).map((method) => ({ op: `${method.key.toUpperCase()} ${path.key}`, line: method.line }))
+  operations: entriesOf2(value(root2, "paths")).flatMap(
+    (path) => entriesOf2(path.value).filter((method) => METHODS.has(method.key)).map((method) => ({ op: `${method.key.toUpperCase()} ${path.key}`, line: method.line }))
   )
 });
 var specsOf = (root2) => {
@@ -4857,7 +4883,7 @@ import { lstatSync as lstatSync9, readdirSync as readdirSync5 } from "node:fs";
 import { join as join16 } from "node:path";
 var RootUnreadable = class extends Error {
 };
-var entriesOf2 = (folder) => readdirSync5(folder, { withFileTypes: true }).sort(
+var entriesOf3 = (folder) => readdirSync5(folder, { withFileTypes: true }).sort(
   (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 );
 var takeFile = (walked, file) => {
@@ -4876,7 +4902,7 @@ var takeFile = (walked, file) => {
 var takeFolder = (walked, { rel, abs, name }) => {
   if (!SKIPPED_FOLDERS.has(name)) {
     try {
-      visit(walked, { abs, rel }, entriesOf2(abs));
+      visit(walked, { abs, rel }, entriesOf3(abs));
     } catch (error) {
       if (!isRecord(error)) throw error;
       walked.unreadable.push(rel);
@@ -4894,7 +4920,7 @@ var visit = (walked, { abs, rel }, entries2) => {
 };
 var rootEntries = (root2) => {
   try {
-    return entriesOf2(root2);
+    return entriesOf3(root2);
   } catch (error) {
     const code = isRecord(error) ? error["code"] : void 0;
     throw new RootUnreadable(typeof code === "string" ? code : "unreadable", { cause: error });
@@ -5121,7 +5147,7 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
 var phrase = (text) => String(text).replace(/\/phaseproof:(approve|allow|install|uninstall)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/Use the Read tool to look at them/g, "Ask the owner to look at them").replace(/\bthe Read tool\b/g, "an editor").replace(/the Write or Edit tool/g, "the file tool of the session").replace(/Claude was asked to stop/g, "The agent was asked to stop");
 
 // src/hosts/closed-words.ts
-var listOf2 = (files) => {
+var listOf3 = (files) => {
   const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
   return `${files.slice(0, 5).join(", ")}${more}`;
 };
@@ -5130,7 +5156,7 @@ var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
     return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
   }
   if (simFiles.length) {
-    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
+    return `${listOf3(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
   }
   return `phase ${phase} scope changed after it was approved.`;
 };
@@ -6965,7 +6991,7 @@ var probeProblems = ({ results, error }) => {
 // src/sim/environment/seal-fields.ts
 var fieldsOf2 = (value2) => isRecord(value2) ? value2 : {};
 var at = (value2, ...path) => path.reduce((found2, name) => fieldsOf2(found2)[name], value2);
-var listOf3 = (value2) => {
+var listOf4 = (value2) => {
   if (Array.isArray(value2)) return value2;
   return value2 === null || value2 === void 0 ? [] : [value2];
 };
@@ -6976,7 +7002,7 @@ var isNone = (value2) => {
   return value2 === "" || value2 === false || value2 === 0;
 };
 var isSame2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-var entriesOf3 = (value2) => Object.entries(value2 ?? {});
+var entriesOf4 = (value2) => Object.entries(value2 ?? {});
 var isIterable = (value2) => typeof value2 === "string" || typeof value2 === "object" && value2 !== null && Symbol.iterator in value2;
 var itemsOf = (value2) => {
   const list = value2 ?? [];
@@ -6984,8 +7010,8 @@ var itemsOf = (value2) => {
   throw new TypeError("docker inspect holds a field that is not a list");
 };
 var lengthOf2 = (value2) => typeof value2 === "string" || Array.isArray(value2) ? value2.length : Number(at(value2, "length") ?? 0);
-var portsOf = (bindings) => entriesOf3(bindings).map(([port]) => port.split("/")[0] ?? port);
-var namesOf = (list) => listOf3(list).join(", ");
+var portsOf = (bindings) => entriesOf4(bindings).map(([port]) => port.split("/")[0] ?? port);
+var namesOf = (list) => listOf4(list).join(", ");
 
 // src/sim/environment/seal-door.ts
 var SECOND_NS = 1e9;
@@ -7036,7 +7062,7 @@ var portReasons = ({ door }, host) => {
   const published = isSame2(listed9, wanted) ? [] : [
     `publishes ${listed9.join(", ") || "nothing"}, but sim.json lists ${door.ports.join(", ")} (field PortBindings)`
   ];
-  const open2 = entriesOf3(host["PortBindings"]).filter(([, list]) => !isLoopbackFree(list)).map(
+  const open2 = entriesOf4(host["PortBindings"]).filter(([, list]) => !isLoopbackFree(list)).map(
     () => "publishes a port on an address or host port other than a free one on 127.0.0.1 (field PortBindings)"
   );
   return [...published, ...open2];
@@ -7164,7 +7190,7 @@ var reasonText = ({ container, service, reason: reason2 }) => container ? `servi
 var serviceOf2 = (container) => String(at(container, "Config", "Labels", "com.docker.compose.service") ?? "");
 var attached = ({ containers, network }) => {
   const ids = new Set(containers.map((container) => at(container, "Id")));
-  return entriesOf3(at(network, "Containers")).filter(([id]) => !ids.has(id)).map(([id, found2]) => String(at(found2, "Name") ?? id));
+  return entriesOf4(at(network, "Containers")).filter(([id]) => !ids.has(id)).map(([id, found2]) => String(at(found2, "Name") ?? id));
 };
 var networkReasons = (inspected) => {
   const { network, project } = inspected;
@@ -7202,9 +7228,9 @@ var judgeContainer = (container, inspected) => {
   const name = String(at(container, "Name") ?? "").replace(/^\//, "");
   const labelled = at(container, "Config", "Labels", "com.docker.compose.service");
   const service = String(labelled ?? name);
-  const settings = entriesOf3(at(container, "NetworkSettings", "Networks"));
+  const settings = entriesOf4(at(container, "NetworkSettings", "Networks"));
   const networks = settings.map(([network]) => network).sort();
-  const host = Object.fromEntries(entriesOf3(at(container, "HostConfig")));
+  const host = Object.fromEntries(entriesOf4(at(container, "HostConfig")));
   const isDoor = (labelled ?? name) === DOOR;
   const mounting = { ...inspected, isDoor };
   const image = inspected.images[String(at(container, "Image"))];
@@ -7742,10 +7768,10 @@ var SCENARIO_KEYS = ["title", "why", "manual", "steps", "cleanup"];
 var POLLABLE = ["request", "run", "called"];
 
 // src/sim/scenarios/noise.ts
-var listOf4 = (value2) => Array.isArray(value2) ? value2 : [];
+var listOf5 = (value2) => Array.isArray(value2) ? value2 : [];
 var keptBy = (rule, scenarios) => {
   const found2 = scenarios.find((each) => each.name === rule.scenario)?.scenario;
-  const steps = [...listOf4(found2?.["steps"]), ...listOf4(found2?.["cleanup"])];
+  const steps = [...listOf5(found2?.["steps"]), ...listOf5(found2?.["cleanup"])];
   const step7 = steps.find((each) => {
     const capture = propertyOf(each, "capture");
     return propertyOf(capture, "name") === rule.capture && isRecord(each);
@@ -8566,13 +8592,13 @@ var keyOf3 = (call3) => {
   if (typeof path !== "string") throw new TypeError("a kept call has no path");
   return `${String(propertyOf(call3, "method")).toUpperCase()} ${path.replace(IN_PATH, "<id>")}`;
 };
-var listOf5 = (calls) => {
+var listOf6 = (calls) => {
   if (Array.isArray(calls)) return calls;
   throw new TypeError("the kept calls are not a list");
 };
 var group = (calls) => {
   const by = /* @__PURE__ */ new Map();
-  for (const call3 of listOf5(calls)) {
+  for (const call3 of listOf6(calls)) {
     const key = keyOf3(call3);
     const held3 = by.get(key);
     if (held3) held3.push(call3);
@@ -9817,7 +9843,7 @@ var isCleanBind = (root2, source) => {
   return looked.ok && typeof source === "string" && looked.value;
 };
 var volumesOf = (machine3, containers) => {
-  const mounts = containers.flatMap((container) => listOf3(at(container, "Mounts")));
+  const mounts = containers.flatMap((container) => listOf4(at(container, "Mounts")));
   const volumes = mounts.filter((mount) => at(mount, "Type") === "volume");
   const names2 = [...new Set(volumes.map((mount) => String(at(mount, "Name"))))];
   if (!names2.length) return {};
@@ -9920,7 +9946,7 @@ var wholeText = (after) => {
   return `at the end of the last run: ${services.length} services, ${health}; ` + (faults ? `${faults} faults still active` : "no active faults");
 };
 var sealText = (saved2) => {
-  const reasons = listOf3(at(saved2, "reasons"));
+  const reasons = listOf4(at(saved2, "reasons"));
   const why = reasons.length ? `: ${reasons.join("; ")}` : "";
   return `last run: ${at(saved2, "sealed") ? "sealed" : "not sealed"} at ${at(saved2, "at")}${why}`;
 };
@@ -10134,7 +10160,7 @@ var findDoor = (up) => {
   const box = live.find((container) => serviceOf2(container) === DOOR);
   const hostOf2 = (port) => {
     const bindings = at(box, "NetworkSettings", "Ports", `${port}/tcp`);
-    return at(listOf3(bindings)[0], "HostPort");
+    return at(listOf4(bindings)[0], "HostPort");
   };
   const hostPort = hostOf2(door.ports[0]);
   if (!hostPort) fail(up, "the door has no published port, so the host has no way in");
@@ -11075,7 +11101,7 @@ var networksOf = (simulated, id) => at(inspect(simulated.machine, [id])[0], "Net
 var aliasesOf = (simulated, id) => {
   const net = sealedNetwork(simulated.project);
   const mine = at(networksOf(simulated, id), net, "Aliases") ?? [];
-  const names2 = listOf3(mine).map(String);
+  const names2 = listOf4(mine).map(String);
   return [...new Set(names2.filter((alias) => alias !== id.slice(0, 12)))];
 };
 var reconnect = (simulated, to) => {
@@ -13532,7 +13558,7 @@ var MAX_ENV_FILES = 200;
 var MAX_DIRS = 5e3;
 var ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".phaseproof", "vendor"]);
-var entriesOf4 = (folder) => {
+var entriesOf5 = (folder) => {
   const read3 = attempt(() => readdirSync15(folder, { withFileTypes: true }));
   return read3.ok ? read3.value.sort((x, y) => x.name < y.name ? -1 : 1) : null;
 };
@@ -13540,7 +13566,7 @@ var paths = (rel, entries2, takes) => entries2.filter(takes).map(({ name }) => r
 var isSearched = (entry2) => entry2.isDirectory() && !SKIP_DIRS.has(entry2.name);
 var isEnvFile2 = (entry2) => !entry2.isDirectory() && ENV_FILE.test(entry2.name);
 var lookInto = (root2, rel) => {
-  const entries2 = entriesOf4(join51(root2, rel));
+  const entries2 = entriesOf5(join51(root2, rel));
   if (!entries2) return { folders: [], files: [], unreadable: [`${rel || "."}/`] };
   const folders2 = paths(rel, entries2, isSearched);
   return { folders: folders2, files: paths(rel, entries2, isEnvFile2), unreadable: [] };
@@ -14137,41 +14163,6 @@ var proofOf = (compared2, { approval, at: at4 }) => {
   return record2;
 };
 
-// src/proof/stored.ts
-var isMissing = (value2) => value2 === null || value2 === void 0;
-var field = (value2, key) => {
-  if (isMissing(value2)) return void 0;
-  const held3 = Object(value2);
-  return held3[key];
-};
-var needed = (value2, key) => {
-  if (isMissing(value2)) {
-    throw new TypeError(`Cannot read properties of ${value2} (reading '${key}')`);
-  }
-  return field(value2, key);
-};
-var listOf6 = (value2) => {
-  if (!Array.isArray(value2)) throw new TypeError("not a list");
-  return value2;
-};
-var textValue = (value2) => {
-  if (typeof value2 !== "string") throw new TypeError("not a text");
-  return value2;
-};
-var entriesOf5 = (value2) => {
-  if (isMissing(value2)) throw new TypeError("Cannot convert undefined or null to object");
-  return Object.entries(Object(value2));
-};
-var storedFingerprint = (value2) => {
-  const hashes = (side) => Object.fromEntries(
-    entriesOf5(side).map(([path, hash2]) => [path, typeof hash2 === "string" ? hash2 : ""])
-  );
-  return {
-    tracked: hashes(field(value2, "tracked")),
-    untracked: hashes(field(value2, "untracked"))
-  };
-};
-
 // src/proof/io/out.ts
 import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync19, mkdirSync as mkdirSync17, readFileSync as readFileSync19 } from "node:fs";
 import { readdirSync as readdirSync16, realpathSync as realpathSync7, rmdirSync as rmdirSync2, rmSync as rmSync13, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
@@ -14419,7 +14410,7 @@ var assetOf = (run3, entry2) => {
   const ext = file.endsWith(".webm") ? "webm" : "png";
   return { from: join54(run3.dir, "evidence", file), sha256: sha2562, ext };
 };
-var entriesIn2 = (run3, name) => listOf6(run3.record.evidence ?? []).filter((entry2) => needed(entry2, "scenario") === name);
+var entriesIn2 = (run3, name) => listOf(run3.record.evidence ?? []).filter((entry2) => needed(entry2, "scenario") === name);
 var fileFor = (run3, name, { kind, screen }) => {
   const found2 = entriesIn2(run3, name).find(
     (entry2) => field(entry2, "kind") === kind && field(entry2, "step") === field(screen, "step") && field(entry2, "name") === field(screen, "name")
@@ -14449,7 +14440,7 @@ var videoOf2 = (run3, entry2, hide) => {
 var evidenceOf2 = (screens, context) => {
   const { runs, name, hide } = context;
   const [, , after] = runs;
-  const shots = listOf6(screens ?? []).map((screen) => shotOf(screen, context));
+  const shots = listOf(screens ?? []).map((screen) => shotOf(screen, context));
   const mine = entriesIn2(after, name);
   const videos = mine.filter((entry2) => field(entry2, "kind") === "video").map((entry2) => videoOf2(after, entry2, hide));
   const traces = mine.filter((entry2) => field(entry2, "kind") === "trace").map((entry2) => traceOf(after, entry2, hide));
@@ -14488,7 +14479,7 @@ var tooDeep = () => new RangeError("Maximum call stack size exceeded");
 var ref = (text) => text.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, "(the $1 kept earlier)");
 var shownText = (value2, hide) => ref(textValue(hide.text(value2)));
 var val = (value2, hide) => typeof value2 === "string" ? `"${shownText(value2, hide)}"` : ref(JSON.stringify(hide.deep(value2)) ?? "nothing");
-var listed7 = ({ of, joiner = " is " }, hide) => entriesOf5(of).map(([key, value2]) => `${hide.text(key)}${joiner}${val(value2, hide)}`).join(", ");
+var listed7 = ({ of, joiner = " is " }, hide) => entriesOf(of).map(([key, value2]) => `${hide.text(key)}${joiner}${val(value2, hide)}`).join(", ");
 var seconds = (count2) => `${count2} second${count2 === 1 ? "" : "s"}`;
 var times = (count2) => `${count2} time${count2 === 1 ? "" : "s"}`;
 var FAULTS = {
@@ -14618,7 +14609,7 @@ var shown3 = (value2, hide, depth = 0) => {
 
 // src/proof/steps.ts
 var plannedSteps = ({ def, result }) => {
-  const written3 = (key, prefix) => listOf6(field(def, key) ?? []).map((step7, i) => [`${prefix}-${i + 1}`, step7]);
+  const written3 = (key, prefix) => listOf(field(def, key) ?? []).map((step7, i) => [`${prefix}-${i + 1}`, step7]);
   const planned = [...written3("steps", "step"), ...written3("cleanup", "cleanup")];
   const labels = new Set(planned.map(([label]) => label));
   const rest2 = result.steps.filter((step7) => !labels.has(step7["label"])).map((step7) => [step7["label"], { kind: step7["kind"], says: step7["says"] }]);
@@ -14670,8 +14661,8 @@ var rowsOf3 = (judged2, hide) => {
     ...rows3("same", judged2.same)
   ];
 };
-var namesListed = (listed9) => typeof listed9 === "string" ? [...listed9] : listOf6(listed9);
-var isListed = (listed9, name) => typeof listed9 === "string" ? listed9.includes(textValue(name)) : listOf6(listed9).includes(name);
+var namesListed = (listed9) => typeof listed9 === "string" ? [...listed9] : listOf(listed9);
+var isListed = (listed9, name) => typeof listed9 === "string" ? listed9.includes(textValue(name)) : listOf(listed9).includes(name);
 var moved = (status2, listed9) => {
   if (status2 === "noisy") {
     return [
@@ -14715,7 +14706,7 @@ var caseOf = (read3, { runs, listed: listed9, hide }) => {
     name: hide.text(name),
     title: hide.whole(field(def, "title") ?? name),
     why: hide.whole(field(def, "why") ?? ""),
-    manual: listOf6(field(def, "manual") ?? []).map((line) => hide.whole(line)),
+    manual: listOf(field(def, "manual") ?? []).map((line) => hide.whole(line)),
     status: status2,
     reason: reason2,
     beforeFailure,
@@ -14837,8 +14828,8 @@ var headOf2 = ({ phase, scope, folder }, hide) => {
 var modelOf2 = ({ read: read3, cases, hide }) => {
   const { phase, record: record2, runs } = read3;
   const after = runs[2].record;
-  const problems = listOf6(field(record2, "problems") ?? []);
-  const notRun2 = listOf6(field(record2, "notRun") ?? []);
+  const problems = listOf(field(record2, "problems") ?? []);
+  const notRun2 = listOf(field(record2, "notRun") ?? []);
   const listed9 = namesListed(field(record2, "listed") ?? []);
   return {
     phase,
@@ -14906,6 +14897,17 @@ var redactionNotes = (found2, limits) => [
   ] : [],
   ...found2.short ? [shortNote(found2.short)] : []
 ];
+
+// src/proof/stored.ts
+var storedFingerprint = (value2) => {
+  const hashes = (side) => Object.fromEntries(
+    entriesOf(side).map(([path, hash2]) => [path, typeof hash2 === "string" ? hash2 : ""])
+  );
+  return {
+    tracked: hashes(field(value2, "tracked")),
+    untracked: hashes(field(value2, "untracked"))
+  };
+};
 
 // src/proof/io/cases.ts
 import { join as join55 } from "node:path";
@@ -14979,7 +14981,7 @@ var simNow = (root2) => {
 var casesOf = (root2, record2, runs) => {
   const { manifest, current } = simNow(root2);
   const stored = new Map(
-    listOf6(field(record2, "results") ?? []).map((result) => [needed(result, "name"), result])
+    listOf(field(record2, "results") ?? []).map((result) => [needed(result, "name"), result])
   );
   const sources = { runs, current, noise: manifest.noise ?? [], stored };
   const cases = runs[2].record.scenarios.map((result) => readCase(result, sources));
@@ -14987,7 +14989,7 @@ var casesOf = (root2, record2, runs) => {
 };
 var isOtherProof = (root2, phase, record2) => {
   const proof = judgeProof(root2, phase).record;
-  return !proof || proof.runs.join() !== listOf6(field(record2, "runs")).join();
+  return !proof || proof.runs.join() !== listOf(field(record2, "runs")).join();
 };
 var hasCodeMoved = (root2, phase, ran2) => {
   const approval = readJson(approvalFile(root2, phase), null);

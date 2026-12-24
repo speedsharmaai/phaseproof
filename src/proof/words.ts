@@ -1,7 +1,7 @@
 // What a step should do and what it did, in sentences.
+import { entriesOf, field, needed, textValue } from '../kernel';
 import type { Hide } from './hide';
 import { AS_IS } from './hide';
-import { entriesOf, field, needed, textValue } from './stored';
 
 // A wait holds the step it repeats. Nothing phaseproof accepts nests them, so this only ends a
 // file that was made to.

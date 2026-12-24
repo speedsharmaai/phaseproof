@@ -1,4 +1,5 @@
 // What the page shows, chosen from what was read. `hide` is asked for every value of the project.
+import { field, listOf, textValue } from '../kernel';
 import { caseOf, failureRows, namesListed } from './cases';
 import { listAssets, type Asset } from './evidence';
 import { checksOf, environmentOf } from './facts';
@@ -6,7 +7,6 @@ import type { Gathered } from './gathered';
 import type { Hide } from './hide';
 import type { Case, Model } from './model';
 import { sealedFacts } from './record';
-import { field, listOf, textValue } from './stored';
 import { SCOPE_LINES, scopeField } from '../phase';
 
 // The phase's own title: the first heading of scope.md without the number the page already shows,

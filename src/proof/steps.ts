@@ -1,8 +1,8 @@
 // The steps of one case: what was asked of each, and what it saw.
+import { field, listOf, needed, textValue } from '../kernel';
 import type { CaseRead } from './gathered';
 import type { Hide } from './hide';
 import type { Step } from './model';
-import { field, listOf, needed, textValue } from './stored';
 import { expected, happened, shown } from './words';
 
 type Planned = readonly [label: unknown, step: unknown];

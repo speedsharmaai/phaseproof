@@ -17,4 +17,5 @@ export { HIDDEN, makeRedactor, MAX_NESTING, MAX_SECRETS } from './redaction/reda
 export type { Redactor } from './redaction/redactor';
 export { MIN_LENGTH, variants } from './redaction/variants';
 export { attempt, readOrDefault, type Result } from './results';
+export { entriesOf, field, listOf, needed, textValue } from './stored';
 export { endWithNewline, toLf } from './text';

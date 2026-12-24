@@ -1,7 +1,7 @@
 // The first step: everything a report is made from is read here, the values of secrets apart.
 import { driftSince } from '../../gate';
 import { codeFingerprint, fingerprintOf } from '../../gate/io';
-import { attempt } from '../../kernel';
+import { attempt, field, listOf, needed } from '../../kernel';
 import { gitHead, readJson } from '../../kernel/io';
 import { approvalFile, ppPath, runFile, simHash } from '../../phase';
 import { phaseDir, proofRequired, scopeText, simDigests } from '../../phase/io';
@@ -9,7 +9,7 @@ import type { Manifest } from '../../sim';
 import { loadManifest, loadScenarios } from '../../sim/io';
 import { scanStack } from '../../stack/io';
 import type { Gathered, ThreeRuns } from '../gathered';
-import { field, listOf, needed, storedFingerprint } from '../stored';
+import { storedFingerprint } from '../stored';
 import { readCase } from './cases';
 import { judgeProof } from './record';
 import { loadRuns } from './runs';

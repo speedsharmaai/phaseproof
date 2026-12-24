@@ -1,11 +1,10 @@
 // What each case needs from the runs' caches.
 import { join } from 'node:path';
-import { attempt, parseJson, readOrDefault, sha256 } from '../../kernel';
+import { attempt, field, parseJson, readOrDefault, sha256, textValue } from '../../kernel';
 import { readText } from '../../kernel/io';
 import type { Manifest, ScenarioEnd } from '../../sim';
 import { captures, compareScenario } from '../../sim/io';
 import type { CaseRead, Judged, StoredRun, ThreeRuns } from '../gathered';
-import { field, textValue } from '../stored';
 
 // A file of a run's cache, only if it is still what the run recorded.
 type Kept = { readonly scenario: string; readonly file: string; readonly hash: unknown };

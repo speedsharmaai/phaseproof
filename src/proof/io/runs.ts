@@ -1,12 +1,11 @@
 // The three runs of the last compare, from their records.
 import { join } from 'node:path';
-import { isRecord } from '../../kernel';
+import { field, isRecord } from '../../kernel';
 import { readJson } from '../../kernel/io';
 import type { RunRecord } from '../../sim';
 import { cacheDir, runsDir } from '../../sim/io';
 import type { StoredRun, ThreeRuns } from '../gathered';
 import { ReportRefusal } from '../refusal';
-import { field } from '../stored';
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 

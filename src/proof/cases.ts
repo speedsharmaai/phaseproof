@@ -1,10 +1,10 @@
 // One test case of the report, and the cases that broke something on purpose.
+import { field, listOf, textValue } from '../kernel';
 import { evidenceOf, type Asset } from './evidence';
 import type { CaseRead, Judged, ThreeRuns } from './gathered';
 import type { Hide } from './hide';
 import type { Case, Failure, Row, Status } from './model';
 import { stepsOf } from './steps';
-import { field, listOf, textValue } from './stored';
 
 const rowsOf = (judged: Judged, hide: Hide): readonly Row[] => {
   const rows = (status: Row['status'], values: readonly unknown[] = []): readonly Row[] =>

@@ -1,9 +1,9 @@
 // The screenshots, videos and traces of one case, and the list of files the page needs copied.
+import { field, listOf, needed } from '../kernel';
 import { join } from 'node:path';
 import type { StoredRun, ThreeRuns } from './gathered';
 import type { Hide } from './hide';
 import type { Case, Shot, Video } from './model';
-import { field, listOf, needed } from './stored';
 
 const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}$/;
 

@@ -3,10 +3,9 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync } from 'no
 import { readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { attempt, foldName, parseJson, readOrDefault } from '../../kernel';
+import { attempt, field, foldName, parseJson, readOrDefault } from '../../kernel';
 import { writeTarget } from '../../kernel/io';
 import { ReportRefusal } from '../refusal';
-import { field } from '../stored';
 import type { Report } from './write';
 
 const MARKER = '.phaseproof-report.json';

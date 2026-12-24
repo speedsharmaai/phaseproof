@@ -1,4 +1,5 @@
 // phaseproof proof: compare, write the report, and then the proof record.
+import { field } from '../../kernel';
 import { join } from 'node:path';
 import { ensureLine, readJson } from '../../kernel/io';
 import { approvalFile, ppPath } from '../../phase';
@@ -8,7 +9,6 @@ import { parseProofArgs, type ProofArgs } from '../args';
 import { LIMIT } from '../page/render';
 import { approvalId } from '../record';
 import { ReportRefusal } from '../refusal';
-import { field } from '../stored';
 import { checkOut, writeOut } from './out';
 import { dropProof, writeProof } from './record';
 import { writeReport, writeSingle, writeZip, type Report } from './write';

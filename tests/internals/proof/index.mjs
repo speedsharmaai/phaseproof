@@ -8,7 +8,7 @@ export { badge, changedBadge, table } from '../../../src/proof/page/pieces.ts';
 export { stepItem } from '../../../src/proof/page/step.ts';
 export { dropProof, judgeProof, proofFile, writeProof } from '../../../src/proof/io/record.ts';
 export { approvalId, isProofRecord, proofOf, sealedFacts } from '../../../src/proof/record.ts';
-export { entriesOf, field, listOf, needed, textValue } from '../../../src/proof/stored.ts';
+export { entriesOf, field, listOf, needed, textValue } from '../../../src/kernel/index.ts';
 export { caseOf, namesListed } from '../../../src/proof/cases.ts';
 export { chooseModel } from '../../../src/proof/choose.ts';
 export { evidenceOf, listAssets } from '../../../src/proof/evidence.ts';

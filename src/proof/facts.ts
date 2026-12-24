@@ -1,8 +1,8 @@
 // The checks the gate ran and the environment the runs ran in.
+import { field, needed } from '../kernel';
 import type { Gathered } from './gathered';
 import type { Hide } from './hide';
 import type { Environment, ImageRow, Model } from './model';
-import { field, needed } from './stored';
 
 export const checksOf = ({ checks: { run, note } }: Gathered, hide: Hide): Model['checks'] => {
   const results = field(run, 'results');

@@ -1,8 +1,7 @@
 // The redaction of a report: how values are hidden, and what the reader is told could not be.
-import { MAX_SECRETS, MIN_LENGTH, type Redactor } from '../kernel';
+import { MAX_SECRETS, MIN_LENGTH, textValue, type Redactor } from '../kernel';
 import { MAX_PER_LINE } from '../sim';
 import type { Hide } from './hide';
-import { textValue } from './stored';
 
 export const hideWith = ({ text, whole, deep }: Redactor): Hide => ({
   text: (value) => text(textValue(value)),
