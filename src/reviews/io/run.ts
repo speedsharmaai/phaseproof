@@ -7,7 +7,7 @@ import { MAX_ROUNDS, messageOf, outsideFile, plural } from '../outside';
 import { ask, briefFor, prepare, type Review, type Reviewer } from './ask';
 import { firstReviewer } from './first';
 import { takeLock } from './lock';
-import { headed, save, type Failures, type Saved } from './save';
+import { headed, save, type Saved } from './save';
 
 export const reviewersFor = (root: string, role: string): readonly Outside[] => {
   const roles = loadRoles(root);
@@ -45,7 +45,8 @@ const tell = (out: Review['out'], told: Told): void => {
   }
 };
 
-const reviewOne = async (review: Review & Failures, reviewer: Reviewer): Promise<void> => {
+// Answers what went wrong after the reply came.
+const reviewOne = async (review: Review, reviewer: Reviewer): Promise<string | null> => {
   const prepared = prepare(review, reviewer);
   const { provider, round } = prepared;
   const brief = briefFor(review, reviewer, provider);
@@ -56,6 +57,7 @@ const reviewOne = async (review: Review & Failures, reviewer: Reviewer): Promise
   const leftOut = brief.left.length;
   const name = reviewer.provider;
   tell(review.out, { name, saved, round, seconds, leftOut, isChanged: changed });
+  return saved.failure;
 };
 
 export type Wanted = {
@@ -101,15 +103,21 @@ const chosen = (root: string, wanted: Wanted): readonly Reviewer[] => {
   return named;
 };
 
-const askEach = async (review: Review & Failures, reviewers: readonly Reviewer[]) => {
-  for (const reviewer of reviewers) {
-    try {
-      await reviewOne(review, reviewer);
-    } catch (error) {
-      review.failures.push(`${reviewer.provider}: ${messageOf(error)}`);
-    }
+const failureOf = async (review: Review, reviewer: Reviewer): Promise<string | null> => {
+  try {
+    return await reviewOne(review, reviewer);
+  } catch (error) {
+    return `${reviewer.provider}: ${messageOf(error)}`;
   }
 };
+
+// One at a time, in order.
+const askEach = (review: Review, reviewers: readonly Reviewer[]): Promise<readonly string[]> =>
+  reviewers.reduce(async (before: Promise<readonly string[]>, reviewer) => {
+    const failures = await before;
+    const failure = await failureOf(review, reviewer);
+    return failure === null ? failures : [...failures, failure];
+  }, Promise.resolve([]));
 
 export const runReviews = async (root: string, wanted: Wanted): Promise<void> => {
   const { phase, kind, env = process.env, out } = wanted;
@@ -127,12 +135,8 @@ export const runReviews = async (root: string, wanted: Wanted): Promise<void> =>
         : outsideFile(root, { phase, kind }, reviewer.provider),
     ),
   );
-  const failures: string[] = [];
   const release = takeLock(root);
-  try {
-    await askEach({ root, phase, kind, base, providers, env, out, failures }, reviewers);
-  } finally {
-    release();
-  }
+  const review = { root, phase, kind, base, providers, env, out };
+  const failures = await askEach(review, reviewers).finally(release);
   if (failures.length) throw new Error(failures.join('\n'));
 };

@@ -6261,12 +6261,9 @@ var appendRecord = (review, received, verdict) => {
       address: where(provider),
       at: (/* @__PURE__ */ new Date()).toISOString()
     });
-    return true;
+    return null;
   } catch (error) {
-    review.failures.push(
-      `${reviewer.provider}: its reply arrived (${verdict}) but the record ${ledgerFile(root2)} could not be written (${because(error)}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider}`
-    );
-    return false;
+    return `${reviewer.provider}: its reply arrived (${verdict}) but the record ${ledgerFile(root2)} could not be written (${because(error)}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider}`;
   }
 };
 var saveFile = (review, received, verdict) => {
@@ -6275,23 +6272,22 @@ var saveFile = (review, received, verdict) => {
   const target = reviewer.first ? reviewFile(root2, phase, kind) : outsideFile(root2, { phase, kind }, reviewer.provider);
   try {
     writeFileSync3(target, file);
-    if (!reviewer.first) return;
+    if (!reviewer.first) return null;
     recordHistory(root2, target);
     if (kind === "code" && prepared.seen) recordReview(root2, target, prepared.seen);
+    return null;
   } catch (error) {
-    review.failures.push(
-      `${reviewer.provider}: round ${prepared.round} is recorded (${verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${target} (${because(error)}). Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider} to ask again. The reply's verdict and blockers are printed above`
-    );
+    return `${reviewer.provider}: round ${prepared.round} is recorded (${verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${target} (${because(error)}). Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider} to ask again. The reply's verdict and blockers are printed above`;
   }
 };
 var save = (review, received) => {
   const { prepared, file } = received;
   const { key: key3, fingerprint, settings } = prepared;
   const outcome = verdictOf(file);
-  const isRecorded = appendRecord(review, received, outcome.verdict);
+  const unrecorded = appendRecord(review, received, outcome.verdict);
   const isCounted = bumpCount(review.root, key3, { fingerprint, settings });
-  if (isRecorded) saveFile(review, received, outcome.verdict);
-  return { outcome, isCounted };
+  const failure2 = unrecorded ?? saveFile(review, received, outcome.verdict);
+  return { outcome, isCounted, failure: failure2 };
 };
 
 // src/reviews/io/run.ts
@@ -6331,6 +6327,7 @@ var reviewOne = async (review, reviewer) => {
   const leftOut = brief.left.length;
   const name = reviewer.provider;
   tell(review.out, { name, saved: saved2, round, seconds: seconds2, leftOut, isChanged: changed2 });
+  return saved2.failure;
 };
 var approvalFor = (root2, { phase, kind }) => {
   const approval = readJson(approvalFile(root2, phase), null);
@@ -6363,15 +6360,18 @@ var chosen2 = (root2, wanted) => {
   if (!named.length) throw new Error(`${only} is not an outside ${kind} reviewer in the roles`);
   return named;
 };
-var askEach = async (review, reviewers) => {
-  for (const reviewer of reviewers) {
-    try {
-      await reviewOne(review, reviewer);
-    } catch (error) {
-      review.failures.push(`${reviewer.provider}: ${messageOf(error)}`);
-    }
+var failureOf = async (review, reviewer) => {
+  try {
+    return await reviewOne(review, reviewer);
+  } catch (error) {
+    return `${reviewer.provider}: ${messageOf(error)}`;
   }
 };
+var askEach = (review, reviewers) => reviewers.reduce(async (before, reviewer) => {
+  const failures = await before;
+  const failure2 = await failureOf(review, reviewer);
+  return failure2 === null ? failures : [...failures, failure2];
+}, Promise.resolve([]));
 var runReviews = async (root2, wanted) => {
   const { phase, kind, env: env2 = process.env, out } = wanted;
   const base = baseOf(approvalFor(root2, wanted));
@@ -6386,13 +6386,9 @@ var runReviews = async (root2, wanted) => {
       (reviewer) => reviewer.first ? reviewFile(root2, phase, kind) : outsideFile(root2, { phase, kind }, reviewer.provider)
     )
   );
-  const failures = [];
   const release = takeLock(root2);
-  try {
-    await askEach({ root: root2, phase, kind, base, providers, env: env2, out, failures }, reviewers);
-  } finally {
-    release();
-  }
+  const review = { root: root2, phase, kind, base, providers, env: env2, out };
+  const failures = await askEach(review, reviewers).finally(release);
   if (failures.length) throw new Error(failures.join("\n"));
 };
 

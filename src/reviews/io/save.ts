@@ -21,9 +21,8 @@ export const headed = ({ provider, model }: Reviewer, reply: string): string =>
 
 const because = (error: unknown): string => reasonOf(error).replace(/^is /, '');
 
-export type Failures = { readonly failures: string[] };
-
-const appendRecord = (review: Review & Failures, received: Received, verdict: string): boolean => {
+// Each answers why it failed, or null. The caller tells every failure at the end.
+const appendRecord = (review: Review, received: Received, verdict: string): string | null => {
   const { root, phase, kind } = review;
   const { reviewer, prepared, file } = received;
   const { key, round, fingerprint, settings, provider } = prepared;
@@ -43,16 +42,13 @@ const appendRecord = (review: Review & Failures, received: Received, verdict: st
       address: where(provider),
       at: new Date().toISOString(),
     });
-    return true;
+    return null;
   } catch (error) {
-    review.failures.push(
-      `${reviewer.provider}: its reply arrived (${verdict}) but the record ${ledgerFile(root)} could not be written (${because(error)}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider}`,
-    );
-    return false;
+    return `${reviewer.provider}: its reply arrived (${verdict}) but the record ${ledgerFile(root)} could not be written (${because(error)}). The request is counted in the git directory. Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider}`;
   }
 };
 
-const saveFile = (review: Review & Failures, received: Received, verdict: string): void => {
+const saveFile = (review: Review, received: Received, verdict: string): string | null => {
   const { root, phase, kind } = review;
   const { reviewer, prepared, file } = received;
   const target = reviewer.first
@@ -60,24 +56,27 @@ const saveFile = (review: Review & Failures, received: Received, verdict: string
     : outsideFile(root, { phase, kind }, reviewer.provider);
   try {
     writeFileSync(target, file);
-    if (!reviewer.first) return;
+    if (!reviewer.first) return null;
     recordHistory(root, target);
     if (kind === 'code' && prepared.seen) recordReview(root, target, prepared.seen);
+    return null;
   } catch (error) {
-    review.failures.push(
-      `${reviewer.provider}: round ${prepared.round} is recorded (${verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${target} (${because(error)}). Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider} to ask again. The reply's verdict and blockers are printed above`,
-    );
+    return `${reviewer.provider}: round ${prepared.round} is recorded (${verdict}) and this input cannot be asked again as it is, but the review could not be saved to ${target} (${because(error)}). Fix that path, then the owner runs /phaseproof:allow ${reviewer.provider} to ask again. The reply's verdict and blockers are printed above`;
   }
 };
 
-export type Saved = { readonly outcome: Outcome; readonly isCounted: boolean };
+export type Saved = {
+  readonly outcome: Outcome;
+  readonly isCounted: boolean;
+  readonly failure: string | null;
+};
 
-export const save = (review: Review & Failures, received: Received): Saved => {
+export const save = (review: Review, received: Received): Saved => {
   const { prepared, file } = received;
   const { key, fingerprint, settings } = prepared;
   const outcome = verdictOf(file);
-  const isRecorded = appendRecord(review, received, outcome.verdict);
+  const unrecorded = appendRecord(review, received, outcome.verdict);
   const isCounted = bumpCount(review.root, key, { fingerprint, settings });
-  if (isRecorded) saveFile(review, received, outcome.verdict);
-  return { outcome, isCounted };
+  const failure = unrecorded ?? saveFile(review, received, outcome.verdict);
+  return { outcome, isCounted, failure };
 };
