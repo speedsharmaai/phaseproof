@@ -73,4 +73,4 @@ Noticed and left alone, all as in 1.0.3:
 
 - A lone backslash at the end of an unfinished double quote adds the word `undefined` to the command.
 - A `<<<` with nothing after it marks the next word, even one in a later command.
-- An approval whose `base` is not text or a list makes the after-shell report throw, and the hook then says nothing.
+- An approval whose `base` is not text or a list makes recording a review throw. The post hook then says nothing and skips the history and last-edit records that follow.
