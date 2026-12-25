@@ -12987,6 +12987,11 @@ import { randomBytes as randomBytes2 } from "node:crypto";
 
 // src/sim/io/scenarios/run-signature.ts
 var otherDocker = (signed, now2) => `this phase was approved against another Docker (${String(propertyOf(signed, "endpoint"))}, daemon ${String(propertyOf(signed, "daemonId")).slice(0, 12)}); this one is ${now2.endpoint ?? "not answering"}, daemon ${String(now2.daemonId ?? "unknown").slice(0, 12)}. The owner approves again`;
+var unanswered = () => ({
+  path: null,
+  endpoint: process.env["DOCKER_HOST"] || null,
+  daemonId: null
+});
 var signedDocker = (env2, phase, approval) => {
   const signed = propertyOf(propertyOf(approval, "proof"), "docker");
   const path = propertyOf(signed, "path");
@@ -12995,7 +13000,8 @@ var signedDocker = (env2, phase, approval) => {
       "this phase requires proof, but its approval recorded no docker program (Docker was not found when the owner approved). The owner approves again with Docker running"
     );
   }
-  const docker = env2.docker(String(path));
+  if (typeof path !== "string") return refuse2(otherDocker(signed, unanswered()));
+  const docker = env2.docker(path);
   const now2 = dockerIdentity(docker);
   const isSame3 = now2.endpoint === propertyOf(signed, "endpoint") && now2.daemonId === propertyOf(signed, "daemonId");
   if (!isSame3) refuse2(otherDocker(signed, now2));

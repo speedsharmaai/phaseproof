@@ -13,6 +13,12 @@ const otherDocker = (signed: unknown, now: DockerIdentity): string =>
   `${now.endpoint ?? 'not answering'}, daemon ` +
   `${String(now.daemonId ?? 'unknown').slice(0, 12)}. The owner approves again`;
 
+const unanswered = (): DockerIdentity => ({
+  path: null,
+  endpoint: process.env['DOCKER_HOST'] || null,
+  daemonId: null,
+});
+
 // Answers the docker client on the signed program.
 export const signedDocker = (env: RunEnv, phase: string, approval: unknown): Docker => {
   const signed = propertyOf(propertyOf(approval, 'proof'), 'docker');
@@ -23,7 +29,9 @@ export const signedDocker = (env: RunEnv, phase: string, approval: unknown): Doc
         'found when the owner approved). The owner approves again with Docker running',
     );
   }
-  const docker = env.docker(String(path));
+  // A list or a number would be run as the text it turns into.
+  if (typeof path !== 'string') return refuse(otherDocker(signed, unanswered()));
+  const docker = env.docker(path);
   const now = dockerIdentity(docker);
   const isSame =
     now.endpoint === propertyOf(signed, 'endpoint') &&

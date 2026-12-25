@@ -251,6 +251,20 @@ test('sim run uses the recorded daemon: another daemon id or endpoint is refused
   assert.match((await cliAsync(root, 'sim', 'run')).err, /sim\/ differs from what the owner signed: sim\/scenarios\/late\.json/);
 });
 
+test('a recorded docker program that is not text is refused as another Docker, before anything is built', async (t) => {
+  const root = proofProject(t);
+  approve(root);
+  const file = join(root, '.phaseproof/approvals/phase-01.json');
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  for (const path of [['docker'], [['docker']], true, 5]) {
+    writeFileSync(file, JSON.stringify({ ...record, proof: { ...record.proof, docker: { ...record.proof.docker, path } } }));
+    const run = await cliAsync(root, 'sim', 'run');
+    assert.equal(run.code, 1);
+    assert.match(run.err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is /);
+    assert.doesNotMatch(run.out, /building/);
+  }
+});
+
 test('a different docker first on PATH is not used for a signed phase', { skip: process.platform === 'win32' && 'a stand-in docker script cannot be run on Windows' }, async (t) => {
   restoreDocker();
   const root = gitProject(t);
