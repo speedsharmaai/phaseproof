@@ -14,8 +14,9 @@ const TEXT = /"(?:[^"\\]|\\[^])*(?:"|\\?$)/g;
 
 export type Rule = Pick<NoiseRule, 'rule'> & { readonly by?: string | undefined };
 
-const order = (a: unknown, b: unknown): number =>
-  String(JSON.stringify(a)) < String(JSON.stringify(b)) ? -1 : 1;
+// A key that is not there stringifies to undefined, which is neither before nor after anything,
+// so the item keeps its place. A verdict depends on that.
+const order = (a: unknown, b: unknown): number => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
 
 export const normalise = (value: unknown, rule?: Rule | null): unknown => {
   if (rule?.rule === 'any-id') {

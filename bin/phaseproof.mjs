@@ -8466,7 +8466,7 @@ var MAX_BODY2 = 64 * 1024;
 var MAX_LEVELS = 20;
 var ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
 var TEXT = /"(?:[^"\\]|\\[^])*(?:"|\\?$)/g;
-var order = (a, b) => String(JSON.stringify(a)) < String(JSON.stringify(b)) ? -1 : 1;
+var order = (a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1;
 var normalise = (value2, rule) => {
   if (rule?.rule === "any-id") {
     return typeof value2 === "string" && ID.test(value2) ? "<id>" : value2;

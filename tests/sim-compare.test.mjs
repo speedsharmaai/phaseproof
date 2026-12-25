@@ -27,6 +27,18 @@ const three = (t, [a, b, c]) => [a, b, c].map((v) => fakeRun(t, { s: { caps: { c
 const rule = (extra) => ({ scenario: 's', capture: 'c', field: 'f', rule: 'any-id', ...extra });
 const ID = '8f14e45f-ceea-4672-9a5b-0d1e5e0c9d11';
 
+test('a sort rule sorts by the field it names, not by the whole item', () => {
+  const items = [{ name: 'a', id: 2 }, { name: 'b', id: 1 }];
+  assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), [{ name: 'b', id: 1 }, { name: 'a', id: 2 }]);
+});
+
+test('an item without the field a sort rule names keeps its place, in either order', () => {
+  const [full, bare] = [{ id: 7, name: 'a' }, { name: 'draft' }];
+  for (const items of [[full, bare], [bare, full]]) {
+    assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), items);
+  }
+});
+
 test('noise rules: any-id, sort and the plain case', () => {
   assert.equal(normalise(ID, rule()), '<id>');
   assert.equal(normalise('not-an-id', rule()), 'not-an-id');
