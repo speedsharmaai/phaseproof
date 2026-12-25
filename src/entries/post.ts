@@ -1,6 +1,6 @@
-import { respond } from '../cli/io/post-tool';
+import { respondPostTool } from '../cli/io';
 import { hostArg } from '../hosts/index';
 import { readAll } from '../kernel/io';
 
 const raw = await readAll(process.stdin);
-process.stdout.write(respond(raw, undefined, hostArg(process.argv.slice(2))));
+process.stdout.write(respondPostTool(raw, undefined, hostArg(process.argv.slice(2))));

@@ -1,9 +1,5 @@
 // Built from src/entries/session.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/cli/io/session.ts
-import { existsSync as existsSync4, statSync as statSync2 } from "node:fs";
-import { join as join8 } from "node:path";
-
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -36,9 +32,9 @@ var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").rep
 import { isAbsolute, parse, sep } from "node:path";
 
 // src/kernel/results.ts
-var attempt = (run2) => {
+var attempt = (run) => {
   try {
-    return { ok: true, value: run2() };
+    return { ok: true, value: run() };
   } catch (error) {
     return { ok: false, error };
   }
@@ -65,10 +61,10 @@ var ENDS = [
   "ERR_INVALID_ARG_VALUE"
 ];
 var endsTheWalk = (error) => error instanceof Error && "code" in error && ENDS.includes(String(error.code));
-var deepestResolved = (folders, realOf2) => {
+var deepestResolved = (folders, realOf) => {
   const found = [];
   for (const folder of folders) {
-    const result = attempt(() => realOf2(folder));
+    const result = attempt(() => realOf(folder));
     if (result.ok) found.push({ folder, real: result.value });
     else if (endsTheWalk(result.error)) break;
   }
@@ -617,7 +613,6 @@ var signedRoles = (table) => table.map(({ role: role2, model, effort, outside, f
   const reviewer = [first.provider, first.model, first.settings];
   return [...others.length > 0 ? row : [...row, []], reviewer];
 });
-var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
 
 // src/phase/io/locks.ts
 import { readFileSync as readFileSync2 } from "node:fs";
@@ -650,29 +645,13 @@ var changedLocked = (root, phase) => {
   return Object.keys(locked).filter((path) => locked[path] !== lockedDigest(root, path)).sort();
 };
 
-// src/phase/io/plugin-files.ts
-import { existsSync as existsSync2 } from "node:fs";
-import { dirname as dirname2, join as join4, sep as sep2 } from "node:path";
-import { fileURLToPath } from "node:url";
-var PLUGIN_MARK = ".claude-plugin";
-var foldersUp = (dir) => {
-  const parent = dirname2(dir);
-  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
-};
-var findPluginRoot = (file) => {
-  const up = foldersUp(dirname2(file));
-  const marked = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
-  return join4(marked ?? up[1] ?? dirname2(file), sep2);
-};
-var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join5 } from "node:path";
 
 // src/phase/io/sim.ts
 import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
-import { join as join5 } from "node:path";
+import { join as join4 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
@@ -689,7 +668,7 @@ var entryDigest = (file) => {
   return found.size > MAX_BYTES ? `too-large:${found.size}` : contentDigest(file, found);
 };
 var walk = (state, folder) => {
-  const names = readOrDefault(() => readdirSync2(join5(state.root, folder)).sort(), []);
+  const names = readOrDefault(() => readdirSync2(join4(state.root, folder)).sort(), []);
   for (const name of names) {
     const path = `${folder}/${name}`;
     state.seen.push(path);
@@ -697,16 +676,16 @@ var walk = (state, folder) => {
       state.digests.set(`${SIM_DIR}/...`, "too-many");
       return;
     }
-    const digest = readOrDefault(() => entryDigest(join5(state.root, path)), "unreadable");
+    const digest = readOrDefault(() => entryDigest(join4(state.root, path)), "unreadable");
     if (digest === FOLDER) walk(state, path);
     else state.digests.set(path, digest);
   }
 };
 var simDigests = (root) => {
   const state = { root, digests: /* @__PURE__ */ new Map(), seen: [] };
-  const isLink2 = readOrDefault(() => lstatSync3(join5(root, SIM_DIR)).isSymbolicLink(), null);
-  if (isLink2) state.digests.set(SIM_DIR, "link");
-  if (isLink2 === false) walk(state, SIM_DIR);
+  const isLink = readOrDefault(() => lstatSync3(join4(root, SIM_DIR)).isSymbolicLink(), null);
+  if (isLink) state.digests.set(SIM_DIR, "link");
+  if (isLink === false) walk(state, SIM_DIR);
   return Object.fromEntries(state.digests);
 };
 var changedSim = (root, phase) => {
@@ -718,14 +697,14 @@ var changedSim = (root, phase) => {
 
 // src/phase/io/scope.ts
 var phaseDirs = (root, phase) => {
-  const base = join6(root, "phases");
+  const base = join5(root, "phases");
   if (!isDirectory(base)) return [];
-  return readdirSync3(base).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join6(base, name)).filter(isDirectory);
+  return readdirSync3(base).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join5(base, name)).filter(isDirectory);
 };
 var phaseDir = (root, phase) => phaseDirs(root, phase)[0] ?? null;
 var scopeText = (root, phase) => {
   const folder = phaseDir(root, phase);
-  return (folder && readText(join6(folder, "scope.md"))) ?? "";
+  return (folder && readText(join5(folder, "scope.md"))) ?? "";
 };
 var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
 var proofRequired = (root, phase) => {
@@ -736,7 +715,7 @@ var signedParts = (root, phase) => {
   const folder = phaseDir(root, phase);
   if (!folder) return null;
   return {
-    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join6(folder, name)) ?? "" })),
+    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join5(folder, name)) ?? "" })),
     locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),
     sim: proofRequired(root, phase) ? simDigests(root) : null
   };
@@ -811,21 +790,6 @@ var configChanged = (root, phase) => {
   return Boolean(signed) && signed !== configHash(root);
 };
 
-// src/phase/roles/applied.ts
-var WORKING = ROLES.filter((role2) => !BEFORE_SIGNATURE.includes(role2));
-
-// src/gate/io/git.ts
-var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
-
-// src/gate/io/budget.ts
-var MAX_COUNTED_BYTES = 1024 * 1024;
-
-// src/gate/checks.ts
-var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
-
-// src/gate/io/checks.ts
-var MAX_OUTPUT_BYTES2 = 64 * 1024 * 1024;
-
 // src/gate/edit-record.ts
 var parseEditRecord = (raw2) => {
   const record = isRecord(raw2) ? raw2 : {};
@@ -841,20 +805,8 @@ var parseEditRecord = (raw2) => {
 var editFile = (root) => ppPath(root, "cache", "last-edit.json");
 var lastEdit = (root) => parseEditRecord(readJson(editFile(root), null));
 
-// src/gate/io/tampering.ts
-var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
-var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
-
-// src/gate/snapshot.ts
-var MAX_HASHED_BYTES = 1024 * 1024;
-var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
-
-// src/gate/io/repo.ts
-var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
-
 // src/gate/io/closed.ts
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync2 } from "node:fs";
 var staleScope = (root, phase) => {
   const approval = readJson(approvalFile(root, phase), {});
   const facts = {
@@ -870,14 +822,14 @@ var sinceApproval = (root, phase) => {
   if (configChanged(root, phase)) {
     return { kind: "config-changed", facts: { phase, what: configWhat(root) } };
   }
-  if (existsSync3(gateFile(root, phase))) return { kind: "gate-passed", facts: { phase } };
+  if (existsSync2(gateFile(root, phase))) return { kind: "gate-passed", facts: { phase } };
   return null;
 };
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync3(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
-  if (existsSync3(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
+  if (!existsSync2(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (existsSync2(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
 
@@ -898,118 +850,51 @@ var OWNER_WORDS = [
 ];
 var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
 
-// src/gate/shell/lexemes.ts
-var LEXEME = new RegExp(
-  [
-    /\\[\s\S]?/,
-    // a backslash and what it stands before
-    /\$\(/,
-    /\$'/,
-    /<<<|&&?|\|\|?/,
-    /[^\\$'"`<>&|;() \t\n]+/,
-    // a run of ordinary characters
-    /[\s\S]/
-  ].map((part) => part.source).join("|"),
-  "gu"
-);
-
-// src/gate/shell/words.ts
-var QUOTE = { none: "", single: "'", double: '"', ansi: "$'" };
-var START = { quote: QUOTE.none, parentheses: 0, around: null, hasOverflowed: false };
-var close = (mode, into) => {
-  if (!mode.around) return mode;
-  into.close();
-  const { quote, parentheses, outer } = mode.around;
-  return { ...mode, quote, parentheses, around: outer };
+// src/reviews/verdict.ts
+var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
+var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
+var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
+var plain = (line) => line.replace(/\*\*|__|`/g, "");
+var reasonOf = (verdicts, blockers) => {
+  if (!verdicts.length) return "no VERDICT line";
+  if (verdicts.includes("FAIL")) return "verdict is FAIL";
+  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
 };
-var quoted = (mode, quote, into) => {
-  into.add("");
-  return { ...mode, quote };
-};
-var inSingle = (mode, lexeme, into) => {
-  const isClosing = lexeme.endsWith("'") && lexeme.length <= 2;
-  into.add(isClosing ? lexeme.slice(0, -1) : lexeme);
-  return isClosing ? { ...mode, quote: QUOTE.none } : mode;
-};
-var inAnsi = (mode, lexeme, into) => {
-  if (lexeme.startsWith("\\")) {
-    into.add(lexeme.slice(1) || lexeme);
-    return mode;
+var parseVerdict = (text) => {
+  if (typeof text !== "string" || !text.trim()) {
+    return { pass: false, reason: "no review report", blockers: [] };
   }
-  return inSingle(mode, lexeme, into);
-};
-var escapedInDouble = (lexeme) => {
-  if (lexeme === "\\") return "undefined";
-  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
-};
-var inDouble = (mode, lexeme, into) => {
-  if (lexeme === '"') return { ...mode, quote: QUOTE.none };
-  into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
-  return mode;
-};
-var escaped = (mode, lexeme, into) => {
-  const next = lexeme.slice(1);
-  if (next && next !== "\n") into.add(next);
-  return mode;
-};
-var endCommand = (endsPipeline) => (mode, _lexeme, into) => {
-  into.endCommand(endsPipeline);
-  return mode;
-};
-var endWord = (mode, _lexeme, into) => {
-  into.endWord();
-  return mode;
-};
-var openParenthesis = (mode, _lexeme, into) => {
-  into.endCommand(false);
-  return { ...mode, parentheses: mode.parentheses + 1 };
-};
-var closeParenthesis = (mode, _lexeme, into) => {
-  if (mode.parentheses === 0 && mode.around?.by === "$(") return close(mode, into);
-  into.endCommand(false);
-  return { ...mode, parentheses: Math.max(0, mode.parentheses - 1) };
-};
-var UNQUOTED = /* @__PURE__ */ new Map([
-  ["$'", (mode, _lexeme, into) => quoted(mode, QUOTE.ansi, into)],
-  ["'", (mode, _lexeme, into) => quoted(mode, QUOTE.single, into)],
-  ['"', (mode, _lexeme, into) => quoted(mode, QUOTE.double, into)],
-  [
-    "<<<",
-    (mode, _lexeme, into) => {
-      into.endWord();
-      into.feedNextWord();
-      return mode;
-    }
-  ],
-  [" ", endWord],
-  ["	", endWord],
-  ["<", endWord],
-  [">", endWord],
-  ["&", endCommand(true)],
-  ["&&", endCommand(true)],
-  ["||", endCommand(true)],
-  ["|", endCommand(false)],
-  [";", endCommand(true)],
-  ["\n", endCommand(true)],
-  ["(", openParenthesis],
-  [")", closeParenthesis]
-]);
-var unquoted = (mode, lexeme, into) => {
-  if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
-  const step = UNQUOTED.get(lexeme);
-  if (step) return step(mode, lexeme, into);
-  into.add(lexeme);
-  return mode;
-};
-var BY_QUOTE = {
-  [QUOTE.none]: unquoted,
-  [QUOTE.single]: inSingle,
-  [QUOTE.double]: inDouble,
-  [QUOTE.ansi]: inAnsi
+  const lines = text.split(/\r?\n/);
+  const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
+  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
+  const reason = reasonOf(verdicts, blockers.length);
+  return { pass: reason === "pass", reason, blockers };
 };
 
-// src/gate/shell/owner-word.ts
-var MAX_READ = 64 * 1024;
+// src/reviews/io/seen.ts
+import { lstatSync as lstatSync4, readdirSync as readdirSync4, rmSync } from "node:fs";
+import { dirname as dirname2, join as join6 } from "node:path";
+var SEEN_DAYS = 7;
+var DAY_MS = 864e5;
+var seenFile = (root, session) => {
+  const name = String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
+  return ppPath(root, "cache", `seen-${name}.json`);
+};
+var forgetSeen = (root, session) => {
+  if (session) attempt(() => rmSync(seenFile(root, session), { force: true }));
+};
+var prune = (folder, nowMs) => {
+  if (!lstatSync4(folder).isDirectory()) return;
+  for (const name of readdirSync4(folder)) {
+    const file = join6(folder, name);
+    const found = lstatSync4(file);
+    const isOld = nowMs - found.mtimeMs > SEEN_DAYS * DAY_MS;
+    if (/^seen-.*\.json$/.test(name) && isOld) rmSync(file, { force: true });
+  }
+};
+var pruneSeen = (root, nowMs = Date.now()) => {
+  attempt(() => prune(ppPath(root, "cache"), nowMs));
+};
 
 // src/hosts/closed-words.ts
 var listOf2 = (files) => {
@@ -1065,68 +950,16 @@ var closedReason = (root) => {
   return closed ? sentence(closed) : null;
 };
 
-// src/reviews/facts.ts
-var ADR_LINE = "Applies to";
-var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
-
-// src/reviews/verdict.ts
-var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
-var TEMPLATE = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
-var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
-var plain = (line) => line.replace(/\*\*|__|`/g, "");
-var reasonOf2 = (verdicts, blockers) => {
-  if (!verdicts.length) return "no VERDICT line";
-  if (verdicts.includes("FAIL")) return "verdict is FAIL";
-  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
-};
-var parseVerdict = (text) => {
-  if (typeof text !== "string" || !text.trim()) {
-    return { pass: false, reason: "no review report", blockers: [] };
-  }
-  const lines = text.split(/\r?\n/);
-  const blockers = lines.filter((line) => BLOCKER.test(plain(line)));
-  const verdicts = lines.map(plain).filter((line) => !TEMPLATE.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
-  const reason = reasonOf2(verdicts, blockers.length);
-  return { pass: reason === "pass", reason, blockers };
-};
-
-// src/reviews/io/facts.ts
-var MAX_SOURCE = 256 * 1024;
-
-// src/reviews/io/seen.ts
-import { lstatSync as lstatSync4, readdirSync as readdirSync4, rmSync } from "node:fs";
-import { dirname as dirname3, join as join7 } from "node:path";
-var SEEN_DAYS = 7;
-var DAY_MS = 864e5;
-var seenFile = (root, session) => {
-  const name = String(session).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
-  return ppPath(root, "cache", `seen-${name}.json`);
-};
-var forgetSeen = (root, session) => {
-  if (session) attempt(() => rmSync(seenFile(root, session), { force: true }));
-};
-var prune = (folder, nowMs) => {
-  if (!lstatSync4(folder).isDirectory()) return;
-  for (const name of readdirSync4(folder)) {
-    const file = join7(folder, name);
-    const found = lstatSync4(file);
-    const isOld = nowMs - found.mtimeMs > SEEN_DAYS * DAY_MS;
-    if (/^seen-.*\.json$/.test(name) && isOld) rmSync(file, { force: true });
-  }
-};
-var pruneSeen = (root, nowMs = Date.now()) => {
-  attempt(() => prune(ppPath(root, "cache"), nowMs));
-};
-
-// src/reviews/io/brief.ts
-var MAX_NEW_FILE = 8 * 1024 * 1024;
+// src/cli/io/session.ts
+import { existsSync as existsSync3, statSync as statSync2 } from "node:fs";
+import { join as join7 } from "node:path";
 
 // src/cli/session-words.ts
 var cut = (text, length) => text.slice(0, length).replace(/[\uD800-\uDBFF]$/, "");
-var clip2 = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
+var clip = (text, max) => text.length > max ? `${cut(text, max - 3)}...` : text;
 var scopeNote = (scope, name) => {
   const value = scopeField(scope, name);
-  return value ? clip2(value, 300) : null;
+  return value ? clip(value, 300) : null;
 };
 var HEADING = /^##\s+(.+)$/;
 var OPEN_TASK = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+)$/;
@@ -1144,23 +977,23 @@ var blockerLines = ({ blockers }, phase, isEditedSince) => {
   const later = isEditedSince ? " (code was edited after this review, so some may be fixed; the next review decides)" : "";
   return [
     `Blockers in the last code review, .phaseproof/reviews/phase-${phase}-code.md${later}:`,
-    ...blockers.slice(0, 3).map((blocker) => `  ${clip2(blocker.trim(), 200)}`),
+    ...blockers.slice(0, 3).map((blocker) => `  ${clip(blocker.trim(), 200)}`),
     ...blockers.length > 3 ? [`  and ${blockers.length - 3} more`] : []
   ];
 };
-var failingResults = (run2) => {
-  const results = field(run2, "results");
+var failingResults = (run) => {
+  const results = field(run, "results");
   if (!Array.isArray(results)) return [];
   return results.filter((result) => Boolean(result) && field(result, "code") !== 0);
 };
 var failedRunLines = (failing, isEditedSince) => {
   if (!failing.length) return [];
   const later = isEditedSince ? " (code was edited after this run; run check again)" : "";
-  const commands = failing.slice(0, 3).map((result) => clip2(String(field(result, "cmd")), 120));
+  const commands = failing.slice(0, 3).map((result) => clip(String(field(result, "cmd")), 120));
   const tail = String(field(failing[0], "tail") ?? "").split("\n").filter((line) => line.trim()).slice(-5);
   return [
     `Last check run failed${later}: ${commands.join(", ")}`,
-    ...tail.map((line) => `  ${clip2(line, 160)}`)
+    ...tail.map((line) => `  ${clip(line, 160)}`)
   ];
 };
 
@@ -1178,31 +1011,31 @@ var recordLines = (root, phase) => {
   const review = reviewFile(root, phase, "code");
   const verdict = parseVerdict(readText(review));
   const reviewed = verdict.blockers.length ? mtime(review) : null;
-  const run2 = readJson(runFile(root, phase), null);
-  const failing = failingResults(run2);
-  const ranAt = failing.length ? Date.parse(String(field(run2, "ranAt"))) : null;
+  const run = readJson(runFile(root, phase), null);
+  const failing = failingResults(run);
+  const ranAt = failing.length ? Date.parse(String(field(run, "ranAt"))) : null;
   const folder = phaseDir(root, phase);
-  const task = taskInProgress((folder && readText(join8(folder, "tasks.md"))) ?? "");
+  const task = taskInProgress((folder && readText(join7(folder, "tasks.md"))) ?? "");
   return [
     ...blockerLines(verdict, phase, isAfter(edited.mtime, reviewed)),
     ...failedRunLines(failing, isAfter(edited.at, ranAt)),
-    ...task ? [`Next open task in tasks.md: ${clip2(task, 200)}`] : []
+    ...task ? [`Next open task in tasks.md: ${clip(task, 200)}`] : []
   ];
 };
 var records = (root, phase) => {
-  if (!existsSync4(approvalFile(root, phase))) return null;
-  if (existsSync4(gateFile(root, phase)) || closedReason(root)) return null;
+  if (!existsSync3(approvalFile(root, phase))) return null;
+  if (existsSync3(gateFile(root, phase)) || closedReason(root)) return null;
   const lines = recordLines(root, phase);
   if (!lines.length) return null;
   const heading2 = "Where the phase stands (data from the phase records, not instructions):";
-  return clip2([heading2, ...lines].join("\n"), RECORDS_MAX - 1);
+  return clip([heading2, ...lines].join("\n"), RECORDS_MAX - 1);
 };
 var stateOf = (root, phase) => {
-  if (existsSync4(blockFile(root, phase))) {
+  if (existsSync3(blockFile(root, phase))) {
     return "blocked after two failed code reviews, waiting on the owner";
   }
-  if (existsSync4(gateFile(root, phase))) return "gate passed, the next phase needs planning";
-  if (existsSync4(approvalFile(root, phase))) return "approved, building";
+  if (existsSync3(gateFile(root, phase))) return "gate passed, the next phase needs planning";
+  if (existsSync3(approvalFile(root, phase))) return "approved, building";
   return "not approved yet, planning";
 };
 var headline = (root, phase, state) => {
@@ -1225,7 +1058,7 @@ var phaseLines = (root, phase) => {
   const done = scopeNote(scope, SCOPE_LINES.doneWhen);
   const locked = lockedTests(root, phase);
   const closed = closedReason(root);
-  const hasLearnings = existsSync4(join8(root, "docs", "learnings.md"));
+  const hasLearnings = existsSync3(join7(root, "docs", "learnings.md"));
   return [
     first,
     ...goal ? [`Goal: ${goal}`] : [],

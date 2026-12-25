@@ -3,7 +3,6 @@ import { isRecord } from '../../kernel';
 import {
   ALLOWED,
   allowWhenBroken,
-  HOSTS,
   SILENT,
   silentWhenBroken,
   type Adapter,
@@ -57,17 +56,21 @@ const allowedNote = (asked: Asked): Decision | null => {
 
 type Message = { readonly raw: string; readonly projectDir: string | undefined };
 
-const rootOf = (call: HostCall, host: string, projectDir: string | undefined): string => {
+const folderFrom = (call: HostCall, host: string, projectDir: string | undefined): unknown => {
   const known = host === 'claude' ? projectDir || process.env['CLAUDE_PROJECT_DIR'] : projectDir;
-  const from: unknown = known || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : undefined);
-  // A cwd that is not text is a message nobody can act on.
-  if (from !== undefined && typeof from !== 'string') throw new TypeError('not a folder');
-  return `${findRoot(from) ?? ''}`;
+  return known || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : undefined);
+};
+
+// With no folder at all nothing is judged; a cwd that is not text is a message nobody can act on.
+const rootOf = (from: unknown): string => {
+  if (from === undefined) return '';
+  if (typeof from !== 'string') throw new TypeError('not a folder');
+  return findRoot(from);
 };
 
 const answerCall = (adapter: Adapter, host: string, { raw, projectDir }: Message): Answer => {
   const call = adapter.read(raw);
-  const asked = { call, host, root: rootOf(call, host, projectDir) };
+  const asked = { call, host, root: rootOf(folderFrom(call, host, projectDir)) };
   if (call.tool === 'agent') return adapter.answer(agentStart(asked));
   const judged = allowWhenBroken(() => gateAnswer(asked));
   if (!judged.allow) return adapter.answer({ kind: 'deny', reason: judged.reason });

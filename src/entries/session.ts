@@ -1,5 +1,5 @@
-import { respond } from '../cli/io/session';
+import { respondSession } from '../cli/io';
 import { readAll } from '../kernel/io';
 
 const raw = await readAll(process.stdin);
-process.stdout.write(respond(raw));
+process.stdout.write(respondSession(raw));

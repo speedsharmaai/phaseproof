@@ -1,8 +1,5 @@
 // Built from src/entries/stop.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/cli/io/stop.ts
-import { existsSync as existsSync4 } from "node:fs";
-
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -66,10 +63,10 @@ var ENDS = [
   "ERR_INVALID_ARG_VALUE"
 ];
 var endsTheWalk = (error) => error instanceof Error && "code" in error && ENDS.includes(String(error.code));
-var deepestResolved = (folders, realOf2) => {
+var deepestResolved = (folders, realOf) => {
   const found = [];
   for (const folder of folders) {
-    const result = attempt(() => realOf2(folder));
+    const result = attempt(() => realOf(folder));
     if (result.ok) found.push({ folder, real: result.value });
     else if (endsTheWalk(result.error)) break;
   }
@@ -634,7 +631,6 @@ var signedRoles = (table) => table.map(({ role: role2, model, effort, outside, f
   const reviewer = [first.provider, first.model, first.settings];
   return [...others.length > 0 ? row : [...row, []], reviewer];
 });
-var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
 
 // src/phase/io/locks.ts
 import { readFileSync as readFileSync2 } from "node:fs";
@@ -667,29 +663,13 @@ var changedLocked = (root, phase) => {
   return Object.keys(locked).filter((path) => locked[path] !== lockedDigest(root, path)).sort();
 };
 
-// src/phase/io/plugin-files.ts
-import { existsSync as existsSync2 } from "node:fs";
-import { dirname as dirname3, join as join4, sep as sep2 } from "node:path";
-import { fileURLToPath } from "node:url";
-var PLUGIN_MARK = ".claude-plugin";
-var foldersUp = (dir) => {
-  const parent = dirname3(dir);
-  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
-};
-var findPluginRoot = (file) => {
-  const up = foldersUp(dirname3(file));
-  const marked = up.find((dir) => existsSync2(join4(dir, PLUGIN_MARK)));
-  return join4(marked ?? up[1] ?? dirname3(file), sep2);
-};
-var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join5 } from "node:path";
 
 // src/phase/io/sim.ts
 import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
-import { join as join5 } from "node:path";
+import { join as join4 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
@@ -706,7 +686,7 @@ var entryDigest = (file) => {
   return found.size > MAX_BYTES ? `too-large:${found.size}` : contentDigest(file, found);
 };
 var walk = (state, folder) => {
-  const names = readOrDefault(() => readdirSync2(join5(state.root, folder)).sort(), []);
+  const names = readOrDefault(() => readdirSync2(join4(state.root, folder)).sort(), []);
   for (const name of names) {
     const path = `${folder}/${name}`;
     state.seen.push(path);
@@ -714,16 +694,16 @@ var walk = (state, folder) => {
       state.digests.set(`${SIM_DIR}/...`, "too-many");
       return;
     }
-    const digest = readOrDefault(() => entryDigest(join5(state.root, path)), "unreadable");
+    const digest = readOrDefault(() => entryDigest(join4(state.root, path)), "unreadable");
     if (digest === FOLDER) walk(state, path);
     else state.digests.set(path, digest);
   }
 };
 var simDigests = (root) => {
   const state = { root, digests: /* @__PURE__ */ new Map(), seen: [] };
-  const isLink2 = readOrDefault(() => lstatSync3(join5(root, SIM_DIR)).isSymbolicLink(), null);
-  if (isLink2) state.digests.set(SIM_DIR, "link");
-  if (isLink2 === false) walk(state, SIM_DIR);
+  const isLink = readOrDefault(() => lstatSync3(join4(root, SIM_DIR)).isSymbolicLink(), null);
+  if (isLink) state.digests.set(SIM_DIR, "link");
+  if (isLink === false) walk(state, SIM_DIR);
   return Object.fromEntries(state.digests);
 };
 var changedSim = (root, phase) => {
@@ -735,14 +715,14 @@ var changedSim = (root, phase) => {
 
 // src/phase/io/scope.ts
 var phaseDirs = (root, phase) => {
-  const base = join6(root, "phases");
+  const base = join5(root, "phases");
   if (!isDirectory(base)) return [];
-  return readdirSync3(base).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join6(base, name)).filter(isDirectory);
+  return readdirSync3(base).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join5(base, name)).filter(isDirectory);
 };
 var phaseDir = (root, phase) => phaseDirs(root, phase)[0] ?? null;
 var scopeText = (root, phase) => {
   const folder = phaseDir(root, phase);
-  return (folder && readText(join6(folder, "scope.md"))) ?? "";
+  return (folder && readText(join5(folder, "scope.md"))) ?? "";
 };
 var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
 var proofRequired = (root, phase) => {
@@ -753,7 +733,7 @@ var signedParts = (root, phase) => {
   const folder = phaseDir(root, phase);
   if (!folder) return null;
   return {
-    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join6(folder, name)) ?? "" })),
+    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join5(folder, name)) ?? "" })),
     locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),
     sim: proofRequired(root, phase) ? simDigests(root) : null
   };
@@ -828,9 +808,6 @@ var configChanged = (root, phase) => {
   return Boolean(signed) && signed !== configHash(root);
 };
 
-// src/phase/roles/applied.ts
-var WORKING = ROLES.filter((role2) => !BEFORE_SIGNATURE.includes(role2));
-
 // src/gate/git-output.ts
 var nulList = (output) => output.split("\0").filter(Boolean);
 
@@ -850,18 +827,9 @@ var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnS
 });
 var LITERAL = ["--literal-pathspecs", "-c", "core.quotePath=false"];
 
-// src/gate/io/budget.ts
-var MAX_COUNTED_BYTES = 1024 * 1024;
-
-// src/gate/checks.ts
-var CHECK_TIMEOUT_MS = 10 * 60 * 1e3;
-
-// src/gate/io/checks.ts
-var MAX_OUTPUT_BYTES2 = 64 * 1024 * 1024;
-
 // src/gate/io/fingerprint.ts
 import { lstatSync as lstatSync4, readlinkSync as readlinkSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { join as join6 } from "node:path";
 
 // src/gate/fingerprint.ts
 var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
@@ -897,7 +865,7 @@ var standIn = (file) => readOrDefault(() => {
 var objectIds = (root, paths) => {
   if (!paths.length) return { hashes: {}, hasTimedOut: false };
   if (paths.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
-  const input = `${paths.map((path) => join7(root, path)).join("\n")}
+  const input = `${paths.map((path) => join6(root, path)).join("\n")}
 `;
   const result = git(root, ["hash-object", "--no-filters", "--stdin-paths"], input);
   const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
@@ -905,7 +873,7 @@ var objectIds = (root, paths) => {
   return { hashes, hasTimedOut: hasTimedOut(result) };
 };
 var contentHashes = (root, paths) => {
-  const looked = paths.map((path) => [path, standIn(join7(root, path))]);
+  const looked = paths.map((path) => [path, standIn(join6(root, path))]);
   const others = looked.flatMap(
     ([path, found]) => found === null ? [] : [[path, found]]
   );
@@ -942,20 +910,8 @@ var readFingerprint = (root, base) => {
 };
 var codeFingerprint = (root, base) => readFingerprint(root, base).fingerprint;
 
-// src/gate/io/tampering.ts
-var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
-var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
-
-// src/gate/snapshot.ts
-var MAX_HASHED_BYTES = 1024 * 1024;
-var MAX_HASHED_TOTAL = 64 * 1024 * 1024;
-var SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1e3;
-
-// src/gate/io/repo.ts
-var MAX_OUTPUT_BYTES3 = 256 * 1024 * 1024;
-
 // src/gate/io/closed.ts
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync2 } from "node:fs";
 var staleScope = (root, phase) => {
   const approval = readJson(approvalFile(root, phase), {});
   const facts = {
@@ -971,14 +927,14 @@ var sinceApproval = (root, phase) => {
   if (configChanged(root, phase)) {
     return { kind: "config-changed", facts: { phase, what: configWhat(root) } };
   }
-  if (existsSync3(gateFile(root, phase))) return { kind: "gate-passed", facts: { phase } };
+  if (existsSync2(gateFile(root, phase))) return { kind: "gate-passed", facts: { phase } };
   return null;
 };
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync3(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
-  if (existsSync3(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
+  if (!existsSync2(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (existsSync2(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
 
@@ -998,119 +954,6 @@ var OWNER_WORDS = [
   ...new Set(ONLINE_ONLY.map((entry) => entry.flag))
 ];
 var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
-
-// src/gate/shell/lexemes.ts
-var LEXEME = new RegExp(
-  [
-    /\\[\s\S]?/,
-    // a backslash and what it stands before
-    /\$\(/,
-    /\$'/,
-    /<<<|&&?|\|\|?/,
-    /[^\\$'"`<>&|;() \t\n]+/,
-    // a run of ordinary characters
-    /[\s\S]/
-  ].map((part) => part.source).join("|"),
-  "gu"
-);
-
-// src/gate/shell/words.ts
-var QUOTE = { none: "", single: "'", double: '"', ansi: "$'" };
-var START = { quote: QUOTE.none, parentheses: 0, around: null, hasOverflowed: false };
-var close = (mode, into) => {
-  if (!mode.around) return mode;
-  into.close();
-  const { quote, parentheses, outer } = mode.around;
-  return { ...mode, quote, parentheses, around: outer };
-};
-var quoted = (mode, quote, into) => {
-  into.add("");
-  return { ...mode, quote };
-};
-var inSingle = (mode, lexeme, into) => {
-  const isClosing = lexeme.endsWith("'") && lexeme.length <= 2;
-  into.add(isClosing ? lexeme.slice(0, -1) : lexeme);
-  return isClosing ? { ...mode, quote: QUOTE.none } : mode;
-};
-var inAnsi = (mode, lexeme, into) => {
-  if (lexeme.startsWith("\\")) {
-    into.add(lexeme.slice(1) || lexeme);
-    return mode;
-  }
-  return inSingle(mode, lexeme, into);
-};
-var escapedInDouble = (lexeme) => {
-  if (lexeme === "\\") return "undefined";
-  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
-};
-var inDouble = (mode, lexeme, into) => {
-  if (lexeme === '"') return { ...mode, quote: QUOTE.none };
-  into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
-  return mode;
-};
-var escaped = (mode, lexeme, into) => {
-  const next = lexeme.slice(1);
-  if (next && next !== "\n") into.add(next);
-  return mode;
-};
-var endCommand = (endsPipeline) => (mode, _lexeme, into) => {
-  into.endCommand(endsPipeline);
-  return mode;
-};
-var endWord = (mode, _lexeme, into) => {
-  into.endWord();
-  return mode;
-};
-var openParenthesis = (mode, _lexeme, into) => {
-  into.endCommand(false);
-  return { ...mode, parentheses: mode.parentheses + 1 };
-};
-var closeParenthesis = (mode, _lexeme, into) => {
-  if (mode.parentheses === 0 && mode.around?.by === "$(") return close(mode, into);
-  into.endCommand(false);
-  return { ...mode, parentheses: Math.max(0, mode.parentheses - 1) };
-};
-var UNQUOTED = /* @__PURE__ */ new Map([
-  ["$'", (mode, _lexeme, into) => quoted(mode, QUOTE.ansi, into)],
-  ["'", (mode, _lexeme, into) => quoted(mode, QUOTE.single, into)],
-  ['"', (mode, _lexeme, into) => quoted(mode, QUOTE.double, into)],
-  [
-    "<<<",
-    (mode, _lexeme, into) => {
-      into.endWord();
-      into.feedNextWord();
-      return mode;
-    }
-  ],
-  [" ", endWord],
-  ["	", endWord],
-  ["<", endWord],
-  [">", endWord],
-  ["&", endCommand(true)],
-  ["&&", endCommand(true)],
-  ["||", endCommand(true)],
-  ["|", endCommand(false)],
-  [";", endCommand(true)],
-  ["\n", endCommand(true)],
-  ["(", openParenthesis],
-  [")", closeParenthesis]
-]);
-var unquoted = (mode, lexeme, into) => {
-  if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
-  const step = UNQUOTED.get(lexeme);
-  if (step) return step(mode, lexeme, into);
-  into.add(lexeme);
-  return mode;
-};
-var BY_QUOTE = {
-  [QUOTE.none]: unquoted,
-  [QUOTE.single]: inSingle,
-  [QUOTE.double]: inDouble,
-  [QUOTE.ansi]: inAnsi
-};
-
-// src/gate/shell/owner-word.ts
-var MAX_READ = 64 * 1024;
 
 // src/hosts/closed-words.ts
 var listOf2 = (files) => {
@@ -1167,13 +1010,14 @@ var closedReason = (root) => {
 };
 
 // src/cli/io/stop.ts
+import { existsSync as existsSync3 } from "node:fs";
 var nudgeFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-stop.json`);
 var building = (root) => {
   if (!isActive(root)) return null;
   const phase = field(loadState(root), "phase");
   if (typeof phase !== "string" || !/^\d{1,3}$/.test(phase)) return null;
-  if (!existsSync4(approvalFile(root, phase))) return null;
-  if (existsSync4(blockFile(root, phase)) || existsSync4(gateFile(root, phase))) return null;
+  if (!existsSync3(approvalFile(root, phase))) return null;
+  if (existsSync3(blockFile(root, phase)) || existsSync3(gateFile(root, phase))) return null;
   return closedReason(root) ? null : phase;
 };
 var failedCommands = (run) => {

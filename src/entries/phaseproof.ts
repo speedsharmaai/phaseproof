@@ -1,6 +1,11 @@
-import { main } from '../cli/io/main';
-import { findRoot } from '../lib/project.mjs';
+import { createEngine, main } from '../cli/io';
+import { findRoot } from '../phase/io';
 
 const start = process.env['CLAUDE_PROJECT_DIR'] || process.cwd();
 const root = process.argv[2] === 'init' ? start : findRoot(start);
-process.exitCode = await main(process.argv.slice(2), { root });
+process.exitCode = await main(process.argv.slice(2), {
+  out: console.log,
+  err: console.error,
+  engine: createEngine((code) => process.exit(code)),
+  root,
+});

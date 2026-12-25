@@ -3,9 +3,6 @@
 // src/entries/run-check.ts
 import { spawn, spawnSync } from "node:child_process";
 
-// src/kernel/paths.ts
-import { isAbsolute, parse, sep } from "node:path";
-
 // src/kernel/results.ts
 var attempt = (run) => {
   try {
@@ -14,9 +11,6 @@ var attempt = (run) => {
     return { ok: false, error };
   }
 };
-
-// src/kernel/paths.ts
-var SEPARATORS = new RegExp(sep === "/" ? "/" : "\\\\", "g");
 
 // src/entries/run-check.ts
 var [command = "", limit] = process.argv.slice(2);

@@ -3,24 +3,30 @@ export {
   SCOPE_LINES,
   approvalFile,
   blockFile,
+  gateFile,
+  ppPath,
+  runFile,
+  scopeCommands,
+  scopeField,
+  scopeList,
+  simHash,
+} from '../../../src/phase/index.ts';
+export {
   changedSim,
   configChanged,
   configHash,
   findRoot,
-  gateFile,
   loadConfig,
   loadState,
-  ppPath,
-  readJson,
-  runFile,
-  samePath,
   scopeBudget,
-  scopeCommands,
-  scopeField,
   scopeHash,
-  scopeList,
-  sha256,
   simDigests,
-  simHash,
+} from '../../../src/phase/io/index.ts';
+export {
+  readJson,
   writeJson,
-} from '../../../src/lib/project.mjs';
+} from '../../../src/kernel/io/index.ts';
+export {
+  samePath,
+  sha256,
+} from '../../../src/kernel/index.ts';
