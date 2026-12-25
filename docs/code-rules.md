@@ -10,7 +10,7 @@ Most rules are checked by a machine, and the last column names which one. "Revie
 |---|---|---|
 | `const` only. No `let`, no `var` | A name means one thing from the line it appears on | Lint |
 | No assignment after creation: no `x.count = 1`, no `count++`, no `+=` | Otherwise a `const` object becomes a `let` with extra steps | Lint. Entry files may set `process.exitCode` |
-| No `Object.assign` onto an object that is already there. Where someone else holds it while it changes, or its keys come from a file, use `setField` | It is the same assignment, and a misspelled key or a wrong type passes the compiler | Lint. A new object and an error's constructor may be filled |
+| No `Object.assign` onto an object that is already there. Where someone else holds it while it changes, a total or the latest of something is carried from one call to the next, or its keys come from a file, use `setField` | It is the same assignment, and a misspelled key or a wrong type passes the compiler | Lint. A new object and an error's constructor may be filled |
 | A function may fill a list, `Map` or `Set` that it created itself, and return it. It never changes one it was given | Copying a list on every step is slow; changing the caller's list is a surprise | Lint for parameters, review for the rest |
 | No changing state at the top of a module. What changes is created by a function and passed on | Tests cannot affect each other through it | Review |
 

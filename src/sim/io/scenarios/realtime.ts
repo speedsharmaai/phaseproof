@@ -1,6 +1,6 @@
 // The realtime step: a WebSocket through the door, one message sent, and a wait for one that
 // matches. Frames that are not JSON or are too large are skipped.
-import { attempt, parseJson, setField } from '../../../kernel';
+import { attempt, parseJson } from '../../../kernel';
 import { fill, subset, type Captures } from '../../scenarios/fill';
 import { MAX_BODY, NODE_22, StepFail } from '../../scenarios/step-fail';
 import type { Playing, Step } from './context';
@@ -23,8 +23,13 @@ type Ending = {
   readonly heard: (heard: Heard) => void;
 };
 
-// How many messages have arrived.
-type Line = { frames: number };
+// The messages that have arrived, counted.
+type Line = { readonly add: () => number; readonly count: () => number };
+
+const countedLine = (): Line => {
+  const frames: string[] = [];
+  return { add: () => frames.push('message'), count: () => frames.length };
+};
 
 const matching = ({ step, captures }: Listening, data: string): { value: unknown } | null => {
   const read = attempt(() => {
@@ -40,13 +45,12 @@ const onFrame =
   (event: MessageEvent): void => {
     const data: unknown = event.data;
     if (typeof data !== 'string' || data.length > MAX_BODY) return;
-    setField(line, 'frames', line.frames + 1);
-    if (line.frames > MAX_FRAMES) {
+    if (line.add() > MAX_FRAMES) {
       ending.fail('too-many', `more than ${MAX_FRAMES} messages arrived and none matched`);
       return;
     }
     const found = matching(listening, data);
-    if (found) ending.heard({ count: line.frames, value: found.value });
+    if (found) ending.heard({ count: line.count(), value: found.value });
   };
 
 type Wiring = { readonly socket: WebSocket; readonly line: Line; readonly ending: Ending };
@@ -54,7 +58,7 @@ type Wiring = { readonly socket: WebSocket; readonly line: Line; readonly ending
 const wire = (listening: Listening, { socket, line, ending }: Wiring): void => {
   const unopened = (): void => ending.fail('unreachable', 'the WebSocket did not open');
   const closed = (): void =>
-    ending.fail('closed', `the connection closed before a message matched (${line.frames} seen)`);
+    ending.fail('closed', `the connection closed before a message matched (${line.count()} seen)`);
   socket.addEventListener('error', unopened);
   socket.addEventListener('close', closed);
   socket.addEventListener('open', () => {
@@ -70,7 +74,7 @@ const listen = (listening: Listening): Promise<Heard> =>
   new Promise((resolve, reject) => {
     const { step } = listening;
     const signal = listening.context.machine.stopper.signal();
-    const line: Line = { frames: 0 };
+    const line = countedLine();
     const opened = attempt(() => new WebSocket(listening.url));
     const over = new AbortController();
     const end = (settle: () => void): void => {
@@ -88,7 +92,7 @@ const listen = (listening: Listening): Promise<Heard> =>
     };
     const timer = setTimeout(
       () => {
-        const within = `within ${String(step['within'])} seconds (${line.frames} seen)`;
+        const within = `within ${String(step['within'])} seconds (${line.count()} seen)`;
         ending.fail('no-message', `no message matched ${within}`);
       },
       Number(step['within']) * 1000,

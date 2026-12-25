@@ -12104,6 +12104,10 @@ var request = async (context, step8, captures2) => {
 
 // src/sim/io/scenarios/realtime.ts
 var MAX_FRAMES = 500;
+var countedLine = () => {
+  const frames = [];
+  return { add: () => frames.push("message"), count: () => frames.length };
+};
 var matching2 = ({ step: step8, captures: captures2 }, data) => {
   const read3 = attempt(() => {
     const value2 = parseJson(data);
@@ -12115,17 +12119,16 @@ var matching2 = ({ step: step8, captures: captures2 }, data) => {
 var onFrame = (listening2, line, ending) => (event) => {
   const data = event.data;
   if (typeof data !== "string" || data.length > MAX_BODY) return;
-  setField(line, "frames", line.frames + 1);
-  if (line.frames > MAX_FRAMES) {
+  if (line.add() > MAX_FRAMES) {
     ending.fail("too-many", `more than ${MAX_FRAMES} messages arrived and none matched`);
     return;
   }
   const found2 = matching2(listening2, data);
-  if (found2) ending.heard({ count: line.frames, value: found2.value });
+  if (found2) ending.heard({ count: line.count(), value: found2.value });
 };
 var wire = (listening2, { socket, line, ending }) => {
   const unopened = () => ending.fail("unreachable", "the WebSocket did not open");
-  const closed2 = () => ending.fail("closed", `the connection closed before a message matched (${line.frames} seen)`);
+  const closed2 = () => ending.fail("closed", `the connection closed before a message matched (${line.count()} seen)`);
   socket.addEventListener("error", unopened);
   socket.addEventListener("close", closed2);
   socket.addEventListener("open", () => {
@@ -12138,7 +12141,7 @@ var wire = (listening2, { socket, line, ending }) => {
 var listen2 = (listening2) => new Promise((resolve7, reject) => {
   const { step: step8 } = listening2;
   const signal = listening2.context.machine.stopper.signal();
-  const line = { frames: 0 };
+  const line = countedLine();
   const opened2 = attempt(() => new WebSocket(listening2.url));
   const over = new AbortController();
   const end = (settle) => {
@@ -12155,7 +12158,7 @@ var listen2 = (listening2) => new Promise((resolve7, reject) => {
   };
   const timer = setTimeout(
     () => {
-      const within3 = `within ${String(step8["within"])} seconds (${line.frames} seen)`;
+      const within3 = `within ${String(step8["within"])} seconds (${line.count()} seen)`;
       ending.fail("no-message", `no message matched ${within3}`);
     },
     Number(step8["within"]) * 1e3
