@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import * as sim from './internals/sim/steps.mjs';
 
@@ -82,6 +84,25 @@ test('a request goes only to a plain path on a door port', (t) => {
   assert.deepEqual(sim.doorTarget(made, { path: '/a' }, {}), { port: 1, path: '/a' });
   for (const path of ['a', '//a', '/a b', '/a#', 7]) assert.throws(() => sim.doorTarget(made, { path }, {}), /plain path/);
   assert.throws(() => sim.doorTarget(made, { path: '/a', door: 'none' }, {}), /no door port/);
+});
+
+test('a request whose step names no method is a GET', async (t) => {
+  const asked = [];
+  const server = createServer((req, res) => (asked.push(req.method), res.end('{}')));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const made = context(t, [{}], { door: { web: server.address().port }, hide: (text) => text });
+  await sim.request(made, { path: '/a' }, {});
+  assert.deepEqual(asked, ['GET']);
+});
+
+test('a build context that is not text is not taken for a folder of the project', (t) => {
+  const root = tempProject(t);
+  const plan = { machine: { root }, options: { images: {} }, project: 'p', tag: 'before', base: 'abc' };
+  const tree = join(root, 'tree');
+  for (const build of [{ dockerfile: 'Dockerfile' }, { context: [root] }]) {
+    assert.throws(() => sim.rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } }), TypeError);
+  }
 });
 
 test('a kind written as a list runs as its name, and any other name is no step', async (t) => {

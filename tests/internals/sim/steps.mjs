@@ -9,3 +9,5 @@ export { marks, receive } from '../../../src/sim/io/scenarios/receive.ts';
 export { doorTarget } from '../../../src/sim/io/scenarios/request.ts';
 export { perform } from '../../../src/sim/io/scenarios/perform.ts';
 export { runScenario } from '../../../src/sim/io/index.ts';
+export { request } from '../../../src/sim/io/scenarios/request.ts';
+export { rewriteModel } from '../../../src/sim/io/scenarios/run-model.ts';

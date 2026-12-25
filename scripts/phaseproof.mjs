@@ -11960,7 +11960,7 @@ var sentFor = (context, step8, captures2) => {
   const body = step8["body"] === void 0 ? void 0 : JSON.stringify(fill(step8["body"], captures2));
   return {
     url: `http://127.0.0.1:${port}${path}`,
-    method: String(step8["method"]),
+    method: step8["method"] === void 0 ? void 0 : String(step8["method"]),
     headers: headersOf(step8, captures2, body !== void 0),
     body,
     seconds: Number(step8["timeout"] ?? DEFAULT_SECONDS3)
@@ -11979,7 +11979,7 @@ var bodyOf = async (response) => {
 };
 var fetched3 = async ({ url, method, headers, body }, signal) => {
   const response = await fetch(url, {
-    method,
+    ...method === void 0 ? {} : { method },
     headers,
     ...body === void 0 ? {} : { body },
     redirect: "manual",
@@ -13138,7 +13138,9 @@ var fromSupplied = (plan, { name, service }, id) => {
   };
 };
 var movedBuild = (plan, { name, build: build2, tree }) => {
-  const rel = within2(plan.machine.root, String(propertyOf(build2, "context")));
+  const context = propertyOf(build2, "context");
+  if (typeof context !== "string") throw new TypeError(`the build of ${name} has no context`);
+  const rel = within2(plan.machine.root, context);
   if (rel === null) {
     refuse2(
       `the build context of ${name} is outside the project, so it cannot be checked out at the base commit`

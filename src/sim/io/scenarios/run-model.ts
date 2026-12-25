@@ -47,7 +47,10 @@ const fromSupplied = (plan: Plan, { name, service }: Named, id: string): Changed
 type Build = { readonly name: string; readonly build: object; readonly tree: string };
 
 const movedBuild = (plan: Plan, { name, build, tree }: Build): object => {
-  const rel = within(plan.machine.root, String(propertyOf(build, 'context')));
+  const context = propertyOf(build, 'context');
+  // Turned into text it would name a folder, under wherever phaseproof was started.
+  if (typeof context !== 'string') throw new TypeError(`the build of ${name} has no context`);
+  const rel = within(plan.machine.root, context);
   if (rel === null) {
     refuse(
       `the build context of ${name} is outside the project, so it cannot be checked out at ` +

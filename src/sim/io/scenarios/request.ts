@@ -28,7 +28,8 @@ export const doorTarget = (context: Playing, step: Step, captures: Captures): Ta
 
 type Sent = {
   readonly url: string;
-  readonly method: string;
+  // A step with none, which only a kind written as a list can be, is a GET.
+  readonly method: string | undefined;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string | undefined;
   readonly seconds: number;
@@ -60,7 +61,7 @@ const sentFor = (context: Playing, step: Step, captures: Captures): Sent => {
     step['body'] === undefined ? undefined : JSON.stringify(fill(step['body'], captures));
   return {
     url: `http://127.0.0.1:${port}${path}`,
-    method: String(step['method']),
+    method: step['method'] === undefined ? undefined : String(step['method']),
     headers: headersOf(step, captures, body !== undefined),
     body,
     seconds: Number(step['timeout'] ?? DEFAULT_SECONDS),
@@ -83,7 +84,7 @@ const bodyOf = async (response: Response): Promise<string> => {
 
 const fetched = async ({ url, method, headers, body }: Sent, signal: AbortSignal) => {
   const response = await fetch(url, {
-    method,
+    ...(method === undefined ? {} : { method }),
     headers,
     ...(body === undefined ? {} : { body }),
     redirect: 'manual',
