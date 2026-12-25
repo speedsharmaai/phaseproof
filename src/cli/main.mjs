@@ -2,11 +2,13 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { allPassed, overBudget } from '../gate/index.ts';
 import { codeFingerprint, measure } from '../gate/io/index.ts';
-import { doctor } from '../install/io/doctor';
+import { doctor } from '../install/io/index';
 import { phrase } from '../hosts/index.ts';
-import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../install/io/install';
-import { hostsTable, formatHosts, LIMITS } from '../install/hosts.ts';
-import { hostDiagnostics } from '../install/io/host-diagnostics';
+import { installHost, hostProblems, uninstallHost } from '../install/io/index';
+import { hostsOther, installedHosts } from '../phase/io/index.ts';
+import { HOST_NAMES } from '../phase/index.ts';
+import { hostsTable, formatHosts, LIMITS } from '../install/index';
+import { hostDiagnostics } from '../install/io/index';
 import { allowProvider, assertWritable, providerRows, removeProvider } from '../lib/providers.mjs';
 import {
   describeFact,
@@ -319,14 +321,14 @@ const commands = {
   install(root, args, out) {
     requireActive(root);
     if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof install <${HOST_NAMES.join('|')}>`);
-    asRefusal(() => installHost(root, args[0], { out }));
+    asRefusal(() => installHost(root, args[0], out));
     out(LIMITS[args[0]].join('\n'));
   },
 
   uninstall(root, args, out) {
     requireActive(root);
     if (args.length !== 1 || !HOST_NAMES.includes(args[0])) refuse(`usage: phaseproof uninstall <${HOST_NAMES.join('|')}>`);
-    asRefusal(() => uninstallHost(root, args[0], { out }));
+    asRefusal(() => uninstallHost(root, args[0], out));
   },
 
   hosts(root, args, out) {

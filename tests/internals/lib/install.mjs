@@ -1,6 +1,3 @@
-export {
-  codexSkill,
-  codexSkills,
-  hostProblems,
-  installedHosts,
-} from '../../../src/install/io/install.ts';
+export { codexSkill } from '../../../src/install/index.ts';
+export { codexSkills, hostProblems } from '../../../src/install/io/index.ts';
+export { installedHosts } from '../../../src/phase/io/index.ts';
