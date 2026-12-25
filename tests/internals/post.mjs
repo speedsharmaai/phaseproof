@@ -1,1 +1,1 @@
-export { respond } from '../../src/cli/post.mjs';
+export { respond } from '../../src/cli/io/post-tool.ts';

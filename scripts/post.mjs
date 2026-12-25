@@ -1899,7 +1899,7 @@ var hostArg = (argv) => {
   return at === -1 ? "claude" : argv[at + 1];
 };
 
-// src/cli/post.mjs
+// src/cli/io/post-tool.ts
 var FILE_TOOLS2 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit"]);
 function respond(raw2, projectDir = void 0, host = "claude") {
   const adapter = HOSTS[host];

@@ -1,4 +1,4 @@
-import { respond } from '../cli/stop.mjs';
+import { respond } from '../cli/io/stop';
 import { readAll } from '../kernel/io';
 
 const raw = await readAll(process.stdin);

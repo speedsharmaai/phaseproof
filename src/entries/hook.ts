@@ -1,4 +1,4 @@
-import { run } from '../cli/hook.mjs';
+import { run } from '../cli/io/pre-tool';
 import { hostArg } from '../hosts/index';
 import { readAll } from '../kernel/io';
 

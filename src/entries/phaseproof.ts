@@ -1,4 +1,4 @@
-import { main } from '../cli/main.mjs';
+import { main } from '../cli/io/main';
 import { findRoot } from '../lib/project.mjs';
 
 const start = process.env['CLAUDE_PROJECT_DIR'] || process.cwd();

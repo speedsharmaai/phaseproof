@@ -1,6 +1,6 @@
-// Built from src/lib/run-check.mjs by `node tooling/build.ts`. Change the source, not this file.
+// Built from src/entries/run-check.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/lib/run-check.mjs
+// src/entries/run-check.ts
 import { spawn, spawnSync } from "node:child_process";
 var [cmd, limit] = process.argv.slice(2);
 var ms = Number(limit);

@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { allPassed, overBudget } from '../gate/index.ts';
-import { codeFingerprint, measure } from '../gate/io/index.ts';
-import { doctor } from '../install/io/index';
-import { phrase } from '../hosts/index.ts';
-import { installHost, hostProblems, uninstallHost } from '../install/io/index';
-import { hostsOther, installedHosts } from '../phase/io/index.ts';
-import { HOST_NAMES } from '../phase/index.ts';
-import { hostsTable, formatHosts, LIMITS } from '../install/index';
-import { hostDiagnostics } from '../install/io/index';
-import { allowProvider, assertWritable, providerRows, removeProvider } from '../lib/providers.mjs';
+import { allPassed, overBudget } from '../../gate/index.ts';
+import { codeFingerprint, measure } from '../../gate/io/index.ts';
+import { doctor } from '../../install/io/index';
+import { phrase } from '../../hosts/index.ts';
+import { installHost, hostProblems, uninstallHost } from '../../install/io/index';
+import { hostsOther, installedHosts } from '../../phase/io/index.ts';
+import { HOST_NAMES } from '../../phase/index.ts';
+import { hostsTable, formatHosts, LIMITS } from '../../install/index';
+import { hostDiagnostics } from '../../install/io/index';
+import { allowProvider, assertWritable, providerRows, removeProvider } from '../../lib/providers.mjs';
 import {
   describeFact,
   factsCovering,
@@ -22,23 +22,23 @@ import {
   runReviews,
   takeLock,
   thirdRoundFailure,
-} from '../reviews/io/index.ts';
-import { RootUnreadable, scanStack } from '../stack/io/index.ts';
-import { formatStack } from '../stack/index.ts';
-import { InitRefusal, simInit } from '../lib/sim/init.mjs';
-import { SimRefusal, simDown, simStatus, simUp } from '../lib/sim/run.mjs';
-import { runEnv, simRun } from '../lib/sim/session.mjs';
-import { simDrift } from '../lib/sim/drift.mjs';
-import { onlineSetup } from '../lib/sim/online.mjs';
-import { onlineSim } from '../gate/index.ts';
-import { simCompare } from '../lib/sim/compare.mjs';
-import { browserDiagnostics, simPullBrowser } from '../lib/sim/browser.mjs';
-import { dockerDiagnostics } from '../lib/sim/env.mjs';
-import { judgeProof, proofCommand } from '../proof/io/index.ts';
-import { ReportRefusal } from '../proof/index.ts';
-import { ManifestError } from '../lib/sim/manifest.mjs';
-import { DockerError } from '../lib/sim/docker.mjs';
-import { EFFORTS, MODELS, PRESETS, ROLES, describeRole, differsFromDefaults, formatRoles, loadRoles } from '../lib/roles.mjs';
+} from '../../reviews/io/index.ts';
+import { RootUnreadable, scanStack } from '../../stack/io/index.ts';
+import { formatStack } from '../../stack/index.ts';
+import { InitRefusal, simInit } from '../../lib/sim/init.mjs';
+import { SimRefusal, simDown, simStatus, simUp } from '../../lib/sim/run.mjs';
+import { runEnv, simRun } from '../../lib/sim/session.mjs';
+import { simDrift } from '../../lib/sim/drift.mjs';
+import { onlineSetup } from '../../lib/sim/online.mjs';
+import { onlineSim } from '../../gate/index.ts';
+import { simCompare } from '../../lib/sim/compare.mjs';
+import { browserDiagnostics, simPullBrowser } from '../../lib/sim/browser.mjs';
+import { dockerDiagnostics } from '../../lib/sim/env.mjs';
+import { judgeProof, proofCommand } from '../../proof/io/index.ts';
+import { ReportRefusal } from '../../proof/index.ts';
+import { ManifestError } from '../../lib/sim/manifest.mjs';
+import { DockerError } from '../../lib/sim/docker.mjs';
+import { EFFORTS, MODELS, PRESETS, ROLES, describeRole, differsFromDefaults, formatRoles, loadRoles } from '../../lib/roles.mjs';
 import {
   approvalFile,
   blockFile,
@@ -63,11 +63,11 @@ import {
   scopeChanged,
   scopeBudget,
   writeJson,
-} from '../lib/project.mjs';
-import { parseVerdict } from '../reviews/index.ts';
-import { Refusal, refuse, listed, describe } from '../closing/index.ts';
-import { addUnionMerge, approvePhase, checkResults, gatePhase } from '../closing/io/index.ts';
-import { signProof } from '../lib/sim/proof.mjs';
+} from '../../lib/project.mjs';
+import { parseVerdict } from '../../reviews/index.ts';
+import { Refusal, refuse, listed, describe } from '../../closing/index.ts';
+import { addUnionMerge, approvePhase, checkResults, gatePhase } from '../../closing/io/index.ts';
+import { signProof } from '../../lib/sim/proof.mjs';
 
 const USAGE = `usage: phaseproof <command>
 

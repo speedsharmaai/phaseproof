@@ -1,9 +1,9 @@
-import { closedReason } from '../hosts/io/index.ts';
-import { recordDocsReview, recordEdit, recordReview, verify } from '../gate/io/index.ts';
-import { recordHistory } from '../reviews/io/index.ts';
-import { hostsOther } from '../phase/io/index.ts';
-import { findRoot, isActive } from '../lib/project.mjs';
-import { describeViolation, HOSTS, hostArg, ownerNotice } from '../hosts/index.ts';
+import { closedReason } from '../../hosts/io/index.ts';
+import { recordDocsReview, recordEdit, recordReview, verify } from '../../gate/io/index.ts';
+import { recordHistory } from '../../reviews/io/index.ts';
+import { hostsOther } from '../../phase/io/index.ts';
+import { findRoot, isActive } from '../../lib/project.mjs';
+import { describeViolation, HOSTS, hostArg, ownerNotice } from '../../hosts/index.ts';
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 

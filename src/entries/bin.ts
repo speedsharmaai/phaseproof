@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { main } from '../cli/main.mjs';
+import { main } from '../cli/io/main';
 import { findRoot } from '../lib/project.mjs';
 
 const start = process.cwd();

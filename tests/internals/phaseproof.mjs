@@ -1,1 +1,1 @@
-export { COMMAND_NAMES, main } from '../../src/cli/main.mjs';
+export { COMMAND_NAMES, main } from '../../src/cli/io/main.ts';

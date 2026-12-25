@@ -9,7 +9,7 @@ export const SHIPPED_ENTRIES = {
   'scripts/stop.mjs': 'src/entries/stop.ts',
   'scripts/session.mjs': 'src/entries/session.ts',
   'scripts/phaseproof.mjs': 'src/entries/phaseproof.ts',
-  'scripts/lib/run-check.mjs': 'src/lib/run-check.mjs',
+  'scripts/lib/run-check.mjs': 'src/entries/run-check.ts',
 } as const;
 
 export const SHIPPED_FOLDERS = ['bin', 'scripts'] as const;

@@ -1,6 +1,6 @@
 // Built from src/entries/stop.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/cli/stop.mjs
+// src/cli/io/stop.ts
 import { existsSync as existsSync4 } from "node:fs";
 
 // src/kernel/hashing.ts
@@ -1152,7 +1152,7 @@ var closedReason = (root) => {
   return closed ? sentence(closed) : null;
 };
 
-// src/cli/stop.mjs
+// src/cli/io/stop.ts
 var nudgeFile = (root, phase) => ppPath(root, "runs", `phase-${phase}-stop.json`);
 function nudge(root, input) {
   if (input.stop_hook_active === true) return null;

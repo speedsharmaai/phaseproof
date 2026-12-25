@@ -1,4 +1,4 @@
-import { respond } from '../cli/post.mjs';
+import { respond } from '../cli/io/post-tool';
 import { hostArg } from '../hosts/index';
 import { readAll } from '../kernel/io';
 

@@ -1,6 +1,6 @@
 // Built from src/entries/phaseproof.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/cli/main.mjs
+// src/cli/io/main.ts
 import { existsSync as existsSync26, mkdirSync as mkdirSync19 } from "node:fs";
 import { spawnSync as spawnSync12 } from "node:child_process";
 
@@ -16334,7 +16334,7 @@ var gatePhase = ({ root: root2, current }, args, tools) => {
 // src/lib/sim/proof.mjs
 var signProof2 = (root2) => signProof({ root: root2, docker: client(root2), stopper: stopper() });
 
-// src/cli/main.mjs
+// src/cli/io/main.ts
 var USAGE5 = `usage: phaseproof <command>
 
   init [--check "<cmd>"]... [--phase NN]

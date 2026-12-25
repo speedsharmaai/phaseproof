@@ -1,6 +1,6 @@
 // Built from src/entries/session.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/cli/session.mjs
+// src/cli/io/session.ts
 import { existsSync as existsSync4, statSync as statSync2 } from "node:fs";
 import { join as join8 } from "node:path";
 
@@ -1107,7 +1107,7 @@ var pruneSeen = (root, nowMs = Date.now()) => {
 // src/reviews/io/brief.ts
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 
-// src/cli/session.mjs
+// src/cli/io/session.ts
 var MAX = 1500;
 var RECORDS_MAX = 1e3;
 var cut = (text, n) => text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");

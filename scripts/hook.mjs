@@ -2211,7 +2211,7 @@ var boundNote = (root, input) => readOrDefault(() => {
 // src/reviews/io/brief.ts
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 
-// src/cli/hook.mjs
+// src/cli/io/pre-tool.ts
 function agentStart(root, call) {
   if (!isActive(root)) return null;
   const updated = roleCall(root, call.toolInput, { phase: currentPhase(root), toolUseId: call.id });
