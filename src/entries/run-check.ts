@@ -1,22 +1,35 @@
+// Runs one check command for the gate, and stops it, with everything it started, when it takes
+// too long or when whoever started it goes away.
 import { spawn, spawnSync } from 'node:child_process';
+import { attempt } from '../kernel';
 
-const [cmd, limit] = process.argv.slice(2);
-const ms = Number(limit);
-const windows = process.platform === 'win32';
-const child = spawn(cmd, { shell: true, detached: !windows, stdio: ['ignore', 'inherit', 'inherit'] });
+const [command = '', limit] = process.argv.slice(2);
+const timeoutMs = Number(limit);
+const isWindows = process.platform === 'win32';
+const child = spawn(command, {
+  shell: true,
+  detached: !isWindows,
+  stdio: ['ignore', 'inherit', 'inherit'],
+});
 
-function stopAll() {
-  try {
-    if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    else process.kill(-child.pid, 'SIGKILL');
-  } catch {}
-}
+// It fails when nothing of it is left, which is what was wanted.
+const stopAll = (): void => {
+  const { pid } = child;
+  if (pid === undefined) return;
+  attempt(() => {
+    if (isWindows) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL');
+  });
+};
 
 const timer = setTimeout(() => {
-  process.stderr.write(`\nphaseproof: timed out after ${Math.round(ms / 1000)} s and was stopped, with everything it started\n`);
+  const seconds = Math.round(timeoutMs / 1000);
+  process.stderr.write(
+    `\nphaseproof: timed out after ${seconds} s and was stopped, with everything it started\n`,
+  );
   stopAll();
   process.exit(124);
-}, ms);
+}, timeoutMs);
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
@@ -33,14 +46,17 @@ const watch = setInterval(() => {
   }
 }, 1000);
 
-child.on('error', (e) => {
+const settled = (): void => {
   clearTimeout(timer);
   clearInterval(watch);
-  process.stderr.write(`phaseproof: ${e.message}\n`);
+};
+
+child.on('error', (error) => {
+  settled();
+  process.stderr.write(`phaseproof: ${error.message}\n`);
   process.exit(1);
 });
 child.on('exit', (code) => {
-  clearTimeout(timer);
-  clearInterval(watch);
+  settled();
   process.exit(code ?? 1);
 });

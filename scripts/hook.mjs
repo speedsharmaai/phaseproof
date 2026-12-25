@@ -5,17 +5,6 @@ var __export = (target, all) => {
     __defProp(target, name6, { get: all[name6], enumerable: true });
 };
 
-// src/hosts/antigravity.ts
-var antigravity_exports = {};
-__export(antigravity_exports, {
-  answer: () => answer2,
-  name: () => name2,
-  read: () => read2
-});
-
-// src/hosts/call.ts
-import { resolve, isAbsolute as isAbsolute2 } from "node:path";
-
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -96,7 +85,16 @@ var toLf = (text3) => text3.replace(/\r\n/g, "\n");
 var endWithNewline = (text3) => text3 && !text3.endsWith("\n") ? `${text3}
 ` : text3;
 
+// src/hosts/antigravity.ts
+var antigravity_exports = {};
+__export(antigravity_exports, {
+  answer: () => answer2,
+  name: () => name2,
+  read: () => read2
+});
+
 // src/hosts/call.ts
+import { resolve, isAbsolute as isAbsolute2 } from "node:path";
 var fieldsOf = (value) => {
   if (value === null || value === void 0) throw new TypeError("the hook message is empty");
   return isRecord(value) ? value : {};
@@ -2211,33 +2209,54 @@ var boundNote = (root, input) => readOrDefault(() => {
 // src/reviews/io/brief.ts
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 
+// src/cli/adapter.ts
+var ADAPTERS = HOSTS;
+var adapterFor = (host) => ADAPTERS[host];
+
 // src/cli/io/pre-tool.ts
-function agentStart(root, call) {
-  if (!isActive(root)) return null;
-  const updated = roleCall(root, call.toolInput, { phase: currentPhase(root), toolUseId: call.id });
-  return updated ? { kind: "update", input: updated } : null;
-}
 var REPORTED = /* @__PURE__ */ new Set(["claude", "codex"]);
 var FROM_FOLDER = /* @__PURE__ */ new Set(["copilot", "gemini", "antigravity"]);
-function gateAnswer(root, host, call) {
-  if (call.tool === "write") return judge({ root, host, write: call.paths, unreadable: call.unreadable, tool: call.toolName });
+var agentStart = ({ call, root }) => {
+  if (!isActive(root)) return null;
+  const input = isRecord(call.toolInput) ? call.toolInput : null;
+  const updated = roleCall(root, input, { phase: currentPhase(root), toolUseId: call.id });
+  return updated ? { kind: "update", input: updated } : null;
+};
+var gateAnswer = ({ call, host, root }) => {
+  if (call.tool === "write") {
+    const { paths, unreadable: unreadable2, toolName: tool } = call;
+    return judge({ root, host, write: paths, unreadable: unreadable2, tool });
+  }
   return call.tool === "shell" ? judge({ root, host, command: call.command }) : ALLOWED;
-}
-function answerCall(adapter, raw2, projectDir, host) {
-  const call = adapter.read(raw2);
-  const root = findRoot((host === "claude" ? projectDir || process.env.CLAUDE_PROJECT_DIR : projectDir) || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : void 0));
-  if (call.tool === "agent") return adapter.answer(agentStart(root, call));
-  const d = allowWhenBroken(() => gateAnswer(root, host, call));
-  if (!d.allow) return adapter.answer({ kind: "deny", reason: d.reason });
-  if (REPORTED.has(host) && (call.tool === "shell" || call.tool === "write" && host === "codex") && isActive(root) && closedReason(root)) snapshot(root, call.id, { background: call.background });
+};
+var isReported = ({ call, host }) => REPORTED.has(host) && (call.tool === "shell" || call.tool === "write" && host === "codex");
+var allowedNote = (asked) => {
+  const { call, host, root } = asked;
+  if (isReported(asked) && isActive(root) && closedReason(root)) {
+    snapshot(root, call.id, { background: call.tool === "shell" && call.background });
+  }
   const note = host === "claude" && isActive(root) ? boundNote(root, call.input) : null;
-  return adapter.answer(note ? { kind: "context", text: note } : null);
-}
-function run2(raw2, projectDir = void 0, host = "claude") {
-  const adapter = HOSTS[host];
+  return note ? { kind: "context", text: note } : null;
+};
+var rootOf = (call, host, projectDir) => {
+  const known = host === "claude" ? projectDir || process.env["CLAUDE_PROJECT_DIR"] : projectDir;
+  const from = known || call.cwd || (FROM_FOLDER.has(host) ? process.cwd() : void 0);
+  if (from !== void 0 && typeof from !== "string") throw new TypeError("not a folder");
+  return `${findRoot(from) ?? ""}`;
+};
+var answerCall = (adapter, host, { raw: raw2, projectDir }) => {
+  const call = adapter.read(raw2);
+  const asked = { call, host, root: rootOf(call, host, projectDir) };
+  if (call.tool === "agent") return adapter.answer(agentStart(asked));
+  const judged = allowWhenBroken(() => gateAnswer(asked));
+  if (!judged.allow) return adapter.answer({ kind: "deny", reason: judged.reason });
+  return adapter.answer(allowedNote(asked));
+};
+var run2 = (raw2, projectDir, host = "claude") => {
+  const adapter = adapterFor(host);
   if (!adapter) return SILENT;
-  return silentWhenBroken(() => answerCall(adapter, raw2, projectDir, host));
-}
+  return silentWhenBroken(() => answerCall(adapter, host, { raw: raw2, projectDir }));
+};
 
 // src/entries/hook.ts
 var raw = await readAll(process.stdin);
