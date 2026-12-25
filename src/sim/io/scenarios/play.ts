@@ -3,7 +3,7 @@ import type { Captures } from '../../scenarios/fill';
 import { StepFail } from '../../scenarios/step-fail';
 import type { Step, StepContext } from './context';
 import { keyOf, marks } from './receive';
-import { go, say, store, type Done, type Result, type Scene } from './step-record';
+import { go, say, store, type Stepped, type Result, type Scene } from './step-record';
 
 const NOTE = 'Note where each topic ends.';
 const UNDO = 'Undo every fault the scenario left active.';
@@ -34,7 +34,7 @@ const goAll = async (
   steps: readonly Step[],
   { sofar, phase }: { readonly sofar: Sofar; readonly phase: Phase },
 ): Promise<Sofar> => {
-  const played: Done[] = [];
+  const played: Stepped[] = [];
   const captured = (): Captures => played.at(-1)?.captures ?? sofar.captures;
   for (const [i, step] of steps.entries()) {
     const label = `${phase.prefix}-${i + 1}`;

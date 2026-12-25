@@ -30,9 +30,9 @@ export const say = ({ context, out }: Scene, line: string): void => {
 
 type Place = { readonly label: string; readonly n: number; readonly captures: Captures };
 
-export type Done = { readonly result: Result; readonly captures: Captures };
+export type Stepped = { readonly result: Result; readonly captures: Captures };
 
-type Outcome = { readonly seen: unknown; readonly failed: StepFail | null };
+type Acted = { readonly seen: unknown; readonly failed: StepFail | null };
 
 const outcomeOf = async (scene: Scene, step: Step, { label, captures }: Place) => {
   const context = { ...scene.context, at: { scenario: scene.name, label } };
@@ -45,7 +45,7 @@ const outcomeOf = async (scene: Scene, step: Step, { label, captures }: Place) =
   }
 };
 
-type Kept = Outcome & { readonly label: string; readonly kept: Captures | null };
+type Kept = Acted & { readonly label: string; readonly kept: Captures | null };
 
 const written = (scene: Scene, step: Step, outcome: Kept): string => {
   const { label, seen, failed, kept } = outcome;
@@ -75,7 +75,7 @@ const capturedBy = (step: Step, seen: unknown, captures: Captures) => {
   return { kept, captures: Object.assign(Object.create(null), captures, added) };
 };
 
-export const go = async (scene: Scene, step: Step, place: Place): Promise<Done> => {
+export const go = async (scene: Scene, step: Step, place: Place): Promise<Stepped> => {
   const { stopper } = scene.context.machine;
   await stopper.settle(undefined);
   const started = new Date();

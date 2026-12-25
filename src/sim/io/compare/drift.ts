@@ -54,9 +54,9 @@ const lastRun = (root: string, online: boolean): RunRecord | null => {
   return taken.toSorted((a, b) => when(a).localeCompare(when(b))).at(-1) ?? null;
 };
 
-type Asked = { readonly scenario: string; readonly api: string; readonly calls: unknown };
+type ApiCalls = { readonly scenario: string; readonly api: string; readonly calls: unknown };
 
-const keptFor = (root: string, { record }: RunRecord, asked: Asked): unknown => {
+const keptFor = (root: string, { record }: RunRecord, asked: ApiCalls): unknown => {
   const { scenario, api, calls } = asked;
   const run = propertyOf(record, 'run');
   if (typeof run !== 'string') throw new TypeError('the run of a record is not a name');

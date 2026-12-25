@@ -12,14 +12,12 @@ import { describe, judge } from '../../compare/report';
 import type { Three } from '../../compare/screens';
 import type { Verdict } from '../../compare/verdict';
 import { loadScenarios } from '../scenarios/load';
-import { runsDir, type RunEnv } from '../scenarios/run-env';
+import { type Out, runsDir, type RunEnv } from '../scenarios/run-env';
 import type { Done } from '../scenarios/run-finish';
 import { loadRun, type ToRun } from '../scenarios/run-load';
 import { runOnce } from '../scenarios/run-once';
 import { addWorktree, type Worktree } from '../scenarios/run-worktree';
 import { compareScenario } from './captures';
-
-type Out = (line: string) => void;
 
 // The last finished compare of a phase, whether it held or not: what a report is built from
 // without running anything.

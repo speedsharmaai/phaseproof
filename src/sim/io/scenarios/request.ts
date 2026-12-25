@@ -149,7 +149,7 @@ const seenOf = (context: Playing, step: Step, { response, raw }: Answer) => {
   };
 };
 
-type Seen = ReturnType<typeof seenOf>;
+type SeenAnswer = ReturnType<typeof seenOf>;
 
 const checkStatus = (want: unknown, status: number): void => {
   const statuses: readonly unknown[] = [propertyOf(want, 'status') ?? []].flat();
@@ -158,7 +158,7 @@ const checkStatus = (want: unknown, status: number): void => {
   }
 };
 
-const checkAnswer = (want: unknown, seen: Seen, captures: Captures): void => {
+const checkAnswer = (want: unknown, seen: SeenAnswer, captures: Captures): void => {
   checkStatus(want, seen.status);
   const fields = Object.entries(propertyOf(want, 'json') ?? {});
   const paths = Object.fromEntries(fields.map(([path, value]) => [`json.${path}`, value]));

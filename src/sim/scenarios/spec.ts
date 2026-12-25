@@ -4,7 +4,7 @@ import { parseJson, setField } from '../../kernel';
 import { readFlow } from './spec-flow';
 import { scalar, SpecError } from './spec-value';
 
-type Row = { readonly indent: number; readonly text: string };
+type SpecRow = { readonly indent: number; readonly text: string };
 
 type Frame = { readonly indent: number } & (
   | { readonly kind: 'list'; readonly out: unknown[] }
@@ -14,25 +14,25 @@ type Frame = { readonly indent: number } & (
 
 const inline = (text: string): unknown => (/^[[{]/.test(text) ? readFlow(text) : scalar(text));
 
-const rowsOf = (text: string): readonly Row[] =>
+const rowsOf = (text: string): readonly SpecRow[] =>
   text
     .split('\n')
     .map((line) => line.replace(/(^|\s)#.*$/, ''))
     .filter((line) => line.trim() && line.trim() !== '---')
     .map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }));
 
-const isItem = (row: Row): boolean => row.text.startsWith('- ');
+const isItem = (row: SpecRow): boolean => row.text.startsWith('- ');
 
-const openFrame = (row: Row): Frame =>
+const openFrame = (row: SpecRow): Frame =>
   isItem(row)
     ? { kind: 'list', indent: row.indent, out: [] }
     : { kind: 'map', indent: row.indent, out: {}, waiting: [] };
 
-const accepts = (frame: Frame, row: Row): boolean =>
+const accepts = (frame: Frame, row: SpecRow): boolean =>
   row.indent === frame.indent && (frame.kind === 'list') === isItem(row);
 
 // Gives the key that waits its value: the block that starts on this row, or nothing.
-const settleKey = (frames: Frame[], row: Row): void => {
+const settleKey = (frames: Frame[], row: SpecRow): void => {
   const frame = frames.at(-1);
   if (frame?.kind !== 'map') return;
   const key = frame.waiting.pop();
@@ -48,7 +48,7 @@ const settleKey = (frames: Frame[], row: Row): void => {
 };
 
 // Closes every block this row is not part of. Only the blocks that close are looked at.
-const closeBlocks = (frames: Frame[], row: Row): void => {
+const closeBlocks = (frames: Frame[], row: SpecRow): void => {
   const at = frames.findLastIndex(
     (frame) => accepts(frame, row) || (frame.kind === 'map' && row.indent > frame.indent),
   );
@@ -59,7 +59,7 @@ const closeBlocks = (frames: Frame[], row: Row): void => {
   frames.splice(at + 1);
 };
 
-const entryRow = (frame: Extract<Frame, { readonly kind: 'map' }>, row: Row): void => {
+const entryRow = (frame: Extract<Frame, { readonly kind: 'map' }>, row: SpecRow): void => {
   const match = /^("[^"]*"|'[^']*'|[^:]+?):(?:\s+(.*))?$/.exec(row.text);
   if (!match) throw new SpecError(`cannot read this line: ${row.text}`);
   const [, name = '', rest] = match;
@@ -69,7 +69,7 @@ const entryRow = (frame: Extract<Frame, { readonly kind: 'map' }>, row: Row): vo
 };
 
 // "- key: value" starts a map two columns further in.
-const itemRow = (frames: Frame[], frame: Extract<Frame, { kind: 'list' }>, row: Row): void => {
+const itemRow = (frames: Frame[], frame: Extract<Frame, { kind: 'list' }>, row: SpecRow): void => {
   const rest = row.text.slice(2);
   if (!/^[\w"'][^:]*:(\s|$)/.test(rest) || /^[[{]/.test(rest)) {
     frame.out.push(inline(rest));
@@ -82,7 +82,7 @@ const itemRow = (frames: Frame[], frame: Extract<Frame, { kind: 'list' }>, row: 
   if (child.kind === 'map') entryRow(child, inner);
 };
 
-const readRow = (frames: Frame[], row: Row): void => {
+const readRow = (frames: Frame[], row: SpecRow): void => {
   settleKey(frames, row);
   closeBlocks(frames, row);
   const frame = frames.at(-1);
@@ -97,7 +97,7 @@ const settleLast = (frame: Frame | undefined): void => {
   if (key !== undefined) setField(frame.out, key, null);
 };
 
-const readBlocks = (rows: readonly Row[]): unknown => {
+const readBlocks = (rows: readonly SpecRow[]): unknown => {
   const [first] = rows;
   if (!first) throw new SpecError('the spec is empty');
   const root = openFrame(first);

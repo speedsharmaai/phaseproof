@@ -46,11 +46,11 @@ const load = (root: string, file: string, listed: Listed): Loaded => {
   return { name, file: rel, scenario };
 };
 
-type Outcome =
+type Loading =
   | { readonly kind: 'loaded'; readonly found: Loaded }
   | { readonly kind: 'refused'; readonly line: string };
 
-const outcomeOf = (root: string, file: string, listed: Listed): Outcome => {
+const outcomeOf = (root: string, file: string, listed: Listed): Loading => {
   try {
     return { kind: 'loaded', found: load(root, file, listed) };
   } catch (error) {

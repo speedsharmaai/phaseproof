@@ -8,7 +8,7 @@ import type { Image } from '../../scenarios/run-record';
 import { propertyOf } from '../../scenarios/property';
 import type { Plan } from './run-plan';
 
-export type Sources = {
+export type BeforeImages = {
   // The id of the image supplied for each service named with --before-image.
   readonly supplied: Readonly<Record<string, string>>;
   // The checkout of the base commit, or null to build the code as it is.
@@ -70,7 +70,11 @@ const builtHere = (plan: Plan, { name, service }: Named, tree: string | null): C
   return { service: { ...service, ...moved, image }, built: { how } };
 };
 
-const changed = (plan: Plan, sources: Sources, [name, service]: [string, unknown]): Changed => {
+const changed = (
+  plan: Plan,
+  sources: BeforeImages,
+  [name, service]: [string, unknown],
+): Changed => {
   if (service === null || service === undefined) {
     throw new TypeError(`the rendered compose file has no settings for ${name}`);
   }
@@ -81,7 +85,7 @@ const changed = (plan: Plan, sources: Sources, [name, service]: [string, unknown
   return { service, built: null };
 };
 
-export const rewriteModel = (plan: Plan, sources: Sources, model: Fields): Rewritten => {
+export const rewriteModel = (plan: Plan, sources: BeforeImages, model: Fields): Rewritten => {
   const services = model['services'];
   const all = Object.entries(Object(services ?? {})).map(
     (entry) => [entry[0], changed(plan, sources, entry)] as const,

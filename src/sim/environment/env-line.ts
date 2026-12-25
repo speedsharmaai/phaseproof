@@ -21,7 +21,7 @@ export type Line = {
   readonly inQuotes: Uint8Array;
 };
 
-type Marks = RegExpStringIterator<RegExpExecArray>;
+export type Marks = RegExpStringIterator<RegExpExecArray>;
 
 // Where the quote closes, reading on from where it opened. A backslash takes the character after it,
 // except between single quotes.

@@ -52,7 +52,7 @@ const isBrowserStep = (step: Step): step is Step & BrowserStep =>
   (step['viewport'] === undefined || typeof step['viewport'] === 'string') &&
   (step['timeout'] === undefined || typeof step['timeout'] === 'number');
 
-type Place = {
+type BrowserWiring = {
   readonly plan: Plan;
   readonly browser: BrowserRun | null;
   readonly base: Omit<StepContext, 'browser'>;
@@ -60,7 +60,7 @@ type Place = {
   readonly evidence: Entry[];
 };
 
-const browserStep = ({ plan, browser, base, evidence }: Place): StepContext['browser'] => {
+const browserStep = ({ plan, browser, base, evidence }: BrowserWiring): StepContext['browser'] => {
   // The steps the browser has run for, one entry a run.
   const runs: string[] = [];
   return async (step, at) => {

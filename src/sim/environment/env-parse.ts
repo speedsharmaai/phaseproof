@@ -32,10 +32,10 @@ const positionOf = (file: File, line: Line, at: Inside & { readonly i: number })
   return { ...at, line, next, following, settings: file.settings };
 };
 
-type Row = { readonly values: readonly Found[]; readonly open: Continued };
+type RowRead = { readonly values: readonly Found[]; readonly open: Continued };
 
 // Every value of every assignment on the line, each name and value once.
-const allOn = (position: Position, open: Continued): Row => {
+const allOn = (position: Position, open: Continued): RowRead => {
   const found: Found[] = [];
   const starts = [0, ...position.next.slice(0, MAX_PER_LINE - 1)];
   const last = starts.reduce(
@@ -53,7 +53,7 @@ const allOn = (position: Position, open: Continued): Row => {
 };
 
 // open: the quoted value an earlier line left open.
-const readRow = (file: File, i: number, open: Continued): Row => {
+const readRow = (file: File, i: number, open: Continued): RowRead => {
   const text = file.lines[i] ?? '';
   const inside = i <= open.until;
   const closes = inside && i === open.until ? open.at : -1;

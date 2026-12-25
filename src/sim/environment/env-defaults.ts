@@ -7,7 +7,7 @@ import type { Crowded } from './env-types';
 const PIECE = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?|\}|[^$}]+|\$/g;
 
 // Called with the variable a default stands in for, and the default.
-export type Seen = (name: string | undefined, fallback: string) => void;
+export type OnDefault = (name: string | undefined, fallback: string) => void;
 
 type Frame = {
   readonly as: string;
@@ -16,7 +16,7 @@ type Frame = {
   readonly text: string;
 };
 
-type Calls = { readonly crowded: Crowded; readonly seen: Seen };
+type Calls = { readonly crowded: Crowded; readonly seen: OnDefault };
 
 type Scan = { readonly open: Frame[]; readonly found: string[] };
 
@@ -52,7 +52,7 @@ const take = (scan: Scan, found: RegExpExecArray, calls: Calls): void => {
 export const withDefaults = (
   value: string,
   crowded: Crowded = () => {},
-  seen: Seen = () => {},
+  seen: OnDefault = () => {},
 ): string[] => {
   if (!value.includes('${')) return [];
   const root: Frame = { as: '', name: undefined, isDefault: false, text: '' };

@@ -44,11 +44,11 @@ export type Executed = { readonly exit: number; readonly output: string; readonl
 
 const MISSING = /executable file not found|no such file or directory: unknown/i;
 
-type Command = { readonly service: unknown; readonly argv: readonly unknown[] };
+type ExecCommand = { readonly service: unknown; readonly argv: readonly unknown[] };
 
 const refuseBroken = (
   ran: DockerResult,
-  { service, argv }: Command,
+  { service, argv }: ExecCommand,
   { seconds, max }: Required<Limit>,
 ): void => {
   if (ran.cut) {
@@ -69,7 +69,7 @@ const refuseBroken = (
 // One command inside a service of the simulation.
 export const exec = async (
   context: StepContext,
-  command: Command,
+  command: ExecCommand,
   { seconds = 60, max = MAX_BODY }: Limit = {},
 ): Promise<Executed> => {
   const { root, docker } = context.machine;

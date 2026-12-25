@@ -82,13 +82,13 @@ type Sorted = {
   readonly same: Value[];
 };
 
-export type Compared = {
+export type Judged = {
   readonly name: string;
   readonly captures: readonly [Captures, Captures, Captures];
   readonly screens: readonly Screen[];
 };
 
-const sorted = ({ name, captures }: Compared, rules: Noise): Sorted => {
+const sorted = ({ name, captures }: Judged, rules: Noise): Sorted => {
   const out: Sorted = { changed: [], noisy: [], same: [] };
   for (const { capture, field, values } of fieldsSeen(captures)) {
     const rule = rules.find(
@@ -103,7 +103,7 @@ const sorted = ({ name, captures }: Compared, rules: Noise): Sorted => {
   return out;
 };
 
-export const verdictOf = (compared: Compared, rules: Noise): Verdict => {
+export const verdictOf = (compared: Judged, rules: Noise): Verdict => {
   const { name, screens } = compared;
   const { changed, noisy, same } = sorted(compared, rules);
   const isNoisy = noisy.length > 0 || screens.some((screen) => screen.status === 'noisy');

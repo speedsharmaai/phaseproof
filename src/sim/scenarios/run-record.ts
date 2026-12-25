@@ -30,7 +30,7 @@ export type BrowserNote =
       readonly imageId: string;
     };
 
-export type Seen = { readonly kind: string; readonly large?: unknown };
+export type EvidenceKind = { readonly kind: string; readonly large?: unknown };
 
 export type Seal = {
   readonly start: { readonly sealed: boolean; readonly probe: unknown };
@@ -55,7 +55,7 @@ export type RunRecord = {
   readonly used: Readonly<Record<string, { readonly image: unknown; readonly id: unknown }>>;
   readonly scenarios: readonly ScenarioEnd[];
   readonly browser?: BrowserNote;
-  readonly evidence?: readonly Seen[];
+  readonly evidence?: readonly EvidenceKind[];
   readonly counts: boolean;
   readonly why: readonly string[];
 };

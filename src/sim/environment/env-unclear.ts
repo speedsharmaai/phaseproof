@@ -1,6 +1,8 @@
 // A value written in a way the readings may get wrong, so the report names its variable instead of
 // staying silent.
 
+import type { Marks } from './env-line';
+
 export type Extent = {
   // Where the next assignment starts.
   readonly end: number;
@@ -17,12 +19,10 @@ type At = {
 };
 
 // True or false ends the look; null goes on.
-type Verdict = boolean | null;
+type Answer = boolean | null;
 
 // Only these can change the answer: between them nothing happens.
 const MARKS = /\\[\s\S]|["'`$\\#<>\n]/g;
-
-type Marks = RegExpStringIterator<RegExpExecArray>;
 
 // Each character of a mark by itself, also the two of an escape.
 const charsOf = (text: string, { 0: mark, index }: RegExpExecArray): readonly At[] => {
@@ -34,13 +34,13 @@ const charsOf = (text: string, { 0: mark, index }: RegExpExecArray): readonly At
 const isSubstitution = ({ text, char, index }: At): boolean =>
   char === '`' || (char === '$' && text[index + 1] === '(');
 
-const afterClosing = ({ text, index }: At): Verdict => {
+const afterClosing = ({ text, index }: At): Answer => {
   const next = text[index + 1];
   return next !== undefined && !/[\s;&|)]/.test(next) ? true : null;
 };
 
 // undefined: the quote is still open.
-const quotedAt = (at: At, quote: string): Verdict | undefined => {
+const quotedAt = (at: At, quote: string): Answer | undefined => {
   if (quote !== "'") {
     if (at.isEscaped) return undefined;
     if (isSubstitution(at)) return true;
@@ -49,7 +49,7 @@ const quotedAt = (at: At, quote: string): Verdict | undefined => {
 };
 
 // Reads on to the quote that closes this one.
-const inQuote = (marks: Marks, text: string, quote: string): Verdict => {
+const inQuote = (marks: Marks, text: string, quote: string): Answer => {
   for (const mark of marks) {
     for (const at of charsOf(text, mark)) {
       const verdict = quotedAt(at, quote);
@@ -71,13 +71,13 @@ const isShellSyntax = ({ text, char, index }: At): boolean => {
 
 // A quote opens a value when it starts it. A shell reads one anywhere, and one inside a word
 // joins two parts, which the readings do not follow. Answers the quote that was opened.
-const opening = ({ text, char, index }: At, shell: boolean): Verdict | string => {
+const opening = ({ text, char, index }: At, shell: boolean): Answer | string => {
   if ((char !== '"' && char !== "'") || (!shell && index)) return null;
   if (index && !/\s/.test(text.charAt(index - 1))) return true;
   return char;
 };
 
-const outside = (at: At, { end, shell }: Extent): Verdict | string => {
+const outside = (at: At, { end, shell }: Extent): Answer | string => {
   const { text, char, index } = at;
   if (isOver(at, end)) return false;
   if (isSubstitution(at) || (char === '$' && text[index + 1] === "'")) return true;

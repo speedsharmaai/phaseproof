@@ -40,12 +40,12 @@ export type Faults = {
   readonly undoAll: (by: string) => readonly string[];
 };
 
-type Run = Simulated & {
+type Faulting = Simulated & {
   readonly ledger: Ledger;
   readonly playing: () => string;
 };
 
-const undoMapping = (run: Run, { api = '', mapping }: Fault): string | null => {
+const undoMapping = (run: Faulting, { api = '', mapping }: Fault): string | null => {
   const code = askMock(run, { api, method: 'DELETE', path: `mappings/${mapping}` });
   if (code === '200' || code === '404') return null;
   return `the ${api} mock did not remove the fault (answered ${code})`;
@@ -53,7 +53,7 @@ const undoMapping = (run: Run, { api = '', mapping }: Fault): string | null => {
 
 // Answers why it could not be undone, or null. A container that no longer exists has nothing left
 // to undo.
-const undoOne = (run: Run, fault: Fault): string | null => {
+const undoOne = (run: Faulting, fault: Fault): string | null => {
   if (fault.mapping) return undoMapping(run, fault);
   const service = String(fault.service);
   const id = containerOf(run, service);
@@ -67,7 +67,7 @@ const undoOne = (run: Run, fault: Fault): string | null => {
   return `docker could not ${undo} ${service}: ${tail(result.stderr, 2)}`;
 };
 
-const undone = (run: Run, fault: Fault, by: string): void => {
+const undone = (run: Faulting, fault: Fault, by: string): void => {
   const bad = undoOne(run, fault);
   if (bad) throw new FaultError('undo', bad);
   run.ledger.end(fault, by);
@@ -75,7 +75,7 @@ const undone = (run: Run, fault: Fault, by: string): void => {
 
 type Aimed = { readonly service: string; readonly id: string };
 
-const aimAt = (run: Run, step: FaultStep): Aimed => {
+const aimAt = (run: Faulting, step: FaultStep): Aimed => {
   const service = String(step.service).trim();
   if (!Object.hasOwn(run.manifest.services, service)) {
     const named = service.slice(0, 60);
@@ -86,7 +86,7 @@ const aimAt = (run: Run, step: FaultStep): Aimed => {
   return { service, id };
 };
 
-const startOnService = (run: Run, action: string, { service, id }: Aimed): void => {
+const startOnService = (run: Faulting, action: string, { service, id }: Aimed): void => {
   const cut = action === 'disconnect';
   const aliases = cut ? { aliases: aliasesOf(run, id) } : {};
   const fault = run.ledger.begin({ action, service, ...aliases }, run.playing());
@@ -100,7 +100,7 @@ const startOnService = (run: Run, action: string, { service, id }: Aimed): void 
   throw new FaultError('docker', `docker could not ${action} ${service}: ${said}`);
 };
 
-const onService = (run: Run, step: FaultStep): object => {
+const onService = (run: Faulting, step: FaultStep): object => {
   const aimed = aimAt(run, step);
   const { action } = step;
   const { service } = aimed;
@@ -122,7 +122,7 @@ const onService = (run: Run, step: FaultStep): object => {
   return { action, service };
 };
 
-const onMock = (run: Run, step: FaultStep): object => {
+const onMock = (run: Faulting, step: FaultStep): object => {
   const { action, api = '', path } = step;
   if (action === 'restore') {
     const mine = run.ledger.active().filter((fault) => fault.api === step.api);
@@ -149,7 +149,7 @@ export type FaultContext = {
 export const createFaults = ({ machine, manifest, online }: FaultContext): Faults => {
   const now = { scenario: '' };
   const playing = (): string => now.scenario;
-  const run: Run = {
+  const run: Faulting = {
     machine,
     manifest,
     project: projectName(machine.root),

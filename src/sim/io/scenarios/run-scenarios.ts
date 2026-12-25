@@ -10,8 +10,7 @@ import type { Playable } from './run-context';
 import type { Ready } from './run-load';
 import type { Plan } from './run-plan';
 import { warmMocks } from './run-warm';
-
-type Out = (line: string) => void;
+import type { Out } from './run-env';
 
 // Asked before each scenario, so a call of an earlier one is not counted again.
 type Clearing = { readonly compose: readonly string[]; readonly name: string; readonly out: Out };
@@ -35,11 +34,11 @@ const clearJournals = (plan: Plan, { compose, name, out }: Clearing): void => {
   }
 };
 
-type Playing = Playable & { readonly out: Out };
+type PlayAll = Playable & { readonly out: Out };
 
 const playOne = async (
   plan: Plan,
-  { context, out }: Playing,
+  { context, out }: PlayAll,
   { name, file, scenario }: Ready,
 ): Promise<ScenarioEnd> => {
   const played = await plan.machine.stopper.settle(runScenario(context, { name, scenario }, out));

@@ -1,7 +1,11 @@
 // The request journal a mock answers with.
 import { isRecord, parseJson } from '../../kernel';
 
-export type Seen = { readonly method: unknown; readonly url: unknown; readonly status: unknown };
+export type JournalCall = {
+  readonly method: unknown;
+  readonly url: unknown;
+  readonly status: unknown;
+};
 
 const fieldOf = (value: unknown, name: string): unknown =>
   isRecord(value) ? value[name] : undefined;
@@ -16,7 +20,7 @@ export const journalRequests = (text: string): readonly unknown[] => {
   return requests;
 };
 
-const seenOf = (entry: unknown): Seen => {
+const seenOf = (entry: unknown): JournalCall => {
   if (entry === null) throw new TypeError('the journal holds an empty request');
   const request = fieldOf(entry, 'request');
   const status =
@@ -30,4 +34,5 @@ const seenOf = (entry: unknown): Seen => {
   };
 };
 
-export const parseJournal = (text: string): readonly Seen[] => journalRequests(text).map(seenOf);
+export const parseJournal = (text: string): readonly JournalCall[] =>
+  journalRequests(text).map(seenOf);

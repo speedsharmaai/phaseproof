@@ -9,10 +9,9 @@ import { buildImage, type BuiltImage } from '../browser/image';
 import { checkFiles } from '../browser/test-files';
 import type { Machine } from '../environment/machine';
 import { simUp, type Simulation } from '../environment/up';
-import { rewriteModel, type Sources } from './run-model';
+import { rewriteModel, type BeforeImages } from './run-model';
 import type { Plan } from './run-plan';
-
-type Out = (line: string) => void;
+import type { Out } from './run-env';
 
 export type BrowserRun = {
   readonly spec: BrowserSpec;
@@ -76,7 +75,7 @@ const announce = ({ tag, base, options }: Plan, out: Out): void => {
   );
 };
 
-export const startUp = async (plan: Plan, sources: Sources, out: Out): Promise<Started> => {
+export const startUp = async (plan: Plan, sources: BeforeImages, out: Out): Promise<Started> => {
   const { machine, runId, options } = plan;
   const { online } = options;
   const held: { built: Readonly<Record<string, Image>> } = { built: {} };

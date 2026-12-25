@@ -7,14 +7,12 @@ import { onlineSetup, type OnlineIo } from '../environment/online';
 import { teardown } from '../environment/teardown';
 import { registerCleanup, type Held } from './run-cleanup';
 import { playable } from './run-context';
-import type { RunEnv } from './run-env';
+import type { Out, RunEnv } from './run-env';
 import { finishRun, versionsOf, type Done } from './run-finish';
 import { planRun, type Options, type Plan } from './run-plan';
 import { playAll } from './run-scenarios';
 import { browserFor, imageIds, startUp } from './run-up';
 import { addWorktree } from './run-worktree';
-
-type Out = (line: string) => void;
 
 // The checkout to build the old code from. One made here is the run's to remove.
 const checkout = ({ machine, options, base }: Plan, held: Held): string | null => {
@@ -57,13 +55,13 @@ export const runOnce = async (env: RunEnv, options: Options, out: Out): Promise<
   }
 };
 
-export type Command = {
+export type SimCommand = {
   readonly args: readonly string[];
   readonly out: Out;
   readonly io?: OnlineIo | undefined;
 };
 
-export const simRun = async (env: RunEnv, { args, out, io = {} }: Command): Promise<void> => {
+export const simRun = async (env: RunEnv, { args, out, io = {} }: SimCommand): Promise<void> => {
   const { online: isOnline, ...parsed } = parseRunArgs(args);
   const online = isOnline ? await onlineSetup(env.root, out, io) : null;
   const { record } = await runOnce(env, { ...parsed, online }, out);
