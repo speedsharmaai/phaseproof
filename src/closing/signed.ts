@@ -1,25 +1,10 @@
-// The outside code reviewers an approval signed, as the script wrote them.
+// The outside code reviewers an approval signed. What is stored is handed on as it is, so that a
+// damaged entry is judged the way it always was.
 import { field, isRecord, listOf, needed } from '../kernel';
-import type { Outside } from '../phase';
-import { refuse } from './refusal';
+import type { StoredReviewer } from '../reviews';
 
-const isOptionalText = (value: unknown): boolean =>
-  value === undefined || value === null || typeof value === 'string';
-
-const isCodeReviewer = (value: unknown): value is Outside =>
-  isRecord(value) &&
-  value['role'] === 'code-reviewer' &&
-  typeof value['provider'] === 'string' &&
-  typeof value['model'] === 'string' &&
-  typeof value['required'] === 'boolean' &&
-  isOptionalText(value['settings']);
-
-export const signedCodeReviewers = (approval: unknown): readonly Outside[] => {
-  const signed = listOf(field(approval, 'outside') ?? []).filter(
-    (entry) => needed(entry, 'role') === 'code-reviewer',
-  );
-  if (!signed.every(isCodeReviewer)) {
-    refuse('the outside reviewers in the approval cannot be read. The owner approves again');
-  }
-  return signed;
-};
+export const signedCodeReviewers = (approval: unknown): readonly StoredReviewer[] =>
+  listOf(field(approval, 'outside') ?? [])
+    .filter((entry) => needed(entry, 'role') === 'code-reviewer')
+    .filter(isRecord)
+    .map(({ provider, model, required, settings }) => ({ provider, model, required, settings }));

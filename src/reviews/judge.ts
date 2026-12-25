@@ -1,10 +1,18 @@
 // Whether an outside review on record counts for the gate, and if not, what is wrong with it.
 import { sha256 } from '../kernel';
-import { where, type LedgerEntry, type Outside, type Provider } from '../phase';
+import { where, type LedgerEntry, type Provider } from '../phase';
 import { verdictOf } from './verdict';
 
+// A signed reviewer as the approval holds it, which can be anything once the file is edited.
+export type StoredReviewer = {
+  readonly provider: unknown;
+  readonly model: unknown;
+  readonly required: unknown;
+  readonly settings?: unknown;
+};
+
 export type Provenance = {
-  readonly reviewer: Outside;
+  readonly reviewer: StoredReviewer;
   readonly kind: string;
   readonly last: LedgerEntry | undefined;
   readonly provider: Provider | undefined;
@@ -41,7 +49,7 @@ export const askedProblem = ({
 };
 
 export type StoredReview = {
-  readonly reviewer: Outside;
+  readonly reviewer: StoredReviewer;
   readonly kind: string;
   readonly last: LedgerEntry;
   readonly text: string | null;
@@ -52,10 +60,10 @@ export type Finding = { readonly why: string | null; readonly warning: string | 
 
 const failing = (why: string): Finding => ({ why, warning: null });
 
-export const nameOf = ({ required, provider, model }: Outside): string =>
+export const nameOf = ({ required, provider, model }: StoredReviewer): string =>
   `${required ? 'required' : 'advisory'} outside reviewer ${provider} (${model})`;
 
-const saidNo = (reviewer: Outside, text: string): Finding => {
+const saidNo = (reviewer: StoredReviewer, text: string): Finding => {
   const { verdict, blockers } = verdictOf(text);
   if (verdict === 'PASS') return { why: null, warning: null };
   const first = blockers[0] ? `: ${blockers[0].trim()}` : '';

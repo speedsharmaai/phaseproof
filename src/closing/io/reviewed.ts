@@ -3,10 +3,10 @@ import { fingerprintOf, reviewDrift } from '../../gate/io';
 import type { ReviewDrift } from '../../gate';
 import { field } from '../../kernel';
 import { readText } from '../../kernel/io';
-import { reviewFile, type Outside } from '../../phase';
+import { reviewFile } from '../../phase';
 import { proofRequired, unsignedStart } from '../../phase/io';
 import { judgeProof, type Judgement } from '../../proof/io';
-import type { FirstReview } from '../../reviews';
+import type { FirstReview, StoredReviewer } from '../../reviews';
 import { firstReviewer, judgeOutside, type OutsideJudged } from '../../reviews/io';
 import { refuse } from '../refusal';
 import { signedCodeReviewers } from '../signed';
@@ -78,14 +78,17 @@ export const codeAsReviewed = (gated: Gated, { code, first }: Reviews): ReviewDr
   return drift;
 };
 
-const judgedOutside = (gated: Gated, reviewers: readonly Outside[]): OutsideJudged => {
+const judgedOutside = (gated: Gated, reviewers: readonly StoredReviewer[]): OutsideJudged => {
   const { root, phase, approval } = gated;
   const base = approvedBase(approval);
   const fingerprint = fingerprintOf(root, phase, { kind: 'code', base });
   return judgeOutside(root, { phase, kind: 'code', fingerprint }, reviewers);
 };
 
-export type Agreed = { readonly signed: readonly Outside[]; readonly warnings: readonly string[] };
+export type Agreed = {
+  readonly signed: readonly StoredReviewer[];
+  readonly warnings: readonly string[];
+};
 
 export const outsideAgreed = (gated: Gated): Agreed => {
   const signed = signedCodeReviewers(gated.approval);
@@ -98,7 +101,7 @@ export const outsideAgreed = (gated: Gated): Agreed => {
 const WROTE =
   'A check changed the code while the gate ran: git has to ignore what it writes (and stop tracking it if it is tracked), or the check has to stop writing it';
 
-type After = { readonly code: string; readonly signed: readonly Outside[] };
+type After = { readonly code: string; readonly signed: readonly StoredReviewer[] };
 
 // A check can rewrite code, so a phase that needs proof is judged again on what the checks left.
 export const judgedAgain = (gated: Gated, { code, signed }: After): void => {

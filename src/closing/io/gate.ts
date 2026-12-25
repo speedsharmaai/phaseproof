@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { sha256 } from '../../kernel';
+import { field, sha256 } from '../../kernel';
 import { allPassed, type CheckResult } from '../../gate';
 import { gitHead, readJson, writeJson } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile, padPhase } from '../../phase';
@@ -36,7 +36,7 @@ const openToGate = (root: string, phase: string, tools: Tools): reviewed.Gated =
   }
   unchanged(root, phase);
   const approval: unknown = readJson(approvalFile(root, phase), {}) ?? {};
-  hostsInPlace(root, tools.hostProblems, Object(approval).hosts);
+  hostsInPlace(root, tools.hostProblems, field(approval, 'hosts'));
   return { root, phase, approval };
 };
 

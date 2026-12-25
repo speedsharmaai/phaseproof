@@ -5809,11 +5809,12 @@ var findingOn = (records, judging, reviewer) => {
   if (!ledger.ok) return { why: ledger.why, warning: null };
   const { phase, kind, fingerprint } = judging;
   const last = reviewsOf(ledger.entries, { phase, kind, provider: reviewer.provider }).at(-1);
-  const provider = providers[reviewer.provider];
-  const isAllowed3 = () => provider !== void 0 && allowState(root2, provider, reviewer.provider) === "allowed";
+  const name = typeof reviewer.provider === "string" ? reviewer.provider : null;
+  const provider = name === null ? void 0 : providers[name];
+  const isAllowed3 = () => provider !== void 0 && name !== null && allowState(root2, provider, name) === "allowed";
   const problem3 = askedProblem({ reviewer, kind, last, provider, isAllowed: isAllowed3 });
-  if (problem3 !== null || !last) return { why: problem3, warning: null };
-  const text = readText(outsideFile(root2, judging, reviewer.provider));
+  if (problem3 !== null || !last || name === null) return { why: problem3, warning: null };
+  const text = readText(outsideFile(root2, judging, name));
   return savedFinding({ reviewer, kind, last, text, fingerprint });
 };
 var judgeOutside = (root2, judging, reviewers) => {
@@ -15680,17 +15681,7 @@ var gateWarnings = (found2) => {
 };
 
 // src/closing/signed.ts
-var isOptionalText = (value2) => value2 === void 0 || value2 === null || typeof value2 === "string";
-var isCodeReviewer = (value2) => isRecord(value2) && value2["role"] === "code-reviewer" && typeof value2["provider"] === "string" && typeof value2["model"] === "string" && typeof value2["required"] === "boolean" && isOptionalText(value2["settings"]);
-var signedCodeReviewers = (approval) => {
-  const signed = listOf(field(approval, "outside") ?? []).filter(
-    (entry2) => needed(entry2, "role") === "code-reviewer"
-  );
-  if (!signed.every(isCodeReviewer)) {
-    refuse5("the outside reviewers in the approval cannot be read. The owner approves again");
-  }
-  return signed;
-};
+var signedCodeReviewers = (approval) => listOf(field(approval, "outside") ?? []).filter((entry2) => needed(entry2, "role") === "code-reviewer").filter(isRecord).map(({ provider, model, required, settings }) => ({ provider, model, required, settings }));
 
 // src/closing/io/warnings.ts
 import { existsSync as existsSync22 } from "node:fs";
@@ -15822,7 +15813,7 @@ var openToGate = (root2, phase, tools) => {
   }
   unchanged(root2, phase);
   const approval = readJson(approvalFile(root2, phase), {}) ?? {};
-  hostsInPlace(root2, tools.hostProblems, Object(approval).hosts);
+  hostsInPlace(root2, tools.hostProblems, field(approval, "hosts"));
   return { root: root2, phase, approval };
 };
 var rulingsHeld = (code, judged2) => {

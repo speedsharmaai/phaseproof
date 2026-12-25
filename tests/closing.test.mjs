@@ -24,15 +24,14 @@ test('approve takes its two options and only the current phase', () => {
   refused(() => approveOptions(['3'], '02'), /^current phase is 02, not 03$/);
 });
 
-test('the signed outside code reviewers are read, and a damaged list is not let through', () => {
+test('the signed outside code reviewers are handed on as stored, damaged or not', () => {
   const reviewer = { role: 'code-reviewer', provider: 'p', model: 'm', required: false, settings: null };
-  assert.deepEqual(signedCodeReviewers({ outside: [reviewer, { role: 'doc-reviewer' }] }), [reviewer]);
+  const { role, ...stored } = reviewer;
+  assert.deepEqual(signedCodeReviewers({ outside: [reviewer, { role: 'doc-reviewer' }] }), [stored]);
+  assert.deepEqual(signedCodeReviewers({ outside: [{ role, provider: 5, required: 'yes' }] }), [{ provider: 5, model: undefined, required: 'yes', settings: undefined }]);
   assert.deepEqual(signedCodeReviewers({}), []);
   assert.throws(() => signedCodeReviewers({ outside: 'x' }), TypeError);
   assert.throws(() => signedCodeReviewers({ outside: [null] }), TypeError);
-  for (const damaged of [{ provider: 5 }, { model: undefined }, { required: 'yes' }, { settings: 1 }]) {
-    refused(() => signedCodeReviewers({ outside: [{ ...reviewer, ...damaged }] }), /cannot be read/);
-  }
 });
 
 test('approve says what it opened: quick, removed tests, locks', () => {
