@@ -21,12 +21,10 @@ const isJoining = (piece: string): boolean => piece === 'export' || SEPARATOR.te
 // the last `reach` characters.
 const endWithin = (text: string, reach: number): number | null => {
   const from = Math.max(0, text.length - reach);
-  const pieces = new RegExp(PIECE);
-  Object.assign(pieces, { lastIndex: from });
-  const found = [...text.matchAll(pieces)];
+  const found = [...text.slice(from).matchAll(PIECE)];
   const last = found.findLast((piece) => !isJoining(piece[0]));
   if (from === 0) return last ? last.index + last[0].length : 0;
-  return last && last.index > from + MARGIN ? last.index + last[0].length : null;
+  return last && last.index > MARGIN ? from + last.index + last[0].length : null;
 };
 
 // The text of one assignment without what joins it to the next: spaces, ; & | and the word

@@ -22,6 +22,6 @@ export type Reading = {
 export type Settings = Required<Reading>;
 
 // The last line of the quoted value that is open, and where it closes there.
-export type Continued = { until: number; at: number };
+export type Continued = { readonly until: number; readonly at: number };
 
 export type Found = [name: string, value: string];

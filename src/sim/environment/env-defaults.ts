@@ -13,29 +13,32 @@ type Frame = {
   readonly as: string;
   readonly name: string | undefined;
   readonly isDefault: boolean;
-  text: string;
+  readonly text: string;
 };
 
 type Calls = { readonly crowded: Crowded; readonly seen: Seen };
 
 type Scan = { readonly open: Frame[]; readonly found: string[] };
 
-const add = (frame: Frame | undefined, text: string): void => {
-  if (frame) Object.assign(frame, { text: frame.text + text });
+// Adds to the frame on top. Joined as it grows: a list of parts joined at each closing brace would
+// copy a deeply nested value at every level.
+const add = (open: Frame[], text: string): void => {
+  const top = open.pop();
+  if (top) open.push({ ...top, text: top.text + text });
 };
 
 const close = ({ open, found }: Scan, { crowded, seen }: Calls): void => {
   const done = open.pop();
   if (!done) return;
   if (!done.isDefault) {
-    add(open.at(-1), `${done.as}${done.text}}`);
+    add(open, `${done.as}${done.text}}`);
     return;
   }
   if (found.length < MAX_PER_LINE) {
     found.push(done.text);
     seen(done.name, done.text);
   } else crowded();
-  add(open.at(-1), done.text);
+  add(open, done.text);
 };
 
 const take = (scan: Scan, found: RegExpExecArray, calls: Calls): void => {
@@ -43,7 +46,7 @@ const take = (scan: Scan, found: RegExpExecArray, calls: Calls): void => {
   if (piece.startsWith('${')) {
     scan.open.push({ as: piece, name, isDefault: Boolean(operator), text: '' });
   } else if (piece === '}' && scan.open.length > 1) close(scan, calls);
-  else add(scan.open.at(-1), piece);
+  else add(scan.open, piece);
 };
 
 export const withDefaults = (

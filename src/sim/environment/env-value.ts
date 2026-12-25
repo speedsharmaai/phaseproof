@@ -17,11 +17,14 @@ export type Position = {
   readonly inside: boolean;
   // Where the value that runs into this line closes, or -1.
   readonly closes: number;
-  readonly open: Continued;
 };
 
-// The first of the next starts past the values looked at so far.
-type After = { index: number };
+// What one assignment of a file leaves for the next.
+export type State = {
+  // The first of the next starts past the values looked at so far.
+  readonly after: number;
+  readonly open: Continued;
+};
 
 type Assignment = {
   readonly start: number;
@@ -41,15 +44,20 @@ const insideWrapper = (text: string, start: number, raw: string): string => {
   return wrapper === -1 ? raw : raw.slice(0, wrapper);
 };
 
-const assignmentAt = ({ line, next }: Position, start: number, after: After): Assignment | null => {
+// after: as in State, moved past this value's start.
+const assignmentAt = (
+  { line, next }: Position,
+  start: number,
+  after: number,
+): (Assignment & { readonly after: number }) | null => {
   const found = ASSIGNMENT.exec(line.text.slice(start));
   if (!found) return null;
   const [whole, name = '', sign = '', raw = ''] = found;
   const from = start + whole.length - raw.length;
   const rest = insideWrapper(line.text, start, raw);
   const first = next.findIndex((at) => at > from);
-  Object.assign(after, { index: Math.max(after.index, first === -1 ? next.length : first) });
-  return { start, name, sign, rest, from, until: next[after.index] };
+  const moved = Math.max(after, first === -1 ? next.length : first);
+  return { start, name, sign, rest, from, until: next[moved], after: moved };
 };
 
 // A line that does not open with an assignment, or has shell joining before this one, is a
@@ -94,28 +102,34 @@ const isUnclear = (position: Position, found: Assignment): boolean => {
 };
 
 // A value that opens a quote its line does not close runs to the line that closes it.
-const noteOpen = ({ i, inside, following, open }: Position, plain: string): void => {
+const openedBy = (
+  { i, inside, following }: Position,
+  plain: string,
+  open: Continued,
+): Continued => {
   const quote = plain.charAt(0);
-  if (!QUOTES.has(quote) || inside || i <= open.until) return;
-  if (closing(plain.slice(1), quote) !== -1) return;
+  if (!QUOTES.has(quote) || inside || i <= open.until) return open;
+  if (closing(plain.slice(1), quote) !== -1) return open;
   const lines = following.findIndex((line) => closing(line, quote) !== -1);
-  if (lines === -1) return;
-  const at = closing(following[lines] ?? '', quote);
-  Object.assign(open, { until: i + 1 + lines, at });
+  if (lines === -1) return open;
+  return { until: i + 1 + lines, at: closing(following[lines] ?? '', quote) };
 };
 
-export const valuesAt = (position: Position, start: number, after: After): readonly Found[] => {
-  const found = assignmentAt(position, start, after);
-  if (!found) return [];
+type Read = { readonly values: readonly Found[]; readonly state: State };
+
+export const valuesAt = (position: Position, start: number, state: State): Read => {
+  const found = assignmentAt(position, start, state.after);
+  if (!found) return { values: [], state };
   const { settings } = position;
-  const { name, rest } = found;
+  const { name, rest, after } = found;
   const values = valuesOf(position, found);
   const plain = rest.trim();
   const real = isReal(position, start);
   if (real && isUnclear(position, found)) settings.unread(name);
   if (real) settings.assigned(name, values[0] ?? '', plain[0]);
-  noteOpen(position, plain);
-  return values
-    .flatMap((value) => [value, ...withDefaults(value, settings.crowded)])
-    .map((value) => [name, value]);
+  const all = values.flatMap((value) => [value, ...withDefaults(value, settings.crowded)]);
+  return {
+    values: all.map((value) => [name, value]),
+    state: { after, open: openedBy(position, plain, state.open) },
+  };
 };

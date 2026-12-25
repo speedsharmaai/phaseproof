@@ -8,29 +8,55 @@ export type Extent = {
   readonly shell: boolean;
 };
 
-type Scan = { quote: string | null; skip: number };
-
-type At = { readonly text: string; readonly char: string; readonly index: number };
+// isEscaped: a backslash stands before it.
+type At = {
+  readonly text: string;
+  readonly char: string;
+  readonly index: number;
+  readonly isEscaped: boolean;
+};
 
 // True or false ends the look; null goes on.
 type Verdict = boolean | null;
 
+// Only these can change the answer: between them nothing happens.
+const MARKS = /\\[\s\S]|["'`$\\#<>\n]/g;
+
+type Marks = RegExpStringIterator<RegExpExecArray>;
+
+// Each character of a mark by itself, also the two of an escape.
+const charsOf = (text: string, { 0: mark, index }: RegExpExecArray): readonly At[] => {
+  const first = { text, char: mark.charAt(0), index, isEscaped: false };
+  if (mark.length === 1) return [first];
+  return [first, { text, char: mark.charAt(1), index: index + 1, isEscaped: true }];
+};
+
 const isSubstitution = ({ text, char, index }: At): boolean =>
   char === '`' || (char === '$' && text[index + 1] === '(');
 
-const afterClosing = (scan: Scan, { text, index }: At): Verdict => {
-  Object.assign(scan, { quote: null });
+const afterClosing = ({ text, index }: At): Verdict => {
   const next = text[index + 1];
   return next !== undefined && !/[\s;&|)]/.test(next) ? true : null;
 };
 
-const inQuote = (scan: Scan, at: At): Verdict => {
-  const { char, index } = at;
-  if (scan.quote !== "'") {
-    if (char === '\\') Object.assign(scan, { skip: index + 1 });
-    else if (isSubstitution(at)) return true;
+// undefined: the quote is still open.
+const quotedAt = (at: At, quote: string): Verdict | undefined => {
+  if (quote !== "'") {
+    if (at.isEscaped) return undefined;
+    if (isSubstitution(at)) return true;
   }
-  return char === scan.quote ? afterClosing(scan, at) : null;
+  return at.char === quote ? afterClosing(at) : undefined;
+};
+
+// Reads on to the quote that closes this one.
+const inQuote = (marks: Marks, text: string, quote: string): Verdict => {
+  for (const mark of marks) {
+    for (const at of charsOf(text, mark)) {
+      const verdict = quotedAt(at, quote);
+      if (verdict !== undefined) return verdict;
+    }
+  }
+  return null;
 };
 
 const isOver = ({ text, char, index }: At, end: number): boolean =>
@@ -44,32 +70,32 @@ const isShellSyntax = ({ text, char, index }: At): boolean => {
 };
 
 // A quote opens a value when it starts it. A shell reads one anywhere, and one inside a word
-// joins two parts, which the readings do not follow.
-const opening = (scan: Scan, { text, char, index }: At, shell: boolean): Verdict => {
+// joins two parts, which the readings do not follow. Answers the quote that was opened.
+const opening = ({ text, char, index }: At, shell: boolean): Verdict | string => {
   if ((char !== '"' && char !== "'") || (!shell && index)) return null;
   if (index && !/\s/.test(text.charAt(index - 1))) return true;
-  Object.assign(scan, { quote: char });
-  return null;
+  return char;
 };
 
-const outside = (scan: Scan, at: At, { end, shell }: Extent): Verdict => {
+const outside = (at: At, { end, shell }: Extent): Verdict | string => {
   const { text, char, index } = at;
   if (isOver(at, end)) return false;
   if (isSubstitution(at) || (char === '$' && text[index + 1] === "'")) return true;
   if (shell && isShellSyntax(at)) return true;
-  return opening(scan, at, shell);
+  return opening(at, shell);
 };
 
 // text runs from the value's first character; it is looked at up to the next assignment (end), a
 // comment or the end of its line.
 export const unclear = (text: string, end = text.length, shell = true): boolean => {
-  const scan: Scan = { quote: null, skip: -1 };
-  // Only these can change the answer: between them nothing happens.
-  for (const { 0: char, index } of text.matchAll(/["'`$\\#<>\n]/g)) {
-    if (index === scan.skip) continue;
-    const at = { text, char, index };
-    const verdict = scan.quote ? inQuote(scan, at) : outside(scan, at, { end, shell });
-    if (verdict !== null) return verdict;
+  const marks = text.matchAll(MARKS);
+  for (const mark of marks) {
+    for (const at of charsOf(text, mark)) {
+      const found = outside(at, { end, shell });
+      // inQuote reads on from the same marks.
+      const verdict = typeof found === 'string' ? inQuote(marks, text, found) : found;
+      if (verdict !== null) return verdict;
+    }
   }
   return false;
 };

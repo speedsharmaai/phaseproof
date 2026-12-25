@@ -21,32 +21,25 @@ export type Line = {
   readonly inQuotes: Uint8Array;
 };
 
-type Open = { readonly quote: string; readonly from: number };
+type Marks = RegExpStringIterator<RegExpExecArray>;
 
-type Scan = { open: Open | null; skip: number };
-
-type Mark = { readonly char: string; readonly index: number };
-
-// Answers the pair the mark closes, if it closes one.
-const passQuote = (scan: Scan, { char, index }: Mark): Pair | null => {
-  const { open } = scan;
-  if (char === '\\' && open?.quote !== "'") Object.assign(scan, { skip: index + 1 });
-  else if (open?.quote === char) {
-    Object.assign(scan, { open: null });
-    return [open.from, index];
-  } else if (!open && QUOTES.has(char)) {
-    Object.assign(scan, { open: { quote: char, from: index } });
+// Where the quote closes, reading on from where it opened. A backslash takes the character after it,
+// except between single quotes.
+const closerOf = (marks: Marks, quote: string): number | null => {
+  for (const { 0: mark, index } of marks) {
+    if (mark === quote) return index;
+    if (quote === "'" && mark === "\\'") return index + 1;
   }
   return null;
 };
 
 const quotedPairs = (text: string): readonly Pair[] => {
   const found: Pair[] = [];
-  const scan: Scan = { open: null, skip: -1 };
-  for (const { 0: char, index } of text.matchAll(/["'`\\]/g)) {
-    // What a backslash stands before means nothing.
-    const pair = index === scan.skip ? null : passQuote(scan, { char, index });
-    if (pair) found.push(pair);
+  const marks = text.matchAll(/\\[\s\S]|["'`]/g);
+  for (const { 0: mark, index } of marks) {
+    if (!QUOTES.has(mark)) continue;
+    const to = closerOf(marks, mark);
+    if (to !== null) found.push([index, to]);
   }
   return found;
 };

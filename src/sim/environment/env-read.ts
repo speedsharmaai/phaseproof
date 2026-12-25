@@ -21,33 +21,34 @@ const ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
 const keyLike = (piece: string): boolean =>
   piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
 
-type Filling = { room: number };
+// room: how much more may still be filled in.
+type Filled = { readonly text: string; readonly room: number };
 
-const filledOnce = (text: string, known: ReadonlyMap<string, string>, filling: Filling): string =>
-  text.replace(REFERENCE, (whole: string, ...groups: readonly unknown[]) => {
-    const [braced, otherwise, bare] = groups.map((group) =>
-      typeof group === 'string' ? group : undefined,
-    );
-    const found = known.get(braced ?? bare ?? '') || otherwise;
-    if (found === undefined || found.length > filling.room) return whole;
-    Object.assign(filling, { room: filling.room - found.length });
-    return found;
-  });
+const filledOnce = ({ text, room }: Filled, known: ReadonlyMap<string, string>): Filled => {
+  const parts: string[] = [];
+  const last = [...text.matchAll(REFERENCE)].reduce(
+    (sofar, match) => {
+      const [whole, braced, otherwise, bare] = match;
+      const found = known.get(braced ?? bare ?? '') || otherwise;
+      if (found === undefined || found.length > sofar.room) return sofar;
+      parts.push(text.slice(sofar.end, match.index), found);
+      return { end: match.index + whole.length, room: sofar.room - found.length };
+    },
+    { end: 0, room },
+  );
+  return { text: parts.join('') + text.slice(last.end), room: last.room };
+};
 
-const filled = (
-  text: string,
-  known: ReadonlyMap<string, string>,
-  { filling, rounds }: { readonly filling: Filling; readonly rounds: number },
-): string => {
-  if (!rounds || !text.includes('$')) return text;
-  const next = filledOnce(text, known, filling);
-  return next === text ? text : filled(next, known, { filling, rounds: rounds - 1 });
+const filled = (sofar: Filled, known: ReadonlyMap<string, string>, rounds: number): string => {
+  if (!rounds || !sofar.text.includes('$')) return sofar.text;
+  const next = filledOnce(sofar, known);
+  return next.text === sofar.text ? sofar.text : filled(next, known, rounds - 1);
 };
 
 // $NAME, ${NAME} and ${NAME:-default} filled in from the same file, a few times over and never past
 // a size.
 export const fillReferences = (value: string, known: ReadonlyMap<string, string>): string =>
-  filled(value, known, { filling: { room: MAX_FILLED }, rounds: MAX_ROUNDS });
+  filled({ text: value, room: MAX_FILLED }, known, MAX_ROUNDS);
 
 type Assigned = {
   readonly name: string;

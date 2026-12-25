@@ -10,7 +10,7 @@ import type { Continued } from './env-types';
 
 export type { Found, Reading } from './env-types';
 
-type File = { readonly lines: Lines; readonly settings: Settings; readonly open: Continued };
+type File = { readonly lines: Lines; readonly settings: Settings };
 
 const isComment = (text: string): boolean => text.trimStart().startsWith('#');
 
@@ -29,30 +29,39 @@ const positionOf = (file: File, line: Line, at: Inside & { readonly i: number })
   // With the one at the start of the line, that is more assignments than are read.
   if (next.length === MAX_PER_LINE) file.settings.crowded();
   const following = file.lines.slice(at.i + 1, at.i + 1 + MAX_QUOTED_LINES);
-  return { ...at, line, next, following, settings: file.settings, open: file.open };
+  return { ...at, line, next, following, settings: file.settings };
 };
 
+type Row = { readonly values: readonly Found[]; readonly open: Continued };
+
 // Every value of every assignment on the line, each name and value once.
-const allOn = (position: Position): readonly Found[] => {
-  const after = { index: 0 };
+const allOn = (position: Position, open: Continued): Row => {
+  const found: Found[] = [];
   const starts = [0, ...position.next.slice(0, MAX_PER_LINE - 1)];
-  const found = starts.flatMap((start) => valuesAt(position, start, after));
+  const last = starts.reduce(
+    (state, start) => {
+      const read = valuesAt(position, start, state);
+      found.push(...read.values);
+      return read.state;
+    },
+    { after: 0, open },
+  );
   const once = new Map(
     found.map((pair): [string, Found] => [`${pair[0]}=${pair[1]}`, [pair[0], pair[1]]]),
   );
-  return [...once.values()];
+  return { values: [...once.values()], open: last.open };
 };
 
-const readRow = (file: File, i: number): readonly Found[] => {
+// open: the quoted value an earlier line left open.
+const readRow = (file: File, i: number, open: Continued): Row => {
   const text = file.lines[i] ?? '';
-  const { open, settings } = file;
   const inside = i <= open.until;
   const closes = inside && i === open.until ? open.at : -1;
-  if (!inside && isComment(text)) return [];
+  if (!inside && isComment(text)) return { values: [], open };
   const line = readLine(text);
-  tell(line, { inside, closes }, settings);
-  if (isComment(text)) return [];
-  return allOn(positionOf(file, line, { i, inside, closes }));
+  tell(line, { inside, closes }, file.settings);
+  if (isComment(text)) return { values: [], open };
+  return allOn(positionOf(file, line, { i, inside, closes }), open);
 };
 
 export const parseEnv = (
@@ -68,7 +77,15 @@ export const parseEnv = (
   const file = {
     lines: text.replace(/\r\n/g, '\n').split('\n'),
     settings: { shell, crowded, unread, written, assigned },
-    open: { until: -1, at: 0 },
   };
-  return [...file.lines.keys()].flatMap((i) => readRow(file, i));
+  const found: Found[] = [];
+  [...file.lines.keys()].reduce(
+    (open, i) => {
+      const row = readRow(file, i, open);
+      for (const value of row.values) found.push(value);
+      return row.open;
+    },
+    { until: -1, at: 0 },
+  );
+  return found;
 };

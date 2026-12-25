@@ -8788,23 +8788,20 @@ var QUOTES = /* @__PURE__ */ new Set(['"', "'", "`"]);
 var NAMED_VALUE = /(?<![A-Za-z0-9_.-])[A-Za-z_][A-Za-z0-9_.-]*\+?=/g;
 var DECLARES = /(?:^|[\s;&|({])(?:export|declare|local|readonly|typeset)(?:[ \t]+-[A-Za-z]+)*[ \t]+$/;
 var DECLARES_REACH = 60;
-var passQuote = (scan, { char, index }) => {
-  const { open: open2 } = scan;
-  if (char === "\\" && open2?.quote !== "'") Object.assign(scan, { skip: index + 1 });
-  else if (open2?.quote === char) {
-    Object.assign(scan, { open: null });
-    return [open2.from, index];
-  } else if (!open2 && QUOTES.has(char)) {
-    Object.assign(scan, { open: { quote: char, from: index } });
+var closerOf = (marks2, quote) => {
+  for (const { 0: mark2, index } of marks2) {
+    if (mark2 === quote) return index;
+    if (quote === "'" && mark2 === "\\'") return index + 1;
   }
   return null;
 };
 var quotedPairs = (text) => {
   const found2 = [];
-  const scan = { open: null, skip: -1 };
-  for (const { 0: char, index } of text.matchAll(/["'`\\]/g)) {
-    const pair = index === scan.skip ? null : passQuote(scan, { char, index });
-    if (pair) found2.push(pair);
+  const marks2 = text.matchAll(/\\[\s\S]|["'`]/g);
+  for (const { 0: mark2, index } of marks2) {
+    if (!QUOTES.has(mark2)) continue;
+    const to = closerOf(marks2, mark2);
+    if (to !== null) found2.push([index, to]);
   }
   return found2;
 };
@@ -8850,28 +8847,29 @@ var nextStarts = (line) => {
 
 // src/sim/environment/env-defaults.ts
 var PIECE6 = /\$\{(?:([A-Za-z_][A-Za-z0-9_]*)(:?[-=+]))?|\}|[^$}]+|\$/g;
-var add = (frame, text) => {
-  if (frame) Object.assign(frame, { text: frame.text + text });
+var add = (open2, text) => {
+  const top2 = open2.pop();
+  if (top2) open2.push({ ...top2, text: top2.text + text });
 };
 var close3 = ({ open: open2, found: found2 }, { crowded, seen }) => {
   const done = open2.pop();
   if (!done) return;
   if (!done.isDefault) {
-    add(open2.at(-1), `${done.as}${done.text}}`);
+    add(open2, `${done.as}${done.text}}`);
     return;
   }
   if (found2.length < MAX_PER_LINE) {
     found2.push(done.text);
     seen(done.name, done.text);
   } else crowded();
-  add(open2.at(-1), done.text);
+  add(open2, done.text);
 };
 var take3 = (scan, found2, calls) => {
   const [piece, name, operator] = found2;
   if (piece.startsWith("${")) {
     scan.open.push({ as: piece, name, isDefault: Boolean(operator), text: "" });
   } else if (piece === "}" && scan.open.length > 1) close3(scan, calls);
-  else add(scan.open.at(-1), piece);
+  else add(scan.open, piece);
 };
 var withDefaults = (value2, crowded = () => {
 }, seen = () => {
@@ -8895,12 +8893,10 @@ var unescaped2 = (value2) => value2.replace(/\\(.)/gs, (_, char) => ESCAPED[char
 var isJoining = (piece) => piece === "export" || SEPARATOR2.test(piece);
 var endWithin = (text, reach) => {
   const from = Math.max(0, text.length - reach);
-  const pieces2 = new RegExp(PIECE7);
-  Object.assign(pieces2, { lastIndex: from });
-  const found2 = [...text.matchAll(pieces2)];
+  const found2 = [...text.slice(from).matchAll(PIECE7)];
   const last = found2.findLast((piece) => !isJoining(piece[0]));
   if (from === 0) return last ? last.index + last[0].length : 0;
-  return last && last.index > from + MARGIN ? last.index + last[0].length : null;
+  return last && last.index > MARGIN ? from + last.index + last[0].length : null;
 };
 var beforeNext = (text) => {
   for (const reach of REACHES) {
@@ -8964,19 +8960,32 @@ var readings = (rest2, following) => {
 var ASSIGNMENT2 = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*(\+?=|:)(.*)$/;
 
 // src/sim/environment/env-unclear.ts
+var MARKS = /\\[\s\S]|["'`$\\#<>\n]/g;
+var charsOf = (text, { 0: mark2, index }) => {
+  const first2 = { text, char: mark2.charAt(0), index, isEscaped: false };
+  if (mark2.length === 1) return [first2];
+  return [first2, { text, char: mark2.charAt(1), index: index + 1, isEscaped: true }];
+};
 var isSubstitution = ({ text, char, index }) => char === "`" || char === "$" && text[index + 1] === "(";
-var afterClosing = (scan, { text, index }) => {
-  Object.assign(scan, { quote: null });
+var afterClosing = ({ text, index }) => {
   const next = text[index + 1];
   return next !== void 0 && !/[\s;&|)]/.test(next) ? true : null;
 };
-var inQuote = (scan, at4) => {
-  const { char, index } = at4;
-  if (scan.quote !== "'") {
-    if (char === "\\") Object.assign(scan, { skip: index + 1 });
-    else if (isSubstitution(at4)) return true;
+var quotedAt = (at4, quote) => {
+  if (quote !== "'") {
+    if (at4.isEscaped) return void 0;
+    if (isSubstitution(at4)) return true;
   }
-  return char === scan.quote ? afterClosing(scan, at4) : null;
+  return at4.char === quote ? afterClosing(at4) : void 0;
+};
+var inQuote = (marks2, text, quote) => {
+  for (const mark2 of marks2) {
+    for (const at4 of charsOf(text, mark2)) {
+      const verdict = quotedAt(at4, quote);
+      if (verdict !== void 0) return verdict;
+    }
+  }
+  return null;
 };
 var isOver = ({ text, char, index }, end) => index >= end || char === "\n" || char === "#" && /\s/.test(text.charAt(index - 1));
 var isShellSyntax = ({ text, char, index }) => {
@@ -8984,26 +8993,26 @@ var isShellSyntax = ({ text, char, index }) => {
   const isRedirect = char === ">" || char === "<";
   return isRedirect && index > 0 && !/\s/.test(text.charAt(index - 1));
 };
-var opening = (scan, { text, char, index }, shell) => {
+var opening = ({ text, char, index }, shell) => {
   if (char !== '"' && char !== "'" || !shell && index) return null;
   if (index && !/\s/.test(text.charAt(index - 1))) return true;
-  Object.assign(scan, { quote: char });
-  return null;
+  return char;
 };
-var outside = (scan, at4, { end, shell }) => {
+var outside = (at4, { end, shell }) => {
   const { text, char, index } = at4;
   if (isOver(at4, end)) return false;
   if (isSubstitution(at4) || char === "$" && text[index + 1] === "'") return true;
   if (shell && isShellSyntax(at4)) return true;
-  return opening(scan, at4, shell);
+  return opening(at4, shell);
 };
 var unclear = (text, end = text.length, shell = true) => {
-  const scan = { quote: null, skip: -1 };
-  for (const { 0: char, index } of text.matchAll(/["'`$\\#<>\n]/g)) {
-    if (index === scan.skip) continue;
-    const at4 = { text, char, index };
-    const verdict = scan.quote ? inQuote(scan, at4) : outside(scan, at4, { end, shell });
-    if (verdict !== null) return verdict;
+  const marks2 = text.matchAll(MARKS);
+  for (const mark2 of marks2) {
+    for (const at4 of charsOf(text, mark2)) {
+      const found2 = outside(at4, { end, shell });
+      const verdict = typeof found2 === "string" ? inQuote(marks2, text, found2) : found2;
+      if (verdict !== null) return verdict;
+    }
   }
   return false;
 };
@@ -9022,8 +9031,8 @@ var assignmentAt = ({ line, next }, start4, after) => {
   const from = start4 + whole.length - raw.length;
   const rest2 = insideWrapper(line.text, start4, raw);
   const first2 = next.findIndex((at4) => at4 > from);
-  Object.assign(after, { index: Math.max(after.index, first2 === -1 ? next.length : first2) });
-  return { start: start4, name, sign, rest: rest2, from, until: next[after.index] };
+  const moved = Math.max(after, first2 === -1 ? next.length : first2);
+  return { start: start4, name, sign, rest: rest2, from, until: next[moved], after: moved };
 };
 var isCommand2 = ({ line, settings }, start4) => settings.shell || !OPENS_ASSIGNED.test(line.text) || /[;({]|&&|\|\|/.test(line.text.slice(0, start4));
 var valuesOf = (position, found2) => {
@@ -9053,27 +9062,29 @@ var isUnclear = (position, found2) => {
   const stop = until === void 0 ? joined3.length : until - from - (rest2.length - rest2.trimStart().length);
   return unclear(joined3, stop, settings.shell);
 };
-var noteOpen = ({ i, inside: inside2, following, open: open2 }, plain4) => {
+var openedBy2 = ({ i, inside: inside2, following }, plain4, open2) => {
   const quote = plain4.charAt(0);
-  if (!QUOTES.has(quote) || inside2 || i <= open2.until) return;
-  if (closing(plain4.slice(1), quote) !== -1) return;
+  if (!QUOTES.has(quote) || inside2 || i <= open2.until) return open2;
+  if (closing(plain4.slice(1), quote) !== -1) return open2;
   const lines2 = following.findIndex((line) => closing(line, quote) !== -1);
-  if (lines2 === -1) return;
-  const at4 = closing(following[lines2] ?? "", quote);
-  Object.assign(open2, { until: i + 1 + lines2, at: at4 });
+  if (lines2 === -1) return open2;
+  return { until: i + 1 + lines2, at: closing(following[lines2] ?? "", quote) };
 };
-var valuesAt = (position, start4, after) => {
-  const found2 = assignmentAt(position, start4, after);
-  if (!found2) return [];
+var valuesAt = (position, start4, state) => {
+  const found2 = assignmentAt(position, start4, state.after);
+  if (!found2) return { values: [], state };
   const { settings } = position;
-  const { name, rest: rest2 } = found2;
+  const { name, rest: rest2, after } = found2;
   const values = valuesOf(position, found2);
   const plain4 = rest2.trim();
   const real = isReal(position, start4);
   if (real && isUnclear(position, found2)) settings.unread(name);
   if (real) settings.assigned(name, values[0] ?? "", plain4[0]);
-  noteOpen(position, plain4);
-  return values.flatMap((value2) => [value2, ...withDefaults(value2, settings.crowded)]).map((value2) => [name, value2]);
+  const all = values.flatMap((value2) => [value2, ...withDefaults(value2, settings.crowded)]);
+  return {
+    values: all.map((value2) => [name, value2]),
+    state: { after, open: openedBy2(position, plain4, state.open) }
+  };
 };
 
 // src/sim/environment/env-parse.ts
@@ -9088,27 +9099,33 @@ var positionOf = (file, line, at4) => {
   const next = nextStarts(line);
   if (next.length === MAX_PER_LINE) file.settings.crowded();
   const following = file.lines.slice(at4.i + 1, at4.i + 1 + MAX_QUOTED_LINES);
-  return { ...at4, line, next, following, settings: file.settings, open: file.open };
+  return { ...at4, line, next, following, settings: file.settings };
 };
-var allOn = (position) => {
-  const after = { index: 0 };
+var allOn = (position, open2) => {
+  const found2 = [];
   const starts = [0, ...position.next.slice(0, MAX_PER_LINE - 1)];
-  const found2 = starts.flatMap((start4) => valuesAt(position, start4, after));
+  const last = starts.reduce(
+    (state, start4) => {
+      const read3 = valuesAt(position, start4, state);
+      found2.push(...read3.values);
+      return read3.state;
+    },
+    { after: 0, open: open2 }
+  );
   const once = new Map(
     found2.map((pair) => [`${pair[0]}=${pair[1]}`, [pair[0], pair[1]]])
   );
-  return [...once.values()];
+  return { values: [...once.values()], open: last.open };
 };
-var readRow2 = (file, i) => {
+var readRow2 = (file, i, open2) => {
   const text = file.lines[i] ?? "";
-  const { open: open2, settings } = file;
   const inside2 = i <= open2.until;
   const closes = inside2 && i === open2.until ? open2.at : -1;
-  if (!inside2 && isComment(text)) return [];
+  if (!inside2 && isComment(text)) return { values: [], open: open2 };
   const line = readLine2(text);
-  tell2(line, { inside: inside2, closes }, settings);
-  if (isComment(text)) return [];
-  return allOn(positionOf(file, line, { i, inside: inside2, closes }));
+  tell2(line, { inside: inside2, closes }, file.settings);
+  if (isComment(text)) return { values: [], open: open2 };
+  return allOn(positionOf(file, line, { i, inside: inside2, closes }), open2);
 };
 var parseEnv = (text, {
   shell = false,
@@ -9123,10 +9140,18 @@ var parseEnv = (text, {
 } = {}) => {
   const file = {
     lines: text.replace(/\r\n/g, "\n").split("\n"),
-    settings: { shell, crowded, unread: unread2, written: written2, assigned: assigned2 },
-    open: { until: -1, at: 0 }
+    settings: { shell, crowded, unread: unread2, written: written2, assigned: assigned2 }
   };
-  return [...file.lines.keys()].flatMap((i) => readRow2(file, i));
+  const found2 = [];
+  [...file.lines.keys()].reduce(
+    (open2, i) => {
+      const row3 = readRow2(file, i, open2);
+      for (const value2 of row3.values) found2.push(value2);
+      return row3.open;
+    },
+    { until: -1, at: 0 }
+  );
+  return found2;
 };
 
 // src/sim/environment/secret-parts.ts
@@ -9165,49 +9190,41 @@ var jsonString = (line, from, depth) => {
   }
   return rest2;
 };
-var wantedOn = (crowded) => {
-  const count2 = { parts: 0 };
-  return (dotted) => {
-    const names2 = dotted.split(".");
-    const last = names2.findLastIndex((name2, i) => i === 0 || !WHICH_ONE.test(name2));
-    const name = names2[last] ?? "";
-    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""))) {
-      return false;
-    }
-    Object.assign(count2, { parts: count2.parts + 1 });
-    if (count2.parts <= MAX_PER_LINE) return true;
-    crowded();
-    return false;
-  };
+var soundsSecret = (dotted) => {
+  const names2 = dotted.split(".");
+  const last = names2.findLastIndex((name2, i) => i === 0 || !WHICH_ONE.test(name2));
+  const name = names2[last] ?? "";
+  return isSecretName(name) && !NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ""));
 };
-var assigned = (line, wanted) => [...line.matchAll(PART)].flatMap(([, name = "", rest2 = ""]) => {
-  if (!wanted(name)) return [];
-  return [rest2, rest2.split(/[\s,}]/, 1)[0] ?? ""].flatMap((value2) => {
+var assigned = (line) => [...line.matchAll(PART)].map(([, name = "", rest2 = ""]) => ({
+  name,
+  values: () => [rest2, rest2.split(/[\s,}]/, 1)[0] ?? ""].flatMap((value2) => {
     const raw = value2.trim().replace(/(?<!\\)\\+$/, "");
     return [raw, decoded(raw)];
-  });
-});
-var flagged = (line, wanted) => [...line.matchAll(FLAG)].flatMap(
-  ([, name = "", inQuotes2, bare = ""]) => wanted(name) ? [inQuotes2 ?? bare] : []
-);
-var fields = (line, wanted) => [...line.matchAll(JSON_PART)].flatMap((found2) => {
+  })
+}));
+var flagged = (line) => [...line.matchAll(FLAG)].map(([, name = "", inQuotes2, bare = ""]) => ({
+  name,
+  values: () => [inQuotes2 ?? bare]
+}));
+var fields = (line) => [...line.matchAll(JSON_PART)].map((found2) => {
   const [whole, name = "", slashes = ""] = found2;
-  if (!wanted(name)) return [];
-  const raw = jsonString(line, found2.index + whole.length, slashes.length);
-  return [raw, unescaped2(raw), unescaped2(unescaped2(raw))];
+  const values = () => {
+    const raw = jsonString(line, found2.index + whole.length, slashes.length);
+    return [raw, unescaped2(raw), unescaped2(unescaped2(raw))];
+  };
+  return { name, values };
 });
-var listed5 = (line, wanted) => [...line.matchAll(JSON_LIST)].flatMap(
-  ([, name = "", items2 = ""]) => wanted(name) ? items2.split(/[\s",\\]+/).filter(Boolean) : []
-);
+var listed5 = (line) => [...line.matchAll(JSON_LIST)].map(([, name = "", items2 = ""]) => ({
+  name,
+  values: () => items2.split(/[\s",\\]+/).filter(Boolean)
+}));
 var secretParts = (line, crowded = () => {
 }) => {
-  const wanted = wantedOn(crowded);
-  return [
-    ...assigned(line, wanted),
-    ...flagged(line, wanted),
-    ...fields(line, wanted),
-    ...listed5(line, wanted)
-  ];
+  const parts = [...assigned(line), ...flagged(line), ...fields(line), ...listed5(line)];
+  const wanted = parts.filter(({ name }) => soundsSecret(name));
+  wanted.slice(MAX_PER_LINE).forEach(() => crowded());
+  return wanted.slice(0, MAX_PER_LINE).flatMap(({ values }) => values());
 };
 
 // src/sim/environment/env-read.ts
@@ -9219,21 +9236,26 @@ var MAX_FILLED = 16 * 1024;
 var BETWEEN = /[\s"'`${}()[\];&|<>,@:/?=]+/;
 var ESCAPE = /\\+(?:u[0-9A-Fa-f]{4}|[nrt"'/])?/g;
 var keyLike = (piece) => piece.length >= 8 && /[A-Za-z]/.test(piece) && /[0-9]/.test(piece);
-var filledOnce = (text, known, filling) => text.replace(REFERENCE, (whole, ...groups) => {
-  const [braced, otherwise, bare] = groups.map(
-    (group2) => typeof group2 === "string" ? group2 : void 0
+var filledOnce = ({ text, room }, known) => {
+  const parts = [];
+  const last = [...text.matchAll(REFERENCE)].reduce(
+    (sofar, match) => {
+      const [whole, braced, otherwise, bare] = match;
+      const found2 = known.get(braced ?? bare ?? "") || otherwise;
+      if (found2 === void 0 || found2.length > sofar.room) return sofar;
+      parts.push(text.slice(sofar.end, match.index), found2);
+      return { end: match.index + whole.length, room: sofar.room - found2.length };
+    },
+    { end: 0, room }
   );
-  const found2 = known.get(braced ?? bare ?? "") || otherwise;
-  if (found2 === void 0 || found2.length > filling.room) return whole;
-  Object.assign(filling, { room: filling.room - found2.length });
-  return found2;
-});
-var filled = (text, known, { filling, rounds }) => {
-  if (!rounds || !text.includes("$")) return text;
-  const next = filledOnce(text, known, filling);
-  return next === text ? text : filled(next, known, { filling, rounds: rounds - 1 });
+  return { text: parts.join("") + text.slice(last.end), room: last.room };
 };
-var fillReferences = (value2, known) => filled(value2, known, { filling: { room: MAX_FILLED }, rounds: MAX_ROUNDS2 });
+var filled = (sofar, known, rounds) => {
+  if (!rounds || !sofar.text.includes("$")) return sofar.text;
+  const next = filledOnce(sofar, known);
+  return next.text === sofar.text ? sofar.text : filled(next, known, rounds - 1);
+};
+var fillReferences = (value2, known) => filled({ text: value2, room: MAX_FILLED }, known, MAX_ROUNDS2);
 var loose = ({ name, filled: text, services }) => {
   const parts = text.split(LEFT);
   if (parts.length < 2) return false;

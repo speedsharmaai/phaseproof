@@ -60,63 +60,57 @@ const jsonString = (line: string, from: number, depth: number): string => {
   return rest;
 };
 
-type Wanted = (dotted: string) => boolean;
-
-// Whether the name of a part sounds like a secret, for as many parts as are read on one line.
-const wantedOn = (crowded: Crowded): Wanted => {
-  const count = { parts: 0 };
-  return (dotted) => {
-    // In spring.datasource.password the last part says what the value is.
-    const names = dotted.split('.');
-    const last = names.findLastIndex((name, i) => i === 0 || !WHICH_ONE.test(name));
-    const name = names[last] ?? '';
-    if (!isSecretName(name) || NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''))) {
-      return false;
-    }
-    Object.assign(count, { parts: count.parts + 1 });
-    if (count.parts <= MAX_PER_LINE) return true;
-    crowded();
-    return false;
-  };
+// Whether the name of a part sounds like a secret.
+const soundsSecret = (dotted: string): boolean => {
+  // In spring.datasource.password the last part says what the value is.
+  const names = dotted.split('.');
+  const last = names.findLastIndex((name, i) => i === 0 || !WHICH_ONE.test(name));
+  const name = names[last] ?? '';
+  return isSecretName(name) && !NOT_SECRET.has(name.toLowerCase().replace(/[_-]/g, ''));
 };
 
+// A part of a line with a name of its own, read only if the name is wanted.
+type Part = { readonly name: string; readonly values: () => readonly string[] };
+
 // It may end at the "&" or ";" only, or sooner: host=db password=x dbname=y.
-const assigned = (line: string, wanted: Wanted): readonly string[] =>
-  [...line.matchAll(PART)].flatMap(([, name = '', rest = '']) => {
-    if (!wanted(name)) return [];
-    return [rest, rest.split(/[\s,}]/, 1)[0] ?? ''].flatMap((value) => {
-      const raw = value.trim().replace(/(?<!\\)\\+$/, '');
-      return [raw, decoded(raw)];
-    });
-  });
+const assigned = (line: string): readonly Part[] =>
+  [...line.matchAll(PART)].map(([, name = '', rest = '']) => ({
+    name,
+    values: () =>
+      [rest, rest.split(/[\s,}]/, 1)[0] ?? ''].flatMap((value) => {
+        const raw = value.trim().replace(/(?<!\\)\\+$/, '');
+        return [raw, decoded(raw)];
+      }),
+  }));
 
-const flagged = (line: string, wanted: Wanted): readonly string[] =>
-  [...line.matchAll(FLAG)].flatMap(([, name = '', inQuotes, bare = '']) =>
-    wanted(name) ? [inQuotes ?? bare] : [],
-  );
+const flagged = (line: string): readonly Part[] =>
+  [...line.matchAll(FLAG)].map(([, name = '', inQuotes, bare = '']) => ({
+    name,
+    values: () => [inQuotes ?? bare],
+  }));
 
-const fields = (line: string, wanted: Wanted): readonly string[] =>
-  [...line.matchAll(JSON_PART)].flatMap((found) => {
+const fields = (line: string): readonly Part[] =>
+  [...line.matchAll(JSON_PART)].map((found) => {
     const [whole, name = '', slashes = ''] = found;
-    if (!wanted(name)) return [];
-    const raw = jsonString(line, found.index + whole.length, slashes.length);
-    return [raw, unescaped(raw), unescaped(unescaped(raw))];
+    const values = (): readonly string[] => {
+      const raw = jsonString(line, found.index + whole.length, slashes.length);
+      return [raw, unescaped(raw), unescaped(unescaped(raw))];
+    };
+    return { name, values };
   });
 
-const listed = (line: string, wanted: Wanted): readonly string[] =>
-  [...line.matchAll(JSON_LIST)].flatMap(([, name = '', items = '']) =>
-    wanted(name) ? items.split(/[\s",\\]+/).filter(Boolean) : [],
-  );
+const listed = (line: string): readonly Part[] =>
+  [...line.matchAll(JSON_LIST)].map(([, name = '', items = '']) => ({
+    name,
+    values: () => items.split(/[\s",\\]+/).filter(Boolean),
+  }));
 
 // The values of the parts whose own name sounds like a secret: name=value raw and URL-decoded,
 // "name":"value" raw and unescaped.
 export const secretParts = (line: string, crowded: Crowded = () => {}): string[] => {
-  const wanted = wantedOn(crowded);
   // In this order: how many parts of a line are read is counted across all four.
-  return [
-    ...assigned(line, wanted),
-    ...flagged(line, wanted),
-    ...fields(line, wanted),
-    ...listed(line, wanted),
-  ];
+  const parts = [...assigned(line), ...flagged(line), ...fields(line), ...listed(line)];
+  const wanted = parts.filter(({ name }) => soundsSecret(name));
+  wanted.slice(MAX_PER_LINE).forEach(() => crowded());
+  return wanted.slice(0, MAX_PER_LINE).flatMap(({ values }) => values());
 };
