@@ -4,10 +4,9 @@ import { tail, type DockerResult } from '../../environment/docker-client';
 import { readiness, type Unready, type Readiness } from '../../environment/readiness';
 import { containerIds, inspect } from './inspect';
 import { fail, type Up } from './up-context';
+import { sleep } from './stopper';
 
 const POLL_MS = 1000;
-
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 type Waited = {
   // Holds the answer of `compose start` once it has one.

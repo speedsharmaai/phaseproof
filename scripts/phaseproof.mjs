@@ -601,7 +601,7 @@ var isWholeAboveZero = (value2) => typeof value2 === "number" && Number.isIntege
 var limitFindings = (entry2) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
-].filter(([field2]) => entry2[field2] !== void 0 && !isWholeAboveZero(entry2[field2]));
+].filter(([field]) => entry2[field] !== void 0 && !isWholeAboveZero(entry2[field]));
 var addressFinding = (baseUrl) => {
   const url = readOrDefault(() => new URL(String(baseUrl)), null);
   if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -650,9 +650,9 @@ var fieldFindings = (entry2) => {
     const kind = JSON.stringify(entry2["kind"]);
     return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry2).filter((field2) => !fields3.includes(field2)).map((field2) => {
+  const unknown = Object.keys(entry2).filter((field) => !fields3.includes(field)).map((field) => {
     const known = fields3.join(", ");
-    return [field2, `is not a setting of a ${entry2["kind"]} provider. Use ${known}`];
+    return [field, `is not a setting of a ${entry2["kind"]} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry2), ...kindFindings(entry2)];
 };
@@ -663,8 +663,8 @@ var providerProblems = (name, entry2) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields3 = fieldFindings(entry2).map(([field2, message]) => ({
-    key: `providers.${name}.${field2}`,
+  const fields3 = fieldFindings(entry2).map(([field, message]) => ({
+    key: `providers.${name}.${field}`,
     message
   }));
   return [...unusable2, ...fields3];
@@ -801,7 +801,7 @@ var providerProblem = (key, provider, known) => {
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at4, message }];
 };
-var unknownFields = (key, entry2, allowed) => Object.keys(entry2).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
+var unknownFields = (key, entry2, allowed) => Object.keys(entry2).filter((field) => !allowed.fields.includes(field)).map((field) => ({ key: `${key}.${field}`, message: allowed.message }));
 var entryProblems = (key, entry2, known) => {
   const { provider, model, required } = entry2;
   const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -2375,9 +2375,9 @@ function agentsSection() {
 function codexSkill(source, templates) {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source.replace(/\r\n?/g, "\n"));
   if (!m) return null;
-  const field2 = (k) => new RegExp(`^${k}:\\s*(.*)$`, "m").exec(m[1])?.[1].trim();
-  const name = field2("name");
-  const description = field2("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
+  const field = (k) => new RegExp(`^${k}:\\s*(.*)$`, "m").exec(m[1])?.[1].trim();
+  const name = field("name");
+  const description = field("description")?.replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1");
   if (!name || !description) return null;
   const body = m[2].replace(/^!`[^`\n]*`[ \t]*$/gm, "").replaceAll('node "${CLAUDE_PLUGIN_ROOT}/scripts/phaseproof.mjs"', "phaseproof").replaceAll("${CLAUDE_PLUGIN_ROOT}/templates/", `${templates}/`).replace(/Save its reply verbatim to `\.phaseproof\/reviews\/phase-NN-(docs|code)\.md`(?: with the Write tool[^.]*)?\./g, (_, kind) => `Run \`phaseproof review ${kind}\`; the script fetches the reply and saves it, and you never write a file in \`.phaseproof/reviews/\`.`).replaceAll(" without `--outside-only`", "").replaceAll(" --outside-only", "").replace(/\/phaseproof:(approve|allow|stack)\b/g, "phaseproof $1").replace(/\/phaseproof:([a-z]+)\b/g, "$$phaseproof-$1").replace(/`phaseproof:([a-z-]+)`/g, "the $1 role").replace(/\bphaseproof:([a-z-]+)\b/g, "the $1 role").replaceAll(" right after the Claude review is saved", "").replaceAll(" (or `review code` when the first entry names a provider)", "").replaceAll(" (or `review docs` when the first entry names a provider)", "").replace(/from the Claude reviewer or a required outside reviewer/g, "from the reviewer or a required outside reviewer").replaceAll("Send the ", "Hand the ");
   const note2 = [
@@ -5075,10 +5075,10 @@ function doctor(root2, { node = process.versions.node, pluginRoot = process.env.
     const scope = scopeText(root2, phase);
     if (!scope) warn3(`phase ${phase} has no scope.md yet`);
     else {
-      for (const field2 of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
-        const value2 = scopeField(scope, field2);
-        if (value2 === null) warn3(`scope.md of phase ${phase} has no **${field2}:** line`);
-        else if (!value2 && !scopeList(scope, field2).length) warn3(`**${field2}:** in scope.md of phase ${phase} is empty`);
+      for (const field of [SCOPE_LINES.goal, SCOPE_LINES.doneWhen]) {
+        const value2 = scopeField(scope, field);
+        if (value2 === null) warn3(`scope.md of phase ${phase} has no **${field}:** line`);
+        else if (!value2 && !scopeList(scope, field).length) warn3(`**${field}:** in scope.md of phase ${phase} is empty`);
       }
     }
   }
@@ -6689,8 +6689,8 @@ var nameProblems = (rule, at4) => ["scenario", "capture"].flatMap((key) => {
   return [problem2(`${at4}.${key}`, message)];
 });
 var fieldProblems = (rule, at4) => {
-  const field2 = rule["field"];
-  if (typeof field2 === "string" && FIELD.test(field2)) return [];
+  const field = rule["field"];
+  if (typeof field === "string" && FIELD.test(field)) return [];
   const message = "must name one field exactly: no wildcard, no path, no empty value, and never the whole capture";
   return [problem2(`${at4}.field`, message)];
 };
@@ -6871,9 +6871,14 @@ var isManifest = (value2) => checkManifest(value2).length === 0;
 
 // src/sim/environment/overlay-rules.ts
 import { isDeepStrictEqual } from "node:util";
+
+// src/sim/scenarios/property.ts
+var isObject2 = (value2) => typeof value2 === "object" && value2 !== null;
+var propertyOf = (value2, name) => isObject2(value2) ? value2[name] : void 0;
+
+// src/sim/environment/overlay-rules.ts
 var MOUNTS = ["volumes", "tmpfs", "configs", "secrets"];
-var field = (value2, name) => isRecord(value2) ? value2[name] : void 0;
-var targetOf2 = (mount) => String(field(mount, "target") ?? mount);
+var targetOf2 = (mount) => String(propertyOf(mount, "target") ?? mount);
 var byTarget = (list2) => {
   const mounts = Array.isArray(list2) ? list2 : [];
   return [...mounts].sort((a, b) => targetOf2(a).localeCompare(targetOf2(b)));
@@ -6897,7 +6902,7 @@ var overlayProblems = (base2, merged2) => Object.entries(base2).flatMap(([name, 
 });
 var describeMount = (mount) => {
   if (mount === null) throw new TypeError("the compose model holds an empty mount");
-  return `${field(mount, "source") ?? "volume"}:${field(mount, "target")}`;
+  return `${propertyOf(mount, "source") ?? "volume"}:${propertyOf(mount, "target")}`;
 };
 var mountText = (service) => byTarget(service["volumes"]).map(describeMount).join(", ") || "none";
 var environmentOf = (service) => {
@@ -6906,7 +6911,7 @@ var environmentOf = (service) => {
 };
 var sourceText = ({ build: build2, image }) => {
   if (!build2) return `image ${image}`;
-  return `built from ${typeof build2 === "string" ? build2 : field(build2, "context")}`;
+  return `built from ${typeof build2 === "string" ? build2 : propertyOf(build2, "context")}`;
 };
 var overrides = (was, now2) => {
   const keys = [.../* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(now2)])];
@@ -6983,7 +6988,7 @@ var namesOf = (list2) => listOf3(list2).join(", ");
 
 // src/sim/environment/seal-door.ts
 var SECOND_NS = 1e9;
-var wrong = (field2, got) => `is the door, but ${field2} is not what phaseproof wrote${got ? ` (${got})` : ""}`;
+var wrong = (field, got) => `is the door, but ${field} is not what phaseproof wrote${got ? ` (${got})` : ""}`;
 var isPinned = (digest) => {
   if (typeof digest === "string") return digest.endsWith(`@${DOOR_DIGEST}`);
   throw new TypeError("docker inspect names an image digest that is not text");
@@ -7017,8 +7022,8 @@ var startReasons = ({ container, door, image }) => {
   ];
 };
 var identityReasons = ({ container, image }) => ["User", "WorkingDir"].filter(
-  (field2) => (at(container, "Config", field2) ?? "") !== (at(image, "Config", field2) ?? "")
-).map((field2) => wrong(field2, null));
+  (field) => (at(container, "Config", field) ?? "") !== (at(image, "Config", field) ?? "")
+).map((field) => wrong(field, null));
 var isLoopbackFree = (bindings) => {
   if (!Array.isArray(bindings)) return false;
   const first2 = bindings[0];
@@ -7108,11 +7113,11 @@ var securityReasons = (host) => {
   if (isNone(options) || Array.isArray(options) && options.every(isNoNewPrivileges)) return [];
   return [`changes its security options to ${namesOf(options)} (field SecurityOpt)`];
 };
-var namespaceReasons = (host) => NAMESPACES.flatMap(([field2, allowed]) => {
-  const value2 = at(host, field2);
+var namespaceReasons = (host) => NAMESPACES.flatMap(([field, allowed]) => {
+  const value2 = at(host, field);
   const isAllowed2 = allowed.some((mode) => mode === value2);
   if (value2 === null || value2 === void 0 || isAllowed2) return [];
-  return [`shares a namespace with the host or another container (field ${field2} is "${value2}")`];
+  return [`shares a namespace with the host or another container (field ${field} is "${value2}")`];
 });
 var hostReasons = (host) => [
   ...unknownFields2(host),
@@ -7239,21 +7244,23 @@ var ProofRefusal = class extends Error {
 };
 
 // src/sim/scenarios/journal.ts
-var fieldOf = (value2, name) => isRecord(value2) ? value2[name] : void 0;
-var journalRequests = (text) => {
+var journalList = (text) => {
   const journal = parseJson(text);
   if (journal === null) throw new TypeError("the journal is not an object");
-  const requests = fieldOf(journal, "requests") ?? [];
+  return propertyOf(journal, "requests") ?? [];
+};
+var journalRequests = (text) => {
+  const requests = journalList(text);
   if (!Array.isArray(requests)) throw new TypeError("the journal lists no requests");
   return requests;
 };
 var seenOf = (entry2) => {
   if (entry2 === null) throw new TypeError("the journal holds an empty request");
-  const request2 = fieldOf(entry2, "request");
-  const status2 = fieldOf(fieldOf(entry2, "response"), "status") ?? fieldOf(fieldOf(entry2, "responseDefinition"), "status") ?? null;
+  const request2 = propertyOf(entry2, "request");
+  const status2 = propertyOf(propertyOf(entry2, "response"), "status") ?? propertyOf(propertyOf(entry2, "responseDefinition"), "status") ?? null;
   return {
-    method: fieldOf(request2, "method") ?? "?",
-    url: fieldOf(request2, "url") ?? "?",
+    method: propertyOf(request2, "method") ?? "?",
+    url: propertyOf(request2, "url") ?? "?",
     status: status2
   };
 };
@@ -7307,10 +7314,6 @@ ${lines2.join(",\n")}
 }
 `;
 };
-
-// src/sim/scenarios/property.ts
-var isObject2 = (value2) => typeof value2 === "object" && value2 !== null;
-var propertyOf = (value2, name) => isObject2(value2) ? value2[name] : void 0;
 
 // src/sim/environment/online.ts
 var urlOf = (text) => URL.canParse(text) ? new URL(text) : null;
@@ -7765,7 +7768,7 @@ var hiddenLines = (rules, scenarios) => {
     const fields3 = new Set(
       ignored.filter((other) => keyOf2(other) === key).map((other) => other.field)
     );
-    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field2) => fields3.has(field2));
+    const isAll = Object.keys(keptBy(rule, scenarios) ?? {}).every((field) => fields3.has(field));
     if (!isAll) return [];
     return [
       `sim/sim.json: noise: the rules for ${key} ignore every field it keeps, which hides the whole capture`
@@ -8401,8 +8404,7 @@ var lastLine = (hide, error, max = 200) => {
 };
 
 // src/sim/scenarios/fill.ts
-var isObject3 = (value2) => typeof value2 === "object" && value2 !== null;
-var own = (value2, name) => isObject3(value2) && Object.hasOwn(value2, name);
+var own = (value2, name) => isObject2(value2) && Object.hasOwn(value2, name);
 var getPath = (value2, path) => String(path).split(".").reduce((found2, part) => own(found2, part) ? found2[part] : void 0, value2);
 var lookup = (captures2, token) => {
   const [name = "", ...rest2] = token.split(".");
@@ -8434,7 +8436,7 @@ var fillText = (text, captures2) => {
 var fill = (value2, captures2) => {
   if (typeof value2 === "string") return fillText(value2, captures2);
   if (Array.isArray(value2)) return value2.map((item) => fill(item, captures2));
-  if (!isObject3(value2)) return value2;
+  if (!isObject2(value2)) return value2;
   return Object.fromEntries(
     Object.entries(value2).map(([key, item]) => [key, fill(item, captures2)])
   );
@@ -8517,7 +8519,6 @@ var keptCall = (entry2) => {
     response: parseBody(propertyOf(response, "body"))
   };
 };
-var isObject4 = (value2) => typeof value2 === "object" && value2 !== null;
 var fieldLeaves = ([name, item], place) => {
   const { rules, at: at4, depth } = place;
   const rule = at4 === "" ? rules.get(name) ?? null : null;
@@ -8533,8 +8534,8 @@ var leaves = (value2, place) => {
       (item, i) => leaves(item, { rules, at: `${at4}.${i}`, rule: null, depth: depth + 1 })
     );
   }
-  if (!isObject4(tidied)) return [[at4, tidied]];
-  return Object.entries(tidied).flatMap((field2) => fieldLeaves(field2, place));
+  if (!isObject2(tidied)) return [[at4, tidied]];
+  return Object.entries(tidied).flatMap((field) => fieldLeaves(field, place));
 };
 var leavesOf = (body, rules) => new Map(leaves(body, { rules, at: "", rule: null, depth: 0 }));
 var show = (value2) => (typeof value2 === "string" ? JSON.stringify(value2) : String(JSON.stringify(value2))).slice(0, 40);
@@ -8650,7 +8651,7 @@ var screenLine = (scenario, screen) => {
 var noisyLines = ({ name, noisy }) => [
   `${name}: noisy`,
   ...noisy.map(
-    (field2) => `  ${field2.capture}.${field2.field} differs between two runs of the same before image: ${show2(field2.was)} then ${show2(field2.then)}. A noise rule in sim/sim.json may cover it, the narrowest one`
+    (field) => `  ${field.capture}.${field.field} differs between two runs of the same before image: ${show2(field.was)} then ${show2(field.then)}. A noise rule in sim/sim.json may cover it, the narrowest one`
   )
 ];
 var changedLines = ({ name, changed: changed3 }) => {
@@ -8661,7 +8662,7 @@ var changedLines = ({ name, changed: changed3 }) => {
   return [
     `${name}: changed`,
     ...changed3.map(
-      ({ capture, field: field2, before, after }) => `  ${capture}.${field2}  before ${show2(before)}  after ${show2(after)}`
+      ({ capture, field, before, after }) => `  ${capture}.${field}  before ${show2(before)}  after ${show2(after)}`
     )
   ];
 };
@@ -9663,6 +9664,7 @@ var mergedModel = ({ root: root2, docker }, files) => {
 };
 
 // src/sim/io/environment/stopper.ts
+var sleep2 = (ms) => new Promise((done) => setTimeout(done, ms));
 var SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 var EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
 var ORDER = ["keys", "abort", "faults", "stamp", "teardown", "worktree"];
@@ -10298,7 +10300,6 @@ var readiness = (manifest, containers) => {
 
 // src/sim/io/environment/up-start.ts
 var POLL_MS = 1e3;
-var sleep2 = (ms) => new Promise((done) => setTimeout(done, ms));
 var startContainers = (up, file) => {
   const { machine: machine3, project, abort, seconds: seconds2 } = up;
   const args = renderedArgs({ root: machine3.root, project }, file, ["start"]);
@@ -11444,10 +11445,9 @@ var browserDiagnostics = (machine3, { node }) => {
 // src/sim/io/browser/references.ts
 import { copyFileSync as copyFileSync2, mkdirSync as mkdirSync11 } from "node:fs";
 import { join as join36 } from "node:path";
-var isIterable2 = (value2) => typeof value2 === "string" || typeof value2 === "object" && value2 !== null && Symbol.iterator in value2;
 var evidenceOf = (record2) => {
   const list2 = propertyOf(record2, "evidence") ?? [];
-  if (!isIterable2(list2)) throw new TypeError("the record of the earlier run lists no evidence");
+  if (!isIterable(list2)) throw new TypeError("the record of the earlier run lists no evidence");
   return [...list2];
 };
 var isWanted = (entry2, { scenario, step: step8 }) => {
@@ -11809,7 +11809,6 @@ var exec = async (context, command2, { seconds: seconds2 = 60, max = MAX_BODY } 
 var UNKNOWN = "UNKNOWN_TOPIC_OR_PARTITION";
 var POLL_MS2 = 1e3;
 var keyOf4 = (step8) => `${String(step8["service"])}/${String(step8["topic"])}`;
-var sleep3 = (ms) => new Promise((done) => setTimeout(done, ms));
 var marks = async (context, step8) => {
   const topic = String(step8["topic"]);
   const argv = ["rpk", "topic", "describe", step8["topic"], "-p"];
@@ -11868,7 +11867,7 @@ var receive = async (context, step8, captures2) => {
         );
       }
     }
-    await context.machine.stopper.settle(sleep3(POLL_MS2));
+    await context.machine.stopper.settle(sleep2(POLL_MS2));
   }
 };
 
@@ -11915,11 +11914,7 @@ var send2 = async (context, step8, captures2) => {
   return { topic: step8["topic"], sent: true };
 };
 var requestsIn = (output2, api) => {
-  const read3 = attempt(() => {
-    const journal = parseJson(output2);
-    if (journal === null) throw new TypeError("the journal is not an object");
-    return propertyOf(journal, "requests") ?? [];
-  });
+  const read3 = attempt(() => journalList(output2));
   if (!read3.ok) {
     throw new StepFail("journal", `the ${String(api)} mock did not return its request journal`);
   }
@@ -12196,7 +12191,6 @@ var perform = (context, step8, captures2) => {
   if (!kind) throw new TypeError(`${String(step8["kind"])} is not a kind of step`);
   return kind(context, step8, captures2);
 };
-var sleep4 = (ms) => new Promise((done) => setTimeout(done, ms));
 var tried = async (context, step8, { captures: captures2, deadline }) => {
   const poll = Object.assign({}, step8["poll"]);
   const timeout = Math.max(1, Math.ceil((deadline - Date.now()) / 1e3));
@@ -12223,7 +12217,7 @@ var wait2 = async (context, step8, captures2) => {
         `the condition did not hold within ${String(step8["within"])} seconds (last: ${attempted2.failed.message})`
       );
     }
-    await stopper2.settle(sleep4(Number(step8["every"] ?? 1) * 1e3));
+    await stopper2.settle(sleep2(Number(step8["every"] ?? 1) * 1e3));
   }
 };
 
@@ -12414,7 +12408,12 @@ var runScenario = async (context, { name, scenario }, out) => {
 // src/sim/io/compare/drift.ts
 import { readdirSync as readdirSync14, readFileSync as readFileSync16 } from "node:fs";
 import { join as join41 } from "node:path";
+
+// src/sim/io/scenarios/run-env.ts
 var runsDir = (root2) => ppPath(root2, "runs", "sim");
+var cacheDir = (root2) => ppPath(root2, "cache", "sim");
+
+// src/sim/io/compare/drift.ts
 var scenariosOf = (record2, online) => {
   const scenarios = propertyOf(record2, "scenarios");
   if (!record2 || !propertyOf(record2, "run") || !Array.isArray(scenarios)) return null;
@@ -12446,7 +12445,7 @@ var keptFor = (root2, { record: record2 }, asked2) => {
   const { scenario, api, calls } = asked2;
   const run3 = propertyOf(record2, "run");
   if (typeof run3 !== "string") throw new TypeError("the run of a record is not a name");
-  const file = join41(ppPath(root2, "cache", "sim"), run3, scenario, `calls-${api}.json`);
+  const file = join41(cacheDir(root2), run3, scenario, `calls-${api}.json`);
   const read3 = attempt(() => readFileSync16(file, "utf8"));
   const what = `what the ${api} mock answered in ${scenario}`;
   if (!read3.ok) {
@@ -12545,11 +12544,7 @@ var answerOf = (keeping, mock) => {
   return machine3.docker.sync(renderedArgs(compose, file, args)).stdout;
 };
 var requestsOf2 = (answer3) => {
-  const read3 = attempt(() => {
-    const journal = parseJson(answer3);
-    if (journal === null) throw new TypeError("the journal is not an object");
-    return { list: propertyOf(journal, "requests") ?? [] };
-  });
+  const read3 = attempt(() => ({ list: journalList(answer3) }));
   return read3.ok ? read3.value : null;
 };
 var inOrder = (list2) => {
@@ -12687,10 +12682,6 @@ var signProof = (machine3) => {
   const lines2 = isThere ? summaryOf(machine3, manifest, overlay) : [];
   return { files, docker: docker.daemonId ? docker : null, lines: lines2 };
 };
-
-// src/sim/io/scenarios/run-env.ts
-var runsDir2 = (root2) => ppPath(root2, "runs", "sim");
-var cacheDir = (root2) => ppPath(root2, "cache", "sim");
 
 // src/sim/io/scenarios/run-worktree.ts
 import { spawnSync as spawnSync10 } from "node:child_process";
@@ -13007,7 +12998,7 @@ var finishRun = (plan, ran2) => {
   const after = versionsOf(plan, ran2.tree);
   const isSigned2 = Boolean(plan.isRequired && propertyOf(plan.approval, "proof")) && !options.online;
   const record2 = recordOf(plan, ran2, { end, after, isSigned: isSigned2 });
-  writeJson(join46(runsDir2(root2), `${runId}.json`), record2);
+  writeJson(join46(runsDir(root2), `${runId}.json`), record2);
   if (ran2.playing.evidence.length) {
     const earlier = propertyOf(options.references?.record, "run");
     keepNewest(root2, {
@@ -13346,34 +13337,34 @@ var failedIn2 = (name, runs) => {
   return { name, status: "failed", note: `${bad2.role} run: ${why}`, changed: [], noisy: [] };
 };
 var fieldsOf3 = (value2) => Object.keys(Object(value2 ?? {}));
-var fieldOf2 = (value2, field2) => {
+var fieldOf = (value2, field) => {
   if (value2 === null || value2 === void 0) return void 0;
   const fields3 = Object(value2);
-  return fields3[field2];
+  return fields3[field];
 };
 var fieldsSeen = ([c1, c2, c3]) => Object.keys(c3).flatMap((capture) => {
   const names2 = new Set([c1, c2, c3].flatMap((captures2) => fieldsOf3(captures2[capture])));
-  return [...names2].map((field2) => ({
+  return [...names2].map((field) => ({
     capture,
-    field: field2,
+    field,
     values: [
-      fieldOf2(c1[capture], field2),
-      fieldOf2(c2[capture], field2),
-      fieldOf2(c3[capture], field2)
+      fieldOf(c1[capture], field),
+      fieldOf(c2[capture], field),
+      fieldOf(c3[capture], field)
     ]
   }));
 });
 var sorted = ({ name, captures: captures2 }, rules) => {
   const out = { changed: [], noisy: [], same: [] };
-  for (const { capture, field: field2, values } of fieldsSeen(captures2)) {
+  for (const { capture, field, values } of fieldsSeen(captures2)) {
     const rule = rules.find(
-      (one) => one.scenario === name && one.capture === capture && one.field === field2
+      (one) => one.scenario === name && one.capture === capture && one.field === field
     );
     if (rule?.rule === "ignore") continue;
     const [x, y, z] = values.map((value2) => normalise(value2, rule));
-    if (!isDeepStrictEqual4(x, y)) out.noisy.push({ capture, field: field2, was: x, then: y });
-    else if (!isDeepStrictEqual4(x, z)) out.changed.push({ capture, field: field2, before: x, after: z });
-    else out.same.push({ capture, field: field2, before: x, after: z });
+    if (!isDeepStrictEqual4(x, y)) out.noisy.push({ capture, field, was: x, then: y });
+    else if (!isDeepStrictEqual4(x, z)) out.changed.push({ capture, field, before: x, after: z });
+    else out.same.push({ capture, field, before: x, after: z });
   }
   return out;
 };
@@ -13492,7 +13483,7 @@ var sayResults = (runs, { results, startedAt }, out) => {
 var keptResult = ({ name, status: status2, changed: changed3, noisy, screens }) => ({
   name,
   status: status2,
-  fields: [...changed3, ...noisy].map(({ capture, field: field2 }) => `${capture}.${field2}`),
+  fields: [...changed3, ...noisy].map(({ capture, field }) => `${capture}.${field}`),
   ...screens ? { screens } : {}
 });
 var keep2 = (root2, comparison, notRun) => {
@@ -13505,7 +13496,7 @@ var keep2 = (root2, comparison, notRun) => {
     results: results.map(keptResult),
     problems
   };
-  writeJson(join50(runsDir2(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
+  writeJson(join50(runsDir(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record2);
   writeJson(lastCompareFile(root2, phase), record2);
 };
 var compare = async (env2, argv, out) => {
@@ -13764,7 +13755,7 @@ function loadRuns(root2, compared3) {
   const ids = compared3?.runs;
   if (!Array.isArray(ids) || ids.length !== 3 || !ids.every((id) => typeof id === "string" && RUN_ID2.test(id))) throw new ReportRefusal("the record of the last run is damaged. Run phaseproof proof");
   return ids.map((id) => {
-    const record2 = readJson(join53(runsDir2(root2), `${id}.json`), null);
+    const record2 = readJson(join53(runsDir(root2), `${id}.json`), null);
     if (!record2?.seal || !Array.isArray(record2.scenarios) || !record2.fingerprint || !record2.sim) throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
     return { record: record2, dir: join53(cacheDir(root2), id) };
   });

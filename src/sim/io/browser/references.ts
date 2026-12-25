@@ -6,14 +6,11 @@ import { attempt } from '../../../kernel';
 import { BrowserFail } from '../../browser/spec';
 import { propertyOf } from '../../scenarios/property';
 import { hashFile } from './files';
+import { isIterable } from '../../environment/seal-fields';
 
 export type References = { readonly record: unknown; readonly dir: string };
 
 export type Wanted = { readonly mode: string; readonly scenario: string; readonly step: string };
-
-const isIterable = (value: unknown): value is Iterable<unknown> =>
-  typeof value === 'string' ||
-  (typeof value === 'object' && value !== null && Symbol.iterator in value);
 
 const evidenceOf = (record: unknown): readonly unknown[] => {
   const list = propertyOf(record, 'evidence') ?? [];

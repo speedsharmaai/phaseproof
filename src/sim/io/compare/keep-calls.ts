@@ -2,11 +2,11 @@
 // record.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attempt, parseJson, sha256 } from '../../../kernel';
+import { attempt, sha256 } from '../../../kernel';
 import { keptCall, type Kept } from '../../compare/calls';
 import { renderedArgs } from '../../environment/compose';
 import type { Manifest, MockEntry } from '../../environment/manifest-types';
-import { propertyOf } from '../../scenarios/property';
+import { journalList } from '../../scenarios/journal';
 import { scrub } from '../../scenarios/scrub';
 import type { Machine } from '../environment/machine';
 import { projectName } from '../environment/project';
@@ -31,11 +31,7 @@ const answerOf = (keeping: Keeping, mock: MockEntry): string => {
 };
 
 const requestsOf = (answer: string): { readonly list: unknown } | null => {
-  const read = attempt(() => {
-    const journal = parseJson(answer);
-    if (journal === null) throw new TypeError('the journal is not an object');
-    return { list: propertyOf(journal, 'requests') ?? [] };
-  });
+  const read = attempt(() => ({ list: journalList(answer) }));
   return read.ok ? read.value : null;
 };
 

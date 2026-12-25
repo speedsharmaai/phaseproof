@@ -4,13 +4,12 @@ import { subset, type Captures } from '../../scenarios/fill';
 import { endsIn, jsonLines, rows, type Ends } from '../../scenarios/messages';
 import { lastLine, StepFail } from '../../scenarios/step-fail';
 import { exec, type Playing, type Step } from './context';
+import { sleep } from '../environment/stopper';
 
 const UNKNOWN = 'UNKNOWN_TOPIC_OR_PARTITION';
 const POLL_MS = 1000;
 
 export const keyOf = (step: Step): string => `${String(step['service'])}/${String(step['topic'])}`;
-
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 // The offset the next message of each partition will get. A topic that does not exist yet has
 // none.

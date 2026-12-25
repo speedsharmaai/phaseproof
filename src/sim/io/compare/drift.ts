@@ -4,21 +4,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attempt, parseJson, readOrDefault, sha256 } from '../../../kernel';
 import { readJson } from '../../../kernel/io';
-import { ppPath } from '../../../phase';
 import { driftLines, type Line } from '../../compare/drift-lines';
 import type { Manifest } from '../../environment/manifest-types';
 import { SimRefusal } from '../../environment/refusal';
 import { at, fieldsOf } from '../../environment/seal-fields';
 import { propertyOf } from '../../scenarios/property';
 import { loadManifest } from '../environment/manifest';
+import { cacheDir, runsDir } from '../scenarios/run-env';
 
 type RunRecord = {
   readonly record: unknown;
   // The scenarios of the run, as the record holds them.
   readonly scenarios: readonly unknown[];
 };
-
-const runsDir = (root: string): string => ppPath(root, 'runs', 'sim');
 
 const scenariosOf = (record: unknown, online: boolean): readonly unknown[] | null => {
   const scenarios = propertyOf(record, 'scenarios');
@@ -60,7 +58,7 @@ const keptFor = (root: string, { record }: RunRecord, asked: ApiCalls): unknown 
   const { scenario, api, calls } = asked;
   const run = propertyOf(record, 'run');
   if (typeof run !== 'string') throw new TypeError('the run of a record is not a name');
-  const file = join(ppPath(root, 'cache', 'sim'), run, scenario, `calls-${api}.json`);
+  const file = join(cacheDir(root), run, scenario, `calls-${api}.json`);
   const read = attempt(() => readFileSync(file, 'utf8'));
   const what = `what the ${api} mock answered in ${scenario}`;
   if (!read.ok) {

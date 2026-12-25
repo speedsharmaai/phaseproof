@@ -6,6 +6,7 @@ import { itemsOf } from '../../environment/seal-fields';
 import { propertyOf } from '../../scenarios/property';
 import { lastLine, MAX_BODY, StepFail } from '../../scenarios/step-fail';
 import { exec, type Executed, type Playing, type Step } from './context';
+import { journalList } from '../../scenarios/journal';
 
 type Expected = { readonly want: unknown; readonly captures: Captures };
 
@@ -53,11 +54,7 @@ export const send = async (context: Playing, step: Step, captures: Captures): Pr
 };
 
 const requestsIn = (output: string, api: unknown): readonly unknown[] => {
-  const read = attempt(() => {
-    const journal = parseJson(output);
-    if (journal === null) throw new TypeError('the journal is not an object');
-    return propertyOf(journal, 'requests') ?? [];
-  });
+  const read = attempt(() => journalList(output));
   if (!read.ok) {
     throw new StepFail('journal', `the ${String(api)} mock did not return its request journal`);
   }

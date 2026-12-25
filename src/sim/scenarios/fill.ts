@@ -1,13 +1,11 @@
 // {{name.field}} replaced by what an earlier step captured, and what a step expects held against
 // what it saw.
 import { isDeepStrictEqual } from 'node:util';
-import { propertyOf } from './property';
+import { isObject, propertyOf } from './property';
 import { spansIn, type Span } from './references';
 import { StepFail } from './step-fail';
 
 export type Captures = Readonly<Record<string, unknown>>;
-
-const isObject = (value: unknown): value is Captures => typeof value === 'object' && value !== null;
 
 const own = (value: unknown, name: string): value is Captures =>
   isObject(value) && Object.hasOwn(value, name);

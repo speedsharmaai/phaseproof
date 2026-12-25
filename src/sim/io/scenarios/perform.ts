@@ -7,6 +7,7 @@ import type { Playing, Run, Step } from './context';
 import { receive } from './receive';
 import { realtime } from './realtime';
 import { request } from './request';
+import { sleep } from '../environment/stopper';
 
 // A timer can fire a moment before the clock reaches its time. An attempt that ends this close to
 // the limit has reached it.
@@ -31,8 +32,6 @@ export const perform: Run = (context, step, captures) => {
   if (!kind) throw new TypeError(`${String(step['kind'])} is not a kind of step`);
   return kind(context, step, captures);
 };
-
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 type Attempt = { readonly seen: unknown } | { readonly failed: StepFail };
 

@@ -29,7 +29,7 @@ export const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) ===
 export const entriesOf = (value: unknown): readonly (readonly [string, unknown])[] =>
   Object.entries(value ?? {});
 
-const isIterable = (value: unknown): value is Iterable<unknown> =>
+export const isIterable = (value: unknown): value is Iterable<unknown> =>
   typeof value === 'string' ||
   (typeof value === 'object' && value !== null && Symbol.iterator in value);
 

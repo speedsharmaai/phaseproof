@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { attempt, parseJson } from '../../kernel';
 import type { NoiseRule } from '../environment/manifest-types';
 import { getPath } from '../scenarios/fill';
-import { propertyOf } from '../scenarios/property';
+import { isObject, propertyOf } from '../scenarios/property';
 import { MAX_DEPTH } from '../scenarios/redact';
 
 const MAX_BODY = 64 * 1024;
@@ -78,8 +78,6 @@ type Place = {
   readonly rule: Rule | null;
   readonly depth: number;
 };
-
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
 const fieldLeaves = ([name, item]: Leaf, place: Place): readonly Leaf[] => {
   const { rules, at, depth } = place;
