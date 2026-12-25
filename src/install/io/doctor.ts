@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLUGIN_ROOT as OWN_ROOT } from '../phase/io/index.ts';
+import { PLUGIN_ROOT as OWN_ROOT } from '../../phase/io/index.ts';
 import { spawnSync } from 'node:child_process';
-import { lockIssues } from '../gate/io/index.ts';
-import { hostsOther } from './install.mjs';
-import { staleStack } from '../stack/io/index.ts';
-import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from './roles.mjs';
+import { lockIssues } from '../../gate/io/index.ts';
+import { hostsOther } from './install';
+import { staleStack } from '../../stack/io/index.ts';
+import { describeRole, differsFromDefaults, loadRoles, weakReviewerNote } from '../../lib/roles.mjs';
 import {
   approvalFile,
   blockFile,
@@ -23,7 +23,7 @@ import {
   scopeField,
   scopeList,
   scopeText,
-} from './project.mjs';
+} from '../../lib/project.mjs';
 
 const git = (root, args) => spawnSync('git', ['--no-optional-locks', ...args], { cwd: root, encoding: 'utf8', timeout: 20000, maxBuffer: 256 * 1024 * 1024 });
 const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');

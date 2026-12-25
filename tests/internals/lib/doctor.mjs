@@ -1,1 +1,1 @@
-export { doctor } from '../../../src/lib/doctor.mjs';
+export { doctor } from '../../../src/install/io/doctor.ts';

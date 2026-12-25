@@ -2331,12 +2331,12 @@ var closedState = (root2) => {
   return sinceApproval(root2, phase);
 };
 
-// src/lib/doctor.mjs
+// src/install/io/doctor.ts
 import { existsSync as existsSync7, readFileSync as readFileSync7, readdirSync as readdirSync6, statSync as statSync6 } from "node:fs";
 import { join as join18 } from "node:path";
 import { spawnSync as spawnSync4 } from "node:child_process";
 
-// src/lib/install.mjs
+// src/install/io/install.ts
 import { accessSync as accessSync4, constants as constants4, existsSync as existsSync6, lstatSync as lstatSync7, mkdirSync as mkdirSync3, readdirSync as readdirSync4, rmSync as rmSync2, rmdirSync, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname6, join as join13 } from "node:path";
 var NO_SKILL = /* @__PURE__ */ new Set(["approve", "allow", "install", "uninstall", "stack", "simulate", "proof"]);
@@ -5034,7 +5034,7 @@ var staleStack = (root2) => {
   };
 };
 
-// src/lib/doctor.mjs
+// src/install/io/doctor.ts
 var git3 = (root2, args) => spawnSync4("git", ["--no-optional-locks", ...args], { cwd: root2, encoding: "utf8", timeout: 2e4, maxBuffer: 256 * 1024 * 1024 });
 var strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 var MANY_UNTRACKED = 500;
@@ -5192,7 +5192,7 @@ var CALL_WORDS = {
 var WORDS = { ...CLOSED_WORDS, ...CALL_WORDS };
 var sentence = ({ kind, facts: facts3 }, host = "claude") => WORDS[kind](facts3, host);
 
-// src/lib/hosts.mjs
+// src/install/hosts.ts
 var CHECKED = "2026-12-12";
 var READ = "2026-12-13";
 var CODEX_LEVEL = "tested live";
@@ -6473,7 +6473,7 @@ var describeOutside = (root2, reviewer) => {
 };
 var outsideInUse = (root2) => existsSync11(allowFile(root2)) || loadRoles(root2).outside.length > 0;
 
-// src/lib/host-diagnostics.mjs
+// src/install/io/host-diagnostics.ts
 function hostDiagnostics(root2) {
   const hosts = installedHosts(root2);
   if (!hosts.length) return [];

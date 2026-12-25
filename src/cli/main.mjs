@@ -2,11 +2,11 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { allPassed, overBudget } from '../gate/index.ts';
 import { codeFingerprint, measure } from '../gate/io/index.ts';
-import { doctor } from '../lib/doctor.mjs';
+import { doctor } from '../install/io/doctor';
 import { phrase } from '../hosts/index.ts';
-import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../lib/install.mjs';
-import { hostsTable, formatHosts, LIMITS } from '../lib/hosts.mjs';
-import { hostDiagnostics } from '../lib/host-diagnostics.mjs';
+import { installHost, hostProblems, hostsOther, installedHosts, uninstallHost, HOST_NAMES } from '../install/io/install';
+import { hostsTable, formatHosts, LIMITS } from '../install/hosts.ts';
+import { hostDiagnostics } from '../install/io/host-diagnostics';
 import { allowProvider, assertWritable, providerRows, removeProvider } from '../lib/providers.mjs';
 import {
   describeFact,

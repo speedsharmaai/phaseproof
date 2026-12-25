@@ -1,6 +1,6 @@
-import { allowState, loadProviders } from './providers.mjs';
-import { firstReviewer } from '../reviews/io/index.ts';
-import { hostProblems, installedHosts } from './install.mjs';
+import { allowState, loadProviders } from '../../lib/providers.mjs';
+import { firstReviewer } from '../../reviews/io/index.ts';
+import { hostProblems, installedHosts } from './install';
 
 export function hostDiagnostics(root) {
   const hosts = installedHosts(root);

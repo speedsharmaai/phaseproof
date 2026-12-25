@@ -1,13 +1,13 @@
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { canonicalJson } from '../kernel/index.ts';
-import { HOST_NAMES, HOST_PLACES } from '../phase/index.ts';
-import { hostsFile, installedFiles, PLUGIN_ROOT, readHosts } from '../phase/io/index.ts';
-import { ppPath, readJson, readText, sha256, writeJson } from './project.mjs';
+import { canonicalJson } from '../../kernel/index.ts';
+import { HOST_NAMES, HOST_PLACES } from '../../phase/index.ts';
+import { hostsFile, installedFiles, PLUGIN_ROOT, readHosts } from '../../phase/io/index.ts';
+import { ppPath, readJson, readText, sha256, writeJson } from '../../lib/project.mjs';
 
 export { PLUGIN_ROOT };
 export { HOST_NAMES };
-export { hookConfigFiles, hostsFile, hostsOther, installedHosts, readHosts } from '../phase/io/index.ts';
+export { hookConfigFiles, hostsFile, hostsOther, installedHosts, readHosts } from '../../phase/io/index.ts';
 
 const NO_SKILL = new Set(['approve', 'allow', 'install', 'uninstall', 'stack', 'simulate', 'proof']);
 const BEGIN = '<!-- phaseproof:begin -->';
