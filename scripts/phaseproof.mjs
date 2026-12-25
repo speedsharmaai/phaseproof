@@ -6789,14 +6789,18 @@ var doorProblems = (door, services) => {
     const message = "name at least one service and its port, so the host has a way in";
     return [problem2("door", message)];
   }
-  const entries2 = Object.entries(door);
-  return entries2.flatMap(([name, port], index) => {
+  const taken = /* @__PURE__ */ new Set();
+  return Object.entries(door).flatMap(([name, port]) => {
     const at4 = `door.${name}`;
     const unknown = unless(name in services, at4, `service "${name}" is not in services`);
     if (!isPort(port)) return [...unknown, problem2(at4, "must be a port number from 1 to 65535")];
-    const isTaken = entries2.slice(0, index).some(([, earlier]) => earlier === port);
-    const taken = unless(!isTaken, at4, `port ${port} is already used by another door entry`);
-    return [...unknown, ...taken];
+    const repeated = unless(
+      !taken.has(port),
+      at4,
+      `port ${port} is already used by another door entry`
+    );
+    taken.add(port);
+    return [...unknown, ...repeated];
   });
 };
 var mockShapeProblems = (api, mock, services) => {
@@ -8451,7 +8455,8 @@ var cents = (amount2) => {
 var pick = (seen, spec) => {
   if (spec === null || spec === void 0) throw new TypeError("the capture picks nothing");
   const picked = Object.entries(spec).map(([name, how]) => {
-    const value2 = getPath(seen, typeof how === "string" ? how : isObject3(how) && how["path"]);
+    if (how === null) throw new TypeError(`the capture picks nothing for ${name}`);
+    const value2 = getPath(seen, typeof how === "string" ? how : propertyOf(how, "path"));
     if (value2 === void 0) return [name, null];
     return [name, typeof how === "object" ? cents(value2) : value2];
   });
@@ -9507,14 +9512,13 @@ var killTree2 = (child, signal) => {
 };
 var output = () => {
   const parts = [];
-  const lengths = [];
+  const sofar = { length: 0 };
   return {
     add: (chunk) => {
       const text = String(chunk);
       parts.push(text);
-      const length = (lengths.at(-1) ?? 0) + text.length;
-      lengths.push(length);
-      return length;
+      setField(sofar, "length", sofar.length + text.length);
+      return sofar.length;
     },
     text: () => parts.join("")
   };
@@ -9525,11 +9529,11 @@ var stopRunning = ({ child, killed }) => {
   setTimeout(() => killTree2(child, "SIGKILL"), KILL_AFTER_MS).unref();
 };
 var cutFor = (running, reason2) => {
-  running.cuts.push(reason2);
+  setField(running.stopped, "cut", reason2);
   stopRunning(running);
 };
 var answer2 = (running, code) => {
-  const cut = running.cuts.at(-1);
+  const { cut } = running.stopped;
   const stdout = running.stdout.text();
   const stderr = running.stderr.text();
   return { status: code ?? 1, stdout, stderr, ...cut ? { cut } : {} };
@@ -9574,7 +9578,7 @@ var runProgram = (path, args, options) => new Promise((over) => {
     child,
     stdout: output(),
     stderr: output(),
-    cuts: [],
+    stopped: {},
     killed: new AbortController()
   };
   listen(running, options, over);
@@ -11221,8 +11225,8 @@ var onMock = (run3, step8) => {
   return { action, api, path };
 };
 var createFaults = ({ machine: machine3, manifest, online }) => {
-  const played2 = [""];
-  const playing = () => played2.at(-1) ?? "";
+  const now2 = { scenario: "" };
+  const playing = () => now2.scenario;
   const run3 = {
     machine: machine3,
     manifest,
@@ -11231,7 +11235,7 @@ var createFaults = ({ machine: machine3, manifest, online }) => {
     playing
   };
   return {
-    play: (scenario) => void played2.push(scenario),
+    play: (scenario) => setField(now2, "scenario", scenario),
     playing,
     log: run3.ledger.log,
     active: () => run3.ledger.active().map((fault2) => ({ ...fault2 })),

@@ -1,5 +1,6 @@
 // The faults of one run: applied by a step, undone by a step or by the cleanup.
 import { randomUUID } from 'node:crypto';
+import { setField } from '../../../kernel';
 import { sealedNetwork } from '../../environment/compose';
 import { tail } from '../../environment/docker-client';
 import type { Manifest } from '../../environment/manifest-types';
@@ -146,8 +147,8 @@ export type FaultContext = {
 };
 
 export const createFaults = ({ machine, manifest, online }: FaultContext): Faults => {
-  const played = [''];
-  const playing = (): string => played.at(-1) ?? '';
+  const now = { scenario: '' };
+  const playing = (): string => now.scenario;
   const run: Run = {
     machine,
     manifest,
@@ -156,7 +157,7 @@ export const createFaults = ({ machine, manifest, online }: FaultContext): Fault
     playing,
   };
   return {
-    play: (scenario) => void played.push(scenario),
+    play: (scenario) => setField(now, 'scenario', scenario),
     playing,
     log: run.ledger.log,
     active: () => run.ledger.active().map((fault) => ({ ...fault })),

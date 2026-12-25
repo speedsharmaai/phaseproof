@@ -64,7 +64,7 @@ const fromHeaders = (headers: object): readonly string[] =>
     return values.flatMap((one) => headerValue(name, one));
   });
 
-// The secret headers anywhere in a value, as deep as a file may nest.
+// The secret headers anywhere in a value, down to MAX_NESTING levels. What lies deeper is not read.
 export const headerValues = (value: unknown, depth = 0): readonly string[] => {
   if (depth > MAX_NESTING || value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {

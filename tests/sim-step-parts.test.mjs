@@ -22,6 +22,7 @@ test('a path is read through own fields only, and a capture writes cents as an a
   assert.equal(sim.getPath('ab', 'length'), undefined);
   assert.deepEqual({ ...sim.pick({ t: 1005, s: 'x' }, { total: { path: 't' }, s: 's', none: 'q' }) }, { total: '10.05', s: 'x', none: null });
   assert.throws(() => sim.pick({}, undefined), TypeError);
+  assert.throws(() => sim.pick({}, { x: null }), TypeError);
 });
 
 test('secrets are hidden before a text is cut, and in everything that is written', () => {

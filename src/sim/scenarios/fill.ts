@@ -1,6 +1,7 @@
 // {{name.field}} replaced by what an earlier step captured, and what a step expects held against
 // what it saw.
 import { isDeepStrictEqual } from 'node:util';
+import { propertyOf } from './property';
 import { spansIn, type Span } from './references';
 import { StepFail } from './step-fail';
 
@@ -78,7 +79,8 @@ const cents = (amount: unknown): unknown => {
 export const pick = (seen: unknown, spec: unknown): Captures => {
   if (spec === null || spec === undefined) throw new TypeError('the capture picks nothing');
   const picked = Object.entries(spec).map(([name, how]: readonly [string, unknown]) => {
-    const value = getPath(seen, typeof how === 'string' ? how : isObject(how) && how['path']);
+    if (how === null) throw new TypeError(`the capture picks nothing for ${name}`);
+    const value = getPath(seen, typeof how === 'string' ? how : propertyOf(how, 'path'));
     if (value === undefined) return [name, null];
     return [name, typeof how === 'object' ? cents(value) : value];
   });
