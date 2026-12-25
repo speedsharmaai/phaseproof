@@ -1,4 +1,5 @@
 // The images a run needs and the simulation started from them.
+import { setField } from '../../../kernel';
 import { BrowserFail, browserSpec, imageRef, usesBrowser } from '../../browser/spec';
 import type { BrowserSpec } from '../../browser/spec';
 import { refuse } from '../../environment/refusal';
@@ -81,7 +82,7 @@ export const startUp = async (plan: Plan, sources: Sources, out: Out): Promise<S
   const held: { built: Readonly<Record<string, Image>> } = { built: {} };
   const rewrite = (model: Fields): Fields => {
     const mine = rewriteModel(plan, sources, model);
-    Object.assign(held, { built: mine.built });
+    setField(held, 'built', mine.built);
     return online ? online.rewrite(mine.model) : mine.model;
   };
   announce(plan, out);

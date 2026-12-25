@@ -47,8 +47,9 @@ export const createLedger = (root: string): Ledger => {
     end: (fault, by) => {
       remove(fault);
       save();
-      const logged = log.find((entry) => entry.id === fault.id);
-      if (logged) Object.assign(logged, { endedAt: now(), endedBy: by });
+      const at = log.findIndex((entry) => entry.id === fault.id);
+      const logged = log[at];
+      if (logged) log.splice(at, 1, { ...logged, endedAt: now(), endedBy: by });
     },
     drop: (fault) => {
       remove(fault);

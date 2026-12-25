@@ -16,6 +16,7 @@ import {
   parseJson,
   readOrDefault,
   samePath,
+  setField,
   sha256,
   toForwardSlashes,
   toLf,
@@ -124,4 +125,15 @@ test('the walk down ends where nothing below can resolve', () => {
 test('isOneOf tells whether a value is in a list', () => {
   assert.equal(isOneOf(['a'], 'a'), true);
   assert.equal(isOneOf(['a'], 'b'), false);
+});
+
+test('a field is set on the object others hold, the way an assignment sets it', () => {
+  const held = { runs: 0 };
+  const other = held;
+  setField(held, 'runs', 2);
+  assert.equal(other.runs, 2);
+  const map = {};
+  setField(map, '__proto__', { inherited: true });
+  assert.equal(map.inherited, true);
+  assert.deepEqual(Object.keys(map), []);
 });

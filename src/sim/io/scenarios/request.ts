@@ -1,5 +1,5 @@
 // The request step: one HTTP request through the door, and what came back.
-import { attempt, parseJson } from '../../../kernel';
+import { attempt, parseJson, setField } from '../../../kernel';
 import { fill, subset, type Captures } from '../../scenarios/fill';
 import { propertyOf } from '../../scenarios/property';
 import { cutTo, MAX_BODY, StepFail } from '../../scenarios/step-fail';
@@ -73,7 +73,7 @@ type Answer = { readonly response: Response; readonly raw: string };
 const bodyOf = async (response: Response): Promise<string> => {
   const held: { readonly chunks: Uint8Array[]; size: number } = { chunks: [], size: 0 };
   for await (const chunk of response.body ?? []) {
-    Object.assign(held, { size: held.size + chunk.length });
+    setField(held, 'size', held.size + chunk.length);
     if (held.size > MAX_BODY) {
       throw new StepFail('too-large', `the answer is larger than ${MAX_BODY / 1024} KB`);
     }

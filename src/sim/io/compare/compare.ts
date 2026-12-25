@@ -1,6 +1,7 @@
 // `sim compare`: the old code twice and the new code once, then every scenario judged.
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { setField } from '../../../kernel';
 import { readJson, writeJson } from '../../../kernel/io';
 import { approvalFile, ppPath, SCOPE_LINES, scopeList } from '../../../phase';
 import { currentPhase, scopeText } from '../../../phase/io';
@@ -86,7 +87,7 @@ const threeRuns = async (env: RunEnv, { args, approval }: Asked, out: Out): Prom
   try {
     const base = propertyOf(approval, 'base') ?? propertyOf(approval, 'head');
     const worktree = addWorktree(root, base);
-    Object.assign(held, { worktree });
+    setField(held, 'worktree', worktree);
     const before = { ref: 'base', worktree, out } as const;
     const first = await runSide(env, args, { ...before, role: 'before', references: null });
     const role = 'before again, to see what moves by itself';

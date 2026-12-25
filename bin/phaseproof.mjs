@@ -13,6 +13,11 @@ var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md
 // src/phase/files.ts
 import { join } from "node:path";
 
+// src/kernel/fields.ts
+var setField = (target, key, value2) => {
+  Reflect.set(target, key, value2);
+};
+
 // src/kernel/hashing.ts
 import { createHash } from "node:crypto";
 var sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -4807,10 +4812,10 @@ var followIncludes = (root2, first2, includes) => {
     return nothing(why ? [{ file: from, reason: `line ${include.line}: ${why}` }] : []);
   };
   const follow = (from, list2, depth) => {
-    const taken2 = list2.slice(0, MAX_INCLUDES);
+    const taken = list2.slice(0, MAX_INCLUDES);
     const reason2 = `more than ${MAX_INCLUDES} includes, the rest not followed`;
     const note2 = list2.length > MAX_INCLUDES ? [{ file: from, reason: reason2 }] : [];
-    return joined([nothing(note2), ...taken2.map((include) => one(from, include, depth))]);
+    return joined([nothing(note2), ...taken.map((include) => one(from, include, depth))]);
   };
   return follow(first2, includes, 1);
 };
@@ -6791,8 +6796,8 @@ var doorProblems = (door, services) => {
     const unknown = unless(name in services, at4, `service "${name}" is not in services`);
     if (!isPort(port)) return [...unknown, problem2(at4, "must be a port number from 1 to 65535")];
     const isTaken = entries2.slice(0, index).some(([, earlier]) => earlier === port);
-    const taken2 = unless(!isTaken, at4, `port ${port} is already used by another door entry`);
-    return [...unknown, ...taken2];
+    const taken = unless(!isTaken, at4, `port ${port} is already used by another door entry`);
+    return [...unknown, ...taken];
   });
 };
 var mockShapeProblems = (api, mock, services) => {
@@ -7442,7 +7447,7 @@ var deliver = (flow, value2) => {
     return { at: "done" };
   }
   if (around.kind === "list") around.out.push(value2);
-  else Object.assign(around.out, { [around.keys.pop() ?? ""]: value2 });
+  else setField(around.out, around.keys.pop() ?? "", value2);
   return { at: "next" };
 };
 var open = (flow, bracket) => {
@@ -7577,11 +7582,11 @@ var settleKey = (frames, row3) => {
   if (key === void 0) return;
   const isBelow3 = row3.indent > frame.indent || row3.indent === frame.indent && isItem2(row3);
   if (!isBelow3) {
-    Object.assign(frame.out, { [key]: null });
+    setField(frame.out, key, null);
     return;
   }
   const child = openFrame(row3);
-  Object.assign(frame.out, { [key]: child.out });
+  setField(frame.out, key, child.out);
   frames.push(child);
 };
 var closeBlocks = (frames, row3) => {
@@ -7599,7 +7604,7 @@ var entryRow = (frame, row3) => {
   if (!match) throw new SpecError(`cannot read this line: ${row3.text}`);
   const [, name = "", rest2] = match;
   const key = String(scalar2(name));
-  if (rest2 !== void 0 && rest2 !== "") Object.assign(frame.out, { [key]: inline(rest2) });
+  if (rest2 !== void 0 && rest2 !== "") setField(frame.out, key, inline(rest2));
   else frame.waiting.push(key);
 };
 var itemRow = (frames, frame, row3) => {
@@ -7621,6 +7626,11 @@ var readRow = (frames, row3) => {
   if (frame?.kind === "map") entryRow(frame, row3);
   if (frame?.kind === "list") itemRow(frames, frame, row3);
 };
+var settleLast = (frame) => {
+  if (frame?.kind !== "map") return;
+  const key = frame.waiting.pop();
+  if (key !== void 0) setField(frame.out, key, null);
+};
 var readBlocks = (rows3) => {
   const [first2] = rows3;
   if (!first2) throw new SpecError("the spec is empty");
@@ -7630,9 +7640,7 @@ var readBlocks = (rows3) => {
     if (frames.length === 0) break;
     readRow(frames, row3);
   }
-  const last = frames.at(-1);
-  const key = last?.kind === "map" ? last.waiting.pop() : void 0;
-  if (last && key !== void 0) Object.assign(last.out, { [key]: null });
+  settleLast(frames.at(-1));
   return root2.out;
 };
 var parseSpec = (text) => {
@@ -8448,8 +8456,7 @@ var pick = (seen, spec) => {
     if (value2 === void 0) return [name, null];
     return [name, typeof how === "object" ? cents(value2) : value2];
   });
-  const kept2 = /* @__PURE__ */ Object.create(null);
-  return Object.assign(kept2, Object.fromEntries(picked));
+  return Object.assign(/* @__PURE__ */ Object.create(null), Object.fromEntries(picked));
 };
 
 // src/sim/scenarios/scrub.ts
@@ -8691,23 +8698,32 @@ var BEFORE_IMAGE = /^([A-Za-z0-9][A-Za-z0-9_.-]*)=([A-Za-z0-9][\w./:@-]*)$/;
 var refuse3 = (message) => {
   throw new SimRefusal(message);
 };
-var withRef = (sofar, rest2) => {
+var askedRef = (rest2) => {
   const ref2 = rest2.next().value;
   if (ref2 !== "base" && ref2 !== "head") return refuse3(USAGE2);
-  return { ...sofar, ref: ref2 };
+  return { ref: ref2 };
 };
-var withImage = (sofar, rest2) => {
+var askedImage = (rest2) => {
   const found2 = BEFORE_IMAGE.exec(rest2.next().value ?? "");
   const [, service = "", image = ""] = found2 ?? [];
-  if (!found2 || Object.hasOwn(sofar.images, service)) return refuse3(USAGE2);
-  return { ...sofar, images: { ...sofar.images, [service]: image } };
+  return found2 ? { image: [service, image] } : refuse3(USAGE2);
 };
-var taken = (sofar, arg, rest2) => {
-  if (arg === "--ref") return withRef(sofar, rest2);
-  if (arg === "--before-image") return withImage(sofar, rest2);
-  if (arg === "--online") return { ...sofar, online: true };
+var askedBy = (arg, rest2) => {
+  if (arg === "--ref") return askedRef(rest2);
+  if (arg === "--before-image") return askedImage(rest2);
+  if (arg === "--online") return { online: true };
   if (arg.startsWith("-")) return refuse3(USAGE2);
-  return { ...sofar, names: [...sofar.names, arg] };
+  return { name: arg };
+};
+var optionsOf = (asked2) => {
+  const images = asked2.flatMap((one) => "image" in one ? [one.image] : []);
+  if (new Set(images.map(([service]) => service)).size < images.length) refuse3(USAGE2);
+  return {
+    ref: asked2.flatMap((one) => "ref" in one ? [one.ref] : []).at(-1) ?? "head",
+    images: Object.fromEntries(images),
+    names: asked2.flatMap((one) => "name" in one ? [one.name] : []),
+    ...asked2.some((one) => "online" in one) ? { online: true } : {}
+  };
 };
 var refuseMixed = ({ ref: ref2, images, online }) => {
   const hasImages = Object.keys(images).length > 0;
@@ -8721,11 +8737,12 @@ var refuseMixed = ({ ref: ref2, images, online }) => {
   }
 };
 var parseRunArgs = (args) => {
-  const held3 = { options: { ref: "head", images: {}, names: [] } };
+  const asked2 = [];
   const rest2 = args.values();
-  for (const arg of rest2) Object.assign(held3, { options: taken(held3.options, arg, rest2) });
-  refuseMixed(held3.options);
-  return held3.options;
+  for (const arg of rest2) asked2.push(askedBy(arg, rest2));
+  const options = optionsOf(asked2);
+  refuseMixed(options);
+  return options;
 };
 
 // src/sim/scenarios/run-summary.ts
@@ -11107,8 +11124,9 @@ var createLedger = (root2) => {
     end: (fault2, by) => {
       remove4(fault2);
       save2();
-      const logged = log.find((entry2) => entry2.id === fault2.id);
-      if (logged) Object.assign(logged, { endedAt: now(), endedBy: by });
+      const at4 = log.findIndex((entry2) => entry2.id === fault2.id);
+      const logged = log[at4];
+      if (logged) log.splice(at4, 1, { ...logged, endedAt: now(), endedBy: by });
     },
     drop: (fault2) => {
       remove4(fault2);
@@ -11701,7 +11719,7 @@ var readSmallJson = (root2, file) => {
   if (!parsed2.ok) throw new BrowserFail("files", `${what} is not valid JSON`);
   return parsed2.value;
 };
-var askedBy = (manifest) => propertyOf(propertyOf(manifest, "devDependencies"), "@playwright/test") ?? propertyOf(propertyOf(manifest, "dependencies"), "@playwright/test");
+var askedBy2 = (manifest) => propertyOf(propertyOf(manifest, "devDependencies"), "@playwright/test") ?? propertyOf(propertyOf(manifest, "dependencies"), "@playwright/test");
 var lockedBy = (lock) => propertyOf(propertyOf(propertyOf(lock, "packages"), "node_modules/@playwright/test"), "version");
 var checkFiles = (root2, version) => {
   if (!isPinned2(version)) throw new BrowserFail("version", unknownVersion(version));
@@ -11711,7 +11729,7 @@ var checkFiles = (root2, version) => {
       `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`
     );
   }
-  const asked2 = askedBy(readSmallJson(root2, "package.json"));
+  const asked2 = askedBy2(readSmallJson(root2, "package.json"));
   if (asked2 !== version) {
     throw new BrowserFail(
       "version",
@@ -11992,7 +12010,7 @@ var sentFor = (context, step8, captures2) => {
 var bodyOf = async (response) => {
   const held3 = { chunks: [], size: 0 };
   for await (const chunk of response.body ?? []) {
-    Object.assign(held3, { size: held3.size + chunk.length });
+    setField(held3, "size", held3.size + chunk.length);
     if (held3.size > MAX_BODY) {
       throw new StepFail("too-large", `the answer is larger than ${MAX_BODY / 1024} KB`);
     }
@@ -12094,7 +12112,7 @@ var matching2 = ({ step: step8, captures: captures2 }, data) => {
 var onFrame = (listening2, line, ending) => (event) => {
   const data = event.data;
   if (typeof data !== "string" || data.length > MAX_BODY) return;
-  Object.assign(line, { frames: line.frames + 1 });
+  setField(line, "frames", line.frames + 1);
   if (line.frames > MAX_FRAMES) {
     ending.fail("too-many", `more than ${MAX_FRAMES} messages arrived and none matched`);
     return;
@@ -12102,36 +12120,30 @@ var onFrame = (listening2, line, ending) => (event) => {
   const found2 = matching2(listening2, data);
   if (found2) ending.heard({ count: line.frames, value: found2.value });
 };
-var wire = (listening2, line, ending) => {
-  const opened2 = attempt(() => new WebSocket(listening2.url));
-  if (!opened2.ok) {
-    ending.fail("unreachable", "the WebSocket address was refused");
-    return;
-  }
-  const socket = opened2.value;
+var wire = (listening2, { socket, line, ending }) => {
+  const unopened = () => ending.fail("unreachable", "the WebSocket did not open");
   const closed2 = () => ending.fail("closed", `the connection closed before a message matched (${line.frames} seen)`);
-  Object.assign(line, { socket });
-  Object.assign(socket, {
-    onerror: () => ending.fail("unreachable", "the WebSocket did not open"),
-    onclose: closed2,
-    onopen: () => {
-      Object.assign(socket, { onerror: closed2 });
-      socket.send(listening2.text);
-    },
-    onmessage: onFrame(listening2, line, ending)
+  socket.addEventListener("error", unopened);
+  socket.addEventListener("close", closed2);
+  socket.addEventListener("open", () => {
+    socket.removeEventListener("error", unopened);
+    socket.addEventListener("error", closed2);
+    socket.send(listening2.text);
   });
+  socket.addEventListener("message", onFrame(listening2, line, ending));
 };
 var listen2 = (listening2) => new Promise((resolve7, reject) => {
   const { step: step8 } = listening2;
   const signal = listening2.context.machine.stopper.signal();
-  const line = { frames: 0, socket: null };
+  const line = { frames: 0 };
+  const opened2 = attempt(() => new WebSocket(listening2.url));
   const over = new AbortController();
   const end = (settle) => {
     if (over.signal.aborted) return;
     over.abort();
     clearTimeout(timer);
     signal.removeEventListener("abort", aborted);
-    attempt(() => line.socket?.close());
+    if (opened2.ok) attempt(() => opened2.value.close());
     settle();
   };
   const ending = {
@@ -12147,7 +12159,8 @@ var listen2 = (listening2) => new Promise((resolve7, reject) => {
   );
   const aborted = () => ending.fail("aborted", "the run was interrupted");
   signal.addEventListener("abort", aborted, { once: true });
-  wire(listening2, line, ending);
+  if (opened2.ok) wire(listening2, { socket: opened2.value, line, ending });
+  else ending.fail("unreachable", "the WebSocket address was refused");
 });
 var realtime = async (context, step8, captures2) => {
   if (typeof globalThis.WebSocket !== "function") {
@@ -12287,17 +12300,17 @@ var go2 = async (scene, step8, place) => {
 var NOTE = "Note where each topic ends.";
 var UNDO2 = "Undo every fault the scenario left active.";
 var goAll = async (scene, steps, { sofar, phase }) => {
-  const results = [...sofar.results];
-  const held3 = { captures: sofar.captures };
+  const played2 = [];
+  const captured = () => played2.at(-1)?.captures ?? sofar.captures;
   for (const [i, step8] of steps.entries()) {
     const label = `${phase.prefix}-${i + 1}`;
-    const place = { label, n: phase.offset + i + 1, captures: held3.captures };
+    const place = { label, n: phase.offset + i + 1, captures: captured() };
     const done = await go2(scene, step8, place);
-    results.push(done.result);
-    Object.assign(held3, { captures: done.captures });
+    played2.push(done);
     if (phase.isStrict && !done.result.ok) break;
   }
-  return { results, captures: held3.captures };
+  const results = [...sofar.results, ...played2.map((done) => done.result)];
+  return { results, captures: captured() };
 };
 var endFaults = (scene, n) => {
   const { faults } = scene.context;
@@ -12334,11 +12347,11 @@ var noteEnds = async (scene, steps) => {
   const context = { ...scene.context, at: { scenario: scene.name, label: "start" } };
   const asked2 = steps.filter((step8) => step8["kind"] === "receive");
   const topics = new Map(asked2.toReversed().map((step8) => [keyOf4(step8), step8]));
-  const ends = {};
+  const ends = [];
   for (const key of new Set(asked2.map(keyOf4))) {
-    Object.assign(ends, { [key]: await marks(context, Object.assign({}, topics.get(key))) });
+    ends.push([key, await marks(context, { ...topics.get(key) })]);
   }
-  return ends;
+  return Object.fromEntries(ends);
 };
 var notStarted = (scene, failed2) => {
   const record2 = { kind: "receive", says: NOTE, ok: false };
@@ -12417,11 +12430,11 @@ var recordsIn = (root2, online) => {
   });
 };
 var lastRun = (root2, online) => {
-  const taken2 = recordsIn(root2, online).filter(
+  const taken = recordsIn(root2, online).filter(
     ({ record: record2 }) => online || at(record2, "seal", "end", "sealed") === true
   );
   const when3 = ({ record: record2 }) => String(propertyOf(record2, "at"));
-  return taken2.toSorted((a, b) => when3(a).localeCompare(when3(b))).at(-1) ?? null;
+  return taken.toSorted((a, b) => when3(a).localeCompare(when3(b))).at(-1) ?? null;
 };
 var keptFor = (root2, { record: record2 }, asked2) => {
   const { scenario, api, calls } = asked2;
@@ -12815,7 +12828,7 @@ var portsOf2 = (door) => Object.fromEntries(
 var isFaultStep = (step8) => typeof step8["action"] === "string";
 var isBrowserStep = (step8) => typeof step8["test"] === "string" && (step8["viewport"] === void 0 || typeof step8["viewport"] === "string") && (step8["timeout"] === void 0 || typeof step8["timeout"] === "number");
 var browserStep = ({ plan, browser: browser2, base: base2, evidence: evidence2 }) => {
-  const counter = { runs: 0 };
+  const runs = [];
   return async (step8, at4) => {
     if (!browser2 || !isBrowserStep(step8)) {
       throw new TypeError("this run has no browser for the step");
@@ -12832,11 +12845,7 @@ var browserStep = ({ plan, browser: browser2, base: base2, evidence: evidence2 }
         references: plan.options.references ?? null,
         hide: base2.hide,
         at: at4,
-        nextRun: () => {
-          const run3 = counter.runs;
-          Object.assign(counter, { runs: run3 + 1 });
-          return run3;
-        },
+        nextRun: () => runs.push(at4.label) - 1,
         keep: (entries2) => void evidence2.push(...entries2)
       },
       step8
@@ -13253,7 +13262,7 @@ var startUp = async (plan, sources, out) => {
   const held3 = { built: {} };
   const rewrite = (model) => {
     const mine = rewriteModel(plan, sources, model);
-    Object.assign(held3, { built: mine.built });
+    setField(held3, "built", mine.built);
     return online ? online.rewrite(mine.model) : mine.model;
   };
   announce2(plan, out);
@@ -13269,7 +13278,7 @@ var checkout = ({ machine: machine3, options, base: base2 }, held3) => {
   if (options.ref !== "base") return null;
   if (options.worktree) return options.worktree.tree;
   const worktree = addWorktree(machine3.root, base2);
-  Object.assign(held3, { worktree });
+  setField(held3, "worktree", worktree);
   return worktree.tree;
 };
 var playRun = async (plan, held3, out) => {
@@ -13279,7 +13288,7 @@ var playRun = async (plan, held3, out) => {
   const browser2 = await browserFor(plan, out);
   const started = await startUp(plan, { supplied, tree }, out);
   const playing = playable(plan, started, browser2);
-  Object.assign(held3, { faults: playing.faults });
+  setField(held3, "faults", playing.faults);
   const scenarios = await playAll(plan, playing, out);
   return finishRun(plan, { before, tree, browser: browser2, started, playing, scenarios });
 };
@@ -13396,13 +13405,12 @@ var seenBy2 = (folder, scenario, step8) => {
 };
 var captures = (run3, scenario) => {
   const found2 = run3.record.scenarios.find((ran2) => ran2.name === scenario);
-  const out = {};
-  for (const step8 of found2?.steps ?? []) {
+  const named2 = (found2?.steps ?? []).flatMap((step8) => {
     const name = step8["capture"];
-    if (!name) continue;
-    Object.assign(out, { [String(name)]: seenBy2(join49(run3.dir, scenario), scenario, step8) });
-  }
-  return out;
+    if (!name) return [];
+    return [[String(name), seenBy2(join49(run3.dir, scenario), scenario, step8)]];
+  });
+  return Object.fromEntries(named2);
 };
 var compareScenario = (name, runs, rules) => {
   const failed2 = failedIn2(name, runs);
@@ -13451,7 +13459,7 @@ var threeRuns = async (env2, { args, approval }, out) => {
   try {
     const base2 = propertyOf(approval, "base") ?? propertyOf(approval, "head");
     const worktree = addWorktree(root2, base2);
-    Object.assign(held3, { worktree });
+    setField(held3, "worktree", worktree);
     const before = { ref: "base", worktree, out };
     const first2 = await runSide(env2, args, { ...before, role: "before", references: null });
     const role2 = "before again, to see what moves by itself";

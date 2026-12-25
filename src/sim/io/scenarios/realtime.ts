@@ -1,6 +1,6 @@
 // The realtime step: a WebSocket through the door, one message sent, and a wait for one that
 // matches. Frames that are not JSON or are too large are skipped.
-import { attempt, parseJson } from '../../../kernel';
+import { attempt, parseJson, setField } from '../../../kernel';
 import { fill, subset, type Captures } from '../../scenarios/fill';
 import { MAX_BODY, NODE_22, StepFail } from '../../scenarios/step-fail';
 import type { Playing, Step } from './context';
@@ -23,7 +23,8 @@ type Ending = {
   readonly heard: (heard: Heard) => void;
 };
 
-type Line = { frames: number; socket: WebSocket | null };
+// How many messages have arrived.
+type Line = { frames: number };
 
 const matching = ({ step, captures }: Listening, data: string): { value: unknown } | null => {
   const read = attempt(() => {
@@ -39,7 +40,7 @@ const onFrame =
   (event: MessageEvent): void => {
     const data: unknown = event.data;
     if (typeof data !== 'string' || data.length > MAX_BODY) return;
-    Object.assign(line, { frames: line.frames + 1 });
+    setField(line, 'frames', line.frames + 1);
     if (line.frames > MAX_FRAMES) {
       ending.fail('too-many', `more than ${MAX_FRAMES} messages arrived and none matched`);
       return;
@@ -48,34 +49,29 @@ const onFrame =
     if (found) ending.heard({ count: line.frames, value: found.value });
   };
 
-const wire = (listening: Listening, line: Line, ending: Ending): void => {
-  const opened = attempt(() => new WebSocket(listening.url));
-  if (!opened.ok) {
-    ending.fail('unreachable', 'the WebSocket address was refused');
-    return;
-  }
-  const socket = opened.value;
+type Wiring = { readonly socket: WebSocket; readonly line: Line; readonly ending: Ending };
+
+const wire = (listening: Listening, { socket, line, ending }: Wiring): void => {
+  const unopened = (): void => ending.fail('unreachable', 'the WebSocket did not open');
   const closed = (): void =>
     ending.fail('closed', `the connection closed before a message matched (${line.frames} seen)`);
-  Object.assign(line, { socket });
-  Object.assign(socket, {
-    onerror: () => ending.fail('unreachable', 'the WebSocket did not open'),
-    onclose: closed,
-    onopen: () => {
-      // Node 24 and later report an error, not only a close, when the app drops an open
-      // connection.
-      Object.assign(socket, { onerror: closed });
-      socket.send(listening.text);
-    },
-    onmessage: onFrame(listening, line, ending),
+  socket.addEventListener('error', unopened);
+  socket.addEventListener('close', closed);
+  socket.addEventListener('open', () => {
+    // Node 24 and later report an error, not only a close, when the app drops an open connection.
+    socket.removeEventListener('error', unopened);
+    socket.addEventListener('error', closed);
+    socket.send(listening.text);
   });
+  socket.addEventListener('message', onFrame(listening, line, ending));
 };
 
 const listen = (listening: Listening): Promise<Heard> =>
   new Promise((resolve, reject) => {
     const { step } = listening;
     const signal = listening.context.machine.stopper.signal();
-    const line: Line = { frames: 0, socket: null };
+    const line: Line = { frames: 0 };
+    const opened = attempt(() => new WebSocket(listening.url));
     const over = new AbortController();
     const end = (settle: () => void): void => {
       if (over.signal.aborted) return;
@@ -83,7 +79,7 @@ const listen = (listening: Listening): Promise<Heard> =>
       clearTimeout(timer);
       signal.removeEventListener('abort', aborted);
       // It is already closed when this fails.
-      attempt(() => line.socket?.close());
+      if (opened.ok) attempt(() => opened.value.close());
       settle();
     };
     const ending: Ending = {
@@ -99,7 +95,8 @@ const listen = (listening: Listening): Promise<Heard> =>
     );
     const aborted = (): void => ending.fail('aborted', 'the run was interrupted');
     signal.addEventListener('abort', aborted, { once: true });
-    wire(listening, line, ending);
+    if (opened.ok) wire(listening, { socket: opened.value, line, ending });
+    else ending.fail('unreachable', 'the WebSocket address was refused');
   });
 
 export const realtime = async (

@@ -1,4 +1,5 @@
 // One run: check, build, start, play, judge, and remove everything that was made.
+import { setField } from '../../../kernel';
 import { parseRunArgs } from '../../scenarios/run-args';
 import { summary } from '../../scenarios/run-summary';
 import { refuse } from '../../environment/refusal';
@@ -20,7 +21,7 @@ const checkout = ({ machine, options, base }: Plan, held: Held): string | null =
   if (options.ref !== 'base') return null;
   if (options.worktree) return options.worktree.tree;
   const worktree = addWorktree(machine.root, base);
-  Object.assign(held, { worktree });
+  setField(held, 'worktree', worktree);
   return worktree.tree;
 };
 
@@ -31,7 +32,7 @@ const playRun = async (plan: Plan, held: Held, out: Out): Promise<Done> => {
   const browser = await browserFor(plan, out);
   const started = await startUp(plan, { supplied, tree }, out);
   const playing = playable(plan, started, browser);
-  Object.assign(held, { faults: playing.faults });
+  setField(held, 'faults', playing.faults);
   const scenarios = await playAll(plan, playing, out);
   return finishRun(plan, { before, tree, browser, started, playing, scenarios });
 };

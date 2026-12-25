@@ -30,7 +30,7 @@ export const say = ({ context, out }: Scene, line: string): void => {
 
 type Place = { readonly label: string; readonly n: number; readonly captures: Captures };
 
-type Done = { readonly result: Result; readonly captures: Captures };
+export type Done = { readonly result: Result; readonly captures: Captures };
 
 type Outcome = { readonly seen: unknown; readonly failed: StepFail | null };
 

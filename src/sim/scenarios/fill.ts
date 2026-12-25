@@ -82,6 +82,5 @@ export const pick = (seen: unknown, spec: unknown): Captures => {
     if (value === undefined) return [name, null];
     return [name, typeof how === 'object' ? cents(value) : value];
   });
-  const kept: Record<string, unknown> = Object.create(null);
-  return Object.assign(kept, Object.fromEntries(picked));
+  return Object.assign(Object.create(null), Object.fromEntries(picked));
 };

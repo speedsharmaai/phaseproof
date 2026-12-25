@@ -61,7 +61,8 @@ type Place = {
 };
 
 const browserStep = ({ plan, browser, base, evidence }: Place): StepContext['browser'] => {
-  const counter = { runs: 0 };
+  // The steps the browser has run for, one entry a run.
+  const runs: string[] = [];
   return async (step, at) => {
     if (!browser || !isBrowserStep(step)) {
       throw new TypeError('this run has no browser for the step');
@@ -78,11 +79,7 @@ const browserStep = ({ plan, browser, base, evidence }: Place): StepContext['bro
         references: plan.options.references ?? null,
         hide: base.hide,
         at,
-        nextRun: () => {
-          const run = counter.runs;
-          Object.assign(counter, { runs: run + 1 });
-          return run;
-        },
+        nextRun: () => runs.push(at.label) - 1,
         keep: (entries) => void evidence.push(...entries),
       },
       step,

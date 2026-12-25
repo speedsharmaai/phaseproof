@@ -3,7 +3,7 @@ import type { Captures } from '../../scenarios/fill';
 import { StepFail } from '../../scenarios/step-fail';
 import type { Step, StepContext } from './context';
 import { keyOf, marks } from './receive';
-import { go, say, store, type Result, type Scene } from './step-record';
+import { go, say, store, type Done, type Result, type Scene } from './step-record';
 
 const NOTE = 'Note where each topic ends.';
 const UNDO = 'Undo every fault the scenario left active.';
@@ -34,17 +34,17 @@ const goAll = async (
   steps: readonly Step[],
   { sofar, phase }: { readonly sofar: Sofar; readonly phase: Phase },
 ): Promise<Sofar> => {
-  const results: Result[] = [...sofar.results];
-  const held = { captures: sofar.captures };
+  const played: Done[] = [];
+  const captured = (): Captures => played.at(-1)?.captures ?? sofar.captures;
   for (const [i, step] of steps.entries()) {
     const label = `${phase.prefix}-${i + 1}`;
-    const place = { label, n: phase.offset + i + 1, captures: held.captures };
+    const place = { label, n: phase.offset + i + 1, captures: captured() };
     const done = await go(scene, step, place);
-    results.push(done.result);
-    Object.assign(held, { captures: done.captures });
+    played.push(done);
     if (phase.isStrict && !done.result.ok) break;
   }
-  return { results, captures: held.captures };
+  const results = [...sofar.results, ...played.map((done) => done.result)];
+  return { results, captures: captured() };
 };
 
 // Faults end with the steps, before the cleanup steps look at the system.
@@ -87,11 +87,11 @@ const noteEnds = async (scene: Scene, steps: readonly Step[]) => {
   const context = { ...scene.context, at: { scenario: scene.name, label: 'start' } };
   const asked = steps.filter((step) => step['kind'] === 'receive');
   const topics = new Map(asked.toReversed().map((step) => [keyOf(step), step]));
-  const ends: Record<string, Awaited<ReturnType<typeof marks>>> = {};
+  const ends: [string, Awaited<ReturnType<typeof marks>>][] = [];
   for (const key of new Set(asked.map(keyOf))) {
-    Object.assign(ends, { [key]: await marks(context, Object.assign({}, topics.get(key))) });
+    ends.push([key, await marks(context, { ...topics.get(key) })]);
   }
-  return ends;
+  return Object.fromEntries(ends);
 };
 
 const notStarted = (scene: Scene, failed: StepFail): Played => {

@@ -21,25 +21,43 @@ const refuse = (message: string): never => {
 
 type Rest = Iterator<string, undefined>;
 
-const withRef = (sofar: RunArgs, rest: Rest): RunArgs => {
+// What one word of the command asks for, with the word after it when it takes one.
+type Asked =
+  | { readonly ref: string }
+  | { readonly image: readonly [service: string, image: string] }
+  | { readonly online: true }
+  | { readonly name: string };
+
+const askedRef = (rest: Rest): Asked => {
   const ref = rest.next().value;
   if (ref !== 'base' && ref !== 'head') return refuse(USAGE);
-  return { ...sofar, ref };
+  return { ref };
 };
 
-const withImage = (sofar: RunArgs, rest: Rest): RunArgs => {
+const askedImage = (rest: Rest): Asked => {
   const found = BEFORE_IMAGE.exec(rest.next().value ?? '');
   const [, service = '', image = ''] = found ?? [];
-  if (!found || Object.hasOwn(sofar.images, service)) return refuse(USAGE);
-  return { ...sofar, images: { ...sofar.images, [service]: image } };
+  return found ? { image: [service, image] } : refuse(USAGE);
 };
 
-const taken = (sofar: RunArgs, arg: string, rest: Rest): RunArgs => {
-  if (arg === '--ref') return withRef(sofar, rest);
-  if (arg === '--before-image') return withImage(sofar, rest);
-  if (arg === '--online') return { ...sofar, online: true };
+const askedBy = (arg: string, rest: Rest): Asked => {
+  if (arg === '--ref') return askedRef(rest);
+  if (arg === '--before-image') return askedImage(rest);
+  if (arg === '--online') return { online: true };
   if (arg.startsWith('-')) return refuse(USAGE);
-  return { ...sofar, names: [...sofar.names, arg] };
+  return { name: arg };
+};
+
+const optionsOf = (asked: readonly Asked[]): RunArgs => {
+  const images = asked.flatMap((one) => ('image' in one ? [one.image] : []));
+  // A service is given one image.
+  if (new Set(images.map(([service]) => service)).size < images.length) refuse(USAGE);
+  return {
+    ref: asked.flatMap((one) => ('ref' in one ? [one.ref] : [])).at(-1) ?? 'head',
+    images: Object.fromEntries(images),
+    names: asked.flatMap((one) => ('name' in one ? [one.name] : [])),
+    ...(asked.some((one) => 'online' in one) ? { online: true } : {}),
+  };
 };
 
 const refuseMixed = ({ ref, images, online }: RunArgs): void => {
@@ -56,10 +74,11 @@ const refuseMixed = ({ ref, images, online }: RunArgs): void => {
 };
 
 export const parseRunArgs = (args: readonly string[]): RunArgs => {
-  const held: { options: RunArgs } = { options: { ref: 'head', images: {}, names: [] } };
+  const asked: Asked[] = [];
   const rest = args.values();
   // The iterator is shared, so an option takes the word after it.
-  for (const arg of rest) Object.assign(held, { options: taken(held.options, arg, rest) });
-  refuseMixed(held.options);
-  return held.options;
+  for (const arg of rest) asked.push(askedBy(arg, rest));
+  const options = optionsOf(asked);
+  refuseMixed(options);
+  return options;
 };

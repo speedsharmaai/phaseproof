@@ -36,13 +36,12 @@ const seenBy = (folder: string, scenario: string, step: StepEnd): unknown => {
 
 export const captures = (run: Run, scenario: string): Captures => {
   const found = run.record.scenarios.find((ran) => ran.name === scenario);
-  const out: Record<string, unknown> = {};
-  for (const step of found?.steps ?? []) {
+  const named = (found?.steps ?? []).flatMap((step) => {
     const name = step['capture'];
-    if (!name) continue;
-    Object.assign(out, { [String(name)]: seenBy(join(run.dir, scenario), scenario, step) });
-  }
-  return out;
+    if (!name) return [];
+    return [[String(name), seenBy(join(run.dir, scenario), scenario, step)] as const];
+  });
+  return Object.fromEntries(named);
 };
 
 export const compareScenario = (
