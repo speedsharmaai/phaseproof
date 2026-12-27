@@ -22,6 +22,7 @@ test('a line knows its quotes, its comment and where assignments may begin', () 
   const line = s.readLine('A="x # y" B=2 # C=3');
   assert.deepEqual(line.pairs, [[2, 8]]);
   assert.equal(s.commentAt(line), 13);
+  assert.deepEqual(s.readLine("'a\\' # c").pairs, [[0, 3]], 'a backslash escapes nothing in single quotes');
   assert.deepEqual([...s.nextStarts(line)], [10]);
   assert.equal(s.opensUnclosed(s.readLine("say it's"), { from: 0, to: 8 }), false);
   assert.equal(s.opensUnclosed(s.readLine('say "hi'), { from: 0, to: 7 }), true);
@@ -49,6 +50,7 @@ test('defaults are put into a value, nested ones too', () => {
 test('a value the shell would not take as written is named', () => {
   assert.equal(s.unclear('plain'), false);
   assert.equal(s.unclear('a$(cmd)b'), true);
+  assert.equal(s.unclear('"a\\"b"'), false, 'an escaped quote closes nothing');
 });
 
 test('references are filled from the same file and never without end', () => {
@@ -69,6 +71,10 @@ test('secrets inside a longer line are found by their names', () => {
   assert.ok(s.secretParts('{"keys":["l1stvalue9"]}').includes('l1stvalue9'));
   assert.ok(s.secretParts('cli --token t0kent0ken1').includes('t0kent0ken1'));
   assert.deepEqual([...s.secretParts('author=somebody1234')], []);
+  const crowd = Array.from({ length: 53 }, (_, i) => `token=value${i}`).join('&');
+  const told = [];
+  const read = s.secretParts(crowd, () => told.push(1));
+  assert.deepEqual([read.includes('value49'), read.includes('value50'), told.length], [true, false, 3]);
   assert.deepEqual([...s.urlPasswords('x://u:a%40b@h and x://u:%zz@h')], ['a%40b', 'a@b', '%zz', '%zz']);
 });
 

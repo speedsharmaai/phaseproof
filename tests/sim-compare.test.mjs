@@ -39,6 +39,13 @@ test('an item without the field a sort rule names keeps its place, in either ord
   }
 });
 
+test('longer lists with an item that lacks the field are sorted as they always were', () => {
+  // Such an order contradicts itself, so the way the list is sorted decides: Node 26 answers otherwise for toSorted.
+  const before = (items) => [...items].sort((a, b) => (JSON.stringify(a.id) < JSON.stringify(b.id) ? -1 : 1));
+  const lists = [[0, 2, null, 1], [1, 2, null, 0], [2, 1, null, 4, 0], [1, 2, null, 0, 4]].map((ids) => ids.map((id) => (id === null ? { n: 3 } : { id })));
+  for (const items of lists) assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), before(items));
+});
+
 test('noise rules: any-id, sort and the plain case', () => {
   assert.equal(normalise(ID, rule()), '<id>');
   assert.equal(normalise('not-an-id', rule()), 'not-an-id');

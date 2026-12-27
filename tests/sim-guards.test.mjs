@@ -20,6 +20,12 @@ test('the temporary checkout runs no git hook of the user, and its folder goes w
   assert.equal(git(root, 'worktree', 'list').trim().split('\n').length, 1);
 });
 
+test('a base commit that is not text is not checked out', (t) => {
+  const root = gitProject(t);
+  assert.throws(() => sim.addWorktree(root, 1234567), TypeError);
+  assert.equal(git(root, 'worktree', 'list').trim().split('\n').length, 1);
+});
+
 const box = (service, health) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },

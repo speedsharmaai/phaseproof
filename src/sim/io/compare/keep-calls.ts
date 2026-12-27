@@ -39,7 +39,7 @@ const inOrder = (list: unknown): readonly Kept[] => {
   if (!Array.isArray(list)) throw new TypeError('the journal lists no requests');
   return list
     .map(keptCall)
-    .toSorted((a, b) => Number(a['at']) - Number(b['at']))
+    .sort((a, b) => Number(a['at']) - Number(b['at']))
     .map((call) => Object.fromEntries(Object.entries(call).filter(([key]) => key !== 'at')));
 };
 

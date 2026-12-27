@@ -25,7 +25,8 @@ export const normalise = (value: unknown, rule?: Rule | null): unknown => {
   if (rule?.rule !== 'sort' || !Array.isArray(value)) return value;
   const { by } = rule;
   const keyOf = (item: unknown): unknown => (by ? getPath(item, by) : item);
-  return value.toSorted((a: unknown, b: unknown) => order(keyOf(a), keyOf(b)));
+  // Not toSorted: with a key missing the order contradicts itself, and Node 26 then sorts otherwise.
+  return [...value].sort((a: unknown, b: unknown) => order(keyOf(a), keyOf(b)));
 };
 
 // How deep a body nests, counted over its text so nothing recurses.

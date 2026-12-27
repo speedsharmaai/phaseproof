@@ -8487,7 +8487,7 @@ var normalise = (value2, rule) => {
   if (rule?.rule !== "sort" || !Array.isArray(value2)) return value2;
   const { by } = rule;
   const keyOf5 = (item) => by ? getPath(item, by) : item;
-  return value2.toSorted((a, b) => order(keyOf5(a), keyOf5(b)));
+  return [...value2].sort((a, b) => order(keyOf5(a), keyOf5(b)));
 };
 var depthOf = (text) => [...text.replace(TEXT, "").matchAll(/[{}[\]]/g)].reduce(
   ({ depth, deepest }, [bracket]) => {
@@ -12549,7 +12549,7 @@ var requestsOf2 = (answer3) => {
 };
 var inOrder = (list2) => {
   if (!Array.isArray(list2)) throw new TypeError("the journal lists no requests");
-  return list2.map(keptCall).toSorted((a, b) => Number(a["at"]) - Number(b["at"])).map((call2) => Object.fromEntries(Object.entries(call2).filter(([key]) => key !== "at")));
+  return list2.map(keptCall).sort((a, b) => Number(a["at"]) - Number(b["at"])).map((call2) => Object.fromEntries(Object.entries(call2).filter(([key]) => key !== "at")));
 };
 var keepOne = (keeping, mock, { scenario, api }) => {
   const journal = requestsOf2(answerOf(keeping, mock));
@@ -12690,6 +12690,7 @@ import { tmpdir as tmpdir2 } from "node:os";
 import { join as join44 } from "node:path";
 var GIT_TIMEOUT_MS3 = 12e4;
 var addWorktree = (root2, base2) => {
+  if (typeof base2 !== "string") throw new TypeError("the approval's base commit is not text");
   const dir = realpathSync5(mkdtempSync3(join44(tmpdir2(), "phaseproof-base-")));
   const tree = join44(dir, "tree");
   const git5 = (...args) => spawnSync10("git", ["-c", `core.hooksPath=${join44(dir, "no-hooks")}`, ...args], {
@@ -12702,12 +12703,12 @@ var addWorktree = (root2, base2) => {
     rmSync12(dir, { recursive: true, force: true });
     git5("worktree", "prune");
   };
-  const added = git5("worktree", "add", "--detach", tree, String(base2));
+  const added = git5("worktree", "add", "--detach", tree, base2);
   if (added.status !== 0) {
     remove4();
     const said = (added.stderr || "").trim().split("\n").pop();
     refuse2(
-      `git could not check out the approval's base commit ${String(base2).slice(0, 12)} into a temporary worktree: ${said}`
+      `git could not check out the approval's base commit ${base2.slice(0, 12)} into a temporary worktree: ${said}`
     );
   }
   return { tree, remove: remove4 };

@@ -10,6 +10,7 @@ const GIT_TIMEOUT_MS = 120_000;
 export type Worktree = { readonly tree: string; readonly remove: () => void };
 
 export const addWorktree = (root: string, base: unknown): Worktree => {
+  if (typeof base !== 'string') throw new TypeError("the approval's base commit is not text");
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-base-')));
   const tree = join(dir, 'tree');
   const git = (...args: readonly string[]) =>
@@ -23,12 +24,12 @@ export const addWorktree = (root: string, base: unknown): Worktree => {
     rmSync(dir, { recursive: true, force: true });
     git('worktree', 'prune');
   };
-  const added = git('worktree', 'add', '--detach', tree, String(base));
+  const added = git('worktree', 'add', '--detach', tree, base);
   if (added.status !== 0) {
     remove();
     const said = (added.stderr || '').trim().split('\n').pop();
     refuse(
-      `git could not check out the approval's base commit ${String(base).slice(0, 12)} into a ` +
+      `git could not check out the approval's base commit ${base.slice(0, 12)} into a ` +
         `temporary worktree: ${said}`,
     );
   }
