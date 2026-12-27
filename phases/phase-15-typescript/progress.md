@@ -101,3 +101,9 @@ Stacked branches, to merge in this order: `refactor/sim`, `refactor/sim-manifest
 - The recorder that compares interrupted runs has to run one case per process: a replaced `process.exit` leaves the old module's handlers behind for the next case.
 - A nesting limit of 1,000 takes the place of running out of stack, and `[}` in the YAML of a mock's spec, which never ended, is now refused.
 - A long line of quotes in an env file is read in about 4 times the time it took, still in proportion to its length.
+- When Docker's answer to an inspect is damaged, the run stops with "docker did not answer with a list" instead of a TypeError or going on with it. Where the damage is inside a container's details, the seal check says "not sealed" instead of crashing.
+- `sim init` with a damaged stack scan no longer leaves an empty mappings folder behind when it stops.
+- A crash on a damaged file or record can carry another TypeError message.
+- Review fixes: a `sort` noise rule, a recorded Docker program that is not text, a capture given as `null`, a request without a method and a build context that is not text act as in 1.0.4 again.
+- The lint rules now refuse `Object.assign` on anything but a new object. The one setter left, `setField`, is for state that clean-up has to see and totals carried between calls.
+- The command code is still much longer than 1.0.4's: formatting, types, imports and the split into small files. The `run-*` files were not merged back, and the `TypeError` checks stay because they narrow types or keep 1.0.4's failures.
