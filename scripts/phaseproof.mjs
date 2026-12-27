@@ -7710,7 +7710,7 @@ var prepare2 = (machine2, out, options) => {
 var registerCleanup = ({ machine: machine2, project, abort, journal }) => {
   const { root: root2, stopper } = machine2;
   const { run: run3 } = journal.record();
-  const undo2 = [
+  const undo = [
     stopper.on("keys", () => removeComposeFile(root2)),
     stopper.on("abort", () => abort.abort()),
     stopper.on("stamp", () => markInterrupted(root2, run3)),
@@ -7720,7 +7720,7 @@ var registerCleanup = ({ machine: machine2, project, abort, journal }) => {
     })
   ];
   return () => {
-    for (const takeBack of undo2) takeBack();
+    for (const takeBack of undo) takeBack();
   };
 };
 var bringUp = async (up2, startedAt) => {
@@ -8476,10 +8476,10 @@ var undoOne = (run3, fault3) => {
   if (fault3.action === "disconnect") {
     return reconnect(run3, { service, id, aliases: fault3.aliases ?? [] });
   }
-  const undo2 = UNDO[fault3.action] ?? "";
-  const result = run3.machine.docker.sync(dockerArgs(undo2, id));
+  const undo = UNDO[fault3.action] ?? "";
+  const result = run3.machine.docker.sync(dockerArgs(undo, id));
   if (result.status === 0) return null;
-  return `docker could not ${undo2} ${service}: ${tail2(result.stderr, 2)}`;
+  return `docker could not ${undo} ${service}: ${tail2(result.stderr, 2)}`;
 };
 var undone = (run3, fault3, by) => {
   const bad2 = undoOne(run3, fault3);
@@ -8603,7 +8603,7 @@ var pullBrowser = async (machine2, version, out) => {
   const free = freeGigabytes(root2);
   const room = free === null ? "" : `, and ${free} GB are free here`;
   out(`pulling ${ref2}: ${pinnedOf(version).size}${room}`);
-  const undo2 = stopper.on("abort", () => {
+  const undo = stopper.on("abort", () => {
   });
   try {
     const pulled = await stopper.settle(docker.run(["pull", ref2], { timeoutMs: PULL_TIMEOUT_MS }));
@@ -8611,7 +8611,7 @@ var pullBrowser = async (machine2, version, out) => {
       throw new BrowserFail("pull", `could not pull ${ref2}: ${tail2(pulled.stderr, 3)}`);
     }
   } finally {
-    undo2();
+    undo();
   }
   out(`pulled ${ref2}`);
 };
@@ -10107,7 +10107,7 @@ var warmMocks = async ({ machine: machine2, manifest, compose }, out) => {
 var registerCleanup2 = (plan, held2) => {
   const { machine: machine2, project, runId } = plan;
   const { root: root2, stopper } = machine2;
-  const undo2 = [
+  const undo = [
     stopper.on("keys", () => removeComposeFile(root2)),
     stopper.on("faults", () => held2.faults?.undoAll("interrupt")),
     stopper.on("stamp", () => markInterrupted(root2, runId)),
@@ -10118,7 +10118,7 @@ var registerCleanup2 = (plan, held2) => {
     stopper.on("worktree", () => held2.worktree?.remove())
   ];
   return () => {
-    for (const takeBack of undo2) takeBack();
+    for (const takeBack of undo) takeBack();
   };
 };
 
@@ -15770,36 +15770,53 @@ var contentOf2 = (file, before, wanted) => {
   if (file.kind === "skill") return { text: file.text, entry: { kind: "skill", existed: false } };
   return sectionContent(before);
 };
+var createJournal = (root2) => {
+  const written3 = [];
+  const dirs = [];
+  const files = [];
+  return {
+    madeDir: (folder) => {
+      dirs.push(folder);
+    },
+    wrote: (path, before, entry2) => {
+      written3.push({ path, before });
+      files.push({ path, ...entry2 });
+    },
+    record: () => ({
+      files,
+      dirs
+    }),
+    undo: () => {
+      for (const { path, before } of [...written3].reverse()) {
+        if (before === null) rmSync16(join65(root2, path), { force: true });
+        else writeFileSync12(join65(root2, path), before);
+      }
+      for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join65(root2, folder)));
+    }
+  };
+};
 var writeOne = (root2, file, { journal, wanted }) => {
   const absolute = join65(root2, file.path);
   const before = readText(absolute);
   const { text, entry: entry2 } = contentOf2(file, before, wanted);
   for (const folder of missingDirs(root2, file.path)) {
     mkdirSync18(join65(root2, folder));
-    journal.dirs.push(folder);
+    journal.madeDir(folder);
   }
   writeFileSync12(absolute, text);
-  journal.written.push({ path: file.path, before });
-  journal.files.push({ path: file.path, ...entry2, after: sha256(text) });
-};
-var undo = (root2, { written: written3, dirs }) => {
-  for (const { path, before } of [...written3].reverse()) {
-    if (before === null) rmSync16(join65(root2, path), { force: true });
-    else writeFileSync12(join65(root2, path), before);
-  }
-  for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join65(root2, folder)));
+  journal.wrote(file.path, before, { ...entry2, after: sha256(text) });
 };
 var writeHost = (root2, { host, files, hosts: hosts2 }) => {
   const groups = host === "codex" ? codexGroups(PLUGIN_ROOT) : installGroups(host, PLUGIN_ROOT);
   const wanted = { groups, spec: HOST_PLACES[host] };
   const installedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const journal = { written: [], dirs: [], files: [] };
+  const journal = createJournal(root2);
   try {
     for (const file of files) writeOne(root2, file, { journal, wanted });
-    const record3 = { installedAt, plugin: PLUGIN_ROOT, files: journal.files, dirs: journal.dirs };
+    const record3 = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
     writeJson(hostsFile(root2), { hosts: { ...hosts2, [host]: record3 } });
   } catch (error) {
-    undo(root2, journal);
+    journal.undo();
     const why = field(error, "message");
     throw new Error(`${why}. Everything written so far was put back`, { cause: error });
   }

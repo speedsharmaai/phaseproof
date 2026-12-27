@@ -49,14 +49,36 @@ const contentOf = (file: Planned, before: string | null, wanted: Wanted): Conten
   return sectionContent(before);
 };
 
-// What has been written so far, which a failure halfway has to take back.
-type Journal = {
-  readonly written: { readonly path: string; readonly before: string | null }[];
-  readonly dirs: string[];
-  readonly files: object[];
+// What has been written so far, which a failure halfway has to take back. It is the one place that
+// changes while an install runs.
+const createJournal = (root: string) => {
+  const written: { readonly path: string; readonly before: string | null }[] = [];
+  const dirs: string[] = [];
+  const files: object[] = [];
+  return {
+    madeDir: (folder: string): void => {
+      dirs.push(folder);
+    },
+    wrote: (path: string, before: string | null, entry: object): void => {
+      written.push({ path, before });
+      files.push({ path, ...entry });
+    },
+    record: (): { readonly files: readonly object[]; readonly dirs: readonly string[] } => ({
+      files,
+      dirs,
+    }),
+    undo: (): void => {
+      for (const { path, before } of [...written].reverse()) {
+        if (before === null) rmSync(join(root, path), { force: true });
+        else writeFileSync(join(root, path), before);
+      }
+      // A folder that holds something else by now stays.
+      for (const folder of [...dirs].reverse()) attempt(() => rmdirSync(join(root, folder)));
+    },
+  };
 };
 
-type Writing = { readonly journal: Journal; readonly wanted: Wanted };
+type Writing = { readonly journal: ReturnType<typeof createJournal>; readonly wanted: Wanted };
 
 const writeOne = (root: string, file: Planned, { journal, wanted }: Writing): void => {
   const absolute = join(root, file.path);
@@ -64,20 +86,10 @@ const writeOne = (root: string, file: Planned, { journal, wanted }: Writing): vo
   const { text, entry } = contentOf(file, before, wanted);
   for (const folder of missingDirs(root, file.path)) {
     mkdirSync(join(root, folder));
-    journal.dirs.push(folder);
+    journal.madeDir(folder);
   }
   writeFileSync(absolute, text);
-  journal.written.push({ path: file.path, before });
-  journal.files.push({ path: file.path, ...entry, after: sha256(text) });
-};
-
-const undo = (root: string, { written, dirs }: Journal): void => {
-  for (const { path, before } of [...written].reverse()) {
-    if (before === null) rmSync(join(root, path), { force: true });
-    else writeFileSync(join(root, path), before);
-  }
-  // A folder that holds something else by now stays.
-  for (const folder of [...dirs].reverse()) attempt(() => rmdirSync(join(root, folder)));
+  journal.wrote(file.path, before, { ...entry, after: sha256(text) });
 };
 
 export type Install = {
@@ -90,13 +102,13 @@ export const writeHost = (root: string, { host, files, hosts }: Install): void =
   const groups = host === 'codex' ? codexGroups(PLUGIN_ROOT) : installGroups(host, PLUGIN_ROOT);
   const wanted: Wanted = { groups, spec: HOST_PLACES[host] };
   const installedAt = new Date().toISOString();
-  const journal: Journal = { written: [], dirs: [], files: [] };
+  const journal = createJournal(root);
   try {
     for (const file of files) writeOne(root, file, { journal, wanted });
-    const record = { installedAt, plugin: PLUGIN_ROOT, files: journal.files, dirs: journal.dirs };
+    const record = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
     writeJson(hostsFile(root), { hosts: { ...hosts, [host]: record } });
   } catch (error) {
-    undo(root, journal);
+    journal.undo();
     const why = field(error, 'message');
     throw new Error(`${why}. Everything written so far was put back`, { cause: error });
   }
