@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { decide } from './internals/lib/decide.mjs';
 import { changedSim, simDigests, simHash } from './internals/lib/project.mjs';
@@ -239,6 +239,26 @@ test('a deleted or emptied approval closes everything; the sim/ files are not wr
   assert.equal(write(root, 'sim/scenarios/new.json').allow, false, 'a truncated approval is still an approval file: sim/ stays closed');
 });
 
+test('approve signs no hard link: what it holds can change from outside sim/', { skip: process.platform === 'win32' && 'hard links are told apart by the POSIX link count' }, (t) => {
+  const root = proofProject(t);
+  linkSync(join(root, 'src/a.js'), join(root, 'sim/hard.json'));
+  assert.match(approve(root).err, /sim\/hard\.json is a link, a hard link, too large or unreadable/);
+});
+
+test('approve refuses to sign an overlay while Docker is not answering', (t) => {
+  const root = proofProject(t);
+  state.daemon = '';
+  assert.match(approve(root).err, /Docker is not answering\. Start Docker, then approve again/);
+  assert.equal(existsSync(join(root, '.phaseproof/approvals/phase-01.json')), false);
+});
+
+test('approve refuses anything the overlay mounts over a service built from the repo', (t) => {
+  for (const [key, mount] of [['volumes', { type: 'bind', source: '/x', target: '/app' }], ['tmpfs', '/app'], ['configs', { source: 'c', target: '/app/a.js' }], ['secrets', { source: 's', target: '/app/a.js' }]]) {
+    const root = proofProject(t, { overlayModel: { ...clone(BUILT), app: { ...clone(BUILT).app, [key]: [mount] } } });
+    assert.match(approve(root).err, new RegExp(`service app, key ${key}: the overlay mounts something over`), key);
+  }
+});
+
 test('sim run uses the recorded daemon: another daemon id or endpoint is refused, in words, before anything is built', async (t) => {
   const root = proofProject(t);
   approve(root);
@@ -249,6 +269,20 @@ test('sim run uses the recorded daemon: another daemon id or endpoint is refused
   Object.assign(state, { endpoint: 'unix:///var/run/docker.sock' });
   put(root, 'sim/scenarios/late.json', JSON.stringify(HEALTH));
   assert.match((await cliAsync(root, 'sim', 'run')).err, /sim\/ differs from what the owner signed: sim\/scenarios\/late\.json/);
+});
+
+test('a recorded docker program that is not text is refused as another Docker, before anything is built', async (t) => {
+  const root = proofProject(t);
+  approve(root);
+  const file = join(root, '.phaseproof/approvals/phase-01.json');
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  for (const path of [['docker'], [['docker']], true, 5]) {
+    writeFileSync(file, JSON.stringify({ ...record, proof: { ...record.proof, docker: { ...record.proof.docker, path } } }));
+    const run = await cliAsync(root, 'sim', 'run');
+    assert.equal(run.code, 1);
+    assert.match(run.err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is /);
+    assert.doesNotMatch(run.out, /building/);
+  }
 });
 
 test('a different docker first on PATH is not used for a signed phase', { skip: process.platform === 'win32' && 'a stand-in docker script cannot be run on Windows' }, async (t) => {

@@ -50,7 +50,7 @@ export {
   type SealRow,
 } from './environment/seal';
 export { SimRefusal, WARNING } from './environment/refusal';
-export { journalRequests, parseJournal, type Seen } from './scenarios/journal';
+export { journalRequests, parseJournal, type JournalCall } from './scenarios/journal';
 export { InitRefusal } from './environment/init-args';
 export { prettyManifest, yamlOf } from './environment/init-text';
 export { addressesFrom, onlineModel, type Addresses } from './environment/online';
@@ -72,3 +72,34 @@ export { captureOf } from './scenarios/references';
 export { checkScenario, formatScenarioProblems, ScenarioError } from './scenarios/scenario';
 export { EvidenceError, EVIDENCE_LIMITS, KEEP_RUNS, LARGE_VIDEO } from './browser/evidence';
 export { FaultError, type Fault, type FaultEntry } from './scenarios/fault-types';
+export { mountProblem } from './browser/mount';
+export {
+  BROWSER_DIR,
+  BrowserFail,
+  browserSpec,
+  DEFAULT_SECONDS,
+  imageRef,
+  lastChars,
+  PINNED,
+  usesBrowser,
+  type BrowserSpec,
+} from './browser/spec';
+export { fill, getPath, pick, type Captures } from './scenarios/fill';
+export { cutTo, NODE_22, StepFail } from './scenarios/step-fail';
+export { scrub } from './scenarios/scrub';
+export { differences, keptCall, normalise } from './compare/calls';
+export { driftLines, type Line } from './compare/drift-lines';
+export { ProofRefusal } from './environment/refusal';
+export { compareScreens } from './compare/screens';
+export { describe, judge } from './compare/report';
+export { parseRunArgs } from './scenarios/run-args';
+export { summary } from './scenarios/run-summary';
+export type { RunRecord } from './scenarios/run-record';
+export { withDefaults } from './environment/env-defaults';
+export { MAX_PER_LINE } from './environment/env-line';
+export { parseEnv } from './environment/env-parse';
+export { fillReferences, readEnv } from './environment/env-read';
+export { beforeNext } from './environment/env-text';
+export { unclear } from './environment/env-unclear';
+export { secretParts, urlPasswords } from './environment/secret-parts';
+export { linesOf } from './environment/secret-values';

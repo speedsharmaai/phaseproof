@@ -4,6 +4,9 @@
 // never cleans up, rewrites a record or prints after a signal.
 import { attempt, type Result } from '../../../kernel';
 
+// A wait that is handed to settle(), so a signal ends it.
+export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 const EXIT: Readonly<Record<string, number>> = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 };
 const ORDER = ['keys', 'abort', 'faults', 'stamp', 'teardown', 'worktree'] as const;

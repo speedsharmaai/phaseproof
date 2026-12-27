@@ -274,6 +274,16 @@ test('a container the seal check does not accept is never started, is removed, a
   }
 });
 
+test('a container that changed while it ran is refused after the run, and nothing is copied out of it', async (t) => {
+  const rig = await rigOf(t);
+  let box = null;
+  box = browserFake(t, rig, { mutate: (c) => { if (box.started) c.Mounts[0].RW = true; } });
+  const r = await run(rig);
+  assert.notEqual(r.code, 0);
+  assert.match(r.err + r.out, /not sealed after the browser/);
+  assert.deepEqual([box.order.filter((verb) => verb === 'cp').length, box.made], [0, false]);
+});
+
 test('a browser container that hangs is stopped at the limit, removed, and the step fails; the evidence so far is kept', async (t) => {
   const rig = await rigOf(t, { rig: { scenarios: { shots: scenario([{ kind: 'browser', says: 'Look at the page.', test: 'shots.spec.mjs', timeout: 1 }]) } } });
   const box = browserFake(t, rig, { hang: true });

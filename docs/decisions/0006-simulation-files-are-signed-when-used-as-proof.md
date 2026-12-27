@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** sim/, src/lib/sim/, src/lib/proof/, src/gate/
+**Applies to:** sim/, src/sim/, src/lib/sim/, src/lib/proof/, src/gate/
 
 ## Context
 

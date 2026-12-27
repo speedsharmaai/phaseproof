@@ -1,5 +1,6 @@
 // A [ ] or { } value on one line. It is read one piece at a time, and the collections that are
 // open are a list, so no line can nest too deeply for the call stack.
+import { setField } from '../../kernel';
 import { scalar, SpecError } from './spec-value';
 
 const PIECE = /[[\]{},:"'\\]| +|[^[\]{},:"'\\ ]+/g;
@@ -9,7 +10,7 @@ const END = '';
 
 type Open =
   | { readonly kind: 'list'; readonly out: unknown[] }
-  | { readonly kind: 'map'; readonly out: object; readonly keys: string[] };
+  | { readonly kind: 'map'; readonly out: Record<string, unknown>; readonly keys: string[] };
 
 type Role = 'key' | 'value';
 
@@ -41,7 +42,7 @@ const deliver = (flow: Flow, value: unknown): State => {
     return { at: 'done' };
   }
   if (around.kind === 'list') around.out.push(value);
-  else Object.assign(around.out, { [around.keys.pop() ?? '']: value });
+  else setField(around.out, around.keys.pop() ?? '', value);
   return { at: 'next' };
 };
 

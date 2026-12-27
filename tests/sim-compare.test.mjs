@@ -27,6 +27,25 @@ const three = (t, [a, b, c]) => [a, b, c].map((v) => fakeRun(t, { s: { caps: { c
 const rule = (extra) => ({ scenario: 's', capture: 'c', field: 'f', rule: 'any-id', ...extra });
 const ID = '8f14e45f-ceea-4672-9a5b-0d1e5e0c9d11';
 
+test('a sort rule sorts by the field it names, not by the whole item', () => {
+  const items = [{ name: 'a', id: 2 }, { name: 'b', id: 1 }];
+  assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), [{ name: 'b', id: 1 }, { name: 'a', id: 2 }]);
+});
+
+test('an item without the field a sort rule names keeps its place, in either order', () => {
+  const [full, bare] = [{ id: 7, name: 'a' }, { name: 'draft' }];
+  for (const items of [[full, bare], [bare, full]]) {
+    assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), items);
+  }
+});
+
+test('longer lists with an item that lacks the field are sorted as they always were', () => {
+  // Such an order contradicts itself, so the way the list is sorted decides: Node 26 answers otherwise for toSorted.
+  const before = (items) => [...items].sort((a, b) => (JSON.stringify(a.id) < JSON.stringify(b.id) ? -1 : 1));
+  const lists = [[0, 2, null, 1], [1, 2, null, 0], [2, 1, null, 4, 0], [1, 2, null, 0, 4]].map((ids) => ids.map((id) => (id === null ? { n: 3 } : { id })));
+  for (const items of lists) assert.deepEqual(normalise(items, rule({ rule: 'sort', by: 'id' })), before(items));
+});
+
 test('noise rules: any-id, sort and the plain case', () => {
   assert.equal(normalise(ID, rule()), '<id>');
   assert.equal(normalise('not-an-id', rule()), 'not-an-id');
@@ -171,8 +190,10 @@ test('the worktree and the containers are removed when the run fails, and when i
   rig.failOn = null;
   const exit = process.exit;
   let code = null;
+  let treesAtExit = 0;
   process.exit = (c) => {
     code = c;
+    treesAtExit = git(rig.root, 'worktree', 'list').trim().split('\n').length;
   };
   t.after(() => (process.exit = exit));
   rig.mutate = () => {
@@ -181,6 +202,7 @@ test('the worktree and the containers are removed when the run fails, and when i
   rig.calls.length = 0;
   await runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out());
   assert.equal(code, 130);
+  assert.equal(treesAtExit, 1, 'the interrupt removed the worktree before it left');
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')), 'the interrupt removed the containers');
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
 });

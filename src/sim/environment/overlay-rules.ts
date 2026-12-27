@@ -4,6 +4,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '../../kernel';
 import { OVERLAY } from './manifest-types';
+import { propertyOf } from '../scenarios/property';
 
 const MOUNTS = ['volumes', 'tmpfs', 'configs', 'secrets'];
 
@@ -17,10 +18,7 @@ export type OverlayProblem = {
   readonly message: string;
 };
 
-const field = (value: unknown, name: string): unknown =>
-  isRecord(value) ? value[name] : undefined;
-
-const targetOf = (mount: unknown): string => String(field(mount, 'target') ?? mount);
+const targetOf = (mount: unknown): string => String(propertyOf(mount, 'target') ?? mount);
 
 const byTarget = (list: unknown): readonly unknown[] => {
   const mounts: readonly unknown[] = Array.isArray(list) ? list : [];
@@ -59,7 +57,7 @@ export const overlayProblems = (base: Services, merged: Services): readonly Over
 const describeMount = (mount: unknown): string => {
   // Docker does not print an empty mount. A summary that skipped one would be signed as whole.
   if (mount === null) throw new TypeError('the compose model holds an empty mount');
-  return `${field(mount, 'source') ?? 'volume'}:${field(mount, 'target')}`;
+  return `${propertyOf(mount, 'source') ?? 'volume'}:${propertyOf(mount, 'target')}`;
 };
 
 const mountText = (service: ModelService): string =>
@@ -72,7 +70,7 @@ const environmentOf = (service: ModelService | undefined): Readonly<Record<strin
 
 const sourceText = ({ build, image }: ModelService): string => {
   if (!build) return `image ${image}`;
-  return `built from ${typeof build === 'string' ? build : field(build, 'context')}`;
+  return `built from ${typeof build === 'string' ? build : propertyOf(build, 'context')}`;
 };
 
 const overrides = (was: ModelService, now: ModelService): readonly string[] => {

@@ -15,6 +15,13 @@ const assignmentRules = (exitCode: boolean): readonly Rule[] => [
     ASSIGNMENT,
   ),
   rule('UpdateExpression', ASSIGNMENT),
+  // A new object, and an error still being made, are the two things it may fill.
+  rule(
+    "CallExpression[callee.object.name='Object'][callee.property.name='assign']" +
+      ":not([arguments.0.type='ObjectExpression']):not([arguments.0.type='ThisExpression'])" +
+      ":not([arguments.0.callee.property.name='create'])",
+    'Object.assign onto an object that is already there is an assignment the compiler cannot check.',
+  ),
 ];
 
 export const syntaxRules = ({ exitCode = false, defaultExport = false }: Allowed): Rule[] => [

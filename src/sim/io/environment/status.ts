@@ -8,7 +8,7 @@ import { refuse } from '../../environment/refusal';
 import { reasonText, serviceOf } from '../../environment/seal';
 import { at, fieldsOf } from '../../environment/seal-fields';
 import { containerLine, faultText, lastRunText, wholeText } from '../../environment/status';
-import { parseJournal, type Seen } from '../../scenarios/journal';
+import { parseJournal, type JournalCall } from '../../scenarios/journal';
 import { containerIds, inspect, judgeNow } from './inspect';
 import { loadOrRefuse } from './load';
 import type { Machine } from './machine';
@@ -72,7 +72,7 @@ const mockBox = ({ manifest, live }: Status, api: string): unknown => {
   );
 };
 
-const journalOf = (status: Status, api: string): readonly Seen[] => {
+const journalOf = (status: Status, api: string): readonly JournalCall[] => {
   const box = mockBox(status, api);
   const url = `http://localhost:${status.manifest.mocks?.[api]?.port}/__admin/requests`;
   const result = status.machine.docker.sync(['exec', String(at(box, 'Id')), 'curl', '-s', url]);

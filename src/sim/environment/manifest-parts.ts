@@ -80,14 +80,18 @@ export const doorProblems = (door: unknown, services: Entries): readonly Problem
     const message = 'name at least one service and its port, so the host has a way in';
     return [problem('door', message)];
   }
-  const entries = Object.entries(door);
-  return entries.flatMap(([name, port], index) => {
+  const taken = new Set<unknown>();
+  return Object.entries(door).flatMap(([name, port]) => {
     const at = `door.${name}`;
     const unknown = unless(name in services, at, `service "${name}" is not in services`);
     if (!isPort(port)) return [...unknown, problem(at, 'must be a port number from 1 to 65535')];
-    const isTaken = entries.slice(0, index).some(([, earlier]) => earlier === port);
-    const taken = unless(!isTaken, at, `port ${port} is already used by another door entry`);
-    return [...unknown, ...taken];
+    const repeated = unless(
+      !taken.has(port),
+      at,
+      `port ${port} is already used by another door entry`,
+    );
+    taken.add(port);
+    return [...unknown, ...repeated];
   });
 };
 

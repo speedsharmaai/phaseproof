@@ -2,7 +2,7 @@
 // abort or too much output, and over only when it has exited. A host-mode browser run uses it too,
 // so there is one way to run and stop a child.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { attempt } from '../../../kernel';
+import { attempt, setField } from '../../../kernel';
 import type { CutReason, DockerResult, RunOptions } from '../../environment/docker-client';
 
 export const KILL_AFTER_MS = 2000;
@@ -24,14 +24,13 @@ type Output = { readonly add: (chunk: unknown) => number; readonly text: () => s
 // Keeps what a stream sent and answers how long it is so far.
 const output = (): Output => {
   const parts: string[] = [];
-  const lengths: number[] = [];
+  const sofar = { length: 0 };
   return {
     add: (chunk) => {
       const text = String(chunk);
       parts.push(text);
-      const length = (lengths.at(-1) ?? 0) + text.length;
-      lengths.push(length);
-      return length;
+      setField(sofar, 'length', sofar.length + text.length);
+      return sofar.length;
     },
     text: () => parts.join(''),
   };
@@ -41,8 +40,8 @@ type Running = {
   readonly child: ChildProcess;
   readonly stdout: Output;
   readonly stderr: Output;
-  // Why it was stopped, each time it was: the latest one is the one reported.
-  readonly cuts: CutReason[];
+  // Why it was stopped, the latest time it was.
+  readonly stopped: { cut?: CutReason };
   readonly killed: AbortController;
 };
 
@@ -54,12 +53,12 @@ const stopRunning = ({ child, killed }: Running): void => {
 };
 
 const cutFor = (running: Running, reason: CutReason): void => {
-  running.cuts.push(reason);
+  setField(running.stopped, 'cut', reason);
   stopRunning(running);
 };
 
 const answer = (running: Running, code: number | null): DockerResult => {
-  const cut = running.cuts.at(-1);
+  const { cut } = running.stopped;
   const stdout = running.stdout.text();
   const stderr = running.stderr.text();
   return { status: code ?? 1, stdout, stderr, ...(cut ? { cut } : {}) };
@@ -113,7 +112,7 @@ export const runProgram = (
       child,
       stdout: output(),
       stderr: output(),
-      cuts: [],
+      stopped: {},
       killed: new AbortController(),
     };
     listen(running, options, over);
