@@ -15583,10 +15583,6 @@ var approvePhase = ({ root: root2, current }, args, tools) => {
 };
 
 // src/closing/io/checks.ts
-var approvedBase = (root2, phase) => {
-  const approval = readJson(approvalFile(root2, phase), null);
-  return field(approval, "base") ?? field(approval, "head") ?? null;
-};
 var checkResults = (root2, phase) => {
   const commands2 = [...loadConfig(root2).checks, ...gateRuns(root2, phase)];
   if (!commands2.length) {
@@ -15595,7 +15591,7 @@ var checkResults = (root2, phase) => {
     );
   }
   const results = runChecks(root2, commands2);
-  const base2 = approvedBase(root2, phase);
+  const base2 = baseOf(readJson(approvalFile(root2, phase), null));
   const fingerprint = base2 ? codeFingerprint(root2, base2) : null;
   writeJson(runFile(root2, phase), {
     phase,
@@ -15682,35 +15678,6 @@ var gateWarnings = (found2) => {
 // src/closing/signed.ts
 var signedCodeReviewers = (approval) => listOf(field(approval, "outside") ?? []).filter((entry2) => needed(entry2, "role") === "code-reviewer").filter(isRecord).map(({ provider, model, required, settings }) => ({ provider, model, required, settings }));
 
-// src/closing/io/warnings.ts
-import { existsSync as existsSync22 } from "node:fs";
-import { join as join60 } from "node:path";
-var approvedBase2 = (approval) => field(approval, "base") ?? field(approval, "head") ?? null;
-var testWarnings = ({ root: root2, phase, approval }) => {
-  try {
-    const base2 = approvedBase2(approval);
-    if (base2 === null) {
-      return [noBaseForTests(gitHead(root2) !== null || existsSync22(join60(root2, ".git")))];
-    }
-    return testLines(testTampering(root2, base2, removalAllowance(root2, phase)), phase);
-  } catch (error) {
-    return [testsFailed(error)];
-  }
-};
-var factsJudged = ({ root: root2, approval }, review) => readOrDefault(() => {
-  const fingerprint = codeFingerprint(root2, approvedBase2(approval));
-  if (!fingerprint) return null;
-  const paths2 = [...Object.keys(fingerprint.tracked), ...Object.keys(fingerprint.untracked)];
-  return judgeFacts(root2, paths2, review);
-}, null);
-var factsChecked = ({ root: root2, phase }, judged2) => readOrDefault(() => confirmFacts(root2, phase, judged2?.holds ?? []), 0);
-var warningsFor = (gated, seen) => {
-  const { root: root2, phase, approval } = gated;
-  const tests = testWarnings(gated);
-  const over = overBudget(scopeBudget(root2, phase), measure(root2, approvedBase2(approval)));
-  return { warnings: gateWarnings({ phase, ...seen, over, tests }), tests };
-};
-
 // src/closing/io/reviewed.ts
 var docsReviewed = ({ root: root2, phase, approval }) => {
   if (field(approval, "size") === "quick") return readText(reviewFile(root2, phase, "docs"));
@@ -15763,7 +15730,7 @@ var codeAsReviewed = (gated, { code, first: first2 }) => {
 };
 var judgedOutside = (gated, reviewers) => {
   const { root: root2, phase, approval } = gated;
-  const base2 = approvedBase2(approval);
+  const base2 = baseOf(approval);
   const fingerprint = fingerprintOf(root2, phase, { kind: "code", base: base2 });
   return judgeOutside(root2, { phase, kind: "code", fingerprint }, reviewers);
 };
@@ -15788,6 +15755,34 @@ var judgedAgain = (gated, { code, signed }) => {
   const { failures } = judgedOutside(gated, signed);
   if (failures.length) refuse5(`${failures.join("\n")}
 ${WROTE}, then review again`);
+};
+
+// src/closing/io/warnings.ts
+import { existsSync as existsSync22 } from "node:fs";
+import { join as join60 } from "node:path";
+var testWarnings = ({ root: root2, phase, approval }) => {
+  try {
+    const base2 = baseOf(approval);
+    if (base2 === null) {
+      return [noBaseForTests(gitHead(root2) !== null || existsSync22(join60(root2, ".git")))];
+    }
+    return testLines(testTampering(root2, base2, removalAllowance(root2, phase)), phase);
+  } catch (error) {
+    return [testsFailed(error)];
+  }
+};
+var factsJudged = ({ root: root2, approval }, review) => readOrDefault(() => {
+  const fingerprint = codeFingerprint(root2, baseOf(approval));
+  if (!fingerprint) return null;
+  const paths2 = [...Object.keys(fingerprint.tracked), ...Object.keys(fingerprint.untracked)];
+  return judgeFacts(root2, paths2, review);
+}, null);
+var factsChecked = ({ root: root2, phase }, judged2) => readOrDefault(() => confirmFacts(root2, phase, judged2?.holds ?? []), 0);
+var warningsFor = (gated, seen) => {
+  const { root: root2, phase, approval } = gated;
+  const tests = testWarnings(gated);
+  const over = overBudget(scopeBudget(root2, phase), measure(root2, baseOf(approval)));
+  return { warnings: gateWarnings({ phase, ...seen, over, tests }), tests };
 };
 
 // src/closing/io/gate.ts

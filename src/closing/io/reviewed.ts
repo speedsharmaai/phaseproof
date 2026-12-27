@@ -1,5 +1,5 @@
 // The reviews and the proof a gate rests on, asked before and after the checks.
-import { fingerprintOf, reviewDrift } from '../../gate/io';
+import { baseOf, fingerprintOf, reviewDrift } from '../../gate/io';
 import type { ReviewDrift } from '../../gate';
 import { field } from '../../kernel';
 import { readText } from '../../kernel/io';
@@ -12,9 +12,7 @@ import { refuse } from '../refusal';
 import { signedCodeReviewers } from '../signed';
 import { listed } from '../words';
 import { firstSeen, passedReview, rolesInOrder } from './require';
-import { approvedBase } from './warnings';
-
-export type Gated = { readonly root: string; readonly phase: string; readonly approval: unknown };
+import type { Gated } from './warnings';
 
 const docsReviewed = ({ root, phase, approval }: Gated): string | null => {
   if (field(approval, 'size') === 'quick') return readText(reviewFile(root, phase, 'docs'));
@@ -80,7 +78,7 @@ export const codeAsReviewed = (gated: Gated, { code, first }: Reviews): ReviewDr
 
 const judgedOutside = (gated: Gated, reviewers: readonly StoredReviewer[]): OutsideJudged => {
   const { root, phase, approval } = gated;
-  const base = approvedBase(approval);
+  const base = baseOf(approval);
   const fingerprint = fingerprintOf(root, phase, { kind: 'code', base });
   return judgeOutside(root, { phase, kind: 'code', fingerprint }, reviewers);
 };

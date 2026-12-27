@@ -12,7 +12,7 @@ import { checkResults } from './checks';
 import { hostsInPlace, oneFolder } from './require';
 import * as reviewed from './reviewed';
 import type { Project, Tools } from './tools';
-import { factsChecked, factsJudged, warningsFor } from './warnings';
+import { factsChecked, factsJudged, warningsFor, type Gated } from './warnings';
 
 const unchanged = (root: string, phase: string): void => {
   if (scopeChanged(root, phase)) {
@@ -27,7 +27,7 @@ const unchanged = (root: string, phase: string): void => {
   }
 };
 
-const openToGate = (root: string, phase: string, tools: Tools): reviewed.Gated => {
+const openToGate = (root: string, phase: string, tools: Tools): Gated => {
   hostsInPlace(root, tools.hostProblems);
   if (!existsSync(approvalFile(root, phase))) refuse(`phase ${phase} was never approved`);
   oneFolder(root, phase);
@@ -45,7 +45,7 @@ const rulingsHeld = (code: string, judged: Judged | null): void => {
   if (broken.length) refuse(brokenFact(broken, judged));
 };
 
-const judgeAll = (gated: reviewed.Gated) => {
+const judgeAll = (gated: Gated) => {
   const reviews = reviewed.reviewsOnFile(gated);
   // Before the code review comparison, so an edit after the proof run is named as that.
   const proven = reviewed.proofNow(gated);
@@ -76,10 +76,7 @@ const checked = (
 
 type Passed = ReturnType<typeof judgeAll> & { readonly results: readonly CheckResult[] };
 
-const record = (
-  { root, phase }: reviewed.Gated,
-  { docs, code, warnings, tests, results }: Passed,
-): void =>
+const record = ({ root, phase }: Gated, { docs, code, warnings, tests, results }: Passed): void =>
   writeJson(gateFile(root, phase), {
     phase,
     passedAt: new Date().toISOString(),

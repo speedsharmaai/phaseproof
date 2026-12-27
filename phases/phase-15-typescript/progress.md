@@ -110,11 +110,12 @@ Stacked branches, to merge in this order: `refactor/sim`, `refactor/sim-manifest
 
 ## Section 8: `proof/` and `closing/`
 
-Two branches, to merge in this order: `refactor/proof`, `refactor/closing`.
+One pull request, `refactor/closing`: first `proof/`, then `closing/`.
 
 - `src/proof/` reads the run in `io/`, chooses what to show, redacts, draws the page under `page/` and writes it in `io/` again. The page is written through one tagged template that escapes everything put into it, and only that template can make its text type.
 - Old and new were compared on the reports of a recorded run of each example, byte for byte, and on damaged run records. No difference in what is written or refused. The message of a crash on a damaged record can be worded differently.
 - `src/closing/` has the rules of `approve`, `gate` and `check`. The command line hands it the host check, the signing of a proof and the output, which live above it or are not converted yet.
 - `approve` and `gate` were compared on 1,500 made-up projects, one in five with a write made to fail: exit, words, files left and the order of writes. The only difference is the wording of a crash on a damaged approval.
+- The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.mjs` covers them now.
 - The stopper and the Docker client of `lib/sim/bound.mjs` are still there for the commands. They go in section 9.
 - A step description or a seen value nested more than 1,000 deep is now refused with the message running out of stack gave, as in section 7.
