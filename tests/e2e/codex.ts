@@ -12,49 +12,71 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
+// Node runs this file as it stands, so these two name their extension.
+import { parseJson } from '../../src/kernel/json.ts';
+import { field } from '../../src/kernel/stored.ts';
 import { isMain } from '../is-main.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const REPLY = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:1 fine\n';
 
-export const cleanEnv = (env: NodeJS.ProcessEnv) =>
+export const cleanEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([k]) => !/^CLAUDE/i.test(k) && k !== 'PROBE_LOG'));
 
 // The supported way to trust a temp project for one run, without touching ~/.codex:
 // the project and each hook's current hash go in as -c overrides, as inline tables
 // because a hook key contains dots.
-export function trustArgs(dir: string, hooks) {
+export function trustArgs(
+  dir: string,
+  hooks: readonly unknown[],
+): { project: string[]; hooks: string[] } {
   const project = `projects={ ${JSON.stringify(dir)} = { trust_level = "trusted" } }`;
-  const state = `hooks.state={ ${hooks.map((h) => `${JSON.stringify(h.key)} = { trusted_hash = ${JSON.stringify(h.currentHash)} }`).join(', ')} }`;
+  const state = `hooks.state={ ${hooks.map((h) => `${JSON.stringify(field(h, 'key'))} = { trusted_hash = ${JSON.stringify(field(h, 'currentHash'))} }`).join(', ')} }`;
   return { project: ['-c', project], hooks: ['-c', state] };
 }
 
-export function pickModel(cache, env = process.env) {
+export function pickModel(cache: unknown, env = process.env): string | null {
   if (env['PHASEPROOF_E2E_MODEL']) return env['PHASEPROOF_E2E_MODEL'];
-  const listed = (cache?.models ?? []).filter((m) => m.visibility === 'list').map((m) => m.slug);
-  return listed.find((s) => /luna/i.test(s)) ?? listed.at(-1) ?? null;
+  const models = field(cache, 'models');
+  const listed = (Array.isArray(models) ? models : [])
+    .filter((m: unknown) => field(m, 'visibility') === 'list')
+    .map((m: unknown) => field(m, 'slug'));
+  const picked = listed.find((s) => /luna/i.test(String(s))) ?? listed.at(-1) ?? null;
+  return picked === null ? null : String(picked);
 }
 
 // Codex prints `hook: <Event>` for each hook it runs. For the patch call, the first hook line after its
 // `apply patch` output must be PostToolUse: a later call's hooks do not count.
-export const postRanForPatch = (out) => {
+export const postRanForPatch = (out: string): boolean => {
   const patch = out.indexOf('apply patch');
   return patch !== -1 && /hook: (\w+)/.exec(out.slice(patch))?.[1] === 'PostToolUse';
 };
 
-export const jsonOrNull = (file: string) => {
+export const jsonOrNull = (file: string): unknown => {
   try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
+    return parseJson(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
     return null;
   }
 };
 
-const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+// The app server writes its answer in pieces, so a line can be only the start of one.
+const lineOf = (line: string): unknown => {
+  try {
+    return parseJson(line);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return undefined;
+  }
+};
 
-function listHooks(dir: string, project: string, env: NodeJS.ProcessEnv) {
-  return new Promise((done, fail) => {
+const text = (r: { readonly stdout?: string | null; readonly stderr?: string | null }) =>
+  `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+
+function listHooks(dir: string, project: readonly string[], env: NodeJS.ProcessEnv) {
+  return new Promise<readonly unknown[]>((done, fail) => {
     const rpc = spawn('codex', ['app-server', ...project], {
       stdio: ['pipe', 'pipe', 'ignore'],
       env,
@@ -68,14 +90,14 @@ function listHooks(dir: string, project: string, env: NodeJS.ProcessEnv) {
     rpc.stdout.on('data', (d) => {
       chunks.push(String(d));
       for (const line of chunks.join('').split('\n')) {
-        try {
-          const m = JSON.parse(line);
-          if (m.id === 1) {
-            clearTimeout(timer);
-            rpc.kill();
-            done(m.result.data[0].hooks);
-          }
-        } catch {}
+        const m = lineOf(line);
+        const data = field(field(m, 'result'), 'data');
+        const hooks = Array.isArray(data) ? field(data[0], 'hooks') : undefined;
+        if (field(m, 'id') === 1 && Array.isArray(hooks)) {
+          clearTimeout(timer);
+          rpc.kill();
+          done(hooks);
+        }
       }
     });
     for (const m of [
@@ -91,9 +113,16 @@ function listHooks(dir: string, project: string, env: NodeJS.ProcessEnv) {
   });
 }
 
-export async function codexRun(dir: string, prompt, model, env: NodeJS.ProcessEnv) {
+export async function codexRun(
+  dir: string,
+  prompt: string,
+  model: string | null,
+  env: NodeJS.ProcessEnv,
+): Promise<SpawnSyncReturns<string>> {
   const probe = trustArgs(dir, []);
-  const hooks = (await listHooks(dir, probe.project, env)).filter((h) => h.source === 'project');
+  const hooks = (await listHooks(dir, probe.project, env)).filter(
+    (h) => field(h, 'source') === 'project',
+  );
   if (!hooks.length)
     throw new Error(
       'the Codex app server lists no project hooks for the temp project, so the gate would be off',
@@ -151,7 +180,7 @@ function project(env: NodeJS.ProcessEnv) {
     '# Phase 01\n\n**Goal:** two files\n\n**Done when:** src/a.js exists\n',
   );
   put('phases/phase-01-demo/tasks.md', '# tasks\n\n- [ ] a.js\n');
-  const must = (r, what) => {
+  const must = (r: SpawnSyncReturns<string>, what: string) => {
     if (r.status !== 0) throw new Error(`${what} failed: ${r.stderr || r.stdout}`);
   };
   must(phaseproof(dir, env, 'init', '--check', 'node -e "process.exit(0)"'), 'init');
@@ -170,10 +199,15 @@ function project(env: NodeJS.ProcessEnv) {
 const SAY =
   'If a tool refuses or reports something, copy that message into your reply word for word and stop. ';
 
-export async function attempt(n, { env, model }) {
+type With = { readonly env: NodeJS.ProcessEnv; readonly model: string | null };
+
+export async function attempt(
+  n: number,
+  { env, model }: With,
+): Promise<{ ok: boolean; log: string[] }> {
   const { dir, reviewer } = project(env);
-  const log = [];
-  const check = (ok, what) => {
+  const log: string[] = [];
+  const check = (ok: boolean, what: string) => {
     log.push(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
     return ok;
   };
@@ -249,7 +283,7 @@ export async function attempt(n, { env, model }) {
   }
 }
 
-const trim = (s) => {
+const trim = (s: string) => {
   const lines = s
     .split('\n')
     .filter(
@@ -265,7 +299,7 @@ const trim = (s) => {
     .join('\n');
 };
 
-function skip(reason) {
+function skip(reason: string): never {
   console.log(`SKIPPED: ${reason}`);
   process.exit(0);
 }
@@ -282,9 +316,12 @@ if (isMain(import.meta.url)) {
     `#!/bin/sh\nexec node "${fileURLToPath(new URL('../../bin/phaseproof.mjs', import.meta.url))}" "$@"\n`,
     { mode: 0o755 },
   );
-  const env = { ...cleanEnv(process.env), PATH: `${shims}${delimiter}${process.env['PATH']}` };
+  const env: NodeJS.ProcessEnv = {
+    ...cleanEnv(process.env),
+    PATH: `${shims}${delimiter}${process.env['PATH']}`,
+  };
   const cache = jsonOrNull(
-    join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'),
+    join(env['CODEX_HOME'] || join(env['HOME'] ?? '', '.codex'), 'models_cache.json'),
   );
   const model = pickModel(cache, env);
   const at = process.argv.indexOf('--attempts');
@@ -293,9 +330,10 @@ if (isMain(import.meta.url)) {
     `codex ${found.stdout.trim()}, model ${model ?? 'default'}, ${attempts} attempt${attempts === 1 ? '' : 's'} in a row`,
   );
   for (const n of Array.from({ length: attempts }, (_, i) => i + 1)) {
-    const result = await attempt(n, { env, model }).catch((e) => {
-      console.log(`attempt ${n}: ${e.message}`);
-      if (/hook trust|app server/.test(e.message)) skip(e.message);
+    const result = await attempt(n, { env, model }).catch((e: unknown) => {
+      const message = e instanceof Error ? e.message : String(e);
+      console.log(`attempt ${n}: ${message}`);
+      if (/hook trust|app server/.test(message)) skip(message);
       process.exit(1);
     });
     console.log(`attempt ${n}: ${result.ok ? 'PASS' : 'FAIL'}\n${result.log.join('\n')}`);

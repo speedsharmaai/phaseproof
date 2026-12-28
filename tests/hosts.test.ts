@@ -7,76 +7,84 @@ import * as codex from '../src/hosts/codex';
 import { respond as pre } from '../src/cli/io/pre-tool';
 import { respond as post } from '../src/cli/io/post-tool';
 import { judge } from '../src/hosts/io';
+import { fieldsOf, type Decision } from '../src/hosts/call';
+import { isRecord, setField, textValue } from '../src/kernel';
+import { checked, dig, first, listOfKind, mapOfKind, must, reasonOf } from './guards';
 import { cleanEnv, jsonOrNull, pickModel, postRanForPatch, trustArgs } from './e2e/codex';
-import { cli, gitProject, put, tempProject } from './helpers';
+import { cli, gitProject, parsed, put, tempProject } from './helpers';
 
-const fixtures = JSON.parse(
-  readFileSync(new URL('./fixtures/hosts/codex/messages.json', import.meta.url), 'utf8'),
-).messages;
+const RECORDED = new URL('./fixtures/hosts/codex/messages.json', import.meta.url);
+const fixtures = checked(
+  parsed(readFileSync(RECORDED, 'utf8'), isRecord)['messages'],
+  mapOfKind(isRecord),
+);
 
-const message = (name: string, root: string, patch) => {
-  const m = JSON.parse(
-    JSON.stringify(fixtures[name]).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\')),
+const message = (name: string, root: string, command?: string) => {
+  const m = parsed(
+    JSON.stringify(must(fixtures[name])).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\')),
+    isRecord,
   );
-  if (patch !== undefined) m.tool_input.command = patch;
-  return JSON.stringify(m);
+  if (command === undefined) return JSON.stringify(m);
+  const input = checked(m['tool_input'], isRecord);
+  return JSON.stringify({ ...m, tool_input: { ...input, command } });
 };
-const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch`;
-const codexPre = (root: string, name: string, text: string) =>
+const patch = (...lines: string[]) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch`;
+const codexPre = (root: string, name: string, text?: string) =>
   pre(message(name, root, text), undefined, 'codex');
-const denied = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
+const output = (text: string) => checked(parsed(text, isRecord)['hookSpecificOutput'], isRecord);
+const denied = (text: string) => (text ? output(text) : null);
+const codexRead = (raw: string) => fieldsOf(codex.read(raw));
 
 test('the claude adapter reads each tool into the neutral shape', () => {
-  const read = (tool_name, tool_input, extra = {}) =>
-    claude.read(
-      JSON.stringify({
-        tool_name,
-        tool_input,
-        tool_use_id: 'id1',
-        cwd: '/p',
-        hook_event_name: 'PreToolUse',
-        ...extra,
-      }),
+  const read = (tool_name: string, tool_input: object, extra = {}) =>
+    fieldsOf(
+      claude.read(
+        JSON.stringify({
+          tool_name,
+          tool_input,
+          tool_use_id: 'id1',
+          cwd: '/p',
+          hook_event_name: 'PreToolUse',
+          ...extra,
+        }),
+      ),
     );
-  assert.deepEqual(read('Write', { file_path: '/p/a.js' }).paths, ['/p/a.js']);
-  assert.deepEqual(read('NotebookEdit', { notebook_path: '/p/n.ipynb' }).paths, ['/p/n.ipynb']);
-  assert.deepEqual(read('Edit', {}).paths, []);
+  assert.deepEqual(read('Write', { file_path: '/p/a.js' })['paths'], ['/p/a.js']);
+  assert.deepEqual(read('NotebookEdit', { notebook_path: '/p/n.ipynb' })['paths'], ['/p/n.ipynb']);
+  assert.deepEqual(read('Edit', {})['paths'], []);
   const shell = read('Bash', { command: 'ls', run_in_background: true });
   assert.deepEqual(
-    [shell.tool, shell.command, shell.id, shell.background],
+    [shell['tool'], shell['command'], shell['id'], shell['background']],
     ['shell', 'ls', 'id1', true],
   );
-  assert.equal(read('Agent', { subagent_type: 'phaseproof:builder' }).tool, 'agent');
-  assert.equal(read('Task', {}).tool, 'agent');
-  assert.equal(read('Read', {}).tool, null);
+  assert.equal(read('Agent', { subagent_type: 'phaseproof:builder' })['tool'], 'agent');
+  assert.equal(read('Task', {})['tool'], 'agent');
+  assert.equal(read('Read', {})['tool'], null);
 });
 
 test('the claude adapter answers in the shapes Claude Code expects', () => {
-  const json = (d) => JSON.parse(claude.answer(d).text);
+  const json = (d: Decision) => parsed(claude.answer(d).text, isRecord);
+  const specific = (d: Decision) => output(claude.answer(d).text);
   assert.equal(claude.answer(null).text, '');
   assert.equal(claude.answer(null).code, 0);
-  assert.deepEqual(json({ kind: 'deny', reason: 'no' }).hookSpecificOutput, {
+  assert.deepEqual(specific({ kind: 'deny', reason: 'no' }), {
     hookEventName: 'PreToolUse',
     permissionDecision: 'deny',
     permissionDecisionReason: 'no',
   });
-  assert.equal(
-    json({ kind: 'context', text: 'note' }).hookSpecificOutput.additionalContext,
-    'note',
-  );
-  assert.deepEqual(
-    json({ kind: 'update', input: { model: 'opus' } }).hookSpecificOutput.updatedInput,
-    { model: 'opus' },
-  );
+  assert.equal(specific({ kind: 'context', text: 'note' })['additionalContext'], 'note');
+  assert.deepEqual(specific({ kind: 'update', input: { model: 'opus' } })['updatedInput'], {
+    model: 'opus',
+  });
   assert.deepEqual(json({ kind: 'report', message: 'm', notice: 'n' }), {
     systemMessage: 'n',
     decision: 'block',
     reason: 'm',
   });
-  assert.deepEqual(
-    json({ kind: 'report', message: 'm', notice: 'n', failure: true }).hookSpecificOutput,
-    { hookEventName: 'PostToolUseFailure', additionalContext: 'm' },
-  );
+  assert.deepEqual(specific({ kind: 'report', message: 'm', notice: 'n', failure: true }), {
+    hookEventName: 'PostToolUseFailure',
+    additionalContext: 'm',
+  });
 });
 
 test('judge takes a write to paths or a shell command, and an unreadable patch', (t) => {
@@ -93,10 +101,10 @@ test('judge takes a write to paths or a shell command, and an unreadable patch',
   assert.equal(judge({ root, write: [] }).allow, true);
   assert.equal(judge({ root, command: 'ls' }).allow, true);
   assert.match(
-    judge({ root, command: 'cat .phaseproof/approvals/phase-01.json' }).reason,
+    reasonOf(judge({ root, command: 'cat .phaseproof/approvals/phase-01.json' })),
     /belong to the phaseproof script/,
   );
-  assert.match(judge({ root, write: [], unreadable: true }).reason, /plain apply_patch form/);
+  assert.match(reasonOf(judge({ root, write: [], unreadable: true })), /plain apply_patch form/);
 });
 
 test('patchPaths reads add, update, delete and move lines, and refuses what it cannot read', () => {
@@ -133,56 +141,69 @@ test('patchPaths reads add, update, delete and move lines, and refuses what it c
 
 test('the codex adapter reads the recorded messages, relative and absolute paths alike', (t) => {
   const root = gitProject(t);
-  const rel = codex.read(message('patch-add-relative.pre', root));
+  const rel = codexRead(message('patch-add-relative.pre', root));
   assert.deepEqual(
-    [rel.tool, rel.paths, rel.unreadable],
+    [rel['tool'], rel['paths'], rel['unreadable']],
     ['write', [join(root, 'src/a.js')], false],
   );
-  assert.deepEqual(codex.read(message('patch-add-absolute.pre', root)).paths, [
+  assert.deepEqual(codexRead(message('patch-add-absolute.pre', root))['paths'], [
     join(root, 'src/u.js'),
   ]);
-  assert.deepEqual(codex.read(message('patch-update-absolute.pre', root)).paths, [
+  assert.deepEqual(codexRead(message('patch-update-absolute.pre', root))['paths'], [
     join(root, 'src/u.js'),
   ]);
-  assert.deepEqual(codex.read(message('patch-move-absolute.pre', root)).paths, [
+  assert.deepEqual(codexRead(message('patch-move-absolute.pre', root))['paths'], [
     join(root, 'src/u.js'),
     join(root, 'src/m.js'),
   ]);
-  assert.deepEqual(codex.read(message('patch-delete-absolute.pre', root)).paths, [
+  assert.deepEqual(codexRead(message('patch-delete-absolute.pre', root))['paths'], [
     join(root, 'src/m.js'),
   ]);
-  const shell = codex.read(message('shell-fail.pre', root));
+  const shell = codexRead(message('shell-fail.pre', root));
   assert.deepEqual(
-    [shell.tool, shell.command, shell.id],
+    [shell['tool'], shell['command'], shell['id']],
     ['shell', 'echo x > src/b.js; exit 3', 'exec-sh-fail'],
   );
   assert.equal(
-    codex.read(JSON.stringify({ tool_name: 'mcp__x__y', tool_input: {}, cwd: root })).tool,
+    codexRead(JSON.stringify({ tool_name: 'mcp__x__y', tool_input: {}, cwd: root }))['tool'],
     null,
   );
-  assert.equal(codex.read(message('patch-add-relative.pre', root, 'nonsense')).unreadable, true);
+  assert.equal(codexRead(message('patch-add-relative.pre', root, 'nonsense'))['unreadable'], true);
 });
 
 test('the codex adapter answers a refusal in the shape Codex honours, and a report as a block', () => {
-  assert.deepEqual(
-    JSON.parse(codex.answer({ kind: 'deny', reason: 'no' }).text).hookSpecificOutput,
-    { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no' },
-  );
-  assert.deepEqual(JSON.parse(codex.answer({ kind: 'report', message: 'm', notice: 'n' }).text), {
-    systemMessage: 'n',
-    decision: 'block',
-    reason: 'm',
+  assert.deepEqual(output(codex.answer({ kind: 'deny', reason: 'no' }).text), {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason: 'no',
   });
+  assert.deepEqual(
+    parsed(codex.answer({ kind: 'report', message: 'm', notice: 'n' }).text, isRecord),
+    {
+      systemMessage: 'n',
+      decision: 'block',
+      reason: 'm',
+    },
+  );
   assert.equal(codex.answer(null).text, '');
 });
 
 test('a patch adding src/a.js is refused before approval and allowed after', (t) => {
   const root = gitProject(t);
   const refused = denied(codexPre(root, 'patch-add-relative.pre'));
-  assert.equal(refused.permissionDecision, 'deny');
-  assert.match(refused.permissionDecisionReason, /phaseproof: phase 01 is not approved/);
-  assert.match(refused.permissionDecisionReason, /the owner runs phaseproof approve 01/);
-  assert.match(judge({ root, write: [join(root, 'src/a.js')] }).reason, /\/phaseproof:approve 01/);
+  assert.equal(dig(refused, 'permissionDecision'), 'deny');
+  assert.match(
+    textValue(dig(refused, 'permissionDecisionReason')),
+    /phaseproof: phase 01 is not approved/,
+  );
+  assert.match(
+    textValue(dig(refused, 'permissionDecisionReason')),
+    /the owner runs phaseproof approve 01/,
+  );
+  assert.match(
+    reasonOf(judge({ root, write: [join(root, 'src/a.js')] })),
+    /\/phaseproof:approve 01/,
+  );
   assert.equal(cli(root, 'approve', '01').code, 0);
   assert.equal(codexPre(root, 'patch-add-relative.pre'), '');
 });
@@ -210,44 +231,68 @@ test('every path of a patch is judged: a move carries code into docs, or a recor
     'open code lets a move through',
   );
   assert.match(
-    denied(
-      codexPre(
-        root,
-        'patch-add-relative.pre',
-        move('docs/a.md', '.phaseproof/approvals/phase-02.json'),
-      ),
-    ).permissionDecisionReason,
-    /written by the phaseproof script/,
-  );
-  assert.match(
-    denied(
-      codexPre(
-        root,
-        'patch-add-relative.pre',
-        move('.phaseproof/gates/phase-01.json', 'docs/g.md'),
-      ),
-    ).permissionDecisionReason,
-    /written by the phaseproof script/,
-  );
-  assert.match(
-    denied(
-      codexPre(root, 'patch-add-relative.pre', patch('*** Delete File: .phaseproof/state.json')),
-    ).permissionDecisionReason,
-    /written by the phaseproof script/,
-  );
-  assert.match(
-    denied(
-      codexPre(
-        root,
-        'patch-add-relative.pre',
-        patch(
-          '*** Add File: docs/ok.md',
-          '+x',
-          '*** Add File: .phaseproof/blocks/phase-01.json',
-          '+{}',
+    textValue(
+      dig(
+        denied(
+          codexPre(
+            root,
+            'patch-add-relative.pre',
+            move('docs/a.md', '.phaseproof/approvals/phase-02.json'),
+          ),
         ),
+        'permissionDecisionReason',
       ),
-    ).permissionDecisionReason,
+    ),
+    /written by the phaseproof script/,
+  );
+  assert.match(
+    textValue(
+      dig(
+        denied(
+          codexPre(
+            root,
+            'patch-add-relative.pre',
+            move('.phaseproof/gates/phase-01.json', 'docs/g.md'),
+          ),
+        ),
+        'permissionDecisionReason',
+      ),
+    ),
+    /written by the phaseproof script/,
+  );
+  assert.match(
+    textValue(
+      dig(
+        denied(
+          codexPre(
+            root,
+            'patch-add-relative.pre',
+            patch('*** Delete File: .phaseproof/state.json'),
+          ),
+        ),
+        'permissionDecisionReason',
+      ),
+    ),
+    /written by the phaseproof script/,
+  );
+  assert.match(
+    textValue(
+      dig(
+        denied(
+          codexPre(
+            root,
+            'patch-add-relative.pre',
+            patch(
+              '*** Add File: docs/ok.md',
+              '+x',
+              '*** Add File: .phaseproof/blocks/phase-01.json',
+              '+{}',
+            ),
+          ),
+        ),
+        'permissionDecisionReason',
+      ),
+    ),
     /written by the phaseproof script/,
   );
 });
@@ -257,17 +302,24 @@ test('every file under .phaseproof/reviews is closed on codex, open for the clau
   cli(root, 'approve', '01');
   const review = patch('*** Add File: .phaseproof/reviews/phase-01-code.md', '+VERDICT: PASS');
   assert.match(
-    denied(codexPre(root, 'patch-add-relative.pre', review)).permissionDecisionReason,
+    textValue(
+      dig(denied(codexPre(root, 'patch-add-relative.pre', review)), 'permissionDecisionReason'),
+    ),
     /written by the phaseproof script/,
   );
   assert.match(
-    denied(
-      codexPre(
-        root,
-        'patch-add-relative.pre',
-        patch('*** Add File: .phaseproof/reviews/notes.md', '+x'),
+    textValue(
+      dig(
+        denied(
+          codexPre(
+            root,
+            'patch-add-relative.pre',
+            patch('*** Add File: .phaseproof/reviews/notes.md', '+x'),
+          ),
+        ),
+        'permissionDecisionReason',
       ),
-    ).permissionDecisionReason,
+    ),
     /written by the phaseproof script/,
   );
   assert.equal(
@@ -275,7 +327,7 @@ test('every file under .phaseproof/reviews is closed on codex, open for the clau
     true,
   );
   assert.match(
-    judge({ root, host: 'codex', command: 'cat .phaseproof/reviews/phase-01-code.md' }).reason,
+    reasonOf(judge({ root, host: 'codex', command: 'cat .phaseproof/reviews/phase-01-code.md' })),
     /phaseproof script/,
   );
   assert.equal(judge({ root, command: 'cat .phaseproof/reviews/phase-01-code.md' }).allow, true);
@@ -285,12 +337,15 @@ test('a patch whose paths cannot be read is refused with the reason', (t) => {
   const root = gitProject(t);
   const out = denied(codexPre(root, 'patch-add-relative.pre', 'not a patch at all'));
   assert.match(
-    out.permissionDecisionReason,
+    textValue(dig(out, 'permissionDecisionReason')),
     /^phaseproof: this patch names no file path that can be read/,
   );
   cli(root, 'approve', '01');
   assert.equal(
-    denied(codexPre(root, 'patch-add-relative.pre', 'still not a patch')).permissionDecision,
+    dig(
+      denied(codexPre(root, 'patch-add-relative.pre', 'still not a patch')),
+      'permissionDecision',
+    ),
     'deny',
     'also while code is open, because a record could hide in it',
   );
@@ -300,13 +355,13 @@ test('a shell command that wrote code while it was closed is reported after, nam
   const root = gitProject(t);
   assert.equal(codexPre(root, 'shell-fail.pre'), '', 'the command itself is not refused');
   put(root, 'src/b.js', 'x\n');
-  const report = JSON.parse(post(message('shell-fail.post', root), undefined, 'codex'));
-  assert.equal(report.decision, 'block');
+  const report = parsed(post(message('shell-fail.post', root), undefined, 'codex'), isRecord);
+  assert.equal(report['decision'], 'block');
   assert.match(
-    report.reason,
+    textValue(report['reason']),
     /code changed during that shell command while code is closed: src\/b\.js/,
   );
-  assert.match(report.systemMessage, /src\/b\.js/);
+  assert.match(textValue(report['systemMessage']), /src\/b\.js/);
   assert.equal(
     post(message('shell-fail.post', root), undefined, 'codex'),
     '',
@@ -329,12 +384,12 @@ test('codex finds the project from the message, never from CLAUDE_PROJECT_DIR', 
   const other = gitProject(t);
   cli(other, 'approve', '01');
   const saved = process.env['CLAUDE_PROJECT_DIR'];
-  process.env['CLAUDE_PROJECT_DIR'] = other;
+  setField(process.env, 'CLAUDE_PROJECT_DIR', other);
   t.after(() => {
     if (saved === undefined) delete process.env['CLAUDE_PROJECT_DIR'];
-    else process.env['CLAUDE_PROJECT_DIR'] = saved;
+    else setField(process.env, 'CLAUDE_PROJECT_DIR', saved);
   });
-  assert.equal(denied(codexPre(root, 'patch-add-relative.pre')).permissionDecision, 'deny');
+  assert.equal(dig(denied(codexPre(root, 'patch-add-relative.pre')), 'permissionDecision'), 'deny');
 });
 
 test('an unknown host, a broken message and a tool phaseproof does not judge are all let through', (t) => {
@@ -405,19 +460,19 @@ test('the end-to-end helpers: trust arguments, model choice and a clean environm
 test('an indented header is still a header: every path is judged, after Add, Delete and Update', (t) => {
   const root = gitProject(t);
   for (const indent of [' ', '  ', '\t', ' \t']) {
-    for (const first of [
+    for (const above of [
       ['*** Add File: docs/a.md', '+a'],
       ['*** Delete File: docs/old.md'],
       ['*** Update File: docs/a.md', '@@', '-a', '+b'],
     ]) {
-      const text = `*** Begin Patch\n${first.join('\n')}\n${indent}*** Add File: src/a.js\n+a\n*** End Patch`;
+      const text = `*** Begin Patch\n${above.join('\n')}\n${indent}*** Add File: src/a.js\n+a\n*** End Patch`;
       assert.deepEqual(
         codex.patchPaths(text),
-        [first[0].replace(/^\*\*\* \w+ File: /, ''), 'src/a.js'],
+        [must(above[0]).replace(/^\*\*\* \w+ File: /, ''), 'src/a.js'],
         JSON.stringify(text),
       );
       assert.equal(
-        denied(codexPre(root, 'patch-add-relative.pre', text))?.permissionDecision,
+        dig(denied(codexPre(root, 'patch-add-relative.pre', text)), 'permissionDecision'),
         'deny',
         JSON.stringify(text),
       );
@@ -436,15 +491,16 @@ test('a patch call that changed closed code is reported after, like a shell writ
   const docsOnly = patch('*** Add File: docs/ok.md', '+x');
   assert.equal(codexPre(root, 'patch-add-relative.pre', docsOnly), '');
   put(root, 'src/slipped.js', 'x\n');
-  const report = JSON.parse(
+  const report = parsed(
     post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'),
+    isRecord,
   );
-  assert.equal(report.decision, 'block');
+  assert.equal(report['decision'], 'block');
   assert.match(
-    report.reason,
+    textValue(report['reason']),
     /code changed during that patch while code is closed: src\/slipped\.js/,
   );
-  assert.match(report.systemMessage, /a patch changed src\/slipped\.js/);
+  assert.match(textValue(report['systemMessage']), /a patch changed src\/slipped\.js/);
   assert.equal(
     post(message('patch-add-relative.post', root, docsOnly), undefined, 'codex'),
     '',
@@ -470,14 +526,14 @@ test('on codex no message names Claude, the Read tool or a slash command', (t) =
   const blocked = denied(
     pre(
       JSON.stringify({
-        ...JSON.parse(message('shell-fail.pre', root)),
+        ...parsed(message('shell-fail.pre', root), isRecord),
         tool_input: { command: 'cat .phaseproof/gates/x' },
       }),
       undefined,
       'codex',
     ),
   );
-  assert.doesNotMatch(blocked.permissionDecisionReason, /Read tool/);
+  assert.doesNotMatch(textValue(dig(blocked, 'permissionDecisionReason')), /Read tool/);
   assert.equal(
     codex.phrase(
       'Ask them to run /phaseproof:allow codex, see /phaseproof:status, Claude was asked to stop',
@@ -486,9 +542,9 @@ test('on codex no message names Claude, the Read tool or a slash command', (t) =
   );
   codexPre(root, 'shell-fail.pre');
   put(root, 'src/b.js', 'x\n');
-  const report = JSON.parse(post(message('shell-fail.post', root), undefined, 'codex'));
-  assert.doesNotMatch(report.systemMessage, /Claude/);
-  assert.match(report.systemMessage, /The agent was asked to stop/);
+  const report = parsed(post(message('shell-fail.post', root), undefined, 'codex'), isRecord);
+  assert.doesNotMatch(textValue(report['systemMessage']), /Claude/);
+  assert.match(textValue(report['systemMessage']), /The agent was asked to stop/);
 });
 
 test('a context line that starts with *** inside a hunk is content, so an honest approved edit passes', (t) => {
@@ -521,10 +577,13 @@ test('a context line that starts with *** inside a hunk is content, so an honest
 test('the matchers install writes cover the recorded patch and shell messages, before and after', (t) => {
   const root = gitProject(t);
   assert.equal(cli(root, 'install', 'codex').code, 0);
-  const hooks = JSON.parse(readFileSync(join(root, '.codex/hooks.json'), 'utf8')).hooks;
-  const runs = (event, name: string) =>
-    hooks[event].filter((g) =>
-      new RegExp(`^(?:${g.matcher})$`).test(JSON.parse(message(name, root)).tool_name),
+  const written = parsed(readFileSync(join(root, '.codex/hooks.json'), 'utf8'), isRecord);
+  const hooks = checked(written['hooks'], mapOfKind(listOfKind(isRecord)));
+  const runs = (event: string, name: string) =>
+    must(hooks[event]).filter((g) =>
+      new RegExp(`^(?:${textValue(g['matcher'])})$`).test(
+        textValue(parsed(message(name, root), isRecord)['tool_name']),
+      ),
     );
   for (const name of [
     'patch-add-relative',
@@ -541,7 +600,10 @@ test('the matchers install writes cover the recorded patch and shell messages, b
     ...runs('PostToolUse', 'patch-add-relative.post'),
     ...runs('PreToolUse', 'patch-add-relative.pre'),
   ])
-    assert.match(g.hooks[0].command, /--host codex$/);
+    assert.match(
+      textValue(first(checked(g['hooks'], listOfKind(isRecord)))['command']),
+      /--host codex$/,
+    );
   const closed =
     runs('PreToolUse', 'patch-add-relative.pre').length &&
     runs('PostToolUse', 'patch-add-relative.post').length;
@@ -596,7 +658,7 @@ test('the Unicode spaces Rust trims are trimmed before a header, NEL included', 
     const text = `*** Begin Patch\n*** Add File: docs/a.md\n+a\n${space}*** Add File: src/a.js\n+a\n*** End Patch`;
     assert.deepEqual(codex.patchPaths(text), ['docs/a.md', 'src/a.js'], JSON.stringify(space));
     assert.equal(
-      denied(codexPre(root, 'patch-add-relative.pre', text))?.permissionDecision,
+      dig(denied(codexPre(root, 'patch-add-relative.pre', text)), 'permissionDecision'),
       'deny',
       JSON.stringify(space),
     );
