@@ -46,6 +46,7 @@
     "../tests/sim-environment-parts.test.ts",
     "../tests/sim-fake.ts",
     "../tests/sim-fault-parts.test.ts",
+    "../tests/sim-faults.test.ts",
     "../tests/sim-guards.test.ts",
     "../tests/sim-init.test.ts",
     "../tests/sim-manifest-parts.test.ts",

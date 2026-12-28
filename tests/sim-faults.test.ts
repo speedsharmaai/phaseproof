@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { cliAsync, put, tempProject, range, waitFor } from './helpers';
+import { put, tempProject, range, waitFor } from './helpers';
 import { clone, fakeDocker } from './sim-fake';
 import { scenario, simRig } from './sim-run-fake';
 import { FaultError } from '../src/sim';
@@ -29,22 +29,63 @@ import { scrub } from '../src/sim';
 import { redact } from '../src/sim';
 import { CLI_CHILD, SIM_DIR } from './places';
 import { textValue } from '../src/kernel';
+import { isRecord, setField } from '../src/kernel';
+import type { FakeCall } from './bench';
+import {
+  dig,
+  first,
+  isNumber,
+  isText,
+  last,
+  listOfKind,
+  must,
+  optional,
+  portOf,
+  shape,
+} from './guards';
+import { isList, parsed } from './helpers';
+import { manifestOf } from './sim-calls';
+import { isContainer, type Container } from './sim-fake';
+import type { Context } from './sim-calls';
+import type { Manifest } from '../src/sim';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
-const svc = (c) => c.Config.Labels['com.docker.compose.service'];
+const svc = (c: Container) => c.Config.Labels['com.docker.compose.service'];
 const MANIFEST = {
-  services: { app: {}, mongo2: {}, mongo3: {}, redpanda: {}, 'mock-payments': {} },
+  services: {
+    app: { health: 'healthcheck' },
+    mongo2: { health: 'healthcheck' },
+    mongo3: { health: 'healthcheck' },
+    redpanda: { health: 'healthcheck' },
+    'mock-payments': { health: 'healthcheck' },
+  },
   mocks: { payments: { service: 'mock-payments', port: 8080 } },
   door: { app: 3000 },
-};
+} satisfies Partial<Manifest>;
 const SERVICES = ['mongo2', 'mongo3', 'redpanda', 'mock-payments'];
 
 // Docker as it answered when probed: a plain `network connect` drops the service name from the aliases, `--alias` keeps it.
 // Sits on top of another fake (the run rig's, or one of its own) and passes down what it does not know.
-function withFaults(project: string, { below, extraNet = false, dropAlias = false }) {
+type Faulting = { readonly extraNet?: boolean; readonly dropAlias?: boolean };
+
+const atOnce = (answer: ReturnType<FakeCall>) => {
+  if (answer instanceof Promise) assert.fail('docker did not answer at once');
+  return answer;
+};
+
+function withFaults(
+  project: string,
+  { below, extraNet = false, dropAlias = false }: Faulting & { readonly below: FakeCall },
+) {
   const net = `${project}_sealed`;
-  const state = { calls: [], gone: new Set(), aliases: {}, mappings: new Set() };
-  const fn = (args) => {
+  const calls: string[] = [];
+  const state = {
+    calls,
+    gone: new Set<string>(),
+    aliases: new Map<string, readonly string[]>(),
+    mappings: new Set<unknown>(),
+  };
+  const fn: FakeCall = (args, options) => {
     const line = args.join(' ');
     state.calls.push(line);
     const [a, b] = args;
@@ -54,42 +95,47 @@ function withFaults(project: string, { below, extraNet = false, dropAlias = fals
       .pop();
     if (a === 'ps' && service)
       return ok(service === 'app' || SERVICES.includes(service) ? `id-${service}\n` : '');
-    if (['kill', 'start', 'pause', 'unpause'].includes(a)) return ok(args.at(-1));
-    if (a === 'network' && b === 'disconnect') return (state.gone.add(args.at(-1)), ok());
+    if (['kill', 'start', 'pause', 'unpause'].includes(a ?? '')) return ok(args.at(-1));
+    if (a === 'network' && b === 'disconnect') return (state.gone.add(last(args)), ok());
     if (a === 'network' && b === 'connect') {
-      state.gone.delete(args.at(-1));
-      state.aliases[args.at(-1)] = dropAlias
-        ? []
-        : args.filter((x, i) => args[i - 1] === '--alias');
+      state.gone.delete(last(args));
+      state.aliases.set(
+        last(args),
+        dropAlias ? [] : args.filter((_, i) => args[i - 1] === '--alias'),
+      );
       return ok();
     }
     if (a === 'exec' && args.includes('curl')) {
       if (args.includes('POST'))
-        return ok((state.mappings.add(JSON.parse(args[args.indexOf('-d') + 1]).id), '201'));
-      return ok(state.mappings.delete(args.at(-1).split('/').pop()) ? '200' : '404');
+        return ok(
+          (state.mappings.add(parsed(must(args[args.indexOf('-d') + 1]), shape({ id: isText })).id),
+          '201'),
+        );
+      return ok(state.mappings.delete(last(args).split('/').pop()) ? '200' : '404');
     }
     if (a === 'compose' && args.includes('exec'))
       return { status: args[args.indexOf('-T') + 2] === 'false' ? 1 : 0, stdout: '', stderr: '' };
     if (a === 'inspect') {
-      const shown = JSON.parse(below(args).stdout).map((c) => {
+      const listed = parsed(atOnce(below(args, options)).stdout, listOfKind(isContainer));
+      const shown = listed.map((c) => {
         if (svc(c) === 'door') return c;
-        const mine = state.aliases[c.Id] ?? [c.Name.replace(/^\//, ''), svc(c)];
+        const mine = state.aliases.get(c.Id) ?? [c.Name.replace(/^\//, ''), svc(c)];
         const nets = state.gone.has(c.Id)
           ? {}
           : {
               [net]: { Aliases: [...mine, c.Id.slice(0, 12)] },
-              ...(extraNet && state.aliases[c.Id] ? { bridge: {} } : {}),
+              ...(extraNet && state.aliases.has(c.Id) ? { bridge: {} } : {}),
             };
         return { ...c, NetworkSettings: { ...c.NetworkSettings, Networks: nets } };
       });
       return ok(JSON.stringify(shown));
     }
-    return below(args);
+    return below(args, options);
   };
-  return Object.assign(state, { bench: benchOf(fn) });
+  return { ...state, bench: benchOf(fn) };
 }
 
-function harness(t: TestContext, options) {
+function harness(t: TestContext, options: Faulting = {}) {
   const root = tempProject(t);
   const project = projectName(root);
   const base = fakeDocker({
@@ -97,9 +143,9 @@ function harness(t: TestContext, options) {
     mutate: ({ containers }) => {
       const app = containers.find((c) => svc(c) === 'app');
       for (const s of SERVICES) {
-        const c = clone(app);
-        c.Config.Labels['com.docker.compose.service'] = s;
-        c.Name = `/${project}-${s}-1`;
+        const c = clone(must(app));
+        setField(c.Config.Labels, 'com.docker.compose.service', s);
+        setField(c, 'Name', `/${project}-${s}-1`);
         containers.push(c);
       }
     },
@@ -107,7 +153,7 @@ function harness(t: TestContext, options) {
   base.fn(['compose', 'x', 'create']);
   base.fn(['compose', 'x', 'start']);
   const state = withFaults(project, { ...options, below: base.fn });
-  const ctx = {
+  const aimed: Context = {
     bench: state.bench,
     root,
     manifest: MANIFEST,
@@ -117,27 +163,34 @@ function harness(t: TestContext, options) {
     dir: join(root, 'cache'),
     online: false,
   };
-  ctx.faults = createFaults(ctx);
-  return { ...state, root, project, ctx, faults: ctx.faults, net: `${project}_sealed` };
+  const faults = createFaults(aimed);
+  const ctx: Context = { ...aimed, faults };
+  return { ...state, root, project, ctx, faults, net: `${project}_sealed` };
 }
 
-const fault = (action, rest = {}) => ({ kind: 'fault', says: `Do ${action}.`, action, ...rest });
-const text = (h) => h.calls.join('\n');
-const ids = (h) => JSON.parse(readFileSync(faultFile(h.root), 'utf8'));
+const fault = (action: string, rest: object = {}) => ({
+  kind: 'fault',
+  says: `Do ${action}.`,
+  action,
+  ...rest,
+});
+const isFault = shape({ action: isText, service: optional(isText) });
+const ids = (h: { readonly root: string }) =>
+  parsed(readFileSync(faultFile(h.root), 'utf8'), listOfKind(isFault));
 
 test('each service fault issues the one docker command it stands for, and a connect asks for the service name back', (t) => {
   const h = harness(t);
-  const run = (action, service: string) => h.faults.apply({ action, service });
+  const run = (action: string, service: string) => h.faults.apply({ action, service });
   for (const [action, expected] of [
     ['stop', 'kill id-mongo2'],
     ['pause', 'pause id-mongo3'],
     ['disconnect', `network disconnect ${h.net} id-redpanda`],
-  ]) {
-    h.calls.length = 0;
-    run(action, expected.split(' ').at(-1).slice(3));
+  ] satisfies [string, string][]) {
+    h.calls.splice(0);
+    run(action, last(expected.split(' ')).slice(3));
     assert.ok(h.calls.includes(expected), `${action}: ${h.calls.join(' | ')}`);
   }
-  h.calls.length = 0;
+  h.calls.splice(0);
   run('connect', 'redpanda');
   run('resume', 'mongo3');
   run('start', 'mongo2');
@@ -154,7 +207,7 @@ test('each service fault issues the one docker command it stands for, and a conn
 test('a connect is followed by an inspect, and a service that came back without its name or on another network is refused', (t) => {
   const h = harness(t);
   h.faults.apply({ action: 'disconnect', service: 'mongo2' });
-  h.calls.length = 0;
+  h.calls.splice(0);
   h.faults.apply({ action: 'connect', service: 'mongo2' });
   const at = h.calls.findIndex((c) => c.startsWith('network connect'));
   assert.ok(
@@ -189,9 +242,9 @@ test('a fault is on the active list from before its command runs until its undo,
   );
   h.faults.apply({ action: 'start', service: 'mongo2' });
   assert.equal(existsSync(faultFile(h.root)) ? ids(h).length : 0, 0);
-  assert.match(h.faults.log[0].startedAt, /^\d{4}-/);
-  assert.deepEqual([h.faults.log[0].action, h.faults.log[0].endedBy], ['stop', 'step']);
-  assert.match(h.faults.log[0].endedAt, /^\d{4}-/);
+  assert.match(textValue(first(h.faults.log).startedAt), /^\d{4}-/);
+  assert.deepEqual([first(h.faults.log).action, first(h.faults.log).endedBy], ['stop', 'step']);
+  assert.match(textValue(first(h.faults.log).endedAt), /^\d{4}-/);
 });
 
 test('misordered or unknown faults are refused with the reason, and a command that fails leaves nothing active', (t) => {
@@ -210,10 +263,9 @@ test('misordered or unknown faults are refused with the reason, and a command th
     () => h.faults.apply({ action: 'pause', service: 'mongo2' }),
     /already has a stop fault active/,
   );
-  assert.throws(
-    () => h.faults.apply({ action: 'stop', service: 'mongo2', online: true }),
-    FaultError,
-  );
+  // The step carries a key the fault does not read.
+  const flagged = { action: 'stop', service: 'mongo2', online: true };
+  assert.throws(() => h.faults.apply(flagged), FaultError);
   const online = createFaults({ ...h.ctx, online: true });
   assert.throws(
     () => online.apply({ action: 'stop', service: 'mongo3' }),
@@ -227,10 +279,10 @@ test('every fault is undone in reverse order, and what cannot be undone is retur
     ['stop', 'mongo2'],
     ['pause', 'mongo3'],
     ['disconnect', 'redpanda'],
-  ])
+  ] satisfies [string, string][])
     h.faults.apply({ action, service });
   h.faults.apply({ action: 'slow', api: 'payments', path: '/v1', ms: 5000 });
-  h.calls.length = 0;
+  h.calls.splice(0);
   assert.deepEqual(h.faults.undoAll('cleanup'), []);
   const order = h.calls
     .filter((c) => /^(start|unpause|network connect|exec)/.test(c))
@@ -246,11 +298,13 @@ test('every fault is undone in reverse order, and what cannot be undone is retur
 test('mock faults are set through the admin API as the one mapping the step names, and restore removes it; a mapping that is already gone is fine', (t) => {
   const h = harness(t);
   const post = () =>
-    JSON.parse(
-      h.calls
-        .findLast((c) => c.includes('POST'))
-        .split(' -d ')[1]
-        .split(' http://')[0],
+    parsed(
+      must(
+        must(h.calls.findLast((c) => c.includes('POST')))
+          .split(' -d ')[1]
+          ?.split(' http://')[0],
+      ),
+      isRecord,
     );
   h.faults.apply({
     action: 'slow',
@@ -261,13 +315,17 @@ test('mock faults are set through the admin API as the one mapping the step name
     json: { ok: true },
   });
   assert.deepEqual(
-    [post().request, post().response.fixedDelayMilliseconds, post().priority],
+    [
+      dig(post(), 'request'),
+      dig(post(), 'response', 'fixedDelayMilliseconds'),
+      dig(post(), 'priority'),
+    ],
     [{ urlPathPattern: '/v1/charges(/.*)?', method: 'POST' }, 5000, 1],
   );
   h.faults.apply({ action: 'error', api: 'payments', path: '/v1', status: 500 });
-  assert.deepEqual(post().response, { status: 500 });
+  assert.deepEqual(dig(post(), 'response'), { status: 500 });
   h.faults.apply({ action: 'drop', api: 'payments', path: '/v1' });
-  assert.equal(post().response.fault, 'CONNECTION_RESET_BY_PEER');
+  assert.equal(dig(post(), 'response', 'fault'), 'CONNECTION_RESET_BY_PEER');
   assert.equal(h.faults.active().length, 3);
   h.mappings.clear();
   h.faults.apply({ action: 'restore', api: 'payments' });
@@ -296,7 +354,7 @@ test('a scenario that fails after stop still issues start, and its record holds 
   assert.equal(result.ok, false);
   assert.ok(h.calls.includes('start id-mongo2'));
   assert.deepEqual(
-    result.faults.map((f) => [f.action, f.target, f.endedBy]),
+    must(result.faults).map((f) => [dig(f, 'action'), dig(f, 'target'), dig(f, 'endedBy')]),
     [['stop', 'mongo2', 'cleanup']],
   );
   assert.deepEqual(
@@ -326,10 +384,10 @@ test('a step that throws still undoes the fault', async (t) => {
     { kind: 'run', says: 'Look.', service: 'app', argv: ['x'] },
   ]);
   const real = h.calls.push.bind(h.calls);
-  h.calls.push = (line) => {
-    if (/exec -T app x/.test(line)) throw new Error('docker crashed');
-    return real(line);
-  };
+  setField(h.calls, 'push', (...lines) => {
+    if (lines.some((line) => /exec -T app x/.test(line))) throw new Error('docker crashed');
+    return real(...lines);
+  });
   await assert.rejects(() => playScenario(h.ctx, 's', sc), /docker crashed/);
   assert.ok(h.calls.includes('start id-mongo2'));
   assert.equal(h.faults.active().length, 0);
@@ -347,9 +405,9 @@ test('an interrupted run undoes the fault before it removes the containers and l
   const project = projectName(rig.root);
   const h = withFaults(project, { below: rig.fn });
   const exit = t.mock.method(process, 'exit', () => {});
-  rig.mutate = () => {
+  setField(rig, 'mutate', () => {
     if (exit.mock.callCount() === 0) process.emit('SIGINT', 'SIGINT');
-  };
+  });
   await runOnce(h.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {});
   assert.equal(exit.mock.calls[0]?.arguments[0], 130);
   assert.ok(
@@ -411,8 +469,9 @@ const CTX = {
   door: { app: 3000 },
   mocks: { payments: { service: 'mock-payments', port: 8080 } },
   services: { app: {}, mongo1: {}, 'mock-payments': {} },
+  browser: undefined,
 };
-const problems = (step) =>
+const problems = (step: Readonly<Record<string, unknown>>) =>
   checkScenario(scenario([step]), CTX)
     .map((p) => `${p.at}: ${p.key}: ${p.message}`)
     .join('\n');
@@ -471,7 +530,7 @@ test('the fault step is checked as strictly as the others, in fixed words that n
       fault('slow', { api: 'payments', path: '/v1', ms: 5, json: [1] }),
       /step 1: json: must be one JSON object/,
     ],
-  ])
+  ] satisfies [Readonly<Record<string, unknown>>, RegExp][])
     assert.match(problems(step), expected, JSON.stringify(step));
   const hostile = problems(fault('stop', { service: 'SECRET-TEXT-FROM-FILE' }));
   assert.doesNotMatch(hostile, /SECRET-TEXT/);
@@ -482,7 +541,7 @@ test('a 1 MB scenario or a 1 MB value in a fault step is refused in well under 5
   const root = tempProject(t);
   put(root, 'sim/scenarios/big.json', `{"title":"${'x'.repeat(1024 * 1024)}"}`);
   assert.throws(
-    () => loadScenarios(root, { services: {} }),
+    () => loadScenarios(root, manifestOf({})),
     /must be a plain file of at most 128 KB/,
   );
   const big = checkScenario(
@@ -501,14 +560,17 @@ test('a 1 MB scenario or a 1 MB value in a fault step is refused in well under 5
     scenario(Array.from({ length: 100000 }, () => fault('stop', { service: 'mongo1' }))),
     CTX,
   );
-  assert.match(many[0]?.message, new RegExp(`needs 1 to ${LIMITS.steps} steps`));
+  assert.match(textValue(many[0]?.message), new RegExp(`needs 1 to ${LIMITS.steps} steps`));
   assert.ok(Date.now() - started < 5000);
 });
 
 test('a wait gives each attempt only the time it has left, so a slow answer cannot pass after its limit', async (t) => {
   const server = createServer((_req, res) => setTimeout(() => res.end('{"ok":true}'), 3000));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  t.after(() => server.closeAllConnections() || server.close());
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const poll = { kind: 'request', method: 'GET', path: '/x', expect: { status: 200 } };
   const started = Date.now();
   const r = await playScenario(
@@ -516,7 +578,7 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
       bench: benchOf(),
       root: tempProject(t),
       manifest: { mocks: {} },
-      door: { app: server.address().port },
+      door: { app: portOf(server) },
       secrets: [],
       dir: tempProject(t),
     },
@@ -528,25 +590,28 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
 });
 
 test('a wait makes no further attempt when the timer of its last attempt fires a moment before the clock gets there', async (t) => {
-  const asked = [];
+  const asked: (string | undefined)[] = [];
   const server = createServer((req) => asked.push(req.url));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  t.after(() => server.closeAllConnections() || server.close());
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const poll = { kind: 'request', method: 'GET', path: '/x', expect: { status: 200 } };
   const clock = Date.now;
-  const reads = [];
+  const reads: number[] = [];
   // The first read sets the limit. When the attempt has run out of time, the clock stands 20 ms before it.
   t.mock.method(Date, 'now', () => {
     reads.push(clock());
-    const passed = reads.at(-1) - reads[0];
-    return reads[0] + (passed < 900 ? 0 : Math.max(980, passed - 1000));
+    const passed = last(reads) - first(reads);
+    return first(reads) + (passed < 900 ? 0 : Math.max(980, passed - 1000));
   });
   const r = await playScenario(
     {
       bench: benchOf(),
       root: tempProject(t),
       manifest: { mocks: {} },
-      door: { app: server.address().port },
+      door: { app: portOf(server) },
       secrets: [],
       dir: tempProject(t),
     },
@@ -557,8 +622,14 @@ test('a wait makes no further attempt when the timer of its last attempt fires a
   assert.equal(asked.length, 1);
 });
 
+const isRecipe = shape({
+  title: isText,
+  why: isText,
+  cleanup: optional(listOfKind(shape({ kind: isText }))),
+  steps: listOfKind(shape({ kind: isText, within: optional(isNumber) })),
+});
 const read = (rel: string) =>
-  JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+  parsed(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'), isRecipe);
 const RECIPES = [
   'replica-down',
   'primary-down',
@@ -580,6 +651,7 @@ test('the six recipes and the example failure scenarios are valid, open with the
     door: { app: 3000 },
     mocks: { payments: { service: 'mock-payments', port: 8080 } },
     services: { app: {}, mongo1: {}, redpanda: {}, 'mock-payments': {} },
+    browser: undefined,
   };
   const files = [
     ...RECIPES.map((n) => `templates/scenarios/${n}.json`),
@@ -605,8 +677,10 @@ test('the six recipes and the example failure scenarios are valid, open with the
   for (const file of files.filter((f) => /replica|primary|broker/.test(f)))
     assert.match(read(file).why, /\bstop\b/, `${file} says stop against pause`);
   assert.deepEqual(
-    read('examples/orders/sim/scenarios/mongo-primary-down.json').steps.find(
-      (s) => s.kind === 'wait',
+    must(
+      read('examples/orders/sim/scenarios/mongo-primary-down.json').steps.find(
+        (s) => s.kind === 'wait',
+      ),
     ).within,
     30,
   );
@@ -618,14 +692,21 @@ const POSIX =
   process.platform === 'win32'
     ? 'POSIX signals: closing a terminal sends SIGHUP, which Windows has not'
     : false;
-const appears = (file: string, pattern) =>
+const appears = (file: string, pattern: RegExp) =>
   waitFor(
     () => existsSync(file) && pattern.test(readFileSync(file, 'utf8')),
     20000,
     `${pattern} in ${file}`,
   );
 
-async function cut(t: TestContext, { argv, marker, signal }) {
+type Cut = {
+  readonly argv: readonly string[];
+  readonly marker: RegExp;
+  readonly signal: NodeJS.Signals;
+};
+type Ended = { readonly code: number | null; readonly sig: NodeJS.Signals | null };
+
+async function cut(t: TestContext, { argv, marker, signal }: Cut) {
   const rig = await simRig(t, {
     scenarios: {
       health: scenario([
@@ -639,11 +720,11 @@ async function cut(t: TestContext, { argv, marker, signal }) {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => proc.kill('SIGKILL'));
-  const heard = { out: [] as string[], err: [] as string[] };
+  const heard: { out: string[]; err: string[] } = { out: [], err: [] };
   proc.stdout.on('data', (d) => heard.out.push(String(d)));
   proc.stderr.on('data', (d) => heard.err.push(String(d)));
   const said = () => ({ out: heard.out.join(''), err: heard.err.join('') });
-  const exited = new Promise((done) => proc.on('close', (code, sig) => done({ code, sig })));
+  const exited = new Promise<Ended>((done) => proc.on('close', (code, sig) => done({ code, sig })));
   await appears(logFile, marker);
   await new Promise((r) => setTimeout(r, 300));
   const before = said();
@@ -659,12 +740,12 @@ const CASES = [
   ['sim run', ['sim', 'run'], /create --build/, 'during create'],
   ['sim run', ['sim', 'run'], /^DOOR$/m, 'during a scenario'],
   ['sim compare', ['sim', 'compare'], /create --build/, "during the before run's build"],
-];
+] satisfies [string, string[], RegExp, string][];
 for (const [name, argv, marker, when] of CASES) {
   for (const [signal, code] of [
     ['SIGINT', 130],
     ['SIGHUP', 129],
-  ]) {
+  ] satisfies [NodeJS.Signals, number][]) {
     test(
       `${name} ${when}: ${signal} sent twice leaves exit ${code}, no keys, a stamped record, nothing built left, and no output before the cleanup`,
       { skip: POSIX },
@@ -672,9 +753,9 @@ for (const [name, argv, marker, when] of CASES) {
         const r = await cut(t, { argv, marker, signal });
         assert.deepEqual([r.code, r.sig], [code, null]);
         assert.equal(existsSync(composeFile(r.rig.root)), false);
+        const stamped = join(r.rig.root, '.phaseproof/runs/phase-01-sim.json');
         assert.match(
-          JSON.parse(readFileSync(join(r.rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'))
-            .interrupted,
+          textValue(dig(parsed(readFileSync(stamped, 'utf8'), isRecord), 'interrupted')),
           /^\d{4}-/,
         );
         assert.equal(r.seen.out, r.before.out, 'nothing was printed on stdout after the signal');
@@ -710,7 +791,10 @@ for (const [name, argv, marker, when] of CASES) {
 test('nothing in the simulation installs a signal listener except the stopper: every layer goes through the one registry, online included', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const files = ['src/sim', SIM_DIR].flatMap((dir) =>
-    (existsSync(join(root, dir)) ? readdirSync(join(root, dir), { recursive: true }) : [])
+    (existsSync(join(root, dir))
+      ? readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })
+      : []
+    )
       .map((name) => `${dir}/${name.replaceAll('\\', '/')}`)
       .filter((name) => /\.(ts|mjs)$/.test(name)),
   );
@@ -747,7 +831,7 @@ for (const [signal, code, program, called] of [
   ['SIGINT', 130, 'scripts', ''],
   ['SIGHUP', 129, 'scripts', ''],
   ['SIGINT', 130, 'bin', ', started by the short name'],
-]) {
+] satisfies [NodeJS.Signals, number, string, string][]) {
   test(
     `${signal} during a docker create that finishes after TERM: the container it makes is swept, and the message says so${called}`,
     { skip: POSIX },
@@ -785,7 +869,7 @@ for (const [signal, code, program, called] of [
   );
 }
 
-for (const signal of ['SIGINT', 'SIGHUP']) {
+for (const signal of ['SIGINT', 'SIGHUP'] satisfies NodeJS.Signals[]) {
   test(
     `${signal} during a slow run step: no output after it, and the next step never starts`,
     { skip: POSIX },
@@ -817,19 +901,13 @@ for (const signal of ['SIGINT', 'SIGHUP']) {
 }
 
 test('a message that cannot be written does not stop the cleanup, which runs before it', async (t) => {
-  const exit = process.exit;
-  const write = process.stderr.write;
-  const ran = [];
+  const ran: string[] = [];
   const done = new Promise((resolve) => {
-    process.exit = (c) => resolve(c);
+    t.mock.method(process, 'exit', (c: unknown) => resolve(c));
   });
-  process.stderr.write = () => {
+  t.mock.method(process.stderr, 'write', () => {
     ran.push('message');
     throw new Error('terminal closed');
-  };
-  t.after(() => {
-    process.exit = exit;
-    process.stderr.write = write;
   });
   const { stopper } = benchOf();
   const off = [
@@ -847,7 +925,12 @@ test('a message that cannot be written does not stop the cleanup, which runs bef
 });
 
 // Ctrl-C goes to the whole process group, so these children are started in one of their own and the test signals the group, as a terminal does.
-const spawnGroup = (t: TestContext, cwd: string, args, env: NodeJS.ProcessEnv) => {
+const spawnGroup = (
+  t: TestContext,
+  cwd: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => {
   const proc = spawn(process.execPath, args, {
     cwd,
     env,
@@ -856,19 +939,19 @@ const spawnGroup = (t: TestContext, cwd: string, args, env: NodeJS.ProcessEnv) =
   });
   t.after(() => {
     try {
-      process.kill(-proc.pid, 'SIGKILL');
-    } catch {
-      // already gone
+      process.kill(-must(proc.pid), 'SIGKILL');
+    } catch (error) {
+      if (!(error instanceof Error)) throw error; // already gone
     }
   });
   const seen = { out: '', err: '' };
-  proc.stdout.on('data', (d) => (seen.out += d));
-  proc.stderr.on('data', (d) => (seen.err += d));
+  proc.stdout.on('data', (d) => setField(seen, 'out', seen.out + d));
+  proc.stderr.on('data', (d) => setField(seen, 'err', seen.err + d));
   return {
     proc,
     seen,
     exited: new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig }))),
-    ctrlC: () => process.kill(-proc.pid, 'SIGINT'),
+    ctrlC: () => process.kill(-must(proc.pid), 'SIGINT'),
   };
 };
 const CLI = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
@@ -914,11 +997,12 @@ test(
     const run = spawnGroup(t, rig.root, [CLI, 'sim', 'up'], { ...fake.env, FAKE_PS_MS: '500' });
     await appears(join(fake.dir, 'calls.log'), /create started/);
     run.ctrlC();
-    for (const i of range(24)) {
-      await new Promise((r) => setTimeout(r, 150));
+    for (const pause of range(24).map(() => 150)) {
+      await new Promise((r) => setTimeout(r, pause));
       try {
         run.ctrlC();
-      } catch {
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
         break;
       }
     }
@@ -956,7 +1040,8 @@ const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
     return false;
   }
 };
@@ -998,12 +1083,10 @@ test(
       grand: process.env['FAKE_GRANDCHILD'],
       ms: process.env['FAKE_CREATE_MS'],
     };
-    Object.assign(process.env, {
-      PATH: fake.env.PATH,
-      FAKE_DOCKER_DIR: fake.dir,
-      FAKE_GRANDCHILD: '1',
-      FAKE_CREATE_MS: '30000',
-    });
+    setField(process.env, 'PATH', fake.env.PATH);
+    setField(process.env, 'FAKE_DOCKER_DIR', fake.dir);
+    setField(process.env, 'FAKE_GRANDCHILD', '1');
+    setField(process.env, 'FAKE_CREATE_MS', '30000');
     t.after(() => {
       for (const [k, v] of Object.entries({
         PATH: saved.PATH,
@@ -1012,7 +1095,7 @@ test(
         FAKE_CREATE_MS: saved.ms,
       })) {
         if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
+        else setField(process.env, k, v);
       }
     });
     const started = Date.now();
@@ -1033,7 +1116,7 @@ test('Docker 24 says "network X not found": a missing sealed network is "not sea
   const bench = benchOf((args) => (args[0] === 'network' ? answer : ok()));
   const judged = () => judgeNow(bench.machine(root), 'pp-sim-x', doorSpec({ app: 3000 }));
   assert.match(textValue(judged().reasons[0]?.reason), /does not exist/);
-  Object.assign(answer, { stderr: 'Cannot connect to the Docker daemon' });
+  setField(answer, 'stderr', 'Cannot connect to the Docker daemon');
   assert.throws(judged, /did not finish/);
 });
 
@@ -1058,11 +1141,9 @@ test(
       dir: process.env['FAKE_DOCKER_DIR'],
       late: process.env['FAKE_LATE_OUT'],
     };
-    Object.assign(process.env, {
-      PATH: fake.env.PATH,
-      FAKE_DOCKER_DIR: fake.dir,
-      FAKE_LATE_OUT: '1',
-    });
+    setField(process.env, 'PATH', fake.env.PATH);
+    setField(process.env, 'FAKE_DOCKER_DIR', fake.dir);
+    setField(process.env, 'FAKE_LATE_OUT', '1');
     t.after(() => {
       for (const [k, v] of Object.entries({
         PATH: saved.PATH,
@@ -1070,7 +1151,7 @@ test(
         FAKE_LATE_OUT: saved.late,
       })) {
         if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
+        else setField(process.env, k, v);
       }
     });
     const r = await benchOf().docker(tempProject(t)).run(['ps']);
@@ -1079,8 +1160,8 @@ test(
 );
 
 // rpk answers while a topic is still being made with a row that has no numbers yet; the strict parser stays, and the receive step looks again.
-const rpk = (describes) => {
-  const calls = [];
+const rpk = (describes: (string | null)[]) => {
+  const calls: string[] = [];
   const bench = benchOf((args) => {
     calls.push(args.join(' '));
     if (!args.includes('exec')) return ok('');
@@ -1094,7 +1175,7 @@ const rpk = (describes) => {
   });
   return { calls, bench };
 };
-const receiving = (within) =>
+const receiving = (within: number) =>
   scenario([
     {
       kind: 'receive',
@@ -1166,9 +1247,13 @@ test('a body nested 100,000 deep, in a mock journal or in anything a step saw, c
     },
     's',
   );
-  assert.equal(kept['payments']?.n, 1);
+  assert.equal(dig(kept['payments'], 'n'), 1);
   assert.deepEqual(
-    JSON.parse(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'))[0].response,
+    dig(
+      parsed(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'), isList),
+      '0',
+      'response',
+    ),
     null,
   );
   const deep = range(100000).reduce((inner) => ({ a: inner }), {});
