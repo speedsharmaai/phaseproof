@@ -416,11 +416,15 @@ const withFakeDocker = (t) => {
   return { dir, env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_DOCKER_DIR: dir } };
 };
 
-for (const [signal, code] of [['SIGINT', 130], ['SIGHUP', 129]]) {
-  test(`${signal} during a docker create that finishes after TERM: the container it makes is swept, and the message says so`, { skip: POSIX }, async (t) => {
+for (const [signal, code, program, called] of [
+  ['SIGINT', 130, 'scripts', ''],
+  ['SIGHUP', 129, 'scripts', ''],
+  ['SIGINT', 130, 'bin', ', started by the short name'],
+]) {
+  test(`${signal} during a docker create that finishes after TERM: the container it makes is swept, and the message says so${called}`, { skip: POSIX }, async (t) => {
     const rig = await simRig(t);
     const fake = withFakeDocker(t);
-    const proc = spawn(process.execPath, [fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url)), 'sim', 'up'], { cwd: rig.root, env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(process.execPath, [fileURLToPath(new URL(`../${program}/phaseproof.mjs`, import.meta.url)), 'sim', 'up'], { cwd: rig.root, env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] });
     t.after(() => proc.kill('SIGKILL'));
     let err = '';
     proc.stderr.on('data', (d) => (err += d));

@@ -37,8 +37,12 @@ test('started by the script path, as the approve skill does, approve needs no te
 
 test('every owner-only action is refused by the short name without a terminal, and the others are not', (t) => {
   const root = gitProject(t);
-  const code = (...argv) => main(argv, { root, out: () => {}, err: () => {}, shortName: true, terminal: () => false });
-  for (const argv of [['approve', '01'], ['allow', 'ollama'], ['install', 'codex'], ['uninstall', 'codex']]) assert.equal(code(...argv), 1, argv.join(' '));
+  const said = [];
+  const code = (...argv) => main(argv, { root, out: () => {}, err: (text) => said.push(text), shortName: true, terminal: () => false });
+  for (const argv of [['approve', '01'], ['allow', 'ollama'], ['install', 'codex'], ['uninstall', 'codex']]) {
+    assert.equal(code(...argv), 1, argv.join(' '));
+    assert.match(said.at(-1), new RegExp(`${argv[0]} belongs to the owner and needs a terminal`));
+  }
   assert.equal(code('status'), 0);
   assert.equal(code('hosts'), 0);
   assert.equal(approved(root), false);
@@ -47,6 +51,27 @@ test('every owner-only action is refused by the short name without a terminal, a
 test('started by the short name in a terminal, approve works', (t) => {
   const root = gitProject(t);
   assert.equal(main(['approve', '01'], { root, out: () => {}, err: () => {}, shortName: true, terminal: () => true }), 0);
+  assert.equal(approved(root), true);
+});
+
+test('a terminal on one end only is not a terminal: both the keyboard and the screen have to be one', (t) => {
+  const root = gitProject(t);
+  const streams = [process.stdin, process.stdout];
+  const saved = streams.map((stream) => Object.getOwnPropertyDescriptor(stream, 'isTTY'));
+  const setTo = (stream, descriptor) => (descriptor ? Object.defineProperty(stream, 'isTTY', descriptor) : delete stream.isTTY);
+  const approve = (...ends) => {
+    streams.forEach((stream, i) => setTo(stream, { value: ends[i], configurable: true, writable: true }));
+    try {
+      return main(['approve', '01'], { root, out: () => {}, err: () => {}, shortName: true });
+    } finally {
+      streams.forEach((stream, i) => setTo(stream, saved[i]));
+    }
+  };
+  for (const ends of [[false, false], [true, false], [false, true]]) {
+    assert.equal(approve(...ends), 1, ends.join());
+    assert.equal(approved(root), false, ends.join());
+  }
+  assert.equal(approve(true, true), 0);
   assert.equal(approved(root), true);
 });
 
