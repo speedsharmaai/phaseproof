@@ -39,10 +39,18 @@ const buildAndTest = (copy: string, tests: readonly string[]): Ran => {
   const built = node(copy, ['tooling/build.ts']);
   // A bug that does not build proves nothing about the tests.
   if (!built.passed) throw new Error(`the build failed:\n${built.output}`);
-  return node(copy, ['--test', ...tests.map((name) => `.build/tests/${name}.test.mjs`)]);
+  return node(copy, [
+    '--test',
+    '--test-reporter=tap',
+    ...tests.map((name) => `.build/tests/${name}.test.mjs`),
+  ]);
 };
 
-const isNoticed = (copy: string, { file, now, planted, tests }: Bug): boolean => {
+// By name, because a run can also fail without any test failing: a crash, or a signal.
+const failedIn = (output: string): readonly string[] =>
+  [...output.matchAll(/^ *not ok \d+ - (.*)$/gm)].map(([, name = '']) => name);
+
+const noticedBy = (copy: string, { file, now, planted, tests }: Bug): readonly string[] => {
   const path = join(copy, file);
   const source = readFileSync(path, 'utf8');
   if (timesIn(source, now) !== 1) throw new Error(`${file} does not hold this once: ${now}`);
@@ -50,18 +58,20 @@ const isNoticed = (copy: string, { file, now, planted, tests }: Bug): boolean =>
     path,
     source.replace(now, () => planted),
   );
-  const { passed } = buildAndTest(copy, tests);
+  const { output } = buildAndTest(copy, tests);
   writeFileSync(path, source);
-  return !passed;
+  return failedIn(output);
 };
 
 const plantAll = (copy: string): number => {
   const clean = buildAndTest(copy, testsFor(BUGS));
   if (!clean.passed) throw new Error(`the tests fail without a bug:\n${clean.output}`);
   const results = BUGS.map((bug) => {
-    const noticed = isNoticed(copy, bug);
-    process.stdout.write(`${noticed ? 'noticed' : 'MISSED '}  ${bug.what}\n`);
-    return noticed;
+    const [name] = noticedBy(copy, bug);
+    const line =
+      name === undefined ? `MISSED   ${bug.what}` : `noticed  ${bug.what}\n           by: ${name}`;
+    process.stdout.write(`${line}\n`);
+    return name !== undefined;
   });
   return results.filter(Boolean).length;
 };

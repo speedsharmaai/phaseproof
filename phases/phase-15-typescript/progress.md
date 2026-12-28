@@ -148,6 +148,12 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - Stryker was not tried: nothing was downloaded and no time was spent on it, so that box stays open. The planted bugs do the job either way.
 - After these steps: 1,878 tests, 1,873 pass and 5 are skipped; the golden test passes; 12 of 12 planted bugs noticed; coverage 98.82% of lines and 94.2% of branches.
 
+The review compared every assertion before and after, 5,887 and 5,943 of them, and planted 20 bugs in both. 17 were noticed by the same tests on both sides. The other three went unnoticed before as well, and need a test one day:
+
+- a fault aimed at the first of two containers of one service (`src/sim/io/scenarios/fault-docker.ts`)
+- a simulation that is no longer sealed after a reconnect (the same file)
+- a report that calls a run sealed although a browser step ran on the host (`src/proof/choose.ts`)
+
 ## Section 11: finish
 
 - `tests/code-rules.test.ts` reads `docs/code-rules.md`. For each rule marked "Lint" it hands the linter code that breaks the rule, and the linter has to refuse it by the rule meant for it.
