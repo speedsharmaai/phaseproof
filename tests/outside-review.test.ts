@@ -5,7 +5,6 @@ import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
-  statSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -28,6 +27,7 @@ import {
   git,
   gitProject,
   isGone,
+  parsed,
   PASS,
   put,
   readAll,
@@ -35,10 +35,11 @@ import {
   tempProject,
   range,
 } from './helpers';
-import { textValue } from '../src/kernel';
+import { isRecord, setField, textValue } from '../src/kernel';
+import { checked, first, listOfKind, must } from './guards';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
-const roles = (required, model = 'llama3.1:8b') => ({
+const roles = (required: boolean, model = 'llama3.1:8b') => ({
   'code-reviewer': [
     { model: 'sonnet', effort: 'high' },
     { provider: 'ollama', model, required },
@@ -49,13 +50,20 @@ const reviewPath = (root: string, name = 'phase-01-code.ollama.md') =>
 // Every call writes text the file has not held before.
 const edits: string[] = [];
 const edit = (root: string) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
-const setConfig = (root: string, patch) =>
+const setConfig = (root: string, patch: object) =>
   writeJson(ppPath(root, 'config.json'), {
-    ...readJson(ppPath(root, 'config.json'), {}),
+    ...checked(readJson(ppPath(root, 'config.json'), {}), isRecord),
     ...patch,
   });
 
-async function built(t: TestContext, { required = true, providers = {}, config = {}, model } = {}) {
+type Built = {
+  readonly required?: boolean;
+  readonly providers?: object;
+  readonly config?: object;
+  readonly model?: string;
+};
+async function built(t: TestContext, wanted: Built = {}) {
+  const { required = true, providers = {}, config = {}, model } = wanted;
   const server = await replyServer(t);
   const root = gitProject(t, {
     roles: roles(required, model),
@@ -70,6 +78,8 @@ async function built(t: TestContext, { required = true, providers = {}, config =
   return { root, server };
 }
 const review = (root: string, ...args: string[]) => cliAsync(root, 'review', ...args);
+const contentOf = (body: Readonly<Record<string, unknown>>) =>
+  textValue(first(checked(body['messages'], listOfKind(isRecord)))['content']);
 
 test('a provider that is in the config but not allowed receives no request', async (t) => {
   const server = await replyServer(t);
@@ -103,14 +113,14 @@ test('a PASS reply and a FAIL reply are each saved unchanged, after a line the s
   const second = await review(root, 'code');
   assert.match(second.out, /ollama\s+PASS\s+0 blockers, [\d.]+s, round 2\/3/);
   assert.equal(readFileSync(reviewPath(root), 'utf8').split('\n').slice(1).join('\n'), PASS);
-  const body = JSON.parse(server.requests[0].body);
-  assert.equal(body.model, 'llama3.1:8b');
+  const body = parsed(must(server.requests[0]).body, isRecord);
+  assert.equal(body['model'], 'llama3.1:8b');
   assert.equal(server.requests[0]?.url, '/v1/chat/completions');
-  assert.ok(!('authorization' in server.requests[0].headers));
-  assert.match(body.messages[0].content, /cannot run commands or open other files/);
-  assert.match(body.messages[0].content, /a user can log in/);
-  assert.match(body.messages[0].content, /export const a = \d+;/);
-  assert.match(body.messages[0].content, /VERDICT: PASS` or `VERDICT: FAIL/);
+  assert.ok(!('authorization' in must(server.requests[0]).headers));
+  assert.match(contentOf(body), /cannot run commands or open other files/);
+  assert.match(contentOf(body), /a user can log in/);
+  assert.match(contentOf(body), /export const a = \d+;/);
+  assert.match(contentOf(body), /VERDICT: PASS` or `VERDICT: FAIL/);
 });
 
 test('a reply with no verdict line is saved and counted as no verdict', async (t) => {
@@ -151,7 +161,7 @@ test('a second call with unchanged code is refused and the server sees one reque
 test('a fourth call in one phase is refused, and works again after the owner allows the provider again', async (t) => {
   const { root, server } = await built(t);
   for (const round of range(4, 1)) {
-    assert.equal((await review(root, 'code')).code, 0);
+    assert.equal((await review(root, 'code')).code, 0, `round ${round}`);
     edit(root);
   }
   const fourth = await review(root, 'code');
@@ -168,7 +178,7 @@ test('a fourth call in one phase is refused, and works again after the owner all
 
 test('a retry, then the clear messages for 401, 404 and a refused connection', async (t) => {
   const { root, server } = await built(t, { providers: { keyEnv: 'PP_TEST_KEY' } });
-  process.env['PP_TEST_KEY'] = 'sk-test-123';
+  setField(process.env, 'PP_TEST_KEY', 'sk-test-123');
   t.after(() => delete process.env['PP_TEST_KEY']);
   server.replies.push(
     { status: 429, headers: { 'retry-after': '0' }, body: 'slow down' },
@@ -274,9 +284,9 @@ test(
     });
     const saved = process.env['PATH'];
     t.after(() => {
-      process.env['PATH'] = saved;
+      setField(process.env, 'PATH', saved);
     });
-    process.env['PATH'] = `${dirs[0]}${delimiter}${saved}`;
+    setField(process.env, 'PATH', `${dirs[0]}${delimiter}${saved}`);
     const root = gitProject(t, {
       roles: {
         'code-reviewer': [{ model: 'sonnet' }, { provider: 'fake', model: 'm', required: true }],
@@ -286,7 +296,7 @@ test(
     assert.equal(cli(root, 'allow', 'fake').code, 0);
     assert.equal(cli(root, 'approve', '01').code, 0);
     edit(root);
-    process.env['PATH'] = `${dirs[1]}${delimiter}${dirs[0]}${delimiter}${saved}`;
+    setField(process.env, 'PATH', `${dirs[1]}${delimiter}${dirs[0]}${delimiter}${saved}`);
     const r = await review(root, 'code');
     assert.equal(r.code, 0, r.err);
     assert.match(readFileSync(reviewPath(root, 'phase-01-code.fake.md'), 'utf8'), /from a/);
@@ -303,7 +313,7 @@ test('the brief leaves out secret-looking, binary and ignored files, names them,
   const r = await review(root, 'code');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /2 files left out of the brief/);
-  const sent = JSON.parse(server.requests[0].body).messages[0].content;
+  const sent = contentOf(parsed(must(server.requests[0]).body, isRecord));
   for (const gone of ['abc123', 'ignored-secret', 'module.exports'])
     assert.ok(!sent.includes(gone), gone);
   assert.match(
@@ -462,7 +472,7 @@ test('a record file deleted, truncated or replaced fails closed, and the owner a
     'last line swapped for a forged pass': () =>
       writeFileSync(
         ledgerFile(root),
-        `${lines.slice(0, -1).join('\n')}\n${lines.at(-1).replace('"verdict":"PASS"', '"verdict":"FAIL"')}\n`,
+        `${lines.slice(0, -1).join('\n')}\n${must(lines.at(-1)).replace('"verdict":"PASS"', '"verdict":"FAIL"')}\n`,
       ),
     appended: () => appendFileSync(ledgerFile(root), `${lines.at(-1)}\n`),
   };
@@ -524,8 +534,8 @@ test('two reviews in the same millisecond are told apart by position, not by tim
 test('a third failed round from a required reviewer lets block stop the phase even when the Claude review passed', async (t) => {
   const { root, server } = await built(t);
   assert.match(cli(root, 'block', '01').err, /block is for a failed code review/);
-  for (const i of range(3)) {
-    server.replies.push({ status: 200, body: { choices: [{ message: { content: FAIL } }] } });
+  for (const content of Array<string>(3).fill(FAIL)) {
+    server.replies.push({ status: 200, body: { choices: [{ message: { content } }] } });
     await review(root, 'code');
     edit(root);
   }
@@ -571,7 +581,7 @@ test('doctor says what is missing for each configured provider', async (t) => {
 
 test('two reviews started at once: the second is refused and the server sees one request', async (t) => {
   const { root, server } = await built(t);
-  const slow = server.server.listeners('request')[0];
+  const slow = must(server.server.listeners('request')[0]);
   server.server.removeAllListeners('request');
   server.server.on('request', (req, res) => setTimeout(() => slow(req, res), 400));
   const asked = once(server.server, 'request');
@@ -641,7 +651,7 @@ test('review refuses an unknown kind, an unknown provider and a phase that has n
 
 test('a docs review made on another model and then put back does not count at approval', async (t) => {
   const server = await replyServer(t);
-  const set = (model) =>
+  const set = (model: string) =>
     setConfig(root, {
       roles: { 'doc-reviewer': [{ model: 'opus' }, { provider: 'ollama', model, required: true }] },
     });
@@ -721,7 +731,7 @@ test('rewinding .phaseproof with git does not give the reviewer its rounds back;
   commitAll(root);
   for (const i of range(3)) {
     edit(root);
-    assert.equal((await review(root, 'code')).code, 0);
+    assert.equal((await review(root, 'code')).code, 0, `run ${i}`);
   }
   edit(root);
   assert.match((await review(root, 'code')).err, /3 times/);
@@ -780,7 +790,7 @@ test('more secret-looking names are left out, and state.json on a phase with no 
   ])
     put(root, rel, 'TOPSECRET\n');
   assert.equal((await review(root, 'code')).code, 0);
-  const sent = JSON.parse(server.requests[0].body).messages[0].content;
+  const sent = contentOf(parsed(must(server.requests[0]).body, isRecord));
   assert.ok(!sent.includes('TOPSECRET'));
   assert.match(sent, /left out of this brief \(8\)/);
   writeJson(ppPath(root, 'state.json'), { version: 1, phase: '02' });
@@ -814,7 +824,7 @@ test('a count file that cannot be written is refused before anything is sent, wi
   mkdirSync(count, { recursive: true });
   for (const i of range(3)) {
     const r = await review(root, 'code');
-    assert.equal(r.code, 1);
+    assert.equal(r.code, 1, `run ${i}`);
     assert.match(
       r.err,
       /outside-rounds\.json is a folder where a file should be, so nothing was sent/,
@@ -834,7 +844,7 @@ test('a linked worktree shares the count of the main checkout', async (t) => {
   commitAll(root);
   for (const i of range(3)) {
     edit(root);
-    assert.equal((await review(root, 'code')).code, 0);
+    assert.equal((await review(root, 'code')).code, 0, `run ${i}`);
   }
   const wt = `${root}-wt`;
   git(root, 'worktree', 'add', '-q', wt, 'HEAD');
@@ -869,7 +879,7 @@ test(
     try {
       for (const i of range(6)) {
         const r = await review(root, 'code');
-        assert.equal(r.code, 1);
+        assert.equal(r.code, 1, `run ${i}`);
         assert.match(
           r.err,
           /phase-01-code\.ollama\.md is read-only for this user, so nothing was sent/,
@@ -913,7 +923,7 @@ test(
   async (t) => {
     const { root, server } = await built(t);
     const dir = join(root, '.phaseproof/reviews');
-    const slow = server.server.listeners('request')[0];
+    const slow = must(server.server.listeners('request')[0]);
     server.server.removeAllListeners('request');
     server.server.on('request', (req, res) => {
       chmodSync(dir, 0o555);
@@ -982,7 +992,7 @@ test(
   canChmod,
   async (t) => {
     const { root, server } = await built(t);
-    const slow = server.server.listeners('request')[0];
+    const slow = must(server.server.listeners('request')[0]);
     server.server.removeAllListeners('request');
     server.server.on('request', (req, res) => {
       chmodSync(ledgerFile(root), 0o444);

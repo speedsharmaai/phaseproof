@@ -25,8 +25,10 @@ import { brokenRulings, judge, rulings } from '../src/reviews/rulings';
 import { parseVerdict } from '../src/reviews/verdict';
 import { put, tempProject } from './helpers';
 import { textValue } from '../src/kernel';
+import type { Entry } from '../src/reviews/history';
+import { dig, first, must, without } from './guards';
 
-const fact = (patterns, id = 'aaaaaaaaaa') => ({
+const fact = (patterns: string[], id = 'aaaaaaaaaa') => ({
   source: 'docs/learnings.md',
   line: 1,
   text: 't',
@@ -54,7 +56,7 @@ test('a verdict is a pass only with nothing against it', () => {
 });
 
 test('a pattern names a file, a folder, or files by stars', () => {
-  const yes = [
+  const yes: [string, string][] = [
     ['a/b.ts', 'A/B.ts'],
     ['a/', 'a/b/c'],
     ['a/*.ts', 'a/b.ts'],
@@ -65,7 +67,7 @@ test('a pattern names a file, a folder, or files by stars', () => {
     ['**/x', 'x'],
     ['a/b*', 'a/b'],
   ];
-  const no = [
+  const no: [string, string][] = [
     ['a/b.ts', 'a/b.tsx'],
     ['a/*.ts', 'a/b/c.ts'],
     ['ab*ba', 'aba'],
@@ -100,7 +102,7 @@ test('facts are read from list items and from decisions', () => {
   assert.equal(decision?.text, 'decision: Use cents. Read it before changing this file');
   assert.equal(decision?.line, 3);
   assert.notEqual(
-    factsIn('docs/decisions/1.md', '# Use cents\n\n**Applies to:** src/pay/\nother\n')[0].id,
+    first(factsIn('docs/decisions/1.md', '# Use cents\n\n**Applies to:** src/pay/\nother\n')).id,
     decision.id,
     'the body is part of the id',
   );
@@ -178,7 +180,11 @@ test('a damaged history line is skipped, and blockers are a count', () => {
 });
 
 test('the report adds up the phases and their reviews', () => {
-  const entry = (verdict, blockers, kind = 'code') => ({ phase: '01', kind, verdict, blockers });
+  const entry = (
+    verdict: Entry['verdict'],
+    blockers: number,
+    kind: Entry['kind'] = 'code',
+  ): Entry => ({ phase: '01', kind, verdict, blockers });
   const phases = [
     { phase: '01', name: 'n'.repeat(30), status: 'gate passed', gateWarnings: 1 },
     { phase: '02', name: '', status: 'planning', gateWarnings: null },
@@ -203,7 +209,7 @@ test('the report adds up the phases and their reviews', () => {
 });
 
 test('the record of the first review is found by its text', () => {
-  const entry = (more) => ({
+  const entry = (more: object) => ({
     type: 'review',
     slot: 'first',
     phase: '01',
@@ -246,23 +252,23 @@ test('facts of a project: loaded, described and confirmed at a gate', (t) => {
   );
   assert.equal(factsFor(root, 'src/a.ts').length, 1);
   assert.equal(factsCovering(root, ['lib/x']).length, 2);
-  assert.match(describeFact(root, facts[0]), /\(not checked by a gate yet\)$/);
+  assert.match(describeFact(root, must(facts[0])), /\(not checked by a gate yet\)$/);
   assert.equal(confirmFacts(root, '03', []), 0);
   assert.equal(existsSync(join(root, '.phaseproof/runs/facts.json')), false);
-  assert.equal(confirmFacts(root, '03', [facts[0]]), 1);
-  assert.match(describeFact(root, facts[0]), /\(checked at the phase 03 gate\)$/);
+  assert.equal(confirmFacts(root, '03', [must(facts[0])]), 1);
+  assert.match(describeFact(root, must(facts[0])), /\(checked at the phase 03 gate\)$/);
   assert.equal(judgeFacts(root, ['src/a.ts'], `Facts\n- [${facts[0]?.id}] holds`).holds.length, 1);
-  assert.equal(confirmFacts(root, '04', [facts[1]]), 1);
+  assert.equal(confirmFacts(root, '04', [must(facts[1])]), 1);
   assert.match(
-    describeFact(root, facts[0]),
+    describeFact(root, must(facts[0])),
     /\(checked at the phase 03 gate\)$/,
     'an earlier gate is kept',
   );
-  assert.match(describeFact(root, facts[1]), /\(checked at the phase 04 gate\)$/);
+  assert.match(describeFact(root, must(facts[1])), /\(checked at the phase 04 gate\)$/);
   for (const damaged of ['[1]', '"x"', '5', 'null', '{']) {
     put(root, '.phaseproof/runs/facts.json', damaged);
-    assert.equal(confirmFacts(root, '05', [facts[0]]), 1);
-    assert.match(describeFact(root, facts[0]), /\(checked at the phase 05 gate\)$/, damaged);
+    assert.equal(confirmFacts(root, '05', [must(facts[0])]), 1);
+    assert.match(describeFact(root, must(facts[0])), /\(checked at the phase 05 gate\)$/, damaged);
   }
 });
 
@@ -309,7 +315,7 @@ test('a linked seen file is not written through', (t) => {
 test('old notes of what was seen are removed after a week', (t) => {
   const root = tempProject(t);
   const now = Date.now();
-  const aged = (name: string, days) => {
+  const aged = (name: string, days: number) => {
     const file = put(root, `.phaseproof/cache/${name}`, '[]');
     const then = new Date(now - days * 86_400_000);
     utimesSync(file, then, then);
@@ -394,14 +400,16 @@ test('the first review is the one the script or a session recorded', (t) => {
   assert.equal(firstReviewer(root, 'code'), null);
   assert.equal(strictFirst(root, 'code'), false);
   const asked = { phase: '02', kind: 'docs' };
-  assert.match(firstReview(root, asked, { text: 'x', approval: null }).why, /no session saved it/);
+  const before = firstReview(root, asked, { text: 'x', approval: null });
+  assert.match(textValue(dig(before, 'why')), /no session saved it/);
   put(
     root,
     '.phaseproof/config.json',
     JSON.stringify({ roles: { 'doc-reviewer': { provider: 'codex', model: 'm' } } }),
   );
-  const { settings, ...named } = firstReviewer(root, 'docs');
-  assert.match(settings, /^[0-9a-f]{64}$/);
+  const chosen = must(firstReviewer(root, 'docs'));
+  const named = without(chosen, 'settings');
+  assert.match(textValue(dig(chosen, 'settings')), /^[0-9a-f]{64}$/);
   assert.deepEqual(named, {
     role: 'doc-reviewer',
     provider: 'codex',
@@ -410,7 +418,8 @@ test('the first review is the one the script or a session recorded', (t) => {
     first: true,
   });
   assert.equal(strictFirst(root, 'docs'), true);
-  assert.doesNotMatch(firstReview(root, asked, { text: 'x', approval: null }).why, /session/);
+  const after = firstReview(root, asked, { text: 'x', approval: null });
+  assert.doesNotMatch(textValue(dig(after, 'why')), /session/);
   put(
     root,
     '.phaseproof/config.json',

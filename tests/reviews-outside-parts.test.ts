@@ -10,9 +10,16 @@ import { askCommand } from '../src/reviews/io/command';
 import { askHttp } from '../src/reviews/io/http';
 import { takeLock } from '../src/reviews/io/lock';
 import { run, tail } from '../src/reviews/io/process';
-import { commitAll, git, gitProject, put, replyServer, tempProject } from './helpers';
+import { commitAll, git, gitProject, parsed, put, replyServer, tempProject } from './helpers';
+import type { CommandProvider } from '../src/reviews/io/command';
+import type { HttpProvider } from '../src/reviews/io/http';
+import { isRecord } from '../src/kernel';
+import { must } from './guards';
 
-const provider = (server, more = {}) => ({
+const provider = (
+  server: { readonly url: string },
+  more: Partial<HttpProvider> = {},
+): HttpProvider => ({
   kind: 'http',
   baseUrl: `${server.url}//`,
   keyEnv: 'K',
@@ -21,7 +28,11 @@ const provider = (server, more = {}) => ({
   maxChars: 1000,
   ...more,
 });
-const question = (env = { K: 'sk-1' }) => ({ model: 'm', brief: 'the brief', env });
+const question = (env: NodeJS.ProcessEnv = { K: 'sk-1' }) => ({
+  model: 'm',
+  brief: 'the brief',
+  env,
+});
 
 test('names that look like secrets are caught in any folder', () => {
   for (const path of [
@@ -146,7 +157,7 @@ test('an HTTP reviewer is sent the brief and the key, and its text comes back', 
   assert.equal(sent?.url, '/v1/chat/completions');
   assert.equal(sent?.headers.authorization, 'Bearer sk-1');
   assert.equal(sent?.headers['x-a'], '1');
-  assert.deepEqual(JSON.parse(sent?.body), {
+  assert.deepEqual(parsed(must(sent).body, isRecord), {
     model: 'm',
     messages: [{ role: 'user', content: 'the brief' }],
     stream: false,
@@ -169,7 +180,7 @@ test('choices may be an object with a "0" in it', async (t) => {
 
 test('what goes wrong over HTTP is said without the key', async (t) => {
   const server = await replyServer(t);
-  const ask = (...replies) => {
+  const ask = (...replies: typeof server.replies) => {
     server.replies.push(...replies);
     return askHttp(provider(server), question());
   };
@@ -188,7 +199,8 @@ test('what goes wrong over HTTP is said without the key', async (t) => {
       { status: 500, headers: now, body: '' },
       { status: 502, headers: now, body: `bad sk-1 ${'y'.repeat(300)}` },
     ),
-    (error) =>
+    (error: unknown) =>
+      error instanceof Error &&
       error.message.includes('HTTP 502: bad *** ') &&
       !error.message.includes('sk-1') &&
       error.message.length < 260,
@@ -204,11 +216,12 @@ test('what goes wrong over HTTP is said without the key', async (t) => {
 test('the key is hidden before the reply is cut, so no part of it shows at the cut', async (t) => {
   const server = await replyServer(t);
   const key = 'sk-0123456789abcdef';
-  const ask = (reply) => {
+  const ask = (reply: (typeof server.replies)[number]) => {
     server.replies.push(reply);
     return askHttp(provider(server), question({ K: key }));
   };
-  const hidden = (error) => error.message.includes('***') && !error.message.includes('sk-');
+  const hidden = (error: unknown) =>
+    error instanceof Error && error.message.includes('***') && !error.message.includes('sk-');
   await assert.rejects(ask({ status: 400, body: `${'x'.repeat(190)}${key}tail` }), hidden);
   await assert.rejects(ask({ status: 200, body: `${'x'.repeat(90)}${key}tail` }), hidden);
 });
@@ -272,7 +285,7 @@ const script = (t: TestContext, body: string) => {
   chmodSync(path, 0o755);
   return { root, path };
 };
-const command = (args, more = {}) => ({
+const command = (args: string[], more: Partial<CommandProvider> = {}): CommandProvider => ({
   kind: 'command',
   command: ['tool', ...args],
   timeoutMs: 5000,
@@ -322,7 +335,7 @@ test(
 );
 
 test('a program that fails, says nothing, is late or is gone', posix, async (t) => {
-  const asked = (body: string, more) => {
+  const asked = (body: string, more?: Partial<CommandProvider>) => {
     const { root, path } = script(t, body);
     return askCommand(
       root,

@@ -10,6 +10,8 @@ import { approvalFile, gateFile } from '../src/phase';
 import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, PASS, put, tempProject } from './helpers';
+import { isRecord } from '../src/kernel';
+import { checked, dig, isText, listOfKind, must } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -49,7 +51,10 @@ test('editing tracked code after the review was saved refuses the gate and names
   cli(root, 'approve');
   put(root, 'src/app.js', 'export const app = 2;\n');
   saveReview(root);
-  assert.equal(isFingerprint(readJson(reviewRecordFile(root, '01'))?.fingerprint), true);
+  assert.equal(
+    isFingerprint(dig(readJson(reviewRecordFile(root, '01'), null), 'fingerprint')),
+    true,
+  );
   put(root, 'src/app.js', 'export const app = 3;\n');
   const r = cli(root, 'gate');
   assert.equal(r.code, 1);
@@ -70,14 +75,18 @@ test('reverting or deleting reviewed code also counts as a change; docs and phas
   put(root, 'docs/notes.md', 'later notes\n');
   put(root, 'phases/phase-01-otp/progress.md', '# progress\n');
   put(root, 'docs/learnings.md', '- learned\n');
-  assert.equal(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS).changed.length, 0);
+  assert.equal(
+    reviewDrift(root, '01', readJson(approvalFile(root, '01'), null), PASS).changed.length,
+    0,
+  );
   git(root, 'checkout', '--', 'src/app.js');
-  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS).changed, [
-    'src/app.js',
-  ]);
+  assert.deepEqual(
+    reviewDrift(root, '01', readJson(approvalFile(root, '01'), null), PASS).changed,
+    ['src/app.js'],
+  );
   rmSync(join(root, 'src/app.js'));
   rmSync(join(root, 'src/new.js'));
-  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS), {
+  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01'), null), PASS), {
     changed: ['src/app.js', 'src/new.js'],
     fresh: [],
   });
@@ -95,9 +104,10 @@ test('staging or committing reviewed code is not a change; a new untracked file 
   const r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /untracked file that appeared after the code review: coverage-final\.json/);
-  const gate = readJson(gateFile(root, '01'));
-  assert.match(gate.warnings.join('\n'), /coverage-final\.json/);
-  assert.deepEqual(gate.testWarnings, []);
+  const gate = readJson(gateFile(root, '01'), null);
+  const warnings = checked(dig(gate, 'warnings'), listOfKind(isText));
+  assert.match(warnings.join('\n'), /coverage-final\.json/);
+  assert.deepEqual(dig(gate, 'testWarnings'), []);
 });
 
 test('a review saved without the Write tool, or replaced since it was recorded, warns instead of refusing', (t) => {
@@ -136,7 +146,7 @@ test('the PostToolUse hook stays silent for file tools and survives junk', (t) =
   const root = project(t);
   cli(root, 'approve');
   assert.equal(saveReview(root), '');
-  assert.ok(readJson(reviewRecordFile(root, '01')));
+  assert.ok(readJson(reviewRecordFile(root, '01'), null));
   assert.equal(post(JSON.stringify({ cwd: root, tool_name: 'Edit', tool_input: {} }), root), '');
   assert.equal(post('nope', root), '');
 });
@@ -154,7 +164,7 @@ test('fingerprints outside git, with bad bases, or of odd files', (t) => {
   assert.equal(typeof fp?.untracked['__proto__'], 'string');
   assert.equal(isFingerprint({ tracked: [], untracked: {} }), false);
   assert.equal(isFingerprint(null), false);
-  assert.deepEqual(driftSince(fp, fp), { changed: [], fresh: [] });
+  assert.deepEqual(driftSince(must(fp), must(fp)), { changed: [], fresh: [] });
 });
 
 test('a project without git keeps working: no fingerprint, no extra warning', (t) => {
@@ -174,7 +184,10 @@ test('a project in a subfolder of its git repo is fingerprinted too', (t) => {
   cli(root, 'approve');
   put(root, 'src/app.js', 'export const app = 2;\n');
   saveReview(root);
-  assert.equal(isFingerprint(readJson(reviewRecordFile(root, '01')).fingerprint), true);
+  assert.equal(
+    isFingerprint(dig(readJson(reviewRecordFile(root, '01'), null), 'fingerprint')),
+    true,
+  );
   assert.equal(cli(root, 'gate', '01').code, 0);
   rmSync(gateFile(root, '01'));
   put(root, 'src/app.js', 'export const app = 3;\n');
@@ -196,8 +209,8 @@ test('a reviewed untracked file that changes afterwards refuses the gate', (t) =
 test('a failed fingerprint says why at the gate', (t) => {
   const root = project(t);
   cli(root, 'approve');
-  const a = readJson(approvalFile(root, '01'));
-  writeJson(approvalFile(root, '01'), { ...a, base: 'f'.repeat(40) });
+  const a = readJson(approvalFile(root, '01'), null);
+  writeJson(approvalFile(root, '01'), { ...checked(a, isRecord), base: 'f'.repeat(40) });
   assert.equal(recordReview(root, put(root, REVIEW, PASS)), false);
   writeJson(approvalFile(root, '01'), a);
   const r = cli(root, 'gate');
@@ -215,11 +228,17 @@ test('a fingerprint survives being written and read back', (t) => {
   const fp = codeFingerprint(root, head);
   const file = join(tempProject(t), 'fp.json');
   writeJson(file, fp);
-  const back = readJson(file);
+  const back = readJson(file, null);
   assert.equal(isFingerprint(back), true);
-  assert.deepEqual(driftSince(back, codeFingerprint(root, head)), { changed: [], fresh: [] });
+  assert.deepEqual(driftSince(checked(back, isFingerprint), must(codeFingerprint(root, head))), {
+    changed: [],
+    fresh: [],
+  });
   put(root, '__proto__', 'y');
-  assert.deepEqual(driftSince(back, codeFingerprint(root, head)).changed, ['__proto__']);
+  assert.deepEqual(
+    driftSince(checked(back, isFingerprint), must(codeFingerprint(root, head))).changed,
+    ['__proto__'],
+  );
 });
 
 test('a repository with no commits at approval says the review was not compared', (t) => {

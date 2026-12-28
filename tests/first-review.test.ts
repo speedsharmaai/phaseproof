@@ -26,17 +26,19 @@ import {
   fakeTool,
   git,
   gitProject,
+  isList,
   PASS,
   put,
   tempProject,
   range,
 } from './helpers';
-import { textValue } from '../src/kernel';
+import { isRecord, setField, textValue } from '../src/kernel';
+import { checked, dig, listOfKind, must } from './guards';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
-const setConfig = (root: string, patch) =>
+const setConfig = (root: string, patch: object) =>
   writeJson(ppPath(root, 'config.json'), {
-    ...readJson(ppPath(root, 'config.json'), {}),
+    ...checked(readJson(ppPath(root, 'config.json'), {}), isRecord),
     ...patch,
   });
 const review = (root: string, ...args: string[]) => cliAsync(root, 'review', ...args);
@@ -54,7 +56,7 @@ function fakeProvider(t: TestContext, name: string, reply = PASS) {
   return { tool, entry: { [name]: { kind: 'command', command: tool.command, input: 'stdin' } } };
 }
 
-async function codexProject(t: TestContext, prep = () => {}) {
+async function codexProject(t: TestContext, prep: (root: string) => unknown = () => {}) {
   const { tool, entry } = fakeProvider(t, 'claude');
   const root = gitProject(t, { providers: entry });
   prep(root);
@@ -78,7 +80,10 @@ test('outside Claude Code, review code writes phase-01-code.md and its record, a
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /claude\s+PASS\s+0 blockers/);
   const saved = readFileSync(codeFile(root), 'utf8');
-  assert.match(textValue(saved.split('\n')[0]), /^<!-- outside review: provider=claude model=opus /);
+  assert.match(
+    textValue(saved.split('\n')[0]),
+    /^<!-- outside review: provider=claude model=opus /,
+  );
   const entry = readLedger(root)
     .entries.filter((e) => e['slot'] === 'first' && e['kind'] === 'code')
     .at(-1);
@@ -174,7 +179,8 @@ test('a session that saves the review is accepted with no provider named, and a 
   const { root } = await codexProject(t);
   await review(root, 'code');
   sessionSave(root, PASS);
-  assert.equal(readJson(ppPath(root, 'runs', 'phase-01-code-review.json')).review.length, 64);
+  const saw = readJson(ppPath(root, 'runs', 'phase-01-code-review.json'), null);
+  assert.equal(textValue(dig(saw, 'review')).length, 64);
   const g = cli(root, 'gate', '01');
   assert.equal(g.code, 0, g.err);
   edit(root);
@@ -216,7 +222,7 @@ test('in a project with another host, a session saving the docs review is a reco
 });
 
 test('the first entry may name a provider, with a model and nothing else, and the choice is signed', (t) => {
-  const key = (raw, known = ['ollama']) =>
+  const key = (raw: unknown, known = ['ollama']) =>
     resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
   assert.deepEqual(key([{ provider: 'ollama', model: 'm' }]), []);
   assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), []);
@@ -236,13 +242,9 @@ test('the first entry may name a provider, with a model and nothing else, and th
   const first = configHash(root);
   setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'b' }] } });
   assert.notEqual(configHash(root), first);
-  assert.deepEqual(
-    signedRoles(loadRoles(root).table)
-      .find(([n]) => n === 'code-reviewer')
-      .at(-1)
-      .slice(0, 2),
-    ['ollama', 'b'],
-  );
+  const signed = checked(signedRoles(loadRoles(root).table), listOfKind(isList));
+  const reviewing = must(signed.find(([n]) => n === 'code-reviewer'));
+  assert.deepEqual(checked(reviewing.at(-1), isList).slice(0, 2), ['ollama', 'b']);
 });
 
 test('when the first entry names a provider, the script fetches everywhere and the session cannot save the file', async (t) => {
@@ -298,7 +300,7 @@ test('rounds, block and the history treat a fetched first review like any first 
   assert.match(same.err, /nothing changed since its last review/);
   for (const i of range(2)) {
     edit(root);
-    assert.equal((await review(root, 'code')).code, 0);
+    assert.equal((await review(root, 'code')).code, 0, `run ${i}`);
   }
   edit(root);
   assert.match((await review(root, 'code')).err, /reviewed phase 01 code 3 times/);
@@ -336,9 +338,9 @@ test('claude is an ordinary built-in provider in every project, and not allowed 
     /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m,
   );
   const path = process.env['PATH'];
-  process.env['PATH'] = '';
+  setField(process.env, 'PATH', '');
   t.after(() => {
-    process.env['PATH'] = path;
+    setField(process.env, 'PATH', path);
   });
   assert.match(cli(plain, 'allow', 'claude').err, /claude was not found on PATH/);
 });
@@ -405,7 +407,7 @@ test(
   { skip: process.platform === 'win32' ? 'uses shell scripts and links' : false },
   async (t) => {
     const dir = realpathSync(tempProject(t));
-    const version = (n) => {
+    const version = (n: number) => {
       mkdirSync(join(dir, `v${n}`), { recursive: true });
       writeFileSync(
         join(dir, `v${n}`, 'tool'),
@@ -428,9 +430,10 @@ test(
     );
     setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'mytool', model: 'm' }] } });
     assert.equal(cli(root, 'allow', 'mytool').code, 0);
-    const record = readJson(ppPath(root, 'approvals', 'providers.json')).providers.mytool;
-    assert.equal(record.path, join(dir, 'bin', 'tool'));
-    assert.equal(record.resolved, join(dir, 'v1', 'tool'));
+    const allowed = readJson(ppPath(root, 'approvals', 'providers.json'), null);
+    const record = checked(dig(allowed, 'providers', 'mytool'), isRecord);
+    assert.equal(record['path'], join(dir, 'bin', 'tool'));
+    assert.equal(record['resolved'], join(dir, 'v1', 'tool'));
     assert.match(cli(root, 'doctor').out, /mytool is allowed, program found$/m);
     rmSync(join(dir, 'v1'), { recursive: true });
     version(2);
