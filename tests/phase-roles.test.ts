@@ -59,7 +59,7 @@ test('a first reviewer may name a provider, and only a reviewer may', () => {
     'roles.doc-reviewer.provider',
     'roles.doc-reviewer.model',
   ]);
-  assert.equal(rowOf(bad, 'doc-reviewer')?.first, undefined);
+  assert.equal(must(rowOf(bad, 'doc-reviewer')).first, undefined);
 });
 
 test('outside reviewers are the entries after the first, each provider once', () => {
@@ -155,7 +155,7 @@ test('the table of roles lines up, with outside reviewers under their role', () 
 test("a key inside a reviewer's own that is not a role still counts against that reviewer", () => {
   const chosen = { provider: 'ollama', model: 'm1' };
   const single = resolveRoles({ 'doc-reviewer.x': {}, 'doc-reviewer': chosen }, ['ollama']);
-  assert.equal(rowOf(single, 'doc-reviewer')?.first, undefined);
+  assert.equal(must(rowOf(single, 'doc-reviewer')).first, undefined);
   assert.equal(rowOf(single, 'doc-reviewer')?.source, 'default');
 
   const listed = [{ model: 'opus' }, chosen];

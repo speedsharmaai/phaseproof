@@ -78,7 +78,7 @@ const approved = (t: TestContext): string => {
 const edit = (
   root: string,
   file: string,
-  change: (held: Record<string, unknown>) => object,
+  change: (held: Record<string, unknown>) => unknown,
 ): void => {
   put(root, file, JSON.stringify(change(parsed(readFileSync(join(root, file), 'utf8'), isRecord))));
 };
@@ -478,15 +478,21 @@ test('a damaged approval or check run is said in words', (t) => {
   }
 });
 
+// Every record of a hooks file, at any depth, with the damage written over it.
+const damagedHooks = (value: unknown, damage: object): unknown => {
+  if (Array.isArray(value)) return value.map((item) => damagedHooks(item, damage));
+  if (!isRecord(value)) return value;
+  const inner = Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, damagedHooks(item, damage)]),
+  );
+  return inner['kind'] === 'hooks' ? { ...inner, ...damage } : inner;
+};
+
 test('a damaged record of an installed tool is named, and uninstall then takes nothing out', (t) => {
   for (const damage of [{ at: 5 }, { existed: true, before: 5 }]) {
     const root = gitProject(t);
     assert.equal(cli(root, 'install', 'codex').code, 0);
-    edit(root, '.phaseproof/approvals/hosts.json', (held) =>
-      JSON.parse(JSON.stringify(held), (_key, value) =>
-        value?.kind === 'hooks' ? { ...value, ...damage } : value,
-      ),
-    );
+    edit(root, '.phaseproof/approvals/hosts.json', (held) => damagedHooks(held, damage));
     const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
     assert.match(cli(root, 'status').out, /hosts\s+codex, NOT IN PLACE/);
     assert.match(cli(root, 'doctor').out, /FAIL .*hosts\.json cannot be read/);

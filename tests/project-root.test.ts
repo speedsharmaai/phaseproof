@@ -9,7 +9,7 @@ import { findRoot } from '../src/phase/io';
 import { readJson } from '../src/kernel/io';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { approvedProject, cli, PASS, put, tempProject, parsed } from './helpers';
-import { dig, reasonOf } from './guards';
+import { checked, dig, reasonOf } from './guards';
 import { isRecord } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
@@ -96,7 +96,7 @@ test('approve warns when there is no git history to compare against', (t) => {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'init');
   assert.doesNotMatch(cli(root, 'approve', '01').out, /git init|no commits/);
-  assert.notEqual(dig(readJson(approvalFile(root, '01'), {}), 'base'), null);
+  assert.notEqual(checked(readJson(approvalFile(root, '01'), null), isRecord)['base'], null);
 });
 
 test('a path to the project spelled through a symlink or another letter case is still inside it', (t) => {

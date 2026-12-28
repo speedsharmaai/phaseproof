@@ -1980,7 +1980,7 @@ test('python imports are read in one pass: an opened from-import swallows its li
     { line: 6, top: 'e' },
   ]);
   assert.deepEqual(
-    pythonImports(['from a import (', ...Array(300).fill('import z'), 'import y']).map(
+    pythonImports(['from a import (', ...Array<string>(300).fill('import z'), 'import y']).map(
       (i) => i.top,
     ),
     ['a', 'z', 'y'],
@@ -1993,23 +1993,27 @@ test('python imports: code after the closing parenthesis is read, and the line w
     { line: 2, top: 'redis' },
   ]);
   assert.deepEqual(
-    pythonImports(['from x import (', ...Array(199).fill('a,'), 'import redis']).map((i) => i.top),
-    ['x', 'redis'],
-  );
-  assert.deepEqual(
-    pythonImports(['from x import (', ...Array(199).fill('a,'), 'import redis; f()']).map(
+    pythonImports(['from x import (', ...Array<string>(199).fill('a,'), 'import redis']).map(
       (i) => i.top,
     ),
     ['x', 'redis'],
   );
   assert.deepEqual(
-    pythonImports(['from x import (', ...Array(199).fill('a,'), 'from redis import (Redis)']).map(
+    pythonImports(['from x import (', ...Array<string>(199).fill('a,'), 'import redis; f()']).map(
       (i) => i.top,
     ),
     ['x', 'redis'],
   );
   assert.deepEqual(
-    pythonImports(['from x import (', ...Array(198).fill('a,'), 'b) ; import pika']).map(
+    pythonImports([
+      'from x import (',
+      ...Array<string>(199).fill('a,'),
+      'from redis import (Redis)',
+    ]).map((i) => i.top),
+    ['x', 'redis'],
+  );
+  assert.deepEqual(
+    pythonImports(['from x import (', ...Array<string>(198).fill('a,'), 'b) ; import pika']).map(
       (i) => i.top,
     ),
     ['x', 'pika'],

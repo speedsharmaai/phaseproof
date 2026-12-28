@@ -16,7 +16,7 @@ const POSIX = process.platform === 'win32' && 'signals and process groups are PO
 // A stopper whose exit only notes the code, and a signal sent to its own listener.
 const stopped = (t: TestContext) => {
   const ended = new EventEmitter();
-  const exit = once(ended, 'code').then(([code]) => code);
+  const exit = once(ended, 'code').then(([code]): unknown => code);
   const stopper = createStopper((code) => ended.emit('code', code));
   const said: string[] = [];
   t.mock.method(process.stderr, 'write', (text: string) => {

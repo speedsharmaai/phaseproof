@@ -30,7 +30,7 @@ import { checked, dig, first, isText, last, listOfKind, must, without } from './
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url));
-const recordAt = (file: string) => checked(readJson(file, {}), isRecord);
+const recordAt = (file: string) => checked(readJson(file, null), isRecord);
 const config = (root: string) => recordAt(ppPath(root, 'config.json'));
 const rolesIn = (root: string) => checked(config(root)['roles'], isRecord);
 const approval = (root: string) => recordAt(ppPath(root, 'approvals', 'phase-01.json'));

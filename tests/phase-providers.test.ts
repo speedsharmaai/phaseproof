@@ -49,7 +49,7 @@ test('a setting changes a built in one, and another kind replaces it', () => {
     openai: { kind: 'command', command: ['x'] },
   });
   assert.equal(providers['ollama']?.maxChars, 5);
-  assert.equal(dig(providers['ollama'], 'baseUrl'), dig(BUILTIN['ollama'], 'baseUrl'));
+  assert.equal(dig(must(providers['ollama']), 'baseUrl'), dig(must(BUILTIN['ollama']), 'baseUrl'));
   assert.equal('baseUrl' in must(providers['openai']), false);
 });
 

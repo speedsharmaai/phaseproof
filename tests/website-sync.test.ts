@@ -16,6 +16,7 @@ import {
 import { docPages, git, put, tempProject } from './helpers';
 import { anchors } from './markdown';
 import { dig, must } from './guards';
+import { textValue } from '../src/kernel';
 
 const WHEN = '2020-03-04T05:06:07.000Z';
 const page = (title: string, order: number, body = '', description = `About ${title}.`) =>
@@ -78,10 +79,14 @@ test('every guide and reference page gets a copy, and the changelog becomes one 
   assert.equal(count(join(site, 'guide')), 2);
   assert.equal(count(join(site, 'reference')), 1);
   const changelog = readHeader(read('changelog.md'));
-  assert.equal(changelog.fields.title, 'Changelog');
-  assert.ok(changelog.fields.description);
-  assert.equal(changelog.fields.search, 'false', 'the search is for the guides and the reference');
-  assert.match(changelog.body, /\[the guide\]\(\/guide\/zebra\)/);
+  assert.equal(dig(changelog, 'fields', 'title'), 'Changelog');
+  assert.ok(dig(changelog, 'fields', 'description'));
+  assert.equal(
+    dig(changelog, 'fields', 'search'),
+    'false',
+    'the search is for the guides and the reference',
+  );
+  assert.match(textValue(dig(changelog, 'body')), /\[the guide\]\(\/guide\/zebra\)/);
 });
 
 test('this repository syncs, with as many pages on the site as under docs/', (t) => {
@@ -129,18 +134,18 @@ test('a description over 160 characters stops the copy', () => {
 });
 
 test('the header reader takes quoted values and CRLF line endings', () => {
-  const { fields, body } = readHeader(
+  const read = readHeader(
     '---\r\ntitle: "A: \\"b\\""\r\ndescription: \'it\'\'s\'\r\norder: 2\r\n---\r\ntext\r\n',
   );
-  assert.deepEqual(fields, { title: 'A: "b"', description: "it's", order: '2' });
-  assert.equal(body, 'text\n');
+  assert.deepEqual(dig(read, 'fields'), { title: 'A: "b"', description: "it's", order: '2' });
+  assert.equal(dig(read, 'body'), 'text\n');
   assert.deepEqual(readHeader('# no header\n'), { fields: {}, body: '# no header\n' });
 });
 
 test('a link to another page becomes a site address, and one elsewhere in the repository goes to GitHub', (t) => {
   const { root } = fixture(t);
   const url = (link: string, from = 'docs/guide/zebra.md') =>
-    rewrite(link, from, context(root)).url;
+    dig(rewrite(link, from, context(root)), 'url');
   assert.equal(url('apple.md'), '/guide/apple');
   assert.equal(url('./apple.md#a-b'), '/guide/apple#a-b');
   assert.equal(url('../reference/commands.md'), '/reference/commands');
@@ -262,7 +267,11 @@ test("each copy carries the date of its source's last commit, and a page with no
     lastChange(root, 'docs/guide/new.md', new Date('2030-01-02T00:00:00Z')),
     '2030-01-02T00:00:00.000Z',
   );
-  assert.ok(Date.now() - Date.parse(readHeader(read('guide/new.md')).fields.lastUpdated) < 60000);
+  assert.ok(
+    Date.now() -
+      Date.parse(textValue(dig(readHeader(read('guide/new.md')), 'fields', 'lastUpdated'))) <
+      60000,
+  );
 });
 
 test('the sidebar lists the pages that exist, in their order', (t) => {
