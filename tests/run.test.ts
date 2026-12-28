@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { builtFile, cannotBuild, INSTALL_TOOLING, plan, staleWarning, testFiles } from './run.mjs';
 import { isMain } from './is-main.mjs';
@@ -9,8 +10,21 @@ test('the root test list is phaseproof\'s own top-level test files, sorted, and 
   assert.ok(files.length > 20);
   assert.ok(files.includes('tests/run.test.ts'));
   assert.ok(files.includes('tests/prepare-example.test.ts'));
+  assert.ok(files.includes('tests/shipped.test.mjs'));
   assert.deepEqual(files, [...files].sort());
   assert.ok(files.every((f) => /^tests\/[^/]+\.test\.ts$/.test(f) || f === 'tests/shipped.test.mjs'));
+});
+
+// run.mjs and the build pick test files by their ending, so one with another ending never runs.
+test('no top-level file named like a test is left out of the list', () => {
+  const listed = testFiles();
+  const named = readdirSync(new URL('./', import.meta.url))
+    .filter((name) => /\.test\.[^.]+$/.test(name))
+    .map((name) => `tests/${name}`);
+  assert.deepEqual(
+    named.filter((name) => !listed.includes(name)),
+    [],
+  );
 });
 
 test('every test runs from its built copy, except the golden test, which needs no build', () => {

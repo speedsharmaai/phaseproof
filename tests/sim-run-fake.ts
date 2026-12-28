@@ -1,5 +1,5 @@
 // Test tooling for sim run and sim compare: a git project with sim/, a local server standing in for the door, and the fake docker from
-// sim-fake.mjs with the commands a run adds (compose exec, image inspect, the rendered model with a build section).
+// sim-fake.ts with the commands a run adds (compose exec, image inspect, the rendered model with a build section).
 import { createServer } from 'node:http';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

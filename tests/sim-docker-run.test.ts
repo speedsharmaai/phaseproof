@@ -1,4 +1,4 @@
-// Real Docker, opt-in like sim-docker.test.mjs: PHASEPROOF_DOCKER_TESTS=1. The Ubuntu CI job runs the RabbitMQ template against a bare
+// Real Docker, opt-in like sim-docker.test.ts: PHASEPROOF_DOCKER_TESTS=1. The Ubuntu CI job runs the RabbitMQ template against a bare
 // container and `sim run order-placed` on the orders example. The full compare (three stacks) is local-only: tests/e2e/compare-timing.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Real Docker and the real browser image, opt-in like sim-docker-run.test.mjs: PHASEPROOF_DOCKER_TESTS=1, and the image already pulled
+// Real Docker and the real browser image, opt-in like sim-docker-run.test.ts: PHASEPROOF_DOCKER_TESTS=1, and the image already pulled
 // (phaseproof sim pull-browser). CI never pulls it, so there this file skips.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
