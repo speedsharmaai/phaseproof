@@ -19,9 +19,11 @@ import {
   setField,
   sha256,
   toForwardSlashes,
+  textValue,
   toLf,
   visibleText,
 } from '../src/kernel';
+import { dig } from './guards';
 
 const fail = () => {
   throw new Error('no');
@@ -32,7 +34,7 @@ test('attempt keeps the error, and readOrDefault gives the fallback instead', ()
     attempt(() => 1),
     { ok: true, value: 1 },
   );
-  assert.equal(attempt(fail).error.message, 'no');
+  assert.equal(dig(attempt(fail), 'error', 'message'), 'no');
   assert.equal(
     readOrDefault(() => 1, 2),
     1,
@@ -106,9 +108,11 @@ test('the folders above a path are listed from the root down, however many there
   assert.equal(foldersAbove(resolve(`/${'a/'.repeat(50_000)}x`)).length, 50_001);
 });
 
-const resolver = (failures) => (folder: string) => {
+const resolver = (failures: Record<string, string>) => (folder: string) => {
   if (!(folder in failures)) return `real${folder}`;
-  throw Object.assign(new Error(folder), { code: failures[folder] });
+  const error: NodeJS.ErrnoException = new Error(folder);
+  setField(error, 'code', textValue(failures[folder]));
+  throw error;
 };
 
 test('a folder that may not be opened does not hide the ones below that resolve', () => {
@@ -123,7 +127,7 @@ test('a folder that may not be opened does not hide the ones below that resolve'
 
 test('the walk down ends where nothing below can resolve', () => {
   for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE']) {
-    const asked = [];
+    const asked: string[] = [];
     const fail = resolver({ '/a': code });
     const found = deepestResolved(
       ['/', '/a', '/a/b'],
@@ -144,8 +148,8 @@ test('a field is set on the object others hold, the way an assignment sets it', 
   const other = held;
   setField(held, 'runs', 2);
   assert.equal(other.runs, 2);
-  const map = {};
+  const map: Record<string, unknown> = {};
   setField(map, '__proto__', { inherited: true });
-  assert.equal(map.inherited, true);
+  assert.equal(map['inherited'], true);
   assert.deepEqual(Object.keys(map), []);
 });

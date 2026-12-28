@@ -10,17 +10,19 @@ import { judgeCall } from '../src/gate/io/judge';
 import { lockOn } from '../src/gate/io/locked';
 import { judgeFile } from '../src/gate/io/write';
 import { approvedProject, cli, commitAll, gitProject, put, tempProject } from './helpers';
+import { dig } from './guards';
+import type { Refusal, Verdict } from '../src/gate/refusal';
 
-const kindOf = (verdict) => (verdict.allow ? 'allow' : verdict.refusal.kind);
+const kindOf = (verdict: Verdict) => (verdict.allow ? 'allow' : verdict.refusal.kind);
 
 test('a verdict is an allowance or a refusal with its facts', () => {
   assert.deepEqual(ALLOW, { allow: true });
-  const refusal = { kind: 'record-file', facts: { path: 'a' } };
+  const refusal: Refusal = { kind: 'record-file', facts: { path: 'a' } };
   assert.deepEqual(refuse(refusal), { allow: false, refusal });
 });
 
 test('a command is refused by what it names or runs', () => {
-  const cases = [
+  const cases: [host: string, command: string | undefined, expected: string][] = [
     ['claude', 'cat .phaseproof/gates/phase-01.json', 'record-command'],
     ['codex', 'ls .phaseproof/reviews', 'reviews-command'],
     ['claude', 'ls .phaseproof/reviews', 'allow'],
@@ -35,7 +37,8 @@ test('a command is refused by what it names or runs', () => {
 });
 
 test('the owner is told the whole online line, even from the flag alone', () => {
-  const typed = (command: string) => judgeCommand('claude', command).refusal.facts.typed;
+  const typed = (command: string) =>
+    dig(judgeCommand('claude', command), 'refusal', 'facts', 'typed');
   assert.equal(typed('npx phaseproof x --online'), 'sim run --online');
   assert.equal(typed('npx phaseproof up --online'), 'sim up --online');
   assert.equal(typed('npx phaseproof up run --online'), 'sim run --online');
@@ -72,7 +75,7 @@ test('closedState sees a changed scope, changed checks and a passed gate', (t) =
   assert.equal(closedState(config)?.kind, 'config-changed');
 });
 
-const locking = (t: TestContext, approve) => {
+const locking = (t: TestContext, approve: boolean) => {
   const root = gitProject(t);
   cli(root, 'init');
   put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Locked tests:** tests/a.test.js\n');
@@ -163,7 +166,7 @@ test('a call is judged by its command first, then its path, then each file', (t)
   cli(root, 'init');
   assert.deepEqual(judgeCall({ root: null, write: ['src/a.js'] }), ALLOW);
   assert.equal(kindOf(judgeCall({ root, command: 'ls', write: ['src/a.js'] })), 'allow');
-  assert.deepEqual(judgeCall({ root, unreadable: true }).refusal, {
+  assert.deepEqual(dig(judgeCall({ root, unreadable: true }), 'refusal'), {
     kind: 'unreadable',
     facts: { tool: 'file tool' },
   });

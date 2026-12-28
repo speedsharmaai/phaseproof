@@ -11,6 +11,7 @@ import {
   strays,
   testSources,
 } from '../tooling/plan.ts';
+import { textValue } from '../src/kernel';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -26,8 +27,8 @@ test('no file of the source imports an entry file, another entry file included',
   const entries = Object.values(SHIPPED_ENTRIES).map(
     (source) => new URL(source.replace(/\.[^.]+$/, ''), pathToFileURL(ROOT)).href,
   );
-  const files = readdirSync(join(ROOT, 'src'), { recursive: true }).filter((name) =>
-    /\.(ts|mjs)$/.test(name),
+  const files = readdirSync(join(ROOT, 'src'), { recursive: true, encoding: 'utf8' }).filter(
+    (name) => /\.(ts|mjs)$/.test(name),
   );
   assert.ok(
     files.filter((name) => name.startsWith('entries')).length >= 6,
@@ -37,7 +38,7 @@ test('no file of the source imports an entry file, another entry file included',
     const file = pathToFileURL(join(ROOT, 'src', name));
     const text = readFileSync(file, 'utf8');
     return [...text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]*)['"]/g)]
-      .map(([, path]) => new URL(path, file).href.replace(/\.(ts|mjs|js)$/, ''))
+      .map(([, path]) => new URL(textValue(path), file).href.replace(/\.(ts|mjs|js)$/, ''))
       .filter((target) => entries.includes(target) || target.startsWith(`${src}entries/`))
       .map((target) => `src/${name}: ${target.slice(src.length)}`);
   });
@@ -78,9 +79,9 @@ test('a file no entry builds is removed only if git tracks it or coverage left i
 test('a bundled test keeps the location of its source file', () => {
   const file = join(ROOT, 'tests', 'a.test.mjs');
   const found = sourceLocation(file);
-  assert.equal(JSON.parse(found['import.meta.url']), pathToFileURL(file).href);
-  assert.equal(JSON.parse(found['import.meta.filename']), file);
-  assert.equal(JSON.parse(found['import.meta.dirname']), join(ROOT, 'tests'));
+  assert.equal(JSON.parse(textValue(found['import.meta.url'])), pathToFileURL(file).href);
+  assert.equal(JSON.parse(textValue(found['import.meta.filename'])), file);
+  assert.equal(JSON.parse(textValue(found['import.meta.dirname'])), join(ROOT, 'tests'));
 });
 
 test('the repository root is the folder above tooling/', () => {

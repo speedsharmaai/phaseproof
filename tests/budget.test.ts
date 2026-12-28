@@ -9,6 +9,7 @@ import { gateFile } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { scopeBudget } from '../src/phase/io';
 import { cli, PASS, put, tempProject } from './helpers';
+import { checked, dig, isText, listOfKind } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -17,7 +18,7 @@ const git = (root: string, ...args: string[]) =>
     { cwd: root, encoding: 'utf8' },
   );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-function project(t: TestContext, scope) {
+function project(t: TestContext, scope: string) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -39,14 +40,15 @@ test('Budget is read from scope.md in any order, and compared per limit', (t) =>
   assert.deepEqual(scopeBudget(root, '01'), { lines: 40, files: null });
   put(root, 'phases/phase-01-x/scope.md', `${SCOPE}\n**Budget:** none\n`);
   assert.equal(scopeBudget(root, '01'), null);
-  for (const [line, want] of [
+  const budgets: [line: string, want: number][] = [
     ['1,200 lines', 1200],
     ['2k LOC', 2000],
     ['~400 loc, 3 files', 400],
     ['1.5k lines', 1500],
-  ]) {
+  ];
+  for (const [line, want] of budgets) {
     put(root, 'phases/phase-01-x/scope.md', `${SCOPE}\n**Budget:** ${line}\n`);
-    assert.equal(scopeBudget(root, '01').lines, want, line);
+    assert.equal(scopeBudget(root, '01')?.lines, want, line);
   }
   assert.equal(
     overBudget({ lines: 10, files: null }, { lines: 11, files: 99 }),
@@ -62,7 +64,7 @@ test('the gate warns, without refusing, when code outgrows the budget; docs do n
   assert.match(cli(root, 'approve').out, /Budget: 3 lines, 1 file of code\./);
   put(root, 'src/app.js', 'export const app = 2;\n');
   put(root, 'docs/long.md', 'a\nb\nc\nd\ne\n');
-  const base = readJson(join(root, '.phaseproof/approvals/phase-01.json')).base;
+  const base = dig(readJson(join(root, '.phaseproof/approvals/phase-01.json'), null), 'base');
   assert.deepEqual(measure(root, base), { lines: 2, files: 1 });
   assert.match(cli(root, 'status').out, /budget {7}2\/3 lines, 1\/1 files/);
   put(root, 'src/new.js', 'a\nb\nc\n');
@@ -75,7 +77,10 @@ test('the gate warns, without refusing, when code outgrows the budget; docs do n
     r.out,
     /this phase changed 5 lines \(budget 3\) and 2 files \(budget 1\)\. Split the rest/,
   );
-  assert.match(readJson(gateFile(root, '01')).warnings.join('\n'), /budget 3/);
+  assert.match(
+    checked(dig(readJson(gateFile(root, '01'), null), 'warnings'), listOfKind(isText)).join('\n'),
+    /budget 3/,
+  );
 });
 
 test('no budget, no git or a bad base measures nothing', (t) => {

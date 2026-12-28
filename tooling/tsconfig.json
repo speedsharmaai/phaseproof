@@ -23,6 +23,9 @@
     "../src/**/*.ts",
     "./*.ts",
     "../tests/bench.ts",
+    "../tests/budget.test.ts",
+    "../tests/build-plan.test.ts",
+    "../tests/check-graph.test.ts",
     "../tests/cli-parts.test.ts",
     "../tests/cli.test.ts",
     "../tests/closing.test.ts",
@@ -31,9 +34,13 @@
     "../tests/docs.test.ts",
     "../tests/e2e/codex.ts",
     "../tests/e2e/project-name.ts",
+    "../tests/e2e/readme-walkthrough.ts",
     "../tests/first-review.test.ts",
     "../tests/first-reviewer-codex.test.ts",
+    "../tests/fixtures/cli-child.ts",
     "../tests/gate-calls.ts",
+    "../tests/gate-judge.test.ts",
+    "../tests/gate.test.ts",
     "../tests/guards.test.ts",
     "../tests/guards.ts",
     "../tests/helpers-wait.test.ts",
@@ -46,6 +53,7 @@
     "../tests/install-parts.test.ts",
     "../tests/install.test.ts",
     "../tests/kernel-redaction.test.ts",
+    "../tests/kernel.test.ts",
     "../tests/leaks.ts",
     "../tests/locked-tests.test.ts",
     "../tests/markdown.ts",
@@ -67,6 +75,7 @@
     "../tests/proof-rig.ts",
     "../tests/providers.test.ts",
     "../tests/quick-phase.test.ts",
+    "../tests/readme.test.ts",
     "../tests/records.test.ts",
     "../tests/records.ts",
     "../tests/review-fingerprint.test.ts",
@@ -121,6 +130,7 @@
     "../tests/task-ticks.test.ts",
     "../tests/test-guard.test.ts",
     "../tests/verdict-lines.test.ts",
-    "../tests/verdict.test.ts"
+    "../tests/verdict.test.ts",
+    "../tests/walkthrough.test.ts"
   ]
 }

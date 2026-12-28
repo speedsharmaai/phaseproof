@@ -34,6 +34,7 @@ import {
 } from '../src/gate/review-drift';
 import { createHash } from 'node:crypto';
 import { textValue } from '../src/kernel';
+import { dig } from './guards';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -196,12 +197,13 @@ test('two fingerprints differ by path, content or presence; a new file git does 
 
 test('a recorded review is used only when it is this review and holds a fingerprint', () => {
   const fingerprint = { tracked: {}, untracked: {} };
-  const read = (record) => readReviewRecord({ record, reviewText: 'PASS', tool: 'the tool' });
-  assert.match(read(null).why, /there is no record .* saved with the tool;/);
-  assert.match(read('text').why, /is not the one that was recorded/);
-  assert.match(read({ review: 'x' }).why, /some other way than the tool/);
-  assert.equal(read({ review: sha('PASS'), error: 'because' }).why, 'because');
-  assert.equal(read({ review: sha('PASS'), error: 5 }).why, 'the record is damaged');
+  const read = (record: unknown) =>
+    readReviewRecord({ record, reviewText: 'PASS', tool: 'the tool' });
+  assert.match(textValue(dig(read(null), 'why')), /there is no record .* saved with the tool;/);
+  assert.match(textValue(dig(read('text'), 'why')), /is not the one that was recorded/);
+  assert.match(textValue(dig(read({ review: 'x' }), 'why')), /some other way than the tool/);
+  assert.equal(dig(read({ review: sha('PASS'), error: 'because' }), 'why'), 'because');
+  assert.equal(dig(read({ review: sha('PASS'), error: 5 }), 'why'), 'the record is damaged');
   assert.deepEqual(read({ review: sha('PASS'), base: 'b', fingerprint }), {
     isUsable: true,
     base: 'b',
