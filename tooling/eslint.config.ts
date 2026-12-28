@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 import { edgeRules, syntaxRules } from './eslint-rules.ts';
 import tsconfig from './tsconfig.json' with { type: 'json' };
 
-// The test files that are typed so far: the same list the compiler reads.
+// The test files, as the compiler reads them.
 const TESTS = tsconfig.include
   .filter((path) => path.startsWith('../tests/'))
   .map((path) => path.slice('../'.length));
