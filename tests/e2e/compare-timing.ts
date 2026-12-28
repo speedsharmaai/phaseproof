@@ -5,7 +5,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './prepare-example.mjs';
-import { projectName } from '../../.build/tests/e2e/project-name.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const BASE_IMAGES = [
@@ -17,6 +16,19 @@ const BASE_IMAGES = [
   'curlimages/curl:8.24.0',
   'node:22.23.4-alpine',
 ];
+
+// Loaded by address, because the types are checked before anything is built.
+const built: unknown = await import(
+  new URL('../../.build/tests/e2e/project-name.mjs', import.meta.url).href
+);
+const projectName = (root: string): string => {
+  const isBuilt = typeof built === 'object' && built !== null && 'projectName' in built;
+  if (!isBuilt || typeof built.projectName !== 'function') {
+    throw new Error('Build the tests first: node tooling/build.ts');
+  }
+  return String(built.projectName(root));
+};
+
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' });
 const at = process.argv.indexOf('--runs');
 const runs = at === -1 ? 5 : Number(process.argv[at + 1]);
