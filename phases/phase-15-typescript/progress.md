@@ -139,6 +139,7 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 
 - The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
 - Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
+- `tooling/planted-bugs.ts` breaks a copy of the source in twelve places and runs the tests nearest to each. The first run noticed 11: no test hid a field named as secret in `sim.json` when its case differs. `tests/sim-mocks.test.ts` has that test now, and all 12 are noticed. CI runs it on Mondays and by hand.
 
 ## Old bugs, fixed before the release
 

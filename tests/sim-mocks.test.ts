@@ -60,6 +60,10 @@ test('redact leaves numbers, nulls and plain text alone', () => {
   assert.deepEqual(redact({ a: 1, b: null, c: ['x', true] }), { a: 1, b: null, c: ['x', true] });
 });
 
+test('a field the manifest names as secret is hidden in any case, and only that field', () => {
+  assert.deepEqual(redact({ CustomerNote: 'x', nested: [{ customernote: 'y' }], note: 'z' }, ['customerNote']), { CustomerNote: REDACTED, nested: [{ customernote: REDACTED }], note: 'z' });
+});
+
 test('the journal lists method, url and status, and a bad reply is an error', () => {
   const text = JSON.stringify({ requests: [{ request: { method: 'POST', url: '/v1/charges' }, response: { status: 201 } }, { request: { method: 'GET', url: '/v1/charges/ch_1' }, responseDefinition: { status: 404 } }] });
   assert.deepEqual(parseJournal(text), [{ method: 'POST', url: '/v1/charges', status: 201 }, { method: 'GET', url: '/v1/charges/ch_1', status: 404 }]);
