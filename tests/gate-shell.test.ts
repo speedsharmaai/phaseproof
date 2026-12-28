@@ -136,7 +136,7 @@ test('the script spelled plainly names its action, and only with its sub and fla
 // A hook that runs for more than 10 seconds lets the call through, and so does a stack overflow.
 test('extreme depth and size are answered fast, as 1.0.3 answered them', () => {
   const nested = (times: number) => `${'$('.repeat(times)}phaseproof approve`;
-  const cases = [
+  const cases: [command: string, expected: string | null][] = [
     [nested(100_000), 'approve'],
     [nested(20_000) + ')'.repeat(20_000), 'approve'],
     [`${';'.repeat(100_000)}phaseproof approve`, 'approve'],

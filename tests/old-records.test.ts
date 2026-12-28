@@ -21,10 +21,11 @@ import {
   scopeMatches,
   unsignedStart,
 } from '../src/phase/io';
+import { must } from './guards';
 
 const RECORDS = fileURLToPath(new URL('./fixtures/records/', import.meta.url));
 
-const projectOf = (version) => {
+const projectOf = (version: string) => {
   const root = mkdtempSync(join(tmpdir(), 'pp-record-'));
   cpSync(join(RECORDS, version), root, { recursive: true });
   renameSync(join(root, '_phaseproof'), join(root, '.phaseproof'));
@@ -61,7 +62,7 @@ test('roles signed by 1.0.2 are read, and still match the config', () => {
   assert.equal(present, true);
   assert.deepEqual(signedRow(approval, 'code-reviewer')?.effort, 'max');
   const chosen = table.map(({ role, model, effort }) => ({ role, model, effort }));
-  assert.deepEqual(chosen, approval['roles']);
+  assert.deepEqual(chosen, approval?.['roles']);
   assert.equal(unsignedStart(root, '01', approval), null);
 });
 
@@ -70,7 +71,7 @@ test('a provider allowed by 1.0.2 is still allowed, and its record of reviews st
   const { providers, problems } = loadProviders(root);
   assert.deepEqual(problems, []);
   assert.ok('mine' in providers);
-  assert.equal(allowState(root, providers['ollama'], 'ollama'), 'allowed');
+  assert.equal(allowState(root, must(providers['ollama']), 'ollama'), 'allowed');
   assert.equal(readLedger(root).ok, true);
   assert.equal(readLedger(root).entries.length, 1);
 });

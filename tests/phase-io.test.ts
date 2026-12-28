@@ -36,7 +36,7 @@ import {
 } from '../src/phase/io';
 import { textValue } from '../src/kernel';
 
-const project = (files) => {
+const project = (files: Record<string, string>) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pp-phase-')));
   for (const [name, text] of Object.entries(files)) write(root, name, text);
   return root;
@@ -201,7 +201,7 @@ test('a review role with a first provider closes its review file', (t) => {
   );
   assert.equal(reviewRole(root, 'code')?.role, 'code-reviewer');
   assert.equal(reviewRole(root, 'design'), undefined);
-  assert.equal(firstEntry(root, 'code').provider, 'codex');
+  assert.equal(firstEntry(root, 'code')?.provider, 'codex');
   assert.equal(firstEntry(root, 'docs'), null);
   assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-code.md'), true);
   assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-docs.md'), false);

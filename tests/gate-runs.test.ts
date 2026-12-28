@@ -6,7 +6,8 @@ import { decide } from './gate-calls';
 import { recordReview } from '../src/gate/io';
 import { runFile, scopeCommands } from '../src/phase';
 import { readJson } from '../src/kernel/io';
-import { cli, PASS, put, tempProject } from './helpers';
+import { cli, PASS, put, tempProject, isList } from './helpers';
+import { checked, dig, reasonOf } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -15,7 +16,7 @@ const git = (root: string, ...args: string[]) =>
     { cwd: root, encoding: 'utf8' },
   );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-function project(t: TestContext, scope) {
+function project(t: TestContext, scope: string) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -81,7 +82,7 @@ test('the gate runs the phase commands too, and refuses when one fails', (t) => 
   const r = cli(root, 'gate');
   assert.equal(r.code, 1);
   assert.match(r.out, /FAIL node -e "process\.exit\(require/);
-  assert.equal(readJson(runFile(root, '01')).results.length, 2);
+  assert.equal(checked(dig(readJson(runFile(root, '01'), null), 'results'), isList).length, 2);
   put(root, 'done.txt', 'yes');
   review(root);
   assert.equal(cli(root, 'gate').code, 0);
@@ -92,7 +93,9 @@ test('editing Gate runs after approval closes code like any scope change', (t) =
   cli(root, 'approve');
   put(root, 'phases/phase-01-x/scope.md', `${SCOPE}\n**Gate runs:** true\n`);
   assert.match(
-    decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/app.js') } }).reason,
+    reasonOf(
+      decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/app.js') } }),
+    ),
     /scope changed after it was approved/,
   );
 });

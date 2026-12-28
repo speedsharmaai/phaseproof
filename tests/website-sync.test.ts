@@ -15,9 +15,10 @@ import {
 } from '../website/scripts/sync-docs.mjs';
 import { docPages, git, put, tempProject } from './helpers';
 import { anchors } from './markdown';
+import { dig, must } from './guards';
 
 const WHEN = '2020-03-04T05:06:07.000Z';
-const page = (title, order, body = '', description = `About ${title}.`) =>
+const page = (title: string, order: number, body = '', description = `About ${title}.`) =>
   `---\ntitle: ${title}\ndescription: "${description}"\norder: ${order}\n---\n\n# ${title}\n\n${body}\n`;
 const count = (folder: string) => readdirSync(folder).filter((f) => f.endsWith('.md')).length;
 
@@ -119,10 +120,12 @@ test('a description over 160 characters stops the copy', () => {
     () => header('docs/guide/long.md', { title: 'T', description: 'd'.repeat(161), order: '1' }),
     /long\.md: the description is 161/,
   );
-  assert.equal(
-    header('docs/guide/long.md', { title: 'T', description: 'd'.repeat(160), order: '1' }).order,
-    1,
-  );
+  const long = header('docs/guide/long.md', {
+    title: 'T',
+    description: 'd'.repeat(160),
+    order: '1',
+  });
+  assert.equal(dig(long, 'order'), 1);
 });
 
 test('the header reader takes quoted values and CRLF line endings', () => {
@@ -136,7 +139,8 @@ test('the header reader takes quoted values and CRLF line endings', () => {
 
 test('a link to another page becomes a site address, and one elsewhere in the repository goes to GitHub', (t) => {
   const { root } = fixture(t);
-  const url = (link, from = 'docs/guide/zebra.md') => rewrite(link, from, context(root)).url;
+  const url = (link: string, from = 'docs/guide/zebra.md') =>
+    rewrite(link, from, context(root)).url;
   assert.equal(url('apple.md'), '/guide/apple');
   assert.equal(url('./apple.md#a-b'), '/guide/apple#a-b');
   assert.equal(url('../reference/commands.md'), '/reference/commands');
@@ -291,7 +295,7 @@ test('heading addresses on the site are the ones GitHub gives', () => {
       .replace(/^ {0,3}```[^\n]*\n[\s\S]*?^ {0,3}```[ \t]*$/gm, '');
     headings.push(
       ...[...md.matchAll(/^#{1,6} +(.+?)[ \t#]*$/gm)].map((m) =>
-        m[1].replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'),
+        must(m[1]).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'),
       ),
     );
   }

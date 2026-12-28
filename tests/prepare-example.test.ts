@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { clean, exampleNames, inTmp, parseArgs, prepare } from './e2e/prepare-example.mjs';
 import { PREPARE_EXAMPLE } from './places';
+import type { Prepare } from './e2e/prepare-example.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const PREPARE = PREPARE_EXAMPLE;
@@ -17,7 +18,7 @@ const cleanEnv = () =>
 const sh = (cwd: string, cmd: string, ...args: string[]) =>
   spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanEnv() });
 const gitOut = (cwd: string, ...args: string[]) => sh(cwd, 'git', ...args).stdout.trim();
-const prepared = (t: TestContext, name: string, opts) => {
+const prepared = (t: TestContext, name: string, opts?: Prepare) => {
   const dir = prepare(name, opts);
   t.after(() => clean(dir));
   return dir;
@@ -77,10 +78,11 @@ test('with --patch the patch is a second commit and the approval base stays at t
 });
 
 test('each planted patch applies cleanly to its example, and the chat one changes the stylesheet', (t) => {
-  for (const [name, patch] of [
+  const planted: [name: string, patch: string][] = [
     ['orders', 'planted/rounding.patch'],
     ['chat', 'planted/moved-button.patch'],
-  ]) {
+  ];
+  for (const [name, patch] of planted) {
     const dir = prepared(t, name);
     const r = sh(dir, 'git', 'apply', '--check', join(dir, patch));
     assert.equal(r.status, 0, `${patch}: ${r.stderr}`);

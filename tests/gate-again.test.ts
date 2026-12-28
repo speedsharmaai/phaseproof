@@ -20,21 +20,21 @@ const APPROVAL = '.phaseproof/approvals/phase-01.json';
 const RECORD = '.phaseproof/runs/phase-01-code-review.json';
 const OUTSIDE = '.phaseproof/reviews/phase-01-code.ollama.md';
 const read = (root: string, file: string) => JSON.parse(readFileSync(join(root, file), 'utf8'));
-const change = (root: string, file: string, patch) =>
+const change = (root: string, file: string, patch: object) =>
   writeFileSync(join(root, file), JSON.stringify({ ...read(root, file), ...patch }));
-const succeeds = (r) => assert.equal(r.code, 0, r.err + r.out);
+const succeeds = (r: ReturnType<typeof cli>) => assert.equal(r.code, 0, r.err + r.out);
 const saveReview = (root: string) => {
   const file = put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
   post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: file } }), root);
 };
-const refused = (root: string, words, run = cli) => {
+const refused = (root: string, words: RegExp, run: typeof cli = cli) => {
   const r = run(root, 'gate', '01');
   assert.equal(r.code, 1, r.out);
   assert.match(r.err, words);
 };
 
 // A proven phase whose one check runs `script`, which can change what the gate has already looked at.
-const provenWith = async (t: TestContext, script, config = {}) => {
+const provenWith = async (t: TestContext, script: string, config: Record<string, unknown> = {}) => {
   const rig = await proofRig(t, {
     approve: false,
     files: {
@@ -43,12 +43,12 @@ const provenWith = async (t: TestContext, script, config = {}) => {
   });
   const { root, bench } = rig;
   change(root, CONFIG, { checks: ['node check.mjs'], ...config });
-  if (config.providers) succeeds(bench.cli(root, 'allow', 'ollama'));
+  if (config['providers']) succeeds(bench.cli(root, 'allow', 'ollama'));
   succeeds(bench.cli(root, 'approve', '01'));
   put(root, 'src/a.js', 'two\n');
   succeeds(await proof(rig));
   saveReview(root);
-  if (config.providers) succeeds(await bench.cliAsync(root, 'review', 'code'));
+  if (config['providers']) succeeds(await bench.cliAsync(root, 'review', 'code'));
   succeeds(bench.cli(root, 'gate', '01'));
   put(root, '.phaseproof/on', '');
   return rig;

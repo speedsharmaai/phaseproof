@@ -19,7 +19,7 @@ import { describeViolation, ownerNotice } from '../src/hosts/report-words';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 test('files are compared by content where both have it, else by size and time', () => {
-  const file = (rest) => ({ kind: 'file', ...rest });
+  const file = (rest: object) => ({ kind: 'file', ...rest });
   assert.ok(isSame(file({ hash: 'a' }), file({ hash: 'a', size: 9 })));
   assert.ok(!isSame(file({ hash: 'a' }), file({ hash: 'b' })));
   assert.ok(isSame(file({ size: 1, mtime: 2 }), file({ size: 1, mtime: 2 })));
