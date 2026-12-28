@@ -146,7 +146,12 @@ A pull request of its own, `fix/damaged-input`, because the sections above chang
 
 Fixed from the notes above: the word `undefined` after a lone backslash, a folder with a one-letter name, and a `facts.json` that holds a single value.
 
-Found by the review of that pull request and fixed there too: patterns that start over from every space, bracket or `@` of a long line. Every pattern in `src/` was timed on 40,000 repeated characters, and those the hook can reach take one pass now.
+Found by the reviews of that pull request and fixed there too:
+
+- Patterns that start over from every space, bracket or `@` of a long line. Every pattern in `src/` was timed on 40,000 repeated characters, and those the hook can reach take one pass now.
+- There will always be some input that takes too long, so judging a call has a limit of seven seconds, and a call that reaches it is refused. `node:vm` ends the work; it adds less than a millisecond to a hook.
+- Only a plain file is opened. A pipe put where `config.json` was made every later hook wait for ever.
+- An approval that is there and cannot be read closes the code, stops `gate`, and is named by `status` and `doctor`. A merge conflict in it was enough to pass the gate.
 
 Left as they are:
 

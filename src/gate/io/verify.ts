@@ -1,7 +1,7 @@
 // Compares the code after a shell command with what was recorded before it.
 import { rmSync } from 'node:fs';
-import { isRecord } from '../../kernel';
-import { readJson } from '../../kernel/io';
+import { isRecord, readOrDefault } from '../../kernel';
+import { loadJson } from '../../kernel/io';
 import { loadConfig } from '../../phase/io';
 import {
   isSame,
@@ -92,7 +92,8 @@ export const verify = (root: string, id: unknown): Changes | null => {
   if (!folder) return null;
   const file = snapshotFile(folder, root, id);
   if (isLink(file)) return null;
-  const record = readJson(file, null);
+  // It has a line for every changed file, so it may be long.
+  const record = readOrDefault(() => loadJson(file, Infinity), null);
   try {
     const entries = isRecord(record) ? record['entries'] : null;
     return isRecord(record) && Array.isArray(entries) ? compare(root, record, entries) : null;

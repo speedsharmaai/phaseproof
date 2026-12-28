@@ -376,11 +376,18 @@ var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var MAX_JSON_LENGTH = 1e7;
-var loadJson = (file) => {
-  const text = readFileSync(file, "utf8");
-  if (text.length > MAX_JSON_LENGTH) throw new Error("too long");
+var refuseSpecial = (file, found2) => {
+  if (!found2.isFile() && !found2.isDirectory()) throw new Error(`${file} is not a file`);
+};
+var readFile = (file) => {
+  refuseSpecial(file, statSync(file));
+  return readFileSync(file, "utf8");
+};
+var readText = (file) => readOrDefault(() => readFile(file), null);
+var MAX_WRITTEN = 3e7;
+var loadJson = (file, maxLength = MAX_WRITTEN) => {
+  const text = readFile(file);
+  if (text.length > maxLength) throw new Error("too long");
   const value2 = parseJson(text);
   if (isTooDeep(value2)) throw new Error("nested too deep");
   return value2;
@@ -388,6 +395,8 @@ var loadJson = (file) => {
 var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
+  const found2 = attempt(() => statSync(file));
+  if (found2.ok) refuseSpecial(file, found2.value);
   writeFileSync(file, text);
 };
 var jsonText = (data) => `${JSON.stringify(data, null, 2)}
@@ -1161,7 +1170,6 @@ var installedFiles = (record3) => {
 };
 
 // src/phase/io/locks.ts
-import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 
 // src/phase/io/records.ts
@@ -1182,7 +1190,7 @@ var findRoot = (start4) => {
 var lockedDigest = (root2, path) => {
   const relativePath = toProjectPath(root2, path);
   if (!relativePath) return "outside";
-  const read3 = () => sha256(toLf(readFileSync2(join4(root2, relativePath), "utf8")));
+  const read3 = () => sha256(toLf(readFile(join4(root2, relativePath))));
   return readOrDefault(read3, "missing");
 };
 var changedLocked = (root2, phase) => {
@@ -1213,13 +1221,13 @@ import { readdirSync as readdirSync3 } from "node:fs";
 import { join as join7 } from "node:path";
 
 // src/phase/io/sim.ts
-import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
 import { join as join6 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
 var contentDigest = (file, found2) => {
-  const bytes = readFileSync3(file);
+  const bytes = readFileSync2(file);
   const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
   return `${found2.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
 };
@@ -1835,7 +1843,7 @@ var confirmFacts = (root2, phase, facts4) => {
 };
 
 // src/gate/io/budget.ts
-import { lstatSync as lstatSync4, readFileSync as readFileSync4 } from "node:fs";
+import { lstatSync as lstatSync4, readFileSync as readFileSync3 } from "node:fs";
 import { join as join10 } from "node:path";
 
 // src/gate/budget.ts
@@ -2031,7 +2039,7 @@ var MAX_COUNTED_BYTES = 1024 * 1024;
 var lineCount = (file) => readOrDefault(() => {
   const found2 = lstatSync4(file);
   if (!found2.isFile() || found2.size > MAX_COUNTED_BYTES) return 0;
-  return linesIn(readFileSync4(file, "utf8"));
+  return linesIn(readFileSync3(file, "utf8"));
 }, 0);
 var changes = (root2, base2) => {
   const flags = ["--no-ext-diff", "--no-textconv", "-M", "--relative", "--numstat", "-z"];
@@ -2303,7 +2311,7 @@ var reviewDrift = (root2, phase, { approval, reviewText }) => {
 };
 
 // src/gate/io/tampering.ts
-import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync5 } from "node:fs";
+import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync4 } from "node:fs";
 import { join as join13 } from "node:path";
 var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
 var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
@@ -2367,7 +2375,7 @@ var skippedInUntracked = (root2, untracked) => {
   const committed = new Set((treeTests(root2, "HEAD") ?? /* @__PURE__ */ new Map()).values());
   const hashes = hashFiles(root2, fresh) ?? /* @__PURE__ */ new Map();
   return fresh.filter((path) => !committed.has(hashes.get(path))).flatMap((path) => {
-    const text = readOrDefault(() => readFileSync5(join13(root2, path), "utf8"), null);
+    const text = readOrDefault(() => readFileSync4(join13(root2, path), "utf8"), null);
     return text === null ? [] : skippedInNewFile(path, text);
   });
 };
@@ -2422,7 +2430,8 @@ var sinceApproval = (root2, phase) => {
 var closedState = (root2) => {
   const phase = currentPhase(root2);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!loadApproval(root2, phase)) return { kind: "not-approved", facts: { phase } };
+  if (!existsSync5(approvalFile(root2, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root2, phase)) return { kind: "approval-damaged", facts: { phase } };
   if (existsSync5(blockFile(root2, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root2, phase);
 };
@@ -2895,7 +2904,7 @@ var checkSize = (brief, limit, name) => {
 
 // src/reviews/io/brief.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { closeSync as closeSync2, lstatSync as lstatSync7, openSync as openSync2, readFileSync as readFileSync6, readSync } from "node:fs";
+import { closeSync as closeSync2, lstatSync as lstatSync7, openSync as openSync2, readFileSync as readFileSync5, readSync } from "node:fs";
 import { join as join15 } from "node:path";
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 var git3 = (root2, args) => spawnSync5(
@@ -2930,7 +2939,7 @@ var newPart = (root2, path) => {
   }
   if (hasNul(file)) return { path, why: "binary" };
   return { path, text: `new file ${path}
-${readFileSync6(file, "utf8")}`, isDiff: true };
+${readFileSync5(file, "utf8")}`, isDiff: true };
 };
 var SECRET2 = "looks like a secret";
 var codeParts = (root2, base2) => {
@@ -2993,7 +3002,7 @@ var buildBrief = (root2, reviewing) => {
 
 // src/reviews/io/command.ts
 import { spawnSync as spawnSync7 } from "node:child_process";
-import { existsSync as existsSync8, mkdtempSync, readFileSync as readFileSync7, rmSync as rmSync3 } from "node:fs";
+import { existsSync as existsSync8, mkdtempSync, readFileSync as readFileSync6, rmSync as rmSync3 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join16 } from "node:path";
 
@@ -3079,7 +3088,7 @@ var answer = async (program2, question, { root: root2, out }) => {
   const finished2 = await run({ path, args, cwd: root2, env, input, timeoutMs });
   const failed3 = failure(program2, finished2);
   if (failed3) throw new Error(failed3);
-  const reply2 = existsSync8(out) ? readFileSync7(out, "utf8") : finished2.stdout;
+  const reply2 = existsSync8(out) ? readFileSync6(out, "utf8") : finished2.stdout;
   if (!reply2.trim()) throw new Error(`${name} finished without any text`);
   return reply2;
 };
@@ -6673,6 +6682,7 @@ var checkResults = (root2, phase) => {
 import { existsSync as existsSync21 } from "node:fs";
 
 // src/closing/gate-words.ts
+var damagedApproval = (phase) => `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again`;
 var staleScope2 = (phase, { locked, sim: sim2 }) => {
   if (locked.length) {
     return `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again`;
@@ -6749,10 +6759,10 @@ import { existsSync as existsSync12, statfsSync } from "node:fs";
 import { join as join20 } from "node:path";
 
 // src/sim/io/environment/manifest.ts
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync7 } from "node:fs";
 import { join as join19 } from "node:path";
 var loadManifest = (root2) => {
-  const read3 = attempt(() => readFileSync8(join19(root2, MANIFEST), "utf8"));
+  const read3 = attempt(() => readFileSync7(join19(root2, MANIFEST), "utf8"));
   if (!read3.ok) {
     throw new ManifestError(
       `${MANIFEST} was not found. Run phaseproof sim init to write a first one`,
@@ -7791,7 +7801,7 @@ var simUp = async (machine2, out, options = {}) => {
 };
 
 // src/sim/io/environment/init.ts
-import { existsSync as existsSync14, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync14, mkdirSync as mkdirSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync5 } from "node:fs";
 import { basename as basename4, dirname as dirname8, join as join25 } from "node:path";
 
 // src/sim/environment/init-mocks.ts
@@ -8007,7 +8017,7 @@ var stubsOf = (root2, { api, spec }) => {
     refuseInit(`the spec ${spec} for ${api} is not a file inside the project`);
   }
   try {
-    return stubsFromSpec(parseSpec(readFileSync9(file, "utf8")));
+    return stubsFromSpec(parseSpec(readFileSync8(file, "utf8")));
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
     throw new InitRefusal(`cannot read ${spec}: ${why}`, { cause: error });
@@ -8100,7 +8110,7 @@ var onlineSetup = async (root2, out, io = {}) => {
 };
 
 // src/sim/io/scenarios/load.ts
-import { lstatSync as lstatSync9, readdirSync as readdirSync7, readFileSync as readFileSync10 } from "node:fs";
+import { lstatSync as lstatSync9, readdirSync as readdirSync7, readFileSync as readFileSync9 } from "node:fs";
 import { join as join26 } from "node:path";
 var namesIn = (root2) => {
   const read3 = attempt(() => readdirSync7(join26(root2, SCENARIOS)));
@@ -8108,7 +8118,7 @@ var namesIn = (root2) => {
   return names2.filter((name) => name.endsWith(".json")).sort();
 };
 var parsed = (path, file) => {
-  const text = readFileSync10(path, "utf8");
+  const text = readFileSync9(path, "utf8");
   try {
     return parseJson(text);
   } catch (error) {
@@ -8163,7 +8173,7 @@ var loadScenarios = (root2, manifest) => {
 };
 
 // src/sim/io/browser/collect.ts
-import { lstatSync as lstatSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync11 } from "node:fs";
+import { lstatSync as lstatSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync10 } from "node:fs";
 import { join as join28 } from "node:path";
 
 // src/sim/io/browser/files.ts
@@ -8271,7 +8281,7 @@ var indexText = (raw) => {
     if (!stats.isFile() || stats.size > EVIDENCE_LIMITS.index) {
       throw new EvidenceError(`shots/index.json is larger than ${EVIDENCE_LIMITS.index / 1024} KB`);
     }
-    return readFileSync11(path, "utf8");
+    return readFileSync10(path, "utf8");
   } catch (error) {
     if (error instanceof EvidenceError) throw error;
     return null;
@@ -8612,7 +8622,7 @@ var createFaults = ({ machine: machine2, manifest, online }) => {
 };
 
 // src/sim/io/browser/command.ts
-import { lstatSync as lstatSync13, readdirSync as readdirSync10, readFileSync as readFileSync12 } from "node:fs";
+import { lstatSync as lstatSync13, readdirSync as readdirSync10, readFileSync as readFileSync11 } from "node:fs";
 import { join as join31 } from "node:path";
 
 // src/sim/io/browser/image.ts
@@ -8748,7 +8758,7 @@ state: ${state}`);
   await pull(machine2, version, out);
 };
 var usesRealtime = (path) => readOrDefault(
-  () => lstatSync13(path).size <= MAX_SCENARIO_BYTES && REALTIME.test(readFileSync12(path, "utf8")),
+  () => lstatSync13(path).size <= MAX_SCENARIO_BYTES && REALTIME.test(readFileSync11(path, "utf8")),
   false
 );
 var nodeWarning = (names2, node) => {
@@ -9054,7 +9064,7 @@ var runBrowser = async (context, step7) => {
 };
 
 // src/sim/io/browser/test-files.ts
-import { existsSync as existsSync17, lstatSync as lstatSync14, readFileSync as readFileSync13 } from "node:fs";
+import { existsSync as existsSync17, lstatSync as lstatSync14, readFileSync as readFileSync12 } from "node:fs";
 import { join as join35 } from "node:path";
 var MAX_JSON = 1024 * 1024;
 var readText2 = (path, what) => {
@@ -9062,7 +9072,7 @@ var readText2 = (path, what) => {
     if (lstatSync14(path).size > MAX_JSON) {
       throw new BrowserFail("files", `${what} is larger than 1 MB`);
     }
-    return readFileSync13(path, "utf8");
+    return readFileSync12(path, "utf8");
   });
   if (read3.ok) return read3.value;
   if (read3.error instanceof BrowserFail) throw read3.error;
@@ -9759,7 +9769,7 @@ var runScenario = async (context, { name, scenario }, out) => {
 };
 
 // src/sim/io/compare/drift.ts
-import { readdirSync as readdirSync12, readFileSync as readFileSync14 } from "node:fs";
+import { readdirSync as readdirSync12, readFileSync as readFileSync13 } from "node:fs";
 import { join as join37 } from "node:path";
 
 // src/sim/io/scenarios/run-env.ts
@@ -9799,7 +9809,7 @@ var keptFor = (root2, { record: record3 }, asked2) => {
   const run3 = propertyOf(record3, "run");
   if (typeof run3 !== "string") throw new TypeError("the run of a record is not a name");
   const file = join37(cacheDir(root2), run3, scenario, `calls-${api}.json`);
-  const read3 = attempt(() => readFileSync14(file, "utf8"));
+  const read3 = attempt(() => readFileSync13(file, "utf8"));
   const what = `what the ${api} mock answered in ${scenario}`;
   if (!read3.ok) {
     throw new SimRefusal(
@@ -10685,7 +10695,7 @@ var simRun = async (env, { args, out, io = {} }) => {
 };
 
 // src/sim/io/compare/captures.ts
-import { readFileSync as readFileSync15 } from "node:fs";
+import { readFileSync as readFileSync14 } from "node:fs";
 import { join as join45 } from "node:path";
 
 // src/sim/compare/verdict.ts
@@ -10748,7 +10758,7 @@ var verdictOf3 = (compared3, rules) => {
 var seenBy2 = (folder, scenario, step7) => {
   const text = () => {
     try {
-      return readFileSync15(join45(folder, `${String(step7["label"])}.json`), "utf8");
+      return readFileSync14(join45(folder, `${String(step7["label"])}.json`), "utf8");
     } catch (error) {
       throw new SimRefusal(
         `what ${scenario} step ${String(step7["n"])} saw is missing from .phaseproof/cache/sim/. Run it again`,
@@ -10926,7 +10936,7 @@ var envFiles = (root2) => {
 };
 
 // src/sim/io/environment/secrets.ts
-import { lstatSync as lstatSync15, readFileSync as readFileSync16, statSync as statSync6 } from "node:fs";
+import { lstatSync as lstatSync15, readFileSync as readFileSync15, statSync as statSync6 } from "node:fs";
 import { join as join48 } from "node:path";
 var MAX_ENV_BYTES = 256 * 1024;
 var isStillThere = (file, error) => {
@@ -10939,7 +10949,7 @@ var textOf2 = (file) => {
     if (!statSync6(file).isFile() || statSync6(file).size > MAX_ENV_BYTES) {
       throw new Error("too large");
     }
-    return { text: readFileSync16(file, "utf8") };
+    return { text: readFileSync15(file, "utf8") };
   } catch (error) {
     return { isUnread: isStillThere(file, error) };
   }
@@ -11442,7 +11452,7 @@ var proofOf = (compared3, { approval, at: at4 }) => {
 };
 
 // src/proof/io/out.ts
-import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync16, mkdirSync as mkdirSync16, readFileSync as readFileSync17 } from "node:fs";
+import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync16, mkdirSync as mkdirSync16, readFileSync as readFileSync16 } from "node:fs";
 import { readdirSync as readdirSync14, realpathSync as realpathSync7, rmdirSync, rmSync as rmSync13, statSync as statSync7, writeFileSync as writeFileSync10 } from "node:fs";
 import { spawnSync as spawnSync10 } from "node:child_process";
 import { dirname as dirname9, isAbsolute as isAbsolute7, join as join49, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
@@ -11454,7 +11464,7 @@ var isOurs = (value2) => typeof value2 === "string" && OURS.test(value2);
 var marked = (dir) => readOrDefault(() => {
   const file = join49(dir, MARKER);
   if (!lstatSync16(file).isFile()) return null;
-  const files = field(parseJson(readFileSync17(file, "utf8")), "files");
+  const files = field(parseJson(readFileSync16(file, "utf8")), "files");
   return Array.isArray(files) && files.every(isOurs) ? files : null;
 }, null);
 var checkIgnored = ({ home, dir, files }, no) => {
@@ -11599,7 +11609,7 @@ var judgeProof = (root2, phase) => {
 };
 
 // src/proof/io/write.ts
-import { lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync19, renameSync as renameSync2 } from "node:fs";
+import { lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync18, renameSync as renameSync2 } from "node:fs";
 import { rmSync as rmSync15, statSync as statSync9, writeFileSync as writeFileSync11 } from "node:fs";
 import { join as join57 } from "node:path";
 
@@ -12924,10 +12934,10 @@ var capText = (text) => {
 };
 
 // src/stack/io/read-file.ts
-import { readFileSync as readFileSync18 } from "node:fs";
+import { readFileSync as readFileSync17 } from "node:fs";
 var BINARY = "it looks binary, or it is in an encoding that is not read (UTF-8 and UTF-16 with a byte order mark are)";
 var readFileText = (file) => {
-  const bytes = attempt(() => readFileSync18(file));
+  const bytes = attempt(() => readFileSync17(file));
   if (!bytes.ok) return { ok: false, reason: "the file could not be opened" };
   const text = decode(bytes.value).replace(/\r\n/g, "\n");
   return text.includes("\0") ? { ok: false, reason: BINARY } : { ok: true, text };
@@ -14733,7 +14743,7 @@ var proofDir = (root2) => ppPath(root2, "proof");
 var reportDir = (root2, phase) => join57(proofDir(root2), `phase-${phase}`);
 var zipFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.zip`);
 var singleFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.html`);
-var templateText = (name) => toLf(readFileSync19(pluginFile("templates", "proof", name), "utf8"));
+var templateText = (name) => toLf(readFileSync18(pluginFile("templates", "proof", name), "utf8"));
 var reportId = (record3) => sha256(JSON.stringify([field(record3, "runs"), field(record3, "phase")])).slice(0, 16);
 var ownFolder = (root2) => {
   const dir = proofDir(root2);
@@ -14801,7 +14811,7 @@ var dataOf = ({ dir, assetFiles }, n) => {
   const file = assetFiles[n];
   if (!file) return null;
   const kind = file.endsWith(".webm") ? "video/webm" : "image/png";
-  return `data:${kind};base64,${readFileSync19(join57(dir, file)).toString("base64")}`;
+  return `data:${kind};base64,${readFileSync18(join57(dir, file)).toString("base64")}`;
 };
 var writeSingle = (root2, report5, { limit = SINGLE_LIMIT } = {}) => {
   const { dir, page, files } = report5;
@@ -14820,7 +14830,7 @@ var writeZip = (root2, report5) => {
   const file = zipFile(root2, phase);
   const entries2 = report5.files.map((name) => ({
     name: `proof-phase-${phase}/${name}`,
-    data: readFileSync19(join57(report5.dir, name))
+    data: readFileSync18(join57(report5.dir, name))
   }));
   writeFileSync11(file, zip(entries2));
   return file;
@@ -15036,6 +15046,7 @@ var unchanged = (root2, phase) => {
 var openToGate = (root2, phase, tools) => {
   hostsInPlace(root2, tools.hostProblems);
   if (!existsSync21(approvalFile(root2, phase))) refuse(`phase ${phase} was never approved`);
+  if (!loadApproval(root2, phase)) refuse(damagedApproval(phase));
   oneFolder(root2, phase);
   if (existsSync21(blockFile(root2, phase))) {
     refuse(`phase ${phase} is blocked. The owner has to approve it again first`);
@@ -15232,8 +15243,18 @@ var stale2 = (tracked) => {
   return [...scope, ...config, ...goneBase(tracked)];
 };
 var approvalCheck = (tracked) => {
-  const approved = existsSync22(approvalFile(tracked.root, tracked.phase));
-  const locks = lockIssues(tracked.root, tracked.phase).map(approved ? warn3 : fail2);
+  const { root: root2, phase } = tracked;
+  const approved = existsSync22(approvalFile(root2, phase));
+  const locks = lockIssues(root2, phase).map(approved ? warn3 : fail2);
+  if (approved && !loadApproval(root2, phase)) {
+    const file = `.phaseproof/approvals/phase-${phase}.json`;
+    return [
+      ...locks,
+      fail2(
+        `${file} cannot be read, so code is closed until the owner puts it back or approves again`
+      )
+    ];
+  }
   return approved ? [...locks, ...stale2(tracked)] : locks;
 };
 
@@ -15762,7 +15783,7 @@ var refuseStaleEntry = (root2, host) => {
 
 // src/install/io/write-host.ts
 import { mkdirSync as mkdirSync18, rmdirSync as rmdirSync2, rmSync as rmSync16, writeFileSync as writeFileSync12 } from "node:fs";
-import { dirname as dirname11, join as join66, relative as relative5 } from "node:path";
+import { join as join66, relative as relative5, sep as sep5 } from "node:path";
 
 // src/install/host-config.ts
 import { join as join65 } from "node:path";
@@ -15849,6 +15870,7 @@ var contentOf2 = (file, before, wanted) => {
   if (file.kind === "skill") return { text: file.text, entry: { kind: "skill", existed: false } };
   return sectionContent(before);
 };
+var inProject = (root2, file) => relative5(root2, file).split(sep5).join("/");
 var createJournal = (root2, write2) => {
   const written3 = [];
   const dirs = [];
@@ -15877,18 +15899,21 @@ var createJournal = (root2, write2) => {
         return !attempt(() => write2(file, before)).ok;
       });
       for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join66(root2, folder)));
-      return lost.map(({ file }) => relative5(root2, file));
+      return lost.map(({ file }) => inProject(root2, file));
     }
   };
+};
+var makeFolders = (root2, path, journal) => {
+  for (const folder of missingDirs(root2, path)) {
+    mkdirSync18(join66(root2, folder));
+    journal.madeDir(folder);
+  }
 };
 var writeOne = (root2, file, { journal, wanted }) => {
   const absolute = join66(root2, file.path);
   const before = readText(absolute);
   const { text, entry: entry2 } = contentOf2(file, before, wanted);
-  for (const folder of missingDirs(root2, file.path)) {
-    mkdirSync18(join66(root2, folder));
-    journal.madeDir(folder);
-  }
+  makeFolders(root2, file.path, journal);
   journal.write(absolute, before, text);
   journal.wrote({ path: file.path, ...entry2, after: sha256(text) });
 };
@@ -15902,8 +15927,8 @@ var writeHost = (root2, { host, files, hosts: hosts2 }, write2 = writeFileSync12
     for (const file of files) writeOne(root2, file, { journal, wanted });
     const record3 = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
     const recordFile3 = hostsFile(root2);
-    mkdirSync18(dirname11(recordFile3), { recursive: true });
     const text = jsonText({ hosts: { ...hosts2, [host]: record3 } });
+    makeFolders(root2, inProject(root2, recordFile3), journal);
     journal.write(recordFile3, readText(recordFile3), text);
   } catch (error) {
     const lost = journal.undo();
@@ -16617,6 +16642,7 @@ var scopeChanged2 = (facts4) => {
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
   "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
+  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
   blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   "scope-changed": scopeChanged2,
   "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
@@ -16634,6 +16660,7 @@ var CALL_WORDS = {
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
   "owner-command": ownerCommand,
+  "too-long": () => "judging this call took too long, so it is refused. Make the command or the patch smaller. If it is an ordinary one, the owner runs /phaseproof:doctor.",
   unreadable: unreadable2,
   "record-file": ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
   "hook-config": ({ path }) => `${path} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`,
@@ -16799,6 +16826,7 @@ var hostsLine = (installed, problems) => {
 // src/cli/io/commands/status.ts
 var approvalState = (root2, phase, isApproved) => {
   if (!isApproved) return "no";
+  if (!loadApproval(root2, phase)) return "damaged, the file cannot be read";
   if (scopeChanged(root2, phase)) return staleScope3(changedSim(root2, phase));
   if (configChanged(root2, phase)) return `stale, ${configWhat(root2)} changed since approval`;
   return "yes";
@@ -16810,7 +16838,7 @@ var standingLines = (root2, phase) => {
   const docs = verdictOf5(root2, phase, "docs");
   const code = verdictOf5(root2, phase, "code");
   const run3 = readJson(runFile(root2, phase), null);
-  const isApproved = loadApproval(root2, phase) !== null;
+  const isApproved = existsSync28(approvalFile(root2, phase));
   const size = field(readJson(approvalFile(root2, phase), {}), "size");
   const checks = run3 ? hasPassed(field(run3, "results")) ? "pass" : "failing" : "not run";
   return [

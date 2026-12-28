@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { attempt, field, needed, parseJson, readOrDefault } from '../../kernel';
 import { readJson, readText } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile, reviewFile, runFile, SCOPE_LINES } from '../../phase';
-import { findRoot, isActive, loadState, lockedTests, phaseDir, scopeText } from '../../phase/io';
+import {
+  findRoot,
+  isActive,
+  loadApproval,
+  loadState,
+  lockedTests,
+  phaseDir,
+  scopeText,
+} from '../../phase/io';
 import { closedReason } from '../../hosts/io';
 import { lastEdit } from '../../gate/io';
 import { parseVerdict } from '../../reviews';
@@ -62,7 +70,9 @@ const stateOf = (root: string, phase: string): string => {
     return 'blocked after two failed code reviews, waiting on the owner';
   }
   if (existsSync(gateFile(root, phase))) return 'gate passed, the next phase needs planning';
-  if (existsSync(approvalFile(root, phase))) return 'approved, building';
+  if (loadApproval(root, phase)) return 'approved, building';
+  if (existsSync(approvalFile(root, phase)))
+    return 'the approval cannot be read, waiting on the owner';
   return 'not approved yet, planning';
 };
 

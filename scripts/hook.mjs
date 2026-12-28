@@ -91,19 +91,49 @@ var deepestResolved = (folders, realOf) => {
 };
 var toForwardSlashes = (path) => path.split(sep).join("/");
 
+// src/kernel/stored.ts
+var isMissing = (value) => value === null || value === void 0;
+var field = (value, key) => {
+  if (isMissing(value)) return void 0;
+  const held = Object(value);
+  return held[key];
+};
+
 // src/kernel/text.ts
 var toLf = (text3) => text3.replace(/\r\n/g, "\n");
 var endWithNewline = (text3) => text3 && !text3.endsWith("\n") ? `${text3}
 ` : text3;
 
+// src/kernel/io/deadline.ts
+import { runInNewContext } from "node:vm";
+var OVER = "ERR_SCRIPT_EXECUTION_TIMEOUT";
+var withinTime = (timeoutMs, run2, late) => {
+  const done = [];
+  const start = () => void done.push(attempt(run2));
+  const ended = attempt(
+    () => runInNewContext("start()", { start }, { timeout: timeoutMs })
+  );
+  const [result] = done;
+  if (result?.ok) return result.value;
+  if (!ended.ok && field(ended.error, "code") === OVER) return late;
+  throw result ? result.error : new Error("it did not run");
+};
+
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var MAX_JSON_LENGTH = 1e7;
-var loadJson = (file) => {
-  const text3 = readFileSync(file, "utf8");
-  if (text3.length > MAX_JSON_LENGTH) throw new Error("too long");
+var refuseSpecial = (file, found) => {
+  if (!found.isFile() && !found.isDirectory()) throw new Error(`${file} is not a file`);
+};
+var readFile = (file) => {
+  refuseSpecial(file, statSync(file));
+  return readFileSync(file, "utf8");
+};
+var readText = (file) => readOrDefault(() => readFile(file), null);
+var MAX_WRITTEN = 3e7;
+var loadJson = (file, maxLength = MAX_WRITTEN) => {
+  const text3 = readFile(file);
+  if (text3.length > maxLength) throw new Error("too long");
   const value = parseJson(text3);
   if (isTooDeep(value)) throw new Error("nested too deep");
   return value;
@@ -111,6 +141,8 @@ var loadJson = (file) => {
 var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text3) => {
   mkdirSync(dirname(file), { recursive: true });
+  const found = attempt(() => statSync(file));
+  if (found.ok) refuseSpecial(file, found.value);
   writeFileSync(file, text3);
 };
 var jsonText = (data) => `${JSON.stringify(data, null, 2)}
@@ -379,7 +411,7 @@ var isWholeAboveZero = (value) => typeof value === "number" && Number.isInteger(
 var limitFindings = (entry) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
-].filter(([field]) => entry[field] !== void 0 && !isWholeAboveZero(entry[field]));
+].filter(([field2]) => entry[field2] !== void 0 && !isWholeAboveZero(entry[field2]));
 var addressFinding = (baseUrl) => {
   const url = readOrDefault(() => new URL(String(baseUrl)), null);
   if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -429,9 +461,9 @@ var fieldFindings = (entry) => {
   if (!fields) {
     return [["kind", `${JSON.stringify(kind)} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry).filter((field) => !fields.includes(field)).map((field) => {
+  const unknown = Object.keys(entry).filter((field2) => !fields.includes(field2)).map((field2) => {
     const known = fields.join(", ");
-    return [field, `is not a setting of a ${kind} provider. Use ${known}`];
+    return [field2, `is not a setting of a ${kind} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };
@@ -442,8 +474,8 @@ var providerProblems = (name6, entry) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields = fieldFindings(entry).map(([field, message]) => ({
-    key: `providers.${name6}.${field}`,
+  const fields = fieldFindings(entry).map(([field2, message]) => ({
+    key: `providers.${name6}.${field2}`,
     message
   }));
   return [...unusable, ...fields];
@@ -538,7 +570,7 @@ var providerProblem = (key, provider, known) => {
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at, message }];
 };
-var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field) => !allowed.fields.includes(field)).map((field) => ({ key: `${key}.${field}`, message: allowed.message }));
+var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
 var entryProblems = (key, entry, known) => {
   const { provider, model, required } = entry;
   const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -726,7 +758,6 @@ var hookConfigFiles = (root) => Object.values(readHosts(root).hosts).flatMap(
 );
 
 // src/phase/io/locks.ts
-import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join3 } from "node:path";
 
 // src/phase/io/records.ts
@@ -747,7 +778,7 @@ var findRoot = (start) => {
 var lockedDigest = (root, path) => {
   const relativePath = toProjectPath(root, path);
   if (!relativePath) return "outside";
-  const read7 = () => sha256(toLf(readFileSync2(join3(root, relativePath), "utf8")));
+  const read7 = () => sha256(toLf(readFile(join3(root, relativePath))));
   return readOrDefault(read7, "missing");
 };
 var changedLocked = (root, phase) => {
@@ -761,13 +792,13 @@ import { readdirSync as readdirSync3 } from "node:fs";
 import { join as join5 } from "node:path";
 
 // src/phase/io/sim.ts
-import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
 var contentDigest = (file, found) => {
-  const bytes = readFileSync3(file);
+  const bytes = readFileSync2(file);
   const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
   return `${found.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
 };
@@ -1194,7 +1225,7 @@ import {
 import { join as join8, resolve as resolve3 } from "node:path";
 
 // src/gate/io/describe.ts
-import { lstatSync as lstatSync4, readFileSync as readFileSync4, readlinkSync as readlinkSync3 } from "node:fs";
+import { lstatSync as lstatSync4, readFileSync as readFileSync3, readlinkSync as readlinkSync3 } from "node:fs";
 import { join as join7 } from "node:path";
 var look = (root, path) => {
   if (typeof path !== "string") return { path, entry: { rel: path, kind: "gone" } };
@@ -1210,7 +1241,7 @@ var look = (root, path) => {
   return { path, entry: { rel: path, kind: "file", size, mtime } };
 };
 var hashed = (root, entry) => {
-  const read7 = attempt(() => sha256(readFileSync4(join7(root, entry.rel))));
+  const read7 = attempt(() => sha256(readFileSync3(join7(root, entry.rel))));
   return read7.ok ? { rel: entry.rel, kind: "file", hash: read7.value } : entry;
 };
 var describeFiles = (root, paths, { total, wantsHash }) => {
@@ -1303,7 +1334,8 @@ var sinceApproval = (root, phase) => {
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!loadApproval(root, phase)) return { kind: "not-approved", facts: { phase } };
+  if (!existsSync5(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root, phase)) return { kind: "approval-damaged", facts: { phase } };
   if (existsSync5(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
@@ -1679,7 +1711,7 @@ import { lstatSync as lstatSync6 } from "node:fs";
 // src/gate/io/locked.ts
 import { existsSync as existsSync6, realpathSync as realpathSync2 } from "node:fs";
 import { join as join9 } from "node:path";
-var GIT_WAIT_MS = 1e4;
+var GIT_WAIT_MS = 2e3;
 var listsPath = (root, paths, path) => paths.some((listed) => samePath(toProjectPath(root, listed) ?? "", path));
 var realPath = (root, path) => {
   const found = attempt(() => realpathSync2.native(join9(root, path)));
@@ -2150,6 +2182,7 @@ var scopeChanged2 = (facts) => {
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
   "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
+  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
   blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   "scope-changed": scopeChanged2,
   "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
@@ -2167,6 +2200,7 @@ var CALL_WORDS = {
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
   "owner-command": ownerCommand,
+  "too-long": () => "judging this call took too long, so it is refused. Make the command or the patch smaller. If it is an ordinary one, the owner runs /phaseproof:doctor.",
   unreadable,
   "record-file": ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
   "hook-config": ({ path }) => `${path} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`,
@@ -2188,8 +2222,10 @@ var hostArg = (argv) => {
 };
 
 // src/hosts/io/judge.ts
+var JUDGE_MS = 7e3;
+var TOO_LONG = { allow: false, refusal: { kind: "too-long", facts: {} } };
 var judge = (call) => {
-  const verdict = judgeCall(call);
+  const verdict = withinTime(JUDGE_MS, () => judgeCall(call), TOO_LONG);
   if (verdict.allow) return ALLOWED;
   return { allow: false, reason: reasonFor(verdict.refusal, call.host ?? "claude") };
 };

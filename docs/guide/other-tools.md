@@ -96,7 +96,7 @@ a terminal window; it does not run from a script, a pipe or an agent's shell.
 
 ### Limits on Codex
 
-- A hook that times out, errors or cannot start lets the call through. A patch went through a hook that hung past its limit.
+- A hook that times out, errors or cannot start lets the call through. A patch went through a hook that hung past its limit. phaseproof refuses a call it could not judge in 7 seconds, before that limit.
 - The hook command is `node` and an absolute path to your clone. A repo checked out elsewhere needs `uninstall codex` and `install codex` again, and `node` has to be on the PATH Codex runs hooks with.
 - A patch is read line by line, ignoring leading spaces. Only exact header lines (`*** Add File: `, `*** Delete File: `, `*** Update File: `, `*** Move to: `) count as paths. A context line shaped exactly like a header is judged too, which can only refuse an honest edit.
 - The hook matches `apply_patch` and shell commands. A file written by an MCP tool is not seen. A shell write is caught after it happens, and only for code that was closed when the command started.

@@ -36,6 +36,7 @@ import { requireActive } from '../context';
 
 const approvalState = (root: string, phase: string, isApproved: boolean): string => {
   if (!isApproved) return 'no';
+  if (!loadApproval(root, phase)) return 'damaged, the file cannot be read';
   if (scopeChanged(root, phase)) return staleScope(changedSim(root, phase));
   if (configChanged(root, phase)) return `stale, ${configWhat(root)} changed since approval`;
   return 'yes';
@@ -55,7 +56,7 @@ const standingLines = (root: string, phase: string): string[] => {
   const docs = verdictOf(root, phase, 'docs');
   const code = verdictOf(root, phase, 'code');
   const run = readJson(runFile(root, phase), null);
-  const isApproved = loadApproval(root, phase) !== null;
+  const isApproved = existsSync(approvalFile(root, phase));
   const size = field(readJson(approvalFile(root, phase), {}), 'size');
   const checks = run ? (hasPassed(field(run, 'results')) ? 'pass' : 'failing') : 'not run';
   return [

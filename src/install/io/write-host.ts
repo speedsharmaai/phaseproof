@@ -1,6 +1,6 @@
 // Writes what was planned and records it, or puts back everything it wrote.
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { attempt, canonicalJson, field, sha256 } from '../../kernel';
 import { jsonText, readText } from '../../kernel/io';
 import { HOST_PLACES } from '../../phase';
@@ -51,6 +51,8 @@ const contentOf = (file: Planned, before: string | null, wanted: Wanted): Conten
   return sectionContent(before);
 };
 
+const inProject = (root: string, file: string): string => relative(root, file).split(sep).join('/');
+
 // What has been written so far, which a failure halfway has to take back. It is the one place that
 // changes while an install runs.
 const createJournal = (root: string, write: Write) => {
@@ -83,21 +85,27 @@ const createJournal = (root: string, write: Write) => {
       });
       // A folder that holds something else by now stays.
       for (const folder of [...dirs].reverse()) attempt(() => rmdirSync(join(root, folder)));
-      return lost.map(({ file }) => relative(root, file));
+      return lost.map(({ file }) => inProject(root, file));
     },
   };
 };
 
-type Writing = { readonly journal: ReturnType<typeof createJournal>; readonly wanted: Wanted };
+type Journal = ReturnType<typeof createJournal>;
+
+type Writing = { readonly journal: Journal; readonly wanted: Wanted };
+
+const makeFolders = (root: string, path: string, journal: Journal): void => {
+  for (const folder of missingDirs(root, path)) {
+    mkdirSync(join(root, folder));
+    journal.madeDir(folder);
+  }
+};
 
 const writeOne = (root: string, file: Planned, { journal, wanted }: Writing): void => {
   const absolute = join(root, file.path);
   const before = readText(absolute);
   const { text, entry } = contentOf(file, before, wanted);
-  for (const folder of missingDirs(root, file.path)) {
-    mkdirSync(join(root, folder));
-    journal.madeDir(folder);
-  }
+  makeFolders(root, file.path, journal);
   journal.write(absolute, before, text);
   journal.wrote({ path: file.path, ...entry, after: sha256(text) });
 };
@@ -126,8 +134,9 @@ export const writeHost = (
     for (const file of files) writeOne(root, file, { journal, wanted });
     const record = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
     const recordFile = hostsFile(root);
-    mkdirSync(dirname(recordFile), { recursive: true });
     const text = jsonText({ hosts: { ...hosts, [host]: record } });
+    // After the text: the record names only the folders of the tool's own files.
+    makeFolders(root, inProject(root, recordFile), journal);
     journal.write(recordFile, readText(recordFile), text);
   } catch (error) {
     const lost = journal.undo();

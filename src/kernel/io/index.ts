@@ -1,8 +1,10 @@
+export { withinTime } from './deadline';
 export {
   ensureLine,
   isDirectory,
   jsonText,
   loadJson,
+  readFile,
   readJson,
   readText,
   writeJson,

@@ -127,7 +127,7 @@ An outside reviewer you allow is sent the phase docs and the diff. A command rev
 
 ## Hosts that fail open
 
-Claude Code, Codex, Copilot and Gemini let a call through in some failures: a hook that times out, errors or cannot start, depending on the tool. A file written by an MCP tool is not seen on Codex, Copilot, Gemini or Antigravity, and on those last three a shell write is not seen at all. Where hooks are disabled there is no gate. [Other tools](other-tools.md) lists each case.
+Claude Code, Codex, Copilot and Gemini let a call through in some failures: a hook that times out, errors or cannot start, depending on the tool. phaseproof refuses a call it could not judge in 7 seconds, so its own work does not reach the tool's limit. A file written by an MCP tool is not seen on Codex, Copilot, Gemini or Antigravity, and on those last three a shell write is not seen at all. Where hooks are disabled there is no gate. [Other tools](other-tools.md) lists each case.
 
 ## The simulation and proof
 

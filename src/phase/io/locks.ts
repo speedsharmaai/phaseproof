@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readOrDefault, sha256, toLf } from '../../kernel';
-import { toProjectPath } from '../../kernel/io';
+import { readFile, toProjectPath } from '../../kernel/io';
 import { lockedOf } from '../parsers';
 import { loadApproval } from './records';
 
 export const lockedDigest = (root: string, path: string): string => {
   const relativePath = toProjectPath(root, path);
   if (!relativePath) return 'outside';
-  const read = (): string => sha256(toLf(readFileSync(join(root, relativePath), 'utf8')));
+  const read = (): string => sha256(toLf(readFile(join(root, relativePath))));
   return readOrDefault(read, 'missing');
 };
 

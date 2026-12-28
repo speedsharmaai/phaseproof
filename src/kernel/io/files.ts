@@ -1,19 +1,30 @@
-import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync, type Stats } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord, isTooDeep, parseJson } from '../json';
 import { attempt, readOrDefault } from '../results';
 import { endWithNewline } from '../text';
 
-export const readText = (file: string): string | null =>
-  readOrDefault(() => readFileSync(file, 'utf8'), null);
+// Reading a pipe waits for a writer that may never come, and a device may have no end. A command
+// can put one where a file was, so only a file is opened.
+const refuseSpecial = (file: string, found: Stats): void => {
+  if (!found.isFile() && !found.isDirectory()) throw new Error(`${file} is not a file`);
+};
 
-// The records and settings are kilobytes. A hook has seconds to answer, and parsing takes them.
-const MAX_JSON_LENGTH = 10_000_000;
+export const readFile = (file: string): string => {
+  refuseSpecial(file, statSync(file));
+  return readFileSync(file, 'utf8');
+};
+
+export const readText = (file: string): string | null => readOrDefault(() => readFile(file), null);
+
+// What a person or an agent writes is kilobytes. Parsing cannot be interrupted, and a hook has
+// seconds to answer.
+const MAX_WRITTEN = 30_000_000;
 
 // Throws for a file that is too long, or nested too deep to be walked.
-export const loadJson = (file: string): unknown => {
-  const text = readFileSync(file, 'utf8');
-  if (text.length > MAX_JSON_LENGTH) throw new Error('too long');
+export const loadJson = (file: string, maxLength = MAX_WRITTEN): unknown => {
+  const text = readFile(file);
+  if (text.length > maxLength) throw new Error('too long');
   const value = parseJson(text);
   if (isTooDeep(value)) throw new Error('nested too deep');
   return value;
@@ -24,6 +35,8 @@ export const readJson = <F>(file: string, fallback: F): unknown =>
 
 export const writeText = (file: string, text: string): void => {
   mkdirSync(dirname(file), { recursive: true });
+  const found = attempt(() => statSync(file));
+  if (found.ok) refuseSpecial(file, found.value);
   writeFileSync(file, text);
 };
 

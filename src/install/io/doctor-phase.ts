@@ -9,6 +9,7 @@ import {
   gateRuns,
   loadConfig,
   phaseDirs,
+  loadApproval,
   scopeChanged,
   scopeText,
 } from '../../phase/io';
@@ -86,7 +87,17 @@ const stale = (tracked: Tracked): Finding[] => {
 
 // A lock that cannot hold stops the approval, so before it this is a failure.
 export const approvalCheck = (tracked: Tracked): Finding[] => {
-  const approved = existsSync(approvalFile(tracked.root, tracked.phase));
-  const locks = lockIssues(tracked.root, tracked.phase).map(approved ? warn : fail);
+  const { root, phase } = tracked;
+  const approved = existsSync(approvalFile(root, phase));
+  const locks = lockIssues(root, phase).map(approved ? warn : fail);
+  if (approved && !loadApproval(root, phase)) {
+    const file = `.phaseproof/approvals/phase-${phase}.json`;
+    return [
+      ...locks,
+      fail(
+        `${file} cannot be read, so code is closed until the owner puts it back or approves again`,
+      ),
+    ];
+  }
   return approved ? [...locks, ...stale(tracked)] : locks;
 };

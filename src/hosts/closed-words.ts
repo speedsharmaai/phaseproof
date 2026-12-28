@@ -32,6 +32,8 @@ export const CLOSED_WORDS: Words<ClosedFacts> = {
     '.phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.',
   'not-approved': ({ phase }) =>
     `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
+  'approval-damaged': ({ phase }) =>
+    `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
   blocked: ({ phase }) =>
     `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   'scope-changed': scopeChanged,

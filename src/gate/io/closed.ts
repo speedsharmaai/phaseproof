@@ -37,8 +37,9 @@ const sinceApproval = (root: string, phase: string): Closed | null => {
 export const closedState = (root: string): Closed | null => {
   const phase = currentPhase(root);
   if (!phase) return { kind: 'no-phase', facts: {} };
-  // An approval that is there and cannot be read says nothing about what was approved.
-  if (!loadApproval(root, phase)) return { kind: 'not-approved', facts: { phase } };
+  if (!existsSync(approvalFile(root, phase))) return { kind: 'not-approved', facts: { phase } };
+  // It says nothing about what was approved, so it approves nothing.
+  if (!loadApproval(root, phase)) return { kind: 'approval-damaged', facts: { phase } };
   if (existsSync(blockFile(root, phase))) return { kind: 'blocked', facts: { phase } };
   return sinceApproval(root, phase);
 };

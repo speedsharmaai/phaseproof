@@ -8,7 +8,8 @@ import { currentPhase, lockedTests } from '../../phase/io';
 import { isTestFile } from '../test-files';
 import { spawnGit } from './git';
 
-const GIT_WAIT_MS = 10_000;
+// Up to three calls, in a hook that has seconds. Without an answer the file counts as committed.
+const GIT_WAIT_MS = 2000;
 
 // 'writable': a locked test that does not exist yet, which the build writes first.
 export type Lock =

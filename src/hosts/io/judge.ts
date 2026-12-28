@@ -1,10 +1,16 @@
 // A tool call judged by the gate and answered in words.
+import type { Verdict } from '../../gate';
 import { closedState, judgeCall, type Call } from '../../gate/io';
+import { withinTime } from '../../kernel/io';
 import { ALLOWED, type Judged } from '../promise';
 import { reasonFor, sentence } from '../wording';
 
+// The shortest time a tool gives the hook is ten seconds. After that the call goes through.
+const JUDGE_MS = 7000;
+const TOO_LONG: Verdict = { allow: false, refusal: { kind: 'too-long', facts: {} } };
+
 export const judge = (call: Call): Judged => {
-  const verdict = judgeCall(call);
+  const verdict = withinTime(JUDGE_MS, () => judgeCall(call), TOO_LONG);
   if (verdict.allow) return ALLOWED;
   return { allow: false, reason: reasonFor(verdict.refusal, call.host ?? 'claude') };
 };

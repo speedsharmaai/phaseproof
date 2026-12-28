@@ -105,11 +105,18 @@ var toLf = (text) => text.replace(/\r\n/g, "\n");
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var MAX_JSON_LENGTH = 1e7;
-var loadJson = (file) => {
-  const text = readFileSync(file, "utf8");
-  if (text.length > MAX_JSON_LENGTH) throw new Error("too long");
+var refuseSpecial = (file, found) => {
+  if (!found.isFile() && !found.isDirectory()) throw new Error(`${file} is not a file`);
+};
+var readFile = (file) => {
+  refuseSpecial(file, statSync(file));
+  return readFileSync(file, "utf8");
+};
+var readText = (file) => readOrDefault(() => readFile(file), null);
+var MAX_WRITTEN = 3e7;
+var loadJson = (file, maxLength = MAX_WRITTEN) => {
+  const text = readFile(file);
+  if (text.length > maxLength) throw new Error("too long");
   const value = parseJson(text);
   if (isTooDeep(value)) throw new Error("nested too deep");
   return value;
@@ -117,6 +124,8 @@ var loadJson = (file) => {
 var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
+  const found = attempt(() => statSync(file));
+  if (found.ok) refuseSpecial(file, found.value);
   writeFileSync(file, text);
 };
 var jsonText = (data) => `${JSON.stringify(data, null, 2)}
@@ -660,7 +669,6 @@ var signedRoles = (table) => table.map(({ role: role2, model, effort, outside, f
 });
 
 // src/phase/io/locks.ts
-import { readFileSync as readFileSync2 } from "node:fs";
 import { join as join3 } from "node:path";
 
 // src/phase/io/records.ts
@@ -681,7 +689,7 @@ var findRoot = (start) => {
 var lockedDigest = (root, path) => {
   const relativePath = toProjectPath(root, path);
   if (!relativePath) return "outside";
-  const read = () => sha256(toLf(readFileSync2(join3(root, relativePath), "utf8")));
+  const read = () => sha256(toLf(readFile(join3(root, relativePath))));
   return readOrDefault(read, "missing");
 };
 var changedLocked = (root, phase) => {
@@ -695,13 +703,13 @@ import { readdirSync as readdirSync3 } from "node:fs";
 import { join as join5 } from "node:path";
 
 // src/phase/io/sim.ts
-import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2 } from "node:fs";
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
 import { join as join4 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
 var contentDigest = (file, found) => {
-  const bytes = readFileSync3(file);
+  const bytes = readFileSync2(file);
   const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
   return `${found.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
 };
@@ -960,7 +968,8 @@ var sinceApproval = (root, phase) => {
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!loadApproval(root, phase)) return { kind: "not-approved", facts: { phase } };
+  if (!existsSync2(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root, phase)) return { kind: "approval-damaged", facts: { phase } };
   if (existsSync2(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
@@ -1004,6 +1013,7 @@ var scopeChanged2 = (facts) => {
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
   "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
+  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
   blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   "scope-changed": scopeChanged2,
   "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
@@ -1021,6 +1031,7 @@ var CALL_WORDS = {
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
   "owner-command": ownerCommand,
+  "too-long": () => "judging this call took too long, so it is refused. Make the command or the patch smaller. If it is an ordinary one, the owner runs /phaseproof:doctor.",
   unreadable,
   "record-file": ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
   "hook-config": ({ path }) => `${path} holds the hook phaseproof installed. The owner changes it with phaseproof uninstall and install, not the agent.`,

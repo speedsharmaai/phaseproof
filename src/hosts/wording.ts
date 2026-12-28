@@ -28,6 +28,8 @@ const CALL_WORDS: Words<CallFacts> = {
   'online-command': ({ typed }) =>
     `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,
   'owner-command': ownerCommand,
+  'too-long': () =>
+    'judging this call took too long, so it is refused. Make the command or the patch smaller. If it is an ordinary one, the owner runs /phaseproof:doctor.',
   unreadable,
   'record-file': ({ path }) => `${path} is written by the phaseproof script, not by hand.`,
   'hook-config': ({ path }) =>

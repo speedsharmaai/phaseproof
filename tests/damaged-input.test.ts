@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ownerAction } from './internals/lib/owner.mjs';
+import { snapshot, storeDir, verify } from './internals/lib/shell.mjs';
+import { withinTime, writeText } from './internals/kernel/io/index.mjs';
 import { isSkipLine } from './internals/lib/tests-guard.mjs';
 import { planFor, writeHost } from './internals/lib/install.mjs';
 import { loadRuns } from './internals/proof/index.mjs';
@@ -119,21 +121,79 @@ test('a line that switches tests off is found behind any number of brackets', ()
   assert.equal(isSkipLine('ATest.java', '@Test(a) enabled = false'), false);
 });
 
-test('an approval that cannot be read leaves code closed', (t) => {
+test('work that never gets done is ended, and an answer or an error comes through as it is', () => {
+  const never = (): boolean => /^(a+)+$/.test(`${'a'.repeat(60)}b`);
+  assert.equal(withinTime(100, never, 'late'), 'late');
+  assert.equal(withinTime(5000, () => 'done', 'late'), 'done');
+  assert.throws(() => withinTime(5000, () => assert.fail('mine'), 'late'), /mine/);
+});
+
+test('a call that takes too long to judge is refused', (t) => {
+  const root = gitProject(t);
+  const listed = Array.from({ length: 10_000 }, (_, n) => `tests/locked-${n}.test.js`);
+  put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Locked tests:** ${listed.join(', ')}\n`);
+  const files = Array.from({ length: 10_000 }, (_, n) => `*** Add File: docs/${n}.md\n+x\n`);
+  const command = `*** Begin Patch\n${files.join('')}*** Add File: src/a.js\n+x\n*** End Patch`;
+  assert.match(hookAnswer(root, 'apply_patch', { command }, '--host', 'codex'), /took too long, so it is refused/);
+});
+
+const noPipes = process.platform === 'win32' && 'Windows has no named pipes in a folder';
+test('a pipe where a file was does not hold the hook up', { skip: noPipes }, (t) => {
+  const pipeAt = (root: string, file: string): void => {
+    rmSync(join(root, file), { force: true });
+    assert.equal(spawnSync('mkfifo', [join(root, file)]).status, 0);
+  };
+  const files = [CONFIG, 'phases/phase-01-auth/scope.md', '.phaseproof/state.json', APPROVAL];
+  for (const file of files) {
+    const root = approved(t);
+    assert.equal(writeAnswer(root), '');
+    pipeAt(root, file);
+    assert.match(writeAnswer(root), /"deny"/, file);
+  }
+  const root = gitProject(t);
+  put(root, 'tests/a.test.js', 'x');
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Locked tests:** tests/a.test.js\n');
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  pipeAt(root, 'tests/a.test.js');
+  assert.match(writeAnswer(root), /tests\/a\.test\.js changed after phase 01 was approved/);
+  pipeAt(root, '.phaseproof/cache.json');
+  assert.throws(() => writeText(join(root, '.phaseproof/cache.json'), 'x'), /is not a file/);
+});
+
+test('an approval that cannot be read approves nothing', (t) => {
   for (const damaged of ['{', '[]', '', `{"size":"full","x":${nested(1001)}}`]) {
     const root = approved(t);
     assert.equal(isWriteAllowed(root), true);
     put(root, APPROVAL, damaged);
-    assert.equal(isWriteAllowed(root), false, damaged.slice(0, 20));
-    assert.match(cli(root, 'status').out, /approved\s+no/);
+    put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: PASS\n');
+    assert.match(writeAnswer(root), /approvals\/phase-01\.json cannot be read/, damaged.slice(0, 20));
+    assert.match(cli(root, 'status').out, /approved\s+damaged/);
+    assert.match(cli(root, 'doctor').out, /FAIL .*phase-01\.json cannot be read/);
+    const gate = cli(root, 'gate', '01');
+    assert.equal(gate.code, 1);
+    assert.match(gate.err, /phase-01\.json cannot be read/);
+    assert.equal(cli(root, 'approve', '01').code, 0);
+    assert.equal(isWriteAllowed(root), true);
   }
 });
 
 test('a config longer than any real one counts as broken, before it is parsed', (t) => {
   const root = approved(t);
-  put(root, CONFIG, `{"checks":["true"],"x":[${'[],'.repeat(3_500_000)}[]]}`);
+  put(root, CONFIG, `{"checks":["true"],"x":[${'[],'.repeat(10_000_000)}[]]}`);
   assert.match(writeAnswer(root), /config\.json changed after phase 01 was approved/);
   assert.match(cli(root, 'doctor').out, /config\.json cannot be read as JSON .*too long/);
+});
+
+test('the record of a very large folder still shows what a command changed', (t) => {
+  const root = gitProject(t);
+  snapshot(root, 'one', { background: false });
+  const folder = `${storeDir(root)}`;
+  const [name] = readdirSync(folder);
+  const file = join(folder, `${name}`);
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...record, padding: 'x'.repeat(31_000_000) }));
+  put(root, 'src/a.js', 'changed');
+  assert.deepEqual(verify(root, 'one')?.changed, ['src/a.js']);
 });
 
 test('the flag counts only in the command that runs the script', () => {
@@ -305,4 +365,10 @@ test('an install whose write fails half way puts every file back, and names one 
   assert.throws(() => writeHost(root, install, failsAlways), /could not be put back: .*hosts\.json$/);
   assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
   assert.equal(existsSync(join(root, '.codex')), false);
+  const first = gitProject(t);
+  rmSync(join(first, '.phaseproof/approvals'), { recursive: true, force: true });
+  const inFirst = { ...install, files: planFor(first, 'codex'), hosts: {} };
+  const failsLast = (file: string, text: string): void => (file === join(first, HOSTS) ? assert.fail('full') : writeFileSync(file, text));
+  assert.throws(() => writeHost(first, inFirst, failsLast), /was put back/);
+  assert.equal(existsSync(join(first, '.phaseproof/approvals')), false);
 });
