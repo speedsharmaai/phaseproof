@@ -2,7 +2,13 @@ import { unzip } from './leaks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { put, tempProject } from './helpers';
-import { approvalId, isProofRecord, proofOf, sealedFacts } from '../src/proof/record';
+import {
+  approvalId,
+  isProofRecord,
+  proofOf,
+  sealedFacts,
+  type Compared,
+} from '../src/proof/record';
 import { asJson, clip, duration, plainProblem, when } from '../src/proof/page/format';
 import { badge, changedBadge, table } from '../src/proof/page/pieces';
 import { crc32, zip } from '../src/proof/zip';
@@ -14,8 +20,11 @@ import { ReportRefusal } from '../src/proof/refusal';
 import { judgeProof, writeProof } from '../src/proof/io/record';
 import { simHash } from '../src/phase';
 import { stepItem } from '../src/proof/page/step';
+import type { RunRecord } from '../src/sim/scenarios/run-record';
+import { dig } from './guards';
+import { reportCase, runRecord } from './records';
 
-const refuses = (args, message = USAGE) =>
+const refuses = (args: string[], message = USAGE) =>
   assert.throws(
     () => parseProofArgs(args),
     (e) => e instanceof ReportRefusal && e.message === message,
@@ -23,7 +32,7 @@ const refuses = (args, message = USAGE) =>
   );
 
 // Read back from the zip's directory, with each entry's check sum compared.
-const zipEntries = (bytes) => {
+const zipEntries = (bytes: Buffer) => {
   assert.equal(bytes.readUInt32LE(bytes.length - 22), 0x06054b50);
   return unzip(bytes).map(({ name, data, crc, method }) => {
     assert.equal(crc32(data), crc);
@@ -140,7 +149,7 @@ test('badges, a table and the parts of a case are drawn only for what there is',
   assert.equal(htmlOf(changedBadge('gone')), '<span class="badge warn">Gone</span>');
   assert.equal(table({ headers: ['a'], rows: [] }), '');
   assert.ok(
-    htmlOf(table({ headers: ['<a>'], rows: [['<b>']], isStacking: false })).includes(
+    htmlOf(markup`${table({ headers: ['<a>'], rows: [['<b>']], isStacking: false })}`).includes(
       '<table><thead><tr><th scope="col">&lt;a&gt;</th></tr></thead><tbody>\n<tr><td data-label="&lt;a&gt;">&lt;b&gt;</td></tr>',
     ),
   );
@@ -157,13 +166,14 @@ test('badges, a table and the parts of a case are drawn only for what there is',
   assert.ok(
     step.startsWith('<li class="notrun"><p>s (tidying up)</p>') && !step.includes('<details>'),
   );
-  const found = { shots: [], videos: [], traces: [] };
+  const found = reportCase();
   assert.equal(
     evidence(found, () => null),
     '',
   );
   const shot = { name: 'n', status: 'gone', before: null, after: null, diff: null };
-  assert.ok(htmlOf(evidence({ ...found, shots: [shot] }, () => null)).includes('No picture'));
+  const drawn = evidence(reportCase<number>({ shots: [shot] }), () => null);
+  assert.ok(htmlOf(markup`${drawn}`).includes('No picture'));
 });
 
 test('a stored value is read by name, and what has to be there is not passed over', () => {
@@ -184,20 +194,17 @@ test('a stored value is read by name, and what has to be there is not passed ove
   for (const other of [['a'], {}, 5, null]) assert.throws(() => textValue(other), TypeError);
 });
 
-const ran = (change = {}) => ({
-  record: {
-    run: 'r',
-    counts: true,
-    online: undefined,
-    seal: { start: { sealed: true }, end: { sealed: true } },
+const ran = (change: Partial<RunRecord> = {}) => ({
+  record: runRecord({
     fingerprint: { before: 'f', after: 'f' },
-    sim: { after: 's' },
+    sim: { before: '', after: 's', signed: true },
     images: { app: { id: 'i', how: 'built', ref: '' } },
     ...change,
-  },
+  }),
+  dir: 'd',
 });
 const stamp = { approval: { phase: '01' }, at: 'now' };
-const compared = (change = {}) => ({
+const compared = (change: Partial<RunRecord> = {}): Compared => ({
   phase: '01',
   runs: [ran(), ran(), ran(change)],
   results: [
@@ -224,20 +231,24 @@ test('a proof record says what the runs showed and which approval they were made
     'changed',
   ]);
   assert.deepEqual(
-    [record.result, record.fingerprint, record.changed, record.images.after],
+    [record.result, record.fingerprint, record.changed, dig(record, 'images', 'after')],
     ['pass', 'f', ['a'], { app: { id: 'i', how: 'built' } }],
   );
   assert.equal(record.approval, approvalId(stamp.approval));
   assert.equal(proofOf(compared({ counts: false }), stamp).result, 'fail');
   assert.equal(proofOf({ ...compared(), problems: ['x'] }, stamp).result, 'fail');
-  assert.equal(sealedFacts([ran({ browser: { sealed: false } })]).browser, false);
-  assert.equal(sealedFacts([ran({ online: {} })]).containers, false);
+  assert.equal(
+    sealedFacts([ran({ browser: { mode: 'host', sealed: false, note: '' } })]).browser,
+    false,
+  );
+  assert.equal(sealedFacts([ran({ online: { addresses: {} } })]).containers, false);
 });
 
 test('a record of the wrong shape is not taken for a proof record', () => {
   const record = proofOf(compared(), stamp);
+  const copy = { ...record };
   assert.ok(isProofRecord(record, '01'));
-  assert.ok(!isProofRecord(record, '02'));
+  assert.ok(!isProofRecord({ ...copy }, '02'));
   const wrong = [
     { result: 'PASS' },
     { sealed: null },
@@ -251,17 +262,21 @@ test('a record of the wrong shape is not taken for a proof record', () => {
     { problems: {} },
   ];
   for (const change of wrong)
-    assert.ok(!isProofRecord({ ...record, ...change }, '01'), JSON.stringify(change));
+    assert.ok(!isProofRecord({ ...copy, ...change }, '01'), JSON.stringify(change));
   assert.ok(!isProofRecord(null, '01') && !isProofRecord([], '01'));
 });
 
 test('a proof run of a sim/ the owner did not sign is stale, and one of the signed sim/ is judged on its runs', (t) => {
   const root = tempProject(t);
   const moved = { fingerprint: { before: 'a', after: 'b' } };
-  const judged = (sim) => {
+  const judged = (sim: string) => {
     const approval = { phase: '01', proof: { files: {} } };
     put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify(approval));
-    writeProof(root, approval, compared({ ...moved, sim: { after: sim } }));
+    writeProof(
+      root,
+      approval,
+      compared({ ...moved, sim: { before: '', after: sim, signed: true } }),
+    );
     return judgeProof(root, '01');
   };
   const other = judged('other');

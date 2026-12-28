@@ -4,7 +4,6 @@ import {
   appendFileSync,
   copyFileSync,
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -16,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSecrets, envFiles } from '../src/sim/io';
-import { makeRedactor, ordinary, variants } from '../src/kernel';
+import { makeRedactor, ordinary, setField, textValue, variants } from '../src/kernel';
 import { parseEnv } from '../src/sim';
 import { render } from '../src/proof/page/render';
 import { esc } from './proof-calls';
@@ -25,10 +24,13 @@ import { checkOut, writeReport, writeSingle } from './proof-calls';
 import { crc32, zip } from '../src/proof/zip';
 import { parseProofArgs } from '../src/proof/args';
 import { proofFile } from '../src/proof/io/record';
-import { cli, commitAll, put, readAll, tempProject, range } from './helpers';
+import { put, readAll, tempProject, range } from './helpers';
 import { PROOF, ask, assets, folder, page, proof, proofRig } from './proof-rig';
+import type { Model, Step } from '../src/proof/model';
+import { must } from './guards';
+import { reportCase, reportStep } from './records';
 
-const count = (text: string, part) => text.split(part).length - 1;
+const count = (text: string, part: string) => text.split(part).length - 1;
 const fixture = fileURLToPath(new URL('./fixtures/env.fixture', import.meta.url));
 const SECRET = 'zq7Hk2+pLm/9xWv';
 
@@ -36,7 +38,7 @@ test('a recorded run of 9 cases: 9 case blocks with their titles, text shown as 
   const scenarios = Object.fromEntries(
     Array.from({ length: 8 }, (_, i) => [`case-${i}`, ask(`/c${i}`, `Case number ${i} answers.`)]),
   );
-  scenarios['case-0'] = ask('/c0', 'Type <script>alert("x")</script> in the box.');
+  setField(scenarios, 'case-0', ask('/c0', 'Type <script>alert("x")</script> in the box.'));
   const rig = await proofRig(t, {
     scenarios,
     browser: true,
@@ -61,12 +63,13 @@ test('a recorded run of 9 cases: 9 case blocks with their titles, text shown as 
   );
   assert.equal(count(html, '<video '), 1, 'the video of the new code only');
   for (const [, src] of html.matchAll(/src="([^"]+)"/g))
-    assert.ok(existsSync(join(folder(rig.root), src)), src);
+    assert.ok(existsSync(join(folder(rig.root), textValue(src))), src);
   assert.match(r.out, /verdict: PASSED\. 9 of 9 cases passed\./);
   assert.ok(r.out.includes(`report: ${join(folder(rig.root), 'index.html')}`));
 
-  const [, csp] = /Content-Security-Policy" content="([^"]+)"/.exec(html);
-  const hashOf = (tag) =>
+  const [, policy] = must(/Content-Security-Policy" content="([^"]+)"/.exec(html));
+  const csp = textValue(policy);
+  const hashOf = (tag: string) =>
     `sha256-${createHash('sha256')
       .update(html.slice(html.indexOf(`<${tag}>`) + tag.length + 2, html.indexOf(`</${tag}>`)))
       .digest('base64')}`;
@@ -284,7 +287,7 @@ test('--out writes only into a folder of its own, outside the project or ignored
     'inside the project where git ignores it',
   );
 
-  const no = (wanted, why) =>
+  const no = (wanted: string, why: RegExp) =>
     assert.throws(() => checkOut(rig.root, wanted, ['index.html']), why, wanted);
   no(join(rig.root, 'report'), /git does not ignore it, so the report would count as changed code/);
   no(rig.root, /holds the project/);
@@ -443,14 +446,15 @@ test('1 MB of hostile text is redacted in under 5 seconds', () => {
   const r = makeRedactor(secrets);
   const t0 = Date.now();
   r.text(
-    `${'a'.repeat(5e5)}${'authorization: '.repeat(2e4)}${'cookie'.repeat(3e4)}${secrets[3].repeat(10)}`,
+    `${'a'.repeat(5e5)}${'authorization: '.repeat(2e4)}${'cookie'.repeat(3e4)}${textValue(secrets[3]).repeat(10)}`,
   );
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
 });
 
 const HOSTILE = '"><img src=x onerror=alert(1)></pre></script><script>alert(2)</script>\'';
-function hostileModel(text: string) {
-  const step = {
+function hostileModel(text: string): Model {
+  const step: Step = {
+    cleanup: false,
     says: text,
     expected: text,
     happened: text,
@@ -508,11 +512,11 @@ function hostileModel(text: string) {
     },
   };
 }
-const draw = (model) =>
+const draw = (model: Model) =>
   render(model, {
     css: 'a{}',
     js: 'x()',
-    src: (n) => (n === 0 ? HOSTILE : null),
+    src: (n: number) => (n === 0 ? HOSTILE : null),
     reportId: HOSTILE,
     replaced: 1,
   });
@@ -525,7 +529,7 @@ test('every value of the page is escaped, in text and in attributes', () => {
   for (const [, value] of html.matchAll(
     / (?:src|alt|data-title|data-report|aria-label|data-label)="([^"]*)"/g,
   ))
-    assert.ok(!/[<>']/.test(value), value);
+    assert.ok(!/[<>']/.test(textValue(value)), value);
   assert.ok(
     html.includes('NOT SEALED') &&
       html.includes('<strong>FAILED</strong>') &&
@@ -545,7 +549,7 @@ test('1 MB values are cut and the page is drawn in under 5 seconds', () => {
 });
 
 test('expected and happened are plain sentences for every kind of step', () => {
-  const table = [
+  const table: [Readonly<Record<string, unknown>>, object, string, string][] = [
     [
       {
         kind: 'request',
@@ -605,7 +609,7 @@ test('expected and happened are plain sentences for every kind of step', () => {
     ],
   ];
   for (const [step, seen, want, got] of table)
-    assert.deepEqual([expected(step), happened(step, seen)], [want, got], step.kind);
+    assert.deepEqual([expected(step), happened(step, seen)], [want, got], textValue(step['kind']));
   assert.equal(happened({ kind: 'run' }, null), 'It held.');
   assert.equal(
     expected({ kind: 'wait', within: 9, poll: { kind: 'run' } }),
@@ -614,25 +618,25 @@ test('expected and happened are plain sentences for every kind of step', () => {
 });
 
 test('the failures table lists the cases that broke something on purpose', () => {
-  const fault = {
+  const fault = reportStep({
     asked: { kind: 'fault', action: 'error' },
     says: 'Payments answers 500.',
     state: 'ok',
-  };
+  });
   const cases = [
-    {
+    reportCase({
       title: 'Held',
       why: 'No order is lost.',
       status: 'passed',
-      steps: [fault, { asked: { kind: 'fault', action: 'restore' }, says: 'Restore.' }],
-    },
-    { title: 'Plain', steps: [{ asked: { kind: 'request' } }] },
-    {
+      steps: [fault, reportStep({ asked: { kind: 'fault', action: 'restore' }, says: 'Restore.' })],
+    }),
+    reportCase({ title: 'Plain', steps: [reportStep({ asked: { kind: 'request' } })] }),
+    reportCase({
       title: 'Broke',
       why: 'w',
       status: 'failed',
-      steps: [fault, { state: 'failed', happened: 'It failed: no.' }],
-    },
+      steps: [fault, reportStep({ state: 'failed', happened: 'It failed: no.' })],
+    }),
   ];
   assert.deepEqual(failureRows(cases), [
     {
@@ -670,10 +674,12 @@ test('a header the run record already hid is not collected again, so the count i
 
 test('the page says a missing check run once, drops markdown from problems, names a video plainly and lets table cells wrap', () => {
   const model = hostileModel('x');
-  model.verdict = 'FAILED';
-  model.problems = ['send changed, and **Changes behaviour:** in the scope does not list it'];
-  model.checks = { results: [], note: 'No check run is recorded for this phase.' };
-  model.cases[0].videos = [{ name: 'send-message-a-person-e29a4-age', asset: 0 }];
+  setField(model, 'verdict', 'FAILED');
+  setField(model, 'problems', [
+    'send changed, and **Changes behaviour:** in the scope does not list it',
+  ]);
+  setField(model, 'checks', { results: [], note: 'No check run is recorded for this phase.' });
+  setField(must(model.cases[0]), 'videos', [{ name: 'send-message-a-person-e29a4-age', asset: 0 }]);
   const html = render(model, {
     css: readFileSync(
       fileURLToPath(new URL('../templates/proof/report.css', import.meta.url)),

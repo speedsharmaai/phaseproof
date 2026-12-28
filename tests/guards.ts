@@ -69,3 +69,7 @@ export const portOf = (server: Server): number => {
   if (address === null || typeof address === 'string') assert.fail('no port to listen on');
   return address.port;
 };
+
+// The same object without one key, for a test that takes a key away.
+export const without = (object: object, key: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(object).filter(([name]) => name !== key));

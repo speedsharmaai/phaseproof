@@ -19,7 +19,7 @@ import { field, isRecord, setField, sha256, textValue } from '../src/kernel';
 import { parsed, put, tempProject, waitFor } from './helpers';
 import type { DockerResult } from '../src/sim';
 import type { NoiseRule } from '../src/sim/environment/manifest-types';
-import { first, last, must, portOf } from './guards';
+import { first, last, must, portOf, without } from './guards';
 import { manifestOf, type Context } from './sim-calls';
 
 const read = (rel: string) =>
@@ -55,9 +55,6 @@ const get = (path: string, extra = {}) => ({
   path,
   ...extra,
 });
-const without = (object: object, key: string) =>
-  Object.fromEntries(Object.entries(object).filter(([name]) => name !== key));
-
 const good = (): Draft => ({
   title: 'T',
   why: 'W',

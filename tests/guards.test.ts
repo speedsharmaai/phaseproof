@@ -63,3 +63,10 @@ test('dig follows the keys, and gives undefined where they stop', () => {
   assert.equal(guard.dig({ a: null }, 'a', 'b'), undefined);
   assert.equal(guard.dig(undefined, 'a'), undefined);
 });
+
+test('without leaves the object as it was and drops only the key named', () => {
+  const whole = { a: 1, b: 2 };
+  assert.deepEqual(guard.without(whole, 'a'), { b: 2 });
+  assert.deepEqual(guard.without(whole, 'gone'), whole);
+  assert.deepEqual(Object.keys(whole), ['a', 'b']);
+});

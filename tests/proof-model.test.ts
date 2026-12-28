@@ -11,11 +11,16 @@ import { loadRuns } from '../src/proof/io/runs';
 import { stepsOf } from '../src/proof/steps';
 import { storedFingerprint } from '../src/proof/stored';
 import { textValue } from '../src/kernel';
+import type { Gathered, CaseRead, ThreeRuns } from '../src/proof/gathered';
+import type { Search } from '../src/proof/redact';
+import type { EvidenceKind, RunRecord } from '../src/sim/scenarios/run-record';
+import { reportCase, runRecord } from './records';
 
-const marking = { text: (v) => `<${v}>`, whole: (v) => `<${v}>`, deep: (v) => v };
+const marked = (value: unknown) => `<${String(value)}>`;
+const marking = { text: marked, whole: marked, deep: (value: unknown) => value };
 
 test('a wait is worded with what it waits for, however the file nests them, up to a limit', () => {
-  const wait = (poll, within = 2) => ({ kind: 'wait', within, poll });
+  const wait = (poll: object, within = 2) => ({ kind: 'wait', within, poll });
   assert.equal(
     expected(wait({ kind: 'called', api: 'pay', method: 'GET', path: '/{{ id }}', count: 1 })),
     'Within 2 seconds: pay receives GET /(the id kept earlier) exactly 1 time.',
@@ -26,9 +31,9 @@ test('a wait is worded with what it waits for, however the file nests them, up t
   );
   assert.equal(expected({ kind: 'wait', within: 2 }), 'Within 2 seconds: It works.');
   assert.equal(expected({ kind: 'fault', service: 'db', action: 'melt' }), 'db melt.');
-  const deep = Array.from({ length: 5000 }).reduce((poll) => wait(poll), { kind: 'run' });
+  const deep = Array.from({ length: 5000 }).reduce<object>((poll) => wait(poll), { kind: 'run' });
   assert.throws(() => expected(deep), RangeError);
-  const nested = Array.from({ length: 5000 }).reduce((poll) => ({ poll }), {});
+  const nested = Array.from({ length: 5000 }).reduce<object>((poll) => ({ poll }), {});
   assert.throws(() => shown(nested, AS_IS), RangeError);
 });
 
@@ -38,12 +43,13 @@ test('a value that has to be text is not turned into one', () => {
   assert.throws(() => expected(null), TypeError);
   assert.throws(() => happened(null, {}), TypeError);
   assert.equal(happened({ kind: 'wait', poll: { kind: 'fault' } }, { seen: 1 }), 'Done.');
-  const redactor = { text: (s) => s, whole: (s) => s, deep: (v) => v, count: 0 };
+  const same = (s: string) => s;
+  const redactor = { text: same, whole: same, deep: (v: unknown) => v, count: 0 };
   assert.throws(() => hideWith(redactor).text(5), TypeError);
   assert.throws(() => hideWith(redactor).whole(undefined), TypeError);
 });
 
-const result = (ok, label = 'step-1') => ({
+const result = (ok: boolean, label = 'step-1') => ({
   label,
   kind: 'run',
   says: 'Run.',
@@ -51,6 +57,13 @@ const result = (ok, label = 'step-1') => ({
   ms: 4,
   ...(ok ? {} : { why: 'exit' }),
 });
+type Read = {
+  readonly ok?: boolean;
+  readonly def?: object;
+  readonly detail?: object;
+  readonly status?: string;
+  readonly steps?: ReturnType<typeof result>[];
+};
 const read = ({
   ok = true,
   def = {
@@ -62,8 +75,8 @@ const read = ({
   detail = { seen: { exit: 0 } },
   status = 'unchanged',
   steps = [result(ok)],
-} = {}) => ({
-  result: { name: 'n', ok, steps },
+}: Read = {}): CaseRead => ({
+  result: { name: 'n', ok, steps, file: 'n.json', def: '' },
   def,
   isAsRun: true,
   compared: { status, changed: [], screens: [] },
@@ -91,11 +104,14 @@ test('the steps are the ones written and then what ran besides, each with what i
   assert.equal(stepsOf(read({ ok: false, detail: {} }), marking)[0]?.happened, 'It failed: exit');
 });
 
-const run = { record: { run: 'r', evidence: [] }, dir: 'd' };
-const context = (listed) => ({ runs: [run, run, run], listed, hide: AS_IS });
+const run = { record: runRecord({ evidence: [] }), dir: 'd' };
+const context = (listed: unknown) => {
+  const runs: ThreeRuns = [run, run, run];
+  return { runs, listed, hide: AS_IS };
+};
 
 test('a case is judged by what ran, what changed and what was listed to change', () => {
-  const of = (change, listed = []) => caseOf(read(change), context(listed));
+  const of = (change: Read, listed: unknown = []) => caseOf(read(change), context(listed));
   assert.deepEqual([of({}).status, of({}).reason, of({}).ms], ['passed', null, 4]);
   assert.equal(of({ ok: false }).status, 'failed');
   assert.equal(of({ status: 'noisy' }).status, 'noisy');
@@ -110,7 +126,7 @@ test('a case is judged by what ran, what changed and what was listed to change',
   assert.deepEqual(namesListed('ab'), ['a', 'b']);
 });
 
-const shot = (sha, kind = 'screenshot') => ({
+const shot = (sha: string, kind = 'screenshot') => ({
   scenario: 'n',
   kind,
   step: 1,
@@ -120,8 +136,11 @@ const shot = (sha, kind = 'screenshot') => ({
 });
 
 test('each evidence file is listed once, in the order the page first needs it', () => {
-  const at = (entries) => ({ record: { run: 'r', evidence: entries }, dir: 'd' });
-  const runs = [
+  const at = (evidence: readonly EvidenceKind[]) => ({
+    record: runRecord({ evidence }),
+    dir: 'd',
+  });
+  const runs: ThreeRuns = [
     at([shot('a')]),
     at([]),
     at([
@@ -136,7 +155,7 @@ test('each evidence file is listed once, in the order the page first needs it', 
     name: 'n',
     hide: AS_IS,
   });
-  const listed = listAssets([found]);
+  const listed = listAssets([reportCase(found)]);
   assert.deepEqual(
     listed.assets.map((a) => [a.sha256[0], a.ext]),
     [
@@ -153,21 +172,8 @@ test('each evidence file is listed once, in the order the page first needs it', 
   assert.throws(() => evidenceOf('shots', { runs, name: 'n', hide: AS_IS }), TypeError);
 });
 
-const stored = (change = {}) => ({
-  record: {
-    run: 'r',
-    counts: true,
-    seal: { start: { sealed: true }, end: { sealed: true } },
-    images: {},
-    used: {},
-    scenarios: [],
-    at: '',
-    commit: null,
-    ...change,
-  },
-  dir: 'd',
-});
-const gathered = (record = {}, change = {}) => ({
+const stored = (change: Partial<RunRecord> = {}) => ({ record: runRecord(change), dir: 'd' });
+const gathered = (record: object = {}, change: Partial<RunRecord> = {}): Gathered => ({
   phase: '01',
   record,
   runs: [stored(), stored(), stored(change)],
@@ -181,7 +187,8 @@ const gathered = (record = {}, change = {}) => ({
 });
 
 test('the verdict and the problems are taken from the record, with only the names in them hidden', () => {
-  const model = (record, change) => chooseModel(gathered(record, change), AS_IS).model;
+  const model = (record?: object, change?: Partial<RunRecord>) =>
+    chooseModel(gathered(record, change), AS_IS).model;
   assert.deepEqual(
     [model().verdict, model().sealed, model().name, model().commit],
     ['PASSED', true, 'Demo', ''],
@@ -192,9 +199,9 @@ test('the verdict and the problems are taken from the record, with only the name
   for (const record of [{ problems: 'p' }, { notRun: 'x' }, { listed: 5 }])
     assert.throws(() => model(record), TypeError, JSON.stringify(record));
   const hide = {
-    text: (v) => (v === 'long name' ? '[2]' : v === 'long' ? '[1]' : v),
-    whole: (v) => v,
-    deep: (v) => v,
+    text: (v: unknown) => (v === 'long name' ? '[2]' : v === 'long' ? '[1]' : v),
+    whole: (v: unknown) => v,
+    deep: (v: unknown) => v,
   };
   assert.deepEqual(
     chooseModel(
@@ -223,8 +230,8 @@ test('what could not be searched for secrets is said once for each kind', () => 
     dropped: 0,
     short: 0,
   };
-  const notes = (found) =>
-    redactionNotes({ ...none, ...found }, { maxEnvFiles: 7, hide: (s) => s });
+  const notes = (found: Partial<Search>) =>
+    redactionNotes({ ...none, ...found }, { maxEnvFiles: 7, hide: (s: string) => s });
   assert.deepEqual(notes({}), []);
   const all = notes({
     unread: Array.from({ length: 12 }, (_, i) => `e${i}`),
@@ -236,7 +243,10 @@ test('what could not be searched for secrets is said once for each kind', () => 
     short: 2,
   });
   assert.equal(all.length, 7);
-  assert.match(textValue(all[0]), /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/);
+  assert.match(
+    textValue(all[0]),
+    /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/,
+  );
   assert.match(textValue(all[2]), /^1 env file skipped, over the limit of 7 \(s\)/);
   assert.match(textValue(all[3]), /^2 env files have a line with more than/);
   assert.match(textValue(all[6]), /^2 entries under "redact" in sim\.json are shorter/);
@@ -263,6 +273,7 @@ test('a text and a whole value each go through their own redaction', () => {
     text: (s) => `text(${s})`,
     whole: (s) => `whole(${s})`,
     deep: (v) => [v],
+    count: 0,
   });
   assert.deepEqual(
     [hide.text('a'), hide.whole('b'), hide.deep('c')],
