@@ -16,11 +16,27 @@ const getIn = (value: unknown, at: readonly string[]): unknown =>
 
 export const hooksAt = (config: unknown, at: unknown): unknown => getIn(config, pathTo(at));
 
-const setIn = (held: Held, at: readonly string[], value: Held): Held => {
-  const [key, ...rest] = at;
-  if (key === undefined) return value;
+type Step = { readonly held: Held; readonly key: string; readonly up: Step | undefined };
+
+const recordIn = (held: Held, key: string): Held => {
   const inner = held[key];
-  return { ...held, [key]: setIn(isRecord(inner) ? inner : {}, rest, value) };
+  return isRecord(inner) ? inner : {};
+};
+
+// A recorded path can be any length, so it is walked down and back up without recursion.
+const setIn = (held: Held, at: readonly string[], value: Held): Held => {
+  const deepest = at.reduce<Step | undefined>(
+    (up, key) => ({ held: up ? recordIn(up.held, up.key) : held, key, up }),
+    undefined,
+  );
+  const built = at.reduceRight<{ readonly value: Held; readonly step: Step | undefined }>(
+    ({ value: inner, step }) => ({
+      value: step ? { ...step.held, [step.key]: inner } : inner,
+      step: step?.up,
+    }),
+    { value, step: deepest },
+  );
+  return built.value;
 };
 
 const isSame = (one: unknown, other: unknown): boolean =>

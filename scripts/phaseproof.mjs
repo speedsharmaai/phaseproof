@@ -15362,11 +15362,23 @@ var pathTo = (at4) => {
 };
 var getIn = (value2, at4) => at4.reduce((held2, key) => isRecord(held2) ? held2[key] : void 0, value2);
 var hooksAt = (config, at4) => getIn(config, pathTo(at4));
-var setIn = (held2, at4, value2) => {
-  const [key, ...rest2] = at4;
-  if (key === void 0) return value2;
+var recordIn = (held2, key) => {
   const inner = held2[key];
-  return { ...held2, [key]: setIn(isRecord(inner) ? inner : {}, rest2, value2) };
+  return isRecord(inner) ? inner : {};
+};
+var setIn = (held2, at4, value2) => {
+  const deepest = at4.reduce(
+    (up2, key) => ({ held: up2 ? recordIn(up2.held, up2.key) : held2, key, up: up2 }),
+    void 0
+  );
+  const built2 = at4.reduceRight(
+    ({ value: inner, step: step7 }) => ({
+      value: step7 ? { ...step7.held, [step7.key]: inner } : inner,
+      step: step7?.up
+    }),
+    { value: value2, step: deepest }
+  );
+  return built2.value;
 };
 var isSame2 = (one, other) => canonicalJson(one) === canonicalJson(other);
 var hasGroup = (list, group2) => Array.isArray(list) && list.some((held2) => isSame2(held2, group2));

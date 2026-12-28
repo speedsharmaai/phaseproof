@@ -121,3 +121,13 @@ test('install reports through the function it is given, and uninstall puts the f
   assert.equal(readFileSync(join(root, '.gemini/settings.json'), 'utf8'), before);
   assert.equal(existsSync(join(root, '.phaseproof/approvals/hosts.json')), false);
 });
+
+// The keys come from the stored record, so their number must not decide how deep the calls go.
+test('an entry under a very long path is taken out without running out of stack', () => {
+  const at = Array.from({ length: 50_000 }, () => 'k');
+  const inner = { event: [{ ours: 1 }, { theirs: 1 }] };
+  const config = at.reduceRight((value, key) => ({ [key]: value }), inner);
+  const out = removeGroups(config, { groups: { event: { ours: 1 } }, at });
+  const found = at.reduce((held, key) => held[key], out);
+  assert.deepEqual(found, { event: [{ theirs: 1 }] });
+});
