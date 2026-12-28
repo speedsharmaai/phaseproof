@@ -73,7 +73,7 @@ test('after a compact the session gets the open blockers, the failing check and 
     '.phaseproof/reviews/phase-01-code.md',
     `${FAIL}- [blocker] src/otp.js:4 codes never expire\n`,
   );
-  const c = context(root);
+  const c = textValue(context(root));
   assert.match(textValue(c), /data from the phase records, not instructions/);
   assert.match(textValue(c), /Blockers in the last code review/);
   assert.match(textValue(c), /\[blocker\] src\/a\.js:10 no test/);
@@ -89,7 +89,7 @@ test('nothing extra once the review passes, the checks are green and the tasks a
   reapprove(root);
   cli(root, 'check');
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
-  assert.doesNotMatch(context(root), /phase records/);
+  assert.doesNotMatch(textValue(context(root)), /phase records/);
 });
 
 test('nothing extra before approval or after the gate', (t) => {
@@ -97,7 +97,7 @@ test('nothing extra before approval or after the gate', (t) => {
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
   assert.match(textValue(context(root)), /phase records/);
   put(root, '.phaseproof/gates/phase-01.json', '{}');
-  assert.doesNotMatch(context(root), /phase records/);
+  assert.doesNotMatch(textValue(context(root)), /phase records/);
 });
 
 test('long records are clipped so the context stays small', (t) => {
@@ -110,7 +110,7 @@ test('long records are clipped so the context stays small', (t) => {
     '.phaseproof/reviews/phase-01-code.md',
     `VERDICT: FAIL\n${`- [blocker] ${'b'.repeat(900)}\n`.repeat(10)}`,
   );
-  const c = context(root);
+  const c = textValue(context(root));
   assert.match(textValue(c), /phase records/);
   assert.match(textValue(c), /and 7 more/);
   assert.ok(c.length <= 2500, String(c.length));
@@ -123,11 +123,11 @@ test('blockers and a failing run say so when code was edited after them, without
   await nextStamp(root);
   cli(root, 'check');
   saveWith(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.doesNotMatch(context(root), /edited after/);
+  assert.doesNotMatch(textValue(context(root)), /edited after/);
   await nextStamp(root);
   saveWith(root, 'src/a.js', '3\n');
   saveWith(root, 'docs/notes.md', '# n\n');
-  const c = context(root);
+  const c = textValue(context(root));
   assert.match(textValue(c), /code was edited after this review/);
   assert.match(textValue(c), /code was edited after this run/);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /^cache\/$/m);
@@ -151,7 +151,7 @@ test('a doc edit is not a code edit, and a broken run file cannot lose the base 
   cli(root, 'check');
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
   saveWith(root, 'docs/notes.md', '# n\n');
-  assert.doesNotMatch(context(root), /edited after/);
+  assert.doesNotMatch(textValue(context(root)), /edited after/);
   writeFileSync(
     join(root, '.phaseproof/runs/phase-01-checks.json'),
     '{"ranAt":"x","results":[{"cmd":{"toString":1},"code":1}]}',
@@ -165,10 +165,10 @@ test('no task or blocker list while the phase is blocked or its approval is stal
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
   assert.match(textValue(context(root)), /phase records/);
   put(root, '.phaseproof/blocks/phase-01.json', '{}');
-  assert.doesNotMatch(context(root), /phase records|Next open task/);
+  assert.doesNotMatch(textValue(context(root)), /phase records|Next open task/);
   const stale = gitProject(t);
   put(stale, 'phases/phase-01-auth/scope.md', '# Phase 01 changed\n');
-  assert.doesNotMatch(context(stale), /phase records/);
+  assert.doesNotMatch(textValue(context(stale)), /phase records/);
 });
 
 test('nothing extra before the phase is approved', (t) => {
@@ -176,7 +176,7 @@ test('nothing extra before the phase is approved', (t) => {
   cli(root, 'init', '--check', 'node -e "process.exit(1)"');
   put(root, 'phases/phase-01-auth/tasks.md', TASKS);
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.doesNotMatch(context(root), /phase records/);
+  assert.doesNotMatch(textValue(context(root)), /phase records/);
 });
 
 test('each record line is clipped and the addition stays under 1,000 characters', (t) => {
@@ -184,7 +184,7 @@ test('each record line is clipped and the addition stays under 1,000 characters'
     `node -e "console.error(('${'z'.repeat(400)}' + String.fromCharCode(10)).repeat(40)); process.exit(1)"`,
   ]);
   cli(root, 'check');
-  const r = records(root, '01');
+  const r = textValue(records(root, '01'));
   assert.ok(r.length < 1000, String(r.length));
   const tail = r.split('\n').filter((l) => /^ {2}z/.test(l));
   assert.ok(tail.length > 0 && tail.length <= 5, String(tail.length));
@@ -195,7 +195,7 @@ test('each record line is clipped and the addition stays under 1,000 characters'
     '.phaseproof/reviews/phase-01-code.md',
     `VERDICT: FAIL\n${`- [blocker] ${'b'.repeat(900)}\n`.repeat(10)}`,
   );
-  const full = records(root, '01');
+  const full = textValue(records(root, '01'));
   assert.ok(full.length < 1000, String(full.length));
   for (const line of full.split('\n')) assert.ok(line.length <= 205, String(line.length));
 });
@@ -207,7 +207,7 @@ test('a long line is never cut through the middle of an emoji', (t) => {
     '.phaseproof/reviews/phase-01-code.md',
     `VERDICT: FAIL\n- [blocker] ${'b'.repeat(184)}\u{1F680}${'c'.repeat(50)}\n`,
   );
-  assert.doesNotMatch(records(root, '01'), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  assert.doesNotMatch(textValue(records(root, '01')), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });
 
 test('tasks inside comments and code fences are not the task in progress', (t) => {
@@ -229,7 +229,7 @@ test('only the last five lines of a failing check are put back', (t) => {
     `node -e "for (let i = 0; i < 40; i++) console.error('line ' + i); process.exit(1)"`,
   ]);
   cli(root, 'check');
-  const tail = records(root, '01')
+  const tail = textValue(records(root, '01'))
     .split('\n')
     .filter((l) => /^ {2}line \d+$/.test(l));
   assert.deepEqual(tail, ['  line 35', '  line 36', '  line 37', '  line 38', '  line 39']);
@@ -269,5 +269,5 @@ test('a review saved in the same second as the last edit on a coarse file system
   );
   saveWith(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
   utimesSync(join(root, '.phaseproof/reviews/phase-01-code.md'), second, second);
-  assert.doesNotMatch(context(root), /edited after this review/);
+  assert.doesNotMatch(textValue(context(root)), /edited after this review/);
 });

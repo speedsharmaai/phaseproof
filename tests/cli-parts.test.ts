@@ -7,27 +7,29 @@ import { changedRoles, initArgs, printed, printedAndRefused, USAGE } from '../sr
 import { COMMANDS } from '../src/cli/io/commands';
 import { createEngine, machineOf, runEnvOf } from '../src/cli/io/engine';
 import { requireActive } from '../src/cli/io/context';
+import { textValue } from '../src/kernel';
+import { dig, must } from './guards';
 
 const context = () => {
-  const said = [];
+  const said: string[] = [];
   return { said, say: (text: string) => said.push(text), io: {}, engine: createEngine(() => {}) };
 };
 
-test('a command returns what to print and its exit code, and prints nothing itself', (t) => {
+test('a command returns what to print and its exit code, and prints nothing itself', async (t) => {
   const root = approvedProject(t);
   const given = context();
-  const result = COMMANDS['status'](root, [], given);
+  const result = await must(COMMANDS['status'])(root, [], given);
   assert.equal(result.code, 0);
-  assert.match(result.out, /^phase 01/);
+  assert.match(textValue(result.out), /^phase 01/);
   assert.deepEqual(given.said, []);
-  assert.deepEqual(COMMANDS['hosts'](root, [], given).code, 0);
+  assert.deepEqual((await must(COMMANDS['hosts'])(root, [], given)).code, 0);
 });
 
-test('check hands back what ran together with its refusal', (t) => {
+test('check hands back what ran together with its refusal', async (t) => {
   const root = approvedProject(t, ['node -e "process.exit(2)"']);
-  const result = COMMANDS['check'](root, [], context());
+  const result = await must(COMMANDS['check'])(root, [], context());
   assert.equal(result.code, 1);
-  assert.match(result.out, /^ {2}FAIL node/);
+  assert.match(textValue(result.out), /^ {2}FAIL node/);
   assert.equal(result.err, 'phaseproof: checks failing');
 });
 
@@ -67,12 +69,13 @@ test('roles set changes the role in a new section and keeps what else its entry 
     builder: [{ model: 'opus', extra: 1, effort: 'low' }, 'kept'],
     other: 2,
   });
-  assert.equal(section.builder[0]?.model, 'haiku');
+  assert.equal(dig(section.builder[0], 'model'), 'haiku');
   assert.deepEqual(changedRoles({}, 'set', ['builder', 'opus']), { builder: { model: 'opus' } });
 });
 
 test('roles refuses what it cannot set, in words', () => {
-  const refused = (args, wanted) => assert.throws(() => changedRoles({}, 'set', args), wanted);
+  const refused = (args: string[], wanted: RegExp) =>
+    assert.throws(() => changedRoles({}, 'set', args), wanted);
   refused(['builder', 'opus', '--effort'], /--effort needs a level/);
   refused(['builder'], /usage: phaseproof roles set/);
   refused(['x', 'opus'], /x is not a role/);
@@ -129,7 +132,7 @@ test('an error becomes a refusal with the same words', () => {
       asRefusal(() => {
         throw error;
       }),
-    (thrown) => thrown !== error && thrown.cause === error,
+    (thrown) => thrown !== error && thrown instanceof Error && thrown.cause === error,
   );
 });
 

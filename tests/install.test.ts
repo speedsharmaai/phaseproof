@@ -18,8 +18,9 @@ import { codexSkill } from '../src/install';
 import { codexSkills, hostProblems } from '../src/install/io';
 import { installedHosts } from '../src/phase/io';
 import { formatHosts, hostsTable } from '../src/install';
-import { cli, commitAll, git, gitProject, put, tempProject } from './helpers';
-import { textValue } from '../src/kernel';
+import { cli, commitAll, git, gitProject, parsed, put, tempProject } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
+import { checked, dig, listOfKind, mapOfKind, must, reasonOf, without } from './guards';
 
 const status = (root: string) => git(root, 'status', '--porcelain');
 const hooksFile = (root: string) => join(root, '.codex/hooks.json');
@@ -39,7 +40,7 @@ test('install shows what it will write, writes the three kinds of file, and reco
   const root = gitProject(t);
   const r = cli(root, 'install', 'codex');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /phaseproof will write \d+ files in this project:\n  \.codex\/hooks\.json/);
+  assert.match(r.out, /phaseproof will write \d+ files in this project:\n {2}\.codex\/hooks\.json/);
   assert.match(r.out, /AGENTS\.md/);
   assert.match(r.out, /nothing in your home folder/);
   assert.match(r.out, /trusted project/);
@@ -59,9 +60,10 @@ test('install shows what it will write, writes the three kinds of file, and reco
       !names.includes('phaseproof-allow'),
   );
   assert.deepEqual(installedHosts(root), ['codex']);
-  const record = JSON.parse(readFileSync(join(root, '.phaseproof/approvals/hosts.json'), 'utf8'))
-    .hosts.codex;
-  assert.ok(record.files.every((f) => /^[0-9a-f]{64}$/.test(f.after)));
+  const stored = readFileSync(join(root, '.phaseproof/approvals/hosts.json'), 'utf8');
+  const hosts = parsed(stored, isRecord);
+  const files = checked(dig(hosts, 'hosts', 'codex', 'files'), listOfKind(isRecord));
+  assert.ok(files.every((f) => /^[0-9a-f]{64}$/.test(textValue(f['after']))));
   assert.deepEqual(hostProblems(root), []);
 });
 
@@ -131,12 +133,13 @@ test('things the user edited are kept and named, and phaseproof still takes out 
   assert.match(u.out, /\.codex\/hooks\.json was edited since install/);
   assert.match(u.out, /phaseproof-status\/SKILL\.md was edited, so it was left in place/);
   assert.match(u.out, /AGENTS\.md was edited since install/);
-  const left = JSON.parse(readFileSync(hooksFile(root), 'utf8'));
+  const left = parsed(readFileSync(hooksFile(root), 'utf8'), isRecord);
+  const after = checked(dig(left, 'hooks', 'PostToolUse'), listOfKind(isRecord));
   assert.deepEqual(
-    left.hooks.PostToolUse.map((g) => g.hooks[0].command),
+    after.map((g) => dig(g, 'hooks', '0', 'command')),
     ['echo mine'],
   );
-  assert.equal(left.hooks.PreToolUse, undefined);
+  assert.equal(dig(left, 'hooks', 'PreToolUse'), undefined);
   assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8').trim(), 'my notes');
   assert.equal(
     readFileSync(join(root, '.agents/skills/phaseproof-status/SKILL.md'), 'utf8'),
@@ -148,15 +151,27 @@ test('things the user edited are kept and named, and phaseproof still takes out 
 test("deleting or changing phaseproof's entry makes approve and gate refuse and name the file", (t) => {
   const root = installed(t);
   const original = readFileSync(hooksFile(root), 'utf8');
-  const config = JSON.parse(original);
-  for (const damage of [
-    (c) => delete c.hooks.PreToolUse,
-    (c) => c.hooks.PreToolUse[0].hooks.push({ type: 'command', command: 'true' }),
-    (c) => (c.hooks.PostToolUse[0].matcher = 'nothing'),
-    (c) => (c.hooks = {}),
+  const config = parsed(original, isRecord);
+  const hooks = checked(config['hooks'], mapOfKind(listOfKind(isRecord)));
+  const withHooks = (changed: object) => ({ ...config, hooks: changed });
+  const pre = must(hooks['PreToolUse']?.[0]);
+  const post = must(hooks['PostToolUse']?.[0]);
+  const added = [
+    ...checked(pre['hooks'], listOfKind(isRecord)),
+    { type: 'command', command: 'true' },
+  ];
+  for (const broken of [
+    withHooks(without(hooks, 'PreToolUse')),
+    withHooks({
+      ...hooks,
+      PreToolUse: [{ ...pre, hooks: added }, ...must(hooks['PreToolUse']).slice(1)],
+    }),
+    withHooks({
+      ...hooks,
+      PostToolUse: [{ ...post, matcher: 'nothing' }, ...must(hooks['PostToolUse']).slice(1)],
+    }),
+    withHooks({}),
   ]) {
-    const broken = JSON.parse(original);
-    damage(broken);
     writeFileSync(hooksFile(root), JSON.stringify(broken));
     for (const command of ['approve', 'gate']) {
       const r = cli(root, command, '01');
@@ -196,14 +211,15 @@ test('the hook refuses file-tool writes to an installed hook config, before and 
   cli(root, 'install', 'codex');
   const d = judge({ root, write: [hooksFile(root)] });
   assert.equal(d.allow, false);
-  assert.match(d.reason, /\.codex\/hooks\.json holds the hook phaseproof installed/);
+  assert.match(reasonOf(d), /\.codex\/hooks\.json holds the hook phaseproof installed/);
   assert.equal(
     judge({ root, host: 'codex', write: [join(root, 'AGENTS.md')] }).allow,
     true,
     'AGENTS.md is advice, not protected',
   );
   cli(root, 'uninstall', 'codex');
-  assert.match(judge({ root, write: [hooksFile(root)] }).reason ?? '', /^$|not approved/);
+  const later = judge({ root, write: [hooksFile(root)] });
+  assert.match(textValue(dig(later, 'reason') ?? ''), /^$|not approved/);
 });
 
 test('install writes nothing when a path is in the way, and says why in words', (t) => {
@@ -254,7 +270,9 @@ test(
     t.after(() => {
       try {
         chmodSync(join(locked, '.codex'), 0o755);
-      } catch {}
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+      }
     });
     const r = cli(locked, 'install', 'codex');
     assert.equal(r.code, 1);
@@ -312,11 +330,17 @@ test('the skills are generated from the Claude ones with the Claude-only parts r
     assert.ok(!/^!`/m.test(s.text), s.name);
     assert.match(s.text, /^This skill was written for a tool with separate agents\./m);
   }
-  const build = skills.find((s) => s.name === 'phaseproof-build').text;
+  const build = must(skills.find((s) => s.name === 'phaseproof-build')).text;
   assert.match(build, /Run `phaseproof review code`; the script fetches the reply/);
   assert.match(build, /phaseproof status/);
-  assert.match(skills.find((s) => s.name === 'phaseproof-phase').text, /phaseproof review docs/);
-  assert.match(skills.find((s) => s.name === 'phaseproof-phase').text, /phaseproof approve NN/);
+  assert.match(
+    must(skills.find((s) => s.name === 'phaseproof-phase')).text,
+    /phaseproof review docs/,
+  );
+  assert.match(
+    must(skills.find((s) => s.name === 'phaseproof-phase')).text,
+    /phaseproof approve NN/,
+  );
   assert.equal(codexSkill('no frontmatter', '/t'), null);
   assert.equal(codexSkill('---\nname: x\n---\nbody', '/t'), null);
   assert.match(
@@ -324,7 +348,7 @@ test('the skills are generated from the Claude ones with the Claude-only parts r
       codexSkill(
         '---\nname: x\ndescription: d\n---\nuse ${CLAUDE_PLUGIN_ROOT}/templates/a.md',
         '/t',
-      )?.text
+      )?.text,
     ),
     /use \/t\/a\.md/,
   );
@@ -353,7 +377,7 @@ test('hosts lists every tool with a level, outside any project, and marks the in
   assert.match(cli(root, 'hosts').out, /Codex CLI\s+\S.*\(installed here\)/);
   assert.match(
     formatHosts([{ name: 'X', level: 'l', blocks: 'b', ported: 'p', cautions: 'c', checked: 'd' }]),
-    /X  l  blocks writes: b\n    ported: p/,
+    /X {2}l {2}blocks writes: b\n {4}ported: p/,
   );
   assert.equal(cli(root, 'hosts', 'extra').code, 1);
 });
@@ -370,7 +394,7 @@ test('doctor names the installed hosts and says when no provider is allowed for 
 
 test('the Codex skills never pass --outside-only, and tell the session to use what the script saves', () => {
   for (const s of codexSkills()) assert.ok(!/outside-only/.test(s.text), s.name);
-  const phase = codexSkills().find((s) => s.name === 'phaseproof-phase').text;
+  const phase = must(codexSkills().find((s) => s.name === 'phaseproof-phase')).text;
   assert.match(phase, /names a provider/);
   assert.match(phase, /run `review docs`, use the review it saves/);
 });
@@ -384,7 +408,7 @@ test('the generated Codex skills name no Claude, no Write or Edit tool and no "S
       s.name,
     );
   }
-  const build = codexSkills().find((s) => s.name === 'phaseproof-build').text;
+  const build = must(codexSkills().find((s) => s.name === 'phaseproof-build')).text;
   assert.match(build, /run `phaseproof review code`\./);
   assert.doesNotMatch(build, /right after the .* review is saved/);
 });
@@ -396,8 +420,8 @@ test('a skill checked out with Windows line endings is still turned into a Codex
   const a = codexSkill(lf, '/t');
   const b = codexSkill(crlf, '/t');
   assert.ok(b, 'a CRLF skill is read');
-  assert.equal(b.name, a.name);
-  assert.equal(b.text, a.text);
+  assert.equal(b.name, must(a).name);
+  assert.equal(b.text, must(a).text);
 });
 
 test(

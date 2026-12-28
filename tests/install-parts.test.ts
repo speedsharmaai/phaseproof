@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { approvedProject, put, tempProject } from './helpers';
+import { approvedProject, parsed, put, tempProject } from './helpers';
 import {
   addedKeys,
   hasGroup,
@@ -15,14 +15,16 @@ import {
 import { codexGroups, installGroups } from '../src/install/host-config';
 import { installHost, uninstallHost } from '../src/install/io';
 import { missingDirs, problemWith } from '../src/install/io/paths';
+import { isRecord, textValue } from '../src/kernel';
+import { dig } from './guards';
 
 const spec = { at: ['hooks'], base: { version: 1 } };
 const groups = { preToolUse: { type: 'command' } };
-const merged = (before) => mergeHooks(before, { groups, file: 'f.json', spec });
+const merged = (before: string | null) => mergeHooks(before, { groups, file: 'f.json', spec });
 
 test('the hook entry goes after what is there, and the file keeps its other keys', () => {
   const before = '{"keep":1,"hooks":{"preToolUse":[{"a":1}],"other":[]}}';
-  assert.deepEqual(JSON.parse(merged(before)), {
+  assert.deepEqual(parsed(merged(before), isRecord), {
     version: 1,
     keep: 1,
     hooks: { preToolUse: [{ a: 1 }, { type: 'command' }], other: [] },
@@ -95,15 +97,16 @@ test('a config counts as before when only the emptied hooks object differs', () 
 test('each tool gets its own shape of hook entry, pointing at the plugin', () => {
   const root = join('plugin', 'dir');
   assert.match(
-    installGroups('gemini', root)['BeforeTool'].hooks[0].command,
+    textValue(dig(installGroups('gemini', root)['BeforeTool'], 'hooks', '0', 'command')),
     /hook\.mjs" --host gemini$/,
   );
-  assert.equal(installGroups('copilot', root)['preToolUse'].timeoutSec, 30);
+  assert.equal(dig(installGroups('copilot', root)['preToolUse'], 'timeoutSec'), 30);
   assert.equal(
-    installGroups('antigravity', root)['PreToolUse'].matcher,
+    dig(installGroups('antigravity', root)['PreToolUse'], 'matcher'),
     '^(write_file|edit_file|run_command)$',
   );
-  assert.match(codexGroups(root)['PostToolUse'].hooks[0].command, /post\.mjs" --host codex$/);
+  const after = dig(codexGroups(root)['PostToolUse'], 'hooks', '0', 'command');
+  assert.match(textValue(after), /post\.mjs" --host codex$/);
 });
 
 test('a path install may not write is named', (t) => {
@@ -127,10 +130,10 @@ test('install reports through the function it is given, and uninstall puts the f
   const root = approvedProject(t);
   const before = '{"hooks":{"BeforeTool":[{"a":1}]}}';
   put(root, '.gemini/settings.json', before);
-  const said = [];
+  const said: string[] = [];
   installHost(root, 'gemini', (text) => said.push(text));
   assert.equal(said.length, 2);
-  assert.match(said[0], /^phaseproof will write 1 file in this project:/);
+  assert.match(textValue(said[0]), /^phaseproof will write 1 file in this project:/);
   assert.equal(said[1], 'gemini installed.');
   uninstallHost(root, 'gemini', (text) => said.push(text));
   assert.equal(said[2], 'gemini uninstalled.');
@@ -142,8 +145,8 @@ test('install reports through the function it is given, and uninstall puts the f
 test('an entry under a very long path is taken out without running out of stack', () => {
   const at = Array.from({ length: 50_000 }, () => 'k');
   const inner = { event: [{ ours: 1 }, { theirs: 1 }] };
-  const config = at.reduceRight((value, key) => ({ [key]: value }), inner);
+  const config = at.reduceRight<Record<string, unknown>>((value, key) => ({ [key]: value }), inner);
   const out = removeGroups(config, { groups: { event: { ours: 1 } }, at });
-  const found = at.reduce((held, key) => held[key], out);
+  const found = dig(out, ...at);
   assert.deepEqual(found, { event: [{ theirs: 1 }] });
 });

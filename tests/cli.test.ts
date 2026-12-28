@@ -4,7 +4,9 @@ import { existsSync } from 'node:fs';
 import { approvalFile, blockFile, gateFile, runFile } from '../src/phase';
 import { loadConfig, loadState } from '../src/phase/io';
 import { readJson } from '../src/kernel/io';
-import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
+import { FAIL, PASS, approvedProject, cli, isList, put, tempProject } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
+import { checked, dig, listOfKind } from './guards';
 
 test('usage without a command, error on an unknown one', (t) => {
   const root = tempProject(t);
@@ -64,7 +66,9 @@ test('check records results and fails on a failing command', (t) => {
   assert.equal(r.code, 1);
   assert.match(r.out, /FAIL node -e "process.exit\(3\)"/);
   assert.deepEqual(
-    readJson(runFile(root, '01')).results.map((x) => x.code),
+    checked(dig(readJson(runFile(root, '01'), null), 'results'), listOfKind(isRecord)).map(
+      (x) => x['code'],
+    ),
     [0, 3],
   );
 });
@@ -85,9 +89,9 @@ test('gate needs approval, a passing code review and green checks', (t) => {
   put(ok, '.phaseproof/reviews/phase-01-code.md', PASS);
   const r = cli(ok, 'gate');
   assert.equal(r.code, 0, r.err);
-  const gate = readJson(gateFile(ok, '01'));
-  assert.equal(gate.checks[0].code, 0);
-  assert.equal(gate.reviews.code.length, 64);
+  const gate = readJson(gateFile(ok, '01'), null);
+  assert.equal(dig(gate, 'checks', '0', 'code'), 0);
+  assert.equal(textValue(dig(gate, 'reviews', 'code')).length, 64);
 });
 
 test('gate re-runs checks itself instead of trusting an old run', (t) => {
@@ -110,7 +114,7 @@ test('next moves on only after the gate', (t) => {
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
   cli(root, 'gate');
   assert.equal(cli(root, 'next').code, 0);
-  assert.equal(loadState(root).phase, '02');
+  assert.equal(dig(loadState(root), 'phase'), '02');
 });
 
 test('status reports each step', (t) => {
@@ -131,7 +135,8 @@ test('block needs a failed code review', (t) => {
   const r = cli(root, 'block');
   assert.equal(r.code, 0);
   assert.match(r.out, /phase 01 blocked: verdict is FAIL/);
-  assert.equal(readJson(blockFile(root, '01')).blockers.length, 1);
+  const block = readJson(blockFile(root, '01'), null);
+  assert.equal(checked(dig(block, 'blockers'), isList).length, 1);
 });
 
 test('blocked phase: status says so, gate refuses, approve clears it', (t) => {
@@ -170,16 +175,16 @@ test('re-approving an unchanged scope needs no new review', (t) => {
 
 test('approval records the scope and docs review hashes', (t) => {
   const root = approvedProject(t);
-  const a = readJson(approvalFile(root, '01'));
-  assert.equal(a.scopeHash.length, 64);
-  assert.equal(a.docsReview.length, 64);
+  const a = readJson(approvalFile(root, '01'), null);
+  assert.equal(textValue(dig(a, 'scopeHash')).length, 64);
+  assert.equal(textValue(dig(a, 'docsReview')).length, 64);
 });
 
 test('init can start an existing project at a later phase', (t) => {
   const root = tempProject(t);
   const r = cli(root, 'init', '--phase', '3', '--check', 'pnpm test');
   assert.match(r.out, /tracking started at phase 03/);
-  assert.equal(loadState(root).phase, '03');
+  assert.equal(dig(loadState(root), 'phase'), '03');
   assert.deepEqual(loadConfig(root).checks, ['pnpm test']);
   assert.equal(cli(tempProject(t), 'init', '--phase', 'x').code, 1);
 });

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -30,8 +29,11 @@ import {
 } from '../src/phase/io';
 import { resolveProgram } from '../src/kernel/io';
 import { git } from './helpers';
+import { textValue } from '../src/kernel';
+import type { Settings } from '../src/phase';
+import { dig, must } from './guards';
 
-const keys = (raw) => resolveProviders(raw).problems.map((problem) => problem.key);
+const keys = (raw: unknown) => resolveProviders(raw).problems.map((problem) => problem.key);
 const folder = () => mkdtempSync(join(tmpdir(), 'pp-providers-'));
 
 test('the built in providers need no config, and take their limits', () => {
@@ -47,8 +49,8 @@ test('a setting changes a built in one, and another kind replaces it', () => {
     openai: { kind: 'command', command: ['x'] },
   });
   assert.equal(providers['ollama']?.maxChars, 5);
-  assert.equal(providers['ollama']?.baseUrl, BUILTIN['ollama'].baseUrl);
-  assert.equal('baseUrl' in providers['openai'], false);
+  assert.equal(dig(providers['ollama'], 'baseUrl'), dig(BUILTIN['ollama'], 'baseUrl'));
+  assert.equal('baseUrl' in must(providers['openai']), false);
 });
 
 test('every wrong setting is named, and that provider is left out', () => {
@@ -78,7 +80,11 @@ test('every wrong setting is named, and that provider is left out', () => {
 });
 
 test('a provider is described by where it is and what it sees', () => {
-  const { ollama, openai, codex } = resolveProviders(undefined).providers;
+  const { providers } = resolveProviders(undefined);
+  const ollama = must(providers['ollama']);
+  const openai = must(providers['openai']);
+  const codex = must(providers['codex']);
+  if (ollama.kind !== 'http') assert.fail('ollama is reached over HTTP');
   assert.equal(where({ ...ollama, baseUrl: 'http://x/v1//' }), 'http://x/v1');
   assert.equal(where(codex).startsWith('codex exec'), true);
   assert.equal(hostOf(ollama), 'localhost:11434');
@@ -89,7 +95,7 @@ test('a provider is described by where it is and what it sees', () => {
 });
 
 test('the hash of settings does not depend on the order of their keys', () => {
-  const a = { kind: 'command', command: ['x'] };
+  const a: Settings = { kind: 'command', command: ['x'] };
   assert.equal(settingsHash(a), settingsHash({ command: ['x'], kind: 'command' }));
 });
 
@@ -113,11 +119,11 @@ test('a ledger changed outside phaseproof says which way, and takes nothing more
   const root = folder();
   appendLedger(root, { type: 'reset' });
   writeFileSync(ledgerFile(root), 'x\n');
-  assert.match(readLedger(root).why, /line 1 cannot be read/);
+  assert.match(textValue(dig(readLedger(root), 'why')), /line 1 cannot be read/);
   writeFileSync(ledgerFile(root), '{"prev":"no"}\n');
-  assert.match(readLedger(root).why, /line 1 does not follow line 0/);
+  assert.match(textValue(dig(readLedger(root), 'why')), /line 1 does not follow line 0/);
   writeFileSync(ledgerFile(root), '');
-  assert.match(readLedger(root).why, /0 lines found, 1 expected/);
+  assert.match(textValue(dig(readLedger(root), 'why')), /0 lines found, 1 expected/);
   assert.throws(() => appendLedger(root, {}), /changed outside phaseproof/);
 });
 
