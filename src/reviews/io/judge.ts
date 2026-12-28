@@ -2,7 +2,8 @@
 import { readText } from '../../kernel/io';
 import { reviewsOf, type Ledger, type Outside, type Provider } from '../../phase';
 import { allowState, loadProviders, readLedger } from '../../phase/io';
-import { askedProblem, nameOf, savedFinding, type Finding } from '../judge';
+import { askedProblem, nameOf, savedFinding } from '../judge';
+import type { Finding, StoredReviewer } from '../judge';
 import { MAX_ROUNDS, outsideFile } from '../outside';
 
 export type Judging = {
@@ -17,17 +18,19 @@ type Records = {
   readonly providers: Readonly<Record<string, Provider>>;
 };
 
-const findingOn = (records: Records, judging: Judging, reviewer: Outside): Finding => {
+const findingOn = (records: Records, judging: Judging, reviewer: StoredReviewer): Finding => {
   const { root, ledger, providers } = records;
   if (!ledger.ok) return { why: ledger.why, warning: null };
   const { phase, kind, fingerprint } = judging;
   const last = reviewsOf(ledger.entries, { phase, kind, provider: reviewer.provider }).at(-1);
-  const provider = providers[reviewer.provider];
+  // Only a text names a provider, and only a text was ever written as one.
+  const name = typeof reviewer.provider === 'string' ? reviewer.provider : null;
+  const provider = name === null ? undefined : providers[name];
   const isAllowed = (): boolean =>
-    provider !== undefined && allowState(root, provider, reviewer.provider) === 'allowed';
+    provider !== undefined && name !== null && allowState(root, provider, name) === 'allowed';
   const problem = askedProblem({ reviewer, kind, last, provider, isAllowed });
-  if (problem !== null || !last) return { why: problem, warning: null };
-  const text = readText(outsideFile(root, judging, reviewer.provider));
+  if (problem !== null || !last || name === null) return { why: problem, warning: null };
+  const text = readText(outsideFile(root, judging, name));
   return savedFinding({ reviewer, kind, last, text, fingerprint });
 };
 
@@ -37,7 +40,7 @@ export type Judgement = { readonly failures: string[]; readonly warnings: string
 export const judgeOutside = (
   root: string,
   judging: Judging,
-  reviewers: readonly Outside[],
+  reviewers: readonly StoredReviewer[],
 ): Judgement => {
   const ledger = readLedger(root);
   const { providers } = loadProviders(root);

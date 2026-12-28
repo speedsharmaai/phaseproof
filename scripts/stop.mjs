@@ -440,7 +440,7 @@ var isWholeAboveZero = (value) => typeof value === "number" && Number.isInteger(
 var limitFindings = (entry) => [
   ["maxChars", "must be a whole number above 0 (characters)"],
   ["timeoutMs", "must be a whole number above 0 (milliseconds)"]
-].filter(([field]) => entry[field] !== void 0 && !isWholeAboveZero(entry[field]));
+].filter(([field2]) => entry[field2] !== void 0 && !isWholeAboveZero(entry[field2]));
 var addressFinding = (baseUrl) => {
   const url = readOrDefault(() => new URL(String(baseUrl)), null);
   if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -489,9 +489,9 @@ var fieldFindings = (entry) => {
     const kind = JSON.stringify(entry["kind"]);
     return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
   }
-  const unknown = Object.keys(entry).filter((field) => !fields.includes(field)).map((field) => {
+  const unknown = Object.keys(entry).filter((field2) => !fields.includes(field2)).map((field2) => {
     const known = fields.join(", ");
-    return [field, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
+    return [field2, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };
@@ -502,8 +502,8 @@ var providerProblems = (name, entry) => {
       message: "is not a usable name (lowercase letters, digits and -)"
     }
   ];
-  const fields = fieldFindings(entry).map(([field, message]) => ({
-    key: `providers.${name}.${field}`,
+  const fields = fieldFindings(entry).map(([field2, message]) => ({
+    key: `providers.${name}.${field2}`,
     message
   }));
   return [...unusable, ...fields];
@@ -614,7 +614,7 @@ var providerProblem = (key, provider, known) => {
   const message = `${JSON.stringify(provider)} is not a provider. Known: ${known.join(", ")}`;
   return [{ key: at, message }];
 };
-var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field) => !allowed.fields.includes(field)).map((field) => ({ key: `${key}.${field}`, message: allowed.message }));
+var unknownFields = (key, entry, allowed) => Object.keys(entry).filter((field2) => !allowed.fields.includes(field2)).map((field2) => ({ key: `${key}.${field2}`, message: allowed.message }));
 var entryProblems = (key, entry, known) => {
   const { provider, model, required } = entry;
   const message = 'is not a setting of an outside reviewer. Use "provider", "model" and "required"';
@@ -1099,7 +1099,7 @@ var BY_QUOTE = {
 var MAX_READ = 64 * 1024;
 
 // src/hosts/closed-words.ts
-var listOf = (files) => {
+var listOf2 = (files) => {
   const more = files.length > 5 ? ` and ${files.length - 5} more` : "";
   return `${files.slice(0, 5).join(", ")}${more}`;
 };
@@ -1108,7 +1108,7 @@ var whatChanged = ({ phase, lockedTests: lockedTests2, simFiles }) => {
     return `locked test ${lockedTests2.join(", ")} changed after phase ${phase} was approved. If that was not meant to happen, stop and ask the owner to restore it.`;
   }
   if (simFiles.length) {
-    return `${listOf(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
+    return `${listOf2(simFiles)} under sim/ changed after phase ${phase} was approved with proof required.`;
   }
   return `phase ${phase} scope changed after it was approved.`;
 };

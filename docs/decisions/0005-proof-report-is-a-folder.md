@@ -2,7 +2,7 @@
 
 **Status:** Proposed · 2026-12-12
 
-**Applies to:** src/lib/proof/, templates/proof/
+**Applies to:** src/proof/, templates/proof/
 
 ## Context
 

@@ -1,7 +1,6 @@
 // The old calls, on the one docker client and stopper of the files here that are not converted yet.
 import * as sim from '../../sim/io/index.ts';
 import { parseRunArgs as parse } from '../../sim/index.ts';
-import { collectSecrets } from '../proof/redact.mjs';
 import { client, stopper } from './bound.mjs';
 
 export { summary } from '../../sim/index.ts';
@@ -12,7 +11,7 @@ const env = (root) => ({
   root,
   stopper: stopper(),
   docker: (signed) => client(root, signed),
-  secretsOf: (at, sources) => collectSecrets(at, sources).secrets,
+  secretsOf: (at, sources) => sim.collectSecrets(at, sources).secrets,
 });
 
 export const guarded = (cleanup) => stopper().on('worktree', cleanup);

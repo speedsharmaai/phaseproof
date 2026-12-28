@@ -32,3 +32,4 @@ export { resolveRoles } from './roles/resolve';
 export { roleForAgent, signedRoles, signedRow } from './roles/signed';
 export { DEFAULTS, EFFORTS, ENTRY_KEYS, MODELS, PRESETS, REVIEWERS, ROLES } from './roles/table';
 export type { Outside, Row, RoleName } from './roles/table';
+export type { Roles } from './roles/assemble';

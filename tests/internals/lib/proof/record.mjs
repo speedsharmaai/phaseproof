@@ -1,6 +1,2 @@
-export {
-  judgeProof,
-  proofFile,
-  sealedFacts,
-  writeProof,
-} from '../../../../src/lib/proof/record.mjs';
+export { judgeProof, proofFile, writeProof } from '../../../../src/proof/io/record.ts';
+export { sealedFacts } from '../../../../src/proof/record.ts';

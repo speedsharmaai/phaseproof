@@ -1,19 +1,19 @@
 export {
-  MAX_ENV_FILES,
-  MAX_PER_LINE,
+  makeRedactor,
   MAX_SECRETS,
+  ordinary,
+  variants,
+} from '../../../../src/kernel/index.ts';
+export {
   beforeNext,
-  collectSecrets,
-  envFiles,
   fillReferences,
   linesOf,
-  makeRedactor,
-  ordinary,
+  MAX_PER_LINE,
   parseEnv,
   readEnv,
   secretParts,
   unclear,
   urlPasswords,
-  variants,
   withDefaults,
-} from '../../../../src/lib/proof/redact.mjs';
+} from '../../../../src/sim/index.ts';
+export { collectSecrets, envFiles, MAX_ENV_FILES } from '../../../../src/sim/io/index.ts';
