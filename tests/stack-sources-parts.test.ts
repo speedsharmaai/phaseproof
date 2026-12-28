@@ -23,9 +23,22 @@ import { bundlerLine, importLines, wordsOf } from '../src/stack/sources/search';
 import { foundImport, hasUnusedKey, indexKeys, newSeen, noteUses } from '../src/stack/sources/seen';
 import { importedAs, kindOf, packageKey, serviceNamed } from '../src/stack/table';
 import { capLines, capText, decode } from '../src/stack/text';
+import { field, textValue } from '../src/kernel';
+import type { ConfigFinding, ManifestFile } from '../src/stack/findings';
+import type { Dependency } from '../src/stack/readers/read';
+import type { Ecosystem } from '../src/stack/table';
+import { first, must } from './guards';
 
-const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder: string, deps, more = {}) => ({
+const dep = (pkg: string, line = 1, more: Partial<Dependency> = {}): Dependency => ({
+  pkg,
+  line,
+  ...more,
+});
+const manifest = (
+  folder: string,
+  deps: readonly Dependency[],
+  more: Partial<ManifestFile> = {},
+): ManifestFile => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
@@ -33,13 +46,12 @@ const manifest = (folder: string, deps, more = {}) => ({
   deps,
   ...more,
 });
-const key = (name: string, folder = '.', more = {}) => ({
+const key = (name: string, folder = '.') => ({
   key: `${name.toUpperCase()}_URL`,
   line: 1,
   file: folder === '.' ? 'app.env' : `${folder}/app.env`,
   folder,
   name,
-  ...more,
 });
 
 test('one name for a service, however it is written', () => {
@@ -101,8 +113,8 @@ test('bytes are read by their byte order mark, and long lines are left out', () 
 });
 
 test('the line that imports a package, in each language', () => {
-  const imports = (ecosystem, pkg: string, line: string) =>
-    importPattern(ecosystem, pkg).test(line);
+  const imports = (ecosystem: Ecosystem, pkg: string, line: string) =>
+    must(importPattern(ecosystem, pkg)).test(line);
   assert.equal(imports('npm', 'pg', "const x = require('pg/lib')"), true);
   assert.equal(imports('npm', 'pg', "import x from 'pg-pool'"), false);
   assert.equal(imports('go', 'a.io/b', '\tx "a.io/b/c"'), true);
@@ -145,9 +157,11 @@ test('python: strings and comments are not code', () => {
 });
 
 test('what is declared: known, shipped packages once, and env keys that can name a service', () => {
-  const [{ wanted }] = declaring([
-    manifest('.', [dep('pg'), dep('pg', 2), dep('left-pad'), dep('ioredis', 3, { dev: true })]),
-  ]);
+  const { wanted } = first(
+    declaring([
+      manifest('.', [dep('pg'), dep('pg', 2), dep('left-pad'), dep('ioredis', 3, { dev: true })]),
+    ]),
+  );
   assert.deepEqual(
     wanted.map((each) => [each.dep.line, each.key, each.module]),
     [[1, 'postgres', null]],
@@ -176,7 +190,7 @@ test('what is declared: known, shipped packages once, and env keys that can name
 });
 
 test('one source file is searched for what is wanted', () => {
-  const [{ wanted }] = declaring([manifest('.', [dep('pg'), dep('ioredis')])]);
+  const { wanted } = first(declaring([manifest('.', [dep('pg'), dep('ioredis')])]));
   assert.deepEqual(
     [...importLines(['', "import 'pg'"], wanted, 'npm')].map(([each, line]) => [each.key, line]),
     [['postgres', 2]],
@@ -202,15 +216,16 @@ test('a key is noted where a file under its folder first names it', () => {
 
 test('Bundler loads every gem that is not marked otherwise', () => {
   const seen = newSeen();
-  const gems = { manifest: null };
+  const gems = { manifest: manifest('.', []), wanted: [] };
+  const gem = (one: Dependency) => ({ dep: one, key: 'postgres', pattern: null, module: null });
   seen.bundled.set(gems, { file: 'config/application.rb', line: 3 });
-  assert.deepEqual(foundImport(seen, gems, { dep: dep('pg') }), {
+  assert.deepEqual(foundImport(seen, gems, gem(dep('pg'))), {
     file: 'config/application.rb',
     line: 3,
     note: 'Bundler.require',
   });
-  assert.equal(foundImport(seen, gems, { dep: dep('pg', 1, { noRequire: true }) }), undefined);
-  assert.equal(foundImport(newSeen(), gems, { dep: dep('pg') }), undefined);
+  assert.equal(foundImport(seen, gems, gem(dep('pg', 1, { noRequire: true }))), undefined);
+  assert.equal(foundImport(newSeen(), gems, gem(dep('pg'))), undefined);
 });
 
 test('a configuration file goes to the source that can read it', () => {
@@ -224,9 +239,9 @@ test('a configuration file goes to the source that can read it', () => {
   assert.equal(holds('d.yaml', 'a: 1\n'), undefined);
   assert.deepEqual(configFinding('d.yaml', 'a: 1\n').inputs, []);
   assert.deepEqual(configFinding('package.json', '{').inputs, []);
-  assert.match(configFinding('package.json', '{').unread[0]?.reason, /./);
+  assert.match(textValue(field(configFinding('package.json', '{').unread[0], 'reason')), /./);
   assert.equal(
-    configFinding('Gemfile', `gem 'pg'\n${'x'.repeat(5000)}`).unread[0]?.reason,
+    field(configFinding('Gemfile', `gem 'pg'\n${'x'.repeat(5000)}`).unread[0], 'reason'),
     'lines over 4,096 characters not read',
   );
   assert.deepEqual(configFinding('package.json', `{"name":"${'x'.repeat(5000)}"}`).unread, []);
@@ -236,20 +251,28 @@ test('what each kind of configuration file finds', () => {
   assert.equal(isReadWhole('pom'), true);
   assert.equal(isReadWhole('gradle'), false);
   assert.equal(
-    manifestFinding('a/go.mod', 'goMod', 'require x v1').holding?.manifest.ecosystem,
+    field(
+      field(manifestFinding('a/go.mod', 'goMod', 'require x v1').holding, 'manifest'),
+      'ecosystem',
+    ),
     'go',
   );
   assert.equal(
-    composeFinding('a/compose.yaml', 'services:\n  b:\n    image: redis\n').holding?.compose.folder,
+    field(
+      field(
+        composeFinding('a/compose.yaml', 'services:\n  b:\n    image: redis\n').holding,
+        'compose',
+      ),
+      'folder',
+    ),
     'a',
   );
-  assert.equal(helmFinding('values.yaml', 'a: 1').holding?.workloads.type, 'helm');
+  const workloadType = (finding: ConfigFinding) =>
+    field(field(finding.holding, 'workloads'), 'type');
+  assert.equal(workloadType(helmFinding('values.yaml', 'a: 1')), 'helm');
+  assert.equal(workloadType(kubeFinding('d.yaml', 'apiVersion: v1\nkind: Pod')), 'kubernetes');
   assert.equal(
-    kubeFinding('d.yaml', 'apiVersion: v1\nkind: Pod').holding?.workloads.type,
-    'kubernetes',
-  );
-  assert.equal(
-    kubeFinding('d.yaml', '{{ a }}').unread[0]?.reason,
+    field(kubeFinding('d.yaml', '{{ a }}').unread[0], 'reason'),
     'a Helm template, which needs rendering first',
   );
   assert.deepEqual(specFinding('o.yaml', 'openapi: 3\ninfo:\n  title: T\n').inputs, ['o.yaml']);

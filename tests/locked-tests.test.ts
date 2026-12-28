@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { decide } from './gate-calls';
 import { scopeHash } from '../src/phase/io';
 import { writeJson } from '../src/kernel/io';
-import { samePath } from '../src/kernel';
+import { samePath, textValue } from '../src/kernel';
 import { respond as post } from '../src/cli/io/post-tool';
 import { context } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
@@ -79,7 +79,7 @@ test('approve refuses locked tests that are missing, outside the project or not 
   assert.match(r.out, /Locked tests, closed to edits until the gate: tests\/otp\.test\.js\./);
   assert.match(cli(root, 'status').out, /locked tests tests\/otp\.test\.js/);
   assert.match(
-    `${context(root)}`,
+    textValue(context(root)),
     /Locked tests \(make them pass, never edit them\): tests\/otp\.test\.js/,
   );
 });

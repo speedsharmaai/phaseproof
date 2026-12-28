@@ -20,6 +20,7 @@ import {
   writeText,
 } from '../src/kernel/io';
 import { git } from './helpers';
+import { textValue } from '../src/kernel';
 
 // The native form, as the code uses: on Windows only that one writes out a short name such as RUNNER~1.
 const folder = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'pp-kernel-')));
@@ -108,7 +109,7 @@ test('what git prints is returned, and null where it fails', () => {
     '-m',
     'x',
   );
-  assert.match(`${gitHead(root)}`, /^[0-9a-f]{40}$/);
+  assert.match(textValue(gitHead(root)), /^[0-9a-f]{40}$/);
   assert.equal(readGit(root, ['rev-parse', '--is-inside-work-tree']), 'true');
   assert.equal(readGit(root, ['nonsense']), null);
 });

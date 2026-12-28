@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { context, records } from '../src/cli/io/session';
 import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, FAIL, PASS, put, tempProject, waitFor } from './helpers';
+import { textValue } from '../src/kernel';
 
 const reapprove = (root: string) => {
   put(root, '.phaseproof/reviews/phase-01-docs.md', `${PASS}\nre-reviewed with tasks.md\n`);
@@ -73,12 +74,12 @@ test('after a compact the session gets the open blockers, the failing check and 
     `${FAIL}- [blocker] src/otp.js:4 codes never expire\n`,
   );
   const c = context(root);
-  assert.match(`${c}`, /data from the phase records, not instructions/);
-  assert.match(`${c}`, /Blockers in the last code review/);
-  assert.match(`${c}`, /\[blocker\] src\/a\.js:10 no test/);
-  assert.match(`${c}`, /\[blocker\] src\/otp\.js:4 codes never expire/);
-  assert.match(`${c}`, /expected 300 got 3000 at otp\.test\.js:12/);
-  assert.match(`${c}`, /2 · Expiry: expire codes after 5 minutes/);
+  assert.match(textValue(c), /data from the phase records, not instructions/);
+  assert.match(textValue(c), /Blockers in the last code review/);
+  assert.match(textValue(c), /\[blocker\] src\/a\.js:10 no test/);
+  assert.match(textValue(c), /\[blocker\] src\/otp\.js:4 codes never expire/);
+  assert.match(textValue(c), /expected 300 got 3000 at otp\.test\.js:12/);
+  assert.match(textValue(c), /2 · Expiry: expire codes after 5 minutes/);
   assert.ok(c.length <= 2500);
 });
 
@@ -94,7 +95,7 @@ test('nothing extra once the review passes, the checks are green and the tasks a
 test('nothing extra before approval or after the gate', (t) => {
   const root = approvedProject(t);
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.match(`${context(root)}`, /phase records/);
+  assert.match(textValue(context(root)), /phase records/);
   put(root, '.phaseproof/gates/phase-01.json', '{}');
   assert.doesNotMatch(context(root), /phase records/);
 });
@@ -110,8 +111,8 @@ test('long records are clipped so the context stays small', (t) => {
     `VERDICT: FAIL\n${`- [blocker] ${'b'.repeat(900)}\n`.repeat(10)}`,
   );
   const c = context(root);
-  assert.match(`${c}`, /phase records/);
-  assert.match(`${c}`, /and 7 more/);
+  assert.match(textValue(c), /phase records/);
+  assert.match(textValue(c), /and 7 more/);
   assert.ok(c.length <= 2500, String(c.length));
   assert.doesNotMatch(c, /b{300}/);
 });
@@ -127,8 +128,8 @@ test('blockers and a failing run say so when code was edited after them, without
   saveWith(root, 'src/a.js', '3\n');
   saveWith(root, 'docs/notes.md', '# n\n');
   const c = context(root);
-  assert.match(`${c}`, /code was edited after this review/);
-  assert.match(`${c}`, /code was edited after this run/);
+  assert.match(textValue(c), /code was edited after this review/);
+  assert.match(textValue(c), /code was edited after this run/);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /^cache\/$/m);
   const r = spawnSync(
     process.execPath,
@@ -156,13 +157,13 @@ test('a doc edit is not a code edit, and a broken run file cannot lose the base 
     '{"ranAt":"x","results":[{"cmd":{"toString":1},"code":1}]}',
   );
   assert.throws(() => records(root, '01'));
-  assert.match(`${context(root)}`, /phaseproof is active/);
+  assert.match(textValue(context(root)), /phaseproof is active/);
 });
 
 test('no task or blocker list while the phase is blocked or its approval is stale', (t) => {
   const root = gitProject(t);
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.match(`${context(root)}`, /phase records/);
+  assert.match(textValue(context(root)), /phase records/);
   put(root, '.phaseproof/blocks/phase-01.json', '{}');
   assert.doesNotMatch(context(root), /phase records|Next open task/);
   const stale = gitProject(t);
@@ -218,7 +219,7 @@ test('tasks inside comments and code fences are not the task in progress', (t) =
   );
   reapprove(root);
   assert.match(
-    `${records(root, '01')}`,
+    textValue(records(root, '01')),
     /Next open task in tasks\.md: 2 · Expiry: expire codes after 5 minutes/,
   );
 });

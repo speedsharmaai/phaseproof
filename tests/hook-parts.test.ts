@@ -16,6 +16,7 @@ import {
   scopeNote,
   taskInProgress,
 } from '../src/cli/session-words';
+import { textValue } from '../src/kernel';
 
 test('each host has an adapter and an unknown name has none', () => {
   for (const name of ['claude', 'codex', 'copilot', 'gemini', 'antigravity']) {
@@ -49,7 +50,7 @@ test('three blockers are shown and the rest counted', () => {
   const lines = blockerLines(verdict, '02', false);
   assert.equal(lines[0], 'Blockers in the last code review, .phaseproof/reviews/phase-02-code.md:');
   assert.deepEqual(lines.slice(1), ['  a', '  b', '  c', '  and 1 more']);
-  assert.match(`${blockerLines(verdict, '02', true)[0]}`, /code was edited after this review/);
+  assert.match(textValue(blockerLines(verdict, '02', true)[0]), /code was edited after this review/);
   assert.deepEqual(blockerLines({ blockers: [] }, '02', true), []);
 });
 
@@ -58,7 +59,7 @@ test('the failed commands of the last run are named with the end of the first on
   const failing = failingResults(run);
   assert.equal(failing.length, 1);
   assert.deepEqual(failedRunLines(failing, false), ['Last check run failed: no', '  a', '  b']);
-  assert.match(`${failedRunLines(failing, true)[0]}`, /run check again/);
+  assert.match(textValue(failedRunLines(failing, true)[0]), /run check again/);
   for (const odd of [null, 5, {}, { results: 'x' }]) assert.deepEqual(failingResults(odd), []);
   assert.deepEqual(failedRunLines([], false), []);
 });
@@ -106,5 +107,5 @@ test('five locked tests are named and the rest counted', (t) => {
   cli(root, 'init');
   const tests = [1, 2, 3, 4, 5, 6].map((n) => `tests/${n}.test.js`).join(', ');
   put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Locked tests:** ${tests}\n`);
-  assert.match(`${context(root)}`, /tests\/5\.test\.js and 1 more/);
+  assert.match(textValue(context(root)), /tests\/5\.test\.js and 1 more/);
 });

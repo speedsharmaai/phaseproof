@@ -22,7 +22,7 @@ import * as stack from '../src/stack';
 import { readEnv } from '../src/stack';
 import { reading, scanStack, scanStats } from './stack-calls';
 import { asyncApi, entriesIn, isExpected, isStackFile, openApi, reasonIn } from './stack-calls';
-import { field, isRecord } from '../src/kernel';
+import { field, isRecord, textValue } from '../src/kernel';
 import { first, last, must } from './guards';
 
 const readCompose = reading(stack.readCompose);
@@ -242,7 +242,7 @@ test('the yaml reader reads maps, lists, quotes, comments and several documents,
   const docs = parseDocs('---\na: 1\n---\nb: 2\n---\nc: !!str x\n');
   assert.equal(entry(docs[0]?.node, 'a')?.line, 2);
   assert.equal(entry(docs[1]?.node, 'b')?.line, 4);
-  assert.match(`${docs[2]?.error}`, /line 6/);
+  assert.match(textValue(docs[2]?.error), /line 6/);
   assert.equal(parseYaml(''), null);
 });
 
@@ -734,7 +734,7 @@ test('doctor warns once, naming stack.json and the changed file, when the map is
     .filter((l) => /stack\.json/.test(l));
   assert.equal(warnings.length, 1);
   assert.match(
-    `${warnings[0]}`,
+    textValue(warnings[0]),
     /^warn .*\.phaseproof\/stack\.json is older than docker-compose\.yml/,
   );
   utimesSync(join(root, 'package.json'), later, later);
@@ -932,11 +932,11 @@ test('what cannot be read is never dropped silently', (t) => {
     'two/docker-compose.yml',
   ]);
   assert.match(
-    `${reasonIn(must(r.unread.find((u) => u.file === 'bin/requirements.txt')))}`,
+    textValue(reasonIn(must(r.unread.find((u) => u.file === 'bin/requirements.txt')))),
     /binary/,
   );
   assert.match(
-    `${reasonIn(must(r.unread.find((u) => u.file === 'two/docker-compose.yml')))}`,
+    textValue(reasonIn(must(r.unread.find((u) => u.file === 'two/docker-compose.yml')))),
     /^line 11: /,
   );
   assert.deepEqual(names(r).sort(), ['cache: redis', 'database: mongodb', 'queue: nats']);
@@ -978,7 +978,7 @@ test('every document of a YAML file is read, and a bad one is named', () => {
     docs.map((d) => d.error ?? Object.keys(entriesIn(d.node).map((e) => e.key))[0]),
     ['0', '0', 'line 6: content after "---" on the same line', '0'],
   );
-  assert.match(`${first(parseDocs('--- !tag\na: 1\n')).error}`, /same line/);
+  assert.match(textValue(first(parseDocs('--- !tag\na: 1\n')).error), /same line/);
   assert.equal(first(parseDocs('--- # note\na: 1\n')).error, undefined);
 });
 
@@ -1322,7 +1322,7 @@ test('doctor: a damaged map, a deleted input and a project with another tool ins
       .out.split('\n')
       .filter((l) => /stack\.json/.test(l));
     assert.equal(lines.length, 1, JSON.stringify(inputs));
-    assert.match(`${lines[0]}`, /is damaged/);
+    assert.match(textValue(lines[0]), /is damaged/);
     assert.ok(!/older than/.test(first(lines)));
   }
   writeFileSync(file, '{ not json');
@@ -1335,7 +1335,7 @@ test('doctor: a damaged map, a deleted input and a project with another tool ins
     .filter((l) => /stack\.json/.test(l));
   assert.equal(gone.length, 1);
   assert.match(
-    `${gone[0]}`,
+    textValue(gone[0]),
     /docker-compose\.yml was deleted since \.phaseproof\/stack\.json was made.*Run \/phaseproof:stack/,
   );
   assert.equal(cli(root, 'install', 'codex').code, 0);
@@ -1388,8 +1388,8 @@ test('the skill never has an env file opened, by the explorer or by the main age
     assert.ok(!/open (?:the )?env/i.test(line), line);
   assert.doesNotMatch(skill, /including env/i);
   const step5 = skill.split('\n').find((l) => /^5\./.test(l));
-  assert.match(`${step5}`, /source files only/);
-  assert.match(`${step5}`, /env/i);
+  assert.match(textValue(step5), /source files only/);
+  assert.match(textValue(step5), /env/i);
 });
 
 test('any requirements file with a dev word in its name is not runtime', (t) => {

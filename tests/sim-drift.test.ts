@@ -20,6 +20,7 @@ import { simDrift } from '../src/sim/io';
 import { driftLines } from '../src/sim';
 import { parseRunArgs } from '../src/sim';
 import { runOnce } from '../src/sim/io';
+import { textValue } from '../src/kernel';
 
 const bash = (root: string, command: string) =>
   decide({ root, toolName: 'Bash', toolInput: { command } });
@@ -224,13 +225,13 @@ test('status, value, fault and unpaired differences are each named, and the nois
     [],
   );
   assert.match(
-    `${
+    textValue(
       differences(
         { status: 201, response: null },
         { status: 200, fault: 'CONNECTION_RESET_BY_PEER', response: null },
         new Map(),
       )[0]
-    }`,
+    ),
     /real CONNECTION_RESET_BY_PEER/,
   );
   const lines = linesOf(

@@ -5,16 +5,25 @@ import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { folderOf } from '../src/stack/folders';
 import { readCode } from '../src/stack/io/code';
-import { sortFile } from '../src/stack/io/config-files';
+import { sortFile, type Sorted } from '../src/stack/io/config-files';
 import { followIncludes } from '../src/stack/io/includes';
 import { readFileText } from '../src/stack/io/read-file';
-import { RootUnreadable, walk } from '../src/stack/io/walk';
+import { RootUnreadable, walk, type File } from '../src/stack/io/walk';
 import { declaring } from '../src/stack/sources/declared';
 import { isInsidePath } from '../src/stack/stale';
 import { put, tempProject } from './helpers';
+import { field, textValue } from '../src/kernel';
+import type { ConfigFinding, ManifestFile } from '../src/stack/findings';
+import type { Dependency } from '../src/stack/readers/read';
+import type { Ecosystem } from '../src/stack/table';
+import { last } from './guards';
 
-const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder: string, deps, more = {}) => ({
+const dep = (pkg: string, line = 1): Dependency => ({ pkg, line });
+const manifest = (
+  folder: string,
+  deps: readonly Dependency[],
+  more: Partial<ManifestFile> = {},
+): ManifestFile => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
@@ -22,6 +31,11 @@ const manifest = (folder: string, deps, more = {}) => ({
   deps,
   ...more,
 });
+
+const findingOf = (sorted: Sorted | undefined): ConfigFinding => {
+  assert.ok(sorted?.kind === 'config', `not a configuration file: ${sorted?.kind}`);
+  return sorted.finding;
+};
 
 test('a saved path stays inside the project', () => {
   assert.equal(isInsidePath('a/b'), true);
@@ -58,8 +72,8 @@ test('a file is read as text, or says why not', (t) => {
   put(root, 'crlf', 'a\r\nb');
   put(root, 'binary', 'a\0');
   assert.deepEqual(readFileText(join(root, 'crlf')), { ok: true, text: 'a\nb' });
-  assert.match(readFileText(join(root, 'binary')).reason, /^it looks binary/);
-  assert.equal(readFileText(join(root, 'no')).reason, 'the file could not be opened');
+  assert.match(textValue(field(readFileText(join(root, 'binary')), 'reason')), /^it looks binary/);
+  assert.equal(field(readFileText(join(root, 'no')), 'reason'), 'the file could not be opened');
 });
 
 test('includes are followed inside the project only', (t) => {
@@ -84,7 +98,7 @@ test('includes are followed inside the project only', (t) => {
   );
   assert.deepEqual(followed.inputs, ['req/base.txt', 'req/more.txt']);
   assert.deepEqual(
-    followed.unread.map((each) => each.reason.slice(0, 40)),
+    followed.unread.map((each) => textValue(field(each, 'reason')).slice(0, 40)),
     [
       'line 2: an included file outside the pro',
       'line 3: an included file outside the pro',
@@ -96,7 +110,7 @@ test('includes are followed inside the project only', (t) => {
   const chain = Array.from({ length: 7 }, (_, i) => put(root, `d${i}.txt`, `-r d${i + 1}.txt\n`));
   assert.equal(chain.length, 7);
   assert.match(
-    followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0]?.reason,
+    textValue(field(followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0], 'reason')),
     /nested more than 5 deep/,
   );
   const many = followIncludes(
@@ -104,7 +118,7 @@ test('includes are followed inside the project only', (t) => {
     'r.txt',
     Array.from({ length: 51 }, () => include('req/more.txt')),
   );
-  assert.equal(many.unread[0]?.reason, 'more than 50 includes, the rest not followed');
+  assert.equal(field(many.unread[0], 'reason'), 'more than 50 includes, the rest not followed');
 });
 
 test('each file of the walk is configuration, source, unrecognised or nothing', (t) => {
@@ -112,19 +126,21 @@ test('each file of the walk is configuration, source, unrecognised or nothing', 
   const file = (rel: string, text = '') => ({
     rel,
     abs: put(root, rel, text),
-    name: rel.split('/').at(-1),
+    name: last(rel.split('/')),
   });
-  const kinds = (each) => sortFile(root, each).map((sorted) => sorted.kind);
+  const kinds = (each: File) => sortFile(root, each).map((sorted) => sorted.kind);
   assert.deepEqual(kinds(file('a/b.ts')), ['source']);
   assert.deepEqual(kinds(file('tests/b.ts')), []);
   assert.deepEqual(kinds(file('requirements-dev.txt')), []);
   assert.deepEqual(kinds(file('Cargo.toml')), ['unrecognised']);
   assert.equal(
-    sortFile(root, file('openapi.json'))[0]?.finding.unread[0].reason,
+    field(findingOf(sortFile(root, file('openapi.json'))[0]).unread[0], 'reason'),
     'JSON specs are not read, only YAML ones',
   );
   put(root, 'more.txt', 'stripe\n');
-  const [{ finding }] = sortFile(root, file('requirements.txt', '-r more.txt\nredis\n'));
+  const [requirements] = sortFile(root, file('requirements.txt', '-r more.txt\nredis\n'));
+  const finding = findingOf(requirements);
+  assert.ok(finding.holding?.kind === 'manifest');
   assert.deepEqual(
     finding.holding.manifest.deps.map((each) => each.pkg),
     ['redis', 'stripe'],
@@ -134,7 +150,7 @@ test('each file of the walk is configuration, source, unrecognised or nothing', 
 
 test('the source pass reads only the files that can still tell something', (t) => {
   const root = tempProject(t);
-  const source = (rel: string, text: string, ecosystem = 'npm') => ({
+  const source = (rel: string, text: string, ecosystem: Ecosystem = 'npm') => ({
     rel,
     file: rel,
     folder: folderOf(rel),

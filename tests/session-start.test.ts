@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { context, respond } from '../src/cli/io/session';
 import { cli, put, tempProject } from './helpers';
 import { readFileSync } from 'node:fs';
+import { textValue } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -36,17 +37,17 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
   const root = project(t);
   const c = context(root);
   assert.match(
-    `${c}`,
+    textValue(c),
     /phaseproof is active\. Current phase: 01 \(phase-01-typo\)\. State: not approved yet, planning\./,
   );
-  assert.match(`${c}`, /Goal: fix the typo in the header/);
-  assert.match(`${c}`, /Done when: the header reads "Welcome"/);
-  assert.match(`${c}`, /Code is closed: phase 01 is not approved/);
+  assert.match(textValue(c), /Goal: fix the typo in the header/);
+  assert.match(textValue(c), /Done when: the header reads "Welcome"/);
+  assert.match(textValue(c), /Code is closed: phase 01 is not approved/);
   put(root, 'docs/learnings.md', '# Learnings\n');
   cli(root, 'approve', '--quick');
   const after = context(root);
-  assert.match(`${after}`, /01 \(phase-01-typo\), approved as quick\. State: approved, building/);
-  assert.match(`${after}`, /Read docs\/learnings\.md/);
+  assert.match(textValue(after), /01 \(phase-01-typo\), approved as quick\. State: approved, building/);
+  assert.match(textValue(after), /Read docs\/learnings\.md/);
   put(
     root,
     'phases/phase-01-typo/scope.md',
@@ -55,7 +56,7 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
   const big = context(root);
   assert.ok(big.length <= 1500);
   assert.match(
-    `${big}`,
+    textValue(big),
     /Code is closed: phase 01 scope changed after it was approved\. The owner runs \/phaseproof:approve 01 --quick again/,
   );
   assert.equal(

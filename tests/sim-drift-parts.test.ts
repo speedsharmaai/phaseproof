@@ -6,6 +6,7 @@ import { tempProject } from './helpers';
 import { depthOf, parseBody } from '../src/sim/compare/calls';
 import { keptCall, differences, normalise, driftLines, DockerError } from '../src/sim';
 import { keepCalls, dockerIdentity } from '../src/sim/io';
+import { textValue } from '../src/kernel';
 
 test('depth is counted outside strings, and a body too deep or not JSON is not kept', () => {
   assert.equal(depthOf('{"a":["{[", {"b":1}]}'), 3);
@@ -72,7 +73,7 @@ test('calls are paired by method, path with ids left out, and turn', () => {
     lines.map((line) => line.same),
     [true, false],
   );
-  assert.match(`${lines[1]?.text}`, /s {2}pay {2}GET \/b: differs: the sealed run made this call/);
+  assert.match(textValue(lines[1]?.text), /s {2}pay {2}GET \/b: differs: the sealed run made this call/);
   assert.throws(
     () => driftLines({ scenario: 's', api: 'pay', sealed: {}, online: [] }, []),
     TypeError,

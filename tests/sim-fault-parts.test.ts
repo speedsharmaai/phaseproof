@@ -15,6 +15,7 @@ import { createLedger } from '../src/sim/io/scenarios/fault-ledger';
 import { faultFile, copyHashed, hashFile, walk } from '../src/sim/io';
 import { checkShots, wantedFiles, keptName } from '../src/sim/browser/evidence';
 import { listedRuns, retain } from '../src/sim/browser/retention';
+import { textValue } from '../src/kernel';
 
 test('a fault action knows what undoes it and what docker calls it', () => {
   assert.equal(startedBy('start'), 'stop');
@@ -54,15 +55,15 @@ test('a reconnected container must be on the sealed network alone and answer to 
   const to = (networks) => ({ service: 'db', project: 'p', networks });
   assert.equal(reconnectReason(to({ p_sealed: {} }), ['db']), null);
   assert.match(
-    `${reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db'])}`,
+    textValue(reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db'])),
     /attached to p_sealed, bridge after/,
   );
-  assert.match(`${reconnectReason(to({}), ['db'])}`, /attached to no network/);
+  assert.match(textValue(reconnectReason(to({}), ['db'])), /attached to no network/);
   assert.match(
-    `${reconnectReason(to({ p_sealed: {} }), ['other'])}`,
+    textValue(reconnectReason(to({ p_sealed: {} }), ['other'])),
     /no longer answers to its name/,
   );
-  assert.match(`${reconnectReason(to({ p_sealed: {} }), undefined)}`, /no longer answers/);
+  assert.match(textValue(reconnectReason(to({ p_sealed: {} }), undefined)), /no longer answers/);
 });
 
 test('the ledger writes the faults that are on at every change and logs each one', (t) => {

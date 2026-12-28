@@ -25,6 +25,7 @@ import {
 } from '../src/phase';
 import { appliedFor, loadRoles, roleCall } from '../src/phase/io';
 import { approvedProject, cli, PASS, put, tempProject, range } from './helpers';
+import { textValue } from '../src/kernel';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url));
@@ -128,7 +129,7 @@ test('problems name the exact key', () => {
   assert.deepEqual(keys('opus'), ['roles']);
   assert.deepEqual(keys(['opus']), ['roles']);
   assert.match(
-    `${resolveRoles({ builder: { model: 'claude-opus-5-5' } }).problems[0]?.message}`,
+    textValue(resolveRoles({ builder: { model: 'claude-opus-5-5' } }).problems[0]?.message),
     /aliases only/,
   );
 });
@@ -185,9 +186,9 @@ test('formatRoles aligns the columns', () => {
     resolveRoles({ 'code-reviewer': { model: 'fable', effort: 'high' } }).table,
   ).split('\n');
   assert.equal(lines.length, 8);
-  assert.match(`${lines[0]}`, /^role\s+model\s+effort\s+source$/);
+  assert.match(textValue(lines[0]), /^role\s+model\s+effort\s+source$/);
   assert.match(
-    `${lines.find((l) => l.startsWith('code-reviewer'))}`,
+    textValue(lines.find((l) => l.startsWith('code-reviewer'))),
     /^code-reviewer\s+fable\s+high\s+config$/,
   );
   assert.equal(new Set(lines.map((l) => l.indexOf('  ') > 0)).size, 1);
@@ -199,9 +200,9 @@ test('weakReviewerNote names reviewers below the builder', () => {
   const note = weakReviewerNote(
     resolveRoles({ builder: { model: 'opus' }, 'code-reviewer': { model: 'sonnet' } }).table,
   );
-  assert.match(`${note}`, /code-reviewer \(sonnet\) is on a lower tier than the builder \(opus\)/);
+  assert.match(textValue(note), /code-reviewer \(sonnet\) is on a lower tier than the builder \(opus\)/);
   assert.match(
-    `${weakReviewerNote(resolveRoles({ 'doc-reviewer': { model: 'haiku' } }).table)}`,
+    textValue(weakReviewerNote(resolveRoles({ 'doc-reviewer': { model: 'haiku' } }).table)),
     /doc-reviewer \(haiku\)/,
   );
 });

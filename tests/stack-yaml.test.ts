@@ -10,15 +10,19 @@ import { reading } from './stack-calls';
 
 const readCompose = reading(compose);
 import { cli, put, readAll, tempProject, range, slowest } from './helpers';
+import { field, textValue } from '../src/kernel';
+import type { Node } from '../src/stack';
+import { first, last, must } from './guards';
+import { entriesIn } from './stack-calls';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const unreadable = (text: string, re) =>
+const unreadable = (text: string, re: RegExp) =>
   assert.throws(
     () => parseYaml(text),
     (e) => e instanceof Unreadable && re.test(e.message),
     text.slice(0, 60),
   );
-const keys = (node) => node.entries.map((e) => e.key);
+const keys = (node: Node | null | undefined) => entriesIn(node).map((e) => e.key);
 
 test('an anchor on a block map, a list and a scalar can be used again by alias, and the alias is the same node', () => {
   const root = parseYaml(
@@ -64,7 +68,7 @@ test('a merge of something that is not a map, or an alias that is not defined, i
   unreadable('b:\n  <<: [*a]\n', /^line 2: an alias to an anchor that is not defined/);
   unreadable('b:\n  <<:\n', /^line 2: a merge key that is not a map/);
   unreadable('b:\n  <<: plain\n', /^line 2: a merge key that is not a map/);
-  assert.deepEqual(keys(parseYaml('b:\n  "<<": 1\n')?.entries[0].value), ['<<']);
+  assert.deepEqual(keys(first(entriesIn(parseYaml('b:\n  "<<": 1\n'))).value), ['<<']);
 });
 
 test('an alias to an anchor that is missing, defined later, or its own parent is a note, never a cycle', () => {
@@ -82,8 +86,8 @@ test('an alias to an anchor that is missing, defined later, or its own parent is
 
 test('an anchor of one document is not visible in the next', () => {
   const docs = parseDocs('a: &x 1\n---\nb: *x\n');
-  assert.equal(docs[0].error, undefined);
-  assert.match(`${docs[1]?.error}`, /^line 3: an alias to an anchor/);
+  assert.equal(first(docs).error, undefined);
+  assert.match(textValue(docs[1]?.error), /^line 3: an alias to an anchor/);
 });
 
 test('one-line flow maps, with quotes, nesting and a trailing comma', () => {
@@ -96,14 +100,14 @@ test('one-line flow maps, with quotes, nesting and a trailing comma', () => {
   const a = value(root, 'a');
   assert.deepEqual(keys(a), ['x', 'y z', 'k', 'e']);
   assert.deepEqual(
-    a.entries.map((e) => scalar(e.value)),
+    entriesIn(a).map((e) => scalar(e.value)),
     ['1', 'q, r', "it's", ''],
   );
   assert.equal(scalar(value(items(value(value(value(root, 'b'), 'n'), 'm'))[1], 'p')), 'zed');
-  assert.deepEqual(value(root, 'c')?.entries, []);
+  assert.deepEqual(entriesIn(value(root, 'c')), []);
   const d = items(value(root, 'd'));
   assert.deepEqual(
-    [scalar(value(d[0], 'a')), items(d[1]).map(scalar), d[2]?.entries.length],
+    [scalar(value(d[0], 'a')), items(d[1]).map(scalar), entriesIn(d[2]).length],
     ['1', ['2', '3'], 0],
   );
   assert.equal(scalar(value(value(root, 'e'), 'u')), 'http://h:80/p');
@@ -117,7 +121,7 @@ test('aliases work inside one-line collections', () => {
 });
 
 test('flow collections nest 8 deep and no deeper, and what does not close on its line is a note', () => {
-  const nest = (n) => `a: ${'['.repeat(n)}${']'.repeat(n)}\n`;
+  const nest = (n: number) => `a: ${'['.repeat(n)}${']'.repeat(n)}\n`;
   assert.ok(parseYaml(nest(8)));
   unreadable(nest(9), /^line 1: a \[ \] or \{ \} collection nested too deeply/);
   unreadable(`a: ${'{x: '.repeat(9)}1${'}'.repeat(9)}\n`, /nested too deeply/);
@@ -159,13 +163,13 @@ test('block text under a key nothing reads is skipped by its indentation, and th
   ]);
   for (const k of ['command', 'entrypoint', 'args', 'x-note', 'summary']) {
     assert.equal(scalar(value(root, k)), undefined, k);
-    assert.equal(value(root, k)?.unread, true, k);
+    assert.equal(field(value(root, k), 'unread'), true, k);
   }
   assert.equal(value(root, 'summary'), value(root, 'x-note'));
-  assert.equal(value(value(root, 'healthcheck'), 'test')?.unread, true);
+  assert.equal(field(value(value(root, 'healthcheck'), 'test'), 'unread'), true);
   const d = items(value(root, 'description'));
   assert.deepEqual(
-    [d[0]?.unread, scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))],
+    [field(d[0], 'unread'), scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))],
     [true, 'plain', 'plain', '1'],
   );
   assert.equal(entry(root, 'g')?.line, 24);
@@ -180,7 +184,7 @@ test('block text under any other key is a note, and an unread node is never a va
     ['a:\n  - |\n    x\n', 2],
     ['a: &x |\n  y\n', 1],
     ['b:\n  repository: |\n    redis\n', 2],
-  ]) {
+  ] satisfies [string, number][]) {
     unreadable(text, new RegExp(`^line ${line}: block text, which this reader does not read$`));
   }
   const got = readCompose(
@@ -206,7 +210,7 @@ test('the four inputs that used to be named are still named, in the whole run', 
     ['k8s/a.yaml', 10],
     ['values.yaml', 3],
     ['api.yaml', 3],
-  ]) {
+  ] satisfies [string, number][]) {
     assert.match(
       r.out,
       new RegExp(
@@ -256,20 +260,20 @@ test('compose: an anchored service shared by three services, with a merge key an
 test('examples/orders: both files are read, mongodb, redis and kafka agree with the code, and the payments spec is read', () => {
   const r = scanStack(join(ROOT, 'examples/orders'));
   assert.deepEqual(r.unread, []);
-  const named = (n) => r.entries.find((e) => e.name === n);
+  const named = (n: string) => r.entries.find((e) => e.name === n);
   for (const n of ['mongodb', 'redis', 'kafka']) {
     assert.equal(named(n)?.strength, 'strong', n);
     assert.ok(
-      named(n).evidence.some((x) => x.type === 'compose' && x.file === 'docker-compose.yml'),
+      must(named(n)).evidence.some((x) => x.type === 'compose' && x.file === 'docker-compose.yml'),
       n,
     );
     assert.ok(
-      named(n).evidence.some((x) => x.type === 'import' || x.type === 'package'),
+      must(named(n)).evidence.some((x) => x.type === 'import' || x.type === 'package'),
       n,
     );
   }
   assert.deepEqual(
-    named('mongodb')
+    must(named('mongodb'))
       .evidence.filter((x) => x.type === 'compose')
       .map((x) => x.line),
     [4, 18],
@@ -318,18 +322,18 @@ test('a bomb in one document does not stop the next document from being named, a
   const docs = parseDocs(
     `a: &a [${'x, '.repeat(988)}x]\nb: [${'*a, '.repeat(9)}*a]\n---\nc: &c [${'x, '.repeat(988)}x]\nd: [${'*c, '.repeat(9)}*c]\n`,
   );
-  assert.equal(docs[0].error, undefined);
-  assert.match(`${docs[1]?.error}`, /too many aliases/);
+  assert.equal(first(docs).error, undefined);
+  assert.match(textValue(docs[1]?.error), /too many aliases/);
 });
 
 test('a file whose alias use adds up to 9,999 nodes is read, one use more is a note', () => {
-  const body = (n) =>
+  const body = (n: number) =>
     `a: &a [${Array(100).fill('x').join(', ')}]\nb: [${Array(n).fill('*a').join(', ')}]\n`;
   assert.ok(parseYaml(body(99)));
   unreadable(body(100), /too many aliases/);
 });
 
-function planted(t: TestContext, secret) {
+function planted(t: TestContext, secret: string) {
   const root = tempProject(t);
   put(
     root,
@@ -397,14 +401,14 @@ test('carriage returns do not change what is read or the line numbers', () => {
 });
 
 const LIMIT = 1_000_000;
-const fill = (head, one, tail = '', join = '') => {
+const fill = (head: string, one: (i: number) => string, tail = '', join = '') => {
   // No piece is shorter than one byte, so this many pieces always reach the limit.
-  const parts = [];
+  const parts: string[] = [];
   const sizes = [head.length + tail.length];
   for (const i of range(LIMIT)) {
-    if (sizes.at(-1) >= LIMIT - 200) break;
+    if (last(sizes) >= LIMIT - 200) break;
     const piece = one(i);
-    sizes.push(sizes.at(-1) + piece.length + join.length);
+    sizes.push(last(sizes) + piece.length + join.length);
     parts.push(piece);
   }
   return `${head}${parts.join(join)}${tail}`;
@@ -557,7 +561,7 @@ test('an alias to block text is named outside a quiet place, so an anchored valu
     /^line 3: block text, which this reader does not read$/,
   );
   assert.equal(
-    value(parseYaml('command: &c |\n  run\nentrypoint: *c\n'), 'entrypoint')?.unread,
+    field(value(parseYaml('command: &c |\n  run\nentrypoint: *c\n'), 'entrypoint'), 'unread'),
     true,
   );
 });

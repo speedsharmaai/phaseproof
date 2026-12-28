@@ -34,6 +34,7 @@ import {
   readHosts,
   reviewRole,
 } from '../src/phase/io';
+import { textValue } from '../src/kernel';
 
 const project = (files) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pp-phase-')));
@@ -129,7 +130,7 @@ test(
   () => {
     const root = project({ 'sim/a': '' });
     symlinkSync('a', join(root, 'sim/l'));
-    assert.match(`${simDigests(root)['sim/l']}`, /^link:/);
+    assert.match(textValue(simDigests(root)['sim/l']), /^link:/);
     const other = project({ 'real/a': '' });
     symlinkSync('real', join(other, 'sim'));
     assert.deepEqual(simDigests(other), { sim: 'link' });

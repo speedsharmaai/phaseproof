@@ -4,6 +4,7 @@ import test from 'node:test';
 import { parseRunArgs, SimRefusal, summary, compareScreens, describe, judge } from '../src/sim';
 import { whyNotProof } from '../src/sim/scenarios/run-record';
 import { verdictOf, failedIn } from '../src/sim/compare/verdict';
+import { textValue } from '../src/kernel';
 
 test('the options of a run are read in any order, and unsafe mixes are refused', () => {
   assert.deepEqual(parseRunArgs([]), { ref: 'head', images: {}, names: [] });
@@ -41,17 +42,17 @@ const DOUBTS = {
 test('a run counts only when nothing speaks against it', () => {
   assert.deepEqual([...whyNotProof(DOUBTS)], []);
   const one = (change) => whyNotProof({ ...DOUBTS, ...change });
-  assert.match(`${one({ after: { code: null, sim: 's' } })[0]}`, /could not list/);
-  assert.match(`${one({ after: { code: 'd', sim: 's' } })[0]}`, /code changed/);
-  assert.match(`${one({ browserMode: 'host' })[0]}`, /browser not sealed/);
+  assert.match(textValue(one({ after: { code: null, sim: 's' } })[0]), /could not list/);
+  assert.match(textValue(one({ after: { code: 'd', sim: 's' } })[0]), /code changed/);
+  assert.match(textValue(one({ browserMode: 'host' })[0]), /browser not sealed/);
   assert.deepEqual(
     [...one({ isOnline: true, isSealed: false })],
     ['this run had the network on: it is not sealed, so it is never proof'],
   );
-  assert.match(`${one({ isSealed: false })[0]}`, /not sealed when the run ended/);
-  assert.match(`${one({ isSimChanged: true })[0]}`, /sim\/ changed/);
-  assert.match(`${one({ isUnsigned: true })[0]}`, /not signed/);
-  assert.match(`${one({ isApproved: false })[0]}`, /not approved/);
+  assert.match(textValue(one({ isSealed: false })[0]), /not sealed when the run ended/);
+  assert.match(textValue(one({ isSimChanged: true })[0]), /sim\/ changed/);
+  assert.match(textValue(one({ isUnsigned: true })[0]), /not signed/);
+  assert.match(textValue(one({ isApproved: false })[0]), /not approved/);
 });
 
 const record = (more) => ({
@@ -186,11 +187,11 @@ test('the report prints each verdict and what keeps the comparison from holding'
     /a: noisy\n {2}c\.f differs[^\n]*1 then 2[^\n]*\na \/ s: noisy {2}it differs/,
   );
   assert.deepEqual([...judge([changed], ['a'], [run({})])], []);
-  assert.match(`${judge([changed], [], [])[0]}`, /does not list it/);
-  assert.match(`${judge([{ ...changed, status: 'unchanged' }], ['a'], [])[0]}`, /did not change/);
-  assert.match(`${judge([], ['nope'], [])[0]}`, /not a scenario that ran/);
+  assert.match(textValue(judge([changed], [], [])[0]), /does not list it/);
+  assert.match(textValue(judge([{ ...changed, status: 'unchanged' }], ['a'], [])[0]), /did not change/);
+  assert.match(textValue(judge([], ['nope'], [])[0]), /not a scenario that ran/);
   assert.match(
-    `${judge([], [], [run({ counts: false, why: ['w'] })])[0]}`,
+    textValue(judge([], [], [run({ counts: false, why: ['w'] })])[0]),
     /the after run r1 cannot count as proof: w/,
   );
 });

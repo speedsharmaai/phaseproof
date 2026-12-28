@@ -8,6 +8,7 @@ import { imageRef, browserSpec, usesBrowser, lastChars, mountProblem } from '../
 import { isPinned, pinnedOf } from '../src/sim/browser/spec';
 import { referencesFor, createStopper, runBrowser } from '../src/sim/io';
 import { inContainer, onHost } from '../src/sim/io/browser/container';
+import { textValue } from '../src/kernel';
 
 test('the image is named by tag and digest, and only for a pinned release', () => {
   assert.match(
@@ -36,10 +37,10 @@ test('a long log keeps its end, with secrets hidden before the cut', () => {
 test('the browser container may mount the test files read-only and nothing else', () => {
   const mount = { Type: 'bind', Destination: '/work/tests', RW: false };
   assert.equal(mountProblem({ Mounts: [mount] }), null);
-  assert.match(`${mountProblem({ Mounts: [{ ...mount, RW: true }] })}`, /read-only/);
-  assert.match(`${mountProblem({ Mounts: [mount, mount] })}`, /has 2$/);
-  assert.match(`${mountProblem({})}`, /has 0$/);
-  assert.match(`${mountProblem({ Mounts: mount })}`, /exactly one mount/);
+  assert.match(textValue(mountProblem({ Mounts: [{ ...mount, RW: true }] })), /read-only/);
+  assert.match(textValue(mountProblem({ Mounts: [mount, mount] })), /has 2$/);
+  assert.match(textValue(mountProblem({})), /has 0$/);
+  assert.match(textValue(mountProblem({ Mounts: mount })), /exactly one mount/);
 });
 
 const earlier = (t: TestContext, patch = {}) => {

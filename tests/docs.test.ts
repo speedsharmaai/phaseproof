@@ -18,6 +18,7 @@ import { SOURCE_ROOT } from './places';
 import { docPages } from './helpers';
 import { composeSecrets, leaks, reportFiles, unzip } from './leaks';
 import { anchors, commandsNamed, links, localTarget, skillsNamed } from './markdown';
+import { textValue } from '../src/kernel';
 
 const at = (rel: string) => new URL(`../${rel}`, import.meta.url);
 const read = (rel: string) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
@@ -84,7 +85,7 @@ test('the section and table readers see what is there, and only that', () => {
     '## A\n\ntext\n\n| k | v |\n|---|---|\n| `x` | 1 |\n| **y** | a \\| b |\n\n### Sub\n\nmore\n\n## B\n\n| k |\n|---|\n| `z` |\n';
   assert.deepEqual(firstCells(md, 'A'), ['x', '**y**']);
   assert.deepEqual(firstCells(md, 'B'), ['z']);
-  assert.match(`${section(md, 'A')}`, /more/);
+  assert.match(textValue(section(md, 'A')), /more/);
   assert.equal(section(md, 'C'), null);
 });
 
@@ -128,7 +129,7 @@ test('every line phaseproof reads from scope.md, tasks.md and the fact files is 
     Object.values(SCOPE_LINES).map((n) => `**${n}:**`),
   );
   const page = read('docs/reference/scope-lines.md');
-  assert.match(`${section(page, 'Lines in tasks.md')}`, /- \[ \]/);
+  assert.match(textValue(section(page, 'Lines in tasks.md')), /- \[ \]/);
   const facts = section(page, 'Lines that bind a fact to files');
   assert.ok(facts?.includes(`**${ADR_LINE}:**`) && facts?.includes('(applies to: '));
 });

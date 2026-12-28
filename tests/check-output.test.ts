@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runChecks } from '../src/gate/io';
 import { approvedProject, cli, isGone, tempProject, waitFor } from './helpers';
+import { textValue } from '../src/kernel';
 
 test('a failing check prints its output, not only its name', (t) => {
   const root = approvedProject(t, [
@@ -33,7 +34,7 @@ test('a check that hangs is stopped and reported, with what it started', async (
     1500,
   );
   assert.notEqual(r.code, 0);
-  assert.match(`${r?.tail}`, /timed out after/);
+  assert.match(textValue(r?.tail), /timed out after/);
   const pid = Number(readFileSync(pidFile, 'utf8'));
   assert.ok(await isGone(pid), 'the program the check started is still there');
 });

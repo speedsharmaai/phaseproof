@@ -35,6 +35,7 @@ import {
   tempProject,
   range,
 } from './helpers';
+import { textValue } from '../src/kernel';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
 const roles = (required, model = 'llama3.1:8b') => ({
@@ -94,7 +95,7 @@ test('a PASS reply and a FAIL reply are each saved unchanged, after a line the s
   assert.match(first.out, /\[blocker\] src\/a\.js:10 no test/);
   const saved = readFileSync(reviewPath(root), 'utf8');
   assert.match(
-    `${saved.split('\n')[0]}`,
+    textValue(saved.split('\n')[0]),
     /^<!-- outside review: provider=ollama model=llama3\.1:8b at=\d{4}-/,
   );
   assert.equal(saved.slice(saved.indexOf('\n') + 1), FAIL);

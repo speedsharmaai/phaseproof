@@ -10,6 +10,7 @@ import { withMock, handNote } from '../src/sim/environment/init-mocks';
 import { manifestOf, unmockedNotes } from '../src/sim/environment/init-files';
 import { prettyManifest } from '../src/sim/environment/init-text';
 import { stubsFromSpec } from '../src/sim/scenarios/stubs';
+import { textValue } from '../src/kernel';
 
 test('a property is read from an object, and anything else has none', () => {
   assert.equal(propertyOf(null, 'a'), undefined);
@@ -105,7 +106,7 @@ test('a mock is added to the overlay and the service that reads its address is t
   assert.deepEqual(overlay.app.environment, { A: '1' });
   assert.deepEqual(handNote(added, mock, 'c.yml'), []);
   assert.match(
-    `${handNote({}, mock, undefined)[0]}`,
+    textValue(handNote({}, mock, undefined)[0]),
     /app is not a service of the simulation: point it at http:\/\/mock-pay:8080 by hand/,
   );
 });

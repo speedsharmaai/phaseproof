@@ -19,6 +19,7 @@ import { openingNotes, planNotes, roleNotes } from '../src/closing/approval-note
 import { proofNote } from '../src/closing/proof-note';
 import { Refusal, refuse } from '../src/closing/refusal';
 import { signedCodeReviewers } from '../src/closing/signed';
+import { textValue } from '../src/kernel';
 
 const refused = (run, words) =>
   assert.throws(run, (e) => e instanceof Refusal && words.test(e.message));
@@ -107,10 +108,10 @@ test('approve says which roles and reviewers were signed', () => {
   const { table } = resolveRoles(undefined);
   const full = roleNotes({ quick: false, table, used: null, described: ['x'], docsOutside: [] });
   assert.equal(full[0], 'Roles signed: all seven at their defaults.');
-  assert.match(`${full[1]}`, /^No doc-reviewer start was recorded/);
+  assert.match(textValue(full[1]), /^No doc-reviewer start was recorded/);
   assert.equal(full[2], 'Outside reviewers signed: x.');
   assert.match(
-    `${
+    textValue(
       roleNotes({
         quick: false,
         table,
@@ -118,11 +119,11 @@ test('approve says which roles and reviewers were signed', () => {
         described: [],
         docsOutside: [],
       })[1]
-    }`,
+    ),
     /opus\/high, the one being signed/,
   );
   assert.match(
-    `${
+    textValue(
       roleNotes({
         quick: false,
         table,
@@ -130,7 +131,7 @@ test('approve says which roles and reviewers were signed', () => {
         described: [],
         docsOutside: [],
       })[1]
-    }`,
+    ),
     /^Warning: .*signed as opus\/high\.$/,
   );
   const quick = roleNotes({
@@ -199,7 +200,7 @@ test('gate names what made the approval stale, and the broken fact', () => {
 
 test('gate words the test warnings, capped, and every other warning in order', () => {
   assert.deepEqual(testLines(null, '01'), []);
-  assert.match(`${testLines({ unverifiable: 'a'.repeat(40) }, '01')[0]}`, /commit a{12} is gone/);
+  assert.match(textValue(testLines({ unverifiable: 'a'.repeat(40) }, '01')[0]), /commit a{12} is gone/);
   assert.deepEqual(testLines({ unchecked: 'why' }, '01'), ['tests were not compared: why']);
   const many = testLines(
     {
@@ -224,7 +225,7 @@ test('gate words the test warnings, capped, and every other warning in order', (
     tests: ['t'],
   });
   assert.equal(warnings.length, 18);
-  assert.match(`${warnings[0]}`, /^scenarios changed .*\(s\)/);
+  assert.match(textValue(warnings[0]), /^scenarios changed .*\(s\)/);
   assert.deepEqual(warnings.slice(1, 3), ['d', 'o']);
   assert.equal(warnings[13], 'and 2 more untracked files that appeared after the code review');
   assert.equal(warnings.at(-1), 't');

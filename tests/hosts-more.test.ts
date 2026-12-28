@@ -13,6 +13,7 @@ import { formatHosts, hostsTable, LIMITS } from '../src/install';
 import { hostProblems } from '../src/install/io';
 import { installedHosts } from '../src/phase/io';
 import { cli, git, gitProject, put, tempProject } from './helpers';
+import { textValue } from '../src/kernel';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const status = (root: string) => git(root, 'status', '--porcelain');
@@ -410,7 +411,7 @@ test('the damaged-record message names a step that works, and the Codex shape er
   cli(root, 'install', 'gemini');
   writeFileSync(join(root, '.phaseproof/approvals/hosts.json'), '{ nope');
   const text = hostProblems(root)[0];
-  assert.match(`${text}`, /install <host> again/);
+  assert.match(textValue(text), /install <host> again/);
   assert.doesNotMatch(text, /uninstall codex/);
   const bad = gitProject(t);
   put(bad, '.codex/hooks.json', '{"hooks": 5}');

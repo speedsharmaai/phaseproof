@@ -18,39 +18,65 @@ import {
   listNotChecked,
   listUnused,
 } from '../src/stack/join/listed';
-import { joinOpenApi } from '../src/stack/join/openapi';
+import { joinOpenApi, type Describing } from '../src/stack/join/openapi';
 import { joinPackages } from '../src/stack/join/packages';
-import { createRegistry } from '../src/stack/join/registry';
+import { createRegistry, type Registry } from '../src/stack/join/registry';
 import { tidy } from '../src/stack/join/tidy';
-import { declaring, appNames } from '../src/stack/sources/declared';
+import { declaring } from '../src/stack/sources/declared';
 import { newSeen } from '../src/stack/sources/seen';
 import { put, tempProject } from './helpers';
+import type { ManifestFile } from '../src/stack/findings';
+import type { Service } from '../src/stack/readers/compose';
+import type { Dependency } from '../src/stack/readers/read';
+import type { Spec } from '../src/stack/readers/spec';
+import type { Workload } from '../src/stack/readers/workloads';
+import type { EnvKey } from '../src/stack/sources/declared';
+import type { StackMap } from '../src/stack/stack-map';
+import { first, must } from './guards';
 
-const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder: string, deps, more = {}) => ({
+const dep = (pkg: string, line = 1): Dependency => ({ pkg, line });
+const manifest = (folder: string, deps: readonly Dependency[]): ManifestFile => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
   ecosystem: 'npm',
   deps,
-  ...more,
 });
-const key = (name: string, folder = '.', more = {}) => ({
+const key = (name: string, folder = '.') => ({
   key: `${name.toUpperCase()}_URL`,
   line: 1,
   file: folder === '.' ? 'app.env' : `${folder}/app.env`,
   folder,
   name,
+});
+const service = (name: string, line: number, more: Partial<Service>): Service => ({
+  name,
+  line,
+  image: undefined,
+  imageLine: undefined,
+  build: null,
+  depends: [],
+  ports: [],
   ...more,
 });
-const entries = (registry) =>
+const workload = (name: string, line: number): Workload => ({
+  name,
+  line,
+  image: undefined,
+  imageLine: 0,
+});
+const entries = (registry: Registry) =>
   listEntries(registry).map((each) => `${each.kind}:${each.name}@${each.folder}`);
 
 test('the map as text', () => {
   const evidence = Array.from({ length: 14 }, (_, i) => ({ type: 'env', file: 'f', line: i }));
-  const map = {
+  const map: StackMap = {
+    version: 1,
+    note: '',
+    inputs: [],
+    built: [],
     entries: [{ kind: 'cache', name: 'redis', folder: '.', strength: 'weak', evidence }],
-    candidates: [{ name: 'x', folder: '.', file: 'app.env', line: 2 }],
+    candidates: [{ name: 'x', kind: 'cache', key: 'X_URL', folder: '.', file: 'app.env', line: 2 }],
     unused: [],
     notChecked: [],
     specs: [],
@@ -76,7 +102,7 @@ test('the map as text', () => {
   const none = formatStack({
     ...map,
     entries: [],
-    candidates: Array.from({ length: 41 }, () => map.candidates[0]),
+    candidates: Array.from({ length: 41 }, () => first(map.candidates)),
   });
   assert.match(none, /^no dependencies found\n/);
   assert.match(none, /\n {2}and 1 more \(all of them are in \.phaseproof\/stack\.json\)\n/);
@@ -113,7 +139,7 @@ test('the registry relates folders, and counts code only for its own folder', ()
 
 test('a surer source overrules the kind, and attach makes an entry only when there is none', () => {
   const registry = createRegistry();
-  const [made] = attach(registry, {
+  const [attached] = attach(registry, {
     name: 'shop',
     folder: '.',
     evidence: [],
@@ -121,7 +147,8 @@ test('a surer source overrules the kind, and attach makes an entry only when the
     rank: RANK.own,
     display: 'Shop',
   });
-  raise(registry, made, 'cache', RANK.known);
+  const made = must(attached);
+  raise(registry, made, { kind: 'cache', rank: RANK.known });
   assert.equal(registry.factsOf(made).kind, 'own service');
   const [redis] = attach(registry, {
     name: 'redis',
@@ -130,18 +157,18 @@ test('a surer source overrules the kind, and attach makes an entry only when the
     kind: 'own service',
     rank: RANK.own,
   });
-  assert.equal(registry.factsOf(redis).kind, 'cache', 'the table overrules the file');
+  assert.equal(registry.factsOf(must(redis)).kind, 'cache', 'the table overrules the file');
   assert.equal(attach(registry, { name: 'redis', folder: 'api', evidence: [] })[0], redis);
 });
 
 test('packages: imported ones make entries, the rest are listed', () => {
   const registry = createRegistry();
-  const [shop] = declaring([
-    manifest('.', [dep('pg'), dep('ioredis'), dep('stripe'), dep('openai')]),
-  ]);
+  const shop = first(
+    declaring([manifest('.', [dep('pg'), dep('ioredis'), dep('stripe'), dep('openai')])]),
+  );
   const seen = newSeen();
-  seen.imports.set(shop.wanted[0], { file: 'a.ts', line: 4 });
-  seen.imports.set(shop.wanted[3], { file: 'a.ts', line: 5 });
+  seen.imports.set(first(shop.wanted), { file: 'a.ts', line: 4 });
+  seen.imports.set(must(shop.wanted[3]), { file: 'a.ts', line: 5 });
   const lists = joinPackages(registry, [shop], seen);
   assert.deepEqual(entries(registry), ['database:postgres@.', 'outside API:openai@.']);
   assert.deepEqual(
@@ -170,16 +197,16 @@ test('a manifest owns the folders below it', () => {
 test('what is run makes entries: infrastructure by image, the rest only if it is ours', () => {
   const registry = createRegistry();
   const apps = {
-    names: new Set(),
+    names: new Set<string>(),
     folders: new Set(['api']),
     ownerFolder: () => '.',
     envStems: new Set(['billing']),
   };
   const services = [
-    { name: 'cache', line: 2, image: '${IMG:-redis:7}' },
-    { name: 'api', line: 4, build: { context: './api', line: 5 } },
-    { name: 'mailer', line: 6, build: { context: 'mail', line: 7 } },
-    { name: 'proxy', line: 8, image: 'nginx' },
+    service('cache', 2, { image: '${IMG:-redis:7}' }),
+    service('api', 4, { build: { context: './api', line: 5 } }),
+    service('mailer', 6, { build: { context: 'mail', line: 7 } }),
+    service('proxy', 8, { image: 'nginx' }),
   ];
   const built = joinCompose(registry, apps, [{ file: 'compose.yaml', folder: '.', services }]);
   assert.deepEqual(built, [
@@ -191,10 +218,7 @@ test('what is run makes entries: infrastructure by image, the rest only if it is
       type: 'kubernetes',
       file: 'd.yaml',
       folder: '.',
-      workloads: [
-        { name: 'billing', line: 1 },
-        { name: 'other', line: 9 },
-      ],
+      workloads: [workload('billing', 1), workload('other', 9)],
     },
   ]);
   assert.deepEqual(entries(registry), [
@@ -213,7 +237,7 @@ test('env keys confirm entries; the others stay candidates', () => {
   seen.uses.set(redis, { file: 'a.ts', line: 3 });
   assert.deepEqual([...joinKeys(registry, [redis, kafka], seen)], [redis]);
   assert.deepEqual(
-    listEntries(registry)[0].evidence.map((each) => each.type),
+    first(listEntries(registry)).evidence.map((each) => each.type),
     ['env', 'key-use'],
   );
   assert.equal(keyEvidence(kafka, undefined).length, 1);
@@ -233,7 +257,7 @@ test('env keys confirm entries; the others stay candidates', () => {
   });
 });
 
-const openapi = {
+const openapi: Spec = {
   type: 'openapi',
   title: 'Mailgun API',
   titleLine: 3,
@@ -242,11 +266,11 @@ const openapi = {
 
 test('an OpenAPI description joins the entry of its name, or the env key of its name', () => {
   const registry = createRegistry();
-  const describing = {
+  const describing: Describing = {
     registry,
     seen: newSeen(),
     keysByName: new Map([['mailgun', [key('mailgun')]]]),
-    confirmed: new Set(),
+    confirmed: new Set<EnvKey>(),
   };
   assert.deepEqual(joinOpenApi(describing, { file: 'o.yaml', folder: '.' }, openapi), []);
   const [entry] = listEntries(registry);
@@ -254,7 +278,7 @@ test('an OpenAPI description joins the entry of its name, or the env key of its 
   assert.deepEqual(entry?.contract, { source: 'spec', file: 'o.yaml' });
   assert.equal(describing.confirmed.size, 1);
   const none = joinOpenApi(
-    { ...describing, registry: createRegistry(), keysByName: new Map() },
+    { ...describing, registry: createRegistry(), keysByName: new Map<string, never[]>() },
     { file: 'o.yaml', folder: '.' },
     openapi,
   );
@@ -263,7 +287,7 @@ test('an OpenAPI description joins the entry of its name, or the env key of its 
   ]);
   const elsewhere = createRegistry();
   elsewhere.make('mailgun', 'web');
-  const other = { ...describing, registry: elsewhere, confirmed: new Set() };
+  const other = { ...describing, registry: elsewhere, confirmed: new Set<EnvKey>() };
   assert.equal(
     joinOpenApi(other, { file: 'api/o.yaml', folder: 'api' }, openapi).length,
     1,
@@ -273,7 +297,7 @@ test('an OpenAPI description joins the entry of its name, or the env key of its 
 });
 
 test('an AsyncAPI description makes a queue of each channel of a broker in use', () => {
-  const spec = {
+  const spec: Spec = {
     type: 'asyncapi',
     title: 'Events',
     titleLine: 2,
@@ -292,7 +316,7 @@ test('an AsyncAPI description makes a queue of each channel of a broker in use',
   const channel = listEntries(registry).find((each) => each.name === 'paid');
   assert.equal(channel?.via, 'kafka');
   assert.deepEqual(
-    channel.evidence.map((each) => [each.type, each.line]),
+    must(channel).evidence.map((each) => [each.type, each.line]),
     [
       ['spec', 9],
       ['broker', 4],
@@ -307,7 +331,7 @@ test('entries are listed by kind, name and folder, and are strong with two kinds
     ['a', 'z', 'cache'],
     ['a', '.', 'cache'],
     ['z', '.', 'database'],
-  ]) {
+  ] satisfies [string, string, string][]) {
     registry.learn(registry.make(name, folder), { kind, rank: 2 });
   }
   const slot = registry.make('z', '.');
@@ -332,9 +356,10 @@ test('entries are listed by kind, name and folder, and are strong with two kinds
 test('a package with no import still counts for an entry of its own folder', () => {
   const registry = createRegistry();
   registry.make('redis', '.');
-  const row = (name: string, keyName, kind, folder = '.') => ({
+  const row = (name: string, keyName: string, kind: string, folder = '.') => ({
     package: name,
     key: keyName,
+    name: keyName,
     kind,
     folder,
     file: 'package.json',
@@ -360,7 +385,7 @@ test('a package with no import still counts for an entry of its own folder', () 
 
 test('problems are listed once each, and twenty to a file', () => {
   const many = Array.from({ length: 23 }, (_, i) => ({ file: 'a', reason: `r${i}` }));
-  const listed = tidy([...many, many[0], { file: 'b', reason: 'r0' }]);
+  const listed = tidy([...many, first(many), { file: 'b', reason: 'r0' }]);
   assert.equal(listed.length, 22);
   assert.deepEqual(listed.slice(-2), [
     { file: 'b', reason: 'r0' },
@@ -371,11 +396,11 @@ test('problems are listed once each, and twenty to a file', () => {
 test('the sources join into one map', () => {
   const found = declaring([manifest('.', [dep('pg')])]);
   const seen = newSeen();
-  seen.imports.set(found[0].wanted[0], { file: 'a.ts', line: 1 });
+  seen.imports.set(first(first(found).wanted), { file: 'a.ts', line: 1 });
   const joined = joinSources({
     declaring: found,
     keys: [key('database'), key('other')],
-    appNames: new Set(),
+    appNames: new Set<string>(),
     composes: [],
     kubes: [],
     helms: [],
@@ -424,17 +449,28 @@ test('a scan, and whether its saved map is out of date', (t) => {
 });
 
 test('the unimported packages are put on their entries before the entries are listed', () => {
-  const steps = [];
+  const steps: string[] = [];
   const slot = { canon: 'redis', folder: '.', evidence: new Map() };
-  const registry = {
+  const registry: Registry = {
+    make: () => assert.fail('nothing is made here'),
     find: () => [slot],
-    add: () => steps.push('add'),
+    add: () => steps.push('add') > 0,
     all: () => (steps.push('list'), []),
-    factsOf: () => ({}),
+    factsOf: () => ({ kind: '', rank: 0 }),
+    learn: () => assert.fail('nothing is learned here'),
+    has: () => assert.fail('nothing is looked up here'),
   };
   const unused = [
-    { package: 'ioredis', kind: 'cache', key: 'redis', folder: '.', file: 'package.json', line: 1 },
+    {
+      package: 'ioredis',
+      kind: 'cache',
+      key: 'redis',
+      name: 'redis',
+      folder: '.',
+      file: 'package.json',
+      line: 1,
+    },
   ];
-  assert.deepEqual(listFound(registry, { unused }), { entries: [], unused: [] });
+  assert.deepEqual(listFound(registry, { unused, notChecked: [] }), { entries: [], unused: [] });
   assert.deepEqual(steps, ['add', 'list']);
 });

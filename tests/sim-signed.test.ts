@@ -21,6 +21,7 @@ import { benchOf } from './bench';
 import { cli, cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers';
 import { HEALTH } from './sim-run-fake';
 import { MANIFEST, clone } from './sim-fake';
+import { textValue } from '../src/kernel';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const BUILT = {
@@ -247,7 +248,7 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
   const root = proofProject(t);
   approve(root);
   put(root, 'sim/scenarios/b.json', JSON.stringify(HEALTH));
-  assert.match(`${approved(root)}`, /^stale, sim\/scenarios\/b\.json changed/);
+  assert.match(textValue(approved(root)), /^stale, sim\/scenarios\/b\.json changed/);
   assert.match(
     approve(root).err,
     /scope changed since the last approval\. Get a fresh docs review first/,
@@ -329,7 +330,7 @@ for (const [label, mutate] of Object.entries(MUTATIONS)) {
       approve(root);
       const signed = simDigests(root);
       mutate(root);
-      assert.match(`${approved(root)}`, /^stale, sim\//, label);
+      assert.match(textValue(approved(root)), /^stale, sim\//, label);
       assert.ok(changedSim(root, '01').length > 0);
       assert.equal(write(root, 'src/a.js').allow, false, 'code is closed while it differs');
       rmSync(join(root, 'sim'), { recursive: true, force: true });
@@ -350,7 +351,7 @@ test('a change committed and then reset away leaves the signed state, one left i
   put(root, 'sim/extra.json', '{}');
   git(root, 'add', 'sim');
   git(root, 'commit', '-q', '-m', 'sim');
-  assert.match(`${approved(root)}`, /^stale/);
+  assert.match(textValue(approved(root)), /^stale/);
   git(root, 'reset', '--hard', 'HEAD~1');
   assert.equal(approved(root), 'yes');
 });
@@ -365,8 +366,8 @@ test('the digest of a file does not depend on its line endings, and a link and a
   put(root, 'x.txt', 'x');
   symlinkSync(join(root, 'x.txt'), join(root, 'sim/l'));
   linkSync(join(root, 'x.txt'), join(root, 'sim/h'));
-  assert.match(`${simDigests(root)['sim/l']}`, /^link:/);
-  assert.match(`${simDigests(root)['sim/h']}`, /^hardlink:/);
+  assert.match(textValue(simDigests(root)['sim/l']), /^link:/);
+  assert.match(textValue(simDigests(root)['sim/h']), /^hardlink:/);
 });
 
 test('a respelled state.json cannot reopen sim/: "1" for "01", an empty object, or another phase', (t) => {

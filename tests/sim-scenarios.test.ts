@@ -15,7 +15,7 @@ import { checkManifest } from '../src/sim';
 import { fill, getPath, pick, scrub } from '../src/sim';
 import { benchOf } from './bench';
 import { playScenario } from './sim-calls';
-import { sha256 } from '../src/kernel';
+import { sha256, textValue } from '../src/kernel';
 import { put, tempProject, waitFor } from './helpers';
 
 const read = (rel: string) =>
@@ -340,12 +340,12 @@ test('noise rules are crossed with the scenarios: they must name a real capture 
       found,
     );
   assert.deepEqual(at([{ field: 'id' }]), []);
-  assert.match(`${at([{ field: 'nope' }])[0]}`, /noise\.0\.field: is not one of the fields/);
+  assert.match(textValue(at([{ field: 'nope' }])[0]), /noise\.0\.field: is not one of the fields/);
   assert.match(
-    `${at([{ capture: 'zzz', field: 'id' }])[0]}`,
+    textValue(at([{ capture: 'zzz', field: 'id' }])[0]),
     /noise\.0\.capture: names a capture that no scenario makes/,
   );
-  assert.match(`${at([{ field: 'id' }, { field: 'state' }])[0]}`, /hides the whole capture/);
+  assert.match(textValue(at([{ field: 'id' }, { field: 'state' }])[0]), /hides the whole capture/);
   assert.deepEqual(
     at([
       { field: 'id', rule: 'any-id' },

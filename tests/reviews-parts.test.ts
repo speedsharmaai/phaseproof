@@ -24,6 +24,7 @@ import { reportText } from '../src/reviews/report';
 import { brokenRulings, judge, rulings } from '../src/reviews/rulings';
 import { parseVerdict } from '../src/reviews/verdict';
 import { put, tempProject } from './helpers';
+import { textValue } from '../src/kernel';
 
 const fact = (patterns, id = 'aaaaaaaaaa') => ({
   source: 'docs/learnings.md',
@@ -89,7 +90,7 @@ test('facts are read from list items and from decisions', () => {
     [one?.line, one?.text, one?.patterns, rest.length],
     [2, 'cents, not rupees', ['src/pay/', 'src/a.ts'], 0],
   );
-  assert.match(`${one?.id}`, /^[0-9a-f]{10}$/);
+  assert.match(textValue(one?.id), /^[0-9a-f]{10}$/);
   const [twice] = factsIn('docs/learnings.md', '- a (applies to: x) (applies to: y)');
   assert.deepEqual([twice?.text, twice?.patterns], ['a (applies to: x)', ['y']]);
   const [decision] = factsIn(
@@ -196,7 +197,7 @@ test('the report adds up the phases and their reviews', () => {
     text[6],
     '1 phase closed. 3 reviews recorded (docs, design and code), 1 failed, 2 blocker findings across them, 1 gate warning.',
   );
-  assert.match(`${text[7]}`, /^1 review failed before a gate/);
+  assert.match(textValue(text[7]), /^1 review failed before a gate/);
   assert.match(reportText([], []), /Review history is recorded from phaseproof 0\.7/);
   assert.match(reportText([], [entry('PASS', 0)]), /across them, 0 gate warnings\.$/);
 });
@@ -278,13 +279,13 @@ test('a session is shown each fact once, three at a time', (t) => {
     'docs/learnings.md',
     Array.from({ length: 4 }, (_, i) => `- fact ${i} (applies to: a.ts)`).join('\n'),
   );
-  assert.match(`${boundNote(root, edit('a.ts'))}`, /\nand 1 more: phaseproof facts a\.ts$/);
+  assert.match(textValue(boundNote(root, edit('a.ts'))), /\nand 1 more: phaseproof facts a\.ts$/);
   assert.equal(existsSync(join(root, '.phaseproof/cache/seen-s_1.json')), true);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /cache\//);
-  assert.match(`${boundNote(root, edit('a.ts'))}`, /fact 3/);
+  assert.match(textValue(boundNote(root, edit('a.ts'))), /fact 3/);
   assert.equal(boundNote(root, edit('a.ts')), null);
   forgetSeen(root, 's/1');
-  assert.match(`${boundNote(root, edit('a.ts'))}`, /fact 0/);
+  assert.match(textValue(boundNote(root, edit('a.ts'))), /fact 0/);
   for (const input of [
     null,
     { ...edit('a.ts'), tool_name: 'Read' },
@@ -301,7 +302,7 @@ test('a linked seen file is not written through', (t) => {
   put(root, 'target.json', '[]');
   mkdirSync(join(root, '.phaseproof/cache'), { recursive: true });
   symlinkSync(join(root, 'target.json'), join(root, '.phaseproof/cache/seen-s.json'));
-  assert.match(`${boundNote(root, edit('a.ts', 's'))}`, /facts bound to a\.ts/);
+  assert.match(textValue(boundNote(root, edit('a.ts', 's'))), /facts bound to a\.ts/);
   assert.equal(readFileSync(join(root, 'target.json'), 'utf8'), '[]');
 });
 

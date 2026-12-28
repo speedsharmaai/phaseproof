@@ -33,6 +33,7 @@ import {
   withHidden,
 } from '../src/gate/review-drift';
 import { createHash } from 'node:crypto';
+import { textValue } from '../src/kernel';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -216,11 +217,11 @@ test('what cannot be compared says so, and hidden files are named', () => {
   assert.equal(noBase(true).skipped, true);
   assert.deepEqual(noBase(false), { changed: [], fresh: [] });
   assert.equal(cannotRead('slow').unknown, 'slow; run the gate again');
-  assert.match(`${cannotRead(undefined).unknown}`, /^git could not list or read/);
+  assert.match(textValue(cannotRead(undefined).unknown), /^git could not list or read/);
   const drift = { changed: ['a'], fresh: [] };
   assert.equal(withHidden(drift, []), drift);
   assert.match(
-    `${withHidden(drift, ['1', '2', '3', '4', '5', '6']).warning}`,
+    textValue(withHidden(drift, ['1', '2', '3', '4', '5', '6']).warning),
     /1, 2, 3, 4, 5 and 1 more$/,
   );
   assert.deepEqual(hiddenEntries('H a\0h b\0S c\0'), ['b', 'c']);

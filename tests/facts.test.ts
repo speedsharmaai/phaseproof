@@ -8,6 +8,7 @@ import { globMatches, rulings } from '../src/reviews';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { respond as session } from '../src/cli/io/session';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
+import { textValue } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -81,7 +82,7 @@ test('facts are read from learnings bullets and ADRs that say what they apply to
     ['docs/learnings.md:5', 'docs/learnings.md:7', 'docs/decisions/0002-sessions.md:5'],
   );
   assert.deepEqual(facts[0]?.patterns, ['src/auth/**', 'src/otp.js']);
-  assert.match(`${facts[2]?.text}`, /Sessions live in Postgres/);
+  assert.match(textValue(facts[2]?.text), /Sessions live in Postgres/);
   assert.equal(factsFor(root, 'src/auth/login.ts').length, 1);
   assert.equal(factsFor(root, 'README.md').length, 0);
 });
@@ -122,11 +123,11 @@ test('a broken learnings file or a hostile session id cannot break or escape the
   assert.doesNotThrow(() => edit(root, 'src/otp.js'));
   put(root, 'docs/learnings.md', LEARNINGS);
   assert.match(
-    `${boundNote(root, {
+    textValue(boundNote(root, {
       session_id: '../../evil',
       tool_name: 'Edit',
       tool_input: { file_path: join(root, 'src/otp.js') },
-    })}`,
+    })),
     /OTP codes/,
   );
   for (const p of ['evil.json', '.phaseproof/evil.json', '.phaseproof/cache/evil.json'])

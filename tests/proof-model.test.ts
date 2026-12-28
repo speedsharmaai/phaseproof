@@ -10,6 +10,7 @@ import { hideWith, redactionNotes } from '../src/proof/redact';
 import { loadRuns } from '../src/proof/io/runs';
 import { stepsOf } from '../src/proof/steps';
 import { storedFingerprint } from '../src/proof/stored';
+import { textValue } from '../src/kernel';
 
 const marking = { text: (v) => `<${v}>`, whole: (v) => `<${v}>`, deep: (v) => v };
 
@@ -235,11 +236,11 @@ test('what could not be searched for secrets is said once for each kind', () => 
     short: 2,
   });
   assert.equal(all.length, 7);
-  assert.match(`${all[0]}`, /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/);
-  assert.match(`${all[2]}`, /^1 env file skipped, over the limit of 7 \(s\)/);
-  assert.match(`${all[3]}`, /^2 env files have a line with more than/);
-  assert.match(`${all[6]}`, /^2 entries under "redact" in sim\.json are shorter/);
-  assert.match(`${notes({ short: 1 })[0]}`, /^1 entry .* is shorter .* and is not used/);
+  assert.match(textValue(all[0]), /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/);
+  assert.match(textValue(all[2]), /^1 env file skipped, over the limit of 7 \(s\)/);
+  assert.match(textValue(all[3]), /^2 env files have a line with more than/);
+  assert.match(textValue(all[6]), /^2 entries under "redact" in sim\.json are shorter/);
+  assert.match(textValue(notes({ short: 1 })[0]), /^1 entry .* is shorter .* and is not used/);
 });
 
 test('the run records are read only when all three are named and hold what a report needs', (t) => {

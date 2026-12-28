@@ -19,6 +19,7 @@ import { projectName } from '../src/sim/io';
 import { probeProblems, reasonText } from '../src/sim';
 import { runProbe } from '../src/sim/io';
 import { judgeSeal } from './sim-calls';
+import { textValue } from '../src/kernel';
 
 const door = doorSpec({ app: 3000 });
 const PROJECT = 'pp-sim-0281ab21';
@@ -437,14 +438,14 @@ test('the probe passes only when all four are blocked and its control got throug
     'a DNS lookup of an outside name got through',
   ]);
   assert.match(
-    `${probeProblems({ results: { ...blocked, control: 'blocked' } })[0]}`,
+    textValue(probeProblems({ results: { ...blocked, control: 'blocked' } })[0]),
     /could not reach the door\), so it proves nothing/,
   );
   assert.match(
-    `${probeProblems({ results: { ...blocked, https: 'broken' } })[0]}`,
+    textValue(probeProblems({ results: { ...blocked, https: 'broken' } })[0]),
     /no clear answer for https/,
   );
-  assert.match(`${probeProblems({ results: {}, error: 'no such image' })[0]}`, /no such image/);
+  assert.match(textValue(probeProblems({ results: {}, error: 'no such image' })[0]), /no such image/);
 });
 
 test('the probe runs in a throwaway container on the sealed network alone, with a name of its own', async () => {
@@ -457,7 +458,7 @@ test('the probe runs in a throwaway container on the sealed network alone, with 
   assert.equal(results['control'], 'open');
   const run = fake.calls.find((c) => c.startsWith('run '));
   assert.match(
-    `${run}`,
+    textValue(run),
     /--rm --name pp-sim-0281ab21-probe --network pp-sim-0281ab21_sealed --add-host host\.docker\.internal:host-gateway --entrypoint sh curlimages\/curl:8\.24\.0/,
   );
   assert.equal(run?.split(' --network ').length, 2);

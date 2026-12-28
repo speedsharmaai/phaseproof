@@ -39,6 +39,7 @@ import { MANIFEST } from './sim-fake';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake';
 import { scenario, simRig, type Rig } from './sim-run-fake';
 import { CLI_CHILD } from './places';
+import { textValue } from '../src/kernel';
 
 const lf = (text: string) => text.replace(/\r\n/g, '\n');
 
@@ -309,7 +310,7 @@ test('doctor says a scenario that uses the realtime step needs Node 22, on Node 
   writeFileSync(join(root, 'sim/scenarios/big.json'), `${' '.repeat(1e6)}"kind": "realtime"`);
   const on20 = diagnostics(root, { node: '20.11.0' });
   assert.match(
-    `${on20[0]?.text}`,
+    textValue(on20[0]?.text),
     /^chat\.json uses the realtime step, and this step needs Node 22 \(this is Node 20\.11\.0\)/,
   );
   assert.deepEqual(diagnostics(root, { node: '22.1.0' }), []);

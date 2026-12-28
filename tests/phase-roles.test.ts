@@ -14,6 +14,7 @@ import {
   weakReviewerNote,
   weakReviewers,
 } from '../src/phase';
+import { textValue } from '../src/kernel';
 
 const rowOf = (section, role) => section.table.find((row) => row.role === role);
 const keys = (section) => section.problems.map((problem) => problem.key);
@@ -112,7 +113,7 @@ test('only the plugin own agents have a role', () => {
 test('reviewers below the builder are named, one or several', () => {
   const table = resolveRoles({ builder: { model: 'opus' }, 'doc-reviewer': { model: 'haiku' } });
   assert.equal(weakReviewers(table.table).length, 1);
-  assert.match(`${weakReviewerNote(table.table)}`, /doc-reviewer \(haiku\) is on a lower tier/);
+  assert.match(textValue(weakReviewerNote(table.table)), /doc-reviewer \(haiku\) is on a lower tier/);
   assert.equal(weakReviewerNote(resolveRoles(undefined).table), null);
   assert.equal(describeRole(table.table[2]), 'builder opus/medium');
 });

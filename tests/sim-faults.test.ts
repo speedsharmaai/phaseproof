@@ -28,6 +28,7 @@ import { runOnce } from '../src/sim/io';
 import { scrub } from '../src/sim';
 import { redact } from '../src/sim';
 import { CLI_CHILD, SIM_DIR } from './places';
+import { textValue } from '../src/kernel';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const svc = (c) => c.Config.Labels['com.docker.compose.service'];
@@ -1031,7 +1032,7 @@ test('Docker 24 says "network X not found": a missing sealed network is "not sea
   const answer = { status: 1, stdout: '', stderr: 'Error: network pp-sim-x_sealed not found' };
   const bench = benchOf((args) => (args[0] === 'network' ? answer : ok()));
   const judged = () => judgeNow(bench.machine(root), 'pp-sim-x', doorSpec({ app: 3000 }));
-  assert.match(`${judged().reasons[0]?.reason}`, /does not exist/);
+  assert.match(textValue(judged().reasons[0]?.reason), /does not exist/);
   Object.assign(answer, { stderr: 'Cannot connect to the Docker daemon' });
   assert.throws(judged, /did not finish/);
 });

@@ -21,6 +21,7 @@ import {
   slashCommand,
   toolResults,
 } from './e2e/readme-walkthrough';
+import { textValue } from '../src/kernel';
 
 const README =
   '```\n/plugin marketplace add o/r\n/plugin install p@p\n```\n\n```\n/phaseproof:kickoff a tracker    (note)\n/phaseproof:phase 01 sign-in     scope\n/phaseproof:design 01            screens\n/phaseproof:approve 01           you\n```\n\n```\ngit clone https://github.com/speedsharmaai/phaseproof ~/phaseproof\nln -s ~/phaseproof/bin/phaseproof.mjs ~/.local/bin/phaseproof    # once\ncd your-project && phaseproof init && phaseproof install codex\nphaseproof allow claude        # the owner\n```\n';
@@ -167,7 +168,7 @@ test('a tool that is missing or signed out is skipped with the reason', () => {
     ),
     'claude is not signed in',
   );
-  assert.match(`${skipReason('claude', exec({ '--version': { status: 0 } }))}`, /no answer/);
+  assert.match(textValue(skipReason('claude', exec({ '--version': { status: 0 } }))), /no answer/);
   assert.equal(skipReason('codex', exec({ '--version': { status: 0 } })), 'codex is not signed in');
   assert.equal(
     skipReason('codex', exec({ '--version': { status: 0 }, login: { status: 0 } })),

@@ -6,6 +6,7 @@ import { decide } from './gate-calls';
 import { join } from 'node:path';
 import { context } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
+import { textValue } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -45,7 +46,7 @@ test(
     assert.match(cli(root, 'status').out, /stale/);
     const d = decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/x.js') } });
     assert.equal(d.allow, false);
-    assert.match(`${context(root)}`, /Code is closed/);
+    assert.match(textValue(context(root)), /Code is closed/);
   },
 );
 

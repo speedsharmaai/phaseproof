@@ -31,6 +31,7 @@ import {
   tempProject,
   range,
 } from './helpers';
+import { textValue } from '../src/kernel';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
 const setConfig = (root: string, patch) =>
@@ -77,7 +78,7 @@ test('outside Claude Code, review code writes phase-01-code.md and its record, a
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /claude\s+PASS\s+0 blockers/);
   const saved = readFileSync(codeFile(root), 'utf8');
-  assert.match(`${saved.split('\n')[0]}`, /^<!-- outside review: provider=claude model=opus /);
+  assert.match(textValue(saved.split('\n')[0]), /^<!-- outside review: provider=claude model=opus /);
   const entry = readLedger(root)
     .entries.filter((e) => e['slot'] === 'first' && e['kind'] === 'code')
     .at(-1);

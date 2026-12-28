@@ -19,6 +19,7 @@ import { codexSkills, hostProblems } from '../src/install/io';
 import { installedHosts } from '../src/phase/io';
 import { formatHosts, hostsTable } from '../src/install';
 import { cli, commitAll, git, gitProject, put, tempProject } from './helpers';
+import { textValue } from '../src/kernel';
 
 const status = (root: string) => git(root, 'status', '--porcelain');
 const hooksFile = (root: string) => join(root, '.codex/hooks.json');
@@ -319,12 +320,12 @@ test('the skills are generated from the Claude ones with the Claude-only parts r
   assert.equal(codexSkill('no frontmatter', '/t'), null);
   assert.equal(codexSkill('---\nname: x\n---\nbody', '/t'), null);
   assert.match(
-    `${
+    textValue(
       codexSkill(
         '---\nname: x\ndescription: d\n---\nuse ${CLAUDE_PLUGIN_ROOT}/templates/a.md',
         '/t',
       )?.text
-    }`,
+    ),
     /use \/t\/a\.md/,
   );
 });
