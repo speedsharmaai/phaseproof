@@ -25,7 +25,9 @@ export const isOver = (file: string, bytes: number): boolean =>
 
 // What a person or an agent writes is kilobytes. Parsing cannot be interrupted, and a hook has
 // seconds to answer.
-const MAX_WRITTEN = 30_000_000;
+const MAX_WRITTEN = 5_000_000;
+// The records of a run and the stack map, which only commands read.
+export const LONG_RECORD = 30_000_000;
 
 // Throws for a file that is too long, or nested too deep to be walked.
 export const loadJson = (file: string, maxBytes = MAX_WRITTEN): unknown => {
@@ -34,8 +36,8 @@ export const loadJson = (file: string, maxBytes = MAX_WRITTEN): unknown => {
   return value;
 };
 
-export const readJson = <F>(file: string, fallback: F): unknown =>
-  readOrDefault(() => loadJson(file), fallback);
+export const readJson = <F>(file: string, fallback: F, maxBytes?: number): unknown =>
+  readOrDefault(() => loadJson(file, maxBytes), fallback);
 
 export const writeText = (file: string, text: string): void => {
   mkdirSync(dirname(file), { recursive: true });

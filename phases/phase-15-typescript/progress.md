@@ -157,6 +157,8 @@ Found by the reviews of that pull request and fixed there too:
 
 Left as they are:
 
+- A locked test over 16 MB that was approved with 1.0.4 closes the code, and the message says that it changed. `approve` and `doctor` give the real reason.
+- Where telling whether code is open takes more than three seconds, the report of a shell command says that code was closed, also when it was open. A write is refused there anyway.
 - The same kind of pattern in `src/stack/readers/` and `src/sim/scenarios/spec.ts`, which cut a comment off a line. Only commands read those files, and a command has no time limit.
 - A `<<<` with nothing after it still marks a later word. The effect is that the command is read more strictly, so it does no harm.
 - An uninstall stopped half way by a full disk leaves what it had not reached. Running it again finishes the job.

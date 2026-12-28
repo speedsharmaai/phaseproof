@@ -386,13 +386,14 @@ var readFile = (file, maxBytes = Infinity) => {
 };
 var readText = (file) => readOrDefault(() => readFile(file), null);
 var isOver = (file, bytes) => readOrDefault(() => statSync(file).size > bytes, false);
-var MAX_WRITTEN = 3e7;
+var MAX_WRITTEN = 5e6;
+var LONG_RECORD = 3e7;
 var loadJson = (file, maxBytes = MAX_WRITTEN) => {
   const value2 = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value2)) throw new Error("nested too deep");
   return value2;
 };
-var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
+var readJson = (file, fallback, maxBytes) => readOrDefault(() => loadJson(file, maxBytes), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
   const found2 = attempt(() => statSync(file));
@@ -1226,7 +1227,7 @@ import { join as join8 } from "node:path";
 // src/phase/io/documents.ts
 import { join as join6 } from "node:path";
 var MAX_DOCUMENT_BYTES = 1e7;
-var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "too long to be read" : readText(file) ?? "";
+var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "" : readText(file) ?? "";
 var longDocument = (folder) => SCOPE_FILES.find((name) => isOver(join6(folder, name), MAX_DOCUMENT_BYTES)) ?? null;
 
 // src/phase/io/sim.ts
@@ -1296,7 +1297,7 @@ var proofRequired = (root2, phase) => {
 };
 var signedParts = (root2, phase) => {
   const folder = phaseDir(root2, phase);
-  if (!folder) return null;
+  if (!folder || longDocument(folder) !== null) return null;
   return {
     docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join8(folder, name)) })),
     locked: lockedTests(root2, phase).map((path) => ({ path, digest: lockedDigest(root2, path) })),
@@ -8002,7 +8003,7 @@ var writeStubs = (dir, stubs, names2 = []) => {
 // src/sim/io/environment/init.ts
 var COMPOSE_FILES = ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"];
 var readStack = (root2) => {
-  const stack2 = readJson(ppPath(root2, "stack.json"), null);
+  const stack2 = readJson(ppPath(root2, "stack.json"), null, LONG_RECORD);
   const entries2 = propertyOf(stack2, "entries");
   if (!Array.isArray(entries2)) {
     return refuseInit(
@@ -9811,7 +9812,7 @@ var hasCalls = (scenario) => {
 var recordsIn = (root2, online) => {
   const names2 = readOrDefault(() => readdirSync12(runsDir(root2)), []);
   return names2.filter((name) => name.endsWith(".json") && !name.startsWith("compare-")).flatMap((name) => {
-    const record3 = readJson(join38(runsDir(root2), name), null);
+    const record3 = readJson(join38(runsDir(root2), name), null, LONG_RECORD);
     const scenarios = scenariosOf(record3, online);
     return scenarios ? [{ record: record3, scenarios }] : [];
   });
@@ -14563,7 +14564,7 @@ var staleStack = (root2) => {
   const file = ppPath(root2, "stack.json");
   const writtenMs = modifiedMs(file);
   if (writtenMs === null) return { damaged: false, changed: [], deleted: [] };
-  const inputs = inputsOf(readJson(file, null));
+  const inputs = inputsOf(readJson(file, null, LONG_RECORD));
   if (!inputs) return { damaged: true, changed: [], deleted: [] };
   const times2 = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join55(root2, rel)) }));
   return {
@@ -14636,7 +14637,7 @@ var isScenario = (value2) => {
 };
 var isRunId = (value2) => typeof value2 === "string" && RUN_ID2.test(value2);
 var runOf = (root2, id) => {
-  const record3 = readJson(join57(runsDir(root2), `${id}.json`), null);
+  const record3 = readJson(join57(runsDir(root2), `${id}.json`), null, LONG_RECORD);
   if (!isRunRecord(record3)) {
     throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
   }
@@ -14704,7 +14705,7 @@ var checksRead = (root2, phase) => {
   return { run: run3, note: isStale ? "These checks ran before the latest code changes." : null };
 };
 var stackRead = (root2) => {
-  const written3 = field(readJson(ppPath(root2, "stack.json"), null), "entries");
+  const written3 = field(readJson(ppPath(root2, "stack.json"), null, LONG_RECORD), "entries");
   if (Array.isArray(written3)) return written3;
   const scanned2 = attempt(() => scanStack(root2));
   return scanned2.ok ? scanned2.value.entries : [];
@@ -14857,7 +14858,7 @@ var writeZip = (root2, report5) => {
 
 // src/proof/io/command.ts
 var build = (root2, phase, fresh) => {
-  const record3 = readJson(lastCompareFile(root2, phase), null);
+  const record3 = readJson(lastCompareFile(root2, phase), null, LONG_RECORD);
   if (!record3) {
     throw new ReportRefusal(
       `no run is recorded for phase ${phase} yet, so there is nothing to build from. Run phaseproof proof without --no-run`

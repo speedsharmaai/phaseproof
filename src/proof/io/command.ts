@@ -1,7 +1,7 @@
 // phaseproof proof: compare, write the report, and then the proof record.
 import { field } from '../../kernel';
 import { join } from 'node:path';
-import { ensureLine, readJson } from '../../kernel/io';
+import { ensureLine, LONG_RECORD, readJson } from '../../kernel/io';
 import { approvalFile, ppPath } from '../../phase';
 import { currentPhase } from '../../phase/io';
 import { compare, lastCompareFile, type RunEnv } from '../../sim/io';
@@ -16,7 +16,7 @@ import { writeReport, writeSingle, writeZip, type Report } from './write';
 type Out = (line: string) => void;
 
 const build = (root: string, phase: string, fresh: boolean): Report => {
-  const record = readJson(lastCompareFile(root, phase), null);
+  const record = readJson(lastCompareFile(root, phase), null, LONG_RECORD);
   if (!record) {
     throw new ReportRefusal(
       `no run is recorded for phase ${phase} yet, so there is nothing to build from. Run phaseproof proof without --no-run`,

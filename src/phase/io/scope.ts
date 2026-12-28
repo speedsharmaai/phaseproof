@@ -6,7 +6,7 @@ import { ppPath } from '../files';
 import { scopeHashesOf, type ScopeHashes, type Signed } from '../hashes';
 import { SCOPE_FILES, SCOPE_LINES, SIM_DIR } from '../names';
 import { budgetOf, scopeCommands, scopeField, scopeList, type Budget } from '../scope';
-import { documentText } from './documents';
+import { documentText, longDocument } from './documents';
 import { lockedDigest } from './locks';
 import { currentPhase, loadApproval } from './records';
 import { simDigests } from './sim';
@@ -48,7 +48,8 @@ export const proofRequired = (root: string, phase: string): boolean => {
 
 const signedParts = (root: string, phase: string): Signed | null => {
   const folder = phaseDir(root, phase);
-  if (!folder) return null;
+  // A document that is too long has no hash, so it is never the one that was signed.
+  if (!folder || longDocument(folder) !== null) return null;
   return {
     docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join(folder, name)) })),
     locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),

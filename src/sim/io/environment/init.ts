@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { isRecord, parseJson } from '../../../kernel';
-import { readJson } from '../../../kernel/io';
+import { LONG_RECORD, readJson } from '../../../kernel/io';
 import { ppPath } from '../../../phase';
 import { closedState } from '../../../gate/io';
 import type { Closed } from '../../../gate';
@@ -31,7 +31,7 @@ type Setup = { readonly root: string; readonly docker: Docker };
 type Stack = { readonly entries: readonly unknown[]; readonly candidates: unknown };
 
 const readStack = (root: string): Stack => {
-  const stack = readJson(ppPath(root, 'stack.json'), null);
+  const stack = readJson(ppPath(root, 'stack.json'), null, LONG_RECORD);
   const entries = propertyOf(stack, 'entries');
   if (!Array.isArray(entries)) {
     return refuseInit(

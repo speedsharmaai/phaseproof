@@ -4,6 +4,7 @@ export {
   isDirectory,
   isOver,
   jsonText,
+  LONG_RECORD,
   loadJson,
   readFile,
   readJson,

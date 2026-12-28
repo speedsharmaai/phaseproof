@@ -2,7 +2,7 @@
 import { driftSince } from '../../gate';
 import { codeFingerprint, fingerprintOf } from '../../gate/io';
 import { attempt, field, listOf, needed } from '../../kernel';
-import { gitHead, readJson } from '../../kernel/io';
+import { gitHead, LONG_RECORD, readJson } from '../../kernel/io';
 import { approvalFile, ppPath, runFile, simHash } from '../../phase';
 import { phaseDir, proofRequired, scopeText, simDigests } from '../../phase/io';
 import type { Manifest } from '../../sim';
@@ -85,7 +85,7 @@ const checksRead = (root: string, phase: string): Gathered['checks'] => {
 
 // The stack map as written, or worked out now. A project that cannot be scanned has none.
 const stackRead = (root: string): readonly unknown[] => {
-  const written = field(readJson(ppPath(root, 'stack.json'), null), 'entries');
+  const written = field(readJson(ppPath(root, 'stack.json'), null, LONG_RECORD), 'entries');
   if (Array.isArray(written)) return written;
   const scanned = attempt(() => scanStack(root));
   return scanned.ok ? scanned.value.entries : [];

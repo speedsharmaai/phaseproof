@@ -1,7 +1,7 @@
 // The three runs of the last compare, from their records.
 import { join } from 'node:path';
 import { field, isRecord } from '../../kernel';
-import { readJson } from '../../kernel/io';
+import { LONG_RECORD, readJson } from '../../kernel/io';
 import type { RunRecord } from '../../sim';
 import { cacheDir, runsDir } from '../../sim/io';
 import type { StoredRun, ThreeRuns } from '../gathered';
@@ -34,7 +34,7 @@ const isRunId = (value: unknown): value is string =>
   typeof value === 'string' && RUN_ID.test(value);
 
 const runOf = (root: string, id: string): StoredRun => {
-  const record = readJson(join(runsDir(root), `${id}.json`), null);
+  const record = readJson(join(runsDir(root), `${id}.json`), null, LONG_RECORD);
   if (!isRunRecord(record)) {
     throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
   }

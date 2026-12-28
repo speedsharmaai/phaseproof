@@ -204,8 +204,13 @@ test('a test the scope locks stays closed when the approval cannot be read', (t)
 // A hook that runs out of memory lets the call through.
 test('a planning document of any size is answered, and cannot be approved', (t) => {
   for (const name of ['scope.md', 'tasks.md', 'screens.md']) {
-    const root = approved(t);
+    const root = gitProject(t);
     const file = join(root, 'phases/phase-01-auth', name);
+    // The case where an unread document would look like the one that was signed.
+    writeFileSync(file, '');
+    put(root, '.phaseproof/reviews/phase-01-design.md', 'VERDICT: PASS\n');
+    assert.equal(cli(root, 'approve', '01').code, 0);
+    assert.equal(writeAnswer(root), '');
     writeFileSync(file, Buffer.alloc(250_000_000, '\n'));
     assert.match(writeAnswer(root), /changed after phase 01 was approved|scope/, name);
     assert.match(cli(root, 'doctor').out, new RegExp(`FAIL .*${name} of phase 01 is over 10 MB`));
@@ -403,7 +408,9 @@ test('an install whose write fails half way puts every file back, and names one 
   const root = gitProject(t);
   put(root, 'AGENTS.md', 'mine\n');
   assert.equal(cli(root, 'install', 'gemini').code, 0);
-  const held = (): string => readAll(root);
+  // Without .git, where git may still be tidying up after the commit.
+  const held = (): string =>
+    readdirSync(root).filter((name) => name !== '.git').map((name) => (name.includes('.md') ? readFileSync(join(root, name), 'utf8') : `${name}\n${readAll(join(root, name))}`)).join('\n');
   const before = held();
   const { hosts } = JSON.parse(readFileSync(join(root, HOSTS), 'utf8'));
   const install = { host: 'codex', files: planFor(root, 'codex'), hosts } as const;
