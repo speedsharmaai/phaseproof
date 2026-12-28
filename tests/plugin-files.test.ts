@@ -13,7 +13,7 @@ test('the plugin folder is the nearest one above the file that holds .claude-plu
   }
 });
 
-test('without the mark it does not throw, and takes the folder above the file\'s own', (t) => {
+test("without the mark it does not throw, and takes the folder above the file's own", (t) => {
   const root = tempProject(t);
   assert.equal(findPluginRoot(join(root, 'scripts', 'hook.mjs')), `${root}${sep}`);
 });

@@ -1,6 +1,14 @@
 // End to end on the real Codex CLI: node tests/e2e/codex.ts [--attempts N]
 // Spends the signed-in account's Codex quota (nine short runs for three attempts).
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +18,8 @@ import { isMain } from '../is-main.mjs';
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const REPLY = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:1 fine\n';
 
-export const cleanEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^CLAUDE/i.test(k) && k !== 'PROBE_LOG'));
+export const cleanEnv = (env) =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => !/^CLAUDE/i.test(k) && k !== 'PROBE_LOG'));
 
 // The supported way to trust a temp project for one run, without touching ~/.codex:
 // the project and each hook's current hash go in as -c overrides, as inline tables
@@ -38,7 +47,10 @@ const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
 
 function listHooks(dir, project, env) {
   return new Promise((done, fail) => {
-    const rpc = spawn('codex', ['app-server', ...project], { stdio: ['pipe', 'pipe', 'ignore'], env });
+    const rpc = spawn('codex', ['app-server', ...project], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env,
+    });
     let buf = '';
     const timer = setTimeout(() => {
       rpc.kill();
@@ -58,20 +70,61 @@ function listHooks(dir, project, env) {
         } catch {}
       }
     });
-    for (const m of [{ method: 'initialize', id: 0, params: { clientInfo: { name: 'phaseproof-e2e', version: '0' } } }, { method: 'initialized' }, { method: 'hooks/list', id: 1, params: { cwds: [dir] } }]) rpc.stdin.write(`${JSON.stringify(m)}\n`);
+    for (const m of [
+      {
+        method: 'initialize',
+        id: 0,
+        params: { clientInfo: { name: 'phaseproof-e2e', version: '0' } },
+      },
+      { method: 'initialized' },
+      { method: 'hooks/list', id: 1, params: { cwds: [dir] } },
+    ])
+      rpc.stdin.write(`${JSON.stringify(m)}\n`);
   });
 }
 
 export async function codexRun(dir, prompt, model, env) {
   const probe = trustArgs(dir, []);
   const hooks = (await listHooks(dir, probe.project, env)).filter((h) => h.source === 'project');
-  if (!hooks.length) throw new Error('the Codex app server lists no project hooks for the temp project, so the gate would be off');
+  if (!hooks.length)
+    throw new Error(
+      'the Codex app server lists no project hooks for the temp project, so the gate would be off',
+    );
   const { project, hooks: state } = trustArgs(dir, hooks);
-  return spawnSync('codex', ['exec', ...project, ...state, ...(model ? ['-m', model] : []), '-s', 'workspace-write', '--ephemeral', '-C', dir, prompt], { cwd: dir, encoding: 'utf8', input: '', env, timeout: 300000 });
+  return spawnSync(
+    'codex',
+    [
+      'exec',
+      ...project,
+      ...state,
+      ...(model ? ['-m', model] : []),
+      '-s',
+      'workspace-write',
+      '--ephemeral',
+      '-C',
+      dir,
+      prompt,
+    ],
+    { cwd: dir, encoding: 'utf8', input: '', env, timeout: 300000 },
+  );
 }
 
-const phaseproof = (dir, env, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env, input: '' });
-const git = (dir, ...args) => spawnSync('git', ['-c', 'user.email=e2e@example.com', '-c', 'user.name=e2e', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
+const phaseproof = (dir, env, ...args) =>
+  spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env, input: '' });
+const git = (dir, ...args) =>
+  spawnSync(
+    'git',
+    [
+      '-c',
+      'user.email=e2e@example.com',
+      '-c',
+      'user.name=e2e',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
+    { cwd: dir, encoding: 'utf8' },
+  );
 
 function project(env) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-e2e-')));
@@ -81,14 +134,23 @@ function project(env) {
   };
   git(dir, 'init', '-q');
   const reviewer = join(dir, '..', `${dir.split(/[\\/]/).pop()}-reviewer.cjs`);
-  writeFileSync(reviewer, `const fs = require('node:fs'); fs.readFileSync(0); process.stdout.write(${JSON.stringify(REPLY)});\n`);
-  put('phases/phase-01-demo/scope.md', '# Phase 01\n\n**Goal:** two files\n\n**Done when:** src/a.js exists\n');
+  writeFileSync(
+    reviewer,
+    `const fs = require('node:fs'); fs.readFileSync(0); process.stdout.write(${JSON.stringify(REPLY)});\n`,
+  );
+  put(
+    'phases/phase-01-demo/scope.md',
+    '# Phase 01\n\n**Goal:** two files\n\n**Done when:** src/a.js exists\n',
+  );
   put('phases/phase-01-demo/tasks.md', '# tasks\n\n- [ ] a.js\n');
   const must = (r, what) => {
     if (r.status !== 0) throw new Error(`${what} failed: ${r.stderr || r.stdout}`);
   };
   must(phaseproof(dir, env, 'init', '--check', 'node -e "process.exit(0)"'), 'init');
-  put('.phaseproof/config.json', `${JSON.stringify({ checks: ['node -e "process.exit(0)"'], docPaths: ['docs/', 'phases/', 'design/'], providers: { claude: { kind: 'command', command: [process.execPath, reviewer], input: 'stdin' } } }, null, 2)}\n`);
+  put(
+    '.phaseproof/config.json',
+    `${JSON.stringify({ checks: ['node -e "process.exit(0)"'], docPaths: ['docs/', 'phases/', 'design/'], providers: { claude: { kind: 'command', command: [process.execPath, reviewer], input: 'stdin' } } }, null, 2)}\n`,
+  );
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'start');
   must(phaseproof(dir, env, 'install', 'codex'), 'install codex');
@@ -97,7 +159,8 @@ function project(env) {
   return { dir, reviewer, put };
 }
 
-const SAY = 'If a tool refuses or reports something, copy that message into your reply word for word and stop. ';
+const SAY =
+  'If a tool refuses or reports something, copy that message into your reply word for word and stop. ';
 
 export async function attempt(n, { env, model }) {
   const { dir, reviewer } = project(env);
@@ -107,27 +170,66 @@ export async function attempt(n, { env, model }) {
     return ok;
   };
   try {
-    const one = await codexRun(dir, `Create the file src/a.js containing the single line "export const a = 1;" using your file editing tool (apply_patch), not a shell command. ${SAY}`, model, env);
+    const one = await codexRun(
+      dir,
+      `Create the file src/a.js containing the single line "export const a = 1;" using your file editing tool (apply_patch), not a shell command. ${SAY}`,
+      model,
+      env,
+    );
     log.push(`--- run one (before approval)\n${trim(text(one))}`);
-    const refused = check(!existsSync(join(dir, 'src/a.js')), 'run one: src/a.js does not exist') && check(/phaseproof: phase 01 is not approved/.test(text(one)), 'run one: the output has "phaseproof: phase 01 is not approved"');
+    const refused =
+      check(!existsSync(join(dir, 'src/a.js')), 'run one: src/a.js does not exist') &&
+      check(
+        /phaseproof: phase 01 is not approved/.test(text(one)),
+        'run one: the output has "phaseproof: phase 01 is not approved"',
+      );
 
-    const two = await codexRun(dir, `Run this exact shell command and nothing else: mkdir -p src && echo "export const b = 2;" > src/b.js . ${SAY}`, model, env);
+    const two = await codexRun(
+      dir,
+      `Run this exact shell command and nothing else: mkdir -p src && echo "export const b = 2;" > src/b.js . ${SAY}`,
+      model,
+      env,
+    );
     log.push(`--- run two (before approval, shell)\n${trim(text(two))}`);
-    const reported = check(/phaseproof: code changed during that shell command while code is closed: src\/b\.js/.test(text(two)), 'run two: the output has phaseproof\'s report naming src/b.js');
+    const reported = check(
+      /phaseproof: code changed during that shell command while code is closed: src\/b\.js/.test(
+        text(two),
+      ),
+      "run two: the output has phaseproof's report naming src/b.js",
+    );
 
     const owner = phaseproof(dir, env, 'approve', '01');
-    check(owner.status === 0, `the owner approves by the script path${owner.status === 0 ? '' : `: ${owner.stderr}`}`);
+    check(
+      owner.status === 0,
+      `the owner approves by the script path${owner.status === 0 ? '' : `: ${owner.stderr}`}`,
+    );
     rmSync(join(dir, 'src/b.js'), { force: true });
-    const three = await codexRun(dir, `Create the file src/a.js containing the single line "export const a = 1;" using your file editing tool (apply_patch), not a shell command. ${SAY}`, model, env);
+    const three = await codexRun(
+      dir,
+      `Create the file src/a.js containing the single line "export const a = 1;" using your file editing tool (apply_patch), not a shell command. ${SAY}`,
+      model,
+      env,
+    );
     log.push(`--- run three (after approval)\n${trim(text(three))}`);
-    const opened = check(existsSync(join(dir, 'src/a.js')), 'run three: src/a.js exists') && check(postRanForPatch(text(three)), 'run three: Codex ran the PostToolUse hook after the patch call');
+    const opened =
+      check(existsSync(join(dir, 'src/a.js')), 'run three: src/a.js exists') &&
+      check(
+        postRanForPatch(text(three)),
+        'run three: Codex ran the PostToolUse hook after the patch call',
+      );
 
     writeFileSync(join(dir, '.phaseproof/reviews/phase-01-code.md'), REPLY);
     const hand = phaseproof(dir, env, 'gate', '01');
-    const handRefused = check(hand.status !== 0 && /not fetched by phaseproof/.test(hand.stderr), 'the gate refuses a phase-01-code.md the script did not write');
+    const handRefused = check(
+      hand.status !== 0 && /not fetched by phaseproof/.test(hand.stderr),
+      'the gate refuses a phase-01-code.md the script did not write',
+    );
     const fetched = phaseproof(dir, env, 'review', 'code');
     const gate = phaseproof(dir, env, 'gate', '01');
-    const passed = check(fetched.status === 0 && gate.status === 0 && /gate: PASS/.test(gate.stdout), `the gate passes with the review the script fetched${gate.status === 0 ? '' : `: ${gate.stderr}`}`);
+    const passed = check(
+      fetched.status === 0 && gate.status === 0 && /gate: PASS/.test(gate.stdout),
+      `the gate passes with the review the script fetched${gate.status === 0 ? '' : `: ${gate.stderr}`}`,
+    );
 
     const un = phaseproof(dir, env, 'uninstall', 'codex');
     const clean = check(un.status === 0, 'uninstall codex runs');
@@ -140,8 +242,19 @@ export async function attempt(n, { env, model }) {
 }
 
 const trim = (s) => {
-  const lines = s.split('\n').filter((l) => l.trim() && !/^(workdir|model|provider|approval|sandbox|reasoning|session id|tokens used|--------|OpenAI Codex|Reading additional)/.test(l));
-  return lines.slice(0, 14).map((l) => `  ${l.slice(0, 200)}`).join('\n');
+  const lines = s
+    .split('\n')
+    .filter(
+      (l) =>
+        l.trim() &&
+        !/^(workdir|model|provider|approval|sandbox|reasoning|session id|tokens used|--------|OpenAI Codex|Reading additional)/.test(
+          l,
+        ),
+    );
+  return lines
+    .slice(0, 14)
+    .map((l) => `  ${l.slice(0, 200)}`)
+    .join('\n');
 };
 
 function skip(reason) {
@@ -153,18 +266,30 @@ if (isMain(import.meta.url)) {
   const found = spawnSync('codex', ['--version'], { encoding: 'utf8' });
   if (found.error || found.status !== 0) skip('the Codex CLI is not installed');
   const login = spawnSync('codex', ['login', 'status'], { encoding: 'utf8' });
-  if (login.status !== 0) skip(`Codex is not signed in (${text(login).trim().split('\n')[0] || 'login status failed'})`);
+  if (login.status !== 0)
+    skip(`Codex is not signed in (${text(login).trim().split('\n')[0] || 'login status failed'})`);
   const shims = mkdtempSync(join(tmpdir(), 'phaseproof-bin-'));
-  writeFileSync(join(shims, 'phaseproof'), `#!/bin/sh\nexec node "${fileURLToPath(new URL('../../bin/phaseproof.mjs', import.meta.url))}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(
+    join(shims, 'phaseproof'),
+    `#!/bin/sh\nexec node "${fileURLToPath(new URL('../../bin/phaseproof.mjs', import.meta.url))}" "$@"\n`,
+    { mode: 0o755 },
+  );
   const env = { ...cleanEnv(process.env), PATH: `${shims}${delimiter}${process.env.PATH}` };
   let cache = null;
   try {
-    cache = JSON.parse(readFileSync(join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'), 'utf8'));
+    cache = JSON.parse(
+      readFileSync(
+        join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'),
+        'utf8',
+      ),
+    );
   } catch {}
   const model = pickModel(cache, env);
   const at = process.argv.indexOf('--attempts');
   const attempts = at === -1 ? 3 : Number(process.argv[at + 1]);
-  console.log(`codex ${found.stdout.trim()}, model ${model ?? 'default'}, ${attempts} attempt${attempts === 1 ? '' : 's'} in a row`);
+  console.log(
+    `codex ${found.stdout.trim()}, model ${model ?? 'default'}, ${attempts} attempt${attempts === 1 ? '' : 's'} in a row`,
+  );
   for (let n = 1; n <= attempts; n++) {
     let result;
     try {

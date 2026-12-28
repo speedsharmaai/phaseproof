@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { unescaped, beforeNext, closing, readings } from '../src/sim/environment/env-text';
-import { readLine, commentAt, nextStarts, opensUnclosed, MAX_PER_LINE } from '../src/sim/environment/env-line';
+import {
+  readLine,
+  commentAt,
+  nextStarts,
+  opensUnclosed,
+  MAX_PER_LINE,
+} from '../src/sim/environment/env-line';
 import { parseEnv } from '../src/sim/environment/env-parse';
 import { withDefaults } from '../src/sim/environment/env-defaults';
 import { unclear } from '../src/sim/environment/env-unclear';
@@ -31,7 +37,11 @@ test('a line knows its quotes, its comment and where assignments may begin', () 
   const line = readLine('A="x # y" B=2 # C=3');
   assert.deepEqual(line.pairs, [[2, 8]]);
   assert.equal(commentAt(line), 13);
-  assert.deepEqual(readLine("'a\\' # c").pairs, [[0, 3]], 'a backslash escapes nothing in single quotes');
+  assert.deepEqual(
+    readLine("'a\\' # c").pairs,
+    [[0, 3]],
+    'a backslash escapes nothing in single quotes',
+  );
   assert.deepEqual([...nextStarts(line)], [10]);
   assert.equal(opensUnclosed(readLine("say it's"), { from: 0, to: 8 }), false);
   assert.equal(opensUnclosed(readLine('say "hi'), { from: 0, to: 7 }), true);
@@ -50,7 +60,11 @@ test('assignments are read over shell forms, several lines and CRLF', () => {
 
 test('defaults are put into a value, nested ones too', () => {
   const seen = [];
-  const out = withDefaults('p=${A:-x${B:-y}}', () => {}, (name, fallback) => seen.push([name, fallback]));
+  const out = withDefaults(
+    'p=${A:-x${B:-y}}',
+    () => {},
+    (name, fallback) => seen.push([name, fallback]),
+  );
   assert.ok(seen.some(([name, fallback]) => name === 'B' && fallback === 'y'));
   assert.ok(seen.some(([name]) => name === 'A'));
   assert.ok([out].flat().join(' ').includes('p=xy'));
@@ -63,7 +77,10 @@ test('a value the shell would not take as written is named', () => {
 });
 
 test('references are filled from the same file and never without end', () => {
-  const known = new Map([['A', 'aaaa'], ['LOOP', '${LOOP}${LOOP}']]);
+  const known = new Map([
+    ['A', 'aaaa'],
+    ['LOOP', '${LOOP}${LOOP}'],
+  ]);
   assert.equal(fillReferences('$A-${A}-${MISSING:-dflt}', known), 'aaaa-aaaa-dflt');
   assert.ok(fillReferences('${LOOP}', known).length <= 16 * 1024);
 });
@@ -83,8 +100,14 @@ test('secrets inside a longer line are found by their names', () => {
   const crowd = Array.from({ length: 53 }, (_, i) => `token=value${i}`).join('&');
   const told = [];
   const read = secretParts(crowd, () => told.push(1));
-  assert.deepEqual([read.includes('value49'), read.includes('value50'), told.length], [true, false, 3]);
-  assert.deepEqual([...urlPasswords('x://u:a%40b@h and x://u:%zz@h')], ['a%40b', 'a@b', '%zz', '%zz']);
+  assert.deepEqual(
+    [read.includes('value49'), read.includes('value50'), told.length],
+    [true, false, 3],
+  );
+  assert.deepEqual(
+    [...urlPasswords('x://u:a%40b@h and x://u:%zz@h')],
+    ['a%40b', 'a@b', '%zz', '%zz'],
+  );
 });
 
 test('what is added for one value: itself, its key lines and the password in its URL', () => {
@@ -94,9 +117,15 @@ test('what is added for one value: itself, its key lines and the password in its
   assert.ok(url.includes('p@ssw0rd123') && url.includes('p%40ssw0rd123'));
   // A space keeps the text search off it, so only the URL parser finds this one.
   assert.ok(hideable('postgres://me:pass word123@host/db').includes('pass word123'));
-  assert.ok(linesOf('-----BEGIN KEY-----\\nabcdefgh12345\\n-----END KEY-----').includes('abcdefgh12345'));
+  assert.ok(
+    linesOf('-----BEGIN KEY-----\\nabcdefgh12345\\n-----END KEY-----').includes('abcdefgh12345'),
+  );
   assert.deepEqual([...linesOf('C:\\new\\temp\\folder')], []);
-  const headers = headerValues({ a: [{ headers: { Authorization: 'Bearer abc.def.123', Cookie: 's=sessionvalue', Accept: 'no' } }] });
+  const headers = headerValues({
+    a: [
+      { headers: { Authorization: 'Bearer abc.def.123', Cookie: 's=sessionvalue', Accept: 'no' } },
+    ],
+  });
   assert.ok(headers.includes('abc.def.123') && headers.includes('sessionvalue'));
   assert.ok(!headers.includes('no'));
 });
@@ -111,7 +140,12 @@ const project = (files) => {
 };
 
 test('env files are listed nearest first, without dependencies, and at most a fixed number', () => {
-  const many = Object.fromEntries(Array.from({ length: MAX_ENV_FILES + 3 }, (_, i) => [`m/f${String(i).padStart(3, '0')}.env`, '']));
+  const many = Object.fromEntries(
+    Array.from({ length: MAX_ENV_FILES + 3 }, (_, i) => [
+      `m/f${String(i).padStart(3, '0')}.env`,
+      '',
+    ]),
+  );
   const root = project({ ...many, 'a.env': '', 'node_modules/n.env': '', 'readme.md': '' });
   try {
     const { files, skipped, unreadable, unsearched } = envFiles(root);
@@ -125,13 +159,18 @@ test('env files are listed nearest first, without dependencies, and at most a fi
 });
 
 test('the collector reads "redact", env files and secret headers, and names what it could not', () => {
-  const root = project({ 'a.env': 'API_KEY=fromfile123456\n', 'big.env': 'x'.repeat(300 * 1024), 'dir.env/x': '' });
+  const root = project({
+    'a.env': 'API_KEY=fromfile123456\n',
+    'big.env': 'x'.repeat(300 * 1024),
+    'dir.env/x': '',
+  });
   try {
     const manifest = { redact: ['listed-value-1', 'ab'] };
     const scenarios = [{ steps: [{ headers: { 'x-api-key': 'fromheader1234' } }] }];
     const got = collectSecrets(root, { manifest, scenarios });
     assert.equal(got.secrets[0], 'listed-value-1');
-    for (const value of ['fromfile123456', 'fromheader1234']) assert.ok(got.secrets.includes(value), value);
+    for (const value of ['fromfile123456', 'fromheader1234'])
+      assert.ok(got.secrets.includes(value), value);
     assert.deepEqual([got.short, got.dropped, got.unsearched], [1, 0, 0]);
     assert.deepEqual(got.unread, ['big.env']);
     assert.throws(() => collectSecrets(root, { manifest: { redact: 'one' } }), TypeError);

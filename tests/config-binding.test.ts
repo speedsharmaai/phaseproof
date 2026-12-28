@@ -10,8 +10,14 @@ import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-const SCOPE = '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
+const SCOPE =
+  '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
 const REVIEW = '.phaseproof/reviews/phase-01-code.md';
 function project(t, scope = SCOPE, dir = '') {
   const top = tempProject(t);
@@ -26,8 +32,18 @@ function project(t, scope = SCOPE, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const saveReview = (root, text = PASS) => post(JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: put(root, REVIEW, text) } }), root);
+const write = (root, rel) =>
+  decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
+const saveReview = (root, text = PASS) =>
+  post(
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Write',
+      tool_input: { file_path: put(root, REVIEW, text) },
+    }),
+    root,
+  );
 
 test('changing the checks or doc paths after approval closes code and refuses the gate until the owner approves again', (t) => {
   const root = project(t);
@@ -38,7 +54,10 @@ test('changing the checks or doc paths after approval closes code and refuses th
   const original = readFileSync(config, 'utf8');
   writeJson(config, { checks: ['true'] });
   assert.match(write(root, 'src/app.js').reason, /changed after phase 01 was approved/);
-  assert.match(cli(root, 'gate').err, /checks or doc paths in \.phaseproof\/config\.json changed since phase 01 was approved/);
+  assert.match(
+    cli(root, 'gate').err,
+    /checks or doc paths in \.phaseproof\/config\.json changed since phase 01 was approved/,
+  );
   assert.match(cli(root, 'status').out, /stale, checks or doc paths changed since approval/);
   writeJson(config, { ...JSON.parse(original), docPaths: ['docs/', 'phases/', 'design/', 'src/'] });
   assert.match(cli(root, 'gate').err, /changed since phase 01 was approved/);
@@ -52,14 +71,19 @@ test('approvals from before 0.5 have no config hash and are not refused for it',
   const a = readJson(approvalFile(root, '01'));
   delete a.configHash;
   writeJson(approvalFile(root, '01'), a);
-  writeJson(join(root, '.phaseproof/config.json'), { checks: ['node -e "process.exit(0)"', 'node -e "1"'] });
+  writeJson(join(root, '.phaseproof/config.json'), {
+    checks: ['node -e "process.exit(0)"', 'node -e "1"'],
+  });
   saveReview(root);
   assert.equal(cli(root, 'gate').code, 0);
 });
 
 test('approve shows the checks it binds, and odd doc paths', (t) => {
   const root = project(t);
-  writeJson(join(root, '.phaseproof/config.json'), { checks: ['npm test', 'npm run lint'], docPaths: ['docs/', ''] });
+  writeJson(join(root, '.phaseproof/config.json'), {
+    checks: ['npm test', 'npm run lint'],
+    docPaths: ['docs/', ''],
+  });
   const r = cli(root, 'approve');
   assert.match(r.out, /The gate will run: npm test ; npm run lint\./);
   assert.match(r.out, /Always writable as docs: docs\/\./);

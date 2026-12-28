@@ -6,8 +6,14 @@ import { context, respond } from '../src/cli/io/session';
 import { cli, put, tempProject } from './helpers';
 import { readFileSync } from 'node:fs';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-const SCOPE = '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
+const SCOPE =
+  '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
 function project(t, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
@@ -16,7 +22,11 @@ function project(t, dir = '') {
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
   put(root, 'phases/phase-01-typo/scope.md', SCOPE);
   put(root, 'src/a.test.js', 'test("a", () => { expect(1).toBe(1); });\n');
-  put(root, 'src/b.test.js', 'test("b", () => { expect(2).toBe(2); });\nconst more = "lines to compare";\n');
+  put(
+    root,
+    'src/b.test.js',
+    'test("b", () => { expect(2).toBe(2); });\nconst more = "lines to compare";\n',
+  );
   git(top, 'add', '-A');
   git(top, 'commit', '-qm', 'init');
   return root;
@@ -25,7 +35,10 @@ function project(t, dir = '') {
 test('session context: phase, goal, open or closed, capped, silent when not ours', (t) => {
   const root = project(t);
   const c = context(root);
-  assert.match(c, /phaseproof is active\. Current phase: 01 \(phase-01-typo\)\. State: not approved yet, planning\./);
+  assert.match(
+    c,
+    /phaseproof is active\. Current phase: 01 \(phase-01-typo\)\. State: not approved yet, planning\./,
+  );
   assert.match(c, /Goal: fix the typo in the header/);
   assert.match(c, /Done when: the header reads "Welcome"/);
   assert.match(c, /Code is closed: phase 01 is not approved/);
@@ -34,11 +47,22 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
   const after = context(root);
   assert.match(after, /01 \(phase-01-typo\), approved as quick\. State: approved, building/);
   assert.match(after, /Read docs\/learnings\.md/);
-  put(root, 'phases/phase-01-typo/scope.md', `**Goal:** ${'x'.repeat(5000)}\n\n**Done when:** ${'y'.repeat(5000)}\n`);
+  put(
+    root,
+    'phases/phase-01-typo/scope.md',
+    `**Goal:** ${'x'.repeat(5000)}\n\n**Done when:** ${'y'.repeat(5000)}\n`,
+  );
   const big = context(root);
   assert.ok(big.length <= 1500);
-  assert.match(big, /Code is closed: phase 01 scope changed after it was approved\. The owner runs \/phaseproof:approve 01 --quick again/);
-  assert.equal(JSON.parse(respond(JSON.stringify({ cwd: root, source: 'compact' }), '')).hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(
+    big,
+    /Code is closed: phase 01 scope changed after it was approved\. The owner runs \/phaseproof:approve 01 --quick again/,
+  );
+  assert.equal(
+    JSON.parse(respond(JSON.stringify({ cwd: root, source: 'compact' }), '')).hookSpecificOutput
+      .hookEventName,
+    'SessionStart',
+  );
   put(root, '.phaseproof/state.json', JSON.stringify({ version: 1, phase: { x: 1 } }));
   assert.equal(context(root), null);
   assert.equal(respond(JSON.stringify({ cwd: tempProject(t) }), ''), '');
@@ -46,6 +70,8 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
 });
 
 test('session context is re-injected on fork as well', () => {
-  const hooks = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'hooks', 'hooks.json'), 'utf8'));
+  const hooks = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'hooks', 'hooks.json'), 'utf8'),
+  );
   assert.match(hooks.hooks.SessionStart[0].matcher, /\bfork\b/);
 });

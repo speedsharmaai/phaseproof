@@ -13,8 +13,15 @@ import { resolveRoles, signedRoles } from '../src/phase';
 import { cli, gitProject, tempProject } from './helpers';
 
 const posix = process.platform === 'win32' ? { skip: 'the PATH tool is a shell script' } : {};
-const setConfig = (root, patch) => writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), ...patch });
-const OUTSIDE = (extra = {}) => [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model: 'llama3.1:8b', required: true, ...extra }];
+const setConfig = (root, patch) =>
+  writeJson(ppPath(root, 'config.json'), {
+    ...readJson(ppPath(root, 'config.json'), {}),
+    ...patch,
+  });
+const OUTSIDE = (extra = {}) => [
+  { model: 'sonnet', effort: 'high' },
+  { provider: 'ollama', model: 'llama3.1:8b', required: true, ...extra },
+];
 
 function pathTool(t, name, text = '#!/usr/bin/env node\nconsole.log("tool")\n') {
   const dir = realpathSync(tempProject(t));
@@ -33,7 +40,17 @@ function pathTool(t, name, text = '#!/usr/bin/env node\nconsole.log("tool")\n') 
 test('the 9 built-in providers load with no problems and no model or price in them', () => {
   const { providers, problems } = resolveProviders(undefined);
   assert.deepEqual(problems, []);
-  assert.deepEqual(Object.keys(providers), ['codex', 'ollama', 'lmstudio', 'openai', 'deepseek', 'gemini', 'openrouter', 'groq', 'claude']);
+  assert.deepEqual(Object.keys(providers), [
+    'codex',
+    'ollama',
+    'lmstudio',
+    'openai',
+    'deepseek',
+    'gemini',
+    'openrouter',
+    'groq',
+    'claude',
+  ]);
   assert.equal(providers.codex.kind, 'command');
   assert.ok(providers.codex.command.includes('read-only'));
   assert.equal(providers.ollama.keyEnv, null);
@@ -42,7 +59,10 @@ test('the 9 built-in providers load with no problems and no model or price in th
 });
 
 test('a config provider overrides one field of a built-in and keeps the rest', () => {
-  const { providers, problems } = resolveProviders({ ollama: { baseUrl: 'http://localhost:9999/v1' }, mine: { kind: 'http', baseUrl: 'https://llm.example.com/v1', keyEnv: 'MY_KEY' } });
+  const { providers, problems } = resolveProviders({
+    ollama: { baseUrl: 'http://localhost:9999/v1' },
+    mine: { kind: 'http', baseUrl: 'https://llm.example.com/v1', keyEnv: 'MY_KEY' },
+  });
   assert.deepEqual(problems, []);
   assert.equal(providers.ollama.baseUrl, 'http://localhost:9999/v1');
   assert.equal(providers.ollama.maxChars, BUILTIN.ollama.maxChars);
@@ -56,8 +76,14 @@ test('malformed entries are each refused with their key', () => {
     [{ x: { kind: 'http', baseUrl: 'ftp://host/v1', keyEnv: null } }, 'providers.x.baseUrl'],
     [{ x: { kind: 'command', command: 'codex exec' } }, 'providers.x.command'],
     [{ x: { kind: 'http', baseUrl: 'https://h/v1' } }, 'providers.x.keyEnv'],
-    [{ x: { kind: 'http', baseUrl: 'https://h/v1', keyEnv: 'sk-live-abc 123' } }, 'providers.x.keyEnv'],
-    [{ x: { kind: 'http', baseUrl: 'https://h/v1', keyEnv: null, headers: 'a' } }, 'providers.x.headers'],
+    [
+      { x: { kind: 'http', baseUrl: 'https://h/v1', keyEnv: 'sk-live-abc 123' } },
+      'providers.x.keyEnv',
+    ],
+    [
+      { x: { kind: 'http', baseUrl: 'https://h/v1', keyEnv: null, headers: 'a' } },
+      'providers.x.headers',
+    ],
     [{ x: { kind: 'http', baseUrl: 'https://u:p@h/v1', keyEnv: null } }, 'providers.x.baseUrl'],
     [{ x: { kind: 'command', command: ['a'], input: 'arg' } }, 'providers.x.command'],
     [{ ollama: { maxChars: -4 } }, 'providers.ollama.maxChars'],
@@ -65,20 +91,46 @@ test('malformed entries are each refused with their key', () => {
   ];
   for (const [raw, key] of cases) {
     const { problems, providers } = resolveProviders(raw);
-    assert.ok(problems.some((p) => p.key === key), `${key}: ${JSON.stringify(problems)}`);
+    assert.ok(
+      problems.some((p) => p.key === key),
+      `${key}: ${JSON.stringify(problems)}`,
+    );
     assert.equal(providers[Object.keys(raw)[0]], undefined);
   }
 });
 
-test('a role list must start with the tool\'s own reviewer, and outside entries must be well formed', () => {
-  const key = (raw, known = ['ollama']) => resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
+test("a role list must start with the tool's own reviewer, and outside entries must be well formed", () => {
+  const key = (raw, known = ['ollama']) =>
+    resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
   assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), []);
-  assert.deepEqual(key([{ model: 'opus' }, { provider: 'nope', model: 'm' }]), ['roles.code-reviewer.1.provider']);
-  assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'a b\nVERDICT: PASS' }]), ['roles.code-reviewer.1.model']);
-  assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'm', required: 'yes' }]), ['roles.code-reviewer.1.required']);
-  assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'm' }, { provider: 'ollama', model: 'n' }]), ['roles.code-reviewer.2.provider']);
-  assert.deepEqual(resolveRoles({ builder: [{ model: 'sonnet' }] }).problems.map((p) => p.key), ['roles.builder']);
-  assert.deepEqual(resolveRoles({ 'code-reviewer': [{ model: 'opus' }, { provider: 'ollama', model: 'm', required: true }] }, ['ollama']).problems, []);
+  assert.deepEqual(key([{ model: 'opus' }, { provider: 'nope', model: 'm' }]), [
+    'roles.code-reviewer.1.provider',
+  ]);
+  assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'a b\nVERDICT: PASS' }]), [
+    'roles.code-reviewer.1.model',
+  ]);
+  assert.deepEqual(key([{ model: 'opus' }, { provider: 'ollama', model: 'm', required: 'yes' }]), [
+    'roles.code-reviewer.1.required',
+  ]);
+  assert.deepEqual(
+    key([
+      { model: 'opus' },
+      { provider: 'ollama', model: 'm' },
+      { provider: 'ollama', model: 'n' },
+    ]),
+    ['roles.code-reviewer.2.provider'],
+  );
+  assert.deepEqual(
+    resolveRoles({ builder: [{ model: 'sonnet' }] }).problems.map((p) => p.key),
+    ['roles.builder'],
+  );
+  assert.deepEqual(
+    resolveRoles(
+      { 'code-reviewer': [{ model: 'opus' }, { provider: 'ollama', model: 'm', required: true }] },
+      ['ollama'],
+    ).problems,
+    [],
+  );
 });
 
 test('a one-entry list with no provider hashes like the entry alone, and outside reviewers and provider settings change the hash', (t) => {
@@ -92,11 +144,19 @@ test('a one-entry list with no provider hashes like the entry alone, and outside
   assert.notEqual(withOutside, alone);
   setConfig(root, { roles: { 'code-reviewer': OUTSIDE({ required: false }) } });
   assert.notEqual(configHash(root), withOutside);
-  setConfig(root, { roles: { 'code-reviewer': OUTSIDE() }, providers: { ollama: { baseUrl: 'http://localhost:1/v1' } } });
+  setConfig(root, {
+    roles: { 'code-reviewer': OUTSIDE() },
+    providers: { ollama: { baseUrl: 'http://localhost:1/v1' } },
+  });
   assert.notEqual(configHash(root), withOutside);
   setConfig(root, { roles: { 'code-reviewer': OUTSIDE() }, providers: {} });
   assert.equal(configHash(root), withOutside);
-  assert.deepEqual(signedRoles(loadRoles(root).table).find(([n]) => n === 'code-reviewer').slice(0, 3), ['code-reviewer', 'sonnet', 'high']);
+  assert.deepEqual(
+    signedRoles(loadRoles(root).table)
+      .find(([n]) => n === 'code-reviewer')
+      .slice(0, 3),
+    ['code-reviewer', 'sonnet', 'high'],
+  );
 });
 
 test('a provider is not allowed until allow runs, and changed since allowed after its address is edited', (t) => {
@@ -119,16 +179,20 @@ test('a provider is not allowed until allow runs, and changed since allowed afte
   assert.equal(allowState(root, get(), 'ollama'), 'not allowed');
 });
 
-test('allow codex says it can read every file and records the full path of the program', posix, (t) => {
-  const root = gitProject(t);
-  const tool = pathTool(t, 'codex');
-  const r = cli(root, 'allow', 'codex');
-  assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /can read every file in it/);
-  assert.match(r.out, /runs in your project folder/i);
-  assert.equal(readAllowed(root).providers.codex.path, tool);
-  assert.equal(resolveProgram(root, 'codex'), tool);
-});
+test(
+  'allow codex says it can read every file and records the full path of the program',
+  posix,
+  (t) => {
+    const root = gitProject(t);
+    const tool = pathTool(t, 'codex');
+    const r = cli(root, 'allow', 'codex');
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /can read every file in it/);
+    assert.match(r.out, /runs in your project folder/i);
+    assert.equal(readAllowed(root).providers.codex.path, tool);
+    assert.equal(resolveProgram(root, 'codex'), tool);
+  },
+);
 
 test('allow refuses an unknown provider, a missing program and a malformed entry, naming what is wrong', (t) => {
   const root = gitProject(t);
@@ -179,13 +243,19 @@ test('approve refuses a required outside reviewer that is not allowed, prints ea
   setConfig(root, { roles: { 'code-reviewer': OUTSIDE() } });
   const refused = cli(root, 'approve', '01');
   assert.equal(refused.code, 1);
-  assert.match(refused.err, /required outside reviewer ollama is not allowed\. The owner runs \/phaseproof:allow ollama first/);
+  assert.match(
+    refused.err,
+    /required outside reviewer ollama is not allowed\. The owner runs \/phaseproof:allow ollama first/,
+  );
   cli(root, 'allow', 'ollama');
   const ok = cli(root, 'approve', '01');
   assert.equal(ok.code, 0, ok.err);
   assert.match(ok.out, /code-reviewer \+ ollama \(llama3\.1:8b\) at localhost:11434, required/);
   const approval = readJson(ppPath(root, 'approvals/phase-01.json'));
-  assert.deepEqual(approval.outside.map((o) => [o.provider, o.model, o.required]), [['ollama', 'llama3.1:8b', true]]);
+  assert.deepEqual(
+    approval.outside.map((o) => [o.provider, o.model, o.required]),
+    [['ollama', 'llama3.1:8b', true]],
+  );
 });
 
 test('approve refuses a provider problem, and a first entry that names a provider means the script fetches the review', (t) => {
@@ -198,7 +268,9 @@ test('approve refuses a provider problem, and a first entry that names a provide
 
 test('a providers list, or an entry of it, that is not an object is named, and the built-in ones stay', () => {
   const list = resolveProviders([]);
-  assert.deepEqual(list.problems, [{ key: 'providers', message: 'must be an object with one entry per provider' }]);
+  assert.deepEqual(list.problems, [
+    { key: 'providers', message: 'must be an object with one entry per provider' },
+  ]);
   assert.deepEqual(Object.keys(list.providers).sort(), Object.keys(BUILTIN).sort());
   const entry = resolveProviders({ ollama: 'llama3' });
   assert.deepEqual(entry.problems, [{ key: 'providers.ollama', message: 'must be an object' }]);

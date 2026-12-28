@@ -7,7 +7,13 @@ import { respond } from '../src/cli/io/pre-tool';
 import { cli, tempProject } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
-const input = (root, file) => JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: file } });
+const input = (root, file) =>
+  JSON.stringify({
+    cwd: root,
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Write',
+    tool_input: { file_path: file },
+  });
 
 test('fails open on garbage input', () => {
   assert.equal(respond('not json'), '');
@@ -31,14 +37,22 @@ test('CLAUDE_PROJECT_DIR wins over cwd', (t) => {
   const root = tempProject(t);
   const other = tempProject(t);
   cli(root, 'init');
-  const raw = JSON.stringify({ cwd: other, tool_name: 'Write', tool_input: { file_path: join(root, 'src/a.js') } });
+  const raw = JSON.stringify({
+    cwd: other,
+    tool_name: 'Write',
+    tool_input: { file_path: join(root, 'src/a.js') },
+  });
   assert.notEqual(respond(raw, root), '');
 });
 
 test('runs as a process over stdin', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
-  const r = spawnSync(process.execPath, [HOOK], { input: input(root, join(root, 'src/a.js')), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } });
+  const r = spawnSync(process.execPath, [HOOK], {
+    input: input(root, join(root, 'src/a.js')),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+  });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /"permissionDecision":"deny"/);
 });

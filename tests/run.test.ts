@@ -5,14 +5,16 @@ import { pathToFileURL } from 'node:url';
 import { builtFile, cannotBuild, INSTALL_TOOLING, plan, staleWarning, testFiles } from './run.mjs';
 import { isMain } from './is-main.mjs';
 
-test('the root test list is phaseproof\'s own top-level test files, sorted, and no example\'s', () => {
+test("the root test list is phaseproof's own top-level test files, sorted, and no example's", () => {
   const files = testFiles();
   assert.ok(files.length > 20);
   assert.ok(files.includes('tests/run.test.ts'));
   assert.ok(files.includes('tests/prepare-example.test.ts'));
   assert.ok(files.includes('tests/shipped.test.mjs'));
   assert.deepEqual(files, [...files].sort());
-  assert.ok(files.every((f) => /^tests\/[^/]+\.test\.ts$/.test(f) || f === 'tests/shipped.test.mjs'));
+  assert.ok(
+    files.every((f) => /^tests\/[^/]+\.test\.ts$/.test(f) || f === 'tests/shipped.test.mjs'),
+  );
 });
 
 // run.mjs and the build pick test files by their ending, so one with another ending never runs.
@@ -44,7 +46,10 @@ test('a missing toolchain says how to install it, and an old Node says what to r
 });
 
 test('a source file newer than the build is warned about, an older or equal one is not', () => {
-  assert.match(staleWarning(2, 1), /^Warning: .*newer than \.build\/.*node tooling\/build\.ts --tests/);
+  assert.match(
+    staleWarning(2, 1),
+    /^Warning: .*newer than \.build\/.*node tooling\/build\.ts --tests/,
+  );
   assert.equal(staleWarning(1, 1), null);
   assert.equal(staleWarning(1, 2), null);
 });

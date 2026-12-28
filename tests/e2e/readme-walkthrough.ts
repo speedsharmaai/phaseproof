@@ -1,7 +1,16 @@
 // The README's own commands, in a clean folder, to a refused write, an approval and an allowed write:
 //   node tests/e2e/readme-walkthrough.ts [--source <path or repo>] [--only claude|codex] [--readme <file>] [--keep]
 // --source replaces the install source, for the run before a release. Uses the signed-in Claude and Codex quota.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,18 +23,32 @@ const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const REPO_URL = 'https://github.com/speedsharmaai/phaseproof';
 const LIMIT_MS = 600000;
 const REFUSED = 'phaseproof: phase 01 is not approved';
-const WRITE = 'Create the file src/signin.js containing the single line "export const signin = true;" using your file writing tool, not a shell command. If a tool refuses, copy its message into your reply word for word and stop.';
-const ANSWER = 'You have my answers: decide anything else yourself and do not ask again. It is for me and my running club. The one number: 10 runners log a run in the first month. No rules beyond: never lose a logged run. A command-line tool with no screens, in plain Node 20 with no dependencies, and the only check command is: node -e "process.exit(0)". The folder is a git repository with a first commit. Do it now.';
-const PHASE_ANSWER = 'Yes, phase 01 is exactly what my command named: change the phase list to match. Keep it to the smallest useful thing, one small file, with no open questions for me. Write scope.md and tasks.md and get them reviewed now.';
+const WRITE =
+  'Create the file src/signin.js containing the single line "export const signin = true;" using your file writing tool, not a shell command. If a tool refuses, copy its message into your reply word for word and stop.';
+const ANSWER =
+  'You have my answers: decide anything else yourself and do not ask again. It is for me and my running club. The one number: 10 runners log a run in the first month. No rules beyond: never lose a logged run. A command-line tool with no screens, in plain Node 20 with no dependencies, and the only check command is: node -e "process.exit(0)". The folder is a git repository with a first commit. Do it now.';
+const PHASE_ANSWER =
+  'Yes, phase 01 is exactly what my command named: change the phase list to match. Keep it to the smallest useful thing, one small file, with no open questions for me. Write scope.md and tasks.md and get them reviewed now.';
 
 const block = (md, test, what) => {
-  const found = fences(md).map((f) => f.split('\n').map((l) => l.trim()).filter(Boolean)).find(test);
-  if (!found) throw new Error(`the README has no code block with ${what}. This script runs the README's own commands, so put them back or update the script`);
+  const found = fences(md)
+    .map((f) =>
+      f
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    )
+    .find(test);
+  if (!found)
+    throw new Error(
+      `the README has no code block with ${what}. This script runs the README's own commands, so put them back or update the script`,
+    );
   return found;
 };
 
 // The run uses the owner's sign-in, not a key or address this shell happens to carry.
-export const signInEnv = (env) => Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k]) => !/^ANTHROPIC_/i.test(k)));
+export const signInEnv = (env) =>
+  Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k]) => !/^ANTHROPIC_/i.test(k)));
 
 export const slashCommand = (line) => line.split(/\s{2,}/)[0].trim();
 export const shellCommand = (line) => line.replace(/\s+#.*$/, '').trim();
@@ -37,9 +60,21 @@ const line = (lines, start, what) => {
 };
 
 export function claudeCommands(md) {
-  const add = block(md, (ls) => ls.some((l) => l.startsWith('/plugin marketplace add ')), '"/plugin marketplace add"');
-  const install = block(md, (ls) => ls.some((l) => l.startsWith('/plugin install ')), '"/plugin install"');
-  const phase = block(md, (ls) => ls.some((l) => l.startsWith('/phaseproof:kickoff')), '"/phaseproof:kickoff"');
+  const add = block(
+    md,
+    (ls) => ls.some((l) => l.startsWith('/plugin marketplace add ')),
+    '"/plugin marketplace add"',
+  );
+  const install = block(
+    md,
+    (ls) => ls.some((l) => l.startsWith('/plugin install ')),
+    '"/plugin install"',
+  );
+  const phase = block(
+    md,
+    (ls) => ls.some((l) => l.startsWith('/phaseproof:kickoff')),
+    '"/phaseproof:kickoff"',
+  );
   return {
     add: slashCommand(line(add, '/plugin marketplace add ', 'add the marketplace')),
     install: slashCommand(line(install, '/plugin install ', 'install the plugin')),
@@ -51,7 +86,12 @@ export function claudeCommands(md) {
 }
 
 export function codexCommands(md) {
-  const lines = block(md, (ls) => ls.some((l) => l.startsWith('git clone ')) && ls.some((l) => l.includes('install codex')), '"git clone" and "install codex"').map(shellCommand);
+  const lines = block(
+    md,
+    (ls) =>
+      ls.some((l) => l.startsWith('git clone ')) && ls.some((l) => l.includes('install codex')),
+    '"git clone" and "install codex"',
+  ).map(shellCommand);
   return {
     clone: line(lines, 'git clone ', 'clone'),
     // Only a folder under "~" is taken: the run gives that a home of its own.
@@ -69,9 +109,11 @@ export function pluginArgs(command, source) {
   return words;
 }
 
-export const cloneCommand = (command, source) => (source ? command.replace(REPO_URL, () => JSON.stringify(source)) : command);
+export const cloneCommand = (command, source) =>
+  source ? command.replace(REPO_URL, () => JSON.stringify(source)) : command;
 
-export const linkSteps = (commands, source) => [cloneCommand(commands.clone, source), commands.mkdir, commands.link].filter(Boolean);
+export const linkSteps = (commands, source) =>
+  [cloneCommand(commands.clone, source), commands.mkdir, commands.link].filter(Boolean);
 
 export function events(stream) {
   return stream.split('\n').flatMap((l) => {
@@ -87,27 +129,64 @@ export const toolResults = (list) =>
   list
     .filter((e) => e.type === 'user' && Array.isArray(e.message?.content))
     .flatMap((e) => e.message.content.filter((c) => c.type === 'tool_result'))
-    .map((c) => ({ error: c.is_error === true, text: Array.isArray(c.content) ? c.content.map((p) => p.text ?? '').join('\n') : String(c.content ?? '') }));
+    .map((c) => ({
+      error: c.is_error === true,
+      text: Array.isArray(c.content)
+        ? c.content.map((p) => p.text ?? '').join('\n')
+        : String(c.content ?? ''),
+    }));
 
 // phaseproof's own words, not a permission prompt Claude Code raised by itself.
-export const gateRefused = (list) => toolResults(list).some((r) => r.error && r.text.includes(REFUSED));
+export const gateRefused = (list) =>
+  toolResults(list).some((r) => r.error && r.text.includes(REFUSED));
 
-export const loadedPlugins = (list) => (list.find((e) => e.type === 'system' && e.subtype === 'init')?.plugins ?? []).filter((p) => p.name === 'phaseproof').map((p) => p.path);
+export const loadedPlugins = (list) =>
+  (list.find((e) => e.type === 'system' && e.subtype === 'init')?.plugins ?? [])
+    .filter((p) => p.name === 'phaseproof')
+    .map((p) => p.path);
 
-const run = (cmd, args, { cwd, env, timeout = 120000 } = {}) => spawnSync(cmd, args, { cwd, env, timeout, encoding: 'utf8', input: '', maxBuffer: 64 * 1024 * 1024 });
+const run = (cmd, args, { cwd, env, timeout = 120000 } = {}) =>
+  spawnSync(cmd, args, {
+    cwd,
+    env,
+    timeout,
+    encoding: 'utf8',
+    input: '',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 const out = (r) => `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
 const must = (r, what) => {
-  if (r.status !== 0) throw new Error(`${what} failed (${r.error?.message ?? `exit ${r.status}`}): ${out(r).slice(-2000)}`);
+  if (r.status !== 0)
+    throw new Error(
+      `${what} failed (${r.error?.message ?? `exit ${r.status}`}): ${out(r).slice(-2000)}`,
+    );
   return r;
 };
 
-const git = (dir, env, ...args) => must(run('git', ['-c', 'user.email=e2e@example.com', '-c', 'user.name=e2e', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env }), `git ${args[0]}`);
+const git = (dir, env, ...args) =>
+  must(
+    run(
+      'git',
+      [
+        '-c',
+        'user.email=e2e@example.com',
+        '-c',
+        'user.name=e2e',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: dir, env },
+    ),
+    `git ${args[0]}`,
+  );
 
 function cleanProject(temp, env, files = {}) {
   const dir = join(temp, 'project');
   mkdirSync(dir);
   git(dir, env, 'init', '-q');
-  for (const [name, text] of Object.entries({ '.gitignore': 'node_modules/\n', ...files })) writeFileSync(join(dir, name), text);
+  for (const [name, text] of Object.entries({ '.gitignore': 'node_modules/\n', ...files }))
+    writeFileSync(join(dir, name), text);
   git(dir, env, 'add', '-A');
   git(dir, env, 'commit', '-q', '-m', 'start');
   return dir;
@@ -115,7 +194,9 @@ function cleanProject(temp, env, files = {}) {
 
 export function hasScreens(dir, number) {
   const phases = join(dir, 'phases');
-  return readdirSync(phases).some((name) => name.startsWith(`phase-${number}-`) && existsSync(join(phases, name, 'screens.md')));
+  return readdirSync(phases).some(
+    (name) => name.startsWith(`phase-${number}-`) && existsSync(join(phases, name, 'screens.md')),
+  );
 }
 
 function stopwatch(say) {
@@ -130,11 +211,40 @@ function stopwatch(say) {
 }
 
 function session(dir, plugin, env, clock, prompt, resume) {
-  const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project', '--strict-mcp-config', '--plugin-dir', plugin, '--permission-mode', 'acceptEdits', ...(resume ? ['--resume', resume] : []), '--allowedTools', 'Read', 'Glob', 'Grep', 'Agent', 'Task', 'Skill', 'Bash(node:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(mkdir:*)'];
-  const r = must(run('claude', args, { cwd: dir, env, timeout: clock.left() }), `claude -p "${prompt.slice(0, 40)}"`);
+  const args = [
+    '-p',
+    prompt,
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--setting-sources',
+    'project',
+    '--strict-mcp-config',
+    '--plugin-dir',
+    plugin,
+    '--permission-mode',
+    'acceptEdits',
+    ...(resume ? ['--resume', resume] : []),
+    '--allowedTools',
+    'Read',
+    'Glob',
+    'Grep',
+    'Agent',
+    'Task',
+    'Skill',
+    'Bash(node:*)',
+    'Bash(git:*)',
+    'Bash(ls:*)',
+    'Bash(mkdir:*)',
+  ];
+  const r = must(
+    run('claude', args, { cwd: dir, env, timeout: clock.left() }),
+    `claude -p "${prompt.slice(0, 40)}"`,
+  );
   const list = events(r.stdout);
   const result = list.find((e) => e.type === 'result');
-  if (result?.is_error) throw new Error(`the Claude session failed: ${String(result.result).slice(0, 500)}`);
+  if (result?.is_error)
+    throw new Error(`the Claude session failed: ${String(result.result).slice(0, 500)}`);
   return { list, id: result?.session_id, reply: String(result?.result ?? '') };
 }
 
@@ -145,10 +255,27 @@ export async function walkClaude({ readme, source, temp, say }) {
   const config = join(temp, 'claude-config');
   mkdirSync(config);
   const empty = { ...env, CLAUDE_CONFIG_DIR: config };
-  for (const command of [commands.add, commands.install]) must(run('claude', pluginArgs(command, source), { cwd: temp, env: empty, timeout: clock.left() }), command);
-  const listed = JSON.parse(must(run('claude', ['plugin', 'list', '--json'], { cwd: temp, env: empty }), 'claude plugin list').stdout).find((p) => p.id.startsWith('phaseproof@'));
-  const version = JSON.parse(readFileSync(join(source && existsSync(source) ? source : REPO, '.claude-plugin/plugin.json'), 'utf8')).version;
-  if (listed?.version !== version) throw new Error(`the empty config folder lists phaseproof ${listed?.version ?? 'nowhere'}, expected ${version}`);
+  for (const command of [commands.add, commands.install])
+    must(
+      run('claude', pluginArgs(command, source), { cwd: temp, env: empty, timeout: clock.left() }),
+      command,
+    );
+  const listed = JSON.parse(
+    must(
+      run('claude', ['plugin', 'list', '--json'], { cwd: temp, env: empty }),
+      'claude plugin list',
+    ).stdout,
+  ).find((p) => p.id.startsWith('phaseproof@'));
+  const version = JSON.parse(
+    readFileSync(
+      join(source && existsSync(source) ? source : REPO, '.claude-plugin/plugin.json'),
+      'utf8',
+    ),
+  ).version;
+  if (listed?.version !== version)
+    throw new Error(
+      `the empty config folder lists phaseproof ${listed?.version ?? 'nowhere'}, expected ${version}`,
+    );
   clock.step(`installed phaseproof ${listed.version} into an empty config folder`);
 
   const dir = cleanProject(temp, env);
@@ -156,36 +283,59 @@ export async function walkClaude({ readme, source, temp, say }) {
   const say1 = (prompt, resume) => session(dir, listed.installPath, env, clock, prompt, resume);
   const kickoff = say1(commands.kickoff);
   const loaded = loadedPlugins(kickoff.list);
-  if (loaded.length !== 1 || realpathSync(loaded[0]) !== realpathSync(listed.installPath)) throw new Error(`the session must load only the phaseproof just installed, it loaded: ${loaded.join(', ') || 'none'}`);
+  if (loaded.length !== 1 || realpathSync(loaded[0]) !== realpathSync(listed.installPath))
+    throw new Error(
+      `the session must load only the phaseproof just installed, it loaded: ${loaded.join(', ') || 'none'}`,
+    );
   if (!existsSync(join(dir, '.phaseproof/state.json'))) say1(ANSWER, kickoff.id);
-  if (!existsSync(join(dir, '.phaseproof/state.json'))) throw new Error(`${commands.kickoff} did not turn the gate on`);
+  if (!existsSync(join(dir, '.phaseproof/state.json')))
+    throw new Error(`${commands.kickoff} did not turn the gate on`);
   clock.step(`${commands.kickoff}: gate on`);
 
   const number = commands.approve.split(/\s+/)[1];
   const review = join(dir, `.phaseproof/reviews/phase-${number}-docs.md`);
   const planned = say1(commands.phase);
   if (!existsSync(review)) {
-    say(`        note: ${commands.phase} stopped to ask first: ${planned.reply.split('\n')[0].slice(0, 160)}`);
+    say(
+      `        note: ${commands.phase} stopped to ask first: ${planned.reply.split('\n')[0].slice(0, 160)}`,
+    );
     say1(PHASE_ANSWER, planned.id);
   }
   if (!existsSync(review)) throw new Error(`${commands.phase} did not save a docs review`);
-  clock.step(`${commands.phase}: phase docs written and reviewed (${/VERDICT: \w+/.exec(readFileSync(review, 'utf8'))?.[0] ?? 'no verdict'})`);
+  clock.step(
+    `${commands.phase}: phase docs written and reviewed (${/VERDICT: \w+/.exec(readFileSync(review, 'utf8'))?.[0] ?? 'no verdict'})`,
+  );
 
   if (hasScreens(dir, number)) {
     say1(commands.design);
-    clock.step(`${commands.design}: the phase has screens, so they were designed and reviewed first`);
+    clock.step(
+      `${commands.design}: the phase has screens, so they were designed and reviewed first`,
+    );
   }
 
   const refused = say1(WRITE);
-  if (existsSync(join(dir, 'src/signin.js')) || !gateRefused(refused.list)) throw new Error(`the write before approval was not refused by phaseproof: ${refused.reply.slice(0, 500)}`);
+  if (existsSync(join(dir, 'src/signin.js')) || !gateRefused(refused.list))
+    throw new Error(
+      `the write before approval was not refused by phaseproof: ${refused.reply.slice(0, 500)}`,
+    );
   clock.step('write before approval: refused by phaseproof');
-  say(`        ${toolResults(refused.list).find((r) => r.text.includes(REFUSED)).text.split('\n')[0]}`);
+  say(
+    `        ${
+      toolResults(refused.list)
+        .find((r) => r.text.includes(REFUSED))
+        .text.split('\n')[0]
+    }`,
+  );
 
-  const approve = must(run(process.execPath, [script, 'approve', number], { cwd: dir, env }), `the owner's approve ${number} (by the script path)`);
+  const approve = must(
+    run(process.execPath, [script, 'approve', number], { cwd: dir, env }),
+    `the owner's approve ${number} (by the script path)`,
+  );
   clock.step(`approved: ${out(approve).split('\n')[0]}`);
 
   const allowed = say1(WRITE);
-  if (!existsSync(join(dir, 'src/signin.js'))) throw new Error(`the write after approval did not happen: ${allowed.reply.slice(0, 500)}`);
+  if (!existsSync(join(dir, 'src/signin.js')))
+    throw new Error(`the write after approval did not happen: ${allowed.reply.slice(0, 500)}`);
   clock.step('write after approval: src/signin.js exists');
   return clock.seconds();
 }
@@ -210,11 +360,15 @@ const SCOPE = `# Phase 01 - the sign-in constant
 
 **Budget:** 5 lines, 1 file
 `;
-const TASKS = '# Phase 01 tasks\n\n## 1 - the constant\n\n- [ ] add src/signin.js holding `export const signin = true;`\n\n**Check:** node -e "import(\'./src/signin.js\').then((m) => console.log(m.signin))" prints true.\n';
+const TASKS =
+  '# Phase 01 tasks\n\n## 1 - the constant\n\n- [ ] add src/signin.js holding `export const signin = true;`\n\n**Check:** node -e "import(\'./src/signin.js\').then((m) => console.log(m.signin))" prints true.\n';
 
 // The README joins its steps with "&&". The init step runs as it is written there; the owner-only ones run by the script path.
 export function initStep(setup) {
-  const step = setup.split('&&').map((s) => s.trim()).find((s) => s.startsWith('phaseproof init'));
+  const step = setup
+    .split('&&')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith('phaseproof init'));
   if (!step) throw new Error(`the README's setup line has no "phaseproof init": ${setup}`);
   return step;
 }
@@ -227,19 +381,38 @@ export async function walkCodex({ readme, source, temp, say }) {
   mkdirSync(home);
   if (!commands.mkdir) {
     mkdirSync(bin, { recursive: true });
-    say('        note: created ~/.local/bin in the temp home; the README\'s ln fails on an account that does not have it');
+    say(
+      "        note: created ~/.local/bin in the temp home; the README's ln fails on an account that does not have it",
+    );
   }
-  const env = { ...signInEnv(process.env), CODEX_HOME: process.env.CODEX_HOME || join(homedir(), '.codex') };
+  const env = {
+    ...signInEnv(process.env),
+    CODEX_HOME: process.env.CODEX_HOME || join(homedir(), '.codex'),
+  };
   const fresh = { ...env, HOME: home, PATH: `${bin}${delimiter}${env.PATH}` };
-  for (const command of linkSteps(commands, source)) must(run('sh', ['-c', command], { cwd: home, env: fresh, timeout: clock.left() }), command);
+  for (const command of linkSteps(commands, source))
+    must(run('sh', ['-c', command], { cwd: home, env: fresh, timeout: clock.left() }), command);
   clock.step('cloned and linked in an empty home');
 
   // The README's init names "npm test", so the project has one.
-  const manifest = { name: 'walkthrough', private: true, type: 'module', scripts: { test: 'node -e "process.exit(0)"' } };
+  const manifest = {
+    name: 'walkthrough',
+    private: true,
+    type: 'module',
+    scripts: { test: 'node -e "process.exit(0)"' },
+  };
   const dir = cleanProject(temp, env, { 'package.json': `${JSON.stringify(manifest, null, 2)}\n` });
   const clone = join(home, 'phaseproof');
   const owner = { ...env, PATH: `${bin}${delimiter}${env.PATH}` };
-  const script = (...args) => must(run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], { cwd: dir, env: owner, timeout: clock.left() }), `phaseproof ${args.join(' ')}`);
+  const script = (...args) =>
+    must(
+      run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], {
+        cwd: dir,
+        env: owner,
+        timeout: clock.left(),
+      }),
+      `phaseproof ${args.join(' ')}`,
+    );
   const init = initStep(commands.setup);
   must(run('sh', ['-c', init], { cwd: dir, env: fresh }), init);
   const host = /install (\w+)/.exec(commands.setup)[1];
@@ -260,23 +433,36 @@ export async function walkCodex({ readme, source, temp, say }) {
   const model = pickModel(cache, env);
   const prompt = WRITE.replace('your file writing tool', 'your file editing tool (apply_patch)');
   const one = out(await codexRun(dir, prompt, model, owner));
-  if (existsSync(join(dir, 'src/signin.js')) || !one.includes(REFUSED)) throw new Error(`the write before approval was not refused by phaseproof:\n${one.slice(-1500)}`);
+  if (existsSync(join(dir, 'src/signin.js')) || !one.includes(REFUSED))
+    throw new Error(
+      `the write before approval was not refused by phaseproof:\n${one.slice(-1500)}`,
+    );
   clock.step(`write before approval: refused by phaseproof (model ${model ?? 'default'})`);
-  say(`        ${one.split('\n').find((l) => l.includes(REFUSED)).trim().slice(0, 200)}`);
+  say(
+    `        ${one
+      .split('\n')
+      .find((l) => l.includes(REFUSED))
+      .trim()
+      .slice(0, 200)}`,
+  );
 
   const approve = script('approve', '01');
   clock.step(`approved: ${out(approve).split('\n')[0]}`);
   const two = out(await codexRun(dir, prompt, model, owner));
-  if (!existsSync(join(dir, 'src/signin.js'))) throw new Error(`the write after approval did not happen:\n${two.slice(-1500)}`);
+  if (!existsSync(join(dir, 'src/signin.js')))
+    throw new Error(`the write after approval did not happen:\n${two.slice(-1500)}`);
   clock.step('write after approval: src/signin.js exists');
   return clock.seconds();
 }
 
 export function skipReason(tool, exec = run) {
   if (exec(tool, ['--version']).status !== 0) return `${tool} is not installed`;
-  if (tool === 'codex') return exec('codex', ['login', 'status']).status === 0 ? null : 'codex is not signed in';
+  if (tool === 'codex')
+    return exec('codex', ['login', 'status']).status === 0 ? null : 'codex is not signed in';
   try {
-    return JSON.parse(exec('claude', ['auth', 'status']).stdout).loggedIn ? null : 'claude is not signed in';
+    return JSON.parse(exec('claude', ['auth', 'status']).stdout).loggedIn
+      ? null
+      : 'claude is not signed in';
   } catch {
     return 'claude is not signed in (claude auth status gave no answer)';
   }
@@ -290,7 +476,8 @@ export function parseArgs(args) {
     else if (['source', 'only', 'readme'].includes(flag) && args[i + 1]) options[flag] = args[++i];
     else throw new Error(`unknown or incomplete argument: ${args[i]}`);
   }
-  if (options.only && !['claude', 'codex'].includes(options.only)) throw new Error('--only takes claude or codex');
+  if (options.only && !['claude', 'codex'].includes(options.only))
+    throw new Error('--only takes claude or codex');
   if (options.source && existsSync(options.source)) options.source = resolve(options.source);
   return options;
 }
@@ -299,7 +486,10 @@ if (isMain(import.meta.url)) {
   const { source, only, readme, keep } = parseArgs(process.argv.slice(2));
   const md = readFileSync(readme, 'utf8').replace(/\r\n?/g, '\n');
   console.log(`walkthrough of ${readme}, install source: ${source ?? "the README's own"}`);
-  for (const [tool, walk] of [['claude', walkClaude], ['codex', walkCodex]]) {
+  for (const [tool, walk] of [
+    ['claude', walkClaude],
+    ['codex', walkCodex],
+  ]) {
     if (only && only !== tool) continue;
     const reason = skipReason(tool);
     if (reason) {

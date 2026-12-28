@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { respond as post } from '../src/cli/io/post-tool';
-import { approvedProject, cli, cliAsync, fakeTool, gitProject, PASS, put, replyServer } from './helpers';
+import {
+  approvedProject,
+  cli,
+  cliAsync,
+  fakeTool,
+  gitProject,
+  PASS,
+  put,
+  replyServer,
+} from './helpers';
 import { proof, proofRig } from './proof-rig';
 
 const CONFIG = '.phaseproof/config.json';
@@ -11,7 +20,8 @@ const APPROVAL = '.phaseproof/approvals/phase-01.json';
 const RECORD = '.phaseproof/runs/phase-01-code-review.json';
 const OUTSIDE = '.phaseproof/reviews/phase-01-code.ollama.md';
 const read = (root, file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
-const change = (root, file, patch) => writeFileSync(join(root, file), JSON.stringify({ ...read(root, file), ...patch }));
+const change = (root, file, patch) =>
+  writeFileSync(join(root, file), JSON.stringify({ ...read(root, file), ...patch }));
 const succeeds = (r) => assert.equal(r.code, 0, r.err + r.out);
 const saveReview = (root) => {
   const file = put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
@@ -25,7 +35,12 @@ const refused = (root, words, run = cli) => {
 
 // A proven phase whose one check runs `script`, which can change what the gate has already looked at.
 const provenWith = async (t, script, config = {}) => {
-  const rig = await proofRig(t, { approve: false, files: { 'check.mjs': `import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';\nif (existsSync('.phaseproof/on')) {\n${script}\n}\n` } });
+  const rig = await proofRig(t, {
+    approve: false,
+    files: {
+      'check.mjs': `import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';\nif (existsSync('.phaseproof/on')) {\n${script}\n}\n`,
+    },
+  });
   const { root, bench } = rig;
   change(root, CONFIG, { checks: ['node check.mjs'], ...config });
   if (config.providers) succeeds(bench.cli(root, 'allow', 'ollama'));
@@ -41,8 +56,14 @@ const provenWith = async (t, script, config = {}) => {
 
 test('a docs review replaced after the approval is refused at the gate', async (t) => {
   const tool = fakeTool(t);
-  const root = gitProject(t, { providers: { claude: { kind: 'command', command: tool.command, input: 'stdin' } } });
-  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  const root = gitProject(t, {
+    providers: { claude: { kind: 'command', command: tool.command, input: 'stdin' } },
+  });
+  put(
+    root,
+    '.phaseproof/approvals/hosts.json',
+    JSON.stringify({ hosts: { codex: { files: [] } } }),
+  );
   succeeds(cli(root, 'allow', 'claude'));
   succeeds(await cliAsync(root, 'review', 'docs'));
   succeeds(cli(root, 'approve', '01'));
@@ -58,7 +79,9 @@ test('a required reviewer in the approval whose provider is not text never count
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
   succeeds(cli(root, 'gate', '01'));
   for (const provider of [5, null, ['ollama'], { name: 'ollama' }]) {
-    change(root, APPROVAL, { outside: [{ role: 'code-reviewer', provider, model: 'm', required: true }] });
+    change(root, APPROVAL, {
+      outside: [{ role: 'code-reviewer', provider, model: 'm', required: true }],
+    });
     refused(root, /required outside reviewer .*has not reviewed this code/);
   }
 });
@@ -67,12 +90,28 @@ test('with proof, an outside review that a check changes is refused after the ch
   const server = await replyServer(t);
   const { root, bench } = await provenWith(t, `appendFileSync('${OUTSIDE}', ' ');`, {
     providers: { ollama: { baseUrl: server.url } },
-    roles: { 'code-reviewer': [{ model: 'sonnet' }, { provider: 'ollama', model: 'llama3.1:8b', required: true }] },
+    roles: {
+      'code-reviewer': [
+        { model: 'sonnet' },
+        { provider: 'ollama', model: 'llama3.1:8b', required: true },
+      ],
+    },
   });
-  refused(root, /does not match what the script saved.*A check changed the code while the gate ran.*then review again/s, bench.cli);
+  refused(
+    root,
+    /does not match what the script saved.*A check changed the code while the gate ran.*then review again/s,
+    bench.cli,
+  );
 });
 
 test('with proof, code that no longer matches the recorded review is refused after the checks', async (t) => {
-  const { root, bench } = await provenWith(t, `const record = JSON.parse(readFileSync('${RECORD}', 'utf8'));\nrecord.fingerprint.tracked['src/a.js'] = 'other';\nwriteFileSync('${RECORD}', JSON.stringify(record));`);
-  refused(root, /code changed after the code review was saved: src\/a\.js\. A check changed the code while the gate ran.*then review again/s, bench.cli);
+  const { root, bench } = await provenWith(
+    t,
+    `const record = JSON.parse(readFileSync('${RECORD}', 'utf8'));\nrecord.fingerprint.tracked['src/a.js'] = 'other';\nwriteFileSync('${RECORD}', JSON.stringify(record));`,
+  );
+  refused(
+    root,
+    /code changed after the code review was saved: src\/a\.js\. A check changed the code while the gate ran.*then review again/s,
+    bench.cli,
+  );
 });

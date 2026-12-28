@@ -4,7 +4,21 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from 
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureLine, exactCase, gitHead, isDirectory, linkedPath, readGit, readJson, readText, realOf, toProjectPath, writeJson, writeTarget, writeText } from '../src/kernel/io';
+import {
+  ensureLine,
+  exactCase,
+  gitHead,
+  isDirectory,
+  linkedPath,
+  readGit,
+  readJson,
+  readText,
+  realOf,
+  toProjectPath,
+  writeJson,
+  writeTarget,
+  writeText,
+} from '../src/kernel/io';
 import { git } from './helpers';
 
 // The native form, as the code uses: on Windows only that one writes out a short name such as RUNNER~1.
@@ -82,7 +96,18 @@ test('what git prints is returned, and null where it fails', () => {
   const root = folder();
   assert.equal(gitHead(root), null);
   git(root, 'init', '-q');
-  git(root, '-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '-q', '--allow-empty', '-m', 'x');
+  git(
+    root,
+    '-c',
+    'user.name=a',
+    '-c',
+    'user.email=a@b',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'x',
+  );
   assert.match(gitHead(root), /^[0-9a-f]{40}$/);
   assert.equal(readGit(root, ['rev-parse', '--is-inside-work-tree']), 'true');
   assert.equal(readGit(root, ['nonsense']), null);
@@ -96,20 +121,28 @@ test('a path of 50,000 parts is answered, with what exists followed to where it 
   assert.equal(toProjectPath(root, `/${deep}`), null);
 });
 
-test('a link is followed from where it really is, past a linked folder above it', { skip: !canLink }, () => {
-  const root = folder();
-  mkdirSync(join(root, 'real/deep'), { recursive: true });
-  symlinkSync(join(root, 'real/deep'), join(root, 'alias'));
-  symlinkSync('../secret', join(root, 'real/deep/link'));
-  assert.equal(writeTarget(root, 'alias/link'), join(root, 'real/secret'));
-});
+test(
+  'a link is followed from where it really is, past a linked folder above it',
+  { skip: !canLink },
+  () => {
+    const root = folder();
+    mkdirSync(join(root, 'real/deep'), { recursive: true });
+    symlinkSync(join(root, 'real/deep'), join(root, 'alias'));
+    symlinkSync('../secret', join(root, 'real/deep/link'));
+    assert.equal(writeTarget(root, 'alias/link'), join(root, 'real/secret'));
+  },
+);
 
-test('a path below a linked folder that does not exist yet is placed below its target', { skip: !canLink }, () => {
-  const root = folder();
-  mkdirSync(join(root, 'real'));
-  symlinkSync(join(root, 'real'), join(root, 'alias'));
-  assert.equal(writeTarget(root, 'alias/not/there.js'), join(root, 'real/not/there.js'));
-});
+test(
+  'a path below a linked folder that does not exist yet is placed below its target',
+  { skip: !canLink },
+  () => {
+    const root = folder();
+    mkdirSync(join(root, 'real'));
+    symlinkSync(join(root, 'real'), join(root, 'alias'));
+    assert.equal(writeTarget(root, 'alias/not/there.js'), join(root, 'real/not/there.js'));
+  },
+);
 
 test('the real place of a file is null where there is none', () => {
   const root = folder();

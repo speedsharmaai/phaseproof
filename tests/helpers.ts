@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -50,11 +58,23 @@ export const commitAll = (root) => {
 export function gitProject(t, config = {}) {
   const root = tempProject(t);
   git(root, 'init', '-q');
-  for (const [k, v] of [['user.email', 't@example.com'], ['user.name', 't'], ['commit.gpgsign', 'false']]) git(root, 'config', k, v);
+  for (const [k, v] of [
+    ['user.email', 't@example.com'],
+    ['user.name', 't'],
+    ['commit.gpgsign', 'false'],
+  ])
+    git(root, 'config', k, v);
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
   const file = join(root, '.phaseproof/config.json');
-  writeFileSync(file, `${JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...config }, null, 2)}\n`);
-  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Goal:** log in\n\n**Done when:** a user can log in\n');
+  writeFileSync(
+    file,
+    `${JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...config }, null, 2)}\n`,
+  );
+  put(
+    root,
+    'phases/phase-01-auth/scope.md',
+    '# Phase 01\n\n**Goal:** log in\n\n**Done when:** a user can log in\n',
+  );
   put(root, 'phases/phase-01-auth/tasks.md', '# tasks\n\n- [ ] login\n');
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   commitAll(root);
@@ -62,13 +82,20 @@ export function gitProject(t, config = {}) {
 }
 
 export function replyServer(t, port = 0) {
-  const state = { requests: [], replies: [], reply: (text) => ({ status: 200, body: { choices: [{ message: { content: text } }] } }) };
+  const state = {
+    requests: [],
+    replies: [],
+    reply: (text) => ({ status: 200, body: { choices: [{ message: { content: text } }] } }),
+  };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (d) => (body += d));
     req.on('end', () => {
       state.requests.push({ url: req.url, headers: req.headers, body });
-      const next = state.replies.shift() ?? { status: 200, body: { choices: [{ message: { content: PASS } }] } };
+      const next = state.replies.shift() ?? {
+        status: 200,
+        body: { choices: [{ message: { content: PASS } }] },
+      };
       res.writeHead(next.status, { 'content-type': 'application/json', ...next.headers });
       res.end(typeof next.body === 'string' ? next.body : JSON.stringify(next.body));
     });
@@ -76,7 +103,13 @@ export function replyServer(t, port = 0) {
   return new Promise((done) => {
     server.listen(port, '127.0.0.1', () => {
       t.after(() => server.close());
-      done(Object.assign(state, { url: `http://127.0.0.1:${server.address().port}/v1`, port: server.address().port, server }));
+      done(
+        Object.assign(state, {
+          url: `http://127.0.0.1:${server.address().port}/v1`,
+          port: server.address().port,
+          server,
+        }),
+      );
     });
   });
 }
@@ -102,12 +135,27 @@ export function fakeTool(t, reply = PASS) {
   const replyFile = join(dir, 'reply.txt');
   writeFileSync(script, FAKE_TOOL);
   writeFileSync(replyFile, reply);
-  return { dir, replyFile, command: [process.execPath, script, replyFile, '{out}'], say: (text) => writeFileSync(replyFile, text), brief: () => readFileSync(`${replyFile}.brief`, 'utf8') };
+  return {
+    dir,
+    replyFile,
+    command: [process.execPath, script, replyFile, '{out}'],
+    say: (text) => writeFileSync(replyFile, text),
+    brief: () => readFileSync(`${replyFile}.brief`, 'utf8'),
+  };
 }
 
-export const readAll = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8')).join('\n');
+export const readAll = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => readFileSync(join(e.parentPath ?? e.path, e.name), 'utf8'))
+    .join('\n');
 
-export const docPages = () => ['docs/guide', 'docs/reference'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`));
+export const docPages = () =>
+  ['docs/guide', 'docs/reference'].flatMap((dir) =>
+    readdirSync(new URL(`../${dir}/`, import.meta.url))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => `${dir}/${f}`),
+  );
 
 const isAlive = (pid) => {
   try {

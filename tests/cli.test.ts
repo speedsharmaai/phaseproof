@@ -63,7 +63,10 @@ test('check records results and fails on a failing command', (t) => {
   const r = cli(root, 'check');
   assert.equal(r.code, 1);
   assert.match(r.out, /FAIL node -e "process.exit\(3\)"/);
-  assert.deepEqual(readJson(runFile(root, '01')).results.map((x) => x.code), [0, 3]);
+  assert.deepEqual(
+    readJson(runFile(root, '01')).results.map((x) => x.code),
+    [0, 3],
+  );
 });
 
 test('check without configured checks refuses', (t) => {
@@ -90,7 +93,11 @@ test('gate needs approval, a passing code review and green checks', (t) => {
 test('gate re-runs checks itself instead of trusting an old run', (t) => {
   const root = approvedProject(t, ['node -e "process.exit(1)"']);
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
-  put(root, '.phaseproof/runs/phase-01-checks.json', JSON.stringify({ results: [{ cmd: 'x', code: 0 }] }));
+  put(
+    root,
+    '.phaseproof/runs/phase-01-checks.json',
+    JSON.stringify({ results: [{ cmd: 'x', code: 0 }] }),
+  );
   const r = cli(root, 'gate');
   assert.equal(r.code, 1);
   assert.match(r.err, /gate stays open/);
@@ -147,7 +154,11 @@ test('changed scope needs a fresh docs review before re-approval', (t) => {
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
   assert.match(cli(root, 'gate').err, /scope changed since approval/);
   assert.match(cli(root, 'approve').err, /Get a fresh docs review first/);
-  put(root, '.phaseproof/reviews/phase-01-docs.md', `${PASS}\nre-reviewed after the tasks change\n`);
+  put(
+    root,
+    '.phaseproof/reviews/phase-01-docs.md',
+    `${PASS}\nre-reviewed after the tasks change\n`,
+  );
   assert.equal(cli(root, 'approve').code, 0);
   assert.match(cli(root, 'status').out, /approved {5}yes/);
 });

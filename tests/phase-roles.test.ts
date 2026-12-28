@@ -1,13 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, describeRole, differsFromDefaults, formatRoles, PRESETS, resolveRoles, roleForAgent, ROLES, signedRoles, signedRow, weakReviewerNote, weakReviewers } from '../src/phase';
+import {
+  DEFAULTS,
+  describeRole,
+  differsFromDefaults,
+  formatRoles,
+  PRESETS,
+  resolveRoles,
+  roleForAgent,
+  ROLES,
+  signedRoles,
+  signedRow,
+  weakReviewerNote,
+  weakReviewers,
+} from '../src/phase';
 
 const rowOf = (section, role) => section.table.find((row) => row.role === role);
 const keys = (section) => section.problems.map((problem) => problem.key);
 
 test('without a section every role has its default, and nothing is wrong', () => {
   const section = resolveRoles(undefined);
-  assert.deepEqual(section.table.map((row) => row.role), [...ROLES]);
+  assert.deepEqual(
+    section.table.map((row) => row.role),
+    [...ROLES],
+  );
   assert.deepEqual(section.problems, []);
   assert.equal(rowOf(section, 'builder').source, 'default');
   assert.deepEqual(differsFromDefaults(section.table), []);
@@ -122,7 +138,7 @@ test('the table of roles lines up, with outside reviewers under their role', () 
   assert.equal(PRESETS.default, DEFAULTS);
 });
 
-test('a key inside a reviewer\'s own that is not a role still counts against that reviewer', () => {
+test("a key inside a reviewer's own that is not a role still counts against that reviewer", () => {
   const chosen = { provider: 'ollama', model: 'm1' };
   const single = resolveRoles({ 'doc-reviewer.x': {}, 'doc-reviewer': chosen }, ['ollama']);
   assert.equal(rowOf(single, 'doc-reviewer').first, undefined);

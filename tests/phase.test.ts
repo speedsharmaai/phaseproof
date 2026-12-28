@@ -2,7 +2,30 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { approvalFile, blockFile, budgetOf, DEFAULT_CONFIG, gateFile, HOST_NAMES, HOST_PLACES, inStateDir, lockedOf, padPhase, parseApproval, parseConfig, phaseOfState, ppPath, reviewFile, runFile, scopeCommands, scopeField, scopeHashesOf, scopeList, signedSimOf, simHash } from '../src/phase';
+import {
+  approvalFile,
+  blockFile,
+  budgetOf,
+  DEFAULT_CONFIG,
+  gateFile,
+  HOST_NAMES,
+  HOST_PLACES,
+  inStateDir,
+  lockedOf,
+  padPhase,
+  parseApproval,
+  parseConfig,
+  phaseOfState,
+  ppPath,
+  reviewFile,
+  runFile,
+  scopeCommands,
+  scopeField,
+  scopeHashesOf,
+  scopeList,
+  signedSimOf,
+  simHash,
+} from '../src/phase';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -134,7 +157,12 @@ test('every tool has a place for its hook config', () => {
 
 test('each heading takes only the bullets under it, however often it is repeated', () => {
   const block = '**Locked tests:**\n\n\n- a.js\n- b.js\n\ntext\n- not this\n';
-  assert.deepEqual(scopeList(block.repeat(3), 'Locked tests'), Array(3).fill(['a.js', 'b.js']).flat());
-  assert.deepEqual(scopeList('**Locked tests:**\n**Locked tests:**\n- c.js', 'Locked tests'), ['c.js']);
+  assert.deepEqual(
+    scopeList(block.repeat(3), 'Locked tests'),
+    Array(3).fill(['a.js', 'b.js']).flat(),
+  );
+  assert.deepEqual(scopeList('**Locked tests:**\n**Locked tests:**\n- c.js', 'Locked tests'), [
+    'c.js',
+  ]);
   assert.deepEqual(scopeList('**Locked tests:**\n\n', 'Locked tests'), []);
 });

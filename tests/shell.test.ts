@@ -1,7 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, linkSync, lstatSync, lutimesSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  lutimesSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeViolation, ownerNotice } from '../src/hosts';
@@ -10,7 +21,12 @@ import { respond as pre } from '../src/cli/io/pre-tool';
 import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 const read = (root, rel) => readFileSync(join(root, rel), 'utf8');
 
 function closedRepo(t) {
@@ -32,7 +48,10 @@ const changedBy = (root, id, act) => {
 
 const editRecord = (root, id, edit) => {
   const dir = storeDir(root);
-  const file = join(dir, readdirSync(dir).find((name) => name.endsWith(`-${id}.json`)));
+  const file = join(
+    dir,
+    readdirSync(dir).find((name) => name.endsWith(`-${id}.json`)),
+  );
   writeFileSync(file, JSON.stringify(edit(JSON.parse(readFileSync(file, 'utf8')))));
 };
 
@@ -121,8 +140,13 @@ test('edits, new files and deletes are reported and no file is touched', (t) => 
 test('files that were already dirty only count when the command changes them', (t) => {
   const root = closedRepo(t);
   put(root, 'src/a.js', 'my own edit\n');
-  assert.equal(changedBy(root, 'd1', () => {}), null);
-  assert.deepEqual(changedBy(root, 'd2', () => put(root, 'src/a.js', 'by shell\n')).changed, ['src/a.js']);
+  assert.equal(
+    changedBy(root, 'd1', () => {}),
+    null,
+  );
+  assert.deepEqual(changedBy(root, 'd2', () => put(root, 'src/a.js', 'by shell\n')).changed, [
+    'src/a.js',
+  ]);
 });
 
 test('glob characters are literal paths', (t) => {
@@ -131,7 +155,9 @@ test('glob characters are literal paths', (t) => {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'route');
   put(root, 'src/a.js', 'my edit\n');
-  assert.deepEqual(changedBy(root, 'g1', () => put(root, 'src/[ab].js', 'by shell\n')).changed, ['src/[ab].js']);
+  assert.deepEqual(changedBy(root, 'g1', () => put(root, 'src/[ab].js', 'by shell\n')).changed, [
+    'src/[ab].js',
+  ]);
 });
 
 test('a retargeted symlink is reported', { skip: process.platform === 'win32' }, (t) => {
@@ -169,7 +195,10 @@ test('commits made by the shell are reported, including the first commit', (t) =
     git(root, 'commit', '-qam', 'sneaky');
   });
   assert.deepEqual(r.committed, ['src/a.js']);
-  assert.match(describeViolation('phase 01 is not approved', r), /HEAD moved during that command .* differs from before: src\/a\.js/);
+  assert.match(
+    describeViolation('phase 01 is not approved', r),
+    /HEAD moved during that command .* differs from before: src\/a\.js/,
+  );
 
   const fresh = tempProject(t);
   git(fresh, 'init', '-q');
@@ -186,7 +215,9 @@ test('a nested repo does not switch the guard off', (t) => {
   const root = closedRepo(t);
   put(root, 'vendor/lib/x.js', 'x\n');
   git(join(root, 'vendor/lib'), 'init', '-q');
-  assert.deepEqual(changedBy(root, 'n1', () => put(root, 'src/a.js', 'by shell\n')).changed, ['src/a.js']);
+  assert.deepEqual(changedBy(root, 'n1', () => put(root, 'src/a.js', 'by shell\n')).changed, [
+    'src/a.js',
+  ]);
 });
 
 test('many dirty files fall back to size and mtime', (t) => {
@@ -200,15 +231,28 @@ test('many dirty files fall back to size and mtime', (t) => {
 
 test('hooks end to end: closed phase reports to Claude and the owner, open phase stays quiet', (t) => {
   const root = closedRepo(t);
-  const input = (id, event) => JSON.stringify({ cwd: root, hook_event_name: event, tool_name: 'Bash', tool_use_id: id, tool_input: { command: 'x' } });
+  const input = (id, event) =>
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: event,
+      tool_name: 'Bash',
+      tool_use_id: id,
+      tool_input: { command: 'x' },
+    });
   pre(input('e1', 'PreToolUse'), root);
   put(root, 'src/a.js', 'x\n');
   const out = JSON.parse(post(input('e1', 'PostToolUse'), root));
   assert.equal(out.decision, 'block');
-  assert.match(out.reason, /code changed during that shell command while code is closed: src\/a\.js/);
+  assert.match(
+    out.reason,
+    /code changed during that shell command while code is closed: src\/a\.js/,
+  );
   assert.match(out.reason, /did not touch any file/);
   assert.match(out.reason, /Stop, tell the owner/);
-  assert.match(out.systemMessage, /a shell command changed src\/a\.js\. phaseproof did not touch any file\. Claude was asked to stop and wait for you/);
+  assert.match(
+    out.systemMessage,
+    /a shell command changed src\/a\.js\. phaseproof did not touch any file\. Claude was asked to stop and wait for you/,
+  );
 
   pre(input('e2', 'PreToolUse'), root);
   put(root, 'src/a.js', 'y\n');
@@ -218,7 +262,12 @@ test('hooks end to end: closed phase reports to Claude and the owner, open phase
 
   const open = approvedProject(t);
   git(open, 'init', '-q');
-  const ob = JSON.stringify({ cwd: open, tool_name: 'Bash', tool_use_id: 'e3', tool_input: { command: 'x' } });
+  const ob = JSON.stringify({
+    cwd: open,
+    tool_name: 'Bash',
+    tool_use_id: 'e3',
+    tool_input: { command: 'x' },
+  });
   pre(ob, open);
   put(open, 'src/b.js', 'fine\n');
   assert.equal(post(ob, open), '');
@@ -237,7 +286,10 @@ test('a dirty file returned to its committed version is reported as discarded wo
   const r = changedBy(root, 'u1', () => git(root, 'checkout', '--', 'src/a.js'));
   assert.deepEqual(r.changed, []);
   assert.deepEqual(r.discarded, ['src/a.js']);
-  assert.match(describeViolation('closed', r), /uncommitted changes that existed before the command are gone now: src\/a\.js/);
+  assert.match(
+    describeViolation('closed', r),
+    /uncommitted changes that existed before the command are gone now: src\/a\.js/,
+  );
 });
 
 test('moving owner work is reported on both paths and the message never advises a destructive fix', (t) => {
@@ -290,7 +342,12 @@ test('the report survives the command deleting .phaseproof itself', (t) => {
   git(root, 'commit', '-qm', 'init');
   cli(root, 'init');
   put(root, 'src/owner.js', 'untracked\n');
-  const id = JSON.stringify({ cwd: root, tool_name: 'Bash', tool_use_id: 'gc1', tool_input: { command: 'git clean -fd' } });
+  const id = JSON.stringify({
+    cwd: root,
+    tool_name: 'Bash',
+    tool_use_id: 'gc1',
+    tool_input: { command: 'git clean -fd' },
+  });
   pre(id, root);
   git(root, 'clean', '-fdq');
   assert.equal(existsSync(join(root, '.phaseproof')), false);
@@ -298,17 +355,21 @@ test('the report survives the command deleting .phaseproof itself', (t) => {
   assert.match(out.reason, /gone now: src\/owner\.js/);
 });
 
-test('a symlinked store turns the guard off and deletes nothing', { skip: process.platform === 'win32' }, (t) => {
-  const root = closedRepo(t);
-  const old = new Date(Date.now() - 48 * 3600 * 1000);
-  utimesSync(join(root, 'src/a.js'), old, old);
-  rmSync(join(root, '.git/phaseproof'), { recursive: true, force: true });
-  symlinkSync(join(root, 'src'), join(root, '.git/phaseproof'));
-  assert.equal(storeDir(root), null);
-  assert.equal(snapshot(root, 'x1'), false);
-  assert.equal(verify(root, 'x1'), null);
-  assert.equal(read(root, 'src/a.js'), 'original\n');
-});
+test(
+  'a symlinked store turns the guard off and deletes nothing',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const root = closedRepo(t);
+    const old = new Date(Date.now() - 48 * 3600 * 1000);
+    utimesSync(join(root, 'src/a.js'), old, old);
+    rmSync(join(root, '.git/phaseproof'), { recursive: true, force: true });
+    symlinkSync(join(root, 'src'), join(root, '.git/phaseproof'));
+    assert.equal(storeDir(root), null);
+    assert.equal(snapshot(root, 'x1'), false);
+    assert.equal(verify(root, 'x1'), null);
+    assert.equal(read(root, 'src/a.js'), 'original\n');
+  },
+);
 
 test('prune only removes its own old snapshot files, and corrupt snapshots are dropped', (t) => {
   const root = closedRepo(t);
@@ -322,37 +383,48 @@ test('prune only removes its own old snapshot files, and corrupt snapshots are d
   utimesSync(join(dir, `${key}-old.json`), old, old);
   utimesSync(join(dir, 'keep-me.json'), old, old);
   snapshot(root, 'pr1');
-  assert.deepEqual(readdirSync(dir).sort(), [`${key}-pr1.json`, `${key}-seed.json`, 'keep-me.json'].sort());
+  assert.deepEqual(
+    readdirSync(dir).sort(),
+    [`${key}-pr1.json`, `${key}-seed.json`, 'keep-me.json'].sort(),
+  );
   put(dir, `${key}-bad.json`, '{"entries":');
   assert.equal(verify(root, 'bad'), null);
   assert.equal(existsSync(join(dir, `${key}-bad.json`)), false);
   assert.equal(snapshot(root, 'b1', { background: true }), false);
 });
 
-test('prune leaves alone a link that only has the name of a snapshot', { skip: process.platform === 'win32' }, (t) => {
-  const root = closedRepo(t);
-  snapshot(root, 'seed');
-  const dir = storeDir(root);
-  const link = join(dir, `${readdirSync(dir)[0].slice(0, 12)}-link.json`);
-  symlinkSync(join(root, 'README.md'), link);
-  const old = new Date(Date.now() - 48 * 3600 * 1000);
-  lutimesSync(link, old, old);
-  snapshot(root, 'pr1');
-  assert.ok(lstatSync(link).isSymbolicLink());
-});
+test(
+  'prune leaves alone a link that only has the name of a snapshot',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const root = closedRepo(t);
+    snapshot(root, 'seed');
+    const dir = storeDir(root);
+    const link = join(dir, `${readdirSync(dir)[0].slice(0, 12)}-link.json`);
+    symlinkSync(join(root, 'README.md'), link);
+    const old = new Date(Date.now() - 48 * 3600 * 1000);
+    lutimesSync(link, old, old);
+    snapshot(root, 'pr1');
+    assert.ok(lstatSync(link).isSymbolicLink());
+  },
+);
 
-test('a symlink or hardlink planted at the temp snapshot name is never written through', { skip: process.platform === 'win32' }, (t) => {
-  const root = closedRepo(t);
-  snapshot(root, 'seed');
-  const dir = storeDir(root);
-  const key = readdirSync(dir)[0].slice(0, 12);
-  symlinkSync(join(root, 'src/a.js'), join(dir, `${key}-j1.json.tmp`));
-  linkSync(join(root, 'README.md'), join(dir, `${key}-j2.json.tmp`));
-  assert.equal(snapshot(root, 'j1'), true);
-  assert.equal(snapshot(root, 'j2'), true);
-  assert.equal(read(root, 'src/a.js'), 'original\n');
-  assert.equal(read(root, 'README.md'), '# x\n');
-});
+test(
+  'a symlink or hardlink planted at the temp snapshot name is never written through',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const root = closedRepo(t);
+    snapshot(root, 'seed');
+    const dir = storeDir(root);
+    const key = readdirSync(dir)[0].slice(0, 12);
+    symlinkSync(join(root, 'src/a.js'), join(dir, `${key}-j1.json.tmp`));
+    linkSync(join(root, 'README.md'), join(dir, `${key}-j2.json.tmp`));
+    assert.equal(snapshot(root, 'j1'), true);
+    assert.equal(snapshot(root, 'j2'), true);
+    assert.equal(read(root, 'src/a.js'), 'original\n');
+    assert.equal(read(root, 'README.md'), '# x\n');
+  },
+);
 
 test('owner work committed by the shell is reported once, as committed', (t) => {
   const root = closedRepo(t);
@@ -371,7 +443,10 @@ test('the owner notice says what happened to their work', () => {
 
 test('the message gives no next step beyond stopping', (t) => {
   const r = { changed: ['src/a.js'], discarded: [], committed: [] };
-  const m = describeViolation('phaseproof: phase 01 is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve 01.', r);
+  const m = describeViolation(
+    'phaseproof: phase 01 is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve 01.',
+    r,
+  );
   assert.match(m, /Code is closed because phase 01 is not approved, so code stays closed\.$/);
   assert.doesNotMatch(m, /Finish and review/);
 });
@@ -392,23 +467,36 @@ test('overwriting a file the owner had changed says so', (t) => {
   const r = changedBy(root, 'ow1', () => put(root, 'src/a.js', 'claude\n'));
   assert.deepEqual(r.overwritten, ['src/a.js']);
   assert.match(ownerNotice(r), /overwrote your uncommitted changes in src\/a\.js/);
-  assert.match(describeViolation('closed', r), /already had the owner's uncommitted changes, and the command overwrote them/);
+  assert.match(
+    describeViolation('closed', r),
+    /already had the owner's uncommitted changes, and the command overwrote them/,
+  );
 });
 
 test('a dirty file that only became ignored is not reported as wiped', (t) => {
   const root = closedRepo(t);
   put(root, 'src/own.js', 'mine\n');
-  const r = changedBy(root, 'ig1', () => writeFileSync(join(root, '.git/info/exclude'), 'src/own.js\n'));
+  const r = changedBy(root, 'ig1', () =>
+    writeFileSync(join(root, '.git/info/exclude'), 'src/own.js\n'),
+  );
   assert.equal(r, null);
 });
 
 test('when the command deletes .phaseproof the reason says the phase was closed', (t) => {
   const root = closedRepo(t);
-  const id = JSON.stringify({ cwd: root, tool_name: 'Bash', tool_use_id: 'dp1', tool_input: { command: 'x' } });
+  const id = JSON.stringify({
+    cwd: root,
+    tool_name: 'Bash',
+    tool_use_id: 'dp1',
+    tool_input: { command: 'x' },
+  });
   pre(id, root);
   rmSync(join(root, '.phaseproof'), { recursive: true, force: true });
   put(root, 'src/a.js', 'changed\n');
-  assert.match(JSON.parse(post(id, root)).reason, /Code is closed because the phase was closed when the command started\./);
+  assert.match(
+    JSON.parse(post(id, root)).reason,
+    /Code is closed because the phase was closed when the command started\./,
+  );
 });
 
 test('a forced checkout over owner work reports it wiped, unless the target branch holds that exact work', (t) => {

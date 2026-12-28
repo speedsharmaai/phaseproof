@@ -34,14 +34,24 @@ test('every other problem is reported with the key it is about', () => {
   assert.deepEqual(bad({ timeoutSeconds: 0 }), ['timeoutSeconds']);
   assert.deepEqual(bad({ services: {} }), ['services', 'door.app']);
   assert.deepEqual(bad({ services: { app: { health: 'sometimes' } } }), ['services.app.health']);
-  assert.deepEqual(bad({ services: { door: { health: 'healthcheck' }, app: { health: 'healthcheck' } } }), ['services.door']);
+  assert.deepEqual(
+    bad({ services: { door: { health: 'healthcheck' }, app: { health: 'healthcheck' } } }),
+    ['services.door'],
+  );
   assert.deepEqual(bad({ door: {} }), ['door']);
   assert.deepEqual(bad({ door: { ghost: 80 } }), ['door.ghost']);
   assert.deepEqual(bad({ door: { app: 70000 } }), ['door.app']);
-  assert.deepEqual(bad({ mocks: { pay: { service: 'ghost', port: 8080 } } }), ['mocks.pay.service']);
+  assert.deepEqual(bad({ mocks: { pay: { service: 'ghost', port: 8080 } } }), [
+    'mocks.pay.service',
+  ]);
   assert.deepEqual(bad({ mocks: { pay: { service: 'app', port: 'x' } } }), ['mocks.pay.port']);
-  assert.deepEqual(bad({ mocks: { pay: { service: 'app', port: 80, env: { ghost: 'URL' } } } }), ['mocks.pay.env.ghost']);
-  assert.deepEqual(checkManifest([]).map((p) => p.key), ['sim.json']);
+  assert.deepEqual(bad({ mocks: { pay: { service: 'app', port: 80, env: { ghost: 'URL' } } } }), [
+    'mocks.pay.env.ghost',
+  ]);
+  assert.deepEqual(
+    checkManifest([]).map((p) => p.key),
+    ['sim.json'],
+  );
 });
 
 test('two door entries cannot share a port, since the door listens on the service port', () => {
@@ -53,16 +63,27 @@ test('two door entries cannot share a port, since the door listens on the servic
 
 test('loadManifest says what is wrong in words', (t) => {
   const root = tempProject(t);
-  assert.throws(() => loadManifest(root), (e) => e instanceof ManifestError && /sim\/sim\.json was not found\. Run phaseproof sim init/.test(e.message));
+  assert.throws(
+    () => loadManifest(root),
+    (e) =>
+      e instanceof ManifestError &&
+      /sim\/sim\.json was not found\. Run phaseproof sim init/.test(e.message),
+  );
   put(root, 'sim/sim.json', '{ nope');
   assert.throws(() => loadManifest(root), /is not valid JSON/);
   put(root, 'sim/sim.json', JSON.stringify({ ...MANIFEST, services: { app: {} } }));
-  assert.throws(() => loadManifest(root), /services\.app\.health: service "app" has no health check/);
+  assert.throws(
+    () => loadManifest(root),
+    /services\.app\.health: service "app" has no health check/,
+  );
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   assert.equal(loadManifest(root).name, 'orders');
 });
 
-const listing = (root) => readdirSync(root, { recursive: true }).filter((f) => !f.startsWith('.phaseproof')).sort();
+const listing = (root) =>
+  readdirSync(root, { recursive: true })
+    .filter((f) => !f.startsWith('.phaseproof'))
+    .sort();
 
 test('sim init while the phase is not approved exits non-zero, writes nothing and says why', async (t) => {
   const root = tempProject(t);

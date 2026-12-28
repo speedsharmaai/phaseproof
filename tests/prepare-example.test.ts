@@ -10,7 +10,10 @@ import { PREPARE_EXAMPLE } from './places';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const PREPARE = PREPARE_EXAMPLE;
-const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('CLAUDE')));
+const cleanEnv = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('CLAUDE')),
+  );
 const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanEnv() });
 const gitOut = (cwd, ...args) => sh(cwd, 'git', ...args).stdout.trim();
 const prepared = (t, name, opts) => {
@@ -34,7 +37,12 @@ test('inTmp accepts a folder inside the temp directory and nothing else', (t) =>
 });
 
 test('parseArgs reads a name, --patch, --proof and --clean, and refuses the rest', () => {
-  assert.deepEqual(parseArgs(['orders', '--patch', 'planted/rounding.patch', '--proof']), { name: 'orders', patch: 'planted/rounding.patch', proof: true, clean: null });
+  assert.deepEqual(parseArgs(['orders', '--patch', 'planted/rounding.patch', '--proof']), {
+    name: 'orders',
+    patch: 'planted/rounding.patch',
+    proof: true,
+    clean: null,
+  });
   assert.equal(parseArgs(['--clean', '/x']).clean, '/x');
   assert.throws(() => parseArgs([]), /usage/);
   assert.throws(() => parseArgs(['orders', '--patch']), /needs a value/);
@@ -49,7 +57,9 @@ test('a prepared copy is a git repo with one commit, phaseproof on, and phase 01
   const status = sh(dir, process.execPath, SCRIPT, 'status');
   assert.match(status.stdout, /approved\s+yes/);
   assert.match(status.stdout, /docs review\s+pass/);
-  const approval = JSON.parse(readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  const approval = JSON.parse(
+    readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+  );
   assert.equal(approval.base, gitOut(dir, 'rev-parse', 'HEAD'));
   assert.ok(!existsSync(join(dir, 'node_modules')));
 });
@@ -58,13 +68,18 @@ test('with --patch the patch is a second commit and the approval base stays at t
   const dir = prepared(t, 'orders', { patch: 'planted/rounding.patch' });
   const log = gitOut(dir, 'log', '--format=%s').split('\n');
   assert.deepEqual(log, ['planted: rounding.patch', 'example: orders']);
-  const approval = JSON.parse(readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  const approval = JSON.parse(
+    readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+  );
   assert.equal(approval.base, gitOut(dir, 'rev-parse', 'HEAD~1'));
   assert.match(readFileSync(join(dir, 'src/total.mjs'), 'utf8'), /cents \+= thousandthsToCents/);
 });
 
 test('each planted patch applies cleanly to its example, and the chat one changes the stylesheet', (t) => {
-  for (const [name, patch] of [['orders', 'planted/rounding.patch'], ['chat', 'planted/moved-button.patch']]) {
+  for (const [name, patch] of [
+    ['orders', 'planted/rounding.patch'],
+    ['chat', 'planted/moved-button.patch'],
+  ]) {
     const dir = prepared(t, name);
     const r = sh(dir, 'git', 'apply', '--check', join(dir, patch));
     assert.equal(r.status, 0, `${patch}: ${r.stderr}`);
@@ -73,16 +88,37 @@ test('each planted patch applies cleanly to its example, and the chat one change
   assert.match(readFileSync(join(dir, 'public/style.css'), 'utf8'), /flex-direction: column/);
 });
 
-const dockerAnswers = () => spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 20000 }).status === 0;
+const dockerAnswers = () =>
+  spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 20000 }).status === 0;
 
-test('--proof adds the Proof line to the scope', { skip: !dockerAnswers() && 'both examples carry sim/, so approving with proof reads the compose config through Docker' }, (t) => {
-  assert.match(readFileSync(join(prepared(t, 'chat', { proof: true }), 'phases/phase-01-demo/scope.md'), 'utf8'), /\*\*Proof:\*\* required/);
-  assert.doesNotMatch(readFileSync(join(prepared(t, 'chat'), 'phases/phase-01-demo/scope.md'), 'utf8'), /Proof:/);
-});
+test(
+  '--proof adds the Proof line to the scope',
+  {
+    skip:
+      !dockerAnswers() &&
+      'both examples carry sim/, so approving with proof reads the compose config through Docker',
+  },
+  (t) => {
+    assert.match(
+      readFileSync(
+        join(prepared(t, 'chat', { proof: true }), 'phases/phase-01-demo/scope.md'),
+        'utf8',
+      ),
+      /\*\*Proof:\*\* required/,
+    );
+    assert.doesNotMatch(
+      readFileSync(join(prepared(t, 'chat'), 'phases/phase-01-demo/scope.md'), 'utf8'),
+      /Proof:/,
+    );
+  },
+);
 
 test('an unknown example, a patch outside the example and a missing patch are refused before anything is made', () => {
   assert.throws(() => prepare('nope'), /unknown example/);
-  assert.throws(() => prepare('orders', { patch: '../chat/planted/moved-button.patch' }), /not a file inside examples\/orders/);
+  assert.throws(
+    () => prepare('orders', { patch: '../chat/planted/moved-button.patch' }),
+    /not a file inside examples\/orders/,
+  );
   assert.throws(() => prepare('orders', { patch: 'planted/none.patch' }), /not a file inside/);
 });
 

@@ -10,8 +10,14 @@ import { readJson } from '../src/kernel/io';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
+const write = (root, rel) =>
+  decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 
 test('the CLI finds the project from a subfolder, the same root the hook uses', (t) => {
   const root = approvedProject(t);
@@ -19,10 +25,23 @@ test('the CLI finds the project from a subfolder, the same root the hook uses', 
   put(sub, 'index.js');
   assert.equal(findRoot(sub), root);
   assert.equal(findRoot(root), root);
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'phaseproof.mjs'), 'status'], { cwd: sub, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } });
+  const r = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, '..', 'scripts', 'phaseproof.mjs'), 'status'],
+    { cwd: sub, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } },
+  );
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /phase 01/);
-  const viaHook = JSON.parse(hook(JSON.stringify({ cwd: sub, tool_name: 'Write', tool_input: { file_path: join(root, '.phaseproof/approvals/phase-01.json') } }), ''));
+  const viaHook = JSON.parse(
+    hook(
+      JSON.stringify({
+        cwd: sub,
+        tool_name: 'Write',
+        tool_input: { file_path: join(root, '.phaseproof/approvals/phase-01.json') },
+      }),
+      '',
+    ),
+  );
   assert.equal(viaHook.hookSpecificOutput.permissionDecision, 'deny');
 });
 
@@ -30,7 +49,11 @@ test('init from a subfolder of a tracked project refuses through the real CLI to
   const root = approvedProject(t);
   const sub = join(root, 'packages', 'web');
   put(sub, 'index.js');
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'phaseproof.mjs'), 'init'], { cwd: sub, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } });
+  const r = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, '..', 'scripts', 'phaseproof.mjs'), 'init'],
+    { cwd: sub, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: '' } },
+  );
   assert.equal(r.status, 1);
   assert.match(r.stderr, /already tracked at/);
   assert.equal(existsSync(join(sub, '.phaseproof')), false);
@@ -79,14 +102,38 @@ test('a path to the project spelled through a symlink or another letter case is 
   const other = tempProject(t);
   const viaCase = root.toUpperCase();
   if (viaCase !== root && existsSync(viaCase)) {
-    assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(viaCase, 'src/a.js') } }).allow, false);
-    assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(viaCase, '.phaseproof/gates/phase-01.json') } }).allow, false);
+    assert.equal(
+      decide({ root, toolName: 'Write', toolInput: { file_path: join(viaCase, 'src/a.js') } })
+        .allow,
+      false,
+    );
+    assert.equal(
+      decide({
+        root,
+        toolName: 'Write',
+        toolInput: { file_path: join(viaCase, '.phaseproof/gates/phase-01.json') },
+      }).allow,
+      false,
+    );
   }
   if (process.platform !== 'win32') {
     const link = join(other, 'link');
     symlinkSync(root, link);
-    assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(link, 'src/a.js') } }).allow, false);
-    assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(link, '.phaseproof/approvals/phase-01.json') } }).allow, false);
+    assert.equal(
+      decide({ root, toolName: 'Write', toolInput: { file_path: join(link, 'src/a.js') } }).allow,
+      false,
+    );
+    assert.equal(
+      decide({
+        root,
+        toolName: 'Write',
+        toolInput: { file_path: join(link, '.phaseproof/approvals/phase-01.json') },
+      }).allow,
+      false,
+    );
   }
-  assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(other, 'src/a.js') } }).allow, true);
+  assert.equal(
+    decide({ root, toolName: 'Write', toolInput: { file_path: join(other, 'src/a.js') } }).allow,
+    true,
+  );
 });

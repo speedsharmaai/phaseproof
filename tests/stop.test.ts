@@ -8,13 +8,23 @@ import { runFile } from '../src/phase';
 import { respond } from '../src/cli/io/stop';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 
 function project(t) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
-  cli(root, 'init', '--check', 'node -e "process.exit(require(\'fs\').readFileSync(\'src/app.js\',\'utf8\').includes(\'2\') ? 0 : 1)"');
+  cli(
+    root,
+    'init',
+    '--check',
+    "node -e \"process.exit(require('fs').readFileSync('src/app.js','utf8').includes('2') ? 0 : 1)\"",
+  );
   put(root, 'phases/phase-01-x/scope.md', '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n');
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   git(root, 'add', '-A');
@@ -23,7 +33,17 @@ function project(t) {
   return root;
 }
 
-const stop = (root, extra = {}) => respond(JSON.stringify({ cwd: root, hook_event_name: 'Stop', stop_hook_active: false, background_tasks: [], ...extra }), root);
+const stop = (root, extra = {}) =>
+  respond(
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: 'Stop',
+      stop_hook_active: false,
+      background_tasks: [],
+      ...extra,
+    }),
+    root,
+  );
 
 test('stopping with red checks and no change since asks once to fix or explain', (t) => {
   const root = project(t);
@@ -63,7 +83,10 @@ test('the Stop hook stays silent outside phaseproof, on junk, and on damaged run
   cli(root, 'check');
   writeFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), '{"results": "x"}');
   assert.equal(stop(root), '');
-  writeFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), '{"results": [{"code": 1, "cmd": "t"}], "fingerprint": {"tracked": 1}}');
+  writeFileSync(
+    join(root, '.phaseproof/runs/phase-01-checks.json'),
+    '{"results": [{"code": 1, "cmd": "t"}], "fingerprint": {"tracked": 1}}',
+  );
   assert.equal(stop(root), '');
 });
 

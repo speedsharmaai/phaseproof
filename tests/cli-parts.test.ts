@@ -63,7 +63,10 @@ test('the flags of init take the argument after them, whatever it looks like', (
 test('roles set changes the role in a new section and keeps what else its entry holds', () => {
   const section = { builder: [{ model: 'haiku', extra: 1 }, 'kept'], other: 2 };
   const next = changedRoles(section, 'set', ['--effort', 'low', 'builder', 'opus']);
-  assert.deepEqual(next, { builder: [{ model: 'opus', extra: 1, effort: 'low' }, 'kept'], other: 2 });
+  assert.deepEqual(next, {
+    builder: [{ model: 'opus', extra: 1, effort: 'low' }, 'kept'],
+    other: 2,
+  });
   assert.equal(section.builder[0].model, 'haiku');
   assert.deepEqual(changedRoles({}, 'set', ['builder', 'opus']), { builder: { model: 'opus' } });
 });
@@ -82,13 +85,22 @@ test('roles refuses what it cannot set, in words', () => {
 
 test('the lines of status', () => {
   assert.equal(phaseLine('01', null, undefined), 'phase 01 (no phase folder yet)');
-  assert.equal(phaseLine('01', 'a\\phases\\phase-01-x', 'quick'), 'phase 01 (phase-01-x), approved as quick');
+  assert.equal(
+    phaseLine('01', 'a\\phases\\phase-01-x', 'quick'),
+    'phase 01 (phase-01-x), approved as quick',
+  );
   const docs = { pass: false, reason: 'no review report', blockers: [] };
   assert.equal(docsLine(docs, 'full'), '  docs review  no review report');
   assert.match(docsLine(docs, 'quick'), /skipped, the owner approved it as quick/);
   assert.equal(staleScope([]), 'stale, scope changed since approval');
-  assert.equal(staleScope(['a', 'b', 'c', 'd']), 'stale, a, b, c and 1 more changed since approval');
-  assert.equal(budgetLine({ lines: 5, files: null }, { lines: 6, files: 1 }), '  budget       6/5 lines, 1 files, OVER');
+  assert.equal(
+    staleScope(['a', 'b', 'c', 'd']),
+    'stale, a, b, c and 1 more changed since approval',
+  );
+  assert.equal(
+    budgetLine({ lines: 5, files: null }, { lines: 6, files: 1 }),
+    '  budget       6/5 lines, 1 files, OVER',
+  );
   assert.equal(hostsLine(['codex'], []), '  hosts        codex, hook in place');
   assert.equal(hostsLine(['codex'], ['gone', 'more']), '  hosts        codex, NOT IN PLACE: gone');
 });
@@ -108,8 +120,17 @@ test('an error becomes a refusal with the same words', () => {
   assert.equal(toRefusal(error).cause, error);
   const refusal = toRefusal(error);
   assert.equal(toRefusal(refusal), refusal);
-  assert.equal(asRefusal(() => 5), 5);
-  assert.throws(() => asRefusal(() => { throw error; }), (thrown) => thrown !== error && thrown.cause === error);
+  assert.equal(
+    asRefusal(() => 5),
+    5,
+  );
+  assert.throws(
+    () =>
+      asRefusal(() => {
+        throw error;
+      }),
+    (thrown) => thrown !== error && thrown.cause === error,
+  );
 });
 
 test('one stopper is handed to every client of a run', (t) => {

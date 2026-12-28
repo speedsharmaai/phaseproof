@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { put, tempProject } from './helpers';
-import { startedBy, dockerArgs, FaultError, reconnectReason } from '../src/sim/scenarios/fault-types';
+import {
+  startedBy,
+  dockerArgs,
+  FaultError,
+  reconnectReason,
+} from '../src/sim/scenarios/fault-types';
 import { faultMapping } from '../src/sim/scenarios/fault-mapping';
 import { createLedger } from '../src/sim/io/scenarios/fault-ledger';
 import { faultFile, copyHashed, hashFile, walk } from '../src/sim/io';
@@ -22,18 +27,36 @@ test('a fault action knows what undoes it and what docker calls it', () => {
 });
 
 test('a mock fault matches its path literally and answers as the action says', () => {
-  const slow = faultMapping('i', { action: 'slow', path: '/a.b', ms: 5, method: 'GET', json: { x: 1 } });
+  const slow = faultMapping('i', {
+    action: 'slow',
+    path: '/a.b',
+    ms: 5,
+    method: 'GET',
+    json: { x: 1 },
+  });
   assert.deepEqual(slow.request, { urlPathPattern: '/a\\.b(/.*)?', method: 'GET' });
-  assert.deepEqual(slow.response, { status: 200, fixedDelayMilliseconds: 5, headers: { 'Content-Type': 'application/json' }, jsonBody: { x: 1 } });
-  assert.deepEqual(faultMapping('i', { action: 'error', path: '/', status: 503 }).response, { status: 503 });
-  assert.deepEqual(faultMapping('i', { action: 'drop', path: '/' }).response, { fault: 'CONNECTION_RESET_BY_PEER' });
+  assert.deepEqual(slow.response, {
+    status: 200,
+    fixedDelayMilliseconds: 5,
+    headers: { 'Content-Type': 'application/json' },
+    jsonBody: { x: 1 },
+  });
+  assert.deepEqual(faultMapping('i', { action: 'error', path: '/', status: 503 }).response, {
+    status: 503,
+  });
+  assert.deepEqual(faultMapping('i', { action: 'drop', path: '/' }).response, {
+    fault: 'CONNECTION_RESET_BY_PEER',
+  });
   assert.throws(() => faultMapping('i', { action: 'drop' }), TypeError);
 });
 
 test('a reconnected container must be on the sealed network alone and answer to its name', () => {
   const to = (networks) => ({ service: 'db', project: 'p', networks });
   assert.equal(reconnectReason(to({ p_sealed: {} }), ['db']), null);
-  assert.match(reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db']), /attached to p_sealed, bridge after/);
+  assert.match(
+    reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db']),
+    /attached to p_sealed, bridge after/,
+  );
   assert.match(reconnectReason(to({}), ['db']), /attached to no network/);
   assert.match(reconnectReason(to({ p_sealed: {} }), ['other']), /no longer answers to its name/);
   assert.match(reconnectReason(to({ p_sealed: {} }), undefined), /no longer answers/);
@@ -67,17 +90,34 @@ test('screenshots are refused unless each is exactly what the helper writes, onc
 test('the files to keep are the shots, their diffs, and the videos and traces, named by step', () => {
   const where = { scenario: 's', step: 2 };
   const shots = [{ name: 'a', file: 'a.png', verdict: 'changed', diff: 'a.diff.png' }];
-  const wanted = wantedFiles(shots, ['results/My Test/video.webm', 'results/x/trace.zip', 'x/video.webm'], where);
-  assert.deepEqual(wanted.map((each) => keptName(each, where)), ['s.2.screenshot.a.png', 's.2.diff.a.png', 's.2.video.my-test.webm', 's.2.trace.x.zip']);
+  const wanted = wantedFiles(
+    shots,
+    ['results/My Test/video.webm', 'results/x/trace.zip', 'x/video.webm'],
+    where,
+  );
+  assert.deepEqual(
+    wanted.map((each) => keptName(each, where)),
+    ['s.2.screenshot.a.png', 's.2.diff.a.png', 's.2.video.my-test.webm', 's.2.trace.x.zip'],
+  );
   assert.deepEqual(wanted[0].extra, { verdict: 'changed', diff: 's.2.diff.a.png' });
 });
 
 test('the newest three runs of a phase keep their evidence, and a protected one always does', () => {
-  const runs = listedRuns([{ run: 'a', phase: '1' }, { run: 'b', phase: '2' }, { run: 'c', phase: '1' }, { run: '../x', phase: '1' }, null, { run: 'd', phase: '1' }]);
+  const runs = listedRuns([
+    { run: 'a', phase: '1' },
+    { run: 'b', phase: '2' },
+    { run: 'c', phase: '1' },
+    { run: '../x', phase: '1' },
+    null,
+    { run: 'd', phase: '1' },
+  ]);
   assert.equal(runs.length, 4);
   const { list, old } = retain(runs, { phase: '1', run: 'e', protect: [] });
   assert.deepEqual(old, ['a']);
-  assert.deepEqual(list.map((each) => each.run), ['b', 'c', 'd', 'e']);
+  assert.deepEqual(
+    list.map((each) => each.run),
+    ['b', 'c', 'd', 'e'],
+  );
   assert.deepEqual(retain(runs, { phase: '1', run: 'e', protect: ['a'] }).old, []);
   assert.deepEqual(listedRuns(null), []);
   assert.throws(() => listedRuns({}), TypeError);
@@ -90,5 +130,8 @@ test('a copy is hashed from the bytes written, over more than one buffer', (t) =
   const sha256 = createHash('sha256').update(text).digest('hex');
   assert.deepEqual(copyHashed(join(root, 'in'), join(root, 'out')), { size: text.length, sha256 });
   assert.equal(hashFile(join(root, 'out')), sha256);
-  assert.deepEqual(walk(root).map((file) => file.path), ['in', 'out']);
+  assert.deepEqual(
+    walk(root).map((file) => file.path),
+    ['in', 'out'],
+  );
 });

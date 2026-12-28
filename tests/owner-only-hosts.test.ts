@@ -17,7 +17,12 @@ const script = join(plugin, 'scripts', 'phaseproof.mjs');
 const run = (file, root, ...args) => {
   const env = { ...process.env };
   delete env.CLAUDE_PROJECT_DIR;
-  return spawnSync(process.execPath, [file, ...args], { cwd: root, encoding: 'utf8', env, input: '' });
+  return spawnSync(process.execPath, [file, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env,
+    input: '',
+  });
 };
 const codex = (root, command) => judge({ root, host: 'codex', command });
 const approved = (root) => existsSync(join(root, '.phaseproof/approvals/phase-01.json'));
@@ -40,8 +45,21 @@ test('started by the script path, as the approve skill does, approve needs no te
 test('every owner-only action is refused by the short name without a terminal, and the others are not', (t) => {
   const root = gitProject(t);
   const said = [];
-  const code = (...argv) => main(argv, { root, engine: benchOf().engine, out: () => {}, err: (text) => said.push(text), shortName: true, terminal: () => false });
-  for (const argv of [['approve', '01'], ['allow', 'ollama'], ['install', 'codex'], ['uninstall', 'codex']]) {
+  const code = (...argv) =>
+    main(argv, {
+      root,
+      engine: benchOf().engine,
+      out: () => {},
+      err: (text) => said.push(text),
+      shortName: true,
+      terminal: () => false,
+    });
+  for (const argv of [
+    ['approve', '01'],
+    ['allow', 'ollama'],
+    ['install', 'codex'],
+    ['uninstall', 'codex'],
+  ]) {
     assert.equal(code(...argv), 1, argv.join(' '));
     assert.match(said.at(-1), new RegExp(`${argv[0]} belongs to the owner and needs a terminal`));
   }
@@ -52,7 +70,17 @@ test('every owner-only action is refused by the short name without a terminal, a
 
 test('started by the short name in a terminal, approve works', (t) => {
   const root = gitProject(t);
-  assert.equal(main(['approve', '01'], { root, engine: benchOf().engine, out: () => {}, err: () => {}, shortName: true, terminal: () => true }), 0);
+  assert.equal(
+    main(['approve', '01'], {
+      root,
+      engine: benchOf().engine,
+      out: () => {},
+      err: () => {},
+      shortName: true,
+      terminal: () => true,
+    }),
+    0,
+  );
   assert.equal(approved(root), true);
 });
 
@@ -60,16 +88,29 @@ test('a terminal on one end only is not a terminal: both the keyboard and the sc
   const root = gitProject(t);
   const streams = [process.stdin, process.stdout];
   const saved = streams.map((stream) => Object.getOwnPropertyDescriptor(stream, 'isTTY'));
-  const setTo = (stream, descriptor) => (descriptor ? Object.defineProperty(stream, 'isTTY', descriptor) : delete stream.isTTY);
+  const setTo = (stream, descriptor) =>
+    descriptor ? Object.defineProperty(stream, 'isTTY', descriptor) : delete stream.isTTY;
   const approve = (...ends) => {
-    streams.forEach((stream, i) => setTo(stream, { value: ends[i], configurable: true, writable: true }));
+    streams.forEach((stream, i) =>
+      setTo(stream, { value: ends[i], configurable: true, writable: true }),
+    );
     try {
-      return main(['approve', '01'], { root, engine: benchOf().engine, out: () => {}, err: () => {}, shortName: true });
+      return main(['approve', '01'], {
+        root,
+        engine: benchOf().engine,
+        out: () => {},
+        err: () => {},
+        shortName: true,
+      });
     } finally {
       streams.forEach((stream, i) => setTo(stream, saved[i]));
     }
   };
-  for (const ends of [[false, false], [true, false], [false, true]]) {
+  for (const ends of [
+    [false, false],
+    [true, false],
+    [false, true],
+  ]) {
     assert.equal(approve(...ends), 1, ends.join());
     assert.equal(approved(root), false, ends.join());
   }
@@ -79,7 +120,15 @@ test('a terminal on one end only is not a terminal: both the keyboard and the sc
 
 test('the codex adapter refuses the owner-only actions under every name the agent could use', (t) => {
   const root = gitProject(t);
-  for (const command of ['phaseproof approve 01', 'npx github:speedsharmaai/phaseproof approve 01', 'node scripts/phaseproof.mjs approve 01', 'phaseproof uninstall codex', 'phaseproof allow claude', 'node /p/scripts/phaseproof.mjs uninstall codex', 'phaseproof install codex']) {
+  for (const command of [
+    'phaseproof approve 01',
+    'npx github:speedsharmaai/phaseproof approve 01',
+    'node scripts/phaseproof.mjs approve 01',
+    'phaseproof uninstall codex',
+    'phaseproof allow claude',
+    'node /p/scripts/phaseproof.mjs uninstall codex',
+    'phaseproof install codex',
+  ]) {
     const d = codex(root, command);
     assert.equal(d.allow, false, command);
     assert.match(d.reason, /belongs to the owner/, command);
@@ -93,8 +142,14 @@ test('on every host the short name is refused, and the Claude Code message still
   assert.equal(d.allow, false);
   assert.match(d.reason, /\/phaseproof:approve/);
   assert.doesNotMatch(d.reason, /terminal/);
-  assert.match(judge({ root, host: 'codex', command: 'phaseproof approve 01' }).reason, /`phaseproof approve` in their own terminal/);
-  assert.equal(judge({ root, command: 'node /p/scripts/phaseproof.mjs uninstall codex' }).allow, false);
+  assert.match(
+    judge({ root, host: 'codex', command: 'phaseproof approve 01' }).reason,
+    /`phaseproof approve` in their own terminal/,
+  );
+  assert.equal(
+    judge({ root, command: 'node /p/scripts/phaseproof.mjs uninstall codex' }).allow,
+    false,
+  );
   assert.equal(judge({ root, command: 'phaseproof status' }).allow, true);
 });
 
@@ -179,15 +234,37 @@ test('words reads quotes, escapes and separators', () => {
   assert.deepEqual(flat('a "b c" d'), [['a', 'b c', 'd']]);
   assert.deepEqual(flat("a 'b c'd"), [['a', 'b cd']]);
   assert.deepEqual(flat('a\\ b c'), [['a b', 'c']]);
-  assert.deepEqual(flat('a;b && c || d | e & f\ng'), [['a'], ['b'], ['c'], ['d'], ['e'], ['f'], ['g']]);
-  assert.deepEqual(flat('(a b) `e f`'), [['a', 'b'], ['e', 'f'], ['e', 'f']]);
+  assert.deepEqual(flat('a;b && c || d | e & f\ng'), [
+    ['a'],
+    ['b'],
+    ['c'],
+    ['d'],
+    ['e'],
+    ['f'],
+    ['g'],
+  ]);
+  assert.deepEqual(flat('(a b) `e f`'), [
+    ['a', 'b'],
+    ['e', 'f'],
+    ['e', 'f'],
+  ]);
   assert.deepEqual(flat('a "unclosed b'), [['a', 'unclosed b']]);
   assert.deepEqual(flat('a >out b <in'), [['a', 'out', 'b', 'in']]);
   assert.deepEqual(flat('cat <<EOF\nx y\nEOF\nz'), [['cat', 'EOF'], ['z']]);
-  assert.deepEqual(flat('cat <<-\'T\'\n\tx\n\tT\nz'), [['cat', '-T'], ['z']]);
+  assert.deepEqual(flat("cat <<-'T'\n\tx\n\tT\nz"), [['cat', '-T'], ['z']]);
   assert.deepEqual(flat('echo "a\\"b"'), [['echo', 'a"b']]);
-  assert.equal(words('a | b').map((s) => s.pipeline).join(), '0,0');
-  assert.equal(words('a; b').map((s) => s.pipeline).join(), '0,1');
+  assert.equal(
+    words('a | b')
+      .map((s) => s.pipeline)
+      .join(),
+    '0,0',
+  );
+  assert.equal(
+    words('a; b')
+      .map((s) => s.pipeline)
+      .join(),
+    '0,1',
+  );
 });
 
 test('the named spellings: refs, suffixes, command extensions, -c forms, quoted strings piped into a shell, substitutions', () => {
@@ -209,19 +286,56 @@ test('the named spellings: refs, suffixes, command extensions, -c forms, quoted 
     '"phase""proof" approve',
   ];
   for (const command of refused) assert.ok(ownerWord(command), command);
-  for (const command of ['echo $(date); phaseproof status', 'phaseproof status | grep bash', "echo $'it\\'s'; phaseproof status", 'echo "phaseproof approve" | cat']) assert.equal(ownerWord(command), null, command);
-  assert.deepEqual(words("echo $'a b\\'c' d").map((s) => s.words), [['echo', "a b'c", 'd']]);
+  for (const command of [
+    'echo $(date); phaseproof status',
+    'phaseproof status | grep bash',
+    "echo $'it\\'s'; phaseproof status",
+    'echo "phaseproof approve" | cat',
+  ])
+    assert.equal(ownerWord(command), null, command);
+  assert.deepEqual(
+    words("echo $'a b\\'c' d").map((s) => s.words),
+    [['echo', "a b'c", 'd']],
+  );
 });
 
 test('a quoted string is read again only when the stage right after it is a shell reading standard input', () => {
-  for (const command of ['grep -n "phaseproof approve" README.md | grep -v bash', 'ps aux | grep bash | grep "phaseproof approve"', 'echo "phaseproof approve" | cat', 'echo "phaseproof approve" | sh -c "cat"', 'echo "phaseproof approve" | tee x | sh']) assert.equal(ownerWord(command), null, command);
-  for (const command of ['echo "phaseproof approve" | sh', 'printf "phaseproof approve\\n" | zsh', 'echo "x" | echo "phaseproof allow" | bash']) assert.ok(ownerWord(command), command);
+  for (const command of [
+    'grep -n "phaseproof approve" README.md | grep -v bash',
+    'ps aux | grep bash | grep "phaseproof approve"',
+    'echo "phaseproof approve" | cat',
+    'echo "phaseproof approve" | sh -c "cat"',
+    'echo "phaseproof approve" | tee x | sh',
+  ])
+    assert.equal(ownerWord(command), null, command);
+  for (const command of [
+    'echo "phaseproof approve" | sh',
+    'printf "phaseproof approve\\n" | zsh',
+    'echo "x" | echo "phaseproof allow" | bash',
+  ])
+    assert.ok(ownerWord(command), command);
   assert.equal(ownerWord('cat x | bash'), null);
 });
 
 test('a command substitution starts a fresh command, inside double quotes or outside', () => {
-  for (const command of ['x=$(phaseproof approve)', '"$(which phaseproof)" approve', 'x=`phaseproof approve`', '"`which phaseproof`" approve', 'echo "$(phaseproof allow codex)"', 'echo "a $(cd /p && phaseproof install codex) b"', '$(which phaseproof) approve', 'f $( ( phaseproof approve ) )']) assert.ok(ownerWord(command), command);
-  for (const command of ['x=$(date)', 'echo "$(phaseproof status)"', 'echo "$(date) approve"', 'echo $(phaseproof status) done']) assert.equal(ownerWord(command), null, command);
+  for (const command of [
+    'x=$(phaseproof approve)',
+    '"$(which phaseproof)" approve',
+    'x=`phaseproof approve`',
+    '"`which phaseproof`" approve',
+    'echo "$(phaseproof allow codex)"',
+    'echo "a $(cd /p && phaseproof install codex) b"',
+    '$(which phaseproof) approve',
+    'f $( ( phaseproof approve ) )',
+  ])
+    assert.ok(ownerWord(command), command);
+  for (const command of [
+    'x=$(date)',
+    'echo "$(phaseproof status)"',
+    'echo "$(date) approve"',
+    'echo $(phaseproof status) done',
+  ])
+    assert.equal(ownerWord(command), null, command);
 });
 
 test('the rule is linear, and a command past 64 KB is judged by two plain words', () => {
@@ -245,7 +359,19 @@ test('the rule is linear, and a command past 64 KB is judged by two plain words'
 test('a shell reads standard input as a script only without a script argument, and the prefixes in front of it are looked through', () => {
   assert.equal(ownerWord('grep "phaseproof approve" a | bash scripts/count.sh'), null);
   assert.equal(ownerWord('echo "phaseproof approve" | bash scripts/run.sh'), null);
-  for (const stage of ['bash', 'bash -s', 'sh -s -- x', 'sudo sh', 'sudo -n bash', 'env bash', 'env X=1 bash', 'command bash', 'exec sh', 'zsh -e']) assert.equal(ownerWord(`echo "phaseproof approve" | ${stage}`), 'approve', stage);
+  for (const stage of [
+    'bash',
+    'bash -s',
+    'sh -s -- x',
+    'sudo sh',
+    'sudo -n bash',
+    'env bash',
+    'env X=1 bash',
+    'command bash',
+    'exec sh',
+    'zsh -e',
+  ])
+    assert.equal(ownerWord(`echo "phaseproof approve" | ${stage}`), 'approve', stage);
   assert.equal(ownerWord('echo "phaseproof approve" | sh -c "cat"'), null);
 });
 
@@ -255,7 +381,11 @@ test('a here-string given to a shell is read as the script', () => {
   assert.equal(ownerWord('cat <<< "phaseproof approve"'), null);
   assert.equal(ownerWord('bash <<< "echo hi"'), null);
   assert.equal(ownerWord('cat <<< EOF\nls'), null, 'a here-string has no body to skip');
-  assert.equal(ownerWord('cat <<< EOF\nphaseproof approve'), 'approve', 'the next line is a command');
+  assert.equal(
+    ownerWord('cat <<< EOF\nphaseproof approve'),
+    'approve',
+    'the next line is a command',
+  );
 });
 
 test('crafted input that nests deeply or repeats is decided fast by the plain fallback, and never throws', () => {
@@ -270,7 +400,14 @@ test('crafted input that nests deeply or repeats is decided fast by the plain fa
   for (const [command, want] of cases) {
     const started = Date.now();
     assert.equal(ownerWord(command), want, command.slice(0, 20));
-    assert.ok(Date.now() - started < 2000, `${command.slice(0, 20)} took ${Date.now() - started} ms`);
+    assert.ok(
+      Date.now() - started < 2000,
+      `${command.slice(0, 20)} took ${Date.now() - started} ms`,
+    );
   }
-  assert.equal(ownerWord('$(echo $(echo $(phaseproof approve)))'), 'approve', 'ordinary nesting is still read word by word');
+  assert.equal(
+    ownerWord('$(echo $(echo $(phaseproof approve)))'),
+    'approve',
+    'ordinary nesting is still read word by word',
+  );
 });

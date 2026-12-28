@@ -6,7 +6,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { signedRow } from '../src/phase';
-import { allowState, changedLocked, configHash, currentPhase, loadApproval, loadConfig, loadProviders, loadRoles, readAllowed, readLedger, scopeChanged, scopeMatches, unsignedStart } from '../src/phase/io';
+import {
+  allowState,
+  changedLocked,
+  configHash,
+  currentPhase,
+  loadApproval,
+  loadConfig,
+  loadProviders,
+  loadRoles,
+  readAllowed,
+  readLedger,
+  scopeChanged,
+  scopeMatches,
+  unsignedStart,
+} from '../src/phase/io';
 
 const RECORDS = fileURLToPath(new URL('./fixtures/records/', import.meta.url));
 

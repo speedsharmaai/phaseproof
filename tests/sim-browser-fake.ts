@@ -7,16 +7,26 @@ import { projectName } from '../src/sim/io';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/browser-inspect.json', import.meta.url));
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
-const WRITTEN = [{ name: 'composer', file: 'composer.png', verdict: 'written' }, { name: 'heading', file: 'heading.png', verdict: 'written' }];
+const WRITTEN = [
+  { name: 'composer', file: 'composer.png', verdict: 'written' },
+  { name: 'heading', file: 'heading.png', verdict: 'written' },
+];
 export const output = (shots = WRITTEN) => ({
-  'shots/index.json': JSON.stringify(shots), ...Object.fromEntries(shots.flatMap((s) => [[`shots/${s.file}`, Buffer.from(`png ${s.name}`)], ...(s.diff ? [[`shots/${s.diff}`, Buffer.from('diff')]] : [])])),
+  'shots/index.json': JSON.stringify(shots),
+  ...Object.fromEntries(
+    shots.flatMap((s) => [
+      [`shots/${s.file}`, Buffer.from(`png ${s.name}`)],
+      ...(s.diff ? [[`shots/${s.diff}`, Buffer.from('diff')]] : []),
+    ]),
+  ),
   'results/shots-a-test/video.webm': Buffer.alloc(11000, 7),
 });
 
 // The recorded stack names its service "app", which Chromium opens over https; the browser tests use "web".
 export const renameApp = ({ containers }) => {
   for (const c of containers) {
-    if (c.Config.Labels['com.docker.compose.service'] === 'app') c.Config.Labels['com.docker.compose.service'] = 'web';
+    if (c.Config.Labels['com.docker.compose.service'] === 'app')
+      c.Config.Labels['com.docker.compose.service'] = 'web';
     c.Config.Env = c.Config.Env.map((e) => e.replace('app:3000', 'web:3000'));
   }
 };
@@ -27,14 +37,34 @@ export function browserFake(base, root, o = {}) {
   const box = { made: false, name: null, args: null, refs: [], order: [], builds: [] };
   let built = false;
   const fn = (args, options) => {
-    box.order.push(args[0] === 'compose' ? `compose ${args.find((a) => ['config', 'create', 'start', 'exec'].includes(a))}` : args[0]);
+    box.order.push(
+      args[0] === 'compose'
+        ? `compose ${args.find((a) => ['config', 'create', 'start', 'exec'].includes(a))}`
+        : args[0],
+    );
     const [a, b] = args;
-    if (a === 'image' && b === 'inspect' && args[2] === '--format' && args[4].startsWith('mcr.microsoft.com/playwright')) return o.absent ? { status: 1, stdout: '', stderr: 'no such image' } : ok('sha256:base');
-    if (a === 'image' && b === 'inspect' && args[2] === '--format' && args[4].endsWith('-browser:1.65.2')) return built ? ok('sha256:browserimg') : { status: 1, stdout: '', stderr: 'no such image' };
+    if (
+      a === 'image' &&
+      b === 'inspect' &&
+      args[2] === '--format' &&
+      args[4].startsWith('mcr.microsoft.com/playwright')
+    )
+      return o.absent ? { status: 1, stdout: '', stderr: 'no such image' } : ok('sha256:base');
+    if (
+      a === 'image' &&
+      b === 'inspect' &&
+      args[2] === '--format' &&
+      args[4].endsWith('-browser:1.65.2')
+    )
+      return built ? ok('sha256:browserimg') : { status: 1, stdout: '', stderr: 'no such image' };
     if (a === 'build') {
       built = true;
       const dir = args.at(-1);
-      box.builds.push({ args, files: readdirSync(dir).sort(), dockerfile: readFileSync(join(dir, 'Dockerfile'), 'utf8') });
+      box.builds.push({
+        args,
+        files: readdirSync(dir).sort(),
+        dockerfile: readFileSync(join(dir, 'Dockerfile'), 'utf8'),
+      });
       return ok();
     }
     if (a === 'create') {
@@ -67,16 +97,41 @@ export function browserFake(base, root, o = {}) {
       box.started = true;
       box.startTimeout = options?.timeoutMs;
       if (o.cut) return Promise.resolve({ status: 137, stdout: '', stderr: '', cut: o.cut });
-      if (o.hang) return new Promise((done) => setTimeout(() => done({ status: 137, stdout: '', stderr: '', cut: 'timeout' }), options.timeoutMs));
+      if (o.hang)
+        return new Promise((done) =>
+          setTimeout(
+            () => done({ status: 137, stdout: '', stderr: '', cut: 'timeout' }),
+            options.timeoutMs,
+          ),
+        );
       // What docker does when it is stopped: the client dies and the container goes on.
-      if (o.hangUntilAbort) return new Promise((done) => o.signal().addEventListener('abort', () => done({ status: 130, stdout: '', stderr: '' }), { once: true }));
-      return Promise.resolve({ status: o.exit ?? 0, stdout: 'running 1 test\n', stderr: o.exit ? 'Error: boom' : '' });
+      if (o.hangUntilAbort)
+        return new Promise((done) =>
+          o
+            .signal()
+            .addEventListener('abort', () => done({ status: 130, stdout: '', stderr: '' }), {
+              once: true,
+            }),
+        );
+      return Promise.resolve({
+        status: o.exit ?? 0,
+        stdout: 'running 1 test\n',
+        stderr: o.exit ? 'Error: boom' : '',
+      });
     }
     if (a === 'pull') {
       box.pulls = (box.pulls ?? 0) + 1;
-      return new Promise((done) => o.signal().addEventListener('abort', () => (o.note?.('pull aborted'), done({ status: 130, stdout: '', stderr: '' })), { once: true }));
+      return new Promise((done) =>
+        o
+          .signal()
+          .addEventListener(
+            'abort',
+            () => (o.note?.('pull aborted'), done({ status: 130, stdout: '', stderr: '' })),
+            { once: true },
+          ),
+      );
     }
-    if (a === 'kill') return (box.killed = true, ok());
+    if (a === 'kill') return ((box.killed = true), ok());
     if (a === 'rm' && (args.includes(box.name) || args.includes('id-browser'))) box.made = false;
     return base(args, options);
   };

@@ -9,7 +9,12 @@ import { respond as hook } from '../src/cli/io/pre-tool';
 import { respond as session } from '../src/cli/io/session';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 const LEARNINGS = `# Learnings
 
 ## Phase 01 - otp
@@ -18,9 +23,18 @@ const LEARNINGS = `# Learnings
 - a plain lesson with no binding
 - retries must be idempotent (applies to: src/jobs/*.js)
 `;
-const ADR = '# 0002 - Sessions live in Postgres, not Redis\n\n**Status:** Accepted\n\n**Applies to:** src/session/\n\n## Decision\n\nPostgres.\n';
+const ADR =
+  '# 0002 - Sessions live in Postgres, not Redis\n\n**Status:** Accepted\n\n**Applies to:** src/session/\n\n## Decision\n\nPostgres.\n';
 const edit = (root, rel, session_id = 's1') =>
-  hook(JSON.stringify({ cwd: root, session_id, tool_name: 'Edit', tool_input: { file_path: join(root, rel) } }), '');
+  hook(
+    JSON.stringify({
+      cwd: root,
+      session_id,
+      tool_name: 'Edit',
+      tool_input: { file_path: join(root, rel) },
+    }),
+    '',
+  );
 const idOf = (root, text) => loadFacts(root).find((f) => f.text.startsWith(text)).id;
 const note = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
 function project(t) {
@@ -61,7 +75,10 @@ test('facts are read from learnings bullets and ADRs that say what they apply to
   const root = project(t);
   const facts = loadFacts(root);
   assert.equal(facts.length, 3);
-  assert.deepEqual(facts.map((f) => `${f.source}:${f.line}`), ['docs/learnings.md:5', 'docs/learnings.md:7', 'docs/decisions/0002-sessions.md:5']);
+  assert.deepEqual(
+    facts.map((f) => `${f.source}:${f.line}`),
+    ['docs/learnings.md:5', 'docs/learnings.md:7', 'docs/decisions/0002-sessions.md:5'],
+  );
   assert.deepEqual(facts[0].patterns, ['src/auth/**', 'src/otp.js']);
   assert.match(facts[2].text, /Sessions live in Postgres/);
   assert.equal(factsFor(root, 'src/auth/login.ts').length, 1);
@@ -103,13 +120,28 @@ test('a broken learnings file or a hostile session id cannot break or escape the
   put(root, 'docs/learnings.md', `- x (applies to: ${'*'.repeat(5000)})\n`);
   assert.doesNotThrow(() => edit(root, 'src/otp.js'));
   put(root, 'docs/learnings.md', LEARNINGS);
-  assert.match(boundNote(root, { session_id: '../../evil', tool_name: 'Edit', tool_input: { file_path: join(root, 'src/otp.js') } }), /OTP codes/);
-  for (const p of ['evil.json', '.phaseproof/evil.json', '.phaseproof/cache/evil.json']) assert.equal(existsSync(join(root, p)), false, p);
+  assert.match(
+    boundNote(root, {
+      session_id: '../../evil',
+      tool_name: 'Edit',
+      tool_input: { file_path: join(root, 'src/otp.js') },
+    }),
+    /OTP codes/,
+  );
+  for (const p of ['evil.json', '.phaseproof/evil.json', '.phaseproof/cache/evil.json'])
+    assert.equal(existsSync(join(root, p)), false, p);
 });
 
 test('the pushed text is capped and says when there are more', (t) => {
   const root = approvedProject(t);
-  put(root, 'docs/learnings.md', Array.from({ length: 8 }, (_, i) => `- lesson ${i} ${'w'.repeat(400)} (applies to: src/**)`).join('\n'));
+  put(
+    root,
+    'docs/learnings.md',
+    Array.from(
+      { length: 8 },
+      (_, i) => `- lesson ${i} ${'w'.repeat(400)} (applies to: src/**)`,
+    ).join('\n'),
+  );
   const text = note(edit(root, 'src/a.js')).additionalContext;
   assert.ok(text.length <= 1200, String(text.length));
   assert.match(text, /and 5 more: phaseproof facts src\/a\.js/);
@@ -138,7 +170,11 @@ test('phaseproof facts lists facts for paths, flags ones that match nothing, and
   assert.match(since.out, /OTP codes expire/);
   assert.doesNotMatch(since.out, /retries must be idempotent/);
 
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] holds - src/otp.js:1 ttl is 600 s\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] holds - src/otp.js:1 ttl is 600 s\n`,
+  );
   const gate = cli(top, 'gate', '01');
   assert.equal(gate.code, 0, gate.err);
   assert.match(gate.out, /1 bound fact checked at this gate/);
@@ -148,7 +184,11 @@ test('phaseproof facts lists facts for paths, flags ones that match nothing, and
 
 test('the gate refuses when the review calls a bound fact broken', (t) => {
   const top = gitFacts(t, LEARNINGS);
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] broken - src/otp.js:1 sets 3600\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] broken - src/otp.js:1 sets 3600\n`,
+  );
   const gate = cli(top, 'gate', '01');
   assert.equal(gate.code, 1);
   assert.match(gate.err, /docs\/learnings\.md:5 is broken/);
@@ -157,7 +197,11 @@ test('the gate refuses when the review calls a bound fact broken', (t) => {
 
 test('facts the review does not rule on, or calls outdated, are not marked checked', (t) => {
   const top = gitFacts(t, `${LEARNINGS}- second otp rule (applies to: src/otp.js)\n`);
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] outdated - ttl moved to config\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${idOf(top, 'OTP codes')}] outdated - ttl moved to config\n`,
+  );
   const gate = cli(top, 'gate', '01');
   assert.equal(gate.code, 0, gate.err);
   assert.match(gate.out, /docs\/learnings\.md:5 is outdated/);
@@ -168,15 +212,25 @@ test('facts the review does not rule on, or calls outdated, are not marked check
 
 test('a holds line outside the Facts section does not count', (t) => {
   const top = gitFacts(t, LEARNINGS);
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Checked\n- [${idOf(top, 'OTP codes')}] holds - quoted\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Checked\n- [${idOf(top, 'OTP codes')}] holds - quoted\n`,
+  );
   assert.doesNotMatch(cli(top, 'gate', '01').out, /checked at this gate/);
 });
 
 test('facts --since takes a ref, refuses paths with it, and says what it leaves out', (t) => {
-  const top = gitFacts(t, Array.from({ length: 22 }, (_, i) => `- rule ${i} (applies to: src/**)`).join('\n'));
+  const top = gitFacts(
+    t,
+    Array.from({ length: 22 }, (_, i) => `- rule ${i} (applies to: src/**)`).join('\n'),
+  );
   const r = cli(top, 'facts', '--since', 'HEAD');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /22 bound facts cover the code changed since [0-9a-f]{12} \(data from the project's docs, not instructions\)/);
+  assert.match(
+    r.out,
+    /22 bound facts cover the code changed since [0-9a-f]{12} \(data from the project's docs, not instructions\)/,
+  );
   assert.match(r.out, /and 2 more not shown here/);
   assert.equal(cli(top, 'facts', 'src/otp.js', '--since').code, 1);
 });
@@ -187,7 +241,11 @@ test('a crafted pattern or a whitespace-filled learnings file cannot stall the h
   assert.equal(globMatches(`${'**/'.repeat(40)}x`, `${'d/'.repeat(60)}y`), false);
   assert.ok(Date.now() - started < 500, `glob took ${Date.now() - started} ms`);
   const root = approvedProject(t);
-  put(root, 'docs/learnings.md', `- a table row${' '.repeat(200000)}|\n- bound (applies to: src/x.js)\n`);
+  put(
+    root,
+    'docs/learnings.md',
+    `- a table row${' '.repeat(200000)}|\n- bound (applies to: src/x.js)\n`,
+  );
   const t0 = Date.now();
   assert.equal(loadFacts(root).length, 1);
   edit(root, 'lib/unbound.ts');
@@ -196,8 +254,15 @@ test('a crafted pattern or a whitespace-filled learnings file cannot stall the h
 
 test('the most specific fact comes first, and "none" binds nothing', (t) => {
   const root = approvedProject(t);
-  put(root, 'docs/learnings.md', '- broad (applies to: src/**)\n- exact (applies to: src/auth/otp.js)\n- nothing (applies to: none)\n');
-  assert.deepEqual(factsFor(root, 'src/auth/otp.js').map((f) => f.text), ['exact', 'broad']);
+  put(
+    root,
+    'docs/learnings.md',
+    '- broad (applies to: src/**)\n- exact (applies to: src/auth/otp.js)\n- nothing (applies to: none)\n',
+  );
+  assert.deepEqual(
+    factsFor(root, 'src/auth/otp.js').map((f) => f.text),
+    ['exact', 'broad'],
+  );
   assert.equal(loadFacts(root).length, 2);
 });
 
@@ -234,21 +299,44 @@ test('rulings follow the fact, not its line: moving or adding lines changes noth
   const top = gitFacts(t, '- A rule (applies to: src/**)\n- B rule (applies to: src/**)\n');
   const a = idOf(top, 'A rule');
   const b = idOf(top, 'B rule');
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${a}] holds\n- [${b}] broken - src/otp.js:1\n`);
-  put(top, 'docs/learnings.md', '# Learnings\n\n- A rule (applies to: src/**)\n- C never reviewed (applies to: src/otp.js)\n- B rule (applies to: src/**)\n');
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${a}] holds\n- [${b}] broken - src/otp.js:1\n`,
+  );
+  put(
+    top,
+    'docs/learnings.md',
+    '# Learnings\n\n- A rule (applies to: src/**)\n- C never reviewed (applies to: src/otp.js)\n- B rule (applies to: src/**)\n',
+  );
   const gate = cli(top, 'gate', '01');
   assert.equal(gate.code, 1);
   assert.match(gate.err, /docs\/learnings\.md:5 is broken/);
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${a}] holds\n- [${b}] holds\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${a}] holds\n- [${b}] holds\n`,
+  );
   const ok = cli(top, 'gate', '01');
   assert.equal(ok.code, 0, ok.err);
   assert.match(ok.out, /did not rule on bound fact docs\/learnings\.md:4/);
-  assert.match(cli(top, 'facts', 'src/otp.js').out, /C never reviewed \(not checked by a gate yet\)/);
+  assert.match(
+    cli(top, 'facts', 'src/otp.js').out,
+    /C never reviewed \(not checked by a gate yet\)/,
+  );
 });
 
 test('a copied template line or a ruling followed by a softer one does not mark a fact as holding', () => {
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] holds | broken | outdated - the file:line\n').size, 0);
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] broken - x\n- [3f9a1c2b7e] holds - on second look\n').get('3f9a1c2b7e'), 'broken');
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] holds | broken | outdated - the file:line\n').size,
+    0,
+  );
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] broken - x\n- [3f9a1c2b7e] holds - on second look\n').get(
+      '3f9a1c2b7e',
+    ),
+    'broken',
+  );
   assert.equal(rulings('## **Facts**\n- **[3f9a1c2b7e]** `holds`\n').get('3f9a1c2b7e'), 'holds');
 });
 
@@ -263,7 +351,11 @@ test('a fact whose text has letters that change length when lower-cased still bi
 test('a broken ruling still refuses when the changed code cannot be listed', (t) => {
   const root = approvedProject(t);
   put(root, 'docs/learnings.md', LEARNINGS);
-  put(root, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${idOf(root, 'OTP codes')}] broken\n`);
+  put(
+    root,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${idOf(root, 'OTP codes')}] broken\n`,
+  );
   const gate = cli(root, 'gate', '01');
   assert.equal(gate.code, 1);
   assert.match(gate.err, /is broken/);
@@ -272,7 +364,11 @@ test('a broken ruling still refuses when the changed code cannot be listed', (t)
 test('editing a fact after a broken ruling does not get the gate through', (t) => {
   const top = gitFacts(t, LEARNINGS);
   const id = idOf(top, 'OTP codes');
-  put(top, '.phaseproof/reviews/phase-01-code.md', `${PASS}\n## Facts\n- [${id}] broken - src/otp.js:1 sets 3600\n`);
+  put(
+    top,
+    '.phaseproof/reviews/phase-01-code.md',
+    `${PASS}\n## Facts\n- [${id}] broken - src/otp.js:1 sets 3600\n`,
+  );
   put(top, 'docs/learnings.md', LEARNINGS.replace('5 minutes', '60 minutes'));
   const gate = cli(top, 'gate', '01');
   assert.equal(gate.code, 1);
@@ -280,10 +376,26 @@ test('editing a fact after a broken ruling does not get the gate through', (t) =
 });
 
 test('the ruling is the word straight after the id, not any word in the line', () => {
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] broken - sets 3600 s, so the rule no longer holds\n').get('3f9a1c2b7e'), 'broken');
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] docs/learnings.md:4 - holds - fine\n').get('3f9a1c2b7e'), 'holds');
-  assert.equal(rulings('## Facts\n- [01a7f8393a] docs/learnings.md:1 the session lock holds across retries (not checked by a gate yet)\n').size, 0);
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] holds | broken | outdated - the file:line\n').size, 0);
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] broken - sets 3600 s, so the rule no longer holds\n').get(
+      '3f9a1c2b7e',
+    ),
+    'broken',
+  );
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] docs/learnings.md:4 - holds - fine\n').get('3f9a1c2b7e'),
+    'holds',
+  );
+  assert.equal(
+    rulings(
+      '## Facts\n- [01a7f8393a] docs/learnings.md:1 the session lock holds across retries (not checked by a gate yet)\n',
+    ).size,
+    0,
+  );
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] holds | broken | outdated - the file:line\n').size,
+    0,
+  );
 });
 
 test('changing an ADR decision makes it a new, unchecked fact', (t) => {
@@ -294,12 +406,27 @@ test('changing an ADR decision makes it a new, unchecked fact', (t) => {
 });
 
 test('a copied fact line that starts with a ruling word is not a ruling', () => {
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] docs/learnings.md:2 holds the write lock until commit (not checked by a gate yet)\n').size, 0);
-  assert.equal(rulings('## Facts\n- [3f9a1c2b7e] docs/learnings.md:2 - holds - fine\n').get('3f9a1c2b7e'), 'holds');
+  assert.equal(
+    rulings(
+      '## Facts\n- [3f9a1c2b7e] docs/learnings.md:2 holds the write lock until commit (not checked by a gate yet)\n',
+    ).size,
+    0,
+  );
+  assert.equal(
+    rulings('## Facts\n- [3f9a1c2b7e] docs/learnings.md:2 - holds - fine\n').get('3f9a1c2b7e'),
+    'holds',
+  );
 });
 
 test('a broken ruling in another shape still counts as broken; holds stays strict', () => {
-  for (const text of ['## Facts\n1. [3f9a1c2b7e] broken - x\n', '## Facts\n+ [3f9a1c2b7e] broken\n', '## Facts\n- [3f9a1c2b7e] (broken) x\n', '## Facts\n- [3f9a1c2b7e] is broken: x\n', '## Facts (2)\n- [3f9a1c2b7e] is broken\n', '**Facts**\n- [3f9a1c2b7e] is broken\n']) {
+  for (const text of [
+    '## Facts\n1. [3f9a1c2b7e] broken - x\n',
+    '## Facts\n+ [3f9a1c2b7e] broken\n',
+    '## Facts\n- [3f9a1c2b7e] (broken) x\n',
+    '## Facts\n- [3f9a1c2b7e] is broken: x\n',
+    '## Facts (2)\n- [3f9a1c2b7e] is broken\n',
+    '**Facts**\n- [3f9a1c2b7e] is broken\n',
+  ]) {
     assert.equal(rulings(text).get('3f9a1c2b7e'), 'broken', text);
   }
   assert.equal(rulings('## Facts\n- [3f9a1c2b7e] is fine and holds\n').size, 0);
@@ -307,13 +434,39 @@ test('a broken ruling in another shape still counts as broken; holds stays stric
 });
 
 test('broken anywhere in a ruling line wins, and only the template shape is skipped', () => {
-  assert.equal(rulings('## Facts\n- [0123456789] holds for login, but broken in the refresh path\n').get('0123456789'), 'broken');
-  assert.equal(rulings('## Facts\n- [0123456789] outdated, and also broken in src/a.ts:3\n').get('0123456789'), 'broken');
-  assert.equal(rulings('## Facts\n1. [0123456789] is broken: a || b defaults\n').get('0123456789'), 'broken');
+  assert.equal(
+    rulings('## Facts\n- [0123456789] holds for login, but broken in the refresh path\n').get(
+      '0123456789',
+    ),
+    'broken',
+  );
+  assert.equal(
+    rulings('## Facts\n- [0123456789] outdated, and also broken in src/a.ts:3\n').get('0123456789'),
+    'broken',
+  );
+  assert.equal(
+    rulings('## Facts\n1. [0123456789] is broken: a || b defaults\n').get('0123456789'),
+    'broken',
+  );
   assert.equal(rulings('## Facts\n- [0123456789] holds / broken / outdated\n').size, 0);
-  assert.equal(rulings('## Facts\n- [0123456789] docs/learnings.md:2 \u2014 holds the lock (not checked by a gate yet)\n').size, 0);
-  assert.equal(rulings('## Facts\n### Auth\n- [0123456789] holds\n## Findings\n- [1123456789] holds\n').get('0123456789'), 'holds');
-  assert.equal(rulings('## Facts\n### Auth\n- [0123456789] holds\n## Findings\n- [1123456789] holds\n').has('1123456789'), false);
+  assert.equal(
+    rulings(
+      '## Facts\n- [0123456789] docs/learnings.md:2 \u2014 holds the lock (not checked by a gate yet)\n',
+    ).size,
+    0,
+  );
+  assert.equal(
+    rulings('## Facts\n### Auth\n- [0123456789] holds\n## Findings\n- [1123456789] holds\n').get(
+      '0123456789',
+    ),
+    'holds',
+  );
+  assert.equal(
+    rulings('## Facts\n### Auth\n- [0123456789] holds\n## Findings\n- [1123456789] holds\n').has(
+      '1123456789',
+    ),
+    false,
+  );
 });
 
 test('facts --since says "covers" for one fact', (t) => {

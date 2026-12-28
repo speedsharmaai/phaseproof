@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { respond as post } from '../src/cli/io/post-tool';
 import { judge } from '../src/hosts/io';
@@ -10,10 +19,24 @@ import { loadRoles } from '../src/phase/io';
 import { configHash } from '../src/phase/io';
 import { ppPath } from '../src/phase';
 import { readJson, writeJson } from '../src/kernel/io';
-import { cli, cliAsync, commitAll, fakeTool, git, gitProject, PASS, put, tempProject } from './helpers';
+import {
+  cli,
+  cliAsync,
+  commitAll,
+  fakeTool,
+  git,
+  gitProject,
+  PASS,
+  put,
+  tempProject,
+} from './helpers';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
-const setConfig = (root, patch) => writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), ...patch });
+const setConfig = (root, patch) =>
+  writeJson(ppPath(root, 'config.json'), {
+    ...readJson(ppPath(root, 'config.json'), {}),
+    ...patch,
+  });
 const review = (root, ...args) => cliAsync(root, 'review', ...args);
 const codeFile = (root) => join(root, '.phaseproof/reviews/phase-01-code.md');
 let edits = 0;
@@ -32,7 +55,11 @@ async function codexProject(t, prep = () => {}) {
   const { tool, entry } = fakeProvider(t, 'claude');
   const root = gitProject(t, { providers: entry });
   prep(root);
-  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  put(
+    root,
+    '.phaseproof/approvals/hosts.json',
+    JSON.stringify({ hosts: { codex: { files: [] } } }),
+  );
   assert.equal(cli(root, 'allow', 'claude').code, 0);
   const docs = await review(root, 'docs');
   assert.equal(docs.code, 0, docs.err);
@@ -49,7 +76,9 @@ test('outside Claude Code, review code writes phase-01-code.md and its record, a
   assert.match(r.out, /claude\s+PASS\s+0 blockers/);
   const saved = readFileSync(codeFile(root), 'utf8');
   assert.match(saved.split('\n')[0], /^<!-- outside review: provider=claude model=opus /);
-  const entry = readLedger(root).entries.filter((e) => e.slot === 'first' && e.kind === 'code').at(-1);
+  const entry = readLedger(root)
+    .entries.filter((e) => e.slot === 'first' && e.kind === 'code')
+    .at(-1);
   assert.equal(entry.provider, 'first:claude');
   assert.equal(entry.verdict, 'PASS');
   assert.ok(entry.review && entry.fingerprint);
@@ -60,11 +89,18 @@ test('outside Claude Code, review code writes phase-01-code.md and its record, a
 
 test('the docs review is fetched too, and approve takes a hand-written one only in a project with no other host', async (t) => {
   const { root } = await codexProject(t);
-  assert.match(readFileSync(join(root, '.phaseproof/reviews/phase-01-docs.md'), 'utf8'), /^<!-- outside review/);
+  assert.match(
+    readFileSync(join(root, '.phaseproof/reviews/phase-01-docs.md'), 'utf8'),
+    /^<!-- outside review/,
+  );
   const plain = gitProject(t);
   assert.equal(cli(plain, 'approve', '01').code, 0);
   const hosted = gitProject(t);
-  put(hosted, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  put(
+    hosted,
+    '.phaseproof/approvals/hosts.json',
+    JSON.stringify({ hosts: { codex: { files: [] } } }),
+  );
   const refused = cli(hosted, 'approve', '01');
   assert.equal(refused.code, 1);
   assert.match(refused.err, /docs review for phase 01: it was not fetched by phaseproof/);
@@ -156,12 +192,20 @@ test('inside Claude Code with no provider named, a review saved by the session i
   const g = cli(root, 'gate', '01');
   assert.equal(g.code, 0, g.err);
   assert.ok(!/there is no record/.test(g.out));
-  assert.equal(existsSync(ppPath(root, 'runs', 'phase-01-docs-review.json')), false, 'no docs record is written without another host');
+  assert.equal(
+    existsSync(ppPath(root, 'runs', 'phase-01-docs-review.json')),
+    false,
+    'no docs record is written without another host',
+  );
 });
 
 test('in a project with another host, a session saving the docs review is a record the gate accepts', (t) => {
   const root = gitProject(t);
-  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
+  put(
+    root,
+    '.phaseproof/approvals/hosts.json',
+    JSON.stringify({ hosts: { codex: { files: [] } } }),
+  );
   sessionSave(root, PASS, 'docs');
   assert.equal(cli(root, 'approve', '01').code, 0);
   put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Goal:** changed\n');
@@ -169,27 +213,56 @@ test('in a project with another host, a session saving the docs review is a reco
 });
 
 test('the first entry may name a provider, with a model and nothing else, and the choice is signed', (t) => {
-  const key = (raw, known = ['ollama']) => resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
+  const key = (raw, known = ['ollama']) =>
+    resolveRoles({ 'code-reviewer': raw }, known).problems.map((p) => p.key);
   assert.deepEqual(key([{ provider: 'ollama', model: 'm' }]), []);
   assert.deepEqual(key([{ provider: 'ollama', model: 'opus' }]), []);
   assert.deepEqual(key([{ provider: 'nope', model: 'm' }]), ['roles.code-reviewer.0.provider']);
   assert.deepEqual(key([{ provider: 'ollama' }]), ['roles.code-reviewer.0.model']);
-  assert.deepEqual(key([{ provider: 'ollama', model: 'm', effort: 'high' }]), ['roles.code-reviewer.0.effort']);
-  assert.deepEqual(resolveRoles({ builder: { provider: 'ollama', model: 'm' } }, ['ollama']).problems.map((p) => p.key), ['roles.builder.provider']);
+  assert.deepEqual(key([{ provider: 'ollama', model: 'm', effort: 'high' }]), [
+    'roles.code-reviewer.0.effort',
+  ]);
+  assert.deepEqual(
+    resolveRoles({ builder: { provider: 'ollama', model: 'm' } }, ['ollama']).problems.map(
+      (p) => p.key,
+    ),
+    ['roles.builder.provider'],
+  );
   const root = gitProject(t);
   setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'a' }] } });
   const first = configHash(root);
   setConfig(root, { roles: { 'code-reviewer': [{ provider: 'ollama', model: 'b' }] } });
   assert.notEqual(configHash(root), first);
-  assert.deepEqual(signedRoles(loadRoles(root).table).find(([n]) => n === 'code-reviewer').at(-1).slice(0, 2), ['ollama', 'b']);
+  assert.deepEqual(
+    signedRoles(loadRoles(root).table)
+      .find(([n]) => n === 'code-reviewer')
+      .at(-1)
+      .slice(0, 2),
+    ['ollama', 'b'],
+  );
 });
 
 test('when the first entry names a provider, the script fetches everywhere and the session cannot save the file', async (t) => {
   const { tool, entry } = fakeProvider(t, 'ollama');
-  const root = gitProject(t, { providers: entry, roles: { 'doc-reviewer': [{ provider: 'ollama', model: 'm' }], 'code-reviewer': [{ provider: 'ollama', model: 'm' }] } });
-  assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-docs.md')] }).allow, false);
-  assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-code.md')] }).allow, false);
-  assert.equal(judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-design.md')] }).allow, true);
+  const root = gitProject(t, {
+    providers: entry,
+    roles: {
+      'doc-reviewer': [{ provider: 'ollama', model: 'm' }],
+      'code-reviewer': [{ provider: 'ollama', model: 'm' }],
+    },
+  });
+  assert.equal(
+    judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-docs.md')] }).allow,
+    false,
+  );
+  assert.equal(
+    judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-code.md')] }).allow,
+    false,
+  );
+  assert.equal(
+    judge({ root, write: [join(root, '.phaseproof/reviews/phase-01-design.md')] }).allow,
+    true,
+  );
   assert.match(cli(root, 'approve', '01').err, /not fetched by phaseproof/);
   assert.equal(cli(root, 'allow', 'ollama').code, 0);
   assert.equal((await review(root, 'docs')).code, 0);
@@ -226,8 +299,14 @@ test('rounds, block and the history treat a fetched first review like any first 
   }
   edit(root);
   assert.match((await review(root, 'code')).err, /reviewed phase 01 code 3 times/);
-  const history = readFileSync(ppPath(root, 'runs', 'reviews.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(history.filter((h) => h.kind === 'code').map((h) => h.verdict), ['FAIL', 'FAIL', 'FAIL']);
+  const history = readFileSync(ppPath(root, 'runs', 'reviews.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.deepEqual(
+    history.filter((h) => h.kind === 'code').map((h) => h.verdict),
+    ['FAIL', 'FAIL', 'FAIL'],
+  );
   assert.match(cli(root, 'report').out, /outside: phase 01 code first:claude: 3 reviews/);
 });
 
@@ -249,7 +328,10 @@ test('a host record deleted after approval makes the gate refuse, and put back i
 
 test('claude is an ordinary built-in provider in every project, and not allowed until the owner allows it', (t) => {
   const plain = gitProject(t);
-  assert.match(cli(plain, 'providers').out, /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m);
+  assert.match(
+    cli(plain, 'providers').out,
+    /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m,
+  );
   const path = process.env.PATH;
   process.env.PATH = '';
   t.after(() => {
@@ -264,7 +346,10 @@ test('a fetched first review gets the same drift comparison as a session one: th
   edit(root);
   const stale = cli(root, 'gate', '01');
   assert.equal(stale.code, 1);
-  assert.match(stale.err, /code changed after the code review was saved: src\/app\.js\. Review the current code again/);
+  assert.match(
+    stale.err,
+    /code changed after the code review was saved: src\/app\.js\. Review the current code again/,
+  );
 
   const fresh = await codexProject(t);
   await review(fresh.root, 'code');
@@ -282,7 +367,10 @@ test('a fetched first review gets the same drift comparison as a session one: th
   put(hidden.root, 'src/keep.js', 'export const k = 2;\n');
   const quiet = cli(hidden.root, 'gate', '01');
   assert.equal(quiet.code, 0, quiet.err);
-  assert.match(quiet.out, /assume-unchanged or skip-worktree are not compared with the review: src\/keep\.js/);
+  assert.match(
+    quiet.out,
+    /assume-unchanged or skip-worktree are not compared with the review: src\/keep\.js/,
+  );
 });
 
 test('a fetched code review whose record of what it saw is gone still refuses stale code', async (t) => {
@@ -309,32 +397,50 @@ test('asking again about the same code names the review file that exists', async
   assert.match(again.err, /the saved review is \.phaseproof\/reviews\/phase-01-code\.md$/m);
 });
 
-test('allow records the program as found on PATH, so an update that moves the real file does not break it', { skip: process.platform === 'win32' ? 'uses shell scripts and links' : false }, async (t) => {
-  const dir = realpathSync(tempProject(t));
-  const version = (n) => {
-    mkdirSync(join(dir, `v${n}`), { recursive: true });
-    writeFileSync(join(dir, `v${n}`, 'tool'), '#!/bin/sh\ncat > /dev/null\nprintf "VERDICT: PASS\\n"\n');
-    chmodSync(join(dir, `v${n}`, 'tool'), 0o755);
-  };
-  version(1);
-  mkdirSync(join(dir, 'bin'));
-  symlinkSync(join(dir, 'v1', 'tool'), join(dir, 'bin', 'tool'));
-  const root = gitProject(t, { providers: { mytool: { kind: 'command', command: [join(dir, 'bin', 'tool')], input: 'stdin' } } });
-  put(root, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
-  setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'mytool', model: 'm' }] } });
-  assert.equal(cli(root, 'allow', 'mytool').code, 0);
-  const record = readJson(ppPath(root, 'approvals', 'providers.json')).providers.mytool;
-  assert.equal(record.path, join(dir, 'bin', 'tool'));
-  assert.equal(record.resolved, join(dir, 'v1', 'tool'));
-  assert.match(cli(root, 'doctor').out, /mytool is allowed, program found$/m);
-  rmSync(join(dir, 'v1'), { recursive: true });
-  version(2);
-  rmSync(join(dir, 'bin', 'tool'));
-  symlinkSync(join(dir, 'v2', 'tool'), join(dir, 'bin', 'tool'));
-  assert.match(cli(root, 'doctor').out, /mytool is allowed, program found\. The program behind .* changed since it was allowed \(it was .*v1\/tool, it is now .*v2\/tool\)/);
-  const r = await review(root, 'docs');
-  assert.equal(r.code, 0, r.err);
-});
+test(
+  'allow records the program as found on PATH, so an update that moves the real file does not break it',
+  { skip: process.platform === 'win32' ? 'uses shell scripts and links' : false },
+  async (t) => {
+    const dir = realpathSync(tempProject(t));
+    const version = (n) => {
+      mkdirSync(join(dir, `v${n}`), { recursive: true });
+      writeFileSync(
+        join(dir, `v${n}`, 'tool'),
+        '#!/bin/sh\ncat > /dev/null\nprintf "VERDICT: PASS\\n"\n',
+      );
+      chmodSync(join(dir, `v${n}`, 'tool'), 0o755);
+    };
+    version(1);
+    mkdirSync(join(dir, 'bin'));
+    symlinkSync(join(dir, 'v1', 'tool'), join(dir, 'bin', 'tool'));
+    const root = gitProject(t, {
+      providers: {
+        mytool: { kind: 'command', command: [join(dir, 'bin', 'tool')], input: 'stdin' },
+      },
+    });
+    put(
+      root,
+      '.phaseproof/approvals/hosts.json',
+      JSON.stringify({ hosts: { codex: { files: [] } } }),
+    );
+    setConfig(root, { roles: { 'doc-reviewer': [{ provider: 'mytool', model: 'm' }] } });
+    assert.equal(cli(root, 'allow', 'mytool').code, 0);
+    const record = readJson(ppPath(root, 'approvals', 'providers.json')).providers.mytool;
+    assert.equal(record.path, join(dir, 'bin', 'tool'));
+    assert.equal(record.resolved, join(dir, 'v1', 'tool'));
+    assert.match(cli(root, 'doctor').out, /mytool is allowed, program found$/m);
+    rmSync(join(dir, 'v1'), { recursive: true });
+    version(2);
+    rmSync(join(dir, 'bin', 'tool'));
+    symlinkSync(join(dir, 'v2', 'tool'), join(dir, 'bin', 'tool'));
+    assert.match(
+      cli(root, 'doctor').out,
+      /mytool is allowed, program found\. The program behind .* changed since it was allowed \(it was .*v1\/tool, it is now .*v2\/tool\)/,
+    );
+    const r = await review(root, 'docs');
+    assert.equal(r.code, 0, r.err);
+  },
+);
 
 test('a fetched code review whose record of what it saw was removed is refused, as a session one would be', async (t) => {
   const { root } = await codexProject(t);
@@ -343,18 +449,39 @@ test('a fetched code review whose record of what it saw was removed is refused, 
   const r = cli(root, 'gate', '01');
   assert.equal(r.code, 1);
   assert.match(r.err, /the record of what the fetched review saw is missing or damaged/);
-  assert.match(r.err, /The owner allows the provider again \(phaseproof allow claude\), and then the review is run again/);
+  assert.match(
+    r.err,
+    /The owner allows the provider again \(phaseproof allow claude\), and then the review is run again/,
+  );
   assert.equal((await review(root, 'code')).code, 1, 'nothing changed, so it is not asked again');
 });
 
 test('messages name the terminal command, not a Claude Code skill, once another host is installed', async (t) => {
   const plain = gitProject(t);
-  setConfig(plain, { roles: { 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model: 'm', required: true }] } });
+  setConfig(plain, {
+    roles: {
+      'code-reviewer': [
+        { model: 'sonnet', effort: 'high' },
+        { provider: 'ollama', model: 'm', required: true },
+      ],
+    },
+  });
   const slash = cli(plain, 'approve', '01');
   assert.match(slash.err, /\/phaseproof:allow ollama first/);
   const hosted = gitProject(t);
-  put(hosted, '.phaseproof/approvals/hosts.json', JSON.stringify({ hosts: { codex: { files: [] } } }));
-  setConfig(hosted, { roles: { 'code-reviewer': [{ model: 'sonnet', effort: 'high' }, { provider: 'ollama', model: 'm', required: true }] } });
+  put(
+    hosted,
+    '.phaseproof/approvals/hosts.json',
+    JSON.stringify({ hosts: { codex: { files: [] } } }),
+  );
+  setConfig(hosted, {
+    roles: {
+      'code-reviewer': [
+        { model: 'sonnet', effort: 'high' },
+        { provider: 'ollama', model: 'm', required: true },
+      ],
+    },
+  });
   sessionSave(hosted, PASS, 'docs');
   const word = cli(hosted, 'approve', '01');
   assert.match(word.err, /phaseproof allow ollama first/);
@@ -372,7 +499,10 @@ test('the gate warning keeps its Claude Code wording where only Claude Code is i
   cli(plain, 'approve', '01');
   edit(plain);
   put(plain, '.phaseproof/reviews/phase-01-code.md', HAND);
-  assert.match(cli(plain, 'gate', '01').out, /saved with the Write or Edit tool; a review saved another way/);
+  assert.match(
+    cli(plain, 'gate', '01').out,
+    /saved with the Write or Edit tool; a review saved another way/,
+  );
   const { root } = await codexProject(t);
   await review(root, 'code');
   sessionSave(root, PASS);

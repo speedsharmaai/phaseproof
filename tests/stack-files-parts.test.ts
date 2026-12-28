@@ -16,12 +16,17 @@ import { put, tempProject } from './helpers';
 const dep = (pkg, line = 1, more = {}) => ({ pkg, line, ...more });
 const manifest = (folder, deps, more = {}) => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
-  folder, name: null, ecosystem: 'npm', deps, ...more,
+  folder,
+  name: null,
+  ecosystem: 'npm',
+  deps,
+  ...more,
 });
 
 test('a saved path stays inside the project', () => {
   assert.equal(isInsidePath('a/b'), true);
-  for (const path of ['', '/a', 'C:\\a', 'a/../b', 'a\\..\\b', 1]) assert.equal(isInsidePath(path), false, String(path));
+  for (const path of ['', '/a', 'C:\\a', 'a/../b', 'a\\..\\b', 1])
+    assert.equal(isInsidePath(path), false, String(path));
 });
 
 test('the walk sorts files, skips folders by name, and does not follow links', (t) => {
@@ -34,12 +39,18 @@ test('the walk sorts files, skips folders by name, and does not follow links', (
   put(root, 'big.py', '#'.repeat(1_048_577));
   symlinkSync('a.ts', join(root, 'link'));
   const walked = walk(root);
-  assert.deepEqual(walked.files.map((each) => each.rel), ['a.ts', 'b/a.ts']);
+  assert.deepEqual(
+    walked.files.map((each) => each.rel),
+    ['a.ts', 'b/a.ts'],
+  );
   assert.deepEqual([...walked.skipped], ['node_modules']);
   assert.deepEqual(walked.links, ['link']);
   assert.deepEqual(walked.big, ['big.yaml']);
   assert.deepEqual(walked.bigSources, [{ rel: 'big.py', ecosystem: 'pip' }]);
-  assert.throws(() => walk(join(root, 'nowhere')), (error) => error instanceof RootUnreadable && error.message === 'ENOENT');
+  assert.throws(
+    () => walk(join(root, 'nowhere')),
+    (error) => error instanceof RootUnreadable && error.message === 'ENOENT',
+  );
 });
 
 test('a file is read as text, or says why not', (t) => {
@@ -58,50 +69,103 @@ test('includes are followed inside the project only', (t) => {
   put(root, 'req/bin.txt', '\0');
   const include = (path, line = 1, more = {}) => ({ path, line, ...more });
   const followed = followIncludes(root, 'requirements.txt', [
-    include('req/base.txt'), include('../x.txt', 2), include('/etc/x', 3), include('app.env', 4), include('gone.txt', 5),
-    include('req/bin.txt', 6), include('c.txt', 7, { constraint: true }), include('requirements.txt', 8),
+    include('req/base.txt'),
+    include('../x.txt', 2),
+    include('/etc/x', 3),
+    include('app.env', 4),
+    include('gone.txt', 5),
+    include('req/bin.txt', 6),
+    include('c.txt', 7, { constraint: true }),
+    include('requirements.txt', 8),
   ]);
-  assert.deepEqual(followed.deps.map((each) => `${each.file}:${each.pkg}`), ['req/base.txt:redis', 'req/more.txt:stripe']);
+  assert.deepEqual(
+    followed.deps.map((each) => `${each.file}:${each.pkg}`),
+    ['req/base.txt:redis', 'req/more.txt:stripe'],
+  );
   assert.deepEqual(followed.inputs, ['req/base.txt', 'req/more.txt']);
-  assert.deepEqual(followed.unread.map((each) => each.reason.slice(0, 40)), [
-    'line 2: an included file outside the pro', 'line 3: an included file outside the pro', 'line 4: include points at an env file, n',
-    'line 5: an included file that is missing', 'it looks binary, or it is in an encoding',
-  ]);
+  assert.deepEqual(
+    followed.unread.map((each) => each.reason.slice(0, 40)),
+    [
+      'line 2: an included file outside the pro',
+      'line 3: an included file outside the pro',
+      'line 4: include points at an env file, n',
+      'line 5: an included file that is missing',
+      'it looks binary, or it is in an encoding',
+    ],
+  );
   const chain = Array.from({ length: 7 }, (_, i) => put(root, `d${i}.txt`, `-r d${i + 1}.txt\n`));
   assert.equal(chain.length, 7);
-  assert.match(followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0].reason, /nested more than 5 deep/);
-  const many = followIncludes(root, 'r.txt', Array.from({ length: 51 }, () => include('req/more.txt')));
+  assert.match(
+    followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0].reason,
+    /nested more than 5 deep/,
+  );
+  const many = followIncludes(
+    root,
+    'r.txt',
+    Array.from({ length: 51 }, () => include('req/more.txt')),
+  );
   assert.equal(many.unread[0].reason, 'more than 50 includes, the rest not followed');
 });
 
 test('each file of the walk is configuration, source, unrecognised or nothing', (t) => {
   const root = tempProject(t);
-  const file = (rel, text = '') => ({ rel, abs: put(root, rel, text), name: rel.split('/').at(-1) });
+  const file = (rel, text = '') => ({
+    rel,
+    abs: put(root, rel, text),
+    name: rel.split('/').at(-1),
+  });
   const kinds = (each) => sortFile(root, each).map((sorted) => sorted.kind);
   assert.deepEqual(kinds(file('a/b.ts')), ['source']);
   assert.deepEqual(kinds(file('tests/b.ts')), []);
   assert.deepEqual(kinds(file('requirements-dev.txt')), []);
   assert.deepEqual(kinds(file('Cargo.toml')), ['unrecognised']);
-  assert.equal(sortFile(root, file('openapi.json'))[0].finding.unread[0].reason, 'JSON specs are not read, only YAML ones');
+  assert.equal(
+    sortFile(root, file('openapi.json'))[0].finding.unread[0].reason,
+    'JSON specs are not read, only YAML ones',
+  );
   put(root, 'more.txt', 'stripe\n');
   const [{ finding }] = sortFile(root, file('requirements.txt', '-r more.txt\nredis\n'));
-  assert.deepEqual(finding.holding.manifest.deps.map((each) => each.pkg), ['redis', 'stripe']);
+  assert.deepEqual(
+    finding.holding.manifest.deps.map((each) => each.pkg),
+    ['redis', 'stripe'],
+  );
   assert.deepEqual(finding.inputs, ['requirements.txt', 'more.txt']);
 });
 
 test('the source pass reads only the files that can still tell something', (t) => {
   const root = tempProject(t);
-  const source = (rel, text, ecosystem = 'npm') => ({ rel, file: rel, folder: folderOf(rel), ecosystem, abs: put(root, rel, text) });
+  const source = (rel, text, ecosystem = 'npm') => ({
+    rel,
+    file: rel,
+    folder: folderOf(rel),
+    ecosystem,
+    abs: put(root, rel, text),
+  });
   const found = declaring([manifest('.', [dep('pg')])]);
   const sources = [source('a.ts', "import 'pg'"), source('b.ts', "import 'pg'")];
   const read = readCode({ declaring: found, keys: [], sources, bigSources: [] });
   assert.equal(read.filesRead, 1);
-  const broken = readCode({ declaring: found, keys: [], sources: [source('c.ts', '\0')], bigSources: [] });
+  const broken = readCode({
+    declaring: found,
+    keys: [],
+    sources: [source('c.ts', '\0')],
+    bigSources: [],
+  });
   assert.equal(broken.seen.unchecked.size, 1);
   assert.equal(broken.unread[0].file, 'c.ts');
-  const big = readCode({ declaring: found, keys: [], sources: [], bigSources: [{ rel: 'd.ts', ecosystem: 'npm' }] });
+  const big = readCode({
+    declaring: found,
+    keys: [],
+    sources: [],
+    bigSources: [{ rel: 'd.ts', ecosystem: 'npm' }],
+  });
   assert.equal(big.seen.unchecked.size, 1);
   const gems = declaring([manifest('.', [dep('pg')], { ecosystem: 'gem', file: 'Gemfile' })]);
-  const rails = readCode({ declaring: gems, keys: [], sources: [source('config/application.rb', 'Bundler.require', 'gem')], bigSources: [] });
+  const rails = readCode({
+    declaring: gems,
+    keys: [],
+    sources: [source('config/application.rb', 'Bundler.require', 'gem')],
+    bigSources: [],
+  });
   assert.equal(rails.seen.bundled.size, 1);
 });

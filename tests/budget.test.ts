@@ -10,7 +10,12 @@ import { readJson } from '../src/kernel/io';
 import { scopeBudget } from '../src/phase/io';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
 function project(t, scope) {
   const root = tempProject(t);
@@ -23,7 +28,8 @@ function project(t, scope) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const review = (root) => recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
+const review = (root) =>
+  recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
 
 test('Budget is read from scope.md in any order, and compared per limit', (t) => {
   const root = tempProject(t);
@@ -33,11 +39,19 @@ test('Budget is read from scope.md in any order, and compared per limit', (t) =>
   assert.deepEqual(scopeBudget(root, '01'), { lines: 40, files: null });
   put(root, 'phases/phase-01-x/scope.md', `${SCOPE}\n**Budget:** none\n`);
   assert.equal(scopeBudget(root, '01'), null);
-  for (const [line, want] of [['1,200 lines', 1200], ['2k LOC', 2000], ['~400 loc, 3 files', 400], ['1.5k lines', 1500]]) {
+  for (const [line, want] of [
+    ['1,200 lines', 1200],
+    ['2k LOC', 2000],
+    ['~400 loc, 3 files', 400],
+    ['1.5k lines', 1500],
+  ]) {
     put(root, 'phases/phase-01-x/scope.md', `${SCOPE}\n**Budget:** ${line}\n`);
     assert.equal(scopeBudget(root, '01').lines, want, line);
   }
-  assert.equal(overBudget({ lines: 10, files: null }, { lines: 11, files: 99 }), '11 lines (budget 10)');
+  assert.equal(
+    overBudget({ lines: 10, files: null }, { lines: 11, files: 99 }),
+    '11 lines (budget 10)',
+  );
   assert.equal(overBudget({ lines: 10, files: 2 }, { lines: 10, files: 2 }), null);
   assert.equal(overBudget(null, { lines: 1, files: 1 }), null);
 });
@@ -57,7 +71,10 @@ test('the gate warns, without refusing, when code outgrows the budget; docs do n
   review(root);
   const r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /this phase changed 5 lines \(budget 3\) and 2 files \(budget 1\)\. Split the rest/);
+  assert.match(
+    r.out,
+    /this phase changed 5 lines \(budget 3\) and 2 files \(budget 1\)\. Split the rest/,
+  );
   assert.match(readJson(gateFile(root, '01')).warnings.join('\n'), /budget 3/);
 });
 
@@ -72,7 +89,11 @@ test('no budget, no git or a bad base measures nothing', (t) => {
 
 test('a file moved with git counts once, with only its edited lines', (t) => {
   const root = project(t, SCOPE);
-  put(root, 'src/big.js', Array.from({ length: 500 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n');
+  put(
+    root,
+    'src/big.js',
+    Array.from({ length: 500 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n',
+  );
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'big');
   const base = git(root, 'rev-parse', 'HEAD').stdout.trim();

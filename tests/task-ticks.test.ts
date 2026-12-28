@@ -9,8 +9,10 @@ import { readJson, writeJson } from '../src/kernel/io';
 import { sha256 } from '../src/kernel';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const TASKS = '# Tasks\n\n## 1. Model\n- [ ] add the otp table\n- [ ] expire codes after 5 minutes\n\n**Check:** node --test\n';
+const write = (root, rel) =>
+  decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
+const TASKS =
+  '# Tasks\n\n## 1. Model\n- [ ] add the otp table\n- [ ] expire codes after 5 minutes\n\n**Check:** node --test\n';
 function withTasks(t, tasks = TASKS) {
   const root = tempProject(t);
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
@@ -23,7 +25,11 @@ function withTasks(t, tasks = TASKS) {
 
 test('ticking a task box keeps code open and the approval fresh', (t) => {
   const root = withTasks(t);
-  put(root, 'phases/phase-01-otp/tasks.md', TASKS.replace('- [ ] add', '- [x] add').replace('- [ ] expire', '- [X] expire'));
+  put(
+    root,
+    'phases/phase-01-otp/tasks.md',
+    TASKS.replace('- [ ] add', '- [x] add').replace('- [ ] expire', '- [X] expire'),
+  );
   assert.equal(write(root, 'src/otp.js').allow, true);
   assert.match(cli(root, 'status').out, /approved {5}yes/);
 });
@@ -65,7 +71,11 @@ test('an approval made by 0.7.0 on ticked boxes stays valid', (t) => {
   const ticked = TASKS.replace('- [ ] add', '- [x] add');
   const root = withTasks(t, ticked);
   const dir = join(root, 'phases/phase-01-otp');
-  const raw = sha256(['scope.md', 'tasks.md', 'screens.md'].map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`).join('\n---\n'));
+  const raw = sha256(
+    ['scope.md', 'tasks.md', 'screens.md']
+      .map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`)
+      .join('\n---\n'),
+  );
   writeJson(approvalFile(root, '01'), { ...readJson(approvalFile(root, '01')), scopeHash: raw });
   assert.notEqual(raw, scopeHash(root, '01'));
   assert.equal(write(root, 'src/otp.js').allow, true);
@@ -76,7 +86,11 @@ test('an approval made by 0.7.0 on ticked boxes stays valid', (t) => {
 test('re-approving an untouched 0.7.0 phase with CRLF docs is not refused', (t) => {
   const root = withTasks(t, TASKS.replace(/\n/g, '\r\n'));
   const dir = join(root, 'phases/phase-01-otp');
-  const raw = sha256(['scope.md', 'tasks.md', 'screens.md'].map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`).join('\n---\n'));
+  const raw = sha256(
+    ['scope.md', 'tasks.md', 'screens.md']
+      .map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`)
+      .join('\n---\n'),
+  );
   writeJson(approvalFile(root, '01'), { ...readJson(approvalFile(root, '01')), scopeHash: raw });
   const r = cli(root, 'approve', '01');
   assert.equal(r.code, 0, r.err);

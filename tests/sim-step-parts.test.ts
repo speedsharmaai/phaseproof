@@ -30,7 +30,10 @@ test('a path is read through own fields only, and a capture writes cents as an a
   assert.equal(getPath({ a: { b: 1 } }, 'a.b'), 1);
   assert.equal(getPath({}, 'constructor'), undefined);
   assert.equal(getPath('ab', 'length'), undefined);
-  assert.deepEqual({ ...pick({ t: 1005, s: 'x' }, { total: { path: 't' }, s: 's', none: 'q' }) }, { total: '10.05', s: 'x', none: null });
+  assert.deepEqual(
+    { ...pick({ t: 1005, s: 'x' }, { total: { path: 't' }, s: 's', none: 'q' }) },
+    { total: '10.05', s: 'x', none: null },
+  );
   assert.throws(() => pick({}, undefined), TypeError);
   assert.throws(() => pick({}, { x: null }), TypeError);
 });
@@ -40,11 +43,17 @@ test('secrets are hidden before a text is cut, and in everything that is written
   assert.equal(cutTo(hide, 'a hunter2 tail', 6), 'a <hid');
   assert.equal(lastLine(hide, 'first\nlast', 20), 'last');
   assert.equal(lastLine(hide, `${'x'.repeat(10)} hunter2`, 14), 'xxxxxxxxxx <hi');
-  assert.deepEqual(scrub({ a: 'has hunter2', password: 'p' }, ['hunter2']), { a: 'has <redacted>', password: '<redacted>' });
+  assert.deepEqual(scrub({ a: 'has hunter2', password: 'p' }, ['hunter2']), {
+    a: 'has <redacted>',
+    password: '<redacted>',
+  });
 });
 
 test('what the broker prints: rows, JSON lines and the end of each partition', () => {
-  assert.deepEqual(rows('0 4 {"a":1}\nnoise\n1 0'), [{ p: 0, o: 4, v: '{"a":1}' }, { p: 1, o: 0, v: undefined }]);
+  assert.deepEqual(rows('0 4 {"a":1}\nnoise\n1 0'), [
+    { p: 0, o: 4, v: '{"a":1}' },
+    { p: 1, o: 0, v: undefined },
+  ]);
   assert.deepEqual(jsonLines('{"a":1}\n\nbad\n2'), [{ a: 1 }, 2]);
   const of = (output) => endsIn({ topic: 't', output, hide: undefined });
   assert.deepEqual(of('HEADER\n0 1 0 [1] 0 7\n1 1 0 [1] 0 0\n'), { 0: 7, 1: 0 });
@@ -57,43 +66,90 @@ const context = (t, answers, extra = {}) => {
   const calls = [];
   const root = tempProject(t);
   const stopper = createStopper(() => {});
-  const docker = { run: async (args, options) => (calls.push({ args: args.slice(args.indexOf('exec')), options }), { status: 0, stdout: '', stderr: '', ...answers[Math.min(calls.length, answers.length) - 1] }) };
-  return { calls, machine: { root, stopper, docker }, file: 'f.json', door: { web: 1 }, manifest: { mocks: { pay: { service: 'pay', port: 9 } } }, ...extra };
+  const docker = {
+    run: async (args, options) => (
+      calls.push({ args: args.slice(args.indexOf('exec')), options }),
+      { status: 0, stdout: '', stderr: '', ...answers[Math.min(calls.length, answers.length) - 1] }
+    ),
+  };
+  return {
+    calls,
+    machine: { root, stopper, docker },
+    file: 'f.json',
+    door: { web: 1 },
+    manifest: { mocks: { pay: { service: 'pay', port: 9 } } },
+    ...extra,
+  };
 };
 
 test('a command in a service is refused when it is cut or is not there', async (t) => {
   const command = { service: 'app', argv: ['x', null] };
   const made = context(t, [{ status: 0, stdout: 'o' }]);
   assert.deepEqual(await exec(made, command), { exit: 0, output: 'o', error: '' });
-  assert.deepEqual(made.calls[0], { args: ['exec', '-T', 'app', 'x', 'null'], options: { timeoutMs: 60000, maxBytes: 262144 } });
-  await assert.rejects(exec(context(t, [{ cut: 'timeout' }]), command, { seconds: 2 }), /did not finish in 2 seconds/);
-  await assert.rejects(exec(context(t, [{ cut: 'too-large' }]), command, { max: 2048 }), /more than 2 KB/);
+  assert.deepEqual(made.calls[0], {
+    args: ['exec', '-T', 'app', 'x', 'null'],
+    options: { timeoutMs: 60000, maxBytes: 262144 },
+  });
+  await assert.rejects(
+    exec(context(t, [{ cut: 'timeout' }]), command, { seconds: 2 }),
+    /did not finish in 2 seconds/,
+  );
+  await assert.rejects(
+    exec(context(t, [{ cut: 'too-large' }]), command, { max: 2048 }),
+    /more than 2 KB/,
+  );
   await assert.rejects(exec(context(t, [{ status: 127 }]), command), /x is not in the app image/);
 });
 
 test('run, send and called say what was not as expected', async (t) => {
-  await assert.rejects(run(context(t, [{ status: 3, stderr: 'a\nwhy' }]), { service: 'app', argv: ['x'] }, {}), /expected exit code 0, got 3: why/);
+  await assert.rejects(
+    run(context(t, [{ status: 3, stderr: 'a\nwhy' }]), { service: 'app', argv: ['x'] }, {}),
+    /expected exit code 0, got 3: why/,
+  );
   await assert.rejects(run(context(t, [{}]), { service: 'app' }, {}), TypeError);
-  await assert.rejects(send(context(t, [{ status: 1, stderr: 'no broker' }]), { service: 'r', topic: 't', message: 'm' }, {}), /could not put the message on t: no broker/);
-  const journal = { requests: [{ request: { method: 'POST', url: '/v?q=1', body: '{"a":1}' }, response: { status: 201 } }] };
+  await assert.rejects(
+    send(
+      context(t, [{ status: 1, stderr: 'no broker' }]),
+      { service: 'r', topic: 't', message: 'm' },
+      {},
+    ),
+    /could not put the message on t: no broker/,
+  );
+  const journal = {
+    requests: [
+      { request: { method: 'POST', url: '/v?q=1', body: '{"a":1}' }, response: { status: 201 } },
+    ],
+  };
   const step = { api: 'pay', method: 'POST', path: '/v', status: 201, body: { a: 1 }, count: 1 };
-  assert.deepEqual(await called(context(t, [{ stdout: JSON.stringify(journal) }]), step, {}), { api: 'pay', count: 1 });
-  await assert.rejects(called(context(t, [{ stdout: 'null' }]), step, {}), /did not return its request journal/);
+  assert.deepEqual(await called(context(t, [{ stdout: JSON.stringify(journal) }]), step, {}), {
+    api: 'pay',
+    count: 1,
+  });
+  await assert.rejects(
+    called(context(t, [{ stdout: 'null' }]), step, {}),
+    /did not return its request journal/,
+  );
   await assert.rejects(called(context(t, [{ stdout: '{"requests":{}}' }]), step, {}), TypeError);
 });
 
 test('receive counts only what came after the mark of its partition', async (t) => {
   const described = 'H\n0 1 0 [1] 0 3\n';
-  const made = context(t, [{ stdout: described }, { stdout: '0 0 {"id":1}\n0 2 {"id":1}\n' }], { ends: { 'r/t': { 0: 1 } } });
+  const made = context(t, [{ stdout: described }, { stdout: '0 0 {"id":1}\n0 2 {"id":1}\n' }], {
+    ends: { 'r/t': { 0: 1 } },
+  });
   const step = { service: 'r', topic: 't', within: 1, match: { id: 1 } };
   assert.deepEqual(await receive(made, step, {}), { topic: 't', count: 1, value: { id: 1 } });
-  assert.deepEqual(await marks(context(t, [{ status: 1, stderr: 'UNKNOWN_TOPIC_OR_PARTITION' }]), step), {});
+  assert.deepEqual(
+    await marks(context(t, [{ status: 1, stderr: 'UNKNOWN_TOPIC_OR_PARTITION' }]), step),
+    {},
+  );
 });
 
 test('a request goes only to a plain path on a door port', (t) => {
   const made = context(t, [{}]);
   assert.deepEqual(doorTarget(made, { path: '/a' }, {}), { port: 1, path: '/a' });
-  for (const path of ['a', '//a', '/a b', '/a#', 7]) assert.throws(() => doorTarget(made, { path }, {}), /plain path/);
+  for (const path of ['a', '//a', '/a b', '/a#', 7])
+    assert.throws(() => doorTarget(made, { path }, {}), /plain path/);
   assert.throws(() => doorTarget(made, { path: '/a', door: 'none' }, {}), /no door port/);
 });
 
@@ -109,18 +165,37 @@ test('a request whose step names no method is a GET', async (t) => {
 
 test('a build context that is not text is not taken for a folder of the project', (t) => {
   const root = tempProject(t);
-  const plan = { machine: { root }, options: { images: {} }, project: 'p', tag: 'before', base: 'abc' };
+  const plan = {
+    machine: { root },
+    options: { images: {} },
+    project: 'p',
+    tag: 'before',
+    base: 'abc',
+  };
   const tree = join(root, 'tree');
   for (const build of [{ dockerfile: 'Dockerfile' }, { context: [root] }]) {
-    assert.throws(() => rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } }), TypeError);
+    assert.throws(
+      () => rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } }),
+      TypeError,
+    );
   }
 });
 
 test('for the before run, every folder of the project a build reads comes from the base commit', (t) => {
   const root = tempProject(t);
-  const plan = { machine: { root }, options: { images: {} }, project: 'p', tag: 't', base: 'b'.repeat(40) };
+  const plan = {
+    machine: { root },
+    options: { images: {} },
+    project: 'p',
+    tag: 't',
+    base: 'b'.repeat(40),
+  };
   const tree = join(root, 'cache/base');
-  const kept = { image: 'docker-image://alpine', site: 'https://example.com/a.git', outside: join(root, '../other') };
+  const kept = {
+    image: 'docker-image://alpine',
+    site: 'https://example.com/a.git',
+    outside: join(root, '../other'),
+  };
   const additional_contexts = { shared: join(root, 'libs/shared'), all: root, ...kept };
   const build = { context: join(root, 'app'), additional_contexts };
   const { model } = rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } });
@@ -156,15 +231,33 @@ test('a fault still on at the end is undone before the record says how it ended'
     log: entries,
   };
   const made = context(t, [{}], { faults, dir: tempProject(t), secrets: [], door: {} });
-  const scenario = { steps: [], cleanup: [{ kind: 'fault', says: 'S.', service: 'app', action: 'pause' }] };
+  const scenario = {
+    steps: [],
+    cleanup: [{ kind: 'fault', says: 'S.', service: 'app', action: 'pause' }],
+  };
   const played = await runScenario(made, { name: 's', scenario }, () => {});
   assert.deepEqual(played.faults, [{ action: 'pause', endedBy: 'error' }]);
 });
 
 test('every cleanup step runs, also after one of them failed', async (t) => {
   const faults = { play: () => {}, active: () => [], undoAll: () => [], log: [] };
-  const made = context(t, [{ status: 3 }, {}], { faults, dir: tempProject(t), secrets: [], door: {} });
+  const made = context(t, [{ status: 3 }, {}], {
+    faults,
+    dir: tempProject(t),
+    secrets: [],
+    door: {},
+  });
   const command = { kind: 'run', says: 'S.', service: 'app', argv: ['x'] };
-  const played = await runScenario(made, { name: 's', scenario: { steps: [], cleanup: [command, command] } }, () => {});
-  assert.deepEqual(played.steps.map((step) => [step.label, step.ok]), [['cleanup-1', false], ['cleanup-2', true]]);
+  const played = await runScenario(
+    made,
+    { name: 's', scenario: { steps: [], cleanup: [command, command] } },
+    () => {},
+  );
+  assert.deepEqual(
+    played.steps.map((step) => [step.label, step.ok]),
+    [
+      ['cleanup-1', false],
+      ['cleanup-2', true],
+    ],
+  );
 });

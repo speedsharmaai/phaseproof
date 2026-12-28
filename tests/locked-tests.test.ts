@@ -11,8 +11,14 @@ import { respond as post } from '../src/cli/io/post-tool';
 import { context } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-const SCOPE = '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
+const SCOPE =
+  '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
 const LOCKED = `${SCOPE}\n**Locked tests:** tests/otp.test.js\n`;
 const REVIEW = '.phaseproof/reviews/phase-01-code.md';
 const PINNED = 'e64fe665c18b692b3bda82decd2301ccf7ad59ac9e1f55cfa7b14f25a1354666';
@@ -30,8 +36,18 @@ function project(t, scope = SCOPE, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const saveReview = (root, text = PASS) => post(JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: put(root, REVIEW, text) } }), root);
+const write = (root, rel) =>
+  decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
+const saveReview = (root, text = PASS) =>
+  post(
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Write',
+      tool_input: { file_path: put(root, REVIEW, text) },
+    }),
+    root,
+  );
 
 test('a locked test can be written before approval; other listed files cannot', (t) => {
   const root = project(t, `${SCOPE}\n**Locked tests:**\n- tests/otp.test.js\n- src/app.js\n`);
@@ -45,7 +61,11 @@ test('approve refuses locked tests that are missing, outside the project or not 
   assert.match(cli(root, 'approve').err, /locked test tests\/otp\.test\.js does not exist yet/);
   put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** ../outside.test.js\n`);
   assert.match(cli(root, 'approve').err, /outside the project/);
-  put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** .phaseproof/runs/x.test.js\n`);
+  put(
+    root,
+    'phases/phase-01-otp/scope.md',
+    `${SCOPE}\n**Locked tests:** .phaseproof/runs/x.test.js\n`,
+  );
   assert.match(cli(root, 'approve').err, /outside the project/);
   put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** src/app.js\n`);
   assert.match(cli(root, 'approve').err, /does not look like a test file/);
@@ -58,7 +78,10 @@ test('approve refuses locked tests that are missing, outside the project or not 
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /Locked tests, closed to edits until the gate: tests\/otp\.test\.js\./);
   assert.match(cli(root, 'status').out, /locked tests tests\/otp\.test\.js/);
-  assert.match(context(root), /Locked tests \(make them pass, never edit them\): tests\/otp\.test\.js/);
+  assert.match(
+    context(root),
+    /Locked tests \(make them pass, never edit them\): tests\/otp\.test\.js/,
+  );
 });
 
 test('after approval a locked test is closed to file tools, and a shell edit closes code and the gate', (t) => {
@@ -70,12 +93,21 @@ test('after approval a locked test is closed to file tools, and a shell edit clo
   assert.match(d.reason, /locked test of phase 01/);
   assert.equal(write(root, 'src/app.js').allow, true);
   writeFileSync(join(root, 'tests/otp.test.js'), 'test("otp", () => {});\n');
-  assert.match(write(root, 'src/app.js').reason, /locked test tests\/otp\.test\.js changed after phase 01 was approved\. If that was not meant to happen, stop and ask the owner to restore it/);
+  assert.match(
+    write(root, 'src/app.js').reason,
+    /locked test tests\/otp\.test\.js changed after phase 01 was approved\. If that was not meant to happen, stop and ask the owner to restore it/,
+  );
   saveReview(root);
-  assert.match(cli(root, 'gate').err, /locked test tests\/otp\.test\.js changed since phase 01 was approved\. The owner restores it, or approves again/);
+  assert.match(
+    cli(root, 'gate').err,
+    /locked test tests\/otp\.test\.js changed since phase 01 was approved\. The owner restores it, or approves again/,
+  );
   rmSync(join(root, 'tests/otp.test.js'));
   assert.match(cli(root, 'gate').err, /locked test tests\/otp\.test\.js changed/);
-  writeFileSync(join(root, 'tests/otp.test.js'), 'test("otp", () => { expect(code).toBe("123456"); });\r\n');
+  writeFileSync(
+    join(root, 'tests/otp.test.js'),
+    'test("otp", () => { expect(code).toBe("123456"); });\r\n',
+  );
   assert.equal(write(root, 'src/app.js').allow, true);
 });
 
@@ -109,7 +141,8 @@ test('a locked test under the doc paths is still closed after approval', (t) => 
 test('approve refuses absolute, backslashed, symlinked and wrongly cased locked paths', (t) => {
   const root = project(t, SCOPE);
   put(root, 'tests/otp.test.js', 'test("otp", () => {});\n');
-  const lock = (line) => put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** ${line}\n`);
+  const lock = (line) =>
+    put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** ${line}\n`);
   lock(join(root, 'tests/otp.test.js'));
   assert.match(cli(root, 'approve').err, /relative to the project folder, with forward slashes/);
   lock('tests\\otp.test.js');
@@ -149,7 +182,11 @@ test('before approval only new tests can be written as locked tests, in any spel
 });
 
 test('in a subfolder project or a repo without commits, new locked tests can be written', (t) => {
-  const sub = project(t, `${SCOPE}\n**Locked tests:** tests/new.test.js, src/app.test.js\n`, 'apps/web');
+  const sub = project(
+    t,
+    `${SCOPE}\n**Locked tests:** tests/new.test.js, src/app.test.js\n`,
+    'apps/web',
+  );
   put(sub, 'src/app.test.js', 'x');
   git(join(sub, '..', '..'), 'add', '-A');
   git(join(sub, '..', '..'), 'commit', '-qm', 'app test');
@@ -169,9 +206,16 @@ test('once approved, a locked test stays closed even after it is taken off the l
   assert.equal(cli(root, 'approve').code, 0);
   put(root, 'phases/phase-01-otp/scope.md', SCOPE);
   assert.match(write(root, 'docs/spec.test.js').reason, /locked test of phase 01/);
-  writeJson(join(root, '.phaseproof/config.json'), { checks: ['node -e "process.exit(0)"'], docPaths: ['docs/', 'phases/', 'design/', 'tests/', 'src/'] });
+  writeJson(join(root, '.phaseproof/config.json'), {
+    checks: ['node -e "process.exit(0)"'],
+    docPaths: ['docs/', 'phases/', 'design/', 'tests/', 'src/'],
+  });
   assert.match(write(root, 'tests/otp.test.js').reason, /locked test of phase 01/);
-  put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** docs/spec.test.js, tests/otp.test.js\n`);
+  put(
+    root,
+    'phases/phase-01-otp/scope.md',
+    `${SCOPE}\n**Locked tests:** docs/spec.test.js, tests/otp.test.js\n`,
+  );
   assert.match(write(root, 'src/app.js').reason, /changed after phase 01 was approved/);
   assert.match(write(root, 'tests/fresh.test.js').reason, /changed after phase 01 was approved/);
   assert.equal(write(root, 'docs/notes.txt').allow, true);
@@ -188,7 +232,11 @@ test('a committed test under the doc paths stays writable as a doc before approv
 test('outside git only new locked tests can be written; a broken HEAD keeps them closed', (t) => {
   const plain = tempProject(t);
   cli(plain, 'init');
-  put(plain, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** tests/a.test.js, tests/b.test.js\n`);
+  put(
+    plain,
+    'phases/phase-01-otp/scope.md',
+    `${SCOPE}\n**Locked tests:** tests/a.test.js, tests/b.test.js\n`,
+  );
   put(plain, 'tests/a.test.js', 'x');
   assert.equal(write(plain, 'tests/a.test.js').allow, false);
   assert.equal(write(plain, 'tests/b.test.js').allow, true);

@@ -15,7 +15,10 @@ test('does nothing in a project that is not tracked', (t) => {
 });
 
 test('does nothing when root is missing', () => {
-  assert.equal(decide({ root: undefined, toolName: 'Write', toolInput: { file_path: '/x' } }).allow, true);
+  assert.equal(
+    decide({ root: undefined, toolName: 'Write', toolInput: { file_path: '/x' } }).allow,
+    true,
+  );
 });
 
 test('blocks code before approval but allows docs', (t) => {
@@ -24,7 +27,13 @@ test('blocks code before approval but allows docs', (t) => {
   const code = write(root, join(root, 'src/index.js'));
   assert.equal(code.allow, false);
   assert.match(code.reason, /phase 01 is not approved/);
-  for (const doc of ['docs/brief.md', 'phases/phase-01-auth/scope.md', 'docs/design/exports/home.png', 'README.md', 'packages/api/NOTES.md']) {
+  for (const doc of [
+    'docs/brief.md',
+    'phases/phase-01-auth/scope.md',
+    'docs/design/exports/home.png',
+    'README.md',
+    'packages/api/NOTES.md',
+  ]) {
     assert.equal(write(root, join(root, doc)).allow, true, doc);
   }
 });
@@ -45,7 +54,11 @@ test('files outside the project are not its business', (t) => {
 test('opens code once the phase is approved', (t) => {
   const root = approvedProject(t);
   assert.equal(write(root, join(root, 'src/index.js')).allow, true);
-  assert.equal(decide({ root, toolName: 'NotebookEdit', toolInput: { notebook_path: join(root, 'nb.ipynb') } }).allow, true);
+  assert.equal(
+    decide({ root, toolName: 'NotebookEdit', toolInput: { notebook_path: join(root, 'nb.ipynb') } })
+      .allow,
+    true,
+  );
 });
 
 test('closes code again after the gate passes', (t) => {
@@ -60,7 +73,12 @@ test('closes code again after the gate passes', (t) => {
 test('records under .phaseproof are script-only, reviews and config are not', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
-  for (const rel of ['.phaseproof/gates/phase-01.json', '.phaseproof/approvals/phase-01.json', '.phaseproof/state.json', '.phaseproof/runs/x.json']) {
+  for (const rel of [
+    '.phaseproof/gates/phase-01.json',
+    '.phaseproof/approvals/phase-01.json',
+    '.phaseproof/state.json',
+    '.phaseproof/runs/x.json',
+  ]) {
     assert.equal(write(root, join(root, rel)).allow, false, rel);
   }
   assert.equal(write(root, join(root, '.phaseproof/reviews/phase-01-code.md')).allow, true);
@@ -80,7 +98,10 @@ test('bash cannot touch records or approve', (t) => {
 test('other tools pass through', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
-  assert.equal(decide({ root, toolName: 'Read', toolInput: { file_path: join(root, 'src/a.js') } }).allow, true);
+  assert.equal(
+    decide({ root, toolName: 'Read', toolInput: { file_path: join(root, 'src/a.js') } }).allow,
+    true,
+  );
   assert.equal(decide({ root, toolName: 'Write', toolInput: {} }).allow, true);
 });
 

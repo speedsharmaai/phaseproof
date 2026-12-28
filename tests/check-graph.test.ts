@@ -42,9 +42,7 @@ test('an import that skips the index of another folder is reported, one inside i
     'src/kernel/io/b.ts': ['src/kernel/text.ts'],
     'src/kernel/text.ts': [],
   });
-  assert.deepEqual(found, [
-    "src/lib/a.mjs -> src/kernel/text.ts: skips that folder's index.ts",
-  ]);
+  assert.deepEqual(found, ["src/lib/a.mjs -> src/kernel/text.ts: skips that folder's index.ts"]);
 });
 
 test('a file that is not at an edge may not import from io/', () => {
@@ -61,20 +59,24 @@ test('a cycle is named once, with every file in it, when a converted file is par
     'src/kernel/b.ts': ['src/kernel/c.ts'],
     'src/kernel/c.ts': ['src/kernel/a.ts'],
   });
-  assert.deepEqual(found, [
-    'import cycle: src/kernel/a.ts, src/kernel/b.ts, src/kernel/c.ts',
-  ]);
+  assert.deepEqual(found, ['import cycle: src/kernel/a.ts, src/kernel/b.ts, src/kernel/c.ts']);
 });
 
 test('a cycle among files that are all still JavaScript waits for the section that converts it', () => {
-  assert.deepEqual(problems({ 'src/lib/a.mjs': ['src/lib/b.mjs'], 'src/lib/b.mjs': ['src/lib/a.mjs'] }), []);
+  assert.deepEqual(
+    problems({ 'src/lib/a.mjs': ['src/lib/b.mjs'], 'src/lib/b.mjs': ['src/lib/a.mjs'] }),
+    [],
+  );
 });
 
 test('forbidden and unknown folder names are reported', () => {
   assert.deepEqual(problems({ 'src/kernel/utils/a.ts': [] }), [
     'src/kernel/utils: a folder may not be called utils',
   ]);
-  assert.match(problems({ 'src/things/a.ts': [] }).join(), /src\/things: the order .* does not name/);
+  assert.match(
+    problems({ 'src/things/a.ts': [] }).join(),
+    /src\/things: the order .* does not name/,
+  );
 });
 
 const CHECK = fileURLToPath(new URL('../tooling/check-graph.ts', import.meta.url));
@@ -106,7 +108,7 @@ test('the command sees an import of types only, which the bundler drops', { skip
 
 test('the command reports 0 problems and exits 0 for a tree that keeps the rules', { skip }, () => {
   const result = run({
-    'src/kernel/index.ts': "export const one = 1;\n",
+    'src/kernel/index.ts': 'export const one = 1;\n',
     'src/phase/index.ts': "export { one } from '../kernel';\n",
   });
   assert.equal(result.status, 0, result.stderr);

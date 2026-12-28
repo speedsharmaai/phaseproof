@@ -76,7 +76,10 @@ test('a key ends at the first colon that separates', () => {
   assert.deepEqual(splitKey('"k 1":', 1), { key: 'k 1', isQuoted: true, rest: '' });
   refused(() => splitKey('abc', 1), /expected "key: value"/);
   refused(() => splitKey('? a: 1', 1), /a key this reader does not understand/);
-  assert.deepEqual([looksLikeKey('a: 1'), looksLikeKey('a:1'), looksLikeKey('{a}: 1')], [true, false, false]);
+  assert.deepEqual(
+    [looksLikeKey('a: 1'), looksLikeKey('a:1'), looksLikeKey('{a}: 1')],
+    [true, false, false],
+  );
 });
 
 test('a value on one line is text, quoted text or a collection', () => {
@@ -88,12 +91,24 @@ test('a value on one line is text, quoted text or a collection', () => {
 });
 
 test('flow collections hold text, quotes, aliases and each other', () => {
-  assert.deepEqual(flow('[a b, "q, ]\\"", \'it\'\'s\', [1], {x: 2}, a:b, ]'), [
-    'a b', 'q, ]"', "it's", ['1'], { x: '2' }, 'a:b',
+  assert.deepEqual(flow("[a b, \"q, ]\\\"\", 'it''s', [1], {x: 2}, a:b, ]"), [
+    'a b',
+    'q, ]"',
+    "it's",
+    ['1'],
+    { x: '2' },
+    'a:b',
   ]);
-  assert.deepEqual(flow('{ "a":1, b : , "c":*n, d:e: f, \'<<\': {}}', { n: { line: 1, scalar: 'N' } }), {
-    a: '1', b: '', c: 'N', 'd:e': 'f', '<<': {},
-  });
+  assert.deepEqual(
+    flow('{ "a":1, b : , "c":*n, d:e: f, \'<<\': {}}', { n: { line: 1, scalar: 'N' } }),
+    {
+      a: '1',
+      b: '',
+      c: 'N',
+      'd:e': 'f',
+      '<<': {},
+    },
+  );
   assert.deepEqual(flow('[]'), []);
   // A backslash means nothing in single quotes.
   assert.deepEqual(flow("['a\\', b]"), ['a\\', 'b']);
@@ -156,7 +171,10 @@ test('a document is read with any depth of nesting, without running out of stack
 
 test('block text is passed over, and its tabs with it', () => {
   const root = parseYaml('command: |\n  one\n\ttwo\n   three\nb: 1\n');
-  assert.deepEqual(root.entries.map((e) => e.key), ['command', 'b']);
+  assert.deepEqual(
+    root.entries.map((e) => e.key),
+    ['command', 'b'],
+  );
   refused(() => parseYaml('a:\n\tb: 1\n'), /^line 2: a tab used as indentation/);
   refused(() => parseYaml('  a: 1\nb: 2\n'), /^line 2: unexpected indentation/);
 });
@@ -172,9 +190,12 @@ test('a merge key may name no map, and only one is allowed', () => {
 });
 
 test('documents are divided by --- and ...', () => {
-  assert.deepEqual(parseDocs('a: 1\n---\n\n...\n--- |\nskipped: 1\n--- # note\nb: 2\n').map((d) => d.error ?? d.node.entries[0].key), [
-    'a', 'line 5: content after "---" on the same line', 'b',
-  ]);
+  assert.deepEqual(
+    parseDocs('a: 1\n---\n\n...\n--- |\nskipped: 1\n--- # note\nb: 2\n').map(
+      (d) => d.error ?? d.node.entries[0].key,
+    ),
+    ['a', 'line 5: content after "---" on the same line', 'b'],
+  );
 });
 
 test('a finished value goes to the list or the key it was read for, under its anchor', () => {
@@ -182,9 +203,16 @@ test('a finished value goes to the list or the key it was read for, under its an
   const list = { values: [] };
   toList(list, { anchor: 'a', anchors })({ line: 1, scalar: 'x' });
   toList(list, { anchor: null, anchors })({ line: 2, scalar: 'y' });
-  assert.deepEqual(list.values.map((node) => node.scalar), ['x', 'y']);
+  assert.deepEqual(
+    list.values.map((node) => node.scalar),
+    ['x', 'y'],
+  );
   const map = openMap({ indent: 0, line: 1 }, null);
-  toKey(map, { key: 'k', isQuoted: false, line: 3, anchor: 'b' }, anchors)({ line: 3, scalar: 'z' });
+  toKey(
+    map,
+    { key: 'k', isQuoted: false, line: 3, anchor: 'b' },
+    anchors,
+  )({ line: 3, scalar: 'z' });
   assert.deepEqual(map.entries, [{ key: 'k', line: 3, value: { line: 3, scalar: 'z' } }]);
   assert.deepEqual([...anchors.named.keys()], ['a', 'b']);
 });

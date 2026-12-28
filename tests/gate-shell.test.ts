@@ -55,14 +55,18 @@ test('past 200 substitutions inside each other the reader says it gave up', () =
 });
 
 test('the reader stays quick on a megabyte of anything', { timeout: 10_000 }, () => {
-  for (const unit of ['a ', '"', '$(', ')', '\\', '<<a\n', '`', 'x']) readWords(unit.repeat(1_000_000 / unit.length));
+  for (const unit of ['a ', '"', '$(', ')', '\\', '<<a\n', '`', 'x'])
+    readWords(unit.repeat(1_000_000 / unit.length));
 });
 
 test('a here-string marks the next word to be completed, wherever that is', () => {
   assert.deepEqual(commands('a <<< x y'), [['a', `${HERE}x`, 'y']]);
   assert.deepEqual(commands('a <<<; b'), [['a'], [`${HERE}b`]]);
   assert.deepEqual(commands('a <<< p$(q)'), [[`${HERE}q`], ['a', `${HERE}q`, 'p']]);
-  assert.deepEqual(commands('a <<< $(b <<< c)'), [[`${HERE}b`, `${HERE}c`], ['a', `${HERE}b`, `${HERE}c`]]);
+  assert.deepEqual(commands('a <<< $(b <<< c)'), [
+    [`${HERE}b`, `${HERE}c`],
+    ['a', `${HERE}b`, `${HERE}c`],
+  ]);
   assert.deepEqual(commands('<<< <<< x'), [[`${HERE}x`]]);
 });
 
@@ -81,17 +85,34 @@ test('the collector joins pieces into words and words into commands', () => {
 });
 
 test('words are known as phaseproof, as scripts for a shell, and as a shell that reads input', () => {
-  for (const word of ['phaseproof', '/a/PhaseProof.mjs', 'phaseproof@1.0.3', 'github:x/phaseproof#main']) assert.ok(isPhaseproof(word), word);
+  for (const word of [
+    'phaseproof',
+    '/a/PhaseProof.mjs',
+    'phaseproof@1.0.3',
+    'github:x/phaseproof#main',
+  ])
+    assert.ok(isPhaseproof(word), word);
   assert.ok(!isPhaseproof('phaseproofs'));
   assert.equal(lastPart('/bin/BASH'), 'bash');
-  assert.deepEqual(nestedScripts(['bash', `${HERE}a b`, '-lc', '--', 'c d', '-c', 'not read', 'eval', 'e', 'f']), ['a b', 'c d', 'e f']);
+  assert.deepEqual(
+    nestedScripts(['bash', `${HERE}a b`, '-lc', '--', 'c d', '-c', 'not read', 'eval', 'e', 'f']),
+    ['a b', 'c d', 'e f'],
+  );
   assert.deepEqual(nestedScripts(['sh', '-c']), []);
-  for (const words of [['bash'], ['sudo', 'sh', '-s', 'x'], ['A=1', 'env', 'zsh', '-x']]) assert.ok(readsStdin(words), words.join(' '));
-  for (const words of [['ls'], ['bash', 'a.sh'], ['bash', '-c', 'x'], ['echo', 'sh']]) assert.ok(!readsStdin(words), words.join(' '));
+  for (const words of [['bash'], ['sudo', 'sh', '-s', 'x'], ['A=1', 'env', 'zsh', '-x']])
+    assert.ok(readsStdin(words), words.join(' '));
+  for (const words of [['ls'], ['bash', 'a.sh'], ['bash', '-c', 'x'], ['echo', 'sh']])
+    assert.ok(!readsStdin(words), words.join(' '));
 });
 
 test('an owner action is found through shells, eval, pipes and xargs', () => {
-  for (const command of ['phaseproof approve', 'bash -c "phaseproof approve"', 'echo "phaseproof approve" | sh', 'echo approve | xargs phaseproof', 'eval phaseproof approve']) {
+  for (const command of [
+    'phaseproof approve',
+    'bash -c "phaseproof approve"',
+    'echo "phaseproof approve" | sh',
+    'echo approve | xargs phaseproof',
+    'eval phaseproof approve',
+  ]) {
     assert.equal(ownerWord(command), 'approve', command);
   }
   assert.equal(ownerWord('echo "phaseproof approve"'), null);

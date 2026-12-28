@@ -10,7 +10,10 @@ import { referencesFor, createStopper, runBrowser } from '../src/sim/io';
 import { inContainer, onHost } from '../src/sim/io/browser/container';
 
 test('the image is named by tag and digest, and only for a pinned release', () => {
-  assert.match(imageRef('1.65.2'), /^mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:[0-9a-f]{64}$/);
+  assert.match(
+    imageRef('1.65.2'),
+    /^mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:[0-9a-f]{64}$/,
+  );
   assert.equal(isPinned('1.65.2'), true);
   assert.equal(isPinned('constructor'), false);
   assert.throws(() => pinnedOf('1.0.0'), TypeError);
@@ -43,8 +46,22 @@ const earlier = (t, patch = {}) => {
   const root = tempProject(t);
   mkdirSync(join(root, 'evidence'));
   writeFileSync(join(root, 'evidence/a.png'), 'png');
-  const entry = { kind: 'screenshot', scenario: 's', step: 'step-1', name: 'home', file: 'a.png', sha256: createHash('sha256').update('png').digest('hex'), ...patch };
-  return { into: join(root, 'into'), refs: { dir: root, record: { browser: { mode: 'container' }, evidence: [{ kind: 'video' }, entry] } } };
+  const entry = {
+    kind: 'screenshot',
+    scenario: 's',
+    step: 'step-1',
+    name: 'home',
+    file: 'a.png',
+    sha256: createHash('sha256').update('png').digest('hex'),
+    ...patch,
+  };
+  return {
+    into: join(root, 'into'),
+    refs: {
+      dir: root,
+      record: { browser: { mode: 'container' }, evidence: [{ kind: 'video' }, entry] },
+    },
+  };
 };
 const WANTED = { mode: 'container', scenario: 's', step: 'step-1' };
 
@@ -55,7 +72,10 @@ test('a reference is copied only when its hash and the mode still match', (t) =>
   assert.equal(referencesFor(null, WANTED, good.into), 0);
   const changed = earlier(t, { sha256: 'x' });
   assert.throws(() => referencesFor(changed.refs, WANTED, changed.into), /changed after that run/);
-  assert.throws(() => referencesFor(good.refs, { ...WANTED, mode: 'host' }, good.into), /made in container mode and this run is host/);
+  assert.throws(
+    () => referencesFor(good.refs, { ...WANTED, mode: 'host' }, good.into),
+    /made in container mode and this run is host/,
+  );
   const empty = { ...good.refs, record: { browser: { mode: 'container' }, evidence: [null] } };
   assert.throws(() => referencesFor(empty, WANTED, good.into), TypeError);
   const nameless = earlier(t, { file: 7 });
@@ -76,8 +96,19 @@ const boxMachine = (root, calls, fail) => ({
 
 test('the container is removed whatever fails, and a comma in the path is refused before any call', async (t) => {
   const calls = [];
-  const launch = { listed: {}, raw: 'raw', env: {}, seconds: 1, image: { id: 'i' }, run: 0, refsIn: null };
-  await assert.rejects(inContainer({ ...launch, machine: boxMachine(tempProject(t), calls, 'create') }), /docker create did not finish \(exit 1\): no/);
+  const launch = {
+    listed: {},
+    raw: 'raw',
+    env: {},
+    seconds: 1,
+    image: { id: 'i' },
+    run: 0,
+    refsIn: null,
+  };
+  await assert.rejects(
+    inContainer({ ...launch, machine: boxMachine(tempProject(t), calls, 'create') }),
+    /docker create did not finish \(exit 1\): no/,
+  );
   assert.deepEqual(calls, ['create', 'rm']);
   calls.length = 0;
   const comma = join(tempProject(t), 'a,b');
@@ -90,7 +121,11 @@ test('host mode runs the command in sim/browser/ with the output folder of the s
   const root = tempProject(t);
   mkdirSync(join(root, 'sim/browser'), { recursive: true });
   const launch = { machine: boxMachine(root, []), raw: 'here', env: { PP_TEST: 'a' }, seconds: 30 };
-  const ran = await onHost(launch, [process.execPath, '-e', 'console.log(process.env.PP_OUT, process.env.PP_TEST)']);
+  const ran = await onHost(launch, [
+    process.execPath,
+    '-e',
+    'console.log(process.env.PP_OUT, process.env.PP_TEST)',
+  ]);
   assert.equal(ran.status, 0);
   assert.match(ran.log, /here a/);
   await assert.rejects(onHost(launch, undefined), TypeError);
@@ -106,7 +141,14 @@ test('what the browser left is kept also when the test then fails', async (t) =>
     dir: join(root, 'run'),
     door: { web: 1 },
     listed: {},
-    spec: { mode: 'host', app: { service: 'web', port: 1 }, viewports: {}, first: 'd', seconds: 30, command: [process.execPath, '-e', 'process.exit(3)'] },
+    spec: {
+      mode: 'host',
+      app: { service: 'web', port: 1 },
+      viewports: {},
+      first: 'd',
+      seconds: 30,
+      command: [process.execPath, '-e', 'process.exit(3)'],
+    },
     at: { scenario: 's', label: 'step-1' },
     nextRun: () => 0,
     keep: (entries) => kept.push(entries),
@@ -114,5 +156,8 @@ test('what the browser left is kept also when the test then fails', async (t) =>
   await assert.rejects(runBrowser(context, { test: 'a.spec.mjs' }), /exit 3/);
   assert.equal(kept.length, 1);
   await assert.rejects(runBrowser(context, { test: 'none.mjs' }), /was not found/);
-  await assert.rejects(runBrowser({ ...context, door: {} }, { test: 'a.spec.mjs' }), /not listed under door/);
+  await assert.rejects(
+    runBrowser({ ...context, door: {} }, { test: 'a.spec.mjs' }),
+    /not listed under door/,
+  );
 });

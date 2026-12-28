@@ -16,10 +16,14 @@ const done = (root, ...argv) => {
   return r.out;
 };
 // The same content, spaced another way.
-const respace = (root, file) => writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
+const respace = (root, file) =>
+  writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
 
 test('with two tools installed, taking one out leaves the other in the record and removable', (t) => {
-  for (const [first, second] of [['codex', 'gemini'], ['gemini', 'codex']]) {
+  for (const [first, second] of [
+    ['codex', 'gemini'],
+    ['gemini', 'codex'],
+  ]) {
     const root = gitProject(t);
     done(root, 'install', 'codex');
     done(root, 'install', 'gemini');
@@ -27,7 +31,8 @@ test('with two tools installed, taking one out leaves the other in the record an
     done(root, 'uninstall', first);
     assert.deepEqual(Object.keys(json(root, RECORD).hosts), [second]);
     done(root, 'uninstall', second);
-    for (const left of [RECORD, '.codex', '.gemini']) assert.equal(existsSync(join(root, left)), false, left);
+    for (const left of [RECORD, '.codex', '.gemini'])
+      assert.equal(existsSync(join(root, left)), false, left);
   }
 });
 
@@ -49,7 +54,7 @@ test('a settings file that install made is removed even when it was spaced anoth
   assert.equal(existsSync(join(root, COPILOT)), false);
 });
 
-test('the version install added stays while the file holds something else, and one of the person\'s own always does', (t) => {
+test("the version install added stays while the file holds something else, and one of the person's own always does", (t) => {
   const added = gitProject(t);
   done(added, 'install', 'copilot');
   writeFileSync(join(added, COPILOT), JSON.stringify({ ...json(added, COPILOT), mine: true }));
@@ -80,8 +85,12 @@ test('settings that can no longer be read are left alone and named, and the rest
     const root = gitProject(t);
     done(root, 'install', 'codex');
     writeFileSync(join(root, CODEX), text);
-    assert.match(done(root, 'uninstall', 'codex'), /\.codex\/hooks\.json cannot be read as JSON, so phaseproof's entries were left in place/);
+    assert.match(
+      done(root, 'uninstall', 'codex'),
+      /\.codex\/hooks\.json cannot be read as JSON, so phaseproof's entries were left in place/,
+    );
     assert.equal(read(root, CODEX), text);
-    for (const left of ['AGENTS.md', '.agents', RECORD]) assert.equal(existsSync(join(root, left)), false, left);
+    for (const left of ['AGENTS.md', '.agents', RECORD])
+      assert.equal(existsSync(join(root, left)), false, left);
   }
 });

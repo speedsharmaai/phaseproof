@@ -3,7 +3,37 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { changedLocked, changedSim, currentPhase, findRoot, gateRuns, isActive, loadApproval, loadConfig, loadState, lockedDigest, lockedDigests, lockedTests, phaseDir, proofRequired, roleCall, scopeBudget, scopeChanged, scopeHash, scopeMatches, simDigests, simZone, firstClosed, firstEntry, hookConfigFiles, hostsOther, installedFiles, installedHosts, readHosts, reviewRole } from '../src/phase/io';
+import {
+  changedLocked,
+  changedSim,
+  currentPhase,
+  findRoot,
+  gateRuns,
+  isActive,
+  loadApproval,
+  loadConfig,
+  loadState,
+  lockedDigest,
+  lockedDigests,
+  lockedTests,
+  phaseDir,
+  proofRequired,
+  roleCall,
+  scopeBudget,
+  scopeChanged,
+  scopeHash,
+  scopeMatches,
+  simDigests,
+  simZone,
+  firstClosed,
+  firstEntry,
+  hookConfigFiles,
+  hostsOther,
+  installedFiles,
+  installedHosts,
+  readHosts,
+  reviewRole,
+} from '../src/phase/io';
 
 const project = (files) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pp-phase-')));
@@ -91,16 +121,20 @@ test('every entry under sim/ is in the digests, and a changed one is named', () 
   assert.deepEqual(simDigests(project({})), {});
 });
 
-test('a link under sim/, and sim/ as a link, are recorded as links', {
-  skip: process.platform === 'win32',
-}, () => {
-  const root = project({ 'sim/a': '' });
-  symlinkSync('a', join(root, 'sim/l'));
-  assert.match(simDigests(root)['sim/l'], /^link:/);
-  const other = project({ 'real/a': '' });
-  symlinkSync('real', join(other, 'sim'));
-  assert.deepEqual(simDigests(other), { sim: 'link' });
-});
+test(
+  'a link under sim/, and sim/ as a link, are recorded as links',
+  {
+    skip: process.platform === 'win32',
+  },
+  () => {
+    const root = project({ 'sim/a': '' });
+    symlinkSync('a', join(root, 'sim/l'));
+    assert.match(simDigests(root)['sim/l'], /^link:/);
+    const other = project({ 'real/a': '' });
+    symlinkSync('real', join(other, 'sim'));
+    assert.deepEqual(simDigests(other), { sim: 'link' });
+  },
+);
 
 test('the walk of sim/ stops at its limit and says so', () => {
   const files = Object.fromEntries(Array.from({ length: 1005 }, (_, i) => [`sim/f${i}`, '']));
@@ -140,11 +174,19 @@ test('the hosts record names the tools and the hook files, and says when it is d
   writeFileSync(record, '{');
   assert.deepEqual(readHosts(root), { hosts: {}, damaged: true });
   assert.equal(hostsOther(root), true);
-  const files = [{ path: 'a.json', kind: 'hooks' }, { path: 'b.md', kind: 'skill' }, null, { kind: 'hooks' }];
+  const files = [
+    { path: 'a.json', kind: 'hooks' },
+    { path: 'b.md', kind: 'skill' },
+    null,
+    { kind: 'hooks' },
+  ];
   writeFileSync(record, JSON.stringify({ hosts: { codex: { files }, other: null } }));
   assert.deepEqual(installedHosts(root), ['codex', 'other']);
   assert.deepEqual(hookConfigFiles(root), ['a.json']);
-  assert.deepEqual(installedFiles({ files }).map((file) => file.path), ['a.json', 'b.md']);
+  assert.deepEqual(
+    installedFiles({ files }).map((file) => file.path),
+    ['a.json', 'b.md'],
+  );
   assert.deepEqual(installedFiles(null), []);
 });
 
@@ -152,7 +194,10 @@ test('a review role with a first provider closes its review file', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-first-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, '.phaseproof'), { recursive: true });
-  writeFileSync(join(root, '.phaseproof/config.json'), JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }));
+  writeFileSync(
+    join(root, '.phaseproof/config.json'),
+    JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }),
+  );
   assert.equal(reviewRole(root, 'code').role, 'code-reviewer');
   assert.equal(reviewRole(root, 'design'), undefined);
   assert.equal(firstEntry(root, 'code').provider, 'codex');

@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { approvedProject, put, tempProject } from './helpers';
-import { addedKeys, hasGroup, hooksAt, isSameAsBefore, mergeHooks, pathTo, removeGroups } from '../src/install/merge';
+import {
+  addedKeys,
+  hasGroup,
+  hooksAt,
+  isSameAsBefore,
+  mergeHooks,
+  pathTo,
+  removeGroups,
+} from '../src/install/merge';
 import { codexGroups, installGroups } from '../src/install/host-config';
 import { installHost, uninstallHost } from '../src/install/io';
 import { missingDirs, problemWith } from '../src/install/io/paths';
@@ -19,7 +27,10 @@ test('the hook entry goes after what is there, and the file keeps its other keys
     keep: 1,
     hooks: { preToolUse: [{ a: 1 }, { type: 'command' }], other: [] },
   });
-  assert.equal(merged(null), `${JSON.stringify({ version: 1, hooks: { preToolUse: [groups.preToolUse] } }, null, 2)}\n`);
+  assert.equal(
+    merged(null),
+    `${JSON.stringify({ version: 1, hooks: { preToolUse: [groups.preToolUse] } }, null, 2)}\n`,
+  );
 });
 
 test('a settings file that cannot take the entry is refused with nothing written', () => {
@@ -27,7 +38,10 @@ test('a settings file that cannot take the entry is refused with nothing written
   for (const text of ['[]', '5', 'null', '{"hooks":[]}', '{"hooks":null}']) {
     assert.throws(() => merged(text), /does not have the shape \{"hooks": \{\.\.\.\}\}/, text);
   }
-  assert.throws(() => mergeHooks('[]', { groups, file: 'f', spec: { at: ['mine'] } }), /an object at mine/);
+  assert.throws(
+    () => mergeHooks('[]', { groups, file: 'f', spec: { at: ['mine'] } }),
+    /an object at mine/,
+  );
   assert.throws(() => merged('{"hooks":{"preToolUse":null}}'), /"preToolUse" is not a list/);
 });
 
@@ -41,8 +55,14 @@ test('only the keys install added are named, and an unreadable old file counts a
 test('removing the entry keeps the others and drops what is left empty', () => {
   const config = { keep: 1, hooks: { preToolUse: [{ a: 1 }, groups.preToolUse] } };
   const at = ['hooks'];
-  assert.deepEqual(removeGroups(config, { groups, at }), { keep: 1, hooks: { preToolUse: [{ a: 1 }] } });
-  assert.deepEqual(removeGroups({ keep: 1, hooks: { preToolUse: [groups.preToolUse] } }, { groups, at }), { keep: 1 });
+  assert.deepEqual(removeGroups(config, { groups, at }), {
+    keep: 1,
+    hooks: { preToolUse: [{ a: 1 }] },
+  });
+  assert.deepEqual(
+    removeGroups({ keep: 1, hooks: { preToolUse: [groups.preToolUse] } }, { groups, at }),
+    { keep: 1 },
+  );
   assert.deepEqual(removeGroups({ preToolUse: [groups.preToolUse] }, { groups, at: [] }), {});
   for (const none of [null, undefined, 'x']) {
     assert.deepEqual(removeGroups(config, { groups: none, at }), config);
@@ -52,7 +72,8 @@ test('removing the entry keeps the others and drops what is left empty', () => {
 
 test('a stored path to the hooks that is not a list fails as it did', () => {
   assert.deepEqual(pathTo(['a', 1]), ['a', '1']);
-  for (const at of ['hooks', 5, {}]) assert.throws(() => pathTo(at), /at\.reduce is not a function/);
+  for (const at of ['hooks', 5, {}])
+    assert.throws(() => pathTo(at), /at\.reduce is not a function/);
   assert.throws(() => pathTo(null), /Cannot read properties of null \(reading 'reduce'\)/);
   assert.equal(hooksAt({ a: { b: 2 } }, ['a', 'b']), 2);
   assert.equal(hooksAt(5, ['a']), undefined);
@@ -73,9 +94,15 @@ test('a config counts as before when only the emptied hooks object differs', () 
 
 test('each tool gets its own shape of hook entry, pointing at the plugin', () => {
   const root = join('plugin', 'dir');
-  assert.match(installGroups('gemini', root).BeforeTool.hooks[0].command, /hook\.mjs" --host gemini$/);
+  assert.match(
+    installGroups('gemini', root).BeforeTool.hooks[0].command,
+    /hook\.mjs" --host gemini$/,
+  );
   assert.equal(installGroups('copilot', root).preToolUse.timeoutSec, 30);
-  assert.equal(installGroups('antigravity', root).PreToolUse.matcher, '^(write_file|edit_file|run_command)$');
+  assert.equal(
+    installGroups('antigravity', root).PreToolUse.matcher,
+    '^(write_file|edit_file|run_command)$',
+  );
   assert.match(codexGroups(root).PostToolUse.hooks[0].command, /post\.mjs" --host codex$/);
 });
 

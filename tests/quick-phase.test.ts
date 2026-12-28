@@ -8,9 +8,15 @@ import { approvalFile, gateFile } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 const FAIL_REVIEW = 'VERDICT: FAIL\n- [blocker] scope.md:1 too big\n';
-const SCOPE = '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
+const SCOPE =
+  '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
 function project(t, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
@@ -19,12 +25,17 @@ function project(t, dir = '') {
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
   put(root, 'phases/phase-01-typo/scope.md', SCOPE);
   put(root, 'src/a.test.js', 'test("a", () => { expect(1).toBe(1); });\n');
-  put(root, 'src/b.test.js', 'test("b", () => { expect(2).toBe(2); });\nconst more = "lines to compare";\n');
+  put(
+    root,
+    'src/b.test.js',
+    'test("b", () => { expect(2).toBe(2); });\nconst more = "lines to compare";\n',
+  );
   git(top, 'add', '-A');
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const passCode = (root) => recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
+const passCode = (root) =>
+  recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
 
 test('only the owner makes a phase quick, with approve --quick', (t) => {
   const root = project(t);
@@ -48,8 +59,14 @@ test('a size line in scope.md changes nothing', (t) => {
 test('approving as quick over a failed docs review says so', (t) => {
   const root = project(t);
   put(root, '.phaseproof/reviews/phase-01-docs.md', FAIL_REVIEW);
-  assert.match(cli(root, 'approve', '--quick').out, /Approved as quick even though its docs review failed\./);
-  assert.match(cli(root, 'status').out, /skipped, the owner approved it as quick \(verdict is FAIL\)/);
+  assert.match(
+    cli(root, 'approve', '--quick').out,
+    /Approved as quick even though its docs review failed\./,
+  );
+  assert.match(
+    cli(root, 'status').out,
+    /skipped, the owner approved it as quick \(verdict is FAIL\)/,
+  );
 });
 
 test('without --quick, a scope change after a quick approval needs a docs review; old approvals count as full', (t) => {
@@ -78,5 +95,8 @@ test('approve rejects unknown options and second folders; files do not count as 
   put(root, 'phases/phase-01-notes.md', 'notes');
   assert.equal(cli(root, 'approve', '--quick').code, 0);
   put(root, 'phases/phase-01-a-fix/scope.md', SCOPE);
-  assert.match(cli(root, 'approve', '--quick').err, /phase 01 has 2 folders \(phase-01-a-fix, phase-01-typo\)/);
+  assert.match(
+    cli(root, 'approve', '--quick').err,
+    /phase 01 has 2 folders \(phase-01-a-fix, phase-01-typo\)/,
+  );
 });

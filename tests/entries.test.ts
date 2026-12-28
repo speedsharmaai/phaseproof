@@ -10,7 +10,11 @@ import { cli, put, tempProject } from './helpers';
 const shipped = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const { CLAUDE_PROJECT_DIR: _, ...bare } = process.env;
 const run = (file, cwd, args, env = {}) =>
-  spawnSync(process.execPath, [shipped(file), ...args], { cwd, encoding: 'utf8', env: { ...bare, ...env } });
+  spawnSync(process.execPath, [shipped(file), ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...bare, ...env },
+  });
 
 test('the script works on the project Claude Code names, and the short name on the folder it is in', (t) => {
   const [named, here] = [tempProject(t), tempProject(t)];
@@ -52,16 +56,40 @@ const until = async (isSo, tries = 200) => {
 };
 
 // The gate is killed in a way it cannot answer; the check it started must not run on alone.
-test('a check stops when whoever started it is gone', { skip: process.platform === 'win32' }, async (t) => {
-  const root = tempProject(t);
-  const pidFile = join(root, 'pid');
-  put(root, 'check.cjs', `require('node:fs').writeFileSync('pid', process.pid + ' '); setTimeout(() => {}, 60000);`);
-  put(root, 'parent.cjs', `require('node:child_process').spawn(process.execPath, process.argv.slice(2), { stdio: 'ignore' }); setTimeout(() => {}, 60000);`);
-  const parent = spawn(process.execPath, ['parent.cjs', shipped('scripts/lib/run-check.mjs'), `"${process.execPath}" check.cjs`, '60000'], { cwd: root, stdio: 'ignore' });
-  t.after(() => parent.kill('SIGKILL'));
-  assert.ok(await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').endsWith(' ')), 'the check started');
-  const pid = Number(readFileSync(pidFile, 'utf8'));
-  t.after(() => isAlive(pid) && process.kill(pid, 'SIGKILL'));
-  parent.kill('SIGKILL');
-  assert.ok(await until(() => !isAlive(pid)), 'the check is gone too');
-});
+test(
+  'a check stops when whoever started it is gone',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = tempProject(t);
+    const pidFile = join(root, 'pid');
+    put(
+      root,
+      'check.cjs',
+      `require('node:fs').writeFileSync('pid', process.pid + ' '); setTimeout(() => {}, 60000);`,
+    );
+    put(
+      root,
+      'parent.cjs',
+      `require('node:child_process').spawn(process.execPath, process.argv.slice(2), { stdio: 'ignore' }); setTimeout(() => {}, 60000);`,
+    );
+    const parent = spawn(
+      process.execPath,
+      [
+        'parent.cjs',
+        shipped('scripts/lib/run-check.mjs'),
+        `"${process.execPath}" check.cjs`,
+        '60000',
+      ],
+      { cwd: root, stdio: 'ignore' },
+    );
+    t.after(() => parent.kill('SIGKILL'));
+    assert.ok(
+      await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').endsWith(' ')),
+      'the check started',
+    );
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    t.after(() => isAlive(pid) && process.kill(pid, 'SIGKILL'));
+    parent.kill('SIGKILL');
+    assert.ok(await until(() => !isAlive(pid)), 'the check is gone too');
+  },
+);

@@ -2,16 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { attempt, canonicalJson, deepestResolved, endWithNewline, foldersAbove, foldName, isBelow, isOneOf, isRecord, nfc, parseJson, readOrDefault, samePath, setField, sha256, toForwardSlashes, toLf, visibleText } from '../src/kernel';
+import {
+  attempt,
+  canonicalJson,
+  deepestResolved,
+  endWithNewline,
+  foldersAbove,
+  foldName,
+  isBelow,
+  isOneOf,
+  isRecord,
+  nfc,
+  parseJson,
+  readOrDefault,
+  samePath,
+  setField,
+  sha256,
+  toForwardSlashes,
+  toLf,
+  visibleText,
+} from '../src/kernel';
 
 const fail = () => {
   throw new Error('no');
 };
 
 test('attempt keeps the error, and readOrDefault gives the fallback instead', () => {
-  assert.deepEqual(attempt(() => 1), { ok: true, value: 1 });
+  assert.deepEqual(
+    attempt(() => 1),
+    { ok: true, value: 1 },
+  );
   assert.equal(attempt(fail).error.message, 'no');
-  assert.equal(readOrDefault(() => 1, 2), 1);
+  assert.equal(
+    readOrDefault(() => 1, 2),
+    1,
+  );
   assert.equal(readOrDefault(fail, 2), 2);
 });
 
@@ -88,7 +113,10 @@ const resolver = (failures) => (folder) => {
 
 test('a folder that may not be opened does not hide the ones below that resolve', () => {
   const folders = ['/', '/share', '/share/proj', '/share/proj/docs'];
-  const found = deepestResolved(folders, resolver({ '/share': 'EPERM', '/share/proj/docs': 'EACCES' }));
+  const found = deepestResolved(
+    folders,
+    resolver({ '/share': 'EPERM', '/share/proj/docs': 'EACCES' }),
+  );
   assert.deepEqual(found, { folder: '/share/proj', real: 'real/share/proj' });
   assert.equal(deepestResolved(['/'], resolver({ '/': 'EPERM' })), null);
 });
@@ -97,7 +125,10 @@ test('the walk down ends where nothing below can resolve', () => {
   for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE']) {
     const asked = [];
     const fail = resolver({ '/a': code });
-    const found = deepestResolved(['/', '/a', '/a/b'], (folder) => (asked.push(folder), fail(folder)));
+    const found = deepestResolved(
+      ['/', '/a', '/a/b'],
+      (folder) => (asked.push(folder), fail(folder)),
+    );
     assert.deepEqual(found, { folder: '/', real: 'real/' });
     assert.deepEqual(asked, ['/', '/a']);
   }

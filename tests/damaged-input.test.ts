@@ -15,22 +15,49 @@ import { loadRuns } from '../src/proof/io/runs';
 import { onlineSetup, runProgram, simDrift } from '../src/sim/io';
 import { removeComposeFiles } from '../src/sim/io/environment/records';
 import { stepFound } from '../src/sim/scenarios/step';
-import { cli, cliAsync, commitAll, fakeTool, gitProject, put, readAll, tempProject } from './helpers';
+import {
+  cli,
+  cliAsync,
+  commitAll,
+  fakeTool,
+  gitProject,
+  put,
+  readAll,
+  tempProject,
+} from './helpers';
 
 // Installed hooks have a time limit, and one that runs out of it lets the call through. So these
 // start the real hook with the shortest limit any tool gives it.
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
-const hookAnswer = (root: string, tool_name: string, tool_input: object, ...host: string[]): string => {
-  const input = JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_use_id: 'one', tool_name, tool_input });
+const hookAnswer = (
+  root: string,
+  tool_name: string,
+  tool_input: object,
+  ...host: string[]
+): string => {
+  const input = JSON.stringify({
+    cwd: root,
+    hook_event_name: 'PreToolUse',
+    tool_use_id: 'one',
+    tool_name,
+    tool_input,
+  });
   const env = { ...process.env, CLAUDE_PROJECT_DIR: '' };
-  const r = spawnSync(process.execPath, [HOOK, ...host], { input, env, encoding: 'utf8', timeout: 10_000 });
+  const r = spawnSync(process.execPath, [HOOK, ...host], {
+    input,
+    env,
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
   assert.equal(r.error, undefined);
   return r.stdout;
 };
 // The same limit for a single function. It ends a pattern that would go on for hours.
-const inTime = (run: () => unknown): unknown => runInNewContext('run()', { run }, { timeout: 10_000 });
+const inTime = (run: () => unknown): unknown =>
+  runInNewContext('run()', { run }, { timeout: 10_000 });
 
-const writeAnswer = (root: string): string => hookAnswer(root, 'Write', { file_path: join(root, 'src/a.js'), content: 'x' });
+const writeAnswer = (root: string): string =>
+  hookAnswer(root, 'Write', { file_path: join(root, 'src/a.js'), content: 'x' });
 
 const nested = (levels: number): string => `${'['.repeat(levels)}${']'.repeat(levels)}`;
 const CONFIG = '.phaseproof/config.json';
@@ -45,7 +72,11 @@ const approved = (t: unknown): string => {
   return root;
 };
 
-const edit = (root: string, file: string, change: (held: Record<string, unknown>) => object): void => {
+const edit = (
+  root: string,
+  file: string,
+  change: (held: Record<string, unknown>) => object,
+): void => {
   put(root, file, JSON.stringify(change(JSON.parse(readFileSync(join(root, file), 'utf8')))));
 };
 
@@ -75,7 +106,8 @@ test('a scope with a very long run of the same characters does not hold the hook
 test('a command with a very long run of the same characters is still read', (t) => {
   const root = gitProject(t);
   // Longer commands are not taken apart, and what stands inside brackets is read once per bracket.
-  const inside = (words: string): string => `${'$('.repeat(10)}${words}${')'.repeat(10)}; npx phaseproof approve 01`;
+  const inside = (words: string): string =>
+    `${'$('.repeat(10)}${words}${')'.repeat(10)}; npx phaseproof approve 01`;
   const commands = [
     `${'node phaseproof.mjs sim '.repeat(20_000)}; node phaseproof.mjs sim run --online`,
     inside(`${'@'.repeat(60_000)}/`),
@@ -85,7 +117,10 @@ test('a command with a very long run of the same characters is still read', (t) 
   for (const command of commands) {
     assert.match(hookAnswer(root, 'Bash', { command }), /"deny"/, command.slice(0, 40));
   }
-  assert.equal(inTime(() => ownerAction('node phaseproof.mjs sim '.repeat(20_000))), null);
+  assert.equal(
+    inTime(() => ownerAction('node phaseproof.mjs sim '.repeat(20_000))),
+    null,
+  );
 });
 
 test('a patch with very long lines, empty lines or paths is still read', (t) => {
@@ -106,14 +141,22 @@ test('a patch with very long lines, empty lines or paths is still read', (t) => 
 
 test('a line that switches tests off is found behind any number of brackets', () => {
   const cases = [
-    ['a.test.js', '{ ', "{ skip: true"],
+    ['a.test.js', '{ ', '{ skip: true'],
     ['a.test.js', '{', '} { a, only: true'],
     ['ATest.java', '@Test(', '@Test(a @B, enabled = false'],
     ['ATests.swift', '@Test(', '@Test("x", .disabled'],
   ] as const;
   for (const [file, padding, skip] of cases) {
-    assert.equal(inTime(() => isSkipLine(file, padding.repeat(200_000))), false, padding);
-    assert.equal(inTime(() => isSkipLine(file, `${padding.repeat(200_000)}${skip}`)), true, skip);
+    assert.equal(
+      inTime(() => isSkipLine(file, padding.repeat(200_000))),
+      false,
+      padding,
+    );
+    assert.equal(
+      inTime(() => isSkipLine(file, `${padding.repeat(200_000)}${skip}`)),
+      true,
+      skip,
+    );
   }
   assert.equal(isSkipLine('a.test.js', '{ a } skip: true'), false);
   assert.equal(isSkipLine('ATest.java', '@Test(a) enabled = false'), false);
@@ -124,17 +167,27 @@ test('work that never gets done is ended, and an answer or an error comes throug
     for (;;) Math.random();
   };
   assert.equal(withinTime<string>(100, never, 'late'), 'late');
-  assert.equal(withinTime(5000, () => 'done', 'late'), 'done');
+  assert.equal(
+    withinTime(5000, () => 'done', 'late'),
+    'done',
+  );
   assert.throws(() => withinTime(5000, () => assert.fail('mine'), 'late'), /mine/);
 });
 
 test('a call that takes too long to judge is refused', (t) => {
   const root = gitProject(t);
   const listed = Array.from({ length: 10_000 }, (_, n) => `tests/locked-${n}.test.js`);
-  put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Locked tests:** ${listed.join(', ')}\n`);
+  put(
+    root,
+    'phases/phase-01-auth/scope.md',
+    `# Phase 01\n\n**Locked tests:** ${listed.join(', ')}\n`,
+  );
   const files = Array.from({ length: 10_000 }, (_, n) => `*** Add File: docs/${n}.md\n+x\n`);
   const command = `*** Begin Patch\n${files.join('')}*** Add File: src/a.js\n+x\n*** End Patch`;
-  assert.match(hookAnswer(root, 'apply_patch', { command }, '--host', 'codex'), /took too long, so it is refused/);
+  assert.match(
+    hookAnswer(root, 'apply_patch', { command }, '--host', 'codex'),
+    /took too long, so it is refused/,
+  );
 });
 
 const noPipes = process.platform === 'win32' && 'Windows has no named pipes in a folder';
@@ -166,7 +219,11 @@ test('an approval that cannot be read approves nothing', (t) => {
     assert.equal(isWriteAllowed(root), true);
     put(root, APPROVAL, damaged);
     put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: PASS\n');
-    assert.match(writeAnswer(root), /approvals\/phase-01\.json cannot be read/, damaged.slice(0, 20));
+    assert.match(
+      writeAnswer(root),
+      /approvals\/phase-01\.json cannot be read/,
+      damaged.slice(0, 20),
+    );
     assert.match(cli(root, 'status').out, /approved\s+damaged/);
     assert.match(cli(root, 'doctor').out, /FAIL .*phase-01\.json cannot be read/);
     const gate = cli(root, 'gate', '01');
@@ -181,7 +238,10 @@ test('approving over an approval that cannot be read says what is lost', (t) => 
   const root = approved(t);
   assert.doesNotMatch(cli(root, 'approve', '01').out, /earlier approval/);
   put(root, APPROVAL, '{');
-  assert.match(cli(root, 'approve', '01').out, /The earlier approval could not be read, so .* was not checked/);
+  assert.match(
+    cli(root, 'approve', '01').out,
+    /The earlier approval could not be read, so .* was not checked/,
+  );
 });
 
 const SCOPE = 'phases/phase-01-auth/scope.md';
@@ -190,7 +250,8 @@ const locking = (root: string, ...paths: string[]): string => {
   put(root, LOCKED, "test('a', () => {});\n");
   return put(root, SCOPE, `# Phase 01\n\n**Locked tests:** ${paths.join(', ')}\n`);
 };
-const lockedAnswer = (root: string): string => hookAnswer(root, 'Write', { file_path: join(root, LOCKED), content: 'x' });
+const lockedAnswer = (root: string): string =>
+  hookAnswer(root, 'Write', { file_path: join(root, LOCKED), content: 'x' });
 
 test('a test the scope locks stays closed when the approval cannot be read', (t) => {
   const root = gitProject(t);
@@ -235,7 +296,10 @@ test('a locked test of any size is answered, and one too long to compare is not 
 
 test('a command is recorded also when it takes too long to tell whether code is open', (t) => {
   const root = approved(t);
-  const spellings = Array.from({ length: 200 }, (_, at) => `tests${'/'.repeat(at + 1)}kept.test.js`);
+  const spellings = Array.from(
+    { length: 200 },
+    (_, at) => `tests${'/'.repeat(at + 1)}kept.test.js`,
+  );
   locking(root, ...spellings);
   writeFileSync(join(root, LOCKED), Buffer.alloc(16_000_000, '\r\n'));
   assert.equal(hookAnswer(root, 'Bash', { command: 'ls' }), '');
@@ -289,8 +353,11 @@ test('the flag counts only in the command that runs the script', () => {
 });
 
 test('a name every object has is not a provider, a kind or a command', (t) => {
-  const root = gitProject(t, { providers: { x: { kind: 'constructor' }, y: { kind: 'toString' }, z: { kind: ['http'] } } });
-  for (const name of ['x', 'y', 'z']) assert.match(cli(root, 'allow', name).err, /is not a kind\. Use "http" or "command"/);
+  const root = gitProject(t, {
+    providers: { x: { kind: 'constructor' }, y: { kind: 'toString' }, z: { kind: ['http'] } },
+  });
+  for (const name of ['x', 'y', 'z'])
+    assert.match(cli(root, 'allow', name).err, /is not a kind\. Use "http" or "command"/);
   for (const name of ['__proto__', 'constructor']) {
     assert.match(cli(root, 'allow', name).err, /is not a provider/, name);
     assert.match(cli(root, 'allow', '--remove', name).err, /is not allowed/, name);
@@ -303,7 +370,11 @@ test('a name every object has is not a provider, a kind or a command', (t) => {
 
 test('an outside reviewer gets the brief as it is, whatever dollar signs are in it', async (t) => {
   const tool = fakeTool(t);
-  const script = put(tool.dir, 'echo.cjs', "process.stdout.write('VERDICT: PASS\\n\\n' + process.argv[2]);");
+  const script = put(
+    tool.dir,
+    'echo.cjs',
+    "process.stdout.write('VERDICT: PASS\\n\\n' + process.argv[2]);",
+  );
   const command = [process.execPath, script, '{prompt}'];
   const root = gitProject(t, {
     providers: { mine: { kind: 'command', command, input: 'arg' } },
@@ -314,7 +385,9 @@ test('an outside reviewer gets the brief as it is, whatever dollar signs are in 
   assert.equal(cli(root, 'allow', 'mine').code, 0);
   const r = await cliAsync(root, 'review', 'docs');
   assert.equal(r.code, 0, r.err);
-  const reviews = readdirSync(join(root, '.phaseproof/reviews')).filter((name) => /mine/.test(name));
+  const reviews = readdirSync(join(root, '.phaseproof/reviews')).filter((name) =>
+    /mine/.test(name),
+  );
   assert.equal(reviews.length, 1);
   const text = readFileSync(join(root, '.phaseproof/reviews', `${reviews[0]}`), 'utf8');
   assert.ok(text.includes("replace `$&` and $$ and $' here"), text.slice(0, 400));
@@ -327,7 +400,10 @@ test('a program that is over no longer listens for the end of the run', async (t
   const options = { cwd: tempProject(t), env: process.env, signal: abort.signal };
   assert.equal((await runProgram(process.execPath, ['-e', ''], options)).status, 0);
   assert.equal(added.mock.callCount(), 1);
-  assert.deepEqual(removed.mock.calls[0]?.arguments.slice(0, 2), added.mock.calls[0]?.arguments.slice(0, 2));
+  assert.deepEqual(
+    removed.mock.calls[0]?.arguments.slice(0, 2),
+    added.mock.calls[0]?.arguments.slice(0, 2),
+  );
 });
 
 test('the files that hold keys are removed for every phase, and nothing else is', (t) => {
@@ -337,20 +413,33 @@ test('the files that hold keys are removed for every phase, and nothing else is'
   const keys = ['phase-01-sim.compose.json', 'phase-12-sim.compose.json'].map(held);
   const other = held('phase-01-sim.json');
   removeComposeFiles(root);
-  assert.deepEqual([...keys, other].map((file) => existsSync(file)), [false, false, true]);
+  assert.deepEqual(
+    [...keys, other].map((file) => existsSync(file)),
+    [false, false, true],
+  );
 });
 
 test('a step whose kind is not text is refused', () => {
   const found = (kind: unknown): string =>
-    JSON.stringify(stepFound({ kind, says: 'x' }, { isEarlier: () => false } as never, { label: 'step 1', isPoll: false }));
-  for (const kind of [['run'], ['fault'], 'constructor', 5]) assert.match(found(kind), /must be one of/);
+    JSON.stringify(
+      stepFound({ kind, says: 'x' }, { isEarlier: () => false } as never, {
+        label: 'step 1',
+        isPoll: false,
+      }),
+    );
+  for (const kind of [['run'], ['fault'], 'constructor', 5])
+    assert.match(found(kind), /must be one of/);
 });
 
 test('a run record that names a file in another folder is refused', (t) => {
   const root = tempProject(t);
   const record = (name: unknown, label: unknown): void => {
     const scenarios = [{ name, steps: [{ label }] }];
-    put(root, '.phaseproof/runs/sim/a.json', JSON.stringify({ seal: {}, scenarios, fingerprint: {}, sim: {} }));
+    put(
+      root,
+      '.phaseproof/runs/sim/a.json',
+      JSON.stringify({ seal: {}, scenarios, fingerprint: {}, sim: {} }),
+    );
   };
   const load = () => loadRuns(root, { runs: ['a', 'a', 'a'] });
   record('order-placed', '1');
@@ -384,7 +473,9 @@ test('a damaged record of an installed tool is named, and uninstall then takes n
     const root = gitProject(t);
     assert.equal(cli(root, 'install', 'codex').code, 0);
     edit(root, '.phaseproof/approvals/hosts.json', (held) =>
-      JSON.parse(JSON.stringify(held), (_key, value) => (value?.kind === 'hooks' ? { ...value, ...damage } : value)),
+      JSON.parse(JSON.stringify(held), (_key, value) =>
+        value?.kind === 'hooks' ? { ...value, ...damage } : value,
+      ),
     );
     const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
     assert.match(cli(root, 'status').out, /hosts\s+codex, NOT IN PLACE/);
@@ -400,21 +491,31 @@ test('a damaged record of an installed tool is named, and uninstall then takes n
 test('the online run and drift say that sim.json is missing instead of crashing', async (t) => {
   const root = tempProject(t);
   const isRefusal = (error: unknown): boolean =>
-    error instanceof Error && error.constructor.name === 'SimRefusal' && /sim\.json was not found/.test(error.message);
+    error instanceof Error &&
+    error.constructor.name === 'SimRefusal' &&
+    /sim\.json was not found/.test(error.message);
   assert.throws(() => simDrift(root, [], () => {}), isRefusal);
-  await assert.rejects(onlineSetup(root, () => {}, { terminal: () => true }), isRefusal);
+  await assert.rejects(
+    onlineSetup(root, () => {}, { terminal: () => true }),
+    isRefusal,
+  );
 });
 
 const isRoot = process.platform === 'win32' || process.getuid?.() === 0;
-test('an install stopped by a file it may not write puts the others back', { skip: isRoot && 'file modes are not enforced here' }, (t) => {
-  const root = gitProject(t);
-  const rules = put(root, 'AGENTS.md', 'mine\n');
-  chmodSync(rules, 0o444);
-  const r = cli(root, 'install', 'codex');
-  assert.equal(r.code, 1);
-  assert.equal(readFileSync(rules, 'utf8'), 'mine\n');
-  for (const left of ['.codex', '.agents', '.phaseproof/approvals/hosts.json']) assert.equal(existsSync(join(root, left)), false, left);
-});
+test(
+  'an install stopped by a file it may not write puts the others back',
+  { skip: isRoot && 'file modes are not enforced here' },
+  (t) => {
+    const root = gitProject(t);
+    const rules = put(root, 'AGENTS.md', 'mine\n');
+    chmodSync(rules, 0o444);
+    const r = cli(root, 'install', 'codex');
+    assert.equal(r.code, 1);
+    assert.equal(readFileSync(rules, 'utf8'), 'mine\n');
+    for (const left of ['.codex', '.agents', '.phaseproof/approvals/hosts.json'])
+      assert.equal(existsSync(join(root, left)), false, left);
+  },
+);
 
 test('an install whose write fails half way puts every file back, and names one it cannot', (t) => {
   const root = gitProject(t);
@@ -422,7 +523,14 @@ test('an install whose write fails half way puts every file back, and names one 
   assert.equal(cli(root, 'install', 'gemini').code, 0);
   // Without .git, where git may still be tidying up after the commit.
   const held = (): string =>
-    readdirSync(root).filter((name) => name !== '.git').map((name) => (name.includes('.md') ? readFileSync(join(root, name), 'utf8') : `${name}\n${readAll(join(root, name))}`)).join('\n');
+    readdirSync(root)
+      .filter((name) => name !== '.git')
+      .map((name) =>
+        name.includes('.md')
+          ? readFileSync(join(root, name), 'utf8')
+          : `${name}\n${readAll(join(root, name))}`,
+      )
+      .join('\n');
   const before = held();
   const { hosts } = JSON.parse(readFileSync(join(root, HOSTS), 'utf8'));
   const install = { host: 'codex', files: planFor(root, 'codex'), hosts } as const;
@@ -438,17 +546,26 @@ test('an install whose write fails half way puts every file back, and names one 
       failed.push(file);
       emptied(file);
     };
-    assert.throws(() => writeHost(root, install, failsOnce), /the disk is full\. Everything written so far was put back/, target);
+    assert.throws(
+      () => writeHost(root, install, failsOnce),
+      /the disk is full\. Everything written so far was put back/,
+      target,
+    );
     assert.equal(held(), before, target);
   }
-  const failsAlways = (file: string, text: string): void => (file === join(root, HOSTS) ? emptied(file) : writeFileSync(file, text));
-  assert.throws(() => writeHost(root, install, failsAlways), /could not be put back: .*hosts\.json$/);
+  const failsAlways = (file: string, text: string): void =>
+    file === join(root, HOSTS) ? emptied(file) : writeFileSync(file, text);
+  assert.throws(
+    () => writeHost(root, install, failsAlways),
+    /could not be put back: .*hosts\.json$/,
+  );
   assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
   assert.equal(existsSync(join(root, '.codex')), false);
   const first = gitProject(t);
   rmSync(join(first, '.phaseproof/approvals'), { recursive: true, force: true });
   const inFirst = { ...install, files: planFor(first, 'codex'), hosts: {} };
-  const failsLast = (file: string, text: string): void => (file === join(first, HOSTS) ? assert.fail('full') : writeFileSync(file, text));
+  const failsLast = (file: string, text: string): void =>
+    file === join(first, HOSTS) ? assert.fail('full') : writeFileSync(file, text);
   assert.throws(() => writeHost(first, inFirst, failsLast), /was put back/);
   assert.equal(existsSync(join(first, '.phaseproof/approvals')), false);
 });

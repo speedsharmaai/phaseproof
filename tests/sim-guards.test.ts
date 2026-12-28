@@ -53,10 +53,25 @@ const startRig = (t, healthyAfterMs) => {
     clock.now += 10_000;
     t.mock.timers.tick(1000);
   };
-  const machine = { root: tempProject(t), docker: { sync, run: async () => answer('') }, stopper: { settle } };
+  const machine = {
+    root: tempProject(t),
+    docker: { sync, run: async () => answer('') },
+    stopper: { settle },
+  };
   const journal = { record: () => ({ reasons: [] }), save: () => {} };
   const manifest = { services: { app: { health: 'healthcheck' } } };
-  return { clock, up: { machine, project: 'pp-x', abort: new AbortController(), seconds: 60, manifest, out: () => {}, journal } };
+  return {
+    clock,
+    up: {
+      machine,
+      project: 'pp-x',
+      abort: new AbortController(),
+      seconds: 60,
+      manifest,
+      out: () => {},
+      journal,
+    },
+  };
 };
 
 test('a service is given the seconds sim.json says to become healthy', async (t) => {
@@ -67,7 +82,10 @@ test('a service is given the seconds sim.json says to become healthy', async (t)
 
 test('a service still starting after those seconds ends the start', async (t) => {
   const { clock, up } = startRig(t, Infinity);
-  await assert.rejects(startAndWait(up, 'f.json'), /service app was still starting after 60 seconds/);
+  await assert.rejects(
+    startAndWait(up, 'f.json'),
+    /service app was still starting after 60 seconds/,
+  );
   assert.equal(clock.now, 70_000);
 });
 
@@ -78,7 +96,10 @@ test('a condition that holds only after the time the scenario allows does not pa
     clock.now += 1500;
     return { status: 0, stdout: '', stderr: '' };
   };
-  const context = { machine: { root: tempProject(t), stopper: createStopper(() => {}), docker: { run } }, file: 'f.json' };
+  const context = {
+    machine: { root: tempProject(t), stopper: createStopper(() => {}), docker: { run } },
+    file: 'f.json',
+  };
   const step = { within: 1, poll: { kind: 'run', service: 'app', argv: ['x'] } };
   await assert.rejects(wait(context, step, {}), /held, but after the 1 seconds/);
 });

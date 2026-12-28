@@ -52,8 +52,13 @@ test('the steps remove the file with the keys, undo faults, stamp the record, te
   steps.get('stamp')();
   assert.ok(JSON.parse(readFileSync(recordFile(root), 'utf8')).interrupted);
   const left = steps.get('teardown')();
-  assert.ok(calls.some((call) => call.startsWith('rm -f -v pp-x')), 'the probe');
-  assert.ok(calls.filter((call) => call.includes('label=com.docker.compose.project=pp-x')).length >= 4);
+  assert.ok(
+    calls.some((call) => call.startsWith('rm -f -v pp-x')),
+    'the probe',
+  );
+  assert.ok(
+    calls.filter((call) => call.includes('label=com.docker.compose.project=pp-x')).length >= 4,
+  );
   assert.equal(left, 1, 'what could not be removed is counted');
   steps.get('worktree')();
   assert.deepEqual(done, ['faults interrupt', 'worktree']);

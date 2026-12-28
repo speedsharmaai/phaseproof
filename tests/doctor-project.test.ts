@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { doctor } from '../src/install/io';
 import { cli, FAIL, PASS, put, tempProject, approvedProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
 function project(t, scope = SCOPE) {
   const root = tempProject(t);
@@ -60,13 +65,23 @@ test('doctor flags scope gaps, bad locked tests, stale approvals and an ignored 
 
 test('doctor outside git, untracked, and with a lost base', (t) => {
   const plain = tempProject(t);
-  assert.match(levels(doctor(plain, { node: '22.1.0' })), /warn this folder is not a git repository[\s\S]*warn this project is not tracked/);
+  assert.match(
+    levels(doctor(plain, { node: '22.1.0' })),
+    /warn this folder is not a git repository[\s\S]*warn this project is not tracked/,
+  );
   const root = project(t);
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   cli(root, 'approve');
   const a = join(root, '.phaseproof/approvals/phase-01.json');
-  put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify({ ...JSON.parse(readFileSync(a, 'utf8')), base: 'b'.repeat(40) }));
-  assert.match(levels(doctor(root, { node: '22.1.0' })), /approval's base commit bbbbbbbbbbbb is gone/);
+  put(
+    root,
+    '.phaseproof/approvals/phase-01.json',
+    JSON.stringify({ ...JSON.parse(readFileSync(a, 'utf8')), base: 'b'.repeat(40) }),
+  );
+  assert.match(
+    levels(doctor(root, { node: '22.1.0' })),
+    /approval's base commit bbbbbbbbbbbb is gone/,
+  );
 });
 
 test('doctor accepts a Done when list, checks its own hooks file, and names a broken config', (t) => {
@@ -100,13 +115,22 @@ test('doctor survives a phases file and reports a block and a changed config', (
 
 test('doctor flags an empty Goal', (t) => {
   const root = project(t, '# Phase 01\n\n**Goal:**\n\n**Done when:** d\n');
-  assert.match(levels(doctor(root, { node: '22.1.0' })), /warn \*\*Goal:\*\* in scope\.md of phase 01 is empty/);
+  assert.match(
+    levels(doctor(root, { node: '22.1.0' })),
+    /warn \*\*Goal:\*\* in scope\.md of phase 01 is empty/,
+  );
 });
 
 test('doctor warns when a setting forces every subagent onto one model', (t) => {
   const root = approvedProject(t);
-  const warned = (env) => doctor(root, { node: '22.1.0', env }).some((f) => f.level === 'warn' && /MODEL_FORCE/.test(f.text));
-  assert.equal(warned({ CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }), true);
+  const warned = (env) =>
+    doctor(root, { node: '22.1.0', env }).some(
+      (f) => f.level === 'warn' && /MODEL_FORCE/.test(f.text),
+    );
+  assert.equal(
+    warned({ CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }),
+    true,
+  );
   assert.equal(warned({ CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '0' }), false);
   assert.equal(warned({}), false);
 });

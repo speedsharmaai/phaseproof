@@ -6,7 +6,9 @@ import { doctor } from '../src/install/io';
 import { cli, git, gitProject, put, tempProject } from './helpers';
 
 const said = (root, options = {}) =>
-  doctor(root, { node: '22.1.0', env: {}, ...options }).map((f) => `${f.level} ${f.text}`).join('\n');
+  doctor(root, { node: '22.1.0', env: {}, ...options })
+    .map((f) => `${f.level} ${f.text}`)
+    .join('\n');
 
 test('the plugin folder comes from CLAUDE_PLUGIN_ROOT when Claude Code sets it', (t) => {
   const root = gitProject(t);
@@ -24,7 +26,8 @@ test('the plugin folder comes from CLAUDE_PLUGIN_ROOT when Claude Code sets it',
 
 test('a forced model set to 0 or false in any letter case is not forced', (t) => {
   const root = gitProject(t);
-  const forced = (value) => /MODEL_FORCE is set/.test(said(root, { env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: value } }));
+  const forced = (value) =>
+    /MODEL_FORCE is set/.test(said(root, { env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: value } }));
   assert.deepEqual(['1', 'true', '0', 'false', 'FALSE', ''].filter(forced), ['1', 'true']);
 });
 
@@ -55,7 +58,9 @@ test('a repository with no commit yet is named', (t) => {
 test('roles are called fine only when nothing is wrong with them', (t) => {
   const right = gitProject(t, { roles: { builder: { model: 'sonnet' } } });
   assert.match(said(right), /^ok roles in config\.json/m);
-  const wrong = gitProject(t, { roles: { builder: { model: 'sonnet' }, nobody: { model: 'opus' } } });
+  const wrong = gitProject(t, {
+    roles: { builder: { model: 'sonnet' }, nobody: { model: 'opus' } },
+  });
   assert.match(said(wrong), /approve refuses it until it is fixed/);
   assert.doesNotMatch(said(wrong), /^ok roles in config\.json/m);
 });

@@ -8,7 +8,11 @@ const read = (path: string): string =>
 
 test('every planted bug still finds its line, once, and changes it', () => {
   for (const { what, file, now, planted } of BUGS) {
-    assert.equal(timesIn(read(file), now), 1, `${what}: tooling/planted.ts has an old line of ${file}`);
+    assert.equal(
+      timesIn(read(file), now),
+      1,
+      `${what}: tooling/planted.ts has an old line of ${file}`,
+    );
     assert.notEqual(planted, now, what);
   }
 });

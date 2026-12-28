@@ -143,7 +143,10 @@ test('a write is judged by what it reaches', (t) => {
   for (const [file, expected] of cases) {
     assert.equal(kindOf(judgeFile(closed, 'claude', file)), expected, file);
   }
-  assert.equal(kindOf(judgeFile(closed, 'codex', '.phaseproof/reviews/phase-01-docs.md')), 'record-file');
+  assert.equal(
+    kindOf(judgeFile(closed, 'codex', '.phaseproof/reviews/phase-01-docs.md')),
+    'record-file',
+  );
 });
 
 test('a hard link to a document or a state file is not one', (t) => {

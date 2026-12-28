@@ -26,10 +26,17 @@ const machine = (root, answer) => {
   return { root, docker, calls };
 };
 
-const box = (service, State) => ({ Id: `id-${service}`, Config: { Labels: { 'com.docker.compose.service': service } }, State });
+const box = (service, State) => ({
+  Id: `id-${service}`,
+  Config: { Labels: { 'com.docker.compose.service': service } },
+  State,
+});
 const healthy = { Status: 'running', Health: { Status: 'healthy' } };
 test('the probe reads only its own lines and runs in a container named for the project', async () => {
-  assert.deepEqual(readProbe('noise\n  https=blocked\r\ndns=open\nhost=maybe\n'), { https: 'blocked', dns: 'open' });
+  assert.deepEqual(readProbe('noise\n  https=blocked\r\ndns=open\nhost=maybe\n'), {
+    https: 'blocked',
+    dns: 'open',
+  });
   const m = machine('/x', () => ({ status: 1, stdout: 'https=blocked\n', stderr: 'boom' }));
   const probe = await runProbe(m.docker, { project: 'p', hostPort: '1', doorPort: 2 });
   assert.deepEqual(probe, { results: { https: 'blocked' }, error: 'boom' });
@@ -39,7 +46,9 @@ test('the probe reads only its own lines and runs in a container named for the p
 });
 test('a docker call that does not finish is tried once more and then is an error', (t) => {
   let calls = 0;
-  const once = machine(tempProject(t), () => (calls++ ? ok('x') : { status: 1, stdout: '', stderr: 'slow' }));
+  const once = machine(tempProject(t), () =>
+    calls++ ? ok('x') : { status: 1, stdout: '', stderr: 'slow' },
+  );
   assert.equal(must(once, ['ps', '-a']).stdout, 'x');
   const never = machine(tempProject(t), () => ({ status: 1, stdout: '', stderr: 'slow' }));
   assert.throws(() => must(never, ['ps', '-a']), /docker ps -a did not finish \(exit 1\): slow/);
@@ -58,13 +67,29 @@ test('a bind is clean only inside sim/ with no link on the way', { skip: POSIX }
   assert.equal(isCleanBind(root, undefined), false);
 });
 
-const seal = (over) => judgeSeal({ containers: [], network: null, project: 'p', door: {}, images: {}, volumes: {}, isCleanBind: () => false, ...over });
+const seal = (over) =>
+  judgeSeal({
+    containers: [],
+    network: null,
+    project: 'p',
+    door: {},
+    images: {},
+    volumes: {},
+    isCleanBind: () => false,
+    ...over,
+  });
 
 test('a seal with nothing inspected is not sealed, and each reason reads as a sentence', () => {
   const judged = seal({});
   assert.equal(judged.sealed, false);
-  assert.deepEqual(judged.reasons.map(reasonText), ['the network p_sealed does not exist', 'no container was created, so there is nothing to inspect']);
-  assert.equal(reasonText({ container: 'c', service: 's', reason: 'r' }), 'service s (container c) r');
+  assert.deepEqual(judged.reasons.map(reasonText), [
+    'the network p_sealed does not exist',
+    'no container was created, so there is nothing to inspect',
+  ]);
+  assert.equal(
+    reasonText({ container: 'c', service: 's', reason: 'r' }),
+    'service s (container c) r',
+  );
   assert.throws(() => seal({ containers: [{ ...box('app', healthy), Mounts: 5 }] }), TypeError);
   const bad = seal({ containers: [{ ...box('app', healthy), Mounts: 'x' }] });
   assert.match(bad.reasons.map((r) => r.reason).join('\n'), /has a mount of type undefined/);

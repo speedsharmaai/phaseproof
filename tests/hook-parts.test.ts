@@ -7,7 +7,15 @@ import { respond as afterTool } from '../src/cli/io/post-tool';
 import { respond as onStop } from '../src/cli/io/stop';
 import { context, respond as onSession } from '../src/cli/io/session';
 import { adapterFor } from '../src/cli/adapter';
-import { blockerLines, clip, cut, failedRunLines, failingResults, scopeNote, taskInProgress } from '../src/cli/session-words';
+import {
+  blockerLines,
+  clip,
+  cut,
+  failedRunLines,
+  failingResults,
+  scopeNote,
+  taskInProgress,
+} from '../src/cli/session-words';
 
 test('each host has an adapter and an unknown name has none', () => {
   for (const name of ['claude', 'codex', 'copilot', 'gemini', 'antigravity']) {

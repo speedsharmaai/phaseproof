@@ -11,8 +11,14 @@ import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-const SCOPE = '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
+const git = (root, ...args) =>
+  spawnSync(
+    'git',
+    ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, encoding: 'utf8' },
+  );
+const SCOPE =
+  '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
 const REVIEW = '.phaseproof/reviews/phase-01-code.md';
 function project(t, scope = SCOPE, dir = '') {
   const top = tempProject(t);
@@ -27,7 +33,16 @@ function project(t, scope = SCOPE, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const saveReview = (root, text = PASS) => post(JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: put(root, REVIEW, text) } }), root);
+const saveReview = (root, text = PASS) =>
+  post(
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Write',
+      tool_input: { file_path: put(root, REVIEW, text) },
+    }),
+    root,
+  );
 
 test('editing tracked code after the review was saved refuses the gate and names the file', (t) => {
   const root = project(t);
@@ -38,7 +53,10 @@ test('editing tracked code after the review was saved refuses the gate and names
   put(root, 'src/app.js', 'export const app = 3;\n');
   const r = cli(root, 'gate');
   assert.equal(r.code, 1);
-  assert.match(r.err, /code changed after the code review was saved: src\/app\.js\. Review the current code again/);
+  assert.match(
+    r.err,
+    /code changed after the code review was saved: src\/app\.js\. Review the current code again/,
+  );
   saveReview(root);
   assert.equal(cli(root, 'gate').code, 0);
 });
@@ -54,10 +72,15 @@ test('reverting or deleting reviewed code also counts as a change; docs and phas
   put(root, 'docs/learnings.md', '- learned\n');
   assert.equal(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS).changed.length, 0);
   git(root, 'checkout', '--', 'src/app.js');
-  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS).changed, ['src/app.js']);
+  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS).changed, [
+    'src/app.js',
+  ]);
   rmSync(join(root, 'src/app.js'));
   rmSync(join(root, 'src/new.js'));
-  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS), { changed: ['src/app.js', 'src/new.js'], fresh: [] });
+  assert.deepEqual(reviewDrift(root, '01', readJson(approvalFile(root, '01')), PASS), {
+    changed: ['src/app.js', 'src/new.js'],
+    fresh: [],
+  });
 });
 
 test('staging or committing reviewed code is not a change; a new untracked file only warns', (t) => {
@@ -83,7 +106,10 @@ test('a review saved without the Write tool, or replaced since it was recorded, 
   put(root, REVIEW, PASS);
   let r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /code changes made after the code review were not compared: there is no record of the code it saw/);
+  assert.match(
+    r.out,
+    /code changes made after the code review were not compared: there is no record of the code it saw/,
+  );
   rmSync(gateFile(root, '01'));
   saveReview(root);
   put(root, 'src/app.js', 'changed after\n');
@@ -161,7 +187,10 @@ test('a reviewed untracked file that changes afterwards refuses the gate', (t) =
   put(root, 'src/feature.js', 'export const f = 1;\n');
   saveReview(root);
   put(root, 'src/feature.js', 'export const f = 2;\n');
-  assert.match(cli(root, 'gate').err, /code changed after the code review was saved: src\/feature\.js\. Review the current code again\. If a check, formatter or build wrote these files/);
+  assert.match(
+    cli(root, 'gate').err,
+    /code changed after the code review was saved: src\/feature\.js\. Review the current code again\. If a check, formatter or build wrote these files/,
+  );
 });
 
 test('a failed fingerprint says why at the gate', (t) => {
@@ -173,7 +202,10 @@ test('a failed fingerprint says why at the gate', (t) => {
   writeJson(approvalFile(root, '01'), a);
   const r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /git could not list the code that differs from the approval's base ffffffffffff/);
+  assert.match(
+    r.out,
+    /git could not list the code that differs from the approval's base ffffffffffff/,
+  );
 });
 
 test('a fingerprint survives being written and read back', (t) => {
@@ -212,17 +244,27 @@ test('a tracked file that only starts to differ after the review refuses the gat
   put(root, 'src/app.js', 'export const app = 2;\n');
   saveReview(root);
   put(root, 'src/other.js', 'export const o = 2;\n');
-  assert.match(cli(root, 'gate').err, /code changed after the code review was saved: src\/other\.js\./);
+  assert.match(
+    cli(root, 'gate').err,
+    /code changed after the code review was saved: src\/other\.js\./,
+  );
 });
 
-test('a recorded review with code that cannot be read now refuses the gate', { skip: process.platform === 'win32' }, (t) => {
-  const root = project(t);
-  cli(root, 'approve');
-  put(root, 'src/app.js', 'export const app = 2;\n');
-  saveReview(root);
-  put(root, 'src/odd\nname.js', 'x');
-  assert.match(cli(root, 'gate').err, /code could not be compared with the code review: git could not list or read the code/);
-});
+test(
+  'a recorded review with code that cannot be read now refuses the gate',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const root = project(t);
+    cli(root, 'approve');
+    put(root, 'src/app.js', 'export const app = 2;\n');
+    saveReview(root);
+    put(root, 'src/odd\nname.js', 'x');
+    assert.match(
+      cli(root, 'gate').err,
+      /code could not be compared with the code review: git could not list or read the code/,
+    );
+  },
+);
 
 test('files hidden from git diff are named at the gate', (t) => {
   const root = project(t);
@@ -235,5 +277,8 @@ test('files hidden from git diff are named at the gate', (t) => {
   git(root, 'update-index', '--assume-unchanged', 'src/other.js');
   const r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /assume-unchanged or skip-worktree are not compared with the review: src\/other\.js/);
+  assert.match(
+    r.out,
+    /assume-unchanged or skip-worktree are not compared with the review: src\/other\.js/,
+  );
 });
