@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSecrets, envFiles } from '../src/sim/io';
-import { makeRedactor, ordinary, setField, textValue, variants } from '../src/kernel';
+import { makeRedactor, ordinary, setField, textValue, variants, isRecord } from '../src/kernel';
 import { parseEnv } from '../src/sim';
 import { render } from '../src/proof/page/render';
 import { esc } from './proof-calls';
@@ -24,10 +24,10 @@ import { checkOut, writeReport, writeSingle } from './proof-calls';
 import { crc32, zip } from '../src/proof/zip';
 import { parseProofArgs } from '../src/proof/args';
 import { proofFile } from '../src/proof/io/record';
-import { put, readAll, tempProject, range } from './helpers';
+import { put, readAll, tempProject, range, parsed } from './helpers';
 import { PROOF, ask, assets, folder, page, proof, proofRig } from './proof-rig';
 import type { Model, Step } from '../src/proof/model';
-import { must } from './guards';
+import { must, dig } from './guards';
 import { reportCase, reportStep } from './records';
 
 const count = (text: string, part: string) => text.split(part).length - 1;
@@ -104,7 +104,10 @@ test('a planted secret in a response body, a log line and a request header is in
   const config = join(rig.root, '.phaseproof/config.json');
   writeFileSync(
     config,
-    JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), checks: ['node print.mjs'] }),
+    JSON.stringify({
+      ...parsed(readFileSync(config, 'utf8'), isRecord),
+      checks: ['node print.mjs'],
+    }),
   );
   assert.equal(rig.bench.cli(rig.root, 'approve', '01').code, 0);
   assert.equal(rig.bench.cli(rig.root, 'check').code, 0);
@@ -146,10 +149,11 @@ test('evidence that no longer matches its hash is not shown, and the case says s
   });
   assert.equal((await proof(rig)).code, 0);
   const record = readFileSync(proofFile(rig.root, '01'), 'utf8');
-  const compared = JSON.parse(
+  const compared = parsed(
     readFileSync(join(rig.root, '.phaseproof/runs/phase-01-compare.json'), 'utf8'),
+    isRecord,
   );
-  const cache = join(rig.root, '.phaseproof/cache/sim', compared.runs[2]);
+  const cache = join(rig.root, '.phaseproof/cache/sim', textValue(dig(compared, 'runs', '2')));
   const before = assets(rig.root);
   appendFileSync(join(cache, 'evidence', 'shots.step-1.screenshot.heading.png'), 'x');
   appendFileSync(join(cache, 'health', 'step-1.json'), ' ');
@@ -166,7 +170,7 @@ test('evidence that no longer matches its hash is not shown, and the case says s
     /What this step saw is no longer on disk as the run recorded it, so it is not shown/,
   );
 
-  rmSync(join(rig.root, '.phaseproof/runs/sim', `${compared.runs[0]}.json`));
+  rmSync(join(rig.root, '.phaseproof/runs/sim', `${textValue(dig(compared, 'runs', '0'))}.json`));
   const gone = await proof(rig, '--no-run');
   assert.match(gone.err, /the record of run phase-01-before-[0-9a-f]+ is missing or damaged/);
 });
@@ -197,7 +201,7 @@ test('a run that fails is reported as FAILED with its reason, the command exits 
   const html = page(rig.root);
   assert.ok(html.includes('<strong>FAILED</strong>') && html.includes('class="verdict fail"'));
   assert.ok(html.includes('It failed: expected status 200, got 500'));
-  assert.equal(JSON.parse(readFileSync(proofFile(rig.root, '01'), 'utf8')).result, 'fail');
+  assert.equal(parsed(readFileSync(proofFile(rig.root, '01'), 'utf8'), isRecord)['result'], 'fail');
 
   const bare = await proofRig(t, { approve: false });
   assert.match((await proof(bare)).err, /phase 01 is not approved/);
@@ -258,8 +262,9 @@ test('--single-file holds the pictures and video inside the page, and refuses ov
     one.includes('src="data:image/png;base64,') && one.includes('src="data:video/webm;base64,'),
   );
   assert.ok(!one.includes('src="assets/'));
-  const compared = JSON.parse(
+  const compared = parsed(
     readFileSync(join(rig.root, '.phaseproof/runs/phase-01-compare.json'), 'utf8'),
+    isRecord,
   );
   const report = writeReport(rig.root, '01', compared);
   assert.throws(

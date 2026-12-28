@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { approvedProject, cliAsync, put, tempProject } from './helpers';
+import { approvedProject, cliAsync, put, tempProject, parsed, isList } from './helpers';
 import { MANIFEST, clone, fakeDocker } from './sim-fake';
 import { benchOf } from './bench';
 import { sealedNetwork } from '../src/sim';
@@ -10,8 +10,8 @@ import { projectName } from '../src/sim/io';
 import { dockerDiagnostics as diagnose } from '../src/sim/io';
 import type { FakeCall } from './bench';
 import type { DockerResult } from '../src/sim';
-import { first } from './guards';
-import { setField } from '../src/kernel';
+import { first, dig, checked } from './guards';
+import { setField, isRecord } from '../src/kernel';
 
 // With no fake, the docker on PATH.
 const diagnostics = (root: string, fake: FakeCall | null = null) =>
@@ -64,11 +64,12 @@ test('sim up gives compose its own project name and both compose files, then cre
 test("the compose model that runs has no published ports except the door's", async (t) => {
   const { root, bench } = simProject(t);
   await bench.cliAsync(root, 'sim', 'up');
-  const model = JSON.parse(
+  const model = parsed(
     readFileSync(join(root, '.phaseproof/cache/phase-01-sim.compose.json'), 'utf8'),
+    isRecord,
   );
-  assert.equal(model.services.app.ports, undefined);
-  assert.equal(model.services.door.ports.length, 1);
+  assert.equal(checked(dig(model, 'services', 'app'), isRecord)['ports'], undefined);
+  assert.equal(checked(dig(model, 'services', 'door', 'ports'), isList).length, 1);
 });
 
 test('two projects get two compose project names, and one project always gets the same', (t) => {
@@ -94,7 +95,9 @@ test('a service that never becomes healthy ends the run with its last 20 log lin
   assert.match(r.err, /Everything was removed/);
   assert.ok(fake.calls.some((c) => c.startsWith('rm -f -v')));
   assert.equal(
-    JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')).sealed,
+    parsed(readFileSync(join(root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'), isRecord)[
+      'sealed'
+    ],
     false,
   );
 });

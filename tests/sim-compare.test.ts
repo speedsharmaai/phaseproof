@@ -8,7 +8,7 @@ import { describe, judge, normalise } from '../src/sim';
 import { compareScenario } from '../src/sim/io';
 import { parseRunArgs } from '../src/sim';
 import { runOnce, simRun } from '../src/sim/io';
-import { setField, sha256, textValue } from '../src/kernel';
+import { setField, sha256, textValue, parseJson } from '../src/kernel';
 import { git, tempProject } from './helpers';
 import { HEALTH, edit, request, scenario, simRig, type RigOptions } from './sim-run-fake';
 import type { Run } from '../src/sim/compare/captures';
@@ -282,7 +282,7 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
   );
   assert.equal(record.scenarios[0]?.steps[0]?.ok, true);
   const file = join(rig.root, '.phaseproof/runs/sim', `${record.run}.json`);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(record)));
+  assert.deepEqual(parseJson(readFileSync(file, 'utf8')), parseJson(JSON.stringify(record)));
   assert.doesNotMatch(readFileSync(file, 'utf8'), /swordfish|"ok":true,"secret/);
   assert.equal(
     sha256(readFileSync(join(dir, 'health', 'step-1.json'), 'utf8')),

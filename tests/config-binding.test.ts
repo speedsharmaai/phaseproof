@@ -8,7 +8,7 @@ import { approvalFile } from '../src/phase';
 import { configHash } from '../src/phase/io';
 import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
-import { cli, PASS, put, tempProject } from './helpers';
+import { cli, PASS, put, tempProject, parsed } from './helpers';
 import { checked, dig, reasonOf, without } from './guards';
 import { isRecord } from '../src/kernel';
 
@@ -61,7 +61,10 @@ test('changing the checks or doc paths after approval closes code and refuses th
     /checks or doc paths in \.phaseproof\/config\.json changed since phase 01 was approved/,
   );
   assert.match(cli(root, 'status').out, /stale, checks or doc paths changed since approval/);
-  writeJson(config, { ...JSON.parse(original), docPaths: ['docs/', 'phases/', 'design/', 'src/'] });
+  writeJson(config, {
+    ...parsed(original, isRecord),
+    docPaths: ['docs/', 'phases/', 'design/', 'src/'],
+  });
   assert.match(cli(root, 'gate').err, /changed since phase 01 was approved/);
   writeFileSync(config, original);
   assert.equal(cli(root, 'gate').code, 0);

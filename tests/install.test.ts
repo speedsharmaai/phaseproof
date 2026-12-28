@@ -18,7 +18,7 @@ import { codexSkill } from '../src/install';
 import { codexSkills, hostProblems } from '../src/install/io';
 import { installedHosts } from '../src/phase/io';
 import { formatHosts, hostsTable } from '../src/install';
-import { cli, commitAll, git, gitProject, parsed, put, tempProject } from './helpers';
+import { cli, commitAll, git, gitProject, parsed, put, tempProject, isList } from './helpers';
 import { isRecord, textValue } from '../src/kernel';
 import { checked, dig, listOfKind, mapOfKind, must, reasonOf, without } from './guards';
 
@@ -45,10 +45,16 @@ test('install shows what it will write, writes the three kinds of file, and reco
   assert.match(r.out, /nothing in your home folder/);
   assert.match(r.out, /trusted project/);
   assert.match(r.out, /phaseproof allow claude/);
-  const config = JSON.parse(readFileSync(hooksFile(root), 'utf8'));
-  assert.equal(config.hooks.PreToolUse.length, 1);
-  assert.match(config.hooks.PreToolUse[0].hooks[0].command, /^node ".*hook\.mjs" --host codex$/);
-  assert.match(config.hooks.PostToolUse[0].hooks[0].command, /post\.mjs" --host codex$/);
+  const config = parsed(readFileSync(hooksFile(root), 'utf8'), isRecord);
+  assert.equal(checked(dig(config, 'hooks', 'PreToolUse'), isList).length, 1);
+  assert.match(
+    textValue(dig(config, 'hooks', 'PreToolUse', '0', 'hooks', '0', 'command')),
+    /^node ".*hook\.mjs" --host codex$/,
+  );
+  assert.match(
+    textValue(dig(config, 'hooks', 'PostToolUse', '0', 'hooks', '0', 'command')),
+    /post\.mjs" --host codex$/,
+  );
   assert.match(
     readFileSync(join(root, 'AGENTS.md'), 'utf8'),
     /<!-- phaseproof:begin -->[\s\S]*<!-- phaseproof:end -->/,
@@ -76,7 +82,13 @@ test('install then uninstall leaves git status clean, and installing twice write
   assert.equal(second.code, 0);
   assert.match(second.out, /already installed/);
   assert.equal(status(root), once);
-  assert.equal(JSON.parse(readFileSync(hooksFile(root), 'utf8')).hooks.PreToolUse.length, 1);
+  assert.equal(
+    checked(
+      dig(parsed(readFileSync(hooksFile(root), 'utf8'), isRecord), 'hooks', 'PreToolUse'),
+      isList,
+    ).length,
+    1,
+  );
   assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8').split('phaseproof:begin').length, 2);
   const u = cli(root, 'uninstall', 'codex');
   assert.equal(u.code, 0, u.err);
@@ -93,10 +105,13 @@ test('an existing hooks.json keeps its other hooks, and comes back byte for byte
   put(root, '.codex/hooks.json', mine);
   commitAll(root);
   assert.equal(cli(root, 'install', 'codex').code, 0);
-  const config = JSON.parse(readFileSync(hooksFile(root), 'utf8'));
-  assert.equal(config.hooks.PreToolUse.length, 2);
-  assert.equal(config.hooks.PreToolUse[0].hooks[0].command, 'echo mine');
-  assert.equal(config.other, 1);
+  const config = parsed(readFileSync(hooksFile(root), 'utf8'), isRecord);
+  assert.equal(checked(dig(config, 'hooks', 'PreToolUse'), isList).length, 2);
+  assert.equal(
+    textValue(dig(config, 'hooks', 'PreToolUse', '0', 'hooks', '0', 'command')),
+    'echo mine',
+  );
+  assert.equal(config['other'], 1);
   assert.equal(cli(root, 'uninstall', 'codex').code, 0);
   assert.equal(readFileSync(hooksFile(root), 'utf8'), mine);
   assert.equal(status(root), '');
@@ -117,8 +132,8 @@ test('an AGENTS.md with no trailing newline, and one that is empty, come back by
 
 test('things the user edited are kept and named, and phaseproof still takes out its own part', (t) => {
   const root = installed(t);
-  const config = JSON.parse(readFileSync(hooksFile(root), 'utf8'));
-  config.hooks.PostToolUse.push({
+  const config = parsed(readFileSync(hooksFile(root), 'utf8'), isRecord);
+  checked(dig(config, 'hooks', 'PostToolUse'), isList).push({
     matcher: 'Bash',
     hooks: [{ type: 'command', command: 'echo mine' }],
   });

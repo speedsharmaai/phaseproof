@@ -8,6 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { clean, exampleNames, inTmp, parseArgs, prepare } from './e2e/prepare-example.mjs';
 import { PREPARE_EXAMPLE } from './places';
 import type { Prepare } from './e2e/prepare-example.mjs';
+import { parsed } from './helpers';
+import { isRecord } from '../src/kernel';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const PREPARE = PREPARE_EXAMPLE;
@@ -59,10 +61,11 @@ test('a prepared copy is a git repo with one commit, phaseproof on, and phase 01
   const status = sh(dir, process.execPath, SCRIPT, 'status');
   assert.match(status.stdout, /approved\s+yes/);
   assert.match(status.stdout, /docs review\s+pass/);
-  const approval = JSON.parse(
+  const approval = parsed(
     readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+    isRecord,
   );
-  assert.equal(approval.base, gitOut(dir, 'rev-parse', 'HEAD'));
+  assert.equal(approval['base'], gitOut(dir, 'rev-parse', 'HEAD'));
   assert.ok(!existsSync(join(dir, 'node_modules')));
 });
 
@@ -70,10 +73,11 @@ test('with --patch the patch is a second commit and the approval base stays at t
   const dir = prepared(t, 'orders', { patch: 'planted/rounding.patch' });
   const log = gitOut(dir, 'log', '--format=%s').split('\n');
   assert.deepEqual(log, ['planted: rounding.patch', 'example: orders']);
-  const approval = JSON.parse(
+  const approval = parsed(
     readFileSync(join(dir, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+    isRecord,
   );
-  assert.equal(approval.base, gitOut(dir, 'rev-parse', 'HEAD~1'));
+  assert.equal(approval['base'], gitOut(dir, 'rev-parse', 'HEAD~1'));
   assert.match(readFileSync(join(dir, 'src/total.mjs'), 'utf8'), /cents \+= thousandthsToCents/);
 });
 

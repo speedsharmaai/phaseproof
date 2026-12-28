@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { put, tempProject } from './helpers';
+import { put, tempProject, parsed, isList } from './helpers';
 import {
   startedBy,
   dockerArgs,
@@ -77,9 +77,9 @@ test('a reconnected container must be on the sealed network alone and answer to 
 test('the ledger writes the faults that are on at every change and logs each one', (t) => {
   const root = tempProject(t);
   const ledger = createLedger(root);
-  const saved = () => JSON.parse(readFileSync(faultFile(root), 'utf8'));
+  const saved = () => parsed(readFileSync(faultFile(root), 'utf8'), isList);
   const first = ledger.begin({ action: 'stop', service: 'db' }, 's');
-  assert.equal(saved()[0].id, first.id);
+  assert.equal(dig(saved(), '0', 'id'), first.id);
   const second = ledger.begin({ action: 'drop', api: 'pay', mapping: 'm' }, 's');
   ledger.drop(second);
   assert.equal(saved().length, 1);

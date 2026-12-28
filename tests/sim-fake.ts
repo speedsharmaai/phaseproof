@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { isRecord, setField } from '../src/kernel';
 import { DOOR_DIGEST, type DockerResult } from '../src/sim';
 import { isList, parsed } from './helpers';
+import { isNumber, isText, listOfKind, mapOfKind, optional, shape } from './guards';
 
 type State = { Status: string; ExitCode?: number; Health?: { Status: string } };
 
@@ -26,16 +27,31 @@ export type Network = Record<string, unknown>;
 
 export type Stack = { containers: Container[]; network: Network };
 
+const isLabels = mapOfKind(isText);
+const isTexts = listOfKind(isText);
+const isRecords = listOfKind(isRecord);
+const isMapOfRecords = mapOfKind(isRecord);
+const isPorts = optional(mapOfKind(listOfKind(shape({ HostIp: isText, HostPort: isText }))));
+const isState = optional(
+  shape({
+    Status: isText,
+    ExitCode: optional(isNumber),
+    Health: optional(shape({ Status: isText })),
+  }),
+);
+
 export const isContainer = (value: unknown): value is Container =>
   isRecord(value) &&
   [value['Id'], value['Name'], value['Image']].every((field) => typeof field === 'string') &&
   isRecord(value['Config']) &&
-  isRecord(value['Config']['Labels']) &&
-  isList(value['Config']['Env']) &&
+  isLabels(value['Config']['Labels']) &&
+  isTexts(value['Config']['Env']) &&
   isRecord(value['HostConfig']) &&
-  isList(value['Mounts']) &&
+  isRecords(value['Mounts']) &&
   isRecord(value['NetworkSettings']) &&
-  isRecord(value['NetworkSettings']['Networks']);
+  isMapOfRecords(value['NetworkSettings']['Networks']) &&
+  isPorts(value['NetworkSettings']['Ports']) &&
+  isState(value['State']);
 
 const isStack = (value: unknown): value is Stack =>
   isRecord(value) &&

@@ -20,7 +20,7 @@ import {
   withDefaults,
   unclear,
 } from '../src/sim';
-import { makeRedactor, MAX_SECRETS, ordinary } from '../src/kernel';
+import { makeRedactor, MAX_SECRETS, ordinary, parseJson } from '../src/kernel';
 import { MAX_ENV_FILES, collectSecrets } from '../src/sim/io';
 import { proofFile, writeProof, judgeProof } from '../src/proof/io/record';
 import { sealedFacts, type Compared } from '../src/proof/record';
@@ -1390,7 +1390,7 @@ test('proof takes no --online, and the record of an online run is not sealed', a
     { ref: 'head', images: {}, names: [], online },
     () => {},
   );
-  const approval = JSON.parse(
+  const approval = parseJson(
     readFileSync(join(rig.root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
   );
   writeProof(rig.root, approval, compared([made, made, made]));

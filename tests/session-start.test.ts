@@ -3,9 +3,10 @@ import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { context, respond } from '../src/cli/io/session';
-import { cli, put, tempProject } from './helpers';
+import { cli, put, tempProject, parsed } from './helpers';
 import { readFileSync } from 'node:fs';
-import { textValue } from '../src/kernel';
+import { textValue, isRecord } from '../src/kernel';
+import { dig } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -63,8 +64,11 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
     /Code is closed: phase 01 scope changed after it was approved\. The owner runs \/phaseproof:approve 01 --quick again/,
   );
   assert.equal(
-    JSON.parse(respond(JSON.stringify({ cwd: root, source: 'compact' }), '')).hookSpecificOutput
-      .hookEventName,
+    dig(
+      parsed(respond(JSON.stringify({ cwd: root, source: 'compact' }), ''), isRecord),
+      'hookSpecificOutput',
+      'hookEventName',
+    ),
     'SessionStart',
   );
   put(root, '.phaseproof/state.json', JSON.stringify({ version: 1, phase: { x: 1 } }));
@@ -74,8 +78,9 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
 });
 
 test('session context is re-injected on fork as well', () => {
-  const hooks = JSON.parse(
+  const hooks = parsed(
     readFileSync(join(import.meta.dirname, '..', 'hooks', 'hooks.json'), 'utf8'),
+    isRecord,
   );
-  assert.match(hooks.hooks.SessionStart[0].matcher, /\bfork\b/);
+  assert.match(textValue(dig(hooks, 'hooks', 'SessionStart', '0', 'matcher')), /\bfork\b/);
 });

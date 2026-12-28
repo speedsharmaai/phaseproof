@@ -4,7 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { respond } from '../src/cli/io/pre-tool';
-import { cli, tempProject } from './helpers';
+import { cli, tempProject, parsed } from './helpers';
+import { dig } from './guards';
+import { isRecord, textValue } from '../src/kernel';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const input = (root: string, file: string) =>
@@ -28,9 +30,12 @@ test('silent when allowed', (t) => {
 test('emits a deny decision for blocked code', (t) => {
   const root = tempProject(t);
   cli(root, 'init');
-  const out = JSON.parse(respond(input(root, join(root, 'src/a.js')), ''));
-  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
-  assert.match(out.hookSpecificOutput.permissionDecisionReason, /^phaseproof: phase 01/);
+  const out = parsed(respond(input(root, join(root, 'src/a.js')), ''), isRecord);
+  assert.equal(dig(out, 'hookSpecificOutput', 'permissionDecision'), 'deny');
+  assert.match(
+    textValue(dig(out, 'hookSpecificOutput', 'permissionDecisionReason')),
+    /^phaseproof: phase 01/,
+  );
 });
 
 test('CLAUDE_PROJECT_DIR wins over cwd', (t) => {

@@ -13,8 +13,9 @@ import {
 import { join } from 'node:path';
 import { context, records } from '../src/cli/io/session';
 import { respond as post } from '../src/cli/io/post-tool';
-import { approvedProject, cli, FAIL, PASS, put, tempProject, waitFor } from './helpers';
-import { textValue } from '../src/kernel';
+import { approvedProject, cli, FAIL, PASS, put, tempProject, waitFor, parsed } from './helpers';
+import { textValue, isRecord } from '../src/kernel';
+import { dig } from './guards';
 
 const reapprove = (root: string) => {
   put(root, '.phaseproof/reviews/phase-01-docs.md', `${PASS}\nre-reviewed with tasks.md\n`);
@@ -141,7 +142,7 @@ test('blockers and a failing run say so when code was edited after them, without
     },
   );
   assert.match(
-    JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
+    textValue(dig(parsed(r.stdout, isRecord), 'hookSpecificOutput', 'additionalContext')),
     /code was edited after this review/,
   );
 });

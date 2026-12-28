@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { doctor } from '../src/install/io';
-import { cli, FAIL, PASS, put, tempProject, approvedProject } from './helpers';
+import { cli, FAIL, PASS, put, tempProject, approvedProject, parsed } from './helpers';
+import { isRecord } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -77,7 +78,7 @@ test('doctor outside git, untracked, and with a lost base', (t) => {
   put(
     root,
     '.phaseproof/approvals/phase-01.json',
-    JSON.stringify({ ...JSON.parse(readFileSync(a, 'utf8')), base: 'b'.repeat(40) }),
+    JSON.stringify({ ...parsed(readFileSync(a, 'utf8'), isRecord), base: 'b'.repeat(40) }),
   );
   assert.match(
     levels(doctor(root, { node: '22.1.0' })),

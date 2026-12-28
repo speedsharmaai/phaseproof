@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { approvedProject, cli, gitProject, put, tempProject } from './helpers';
+import { approvedProject, cli, gitProject, put, tempProject, parsed } from './helpers';
 import { respond as afterTool } from '../src/cli/io/post-tool';
 import { respond as onStop } from '../src/cli/io/stop';
 import { context, respond as onSession } from '../src/cli/io/session';
@@ -16,7 +16,8 @@ import {
   scopeNote,
   taskInProgress,
 } from '../src/cli/session-words';
-import { textValue } from '../src/kernel';
+import { textValue, isRecord } from '../src/kernel';
+import { dig } from './guards';
 
 test('each host has an adapter and an unknown name has none', () => {
   for (const name of ['claude', 'codex', 'copilot', 'gemini', 'antigravity']) {
@@ -81,7 +82,9 @@ test('the stop reminder names three failed checks at most', (t) => {
   const root = gitProject(t, { checks: failing });
   assert.equal(cli(root, 'approve').code, 0);
   assert.equal(cli(root, 'check').code, 1);
-  const { reason } = JSON.parse(onStop(JSON.stringify({ cwd: root }), root));
+  const reason = textValue(
+    dig(parsed(onStop(JSON.stringify({ cwd: root }), root), isRecord), 'reason'),
+  );
   assert.match(reason, /exit\(3\)/);
   assert.doesNotMatch(reason, /exit\(4\)/);
 });

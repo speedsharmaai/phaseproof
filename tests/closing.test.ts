@@ -19,7 +19,7 @@ import { openingNotes, planNotes, roleNotes } from '../src/closing/approval-note
 import { proofNote } from '../src/closing/proof-note';
 import { Refusal, refuse } from '../src/closing/refusal';
 import { signedCodeReviewers } from '../src/closing/signed';
-import { isRecord, textValue } from '../src/kernel';
+import { isRecord, textValue, parseJson } from '../src/kernel';
 import { dig } from './guards';
 
 const refused = (run: () => unknown, words: RegExp) =>
@@ -269,7 +269,7 @@ test('checks are run and recorded, and none configured is refused', (t) => {
   assert.equal(checkResults(root, '01')[0]?.code, 0);
   assert.equal(
     dig(
-      JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), 'utf8')),
+      parseJson(readFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), 'utf8')),
       'phase',
     ),
     '01',

@@ -19,7 +19,7 @@ import { field, isRecord, setField, sha256, textValue } from '../src/kernel';
 import { parsed, put, tempProject, waitFor } from './helpers';
 import type { DockerResult } from '../src/sim';
 import type { NoiseRule } from '../src/sim/environment/manifest-types';
-import { first, last, must, portOf, without } from './guards';
+import { first, last, must, portOf, without, dig } from './guards';
 import { manifestOf, type Context } from './sim-calls';
 
 const read = (rel: string) =>
@@ -562,7 +562,7 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
   const text = readFileSync(join(ctx.dir, 'flow', 'step-1.json'), 'utf8');
   assert.equal(sha256(text), first(result.steps)['hash']);
   assert.doesNotMatch(text, /sk-live|swordfish99/);
-  assert.equal(JSON.parse(text).capture.id, 'abc');
+  assert.equal(dig(parsed(text, isRecord), 'capture', 'id'), 'abc');
   assert.doesNotMatch(JSON.stringify(result), /abc"|token|swordfish/);
 });
 

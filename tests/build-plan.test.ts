@@ -11,7 +11,7 @@ import {
   strays,
   testSources,
 } from '../tooling/plan.ts';
-import { textValue } from '../src/kernel';
+import { textValue, parseJson } from '../src/kernel';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -79,9 +79,9 @@ test('a file no entry builds is removed only if git tracks it or coverage left i
 test('a bundled test keeps the location of its source file', () => {
   const file = join(ROOT, 'tests', 'a.test.mjs');
   const found = sourceLocation(file);
-  assert.equal(JSON.parse(textValue(found['import.meta.url'])), pathToFileURL(file).href);
-  assert.equal(JSON.parse(textValue(found['import.meta.filename'])), file);
-  assert.equal(JSON.parse(textValue(found['import.meta.dirname'])), join(ROOT, 'tests'));
+  assert.equal(parseJson(textValue(found['import.meta.url'])), pathToFileURL(file).href);
+  assert.equal(parseJson(textValue(found['import.meta.filename'])), file);
+  assert.equal(parseJson(textValue(found['import.meta.dirname'])), join(ROOT, 'tests'));
 });
 
 test('the repository root is the folder above tooling/', () => {

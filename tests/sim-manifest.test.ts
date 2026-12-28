@@ -7,10 +7,10 @@ import { MANIFEST, clone } from './sim-fake';
 import { ManifestError, checkManifest, formatProblems } from '../src/sim';
 import { loadManifest } from '../src/sim/io';
 import { must } from './guards';
-import { textValue } from '../src/kernel';
+import { textValue, parseJson } from '../src/kernel';
 
 const read = (rel: string) =>
-  JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+  parseJson(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
 const keys = (m: unknown) => checkManifest(m).map((p) => p.key);
 
 test('the template, the orders example and a minimal manifest are valid', () => {

@@ -12,14 +12,17 @@ import {
   PASS,
   put,
   replyServer,
+  parsed,
 } from './helpers';
 import { proof, proofRig } from './proof-rig';
+import { isRecord } from '../src/kernel';
 
 const CONFIG = '.phaseproof/config.json';
 const APPROVAL = '.phaseproof/approvals/phase-01.json';
 const RECORD = '.phaseproof/runs/phase-01-code-review.json';
 const OUTSIDE = '.phaseproof/reviews/phase-01-code.ollama.md';
-const read = (root: string, file: string) => JSON.parse(readFileSync(join(root, file), 'utf8'));
+const read = (root: string, file: string) =>
+  parsed(readFileSync(join(root, file), 'utf8'), isRecord);
 const change = (root: string, file: string, patch: object) =>
   writeFileSync(join(root, file), JSON.stringify({ ...read(root, file), ...patch }));
 const succeeds = (r: ReturnType<typeof cli>) => assert.equal(r.code, 0, r.err + r.out);

@@ -2,10 +2,12 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { approvedProject, cliAsync, put } from './helpers';
+import { approvedProject, cliAsync, put, parsed } from './helpers';
 import { benchOf } from './bench';
 import { checkManifest } from '../src/sim';
 import { yamlOf } from '../src/sim';
+import { dig, checked } from './guards';
+import { isRecord } from '../src/kernel';
 
 const SPEC =
   'openapi: 3.0.3\npaths:\n  /v1/pay:\n    post:\n      responses:\n        "201":\n          content:\n            application/json:\n              examples:\n                ok:\n                  value: { id: p1, status: ok }\n';
@@ -39,7 +41,8 @@ function project(t: TestContext, entries: readonly object[] = []) {
   );
   return root;
 }
-const written = (root: string) => JSON.parse(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
+const written = (root: string) =>
+  parsed(readFileSync(join(root, 'sim/sim.json'), 'utf8'), isRecord);
 
 test('init reads the compose services through docker, picks the door and says what is missing', async (t) => {
   const root = project(t);
@@ -48,12 +51,12 @@ test('init reads the compose services through docker, picks the door and says wh
   const r = await bench.cliAsync(root, 'sim', 'init');
   assert.equal(r.code, 0, r.err);
   const m = written(root);
-  assert.deepEqual(m.compose, ['docker-compose.yml']);
-  assert.deepEqual(m.services.job, { health: 'exit0' });
-  assert.deepEqual(m.services.mongo, { health: 'healthcheck' });
-  assert.deepEqual(m.services.cron, {});
+  assert.deepEqual(m['compose'], ['docker-compose.yml']);
+  assert.deepEqual(dig(m, 'services', 'job'), { health: 'exit0' });
+  assert.deepEqual(dig(m, 'services', 'mongo'), { health: 'healthcheck' });
+  assert.deepEqual(dig(m, 'services', 'cron'), {});
   assert.deepEqual(
-    m.door,
+    m['door'],
     { app: 3000 },
     'the stub publishes 4010 but the app depends on it, so the door fronts only the app',
   );
@@ -93,7 +96,7 @@ test('with no compose file the infrastructure comes from the stack map, pinned, 
   const r = await cliAsync(root, 'sim', 'init');
   assert.equal(r.code, 0, r.err);
   const m = written(root);
-  assert.deepEqual(Object.keys(m.services), ['postgres', 'redis']);
+  assert.deepEqual(Object.keys(checked(m['services'], isRecord)), ['postgres', 'redis']);
   const overlay = readFileSync(join(root, 'sim/compose.sim.yml'), 'utf8');
   assert.match(overlay, /image: "postgres:17\.12-alpine"/);
   assert.match(overlay, /POSTGRES_PASSWORD: "sim"/);
@@ -113,17 +116,18 @@ test('--mock writes stubs from the spec and points the app at the mock in the ov
     readFileSync(join(root, 'sim/compose.sim.yml'), 'utf8'),
     /app:\n {4}networks: \["sealed"\]\n {4}environment:\n {6}PAY_URL: "http:\/\/mock-pay:8080"/,
   );
-  assert.deepEqual(written(root).mocks.pay, {
+  assert.deepEqual(dig(written(root), 'mocks', 'pay'), {
     service: 'mock-pay',
     port: 8080,
     spec: 'openapi/pay.yaml',
     env: { app: 'PAY_URL' },
   });
-  const stub = JSON.parse(
+  const stub = parsed(
     readFileSync(join(root, 'sim/mocks/pay/mappings/post-v1-pay.json'), 'utf8'),
+    isRecord,
   );
-  assert.deepEqual(stub.request, { method: 'POST', urlPath: '/v1/pay' });
-  assert.equal(stub.response.status, 201);
+  assert.deepEqual(stub['request'], { method: 'POST', urlPath: '/v1/pay' });
+  assert.equal(dig(stub, 'response', 'status'), 201);
   assert.equal(
     readFileSync(join(root, 'docker-compose.yml'), 'utf8'),
     'services: {}\n',

@@ -22,6 +22,8 @@ import {
   unsignedStart,
 } from '../src/phase/io';
 import { must } from './guards';
+import { parsed } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
 
 const RECORDS = fileURLToPath(new URL('./fixtures/records/', import.meta.url));
 
@@ -33,7 +35,7 @@ const projectOf = (version: string) => {
 };
 
 const written = (root: string) =>
-  JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'));
+  parsed(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'), isRecord);
 
 for (const version of ['0.4.0', '0.9.0', '1.0.2']) {
   test(`an approval of ${version} still matches its scope, config and locked tests`, () => {
@@ -41,11 +43,11 @@ for (const version of ['0.4.0', '0.9.0', '1.0.2']) {
     const record = written(root);
     assert.equal(currentPhase(root), '01');
     assert.deepEqual(loadApproval(root, '01'), record);
-    assert.equal(scopeMatches(root, '01', record.scopeHash), true);
+    assert.equal(scopeMatches(root, '01', textValue(record['scopeHash'])), true);
     assert.equal(scopeChanged(root, '01'), false);
     assert.deepEqual(changedLocked(root, '01'), []);
     // 0.4 did not sign the config yet.
-    assert.equal(record.configHash ?? configHash(root), configHash(root));
+    assert.equal(record['configHash'] ?? configHash(root), configHash(root));
   });
 
   test(`a config of ${version} is read, with the keys this version does not know`, () => {

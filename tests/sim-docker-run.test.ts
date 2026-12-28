@@ -1,4 +1,4 @@
-import { waitFor } from './helpers';
+import { waitFor, parsed, isList } from './helpers';
 // Real Docker, opt-in like sim-docker.test.ts: PHASEPROOF_DOCKER_TESTS=1. The Ubuntu CI job runs the RabbitMQ template against a bare
 // container and `sim run order-placed` on the orders example. The full compare (three stacks) is local-only: tests/e2e/compare-timing.ts.
 import { test } from 'node:test';
@@ -20,7 +20,12 @@ import { benchOf } from './bench';
 import { playScenario } from './sim-calls';
 import { checkScenario } from '../src/sim';
 import { projectName } from '../src/sim/io';
-import { first } from './guards';
+import { first, dig, checked, listOfKind, shape, optional } from './guards';
+import { isRecord, textValue } from '../src/kernel';
+const isScenario = shape({
+  steps: listOfKind(isRecord),
+  cleanup: optional(listOfKind(isRecord)),
+});
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip =
@@ -74,11 +79,12 @@ test(
         'ping',
       ).status === 0;
     await waitFor(answers, 120_000, 'rabbitmq answering');
-    const scenario = JSON.parse(
+    const scenario = parsed(
       readFileSync(
         fileURLToPath(new URL('../templates/scenarios/rabbitmq-roundtrip.json', import.meta.url)),
         'utf8',
       ),
+      isScenario,
     );
     assert.deepEqual(
       checkScenario(scenario, {
@@ -132,18 +138,20 @@ test(
     const records = readdirSync(join(dir, '.phaseproof/runs/sim'));
     assert.equal(records.length, 1);
     const text = readFileSync(join(dir, '.phaseproof/runs/sim', first(records)), 'utf8');
-    const record = JSON.parse(text);
-    assert.equal(record.counts, true, record.why.join());
-    assert.equal(record.fingerprint.before, record.fingerprint.after);
-    assert.deepEqual([record.seal.start.sealed, record.seal.end.sealed], [true, true]);
-    assert.match(record.images.app.id, /^sha256:[0-9a-f]{64}$/);
-    const cache = join(dir, '.phaseproof/cache/sim', record.run, 'order-placed');
-    const placed = JSON.parse(readFileSync(join(cache, 'step-1.json'), 'utf8'));
-    const message = JSON.parse(readFileSync(join(cache, 'step-3.json'), 'utf8'));
-    assert.equal(message.seen.value.orderId, placed.seen.json.id);
-    assert.ok(
-      !text.includes(placed.seen.json.id),
-      'the record holds no body, so not the order id either',
+    const record = parsed(text, isRecord);
+    assert.equal(record['counts'], true, checked(record['why'], isList).join());
+    const fingerprint = checked(record['fingerprint'], isRecord);
+    assert.equal(fingerprint['before'], fingerprint['after']);
+    assert.deepEqual(
+      [dig(record, 'seal', 'start', 'sealed'), dig(record, 'seal', 'end', 'sealed')],
+      [true, true],
     );
+    assert.match(textValue(dig(record, 'images', 'app', 'id')), /^sha256:[0-9a-f]{64}$/);
+    const cache = join(dir, '.phaseproof/cache/sim', textValue(record['run']), 'order-placed');
+    const placed = parsed(readFileSync(join(cache, 'step-1.json'), 'utf8'), isRecord);
+    const message = parsed(readFileSync(join(cache, 'step-3.json'), 'utf8'), isRecord);
+    const orderId = textValue(dig(placed, 'seen', 'json', 'id'));
+    assert.equal(dig(message, 'seen', 'value', 'orderId'), orderId);
+    assert.ok(!text.includes(orderId), 'the record holds no body, so not the order id either');
   },
 );

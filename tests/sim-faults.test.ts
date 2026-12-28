@@ -973,8 +973,10 @@ test(
     assert.deepEqual(await run.exited, { code: 130, sig: null });
     assert.match(
       String(
-        JSON.parse(readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'))
-          .interrupted,
+        parsed(
+          readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'),
+          isRecord,
+        )['interrupted'],
       ),
       /^\d{4}-/,
       readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8') +

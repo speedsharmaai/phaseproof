@@ -23,7 +23,7 @@ import { readEnv } from '../src/stack';
 import { reading, scanStack, scanStats } from './stack-calls';
 import { asyncApi, entriesIn, isExpected, isStackFile, openApi, reasonIn } from './stack-calls';
 import { field, isRecord, textValue } from '../src/kernel';
-import { first, last, must } from './guards';
+import { first, last, must, checked, isText, listOfKind } from './guards';
 
 const readCompose = reading(stack.readCompose);
 const readComposer = reading(stack.readComposer);
@@ -694,7 +694,10 @@ test('phaseproof stack: prints the map, writes stack.json, runs twice the same, 
   const second = cli(root, 'stack');
   assert.equal(first.code, 0);
   assert.equal(first.out, second.out);
-  assert.equal(JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8')).version, 1);
+  assert.equal(
+    parsed(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8'), isRecord)['version'],
+    1,
+  );
   assert.equal(cli(root, 'stack', 'extra').code, 1);
   const missing = cli(join(root, 'nope'), 'stack');
   assert.equal(missing.code, 1);
@@ -776,7 +779,7 @@ test('the skill, the page template, kickoff and the docs say what the stack map 
 });
 
 test('0.14.0 stays in the changelog, and the manifests are private', () => {
-  assert.equal(JSON.parse(read('package.json')).private, true);
+  assert.equal(parsed(read('package.json'), isRecord)['private'], true);
   assert.match(read('CHANGELOG.md').replace(/\r\n?/g, '\n'), /\n## 0\.14\.0 /);
 });
 
@@ -2356,7 +2359,7 @@ test('a requirements file follows at most 50 includes and says the rest were not
   const r = cli(root, 'stack');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /more than 50 includes, the rest not followed/);
-  const json = JSON.parse(readFileSync(join(root, '.phaseproof', 'stack.json'), 'utf8'));
-  assert.ok(json.inputs.includes('r/f49.txt'));
-  assert.ok(!json.inputs.includes('r/f50.txt'));
+  const json = parsed(readFileSync(join(root, '.phaseproof', 'stack.json'), 'utf8'), isRecord);
+  assert.ok(checked(json['inputs'], listOfKind(isText)).includes('r/f49.txt'));
+  assert.ok(!checked(json['inputs'], listOfKind(isText)).includes('r/f50.txt'));
 });

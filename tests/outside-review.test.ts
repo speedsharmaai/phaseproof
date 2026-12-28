@@ -36,7 +36,7 @@ import {
   range,
 } from './helpers';
 import { isRecord, setField, textValue } from '../src/kernel';
-import { checked, first, listOfKind, must } from './guards';
+import { checked, first, listOfKind, must, dig } from './guards';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
 const roles = (required: boolean, model = 'llama3.1:8b') => ({
@@ -543,12 +543,17 @@ test('a third failed round from a required reviewer lets block stop the phase ev
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /blocked: outside reviewer ollama did not pass in its third round/);
   assert.equal(
-    JSON.parse(
-      respond(
-        JSON.stringify({ tool_name: 'Write', tool_input: { file_path: join(root, 'src/x.js') } }),
-        root,
+    dig(
+      parsed(
+        respond(
+          JSON.stringify({ tool_name: 'Write', tool_input: { file_path: join(root, 'src/x.js') } }),
+          root,
+        ),
+        isRecord,
       ),
-    ).hookSpecificOutput.permissionDecision,
+      'hookSpecificOutput',
+      'permissionDecision',
+    ),
     'deny',
   );
 });

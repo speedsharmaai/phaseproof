@@ -21,7 +21,7 @@ import { commitAll, git, gitProject, parsed, PASS, put, tempProject } from './he
 import { HEALTH } from './sim-run-fake';
 import { MANIFEST, clone } from './sim-fake';
 import { field, isRecord, setField, textValue } from '../src/kernel';
-import { dig, isText, mapOfKind, must, optional, reasonOf, shape } from './guards';
+import { dig, isText, mapOfKind, must, optional, reasonOf, shape, checked } from './guards';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const BUILT = {
@@ -146,7 +146,7 @@ test('approve signs every file under sim/, says so, prints what the overlay does
     readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
     isRecord,
   );
-  assert.deepEqual(Object.keys(Object(dig(approval, 'proof', 'files'))), [
+  assert.deepEqual(Object.keys(checked(dig(approval, 'proof', 'files'), isRecord)), [
     'sim/compose.sim.yml',
     'sim/scenarios/a.json',
     'sim/sim.json',
@@ -239,7 +239,7 @@ test('after approval the file tools may not write sim/, code is open, and a chan
   writeFileSync(
     file,
     JSON.stringify({
-      ...JSON.parse(text),
+      ...parsed(text, isRecord),
       noise: [{ scenario: 'a', capture: 'health', field: 'code', rule: 'ignore' }],
     }),
   );

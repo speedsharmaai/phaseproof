@@ -72,7 +72,9 @@ export const createFaults = (context: Context): ReturnType<typeof create> => {
 type Create = ReturnType<typeof create>;
 
 const isFaultStep = (step: object): step is Parameters<Create['apply']>[0] =>
-  'action' in step && typeof step.action === 'string';
+  'action' in step &&
+  typeof step.action === 'string' &&
+  (!('api' in step) || step.api === undefined || typeof step.api === 'string');
 
 // A scenario hands its steps over as the file holds them, so the action is looked at first.
 const faultsFor = (faults: Create): StepContext['faults'] => ({

@@ -34,7 +34,7 @@ import { compareScenario } from '../src/sim/io';
 import { reasonText } from '../src/sim';
 import { doorSpec } from '../src/sim';
 import { projectName } from '../src/sim/io';
-import { git, parsed, tempProject, range, waitFor } from './helpers';
+import { git, parsed, tempProject, range, waitFor, isList } from './helpers';
 import { isContainer, MANIFEST, type Container } from './sim-fake';
 import {
   browserFake as makeBrowserFake,
@@ -44,7 +44,7 @@ import {
 } from './sim-browser-fake';
 import { scenario, simRig, type Rig, type RigOptions } from './sim-run-fake';
 import { CLI_CHILD } from './places';
-import { setField, textValue } from '../src/kernel';
+import { setField, textValue, parseJson } from '../src/kernel';
 import type { Duplex } from 'node:stream';
 import type { Run } from '../src/sim/compare/captures';
 import { loadManifest } from '../src/sim/io/environment/manifest';
@@ -877,7 +877,7 @@ test('evidence: pruning keeps the newest 3 runs of the phase by their place in t
     order,
     JSON.stringify([
       { phase: '03', run: '../outside' },
-      ...JSON.parse(readFileSync(order, 'utf8')),
+      ...parsed(readFileSync(order, 'utf8'), isList),
     ]),
   );
   for (const run of ['p1', 'p2', 'p3', 'p4']) {
@@ -1226,7 +1226,7 @@ test('the browser container as docker created it (recorded with docker inspect) 
 
 test('the shipped chat example: its scenarios pass the checker, its browser test takes the four named screenshots, and its files pin the same Playwright as the template', () => {
   const root = fileURLToPath(new URL('../examples/chat', import.meta.url));
-  const written: unknown = JSON.parse(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
+  const written: unknown = parseJson(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
   assert.deepEqual(checkManifest(written), []);
   const manifest = loadManifest(root);
   assert.deepEqual(

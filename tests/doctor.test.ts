@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { doctor } from '../src/install/io';
-import { cli, git, gitProject, put, tempProject } from './helpers';
-import { setField } from '../src/kernel';
+import { cli, git, gitProject, put, tempProject, parsed } from './helpers';
+import { setField, isRecord } from '../src/kernel';
+import { without } from './guards';
 
 const said = (root: string, options = {}) =>
   doctor(root, { node: '22.1.0', env: {}, ...options })
@@ -36,10 +37,10 @@ test('an approval from before `base` was recorded is judged by its head', (t) =>
   const root = gitProject(t);
   assert.equal(cli(root, 'approve', '01').code, 0);
   const file = '.phaseproof/approvals/phase-01.json';
-  const { base, ...rest } = JSON.parse(readFileSync(join(root, file), 'utf8'));
-  put(root, file, JSON.stringify({ ...rest, head: base }));
+  const approval = parsed(readFileSync(join(root, file), 'utf8'), isRecord);
+  put(root, file, JSON.stringify({ ...without(approval, 'base'), head: approval['base'] }));
   assert.doesNotMatch(said(root), /is gone/);
-  put(root, file, JSON.stringify({ ...rest, head: 'c'.repeat(40) }));
+  put(root, file, JSON.stringify({ ...without(approval, 'base'), head: 'c'.repeat(40) }));
   assert.match(said(root), /approval's base commit cccccccccccc is gone/);
 });
 

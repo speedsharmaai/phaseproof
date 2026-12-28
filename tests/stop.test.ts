@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { readJson } from '../src/kernel/io';
 import { runFile } from '../src/phase';
 import { respond } from '../src/cli/io/stop';
-import { cli, PASS, put, tempProject } from './helpers';
+import { cli, PASS, put, tempProject, parsed } from './helpers';
 import { dig } from './guards';
+import { isRecord, textValue } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -50,14 +51,14 @@ test('stopping with red checks and no change since asks once to fix or explain',
   const root = project(t);
   assert.equal(cli(root, 'check').code, 1);
   assert.ok(dig(readJson(runFile(root, '01'), null), 'fingerprint'));
-  const out = JSON.parse(stop(root));
-  assert.equal(out.decision, 'block');
-  assert.match(out.reason, /last check run for phase 01 failed \(node -e/);
-  assert.match(out.reason, /tell the owner plainly that the checks are red/);
+  const out = parsed(stop(root), isRecord);
+  assert.equal(out['decision'], 'block');
+  assert.match(textValue(out['reason']), /last check run for phase 01 failed \(node -e/);
+  assert.match(textValue(out['reason']), /tell the owner plainly that the checks are red/);
   assert.equal(stop(root, { stop_hook_active: true }), '');
   assert.equal(stop(root), '');
   cli(root, 'check');
-  assert.equal(JSON.parse(stop(root)).decision, 'block');
+  assert.equal(parsed(stop(root), isRecord)['decision'], 'block');
 });
 
 test('no nudge once code changed, checks are green, work runs in the background, or the phase is not building', (t) => {

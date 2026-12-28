@@ -24,7 +24,10 @@ import {
   put,
   readAll,
   tempProject,
+  parsed,
 } from './helpers';
+import { checked } from './guards';
+import { isRecord } from '../src/kernel';
 
 // Installed hooks have a time limit, and one that runs out of it lets the call through. So these
 // start the real hook with the shortest limit any tool gives it.
@@ -77,7 +80,7 @@ const edit = (
   file: string,
   change: (held: Record<string, unknown>) => object,
 ): void => {
-  put(root, file, JSON.stringify(change(JSON.parse(readFileSync(join(root, file), 'utf8')))));
+  put(root, file, JSON.stringify(change(parsed(readFileSync(join(root, file), 'utf8'), isRecord))));
 };
 
 test('a config nested too deep to walk counts as broken, so the approval no longer holds', (t) => {
@@ -320,7 +323,7 @@ test('the record of a very large folder still shows what a command changed', (t)
   const folder = `${storeDir(root)}`;
   const [name] = readdirSync(folder);
   const file = join(folder, `${name}`);
-  const record = JSON.parse(readFileSync(file, 'utf8'));
+  const record = parsed(readFileSync(file, 'utf8'), isRecord);
   writeFileSync(file, JSON.stringify({ ...record, padding: 'x'.repeat(31_000_000) }));
   put(root, 'src/a.js', 'changed');
   assert.deepEqual(verify(root, 'one')?.changed, ['src/a.js']);
@@ -539,7 +542,8 @@ test('an install whose write fails half way puts every file back, and names one 
       )
       .join('\n');
   const before = held();
-  const { hosts } = JSON.parse(readFileSync(join(root, HOSTS), 'utf8'));
+  const saved = parsed(readFileSync(join(root, HOSTS), 'utf8'), isRecord);
+  const hosts = checked(saved['hosts'], isRecord);
   const install = { host: 'codex', files: planFor(root, 'codex'), hosts } as const;
   const emptied = (file: string): never => {
     writeFileSync(file, '');

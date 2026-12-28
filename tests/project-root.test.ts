@@ -8,8 +8,9 @@ import { approvalFile } from '../src/phase';
 import { findRoot } from '../src/phase/io';
 import { readJson } from '../src/kernel/io';
 import { respond as hook } from '../src/cli/io/pre-tool';
-import { approvedProject, cli, PASS, put, tempProject } from './helpers';
+import { approvedProject, cli, PASS, put, tempProject, parsed } from './helpers';
 import { dig, reasonOf } from './guards';
+import { isRecord } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -33,7 +34,7 @@ test('the CLI finds the project from a subfolder, the same root the hook uses', 
   );
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /phase 01/);
-  const viaHook = JSON.parse(
+  const viaHook = parsed(
     hook(
       JSON.stringify({
         cwd: sub,
@@ -42,8 +43,9 @@ test('the CLI finds the project from a subfolder, the same root the hook uses', 
       }),
       '',
     ),
+    isRecord,
   );
-  assert.equal(viaHook.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(dig(viaHook, 'hookSpecificOutput', 'permissionDecision'), 'deny');
 });
 
 test('init from a subfolder of a tracked project refuses through the real CLI too', (t) => {

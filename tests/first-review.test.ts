@@ -31,6 +31,7 @@ import {
   put,
   tempProject,
   range,
+  parsed,
 } from './helpers';
 import { isRecord, setField, textValue } from '../src/kernel';
 import { checked, dig, listOfKind, must } from './guards';
@@ -307,9 +308,9 @@ test('rounds, block and the history treat a fetched first review like any first 
   const history = readFileSync(ppPath(root, 'runs', 'reviews.jsonl'), 'utf8')
     .trim()
     .split('\n')
-    .map((l) => JSON.parse(l));
+    .map((l) => parsed(l, isRecord));
   assert.deepEqual(
-    history.filter((h) => h.kind === 'code').map((h) => h.verdict),
+    history.filter((h) => h['kind'] === 'code').map((h) => h['verdict']),
     ['FAIL', 'FAIL', 'FAIL'],
   );
   assert.match(cli(root, 'report').out, /outside: phase 01 code first:claude: 3 reviews/);
