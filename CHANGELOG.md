@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 - 2026-12-28
+
+- Each of the seven agents has its own colour in Claude Code, so you can tell at a glance which one is working: the builder is green, the code reviewer purple, the docs reviewer cyan, the design reviewer pink, the explorer blue, the researcher yellow and the ship verifier orange
+- In Claude Code's terminal, the line that tells you a command changed closed code has colours: the name in green, what happened in yellow. They are your terminal's own colours. `NO_COLOR` turns them off, and the editor extensions and other tools show the line as before
+
 ## 1.0.5 - 2026-12-28
 
 - phaseproof's own source is now TypeScript, all of it. You install and use it as before, and phases that are approved stay approved. The download grows from 423 KB to 577 KB, and the hook starts about as fast as in 1.0.4

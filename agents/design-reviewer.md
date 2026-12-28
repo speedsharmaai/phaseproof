@@ -3,6 +3,7 @@ name: design-reviewer
 description: Independent reviewer for a phase's screens. Compares exported screenshots against screens.md and the design rules. Returns PASS or FAIL with evidence. Use before a phase with UI is approved.
 model: opus
 effort: high
+color: pink
 tools: Read, Glob
 ---
 

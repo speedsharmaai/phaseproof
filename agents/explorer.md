@@ -3,6 +3,7 @@ name: explorer
 description: Read-only codebase explorer. Finds the files, functions and call sites that matter for a phase and summarises them. Use before planning or building in an unfamiliar area.
 model: haiku
 effort: medium
+color: blue
 tools: Read, Grep, Glob, Bash
 ---
 

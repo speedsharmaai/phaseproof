@@ -232,6 +232,38 @@ test('many dirty files fall back to size and mtime', (t) => {
   assert.ok(Date.now() - started < 8000);
 });
 
+// Set when the tests are started from inside Claude Code, where the notice would have colours.
+delete process.env['CLAUDE_CODE_ENTRYPOINT'];
+
+test('in the terminal the owner sees colours, and what the agent reads has none', (t) => {
+  const root = closedRepo(t);
+  const input = (event: string) =>
+    JSON.stringify({
+      cwd: root,
+      hook_event_name: event,
+      tool_name: 'Bash',
+      tool_use_id: 'colour',
+      tool_input: { command: 'x' },
+    });
+  pre(input('PreToolUse'), root);
+  put(root, 'src/a.js', 'x\n');
+  const hook = fileURLToPath(new URL('../scripts/post.mjs', import.meta.url));
+  const ran = spawnSync(process.execPath, [hook], {
+    input: input('PostToolUse'),
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: root,
+      CLAUDE_CODE_ENTRYPOINT: 'cli',
+      TERM: 'xterm-256color',
+      NO_COLOR: '',
+    },
+  });
+  const out = parsed(ran.stdout, isRecord);
+  assert.ok(textValue(out['systemMessage']).startsWith('\u001b[1;32mphaseproof:\u001b[22;39m'));
+  assert.ok(!textValue(out['reason']).includes('\u001b'));
+});
+
 test('hooks end to end: closed phase reports to Claude and the owner, open phase stays quiet', (t) => {
   const root = closedRepo(t);
   const input = (id: string, event: string) =>
