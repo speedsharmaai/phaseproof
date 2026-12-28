@@ -96,7 +96,7 @@ Noticed and left alone, as in 1.0.3:
 Stacked branches, to merge in this order: `refactor/sim`, `refactor/sim-manifest`, `refactor/sim-seal`, `refactor/sim-run`, `refactor/sim-mocks`, `refactor/sim-init`, `refactor/sim-scenarios`, `refactor/sim-faults`, `refactor/sim-compare`. A few fixes to lower parts are commits on top of them, so rebuild `scripts/` and `bin/` rather than merging those files.
 
 - `src/sim/` has `environment/`, `scenarios/`, `compare/` and `browser/`; what touches Docker or the disk is under `sim/io/`. Finding a project's secrets is there now, and `proof/redact.mjs` passes it on.
-- The code in `sim/` is handed its Docker client and its stopper. `lib/sim/bound.mjs` still holds one stopper, and the client a test swaps in with `useDocker`, for `proof/` and the commands. Both of those tasks stay open until sections 8 and 9.
+- The code in `sim/` is handed its Docker client and its stopper. The last holder of one shared stopper and client, `lib/sim/bound.mjs`, went in section 9.
 - Old and new were compared on generated and damaged input, on the exact docker arguments, and on the order of calls when a run is interrupted, fails or throws. The conversion had made a docker call that could not run look like an unreadable journal; fixed.
 - The recorder that compares interrupted runs has to run one case per process: a replaced `process.exit` leaves the old module's handlers behind for the next case.
 - A nesting limit of 1,000 takes the place of running out of stack, and `[}` in the YAML of a mock's spec, which never ended, is now refused.
@@ -114,8 +114,20 @@ One pull request, `refactor/closing`: first `proof/`, then `closing/`.
 
 - `src/proof/` reads the run in `io/`, chooses what to show, redacts, draws the page under `page/` and writes it in `io/` again. The page is written through one tagged template that escapes everything put into it, and only that template can make its text type.
 - Old and new were compared on the reports of a recorded run of each example, byte for byte, and on damaged run records. No difference in what is written or refused. The message of a crash on a damaged record can be worded differently.
-- `src/closing/` has the rules of `approve`, `gate` and `check`. The command line hands it the host check, the signing of a proof and the output, which live above it or are not converted yet.
+- `src/closing/` has the rules of `approve`, `gate` and `check`. The command line hands it the host check, the signing of a proof and the output, which live above it.
 - `approve` and `gate` were compared on 1,500 made-up projects, one in five with a write made to fail: exit, words, files left and the order of writes. The only difference is the wording of a crash on a damaged approval.
 - The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.mjs` covers them now.
-- The stopper and the Docker client of `lib/sim/bound.mjs` are still there for the commands. They go in section 9.
 - A step description or a seen value nested more than 1,000 deep is now refused with the message running out of stack gave, as in section 7.
+
+## Section 9: `install/`, `cli/` and the entry files
+
+One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left in `src/`.
+
+- `src/install/` has the installer and `doctor`, which is now two lists of checks with one shape. The table of tools is `install/hosts.ts`, and the website reads it from there.
+- `src/cli/` has one file per command under `io/commands/`, and `main` is a table from name to command. A command returns what to print and an exit code; a long run is given a function for its progress. Only the entry files print. The one exception is the line the stopper writes when a run is interrupted.
+- The Docker client and the stopper are made by the entry file and handed on. `src/lib/` is gone, with every doorway. The tests keep their old calls through `tests/internals/`.
+- `src/package.json` says the source has no side effects, so the bundler leaves out of a hook what it does not use. Against section 8 the hooks are 600 to 3,900 bytes smaller and `scripts/phaseproof.mjs` is 13 KB larger.
+- `tooling/check-graph.ts` still lists `cli` and `lib` as JavaScript folders, because its tests build such a graph.
+- Old and new were compared on 4,410 command lines, 2,077 installs, uninstalls and doctor runs over good and damaged settings files, 1,218 hook sessions on the five tools and 450 runs of the short command without a terminal, with the order of every write. The differences are the wording of a few crashes: two on damaged records, and `sim drift` without a manifest, which sections 7 and 8 already print with its cause.
+- Start-up of the four hooks, 101 runs each turn by turn with 1.0.4: medians within 1 ms.
+- Three interrupted runs of `examples/orders` left no container, network or volume, and `sim compare` found all 13 scenarios unchanged, as 1.0.4 did.
