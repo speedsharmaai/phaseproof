@@ -122,8 +122,10 @@ test('a line that switches tests off is found behind any number of brackets', ()
 });
 
 test('work that never gets done is ended, and an answer or an error comes through as it is', () => {
-  const never = (): boolean => /^(a+)+$/.test(`${'a'.repeat(60)}b`);
-  assert.equal(withinTime(100, never, 'late'), 'late');
+  const never = (): never => {
+    for (;;) Math.random();
+  };
+  assert.equal(withinTime<string>(100, never, 'late'), 'late');
   assert.equal(withinTime(5000, () => 'done', 'late'), 'done');
   assert.throws(() => withinTime(5000, () => assert.fail('mine'), 'late'), /mine/);
 });
