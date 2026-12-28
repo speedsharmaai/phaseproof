@@ -9,6 +9,7 @@ import { findRoot } from '../src/phase/io';
 import { readJson } from '../src/kernel/io';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
+import { dig, reasonOf } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -78,7 +79,7 @@ test('an unreadable state.json is a clear refusal that points at doctor', (t) =>
       assert.equal(r.code, 1, `${cmd} on ${JSON.stringify(bad)}`);
       assert.match(r.err, /state\.json.*doctor/, `${cmd} on ${JSON.stringify(bad)}`);
     }
-    assert.match(write(root, 'src/a.js').reason, /doctor/);
+    assert.match(reasonOf(write(root, 'src/a.js')), /doctor/);
   }
 });
 
@@ -93,7 +94,7 @@ test('approve warns when there is no git history to compare against', (t) => {
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'init');
   assert.doesNotMatch(cli(root, 'approve', '01').out, /git init|no commits/);
-  assert.notEqual(readJson(approvalFile(root, '01')).base, null);
+  assert.notEqual(dig(readJson(approvalFile(root, '01'), {}), 'base'), null);
 });
 
 test('a path to the project spelled through a symlink or another letter case is still inside it', (t) => {

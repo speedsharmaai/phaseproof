@@ -8,6 +8,8 @@ import { scopeHash } from '../src/phase/io';
 import { readJson, writeJson } from '../src/kernel/io';
 import { sha256 } from '../src/kernel';
 import { cli, PASS, put, tempProject } from './helpers';
+import { checked, reasonOf } from './guards';
+import { isRecord } from '../src/kernel';
 
 const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
@@ -43,7 +45,7 @@ test('a checkout that turns line endings into CRLF keeps the approval fresh', (t
 test('editing task text still closes code', (t) => {
   const root = withTasks(t);
   put(root, 'phases/phase-01-otp/tasks.md', TASKS.replace('5 minutes', '50 minutes'));
-  assert.match(write(root, 'src/otp.js').reason, /scope changed after it was approved/);
+  assert.match(reasonOf(write(root, 'src/otp.js')), /scope changed after it was approved/);
 });
 
 test('ticking a box in scope.md is a scope change', (t) => {
@@ -76,7 +78,10 @@ test('an approval made by 0.7.0 on ticked boxes stays valid', (t) => {
       .map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`)
       .join('\n---\n'),
   );
-  writeJson(approvalFile(root, '01'), { ...readJson(approvalFile(root, '01')), scopeHash: raw });
+  writeJson(approvalFile(root, '01'), {
+    ...checked(readJson(approvalFile(root, '01'), null), isRecord),
+    scopeHash: raw,
+  });
   assert.notEqual(raw, scopeHash(root, '01'));
   assert.equal(write(root, 'src/otp.js').allow, true);
   const again = cli(root, 'approve', '01');
@@ -91,7 +96,10 @@ test('re-approving an untouched 0.7.0 phase with CRLF docs is not refused', (t) 
       .map((n) => `${n}\n${existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : ''}`)
       .join('\n---\n'),
   );
-  writeJson(approvalFile(root, '01'), { ...readJson(approvalFile(root, '01')), scopeHash: raw });
+  writeJson(approvalFile(root, '01'), {
+    ...checked(readJson(approvalFile(root, '01'), null), isRecord),
+    scopeHash: raw,
+  });
   const r = cli(root, 'approve', '01');
   assert.equal(r.code, 0, r.err);
 });

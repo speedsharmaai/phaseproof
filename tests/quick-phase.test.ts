@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { approvalFile, gateFile } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { cli, PASS, put, tempProject } from './helpers';
+import { isRecord } from '../src/kernel';
+import { checked, dig, without } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -42,12 +44,12 @@ test('only the owner makes a phase quick, with approve --quick', (t) => {
   assert.match(cli(root, 'approve').err, /docs review for phase 01/);
   const r = cli(root, 'approve', '--quick');
   assert.match(r.out, /Approved as quick: no docs review\./);
-  assert.equal(readJson(approvalFile(root, '01')).size, 'quick');
+  assert.equal(dig(readJson(approvalFile(root, '01'), null), 'size'), 'quick');
   assert.match(cli(root, 'status').out, /approved as quick/);
   assert.match(cli(root, 'gate').err, /code review for phase 01/);
   passCode(root);
   assert.equal(cli(root, 'gate').code, 0);
-  assert.equal(readJson(gateFile(root, '01')).reviews.docs, null);
+  assert.equal(dig(readJson(gateFile(root, '01'), null), 'reviews', 'docs'), null);
 });
 
 test('a size line in scope.md changes nothing', (t) => {
@@ -80,10 +82,12 @@ test('without --quick, a scope change after a quick approval needs a docs review
   const old = project(t);
   put(old, '.phaseproof/reviews/phase-01-docs.md', PASS);
   cli(old, 'approve');
-  const a = readJson(approvalFile(old, '01'));
-  delete a.size;
-  delete a.base;
-  put(old, '.phaseproof/approvals/phase-01.json', JSON.stringify(a));
+  const a = checked(readJson(approvalFile(old, '01'), null), isRecord);
+  put(
+    old,
+    '.phaseproof/approvals/phase-01.json',
+    JSON.stringify(without(without(a, 'size'), 'base')),
+  );
   passCode(old);
   rmSync(join(old, '.phaseproof/reviews/phase-01-docs.md'));
   assert.match(cli(old, 'gate').err, /docs review for phase 01/);

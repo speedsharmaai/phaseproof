@@ -9,15 +9,19 @@ import {
   resolveRoles,
   roleForAgent,
   ROLES,
+  type RoleName,
+  type Row,
   signedRoles,
   signedRow,
   weakReviewerNote,
   weakReviewers,
 } from '../src/phase';
 import { textValue } from '../src/kernel';
+import { must } from './guards';
 
-const rowOf = (section, role) => section.table.find((row) => row.role === role);
-const keys = (section) => section.problems.map((problem) => problem.key);
+type Section = ReturnType<typeof resolveRoles>;
+const rowOf = (section: Section, role: RoleName) => section.table.find((row) => row.role === role);
+const keys = (section: Section) => section.problems.map((problem) => problem.key);
 
 test('without a section every role has its default, and nothing is wrong', () => {
   const section = resolveRoles(undefined);
@@ -26,7 +30,7 @@ test('without a section every role has its default, and nothing is wrong', () =>
     [...ROLES],
   );
   assert.deepEqual(section.problems, []);
-  assert.equal(rowOf(section, 'builder').source, 'default');
+  assert.equal(rowOf(section, 'builder')?.source, 'default');
   assert.deepEqual(differsFromDefaults(section.table), []);
 });
 
@@ -46,8 +50,8 @@ test('a section, a role or a setting of the wrong shape is named', () => {
 test('a first reviewer may name a provider, and only a reviewer may', () => {
   const entry = { provider: 'mine', model: 'm:1' };
   const good = resolveRoles({ 'doc-reviewer': entry }, ['mine']);
-  assert.deepEqual(rowOf(good, 'doc-reviewer').first, entry);
-  assert.equal(rowOf(good, 'doc-reviewer').source, 'config');
+  assert.deepEqual(rowOf(good, 'doc-reviewer')?.first, entry);
+  assert.equal(rowOf(good, 'doc-reviewer')?.source, 'config');
   assert.deepEqual(keys(resolveRoles({ builder: entry })), ['roles.builder.provider']);
   const bad = resolveRoles({ 'doc-reviewer': { provider: 'other', model: '!', x: 1 } }, ['mine']);
   assert.deepEqual(keys(bad), [
@@ -55,7 +59,7 @@ test('a first reviewer may name a provider, and only a reviewer may', () => {
     'roles.doc-reviewer.provider',
     'roles.doc-reviewer.model',
   ]);
-  assert.equal(rowOf(bad, 'doc-reviewer').first, undefined);
+  assert.equal(rowOf(bad, 'doc-reviewer')?.first, undefined);
 });
 
 test('outside reviewers are the entries after the first, each provider once', () => {
@@ -79,12 +83,18 @@ test('outside reviewers are the entries after the first, each provider once', ()
     'roles.code-reviewer.3',
     'roles.code-reviewer.4.required',
   ]);
-  assert.equal(rowOf(section, 'code-reviewer').model, 'sonnet');
+  assert.equal(rowOf(section, 'code-reviewer')?.model, 'sonnet');
 });
 
 test('signed rows keep the shape their hash was made from', () => {
-  const base = { role: 'builder', model: 'opus', effort: 'high' };
-  const other = { provider: 'a', model: 'm', required: false, settings: 's' };
+  const base: Row = { role: 'builder', model: 'opus', effort: 'high', source: 'config' };
+  const other = {
+    role: 'builder' as const,
+    provider: 'a',
+    model: 'm',
+    required: false,
+    settings: 's',
+  };
   const first = { provider: 'f', model: 'n', settings: null };
   assert.deepEqual(signedRoles([base]), [['builder', 'opus', 'high']]);
   assert.deepEqual(signedRoles([{ ...base, outside: [other] }]), [
@@ -113,13 +123,16 @@ test('only the plugin own agents have a role', () => {
 test('reviewers below the builder are named, one or several', () => {
   const table = resolveRoles({ builder: { model: 'opus' }, 'doc-reviewer': { model: 'haiku' } });
   assert.equal(weakReviewers(table.table).length, 1);
-  assert.match(textValue(weakReviewerNote(table.table)), /doc-reviewer \(haiku\) is on a lower tier/);
+  assert.match(
+    textValue(weakReviewerNote(table.table)),
+    /doc-reviewer \(haiku\) is on a lower tier/,
+  );
   assert.equal(weakReviewerNote(resolveRoles(undefined).table), null);
-  assert.equal(describeRole(table.table[2]), 'builder opus/medium');
+  assert.equal(describeRole(must(table.table[2])), 'builder opus/medium');
 });
 
 test('the table of roles lines up, with outside reviewers under their role', () => {
-  const table = [
+  const table: Row[] = [
     { role: 'builder', model: 'opus', effort: 'high', source: 'config' },
     {
       role: 'code-reviewer',
@@ -127,7 +140,7 @@ test('the table of roles lines up, with outside reviewers under their role', () 
       effort: 'high',
       source: 'config',
       first: { provider: 'a', model: 'm' },
-      outside: [{ provider: 'b', model: 'n', required: true }],
+      outside: [{ role: 'code-reviewer', provider: 'b', model: 'n', required: true }],
     },
   ];
   assert.deepEqual(formatRoles(table).split('\n'), [
@@ -142,8 +155,8 @@ test('the table of roles lines up, with outside reviewers under their role', () 
 test("a key inside a reviewer's own that is not a role still counts against that reviewer", () => {
   const chosen = { provider: 'ollama', model: 'm1' };
   const single = resolveRoles({ 'doc-reviewer.x': {}, 'doc-reviewer': chosen }, ['ollama']);
-  assert.equal(rowOf(single, 'doc-reviewer').first, undefined);
-  assert.equal(rowOf(single, 'doc-reviewer').source, 'default');
+  assert.equal(rowOf(single, 'doc-reviewer')?.first, undefined);
+  assert.equal(rowOf(single, 'doc-reviewer')?.source, 'default');
 
   const listed = [{ model: 'opus' }, chosen];
   const extra = resolveRoles({ 'doc-reviewer.1.x': {}, 'doc-reviewer': listed }, ['ollama']);

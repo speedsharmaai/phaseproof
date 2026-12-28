@@ -9,6 +9,8 @@ import { configHash } from '../src/phase/io';
 import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, PASS, put, tempProject } from './helpers';
+import { checked, dig, reasonOf, without } from './guards';
+import { isRecord } from '../src/kernel';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -48,12 +50,12 @@ const saveReview = (root: string, text = PASS) =>
 test('changing the checks or doc paths after approval closes code and refuses the gate until the owner approves again', (t) => {
   const root = project(t);
   assert.equal(cli(root, 'approve').code, 0);
-  assert.equal(readJson(approvalFile(root, '01')).configHash, configHash(root));
+  assert.equal(dig(readJson(approvalFile(root, '01'), null), 'configHash'), configHash(root));
   saveReview(root);
   const config = join(root, '.phaseproof/config.json');
   const original = readFileSync(config, 'utf8');
   writeJson(config, { checks: ['true'] });
-  assert.match(write(root, 'src/app.js').reason, /changed after phase 01 was approved/);
+  assert.match(reasonOf(write(root, 'src/app.js')), /changed after phase 01 was approved/);
   assert.match(
     cli(root, 'gate').err,
     /checks or doc paths in \.phaseproof\/config\.json changed since phase 01 was approved/,
@@ -68,9 +70,8 @@ test('changing the checks or doc paths after approval closes code and refuses th
 test('approvals from before 0.5 have no config hash and are not refused for it', (t) => {
   const root = project(t);
   cli(root, 'approve');
-  const a = readJson(approvalFile(root, '01'));
-  delete a.configHash;
-  writeJson(approvalFile(root, '01'), a);
+  const a = checked(readJson(approvalFile(root, '01'), null), isRecord);
+  writeJson(approvalFile(root, '01'), without(a, 'configHash'));
   writeJson(join(root, '.phaseproof/config.json'), {
     checks: ['node -e "process.exit(0)"', 'node -e "1"'],
   });
@@ -92,14 +93,14 @@ test('approve shows the checks it binds, and odd doc paths', (t) => {
   rmSync(approvalFile(root, '01'));
   assert.match(cli(root, 'approve').out, /No checks are configured/);
   rmSync(approvalFile(root, '01'));
-  assert.match(write(root, 'src/app.js').reason, /not approved/);
+  assert.match(reasonOf(write(root, 'src/app.js')), /not approved/);
 });
 
 test('a malformed config cannot open code or crash approve', (t) => {
   const root = project(t);
   const config = join(root, '.phaseproof/config.json');
   writeJson(config, { checks: 'npm test', docPaths: 1 });
-  assert.match(write(root, 'src/app.js').reason, /not approved/);
+  assert.match(reasonOf(write(root, 'src/app.js')), /not approved/);
   const r = cli(root, 'approve');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /No checks are configured/);

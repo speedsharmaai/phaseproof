@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { PASS, put, tempProject } from './helpers';
+import { parsed, PASS, put, tempProject } from './helpers';
 import { addUnionMerge, approvePhase, checkResults, gatePhase } from '../src/closing/io';
 import { approveOptions } from '../src/closing/options';
 import {
@@ -19,10 +19,13 @@ import { openingNotes, planNotes, roleNotes } from '../src/closing/approval-note
 import { proofNote } from '../src/closing/proof-note';
 import { Refusal, refuse } from '../src/closing/refusal';
 import { signedCodeReviewers } from '../src/closing/signed';
-import { textValue } from '../src/kernel';
+import { isRecord, textValue } from '../src/kernel';
+import { dig } from './guards';
 
-const refused = (run, words) =>
+const refused = (run: () => unknown, words: RegExp) =>
   assert.throws(run, (e) => e instanceof Refusal && words.test(e.message));
+
+const fact = (source: string, line: number) => ({ source, line, text: '', patterns: [], id: '' });
 
 test('a refusal carries its words', () => {
   refused(() => refuse('no'), /^no$/);
@@ -78,6 +81,7 @@ test('the signed outside code reviewers are handed on as stored, and a list that
 test('approve says what it opened: quick, removed tests, locks', () => {
   const notes = openingNotes({
     noGit: 'No git.',
+    isLost: false,
     quick: true,
     existingDocs: 'VERDICT: FAIL',
     allowance: 'old.test.js',
@@ -94,6 +98,7 @@ test('approve says what it opened: quick, removed tests, locks', () => {
   assert.deepEqual(
     openingNotes({
       noGit: null,
+      isLost: false,
       quick: true,
       existingDocs: null,
       allowance: '',
@@ -118,7 +123,7 @@ test('approve says which roles and reviewers were signed', () => {
         used: { model: 'opus', effort: 'high' },
         described: [],
         docsOutside: [],
-      })[1]
+      })[1],
     ),
     /opus\/high, the one being signed/,
   );
@@ -130,7 +135,7 @@ test('approve says which roles and reviewers were signed', () => {
         used: { model: 'haiku', effort: 'low' },
         described: [],
         docsOutside: [],
-      })[1]
+      })[1],
     ),
     /^Warning: .*signed as opus\/high\.$/,
   );
@@ -139,7 +144,7 @@ test('approve says which roles and reviewers were signed', () => {
     table,
     used: null,
     described: [],
-    docsOutside: [{ provider: 'p', required: true }],
+    docsOutside: [{ role: 'doc-reviewer', provider: 'p', model: 'm', required: true }],
   });
   assert.equal(
     quick[1],
@@ -193,14 +198,17 @@ test('gate names what made the approval stale, and the broken fact', () => {
   assert.match(staleScope('01', { locked: [], sim: [] }), /^phase 01 scope changed/);
   assert.match(brokenFact(['ab'], null), /bound fact \[ab\] is broken/);
   assert.match(
-    brokenFact(['ab'], { broken: [{ source: 'f.md', line: 3 }] }),
+    brokenFact(['ab'], { holds: [], broken: [fact('f.md', 3)], outdated: [], unruled: [] }),
     /bound fact f\.md:3 is broken/,
   );
 });
 
 test('gate words the test warnings, capped, and every other warning in order', () => {
   assert.deepEqual(testLines(null, '01'), []);
-  assert.match(textValue(testLines({ unverifiable: 'a'.repeat(40) }, '01')[0]), /commit a{12} is gone/);
+  assert.match(
+    textValue(testLines({ unverifiable: 'a'.repeat(40) }, '01')[0]),
+    /commit a{12} is gone/,
+  );
   assert.deepEqual(testLines({ unchecked: 'why' }, '01'), ['tests were not compared: why']);
   const many = testLines(
     {
@@ -218,10 +226,10 @@ test('gate words the test warnings, capped, and every other warning in order', (
   const warnings = gateWarnings({
     phase: '01',
     changed: ['s'],
-    drift: { warning: 'd', fresh: Array.from({ length: 12 }, (_, i) => `f${i}`) },
+    drift: { warning: 'd', changed: [], fresh: Array.from({ length: 12 }, (_, i) => `f${i}`) },
     outside: ['o'],
     over: '9 lines',
-    judged: { outdated: [{ source: 'a', line: 1 }], unruled: [{ source: 'b', line: 2 }] },
+    judged: { holds: [], broken: [], outdated: [fact('a', 1)], unruled: [fact('b', 2)] },
     tests: ['t'],
   });
   assert.equal(warnings.length, 18);
@@ -236,7 +244,7 @@ const project = (t: TestContext, checks = ['node -e "process.exit(0)"']) => {
   put(root, '.phaseproof/state.json', '{"phase":"01"}');
   put(root, '.phaseproof/config.json', JSON.stringify({ checks }));
   put(root, 'phases/phase-01-a/scope.md', '# Phase 01\n');
-  const said = [];
+  const said: string[] = [];
   const tools = {
     hostProblems: () => [],
     signProof: () => ({ files: {}, docker: null, lines: [] }),
@@ -260,7 +268,10 @@ test('checks are run and recorded, and none configured is refused', (t) => {
   const { root } = project(t);
   assert.equal(checkResults(root, '01')[0]?.code, 0);
   assert.equal(
-    JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), 'utf8')).phase,
+    dig(
+      JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), 'utf8')),
+      'phase',
+    ),
     '01',
   );
   put(root, '.phaseproof/config.json', '{"checks":[]}');
@@ -278,9 +289,13 @@ test('approve writes the approval with its keys in order, then gate closes the p
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   put(root, '.phaseproof/blocks/phase-01.json', '{}');
   approvePhase(at, [], tools);
-  assert.match(said[0], /^phase 01 approved\. Code is open for this phase\. Block cleared\. /);
-  const approval = JSON.parse(
+  assert.match(
+    textValue(said[0]),
+    /^phase 01 approved\. Code is open for this phase\. Block cleared\. /,
+  );
+  const approval = parsed(
     readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+    isRecord,
   );
   assert.deepEqual(Object.keys(approval), [
     'phase',

@@ -19,6 +19,7 @@ import { docPages } from './helpers';
 import { composeSecrets, leaks, reportFiles, unzip } from './leaks';
 import { anchors, commandsNamed, links, localTarget, skillsNamed } from './markdown';
 import { textValue } from '../src/kernel';
+import { must } from './guards';
 
 const at = (rel: string) => new URL(`../${rel}`, import.meta.url);
 const read = (rel: string) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
@@ -47,31 +48,30 @@ const REFERENCES = [
 ];
 
 // The text under one heading, up to the next heading of the same or a higher level.
-export function section(md: string, heading: string) {
+export function section(md: string, heading: string): string | null {
   const found = new RegExp(
     `^(#{2,3}) ${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`,
     'm',
   ).exec(md);
   if (!found) return null;
   const rest = md.slice(found.index + found[0].length);
-  const end = new RegExp(`^#{1,${found[1].length}} `, 'm').exec(rest);
+  const end = new RegExp(`^#{1,${must(found[1]).length}} `, 'm').exec(rest);
   return end ? rest.slice(0, end.index) : rest;
 }
 
 // The first cell of each table row under a heading, without its backticks and bold marks.
-export const firstCells = (md: string, heading: string) =>
+export const firstCells = (md: string, heading: string): string[] =>
   (section(md, heading) ?? '')
     .split('\n')
     .filter((l) => l.startsWith('|') && !/^\|[-\s:|]+\|?$/.test(l))
     .slice(1)
     .map((l) =>
-      l
-        .split(/(?<!\\)\|/)[1]
+      must(l.split(/(?<!\\)\|/)[1])
         .trim()
         .replace(/^`|`$/g, ''),
     );
 
-const documented = (page, heading: string, names) => {
+const documented = (page: string, heading: string, names: readonly string[]) => {
   const cells = firstCells(read(`docs/reference/${page}.md`), heading);
   assert.deepEqual(
     [...cells].sort(),
@@ -119,7 +119,11 @@ test('every config key, reviewer key, provider setting and default model is docu
   const rows = section(read('docs/reference/config.md'), 'Default models');
   documented('config', 'Default models', Object.keys(DEFAULTS));
   for (const [role, { model, effort }] of Object.entries(DEFAULTS))
-    assert.match(rows, new RegExp(`\\| \`${role}\` \\| \`${model}\` \\| \`${effort}\` \\|`), role);
+    assert.match(
+      textValue(rows),
+      new RegExp(`\\| \`${role}\` \\| \`${model}\` \\| \`${effort}\` \\|`),
+      role,
+    );
 });
 
 test('every line phaseproof reads from scope.md, tasks.md and the fact files is documented', () => {
@@ -158,12 +162,12 @@ test("the commands page holds the script's own help, so no option is missing fro
 
 test('every sim.json key the code reads is documented', () => {
   // Only the simulation and what is still beside it: elsewhere "manifest" is a package file.
-  const files = readdirSync(at(SOURCE_ROOT), { recursive: true }).filter((f) =>
+  const files = readdirSync(at(SOURCE_ROOT), { recursive: true, encoding: 'utf8' }).filter((f) =>
     /^(lib|sim)\b.*\.(ts|mjs)$/.test(f),
   );
   const code = files.map((f) => read(`${SOURCE_ROOT}/${f.replaceAll('\\', '/')}`)).join('\n');
   const keys = [
-    ...new Set([...code.matchAll(/\bmanifest\??\.([a-zA-Z]+)/g)].map((m) => m[1])),
+    ...new Set([...code.matchAll(/\bmanifest\??\.([a-zA-Z]+)/g)].map((m) => must(m[1]))),
   ].filter((k) => k !== 'mjs');
   assert.ok(keys.includes('mocks') && keys.includes('redact'), 'the reader finds the keys');
   documented('scenarios', 'sim.json', [...keys, 'version', 'name']);
@@ -187,7 +191,7 @@ test('every host the script knows is documented, in the group its level puts it'
 });
 
 test('every format decision 0008 names carries the mark it gives', () => {
-  const marks = [
+  const marks: [page: string, heading: string, mark: string][] = [
     ['config', 'Keys', STABLE],
     ['config', 'Reviewer entries', STABLE],
     ['config', 'Provider settings', STABLE],
@@ -212,7 +216,7 @@ test('every format decision 0008 names carries the mark it gives', () => {
       `docs/reference/${page}.md, "${heading}" needs the line "Stability: ${mark}."`,
     );
     assert.ok(
-      !text.includes(`Stability: ${mark === STABLE ? NEW : STABLE}.`),
+      !textValue(text).includes(`Stability: ${mark === STABLE ? NEW : STABLE}.`),
       `${page}, "${heading}" carries both marks`,
     );
   }
@@ -289,7 +293,7 @@ test(
     );
     const host = hostname();
     assert.deepEqual(
-      leaks(files, { names: [userInfo().username, host, host.split('.')[0]], secrets }),
+      leaks(files, { names: [userInfo().username, host, must(host.split('.')[0])], secrets }),
       [],
     );
   },
