@@ -3,30 +3,48 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cli, cliAsync, fakeTool, gitProject } from './helpers';
+import { cli, cliAsync, fakeTool, gitProject, parsed } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
+import { checked, dig, first, listOfKind, mapOfKind, must } from './guards';
 
 // Each tool is driven the way the tool would: read the hook entry that `install` wrote, check the
 // tool name against the matcher it declares, then run its command with the saved message on stdin.
-const TOOLS = {
+type Read = Readonly<Record<string, unknown>>;
+type Tool = {
+  readonly entry: (config: Read) => Read;
+  readonly name: (message: Read) => string;
+  readonly matches: (entry: Read, name: string) => boolean;
+  readonly command: (entry: Read) => string;
+  readonly refusedCode: number;
+};
+
+const TOOLED = ['copilot', 'gemini', 'antigravity'] as const;
+type Host = (typeof TOOLED)[number];
+
+const entries = (value: unknown) => first(checked(value, listOfKind(isRecord)));
+const hookCommand = (entry: Read) => textValue(entries(entry['hooks'])['command']);
+const matches = (entry: Read, name: string) => new RegExp(textValue(entry['matcher'])).test(name);
+
+const TOOLS: Readonly<Record<Host, Tool>> = {
   copilot: {
-    entry: (c) => c.hooks.preToolUse[0],
-    name: (m) => m.toolName ?? m.tool_name,
-    matches: (e, n) => new RegExp(`^(?:${e.matcher})$`).test(n),
-    command: (e) => e.bash,
+    entry: (c) => entries(dig(c, 'hooks', 'preToolUse')),
+    name: (m) => textValue(m['toolName'] ?? m['tool_name']),
+    matches: (e, n) => new RegExp(`^(?:${textValue(e['matcher'])})$`).test(n),
+    command: (e) => textValue(e['bash']),
     refusedCode: 2,
   },
   gemini: {
-    entry: (c) => c.hooks.BeforeTool[0],
-    name: (m) => m.tool_name,
-    matches: (e, n) => new RegExp(e.matcher).test(n),
-    command: (e) => e.hooks[0].command,
+    entry: (c) => entries(dig(c, 'hooks', 'BeforeTool')),
+    name: (m) => textValue(m['tool_name']),
+    matches,
+    command: hookCommand,
     refusedCode: 2,
   },
   antigravity: {
-    entry: (c) => c.phaseproof.PreToolUse[0],
-    name: (m) => m.toolCall.name,
-    matches: (e, n) => new RegExp(e.matcher).test(n),
-    command: (e) => e.hooks[0].command,
+    entry: (c) => entries(dig(c, 'phaseproof', 'PreToolUse')),
+    name: (m) => textValue(dig(m, 'toolCall', 'name')),
+    matches,
+    command: hookCommand,
     refusedCode: 0,
   },
 };
@@ -36,24 +54,20 @@ const CONFIG = {
   antigravity: '.agents/hooks.json',
 };
 
-const fixture = (host: string) =>
-  JSON.parse(
-    readFileSync(new URL(`./fixtures/hosts/${host}/messages.json`, import.meta.url), 'utf8'),
-  ).messages;
+const fixture = (host: string) => {
+  const file = new URL(`./fixtures/hosts/${host}/messages.json`, import.meta.url);
+  return checked(parsed(readFileSync(file, 'utf8'), isRecord)['messages'], mapOfKind(isRecord));
+};
 
-export function runHook(root: string, host: string, name: string) {
-  return runMessage(
-    root,
-    host,
-    JSON.parse(
-      JSON.stringify(fixture(host)[name]).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\')),
-    ),
-  );
+export function runHook(root: string, host: Host, name: string): ReturnType<typeof runMessage> {
+  const saved = JSON.stringify(must(fixture(host)[name]));
+  const here = saved.replaceAll('{ROOT}', root.replace(/\\/g, '\\\\'));
+  return runMessage(root, host, parsed(here, isRecord));
 }
 
-function runMessage(root: string, host: string, message) {
+function runMessage(root: string, host: Host, message: Read) {
   const tool = TOOLS[host];
-  const entry = tool.entry(JSON.parse(readFileSync(join(root, CONFIG[host]), 'utf8')));
+  const entry = tool.entry(parsed(readFileSync(join(root, CONFIG[host]), 'utf8'), isRecord));
   assert.ok(
     tool.matches(entry, tool.name(message)),
     `${host}: the installed matcher does not cover ${tool.name(message)}`,
@@ -67,7 +81,7 @@ function runMessage(root: string, host: string, message) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-async function project(t: TestContext, host: string, { approve = false } = {}) {
+async function project(t: TestContext, host: Host, { approve = false } = {}) {
   const tool = fakeTool(t);
   const root = gitProject(t, {
     providers: { claude: { kind: 'command', command: tool.command, input: 'stdin' } },
@@ -83,22 +97,24 @@ async function project(t: TestContext, host: string, { approve = false } = {}) {
   return root;
 }
 
-const reasonOf = (host: string, r) =>
+type Ran = { readonly code: number | null; readonly out: string; readonly err: string };
+const answered = (r: Ran) => parsed(r.out, isRecord);
+const reasonOf = (host: Host, r: Ran) =>
   host === 'antigravity'
-    ? JSON.parse(r.out).reason
+    ? textValue(answered(r)['reason'])
     : host === 'copilot'
-      ? JSON.parse(r.out).permissionDecisionReason
+      ? textValue(answered(r)['permissionDecisionReason'])
       : r.err;
 
-for (const host of Object.keys(TOOLS)) {
+for (const host of TOOLED) {
   test(`${host}: a code write is refused before approval`, async (t) => {
     const root = await project(t, host);
     const r = runHook(root, host, 'write-code');
     assert.equal(r.code, TOOLS[host].refusedCode, r.err);
     assert.match(reasonOf(host, r), /phase 01 is not approved/);
     assert.doesNotMatch(reasonOf(host, r), /Claude|Read tool|\/phaseproof:/);
-    if (host === 'antigravity') assert.equal(JSON.parse(r.out).decision, 'deny');
-    if (host === 'copilot') assert.equal(JSON.parse(r.out).permissionDecision, 'deny');
+    if (host === 'antigravity') assert.equal(answered(r)['decision'], 'deny');
+    if (host === 'copilot') assert.equal(answered(r)['permissionDecision'], 'deny');
     if (host === 'gemini') assert.equal(r.out, '');
   });
 
@@ -123,33 +139,38 @@ test('devin is not built: its reference prints no file-write message, and the sa
 });
 
 const WRITES = {
-  copilot: (root: string, tool, args) => ({ toolName: tool, cwd: root, toolArgs: args }),
-  gemini: (root: string, tool, args) => ({
+  copilot: (root: string, tool: string, args: unknown) => ({
+    toolName: tool,
+    cwd: root,
+    toolArgs: args,
+  }),
+  gemini: (root: string, tool: string, args: unknown) => ({
     hook_event_name: 'BeforeTool',
     cwd: root,
     tool_name: tool,
     tool_input: args,
   }),
-  antigravity: (root: string, tool, args) => ({
+  antigravity: (root: string, tool: string, args: unknown) => ({
     hookEventName: 'PreToolUse',
     cwd: root,
     toolCall: { id: 't', name: tool, args },
   }),
 };
-const FILE_TOOL = {
+const FILE_TOOL: Readonly<Record<Host, readonly [string, string]>> = {
   copilot: ['create', 'path'],
   gemini: ['write_file', 'file_path'],
   antigravity: ['write_file', 'Path'],
 };
-const isRefused = (host: string, r) =>
-  host === 'antigravity' ? JSON.parse(r.out).decision === 'deny' : r.code === 2;
+const isRefused = (host: Host, r: Ran) =>
+  host === 'antigravity' ? answered(r)['decision'] === 'deny' : r.code === 2;
 const patch = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
 
-for (const host of Object.keys(TOOLS)) {
+for (const host of TOOLED) {
   test(`${host}: with code open, guarded paths and unreadable writes are refused and an honest write is allowed`, async (t) => {
     const root = await project(t, host, { approve: true });
     const [tool, key] = FILE_TOOL[host];
-    const run = (args, name = tool) => runMessage(root, host, WRITES[host](root, name, args));
+    const run = (args: object, name = tool) =>
+      runMessage(root, host, WRITES[host](root, name, args));
     for (const rel of [
       '.phaseproof/reviews/phase-01-code.md',
       '.phaseproof/approvals/phase-02.json',
@@ -167,7 +188,8 @@ for (const host of Object.keys(TOOLS)) {
 
 test('copilot: apply_patch is read as patch text, and every key a path may use is judged', async (t) => {
   const root = await project(t, 'copilot', { approve: true });
-  const run = (tool, args) => runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
+  const run = (tool: string, args: unknown) =>
+    runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
   for (const rel of [
     '.phaseproof/reviews/phase-01-code.md',
     '.phaseproof/approvals/phase-02.json',
@@ -203,25 +225,27 @@ test('copilot: apply_patch is read as patch text, and every key a path may use i
 test('gemini and antigravity: every path key their pages use is judged', async (t) => {
   const gemini = await project(t, 'gemini', { approve: true });
   const rel = '.phaseproof/reviews/phase-01-code.md';
-  for (const [tool, key] of [
+  const spelled: [string, string][] = [
     ['write_file', 'file_path'],
     ['write_file', 'path'],
     ['write_file', 'absolute_path'],
     ['replace', 'file_path'],
     ['replace', 'path'],
-  ])
+  ];
+  for (const [tool, key] of spelled)
     assert.equal(
       runMessage(gemini, 'gemini', WRITES.gemini(gemini, tool, { [key]: rel })).code,
       2,
       `${tool} ${key}`,
     );
   const anti = await project(t, 'antigravity', { approve: true });
-  for (const [tool, key] of [
+  const antiSpelled: [string, string][] = [
     ['write_file', 'Path'],
     ['write_file', 'TargetFile'],
     ['edit_file', 'Path'],
     ['edit_file', 'TargetFile'],
-  ])
+  ];
+  for (const [tool, key] of antiSpelled)
     assert.ok(
       isRefused(
         'antigravity',
@@ -233,7 +257,7 @@ test('gemini and antigravity: every path key their pages use is judged', async (
 
 test('copilot: a JSON-string toolArgs is parsed once, so an honest apply_patch is allowed open and a src patch is refused closed', async (t) => {
   const patchText = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
-  const run = (root: string, args) =>
+  const run = (root: string, args: object) =>
     runMessage(root, 'copilot', WRITES.copilot(root, 'apply_patch', JSON.stringify(args)));
   const open = await project(t, 'copilot', { approve: true });
   assert.equal(run(open, { input: patchText('src/a.js') }).code, 0);
@@ -248,7 +272,8 @@ test('copilot: a JSON-string toolArgs is parsed once, so an honest apply_patch i
 test('copilot: a patch hidden in a nested value, an extra path key or a bare header is refused while code is closed, and the documented shapes are not', async (t) => {
   const patchText = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
   const closed = await project(t, 'copilot');
-  const run = (tool, args) => runMessage(closed, 'copilot', WRITES.copilot(closed, tool, args));
+  const run = (tool: string, args: unknown) =>
+    runMessage(closed, 'copilot', WRITES.copilot(closed, tool, args));
   for (const args of [
     { input: patchText('docs/a.md'), nested: { patch: patchText('src/a.js') } },
     { input: patchText('docs/a.md'), target: 'src/x.js' },
@@ -285,11 +310,11 @@ test('copilot: a patch hidden in a nested value, an extra path key or a bare hea
 });
 
 test('copilot: what a file tool writes is content, never read for paths or patch frames', async (t) => {
-  const run = (root: string, tool, args) =>
+  const run = (root: string, tool: string, args: unknown) =>
     runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
   const open = await project(t, 'copilot', { approve: true });
   const closed = await project(t, 'copilot');
-  const cases = [
+  const cases: [string, { readonly path: string } & Read][] = [
     ['create', { path: 'docs/x.md', file_text: 'Patches start with *** Begin Patch.' }],
     ['edit', { path: 'src/a.js', old_str: '*** Begin Patch', new_str: 'x' }],
     ['create', { path: 'src/a.js', file_text: 'const s = "*** Begin Patch\\n";' }],
@@ -318,7 +343,7 @@ test('copilot: what a file tool writes is content, never read for paths or patch
 test('antigravity: the neutral answer is allow, which hands the call on to the next hook or the default policy', async (t) => {
   const root = await project(t, 'antigravity', { approve: true });
   const r = runHook(root, 'antigravity', 'write-code');
-  assert.deepEqual(JSON.parse(r.out), { decision: 'allow' });
+  assert.deepEqual(parsed(r.out, isRecord), { decision: 'allow' });
   const note = readFileSync(
     new URL('./fixtures/hosts/antigravity/note.md', import.meta.url),
     'utf8',
@@ -327,7 +352,7 @@ test('antigravity: the neutral answer is allow, which hands the call on to the n
   assert.match(note, /auto_approve/);
 });
 
-for (const host of Object.keys(TOOLS)) {
+for (const host of TOOLED) {
   test(`${host}: approve and gate refuse once phaseproof's entry is removed or changed, and a shell command that removes the file is not stopped`, async (t) => {
     const root = await project(t, host, { approve: true });
     const file = join(root, CONFIG[host]);

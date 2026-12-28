@@ -15,11 +15,14 @@ import { run } from '../src/cli/io/pre-tool';
 import { benchOf } from './bench';
 import { initSim, simInit } from './sim-calls';
 import { approvedProject, cli, put, tempProject } from './helpers';
+import type { Refusal, RefusalFacts } from '../src/gate/refusal';
+import { reasonOf } from './guards';
 
-const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'];
+const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'] as const;
+type Name = (typeof NAMES)[number];
 
 // A write of src/a.js as each tool sends it.
-const writeBy = (host: string, root: string) => {
+const writeBy = (host: Name, root: string) => {
   const path = join(root, 'src/a.js');
   const messages = {
     claude: { cwd: root, tool_name: 'Write', tool_input: { file_path: path } },
@@ -35,7 +38,7 @@ const writeBy = (host: string, root: string) => {
   return JSON.stringify(messages[host]);
 };
 
-const unharmed = (host: string) => HOSTS[host].answer(null);
+const unharmed = (host: Name) => HOSTS[host].answer(null);
 
 const project = (t: TestContext) => {
   const root = tempProject(t);
@@ -158,16 +161,20 @@ test('one reader serves the tools with a path or a patch per call', () => {
     paths: ['path'],
     commands: ['cmd'],
   };
-  const read = (toolName, rawArgs) => neutral({ cwd: '/r' }, { toolName, rawArgs }, tools);
-  assert.equal(read('s', { cmd: ['', 'ls'] }).command, 'ls');
-  assert.equal(read('x', {}).tool, null);
-  assert.deepEqual(read('w', { path: 'a', other: {} }).paths, [resolve('/r', 'a')]);
-  assert.equal(read('w', {}).unreadable, true);
-  assert.equal(read('c', { path: 'a', other: {} }).unreadable, true);
-  assert.equal(read('p', '*** Add File: a').unreadable, false);
-  assert.equal(read('p', { path: 'a', patch: '*** Begin Patch\n*** End Patch' }).unreadable, true);
-  assert.equal(read('p', { patch: ['*** Add File: a'] }).unreadable, true);
-  assert.equal(read(5, {}).tool, null);
+  const read = (toolName: unknown, rawArgs: unknown) =>
+    fieldsOf(neutral({ cwd: '/r' }, { toolName, rawArgs }, tools));
+  assert.equal(read('s', { cmd: ['', 'ls'] })['command'], 'ls');
+  assert.equal(read('x', {})['tool'], null);
+  assert.deepEqual(read('w', { path: 'a', other: {} })['paths'], [resolve('/r', 'a')]);
+  assert.equal(read('w', {})['unreadable'], true);
+  assert.equal(read('c', { path: 'a', other: {} })['unreadable'], true);
+  assert.equal(read('p', '*** Add File: a')['unreadable'], false);
+  assert.equal(
+    read('p', { path: 'a', patch: '*** Begin Patch\n*** End Patch' })['unreadable'],
+    true,
+  );
+  assert.equal(read('p', { patch: ['*** Add File: a'] })['unreadable'], true);
+  assert.equal(read(5, {})['tool'], null);
 });
 
 test('the host named on the command line, Claude Code when none is', () => {
@@ -177,21 +184,27 @@ test('the host named on the command line, Claude Code when none is', () => {
 });
 
 test('every refusal has words, and only Claude Code is told of its skills', () => {
-  const refusal = { kind: 'not-approved', facts: { phase: '03' } };
+  const refusal: Refusal<'not-approved'> = { kind: 'not-approved', facts: { phase: '03' } };
   assert.match(sentence(refusal), /\/phaseproof:approve 03/);
   assert.match(reasonFor(refusal, 'claude'), /^phaseproof: phase 03 .*\/phaseproof:approve 03\.$/);
   assert.match(reasonFor(refusal, 'gemini'), /runs phaseproof approve 03\.$/);
-  const unreadable = { kind: 'unreadable', facts: { tool: 'create' } };
+  const unreadable: Refusal<'unreadable'> = { kind: 'unreadable', facts: { tool: 'create' } };
   assert.match(reasonFor(unreadable, 'copilot'), /this create call/);
   assert.match(reasonFor(unreadable, 'codex'), /apply_patch form/);
-  const owner = { kind: 'owner-command', facts: { action: 'approve' } };
+  const owner: Refusal<'owner-command'> = { kind: 'owner-command', facts: { action: 'approve' } };
   assert.match(sentence(owner, 'codex'), /`phaseproof approve` in their own terminal/);
   assert.match(sentence(owner, 'claude'), /run \/phaseproof:approve\./);
 });
 
 test('the words for a changed scope name what changed', () => {
-  const facts = { phase: '02', isQuick: true, lockedTests: [], simFiles: [] };
-  const words = (more) => CLOSED_WORDS['scope-changed']({ ...facts, ...more });
+  const facts: RefusalFacts['scope-changed'] = {
+    phase: '02',
+    isQuick: true,
+    lockedTests: [],
+    simFiles: [],
+  };
+  const words = (more: Partial<typeof facts>) =>
+    CLOSED_WORDS['scope-changed']({ ...facts, ...more });
   assert.match(words({}), /^phase 02 scope changed.*--quick again/);
   assert.match(words({ lockedTests: ['a', 'b'] }), /^locked test a, b changed/);
   assert.match(
@@ -204,7 +217,7 @@ test('the words for a changed scope name what changed', () => {
 test('judge and closedReason answer in words, and the old decide call still does', (t) => {
   const root = project(t);
   const denied = judge({ root, write: ['src/a.js'] });
-  assert.equal(denied.reason, `phaseproof: ${closedReason(root)}`);
+  assert.equal(reasonOf(denied), `phaseproof: ${closedReason(root)}`);
   assert.deepEqual(judge({ root, command: 'ls' }), ALLOWED);
   assert.equal(
     decide({ root, toolName: 'Edit', toolInput: { file_path: 'src/a.js' } }).allow,
@@ -224,7 +237,7 @@ test('judge and closedReason answer in words, and the old decide call still does
 
 test('sim init answers the reason as data, and words it for the old call', (t) => {
   const root = project(t);
-  const reason = { kind: 'not-approved', facts: { phase: '01' } };
+  const reason: Refusal<'not-approved'> = { kind: 'not-approved', facts: { phase: '01' } };
   assert.deepEqual(initSim(benchOf(), root, [], assert.fail), reason);
   assert.throws(() => simInit(benchOf(), root, [], assert.fail), { message: sentence(reason) });
 });

@@ -9,7 +9,8 @@ import { ownerWord } from '../src/gate';
 import { words } from './gate-calls';
 import { main } from '../src/cli/io/main';
 import { benchOf } from './bench';
-import { gitProject, put } from './helpers';
+import { gitProject } from './helpers';
+import { last, reasonOf } from './guards';
 
 const plugin = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(plugin, 'bin', 'phaseproof.mjs');
@@ -44,7 +45,7 @@ test('started by the script path, as the approve skill does, approve needs no te
 
 test('every owner-only action is refused by the short name without a terminal, and the others are not', (t) => {
   const root = gitProject(t);
-  const said = [];
+  const said: string[] = [];
   const code = (...argv: string[]) =>
     main(argv, {
       root,
@@ -61,7 +62,7 @@ test('every owner-only action is refused by the short name without a terminal, a
     ['uninstall', 'codex'],
   ]) {
     assert.equal(code(...argv), 1, argv.join(' '));
-    assert.match(said.at(-1), new RegExp(`${argv[0]} belongs to the owner and needs a terminal`));
+    assert.match(last(said), new RegExp(`${argv[0]} belongs to the owner and needs a terminal`));
   }
   assert.equal(code('status'), 0);
   assert.equal(code('hosts'), 0);
@@ -88,9 +89,11 @@ test('a terminal on one end only is not a terminal: both the keyboard and the sc
   const root = gitProject(t);
   const streams = [process.stdin, process.stdout];
   const saved = streams.map((stream) => Object.getOwnPropertyDescriptor(stream, 'isTTY'));
-  const setTo = (stream, descriptor) =>
-    descriptor ? Object.defineProperty(stream, 'isTTY', descriptor) : delete stream.isTTY;
-  const approve = (...ends) => {
+  const setTo = (stream: object, descriptor: PropertyDescriptor | undefined) =>
+    descriptor
+      ? Object.defineProperty(stream, 'isTTY', descriptor)
+      : Reflect.deleteProperty(stream, 'isTTY');
+  const approve = (...ends: boolean[]) => {
     streams.forEach((stream, i) =>
       setTo(stream, { value: ends[i], configurable: true, writable: true }),
     );
@@ -143,7 +146,7 @@ test('on every host the short name is refused, and the Claude Code message still
   assert.match(d.reason, /\/phaseproof:approve/);
   assert.doesNotMatch(d.reason, /terminal/);
   assert.match(
-    judge({ root, host: 'codex', command: 'phaseproof approve 01' }).reason,
+    reasonOf(judge({ root, host: 'codex', command: 'phaseproof approve 01' })),
     /`phaseproof approve` in their own terminal/,
   );
   assert.equal(
@@ -389,7 +392,7 @@ test('a here-string given to a shell is read as the script', () => {
 });
 
 test('crafted input that nests deeply or repeats is decided fast by the plain fallback, and never throws', () => {
-  const cases = [
+  const cases: [string, string | null][] = [
     ['$(: '.repeat(8000) + ')'.repeat(8000), null],
     ['$(a '.repeat(16000), null],
     ['a|'.repeat(32000), null],

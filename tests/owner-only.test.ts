@@ -7,13 +7,14 @@ import { decide } from './gate-calls';
 import { OWNER_ONLY, ownerAction } from '../src/gate';
 import { cli, docPages, tempProject } from './helpers';
 import { SOURCE_DIRS } from './places';
+import { textValue } from '../src/kernel';
 
 const bash = (root: string, command: string) =>
   decide({ root, toolName: 'Bash', toolInput: { command } });
 const write = (root: string, file: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });
 
-const spellings = (a) => [
+const spellings = (a: string) => [
   `node /p/scripts/phaseproof.mjs ${a} 01`,
   `node "/p/scripts/phaseproof.mjs" ${a} 01`,
   `node '/p/scripts/phaseproof.mjs' ${a}`,
@@ -132,7 +133,10 @@ test('every skill the code, the skills and the docs send the owner to exists, an
   );
   assert.ok(named.has('allow') && named.has('approve'));
   for (const name of named)
-    assert.ok(existsSync(join(root, 'skills', name, 'SKILL.md')), `skills/${name}/SKILL.md`);
+    assert.ok(
+      existsSync(join(root, 'skills', textValue(name), 'SKILL.md')),
+      `skills/${name}/SKILL.md`,
+    );
   for (const name of OWNER_ONLY.map((e) => e.action))
     assert.match(
       readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8'),

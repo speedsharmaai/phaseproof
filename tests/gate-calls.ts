@@ -9,7 +9,7 @@ import { readWords } from '../src/gate/shell/words';
 export type Use = {
   readonly root: string;
   readonly toolName: string;
-  readonly toolInput: Readonly<Record<string, unknown>>;
+  readonly toolInput?: Readonly<Record<string, unknown>>;
 };
 
 export const decide = ({ root, toolName, toolInput }: Use): Judged => {
