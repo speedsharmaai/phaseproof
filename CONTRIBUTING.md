@@ -17,10 +17,11 @@ node tooling/build.ts   # build only; commit what it changes under scripts/ and 
 | Check | Command |
 |---|---|
 | Types, lint, format | `pnpm --dir tooling run types`, then `lint` and `format:check` |
+| Does a test notice a broken gate? | `node tooling/planted-bugs.ts` breaks a copy of the source in twelve places |
 | Coverage against the floor | `npm run coverage` |
 | The tests on an older Node | build with a newer one, then `npm run test:built` |
 
-`docs/code-rules.md` says how TypeScript here is written.
+`docs/code-rules.md` says how TypeScript here is written, in the source and in the tests. Each folder in `src/` is one part, and its `index.ts` is what the others may use.
 
 ## Before you open a PR
 

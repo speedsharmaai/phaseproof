@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { field } from '../src/kernel';
+import { checked } from './guards';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -86,7 +88,10 @@ const SAMPLES: Readonly<Record<string, readonly Sample[]>> = {
       by: 'complexity',
       code: `const f = (a: number): number => ${'a ? 1 : '.repeat(8)} 0;`,
     },
-    { by: 'max-depth', code: `const f = (): void => {${'if (g) {'.repeat(4)}h();${'}'.repeat(5)};` },
+    {
+      by: 'max-depth',
+      code: `const f = (): void => {${'if (g) {'.repeat(4)}h();${'}'.repeat(5)};`,
+    },
     { by: 'max-params', code: 'const f = (a: 1, b: 1, c: 1, d: 1): void => g(a, b, c, d);' },
   ],
   'Named exports only': [syntax('export default 1;')],
@@ -106,8 +111,14 @@ const rulesMarkedLint = (): string[] =>
 test('each rule marked "Lint" in docs/code-rules.md has code here that breaks it', () => {
   const rules = rulesMarkedLint();
   const starts = Object.keys(SAMPLES);
-  assert.deepEqual(rules.filter((rule) => !starts.some((start) => rule.startsWith(start))), []);
-  assert.deepEqual(starts.filter((start) => !rules.some((rule) => rule.startsWith(start))), []);
+  assert.deepEqual(
+    rules.filter((rule) => !starts.some((start) => rule.startsWith(start))),
+    [],
+  );
+  assert.deepEqual(
+    starts.filter((start) => !rules.some((rule) => rule.startsWith(start))),
+    [],
+  );
 });
 
 type Message = { readonly ruleId: string | null };
@@ -119,23 +130,36 @@ type Linter = {
 };
 type Eslint = { readonly ESLint: new (options: object) => Linter };
 
+const isEslint = (value: unknown): value is Eslint => typeof field(value, 'ESLint') === 'function';
+
 const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
 const isOld = major < 22 || (major === 22 && minor < 18);
 
-test('the linter refuses that code, by the rule meant for it', { skip: isOld && 'the lint config needs Node 22.18' }, async () => {
-  const eslint: Eslint = createRequire(join(root, 'tooling/package.json'))('eslint');
-  const linter = new eslint.ESLint({
-    cwd: root,
-    overrideConfigFile: 'tooling/eslint.config.ts',
-    flags: ['unstable_native_nodejs_ts_config'],
-  });
-  const refusedBy = async ({ at = PURE, code }: Sample): Promise<readonly (string | null)[]> => {
-    const [result] = await linter.lintText(code, { filePath: join(root, at) });
-    return (result?.messages ?? []).map((message) => message.ruleId);
-  };
-  for (const sample of Object.values(SAMPLES).flat()) {
-    const found = await refusedBy(sample);
-    assert.ok(found.includes(sample.by), `${sample.by} let this pass: ${sample.code.slice(0, 80)} (${found.join()})`);
-  }
-  assert.deepEqual(await refusedBy(syntax('export const twice = (n: number): number => n * 2;\n')), []);
-});
+test(
+  'the linter refuses that code, by the rule meant for it',
+  { skip: isOld && 'the lint config needs Node 22.18' },
+  async () => {
+    const load = createRequire(join(root, 'tooling/package.json'));
+    const eslint = checked(load('eslint'), isEslint);
+    const linter = new eslint.ESLint({
+      cwd: root,
+      overrideConfigFile: 'tooling/eslint.config.ts',
+      flags: ['unstable_native_nodejs_ts_config'],
+    });
+    const refusedBy = async ({ at = PURE, code }: Sample): Promise<readonly (string | null)[]> => {
+      const [result] = await linter.lintText(code, { filePath: join(root, at) });
+      return (result?.messages ?? []).map((message) => message.ruleId);
+    };
+    for (const sample of Object.values(SAMPLES).flat()) {
+      const found = await refusedBy(sample);
+      assert.ok(
+        found.includes(sample.by),
+        `${sample.by} let this pass: ${sample.code.slice(0, 80)} (${found.join()})`,
+      );
+    }
+    assert.deepEqual(
+      await refusedBy(syntax('export const twice = (n: number): number => n * 2;\n')),
+      [],
+    );
+  },
+);
