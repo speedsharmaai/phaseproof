@@ -145,7 +145,7 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - Files named after a version are named after what they test.
 - There is no `let` left in the tests. Most waits now look for the thing they wait for, with an upper limit (`waitFor` in `tests/helpers.ts`). Still fixed: the waits before and between signals in `sim-faults.test.ts`, where nothing tells the test that a signal was handled; the waits that show something did not happen; and the simulated slow replies.
 - Types are only started. `tooling/tsconfig.json` lists the test files that pass the compiler, and lint reads the same list. The other test files are formatted but not type-checked or linted, so that box stays open.
-- Stryker was not tried. It brings many dependencies, and a download is read in full before it runs, which does not fit in two hours. The planted bugs do the job.
+- Stryker was not tried: nothing was downloaded and no time was spent on it, so that box stays open. The planted bugs do the job either way.
 - After these steps: 1,838 tests, 1,832 pass and 6 are skipped; 12 of 12 planted bugs noticed; coverage 98.79% of lines and 94.16% of branches.
 
 ## Old bugs, fixed before the release
