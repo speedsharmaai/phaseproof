@@ -39,7 +39,7 @@ export function tempProject(t: Cleanup): string {
   return root;
 }
 
-export function put(root: string, rel: string, text = ''): string {
+export function put(root: string, rel: string, text: string | Buffer = ''): string {
   const file = join(root, rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
