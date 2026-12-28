@@ -14,6 +14,8 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true
   },
@@ -23,6 +25,8 @@
     "../tests/bench.ts",
     "../tests/e2e/project-name.ts",
     "../tests/gate-calls.ts",
+    "../tests/guards.test.ts",
+    "../tests/guards.ts",
     "../tests/helpers-wait.test.ts",
     "../tests/helpers.ts",
     "../tests/hosts-table.test.ts",
