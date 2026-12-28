@@ -148,6 +148,14 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - Stryker was not tried: nothing was downloaded and no time was spent on it, so that box stays open. The planted bugs do the job either way.
 - After these steps: 1,878 tests, 1,873 pass and 5 are skipped; the golden test passes; 12 of 12 planted bugs noticed; coverage 98.82% of lines and 94.2% of branches.
 
+## Section 11: finish
+
+- `tests/code-rules.test.ts` reads `docs/code-rules.md`. For each rule marked "Lint" it hands the linter code that breaks the rule, and the linter has to refuse it by the rule meant for it.
+- The steps in CONTRIBUTING.md were followed in a fresh clone.
+- A project approved with 1.0.3 was taken to 1.0.5 by Claude Code's own plugin update. The approval was not touched, the locked test stayed closed, and `gate` passed.
+- The numbers from the start of the phase are measured again in `docs/learnings.md`.
+- Three alerts about `glob` and `minimatch` in `tooling/` stay open. They come in through the coverage tool and the linter, are never shipped, and only read patterns we write.
+
 ## Old bugs, fixed before the release
 
 A pull request of its own, `fix/damaged-input`, because the sections above change no behaviour. Everything in it was in 1.0.4 too. The list is in the pull request, and `tests/damaged-input.test.ts` has a test for each.
