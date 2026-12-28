@@ -69,6 +69,8 @@ const createJournal = (root: string) => {
     }),
     undo: (): void => {
       for (const { path, before } of [...written].reverse()) {
+        // The write that failed may not have touched the file, or be allowed to.
+        if (readText(join(root, path)) === before) continue;
         if (before === null) rmSync(join(root, path), { force: true });
         else writeFileSync(join(root, path), before);
       }
@@ -88,8 +90,9 @@ const writeOne = (root: string, file: Planned, { journal, wanted }: Writing): vo
     mkdirSync(join(root, folder));
     journal.madeDir(folder);
   }
-  writeFileSync(absolute, text);
+  // Noted first: a write that fails can already have emptied the file.
   journal.wrote(file.path, before, { ...entry, after: sha256(text) });
+  writeFileSync(absolute, text);
 };
 
 export type Install = {

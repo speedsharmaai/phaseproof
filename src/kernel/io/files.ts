@@ -1,14 +1,17 @@
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { isRecord, parseJson } from '../json';
+import { isRecord, isTooDeep, parseJson } from '../json';
 import { attempt, readOrDefault } from '../results';
 import { endWithNewline } from '../text';
 
 export const readText = (file: string): string | null =>
   readOrDefault(() => readFileSync(file, 'utf8'), null);
 
-export const readJson = <F>(file: string, fallback: F): unknown =>
-  readOrDefault(() => parseJson(readFileSync(file, 'utf8')), fallback);
+// A file nested too deep to be walked counts as one that cannot be read.
+export const readJson = <F>(file: string, fallback: F): unknown => {
+  const found = attempt(() => parseJson(readFileSync(file, 'utf8')));
+  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+};
 
 export const writeText = (file: string, text: string): void => {
   mkdirSync(dirname(file), { recursive: true });

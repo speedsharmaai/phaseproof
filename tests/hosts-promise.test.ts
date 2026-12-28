@@ -79,8 +79,13 @@ test('an exception inside the gate lets the call through', () => {
 // the signed settings with these runs that check: a real exception from inside the gate.
 test('a gate that throws lets the call through on every tool', (t) => {
   const root = approvedProject(t);
-  const config = { providers: { x: { kind: 'toString' } }, roles: { 'code-reviewer': [{ provider: 'x', model: 'm' }] } };
+  const config = { providers: { x: { kind: 'command' } }, roles: { 'code-reviewer': [{ provider: 'x', model: 'm' }] } };
   put(root, '.phaseproof/config.json', JSON.stringify(config));
+  assert.equal(judge({ root, write: ['src/a.js'] }).allow, false);
+  // No file is known to break the judge any more, so it is broken from the outside.
+  t.mock.method(Object, 'hasOwn', () => {
+    throw new TypeError('broken');
+  });
   assert.throws(() => judge({ root, write: ['src/a.js'] }), TypeError);
   // As 1.0.3 answers. Codex's after-shell record asks why code is closed, which throws again, so
   // only the outer promise answers it.

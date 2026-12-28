@@ -55,13 +55,12 @@ test('outcomes carry the code with the text', () => {
   assert.deepEqual(printedAndRefused('a', 'no'), { out: 'a', err: 'phaseproof: no', code: 1 });
 });
 
-test('a name that every object has is answered as before', (t) => {
+test('a name that every object has is not a command', (t) => {
   const root = tempProject(t);
-  for (const name of ['toString', 'constructor', 'isPrototypeOf']) {
-    assert.deepEqual(cli(root, name), { code: 0, out: '', err: '' }, name);
+  for (const name of ['toString', 'constructor', 'isPrototypeOf', '__proto__', 'valueOf']) {
+    const { code, err } = cli(root, name);
+    assert.deepEqual([code, err], [2, cli(root, 'nope').err], name);
   }
-  assert.throws(() => cli(root, '__proto__'), /cmd is not a function/);
-  assert.throws(() => cli(root, 'valueOf'), TypeError);
 });
 
 test('the flags of init take the argument after them, whatever it looks like', () => {

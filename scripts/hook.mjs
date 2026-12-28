@@ -18,6 +18,15 @@ var canonicalJson = (value) => {
   const pairs = Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(",")}}`;
 };
+var MAX_LEVELS = 1e3;
+var heldIn = (value) => (value !== null && typeof value === "object" ? Object.values(value) : []).filter(
+  (held) => typeof held === "object" && held !== null
+);
+var goesDeeper = (level, left) => {
+  if (!level.length) return false;
+  return left === 0 || goesDeeper(level.flatMap(heldIn), left - 1);
+};
+var isTooDeep = (value) => goesDeeper([value], MAX_LEVELS);
 var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
@@ -27,9 +36,11 @@ var strip = (text3, reach) => {
   const half = strip(text3, reach - 1);
   return half === text3 ? half : strip(half, reach - 1);
 };
+var MAX_READ = 5e7;
 var stripUntilStable = (text3, reach) => {
   const next = strip(text3, reach);
-  return next === text3 ? text3 : stripUntilStable(next, reach + 1);
+  const isEnough = next === text3 || 2 ** reach * text3.length > MAX_READ;
+  return isEnough ? next : stripUntilStable(next, reach + 1);
 };
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
@@ -89,7 +100,10 @@ var endWithNewline = (text3) => text3 && !text3.endsWith("\n") ? `${text3}
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
+var readJson = (file, fallback) => {
+  const found = attempt(() => parseJson(readFileSync(file, "utf8")));
+  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+};
 var writeText = (file, text3) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text3);
@@ -397,14 +411,15 @@ var kindFindings = (entry) => {
   ];
 };
 var fieldFindings = (entry) => {
-  const fields = PROVIDER_FIELDS[String(entry["kind"])];
+  const { kind } = entry;
+  const isKind = typeof kind === "string" && Object.hasOwn(PROVIDER_FIELDS, kind);
+  const fields = isKind ? PROVIDER_FIELDS[kind] : void 0;
   if (!fields) {
-    const kind = JSON.stringify(entry["kind"]);
-    return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
+    return [["kind", `${JSON.stringify(kind)} is not a kind. Use "http" or "command"`]];
   }
   const unknown = Object.keys(entry).filter((field) => !fields.includes(field)).map((field) => {
     const known = fields.join(", ");
-    return [field, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
+    return [field, `is not a setting of a ${kind} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };
@@ -1304,15 +1319,16 @@ var arrivesByXargs = (command2, { action, sub, flag }) => {
     (piece) => /\bxargs\b/u.test(piece) && /phaseproof\.mjs/iu.test(piece) && named.test(piece)
   );
 };
+var STARTED = "\0";
 var isRunBy = (command2, { action, sub, flag }) => {
-  const pattern = new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${action}\\b`, "giu");
-  for (const match of command2.matchAll(pattern)) {
-    const after = command2.slice(match.index + match[0].length);
-    const [ownPart = ""] = after.split(/[;|&\n]/u);
-    const rest = ownPart.split(/\s+/u).filter(Boolean);
-    if ((!sub || rest[0] === sub) && (!flag || rest.includes(flag))) return true;
-  }
-  return false;
+  const start = new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${action}\\b`, "giu");
+  const fitting = new RegExp(`${STARTED}${sub ? `\\s*${sub}(?!\\S)` : ""}`, "u");
+  const parts = command2.replaceAll(STARTED, "?").replace(start, STARTED).split(/[;|&\n]/u);
+  return parts.some((part) => {
+    const at = part.search(fitting);
+    if (at === -1) return false;
+    return !flag || part.slice(at + 1).split(/\s+/u).includes(flag);
+  });
 };
 var ownerAction = (command2, list = [...OWNER_ONLY, ...ONLINE_ONLY]) => {
   const text3 = String(command2 ?? "");
@@ -1481,10 +1497,7 @@ var inAnsi = (mode, lexeme, into) => {
   }
   return inSingle(mode, lexeme, into);
 };
-var escapedInDouble = (lexeme) => {
-  if (lexeme === "\\") return "undefined";
-  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
-};
+var escapedInDouble = (lexeme) => '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) || lexeme : lexeme;
 var inDouble = (mode, lexeme, into) => {
   if (lexeme === '"') return { ...mode, quote: QUOTE.none };
   into.add(lexeme.startsWith("\\") ? escapedInDouble(lexeme) : lexeme);
@@ -1568,7 +1581,7 @@ var readWords = (text3) => {
 };
 
 // src/gate/shell/owner-word.ts
-var MAX_READ = 64 * 1024;
+var MAX_READ2 = 64 * 1024;
 var MAX_DEPTH = 3;
 var oversized = (command2, actions) => {
   if (!/phaseproof/i.test(command2)) return null;
@@ -1611,7 +1624,7 @@ var throughXargs = (stages, actions) => {
 };
 var read = (command2, search) => {
   const { actions } = search;
-  if (command2.length > MAX_READ) return oversized(command2, actions);
+  if (command2.length > MAX_READ2) return oversized(command2, actions);
   const { pipelines, hasOverflowed } = readWords(command2);
   if (hasOverflowed) return oversized(command2, actions);
   return firstFound(pipelines.flat(), (words) => inCommand(words, search)) ?? firstFound(pipelines, (stages) => fedToShell(stages, search) ?? throughXargs(stages, actions));

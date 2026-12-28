@@ -18,7 +18,7 @@ const chosen = (root: string, name: string): Provider => {
     ({ key }) => key === `providers.${name}` || key.startsWith(`providers.${name}.`),
   );
   if (own) throw new Error(`${own.key} ${own.message} (.phaseproof/config.json)`);
-  const provider = providers[name];
+  const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
   if (provider) return provider;
   const known = Object.keys(providers).join(', ');
   throw new Error(`${name} is not a provider. Known: ${known}`);
@@ -124,7 +124,7 @@ export const allowProvider = (
 
 export const removeProvider = (root: string, name: string): string => {
   const allowed = readAllowed(root);
-  if (!allowed.providers[name]) throw new Error(`${name} is not allowed`);
+  if (!Object.hasOwn(allowed.providers, name)) throw new Error(`${name} is not allowed`);
   const rest = Object.entries(allowed.providers).filter(([other]) => other !== name);
   writeAllowed(root, { ...allowed, providers: Object.fromEntries(rest) });
   return `${name} is no longer allowed`;

@@ -9,7 +9,7 @@ import { containerIds } from './inspect';
 import { loadOrRefuse } from './load';
 import type { Machine } from './machine';
 import { projectName } from './project';
-import { markInterrupted, removeComposeFile } from './records';
+import { markInterrupted, removeComposeFiles } from './records';
 import { teardown } from './teardown';
 import { fail, type Up, type UpOptions } from './up-context';
 import { createContainers, sealBeforeStart } from './up-create';
@@ -55,7 +55,7 @@ const prepare = (machine: Machine, out: Up['out'], options: UpOptions): Up => {
         'phaseproof sim down first',
     );
   }
-  removeComposeFile(machine.root);
+  removeComposeFiles(machine.root);
   const run = options.run ?? `up-${randomBytes(4).toString('hex')}`;
   const journal = openJournal(machine.root, project, run);
   journal.save();
@@ -77,7 +77,7 @@ const registerCleanup = ({ machine, project, abort, journal }: Up): (() => void)
   const { root, stopper } = machine;
   const { run } = journal.record();
   const undo = [
-    stopper.on('keys', () => removeComposeFile(root)),
+    stopper.on('keys', () => removeComposeFiles(root)),
     stopper.on('abort', () => abort.abort()),
     stopper.on('stamp', () => markInterrupted(root, run)),
     stopper.on('teardown', () => {

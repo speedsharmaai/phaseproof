@@ -15,5 +15,20 @@ export const canonicalJson = (value: unknown): string | undefined => {
   return `{${pairs.join(',')}}`;
 };
 
+const MAX_LEVELS = 1000;
+
+const heldIn = (value: unknown): readonly unknown[] =>
+  (value !== null && typeof value === 'object' ? Object.values(value) : []).filter(
+    (held) => typeof held === 'object' && held !== null,
+  );
+
+const goesDeeper = (level: readonly unknown[], left: number): boolean => {
+  if (!level.length) return false;
+  return left === 0 || goesDeeper(level.flatMap(heldIn), left - 1);
+};
+
+// Nested so deep that walking it can run out of stack. No file phaseproof reads is.
+export const isTooDeep = (value: unknown): boolean => goesDeeper([value], MAX_LEVELS);
+
 export const isOneOf = <T>(values: readonly T[], value: unknown): value is T =>
   values.some((known) => known === value);

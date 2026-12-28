@@ -44,15 +44,29 @@ const arrivesByXargs = (command: string, { action, sub, flag }: OwnerEntry): boo
     );
 };
 
+const STARTED = '\u0000';
+
+// Each start of the script with this action becomes one mark. In a part of the command the first
+// mark that fits has every later word behind it, so each part is read once however often the
+// script is named: a hook that takes too long lets the command through.
 const isRunBy = (command: string, { action, sub, flag }: OwnerEntry): boolean => {
-  const pattern = new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${action}\\b`, 'giu');
-  for (const match of command.matchAll(pattern)) {
-    const after = command.slice(match.index + match[0].length);
-    const [ownPart = ''] = after.split(/[;|&\n]/u);
-    const rest = ownPart.split(/\s+/u).filter(Boolean);
-    if ((!sub || rest[0] === sub) && (!flag || rest.includes(flag))) return true;
-  }
-  return false;
+  const start = new RegExp(`phaseproof\\.mjs["']?\\s+(?:--\\s+)?${action}\\b`, 'giu');
+  const fitting = new RegExp(`${STARTED}${sub ? `\\s*${sub}(?!\\S)` : ''}`, 'u');
+  const parts = command
+    .replaceAll(STARTED, '?')
+    .replace(start, STARTED)
+    .split(/[;|&\n]/u);
+  return parts.some((part) => {
+    const at = part.search(fitting);
+    if (at === -1) return false;
+    return (
+      !flag ||
+      part
+        .slice(at + 1)
+        .split(/\s+/u)
+        .includes(flag)
+    );
+  });
 };
 
 export const ownerAction = (

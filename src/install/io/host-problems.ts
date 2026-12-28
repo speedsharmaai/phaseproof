@@ -5,6 +5,7 @@ import { readJson } from '../../kernel/io';
 import { ppPath } from '../../phase';
 import { installedFiles, readHosts, type InstalledFile } from '../../phase/io';
 import { hasGroup, hooksAt } from '../merge';
+import { isDamaged } from './host-record-check';
 
 const DAMAGED =
   ' cannot be read, so the installed hosts are not known. The owner restores it from git. ' +
@@ -32,10 +33,11 @@ const entryProblems = (root: string, name: string, file: InstalledFile): string[
 export const hostProblems = (root: string): string[] => {
   const { hosts, damaged } = readHosts(root);
   const known = ppPath(root, 'approvals', 'hosts.json').slice(root.length + 1);
-  const records = Object.entries(hosts).flatMap(([name, record]) =>
+  const isWhole = !Object.values(hosts).some(isDamaged);
+  const records = Object.entries(isWhole ? hosts : {}).flatMap(([name, record]) =>
     installedFiles(record)
       .filter((file) => file['kind'] === 'hooks')
       .flatMap((file) => entryProblems(root, name, file)),
   );
-  return [...(damaged ? [`${known}${DAMAGED}`] : []), ...records];
+  return damaged || !isWhole ? [`${known}${DAMAGED}`] : records;
 };

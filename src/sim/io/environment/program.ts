@@ -115,8 +115,12 @@ export const runProgram = (
       stopped: {},
       killed: new AbortController(),
     };
-    listen(running, options, over);
     const abort = (): void => stopRunning(running);
+    // Its process number may be another program's by the time the run is stopped.
+    listen(running, options, (result) => {
+      options.signal?.removeEventListener('abort', abort);
+      over(result);
+    });
     if (options.signal?.aborted) abort();
     else options.signal?.addEventListener('abort', abort, { once: true });
   });

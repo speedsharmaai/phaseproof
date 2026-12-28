@@ -6,6 +6,7 @@ import { readJson, readText, writeJson } from '../../kernel/io';
 import { hostsFile, installedFiles, readHosts, type InstalledFile } from '../../phase/io';
 import type { HostName } from '../host-config';
 import { isSameAsBefore, pathTo, removeGroups } from '../merge';
+import { isDamaged } from './host-record-check';
 
 type Found = { readonly absolute: string; readonly now: string; readonly isUnchanged: boolean };
 
@@ -101,7 +102,8 @@ const forget = (root: string, host: string, hosts: Readonly<Record<string, unkno
 
 export const uninstallHost = (root: string, host: HostName, out: (text: string) => void): void => {
   const { hosts, damaged } = readHosts(root);
-  if (damaged) {
+  // Before anything is taken out, so that it is not left half done.
+  if (damaged || isDamaged(hosts[host])) {
     throw new Error(
       '.phaseproof/approvals/hosts.json cannot be read, so the files install wrote are not ' +
         'known. Restore it from git',

@@ -42,12 +42,14 @@ type Folder = { readonly root: string; readonly out: string };
 const answer = async (program: Program, question: Question, { root, out }: Folder) => {
   const { provider, path, name } = program;
   const { model, brief, env } = question;
-  // The order matters: a brief that names a placeholder is left as it is.
-  const args = provider.command
-    .slice(1)
-    .map((arg) =>
-      arg.replaceAll('{model}', model).replaceAll('{out}', out).replaceAll('{prompt}', brief),
-    );
+  // The order matters: a brief that names a placeholder is left as it is. Functions, because a `$&`
+  // in a replacement text means something else.
+  const args = provider.command.slice(1).map((arg) =>
+    arg
+      .replaceAll('{model}', () => model)
+      .replaceAll('{out}', () => out)
+      .replaceAll('{prompt}', () => brief),
+  );
   const input = provider.input === 'arg' ? '' : brief;
   const { timeoutMs } = provider;
   const finished = await run({ path, args, cwd: root, env, input, timeoutMs });

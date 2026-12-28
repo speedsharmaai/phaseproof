@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { addressesFrom, onlineModel, type Addresses } from '../../environment/online';
 import { SimRefusal, WARNING } from '../../environment/refusal';
 import type { Fields } from '../../environment/seal-fields';
-import { loadManifest } from './manifest';
+import { loadOrRefuse } from './load';
 
 export const askYes = async (): Promise<boolean> => {
   const question = createInterface({ input: process.stdin, output: process.stdout });
@@ -34,7 +34,7 @@ export const onlineSetup = async (
   if (!(io.terminal ?? (() => false))()) {
     throw new SimRefusal('--online needs a terminal: the owner types it');
   }
-  const manifest = loadManifest(root);
+  const manifest = loadOrRefuse(root);
   const addresses = addressesFrom(manifest, io.env ?? process.env);
   out('sim --online: the mocks are off and the network is on. The app is configured to call:');
   for (const [api, address] of Object.entries(addresses)) out(`  ${api}  ${address}`);

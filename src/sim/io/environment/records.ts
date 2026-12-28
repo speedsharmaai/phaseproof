@@ -1,6 +1,7 @@
 // The files a simulation leaves under .phaseproof/.
-import { rmSync } from 'node:fs';
-import { isRecord } from '../../../kernel';
+import { readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { isRecord, readOrDefault } from '../../../kernel';
 import { readJson, writeJson } from '../../../kernel/io';
 import { ppPath } from '../../../phase';
 import { currentPhase } from '../../../phase/io';
@@ -19,7 +20,14 @@ export const composeFile = (root: string): string =>
 
 export const faultFile = (root: string): string => ppPath(root, 'runs', 'sim-faults.json');
 
-export const removeComposeFile = (root: string): void => rmSync(composeFile(root), { force: true });
+// Of every phase: the phase can change while a run is on, and the file can hold real keys.
+export const removeComposeFiles = (root: string): void => {
+  const folder = ppPath(root, 'cache');
+  const names = readOrDefault(() => readdirSync(folder), []);
+  for (const name of names.filter((one) => /^phase-.*-sim\.compose\.json$/.test(one))) {
+    rmSync(join(folder, name), { force: true });
+  }
+};
 
 export const activeFaults = (root: string): readonly unknown[] => {
   const list = readJson(faultFile(root), []);

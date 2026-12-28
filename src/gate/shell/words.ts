@@ -68,11 +68,9 @@ const inAnsi: Step = (mode, lexeme, into) => {
   return inSingle(mode, lexeme, into);
 };
 
-// A lone backslash at the very end adds the word "undefined", as it always has. See progress.md.
-const escapedInDouble = (lexeme: string): string => {
-  if (lexeme === '\\') return 'undefined';
-  return '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) : lexeme;
-};
+// A backslash with nothing after it stays one.
+const escapedInDouble = (lexeme: string): string =>
+  '"\\$`'.includes(lexeme.slice(1)) ? lexeme.slice(1) || lexeme : lexeme;
 
 const inDouble: Step = (mode, lexeme, into) => {
   if (lexeme === '"') return { ...mode, quote: QUOTE.none };

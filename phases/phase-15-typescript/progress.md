@@ -139,3 +139,16 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 
 - The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
 - Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
+
+## Old bugs, fixed before the release
+
+A pull request of its own, `fix/damaged-input`, because the sections above change no behaviour. Everything in it was in 1.0.4 too. The list is in the pull request, and `tests/damaged-input.test.ts` has a test for each.
+
+Fixed from the notes above: the word `undefined` after a lone backslash, a folder with a one-letter name, and a `facts.json` that holds a single value.
+
+Left as they are:
+
+- A `<<<` with nothing after it still marks a later word. The effect is that the command is read more strictly, so it does no harm.
+- An uninstall stopped half way by a full disk leaves what it had not reached. Running it again finishes the job.
+- A Codex patch that names thousands of files takes about 40% longer than in 1.0.3. At that size both are far from an ordinary patch.
+- `sim drift` reads the files named in its run records without checking the names. It prints nothing of a file whose hash does not match.

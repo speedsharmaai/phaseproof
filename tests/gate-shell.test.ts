@@ -32,8 +32,8 @@ test('quotes make one word and keep what is in them', () => {
   assert.deepEqual(commands('a\\\nb c\\'), [['ab', 'c']]);
 });
 
-test('a lone backslash at the end of an open double quote adds "undefined", as before', () => {
-  assert.deepEqual(commands('"a\\'), [['aundefined']]);
+test('a lone backslash at the end of an open double quote stays a backslash', () => {
+  assert.deepEqual(commands('"a\\'), [['a\\']]);
 });
 
 test('a substitution is its own command, and its last words count around it too', () => {

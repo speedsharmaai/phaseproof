@@ -13,6 +13,15 @@ var canonicalJson = (value) => {
   const pairs = Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
   return `{${pairs.join(",")}}`;
 };
+var MAX_LEVELS = 1e3;
+var heldIn = (value) => (value !== null && typeof value === "object" ? Object.values(value) : []).filter(
+  (held) => typeof held === "object" && held !== null
+);
+var goesDeeper = (level, left) => {
+  if (!level.length) return false;
+  return left === 0 || goesDeeper(level.flatMap(heldIn), left - 1);
+};
+var isTooDeep = (value) => goesDeeper([value], MAX_LEVELS);
 var isOneOf = (values, value) => values.some((known) => known === value);
 
 // src/kernel/markdown.ts
@@ -22,9 +31,11 @@ var strip = (text, reach) => {
   const half = strip(text, reach - 1);
   return half === text ? half : strip(half, reach - 1);
 };
+var MAX_READ = 5e7;
 var stripUntilStable = (text, reach) => {
   const next = strip(text, reach);
-  return next === text ? text : stripUntilStable(next, reach + 1);
+  const isEnough = next === text || 2 ** reach * text.length > MAX_READ;
+  return isEnough ? next : stripUntilStable(next, reach + 1);
 };
 var visibleText = (markdown) => stripUntilStable(markdown.replace(/\r/g, "").replace(/```[\s\S]*?(```|$)/g, ""), 0);
 
@@ -92,7 +103,10 @@ var toLf = (text) => text.replace(/\r\n/g, "\n");
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => readOrDefault(() => parseJson(readFileSync(file, "utf8")), fallback);
+var readJson = (file, fallback) => {
+  const found = attempt(() => parseJson(readFileSync(file, "utf8")));
+  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+};
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 
 // src/kernel/io/links.ts
@@ -346,14 +360,15 @@ var kindFindings = (entry) => {
   ];
 };
 var fieldFindings = (entry) => {
-  const fields = PROVIDER_FIELDS[String(entry["kind"])];
+  const { kind } = entry;
+  const isKind = typeof kind === "string" && Object.hasOwn(PROVIDER_FIELDS, kind);
+  const fields = isKind ? PROVIDER_FIELDS[kind] : void 0;
   if (!fields) {
-    const kind = JSON.stringify(entry["kind"]);
-    return [["kind", `${kind} is not a kind. Use "http" or "command"`]];
+    return [["kind", `${JSON.stringify(kind)} is not a kind. Use "http" or "command"`]];
   }
   const unknown = Object.keys(entry).filter((field2) => !fields.includes(field2)).map((field2) => {
     const known = fields.join(", ");
-    return [field2, `is not a setting of a ${entry["kind"]} provider. Use ${known}`];
+    return [field2, `is not a setting of a ${kind} provider. Use ${known}`];
   });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };
