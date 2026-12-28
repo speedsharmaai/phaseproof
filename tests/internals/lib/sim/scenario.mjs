@@ -1,10 +1,15 @@
+// The old calls, as the tests make them.
 export {
-  LIMITS,
-  SCENARIO_KEYS,
-  STEP_KINDS,
-  ScenarioError,
+  BROWSER_TIMEOUT,
+  captureOf as refName,
   checkNoiseAgainst,
   checkScenario,
   formatScenarioProblems,
-  loadScenarios,
-} from '../../../../src/lib/sim/scenario.mjs';
+  LIMITS,
+  REF,
+  SCENARIO_KEYS,
+  ScenarioError,
+  SCENARIOS,
+  STEP_KINDS,
+} from '../../../../src/sim/index.ts';
+export { loadScenarios } from '../../../../src/sim/io/index.ts';

@@ -4,10 +4,6 @@ import type { Linter } from 'eslint';
 import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 import { edgeRules, syntaxRules } from './eslint-rules.ts';
-import { JAVASCRIPT_FOLDERS } from './graph.ts';
-
-// Source that is still JavaScript, from the list the graph check uses.
-const STILL_JAVASCRIPT = JAVASCRIPT_FOLDERS.map((folder) => `src/${folder}/**/*.mjs`);
 
 const SIZE: Linter.RulesRecord = {
   'max-lines': ['error', 200],
@@ -33,7 +29,7 @@ const TYPES: Linter.RulesRecord = {
 };
 
 export default tseslint.config(
-  { ignores: [...STILL_JAVASCRIPT, 'tooling/node_modules/**'] },
+  { ignores: ['tooling/node_modules/**'] },
   {
     files: ['src/**/*.ts', 'tooling/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.base],

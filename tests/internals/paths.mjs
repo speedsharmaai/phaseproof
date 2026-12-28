@@ -9,8 +9,7 @@ const source = fileURLToPath(new URL('../../src/', import.meta.url));
 export const SOURCE_DIRS = ['src', ...readdirSync(source, { recursive: true })
   .filter((name) => statSync(`${source}${name}`).isDirectory())
   .map((name) => `src/${name.replaceAll('\\', '/')}`)];
-export const LIB_DIR = 'src/lib';
-export const SIM_DIR = 'src/lib/sim';
+export const SIM_DIR = 'src/sim';
 
 const helper = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 

@@ -5,13 +5,15 @@ export {
   MODELS,
   PRESETS,
   ROLES,
-  appliedFor,
   differsFromDefaults,
   formatRoles,
-  loadRoles,
   resolveRoles,
-  roleCall,
   roleForAgent,
   signedRoles,
   weakReviewerNote,
-} from '../../../src/lib/roles.mjs';
+} from '../../../src/phase/index.ts';
+export {
+  appliedFor,
+  loadRoles,
+  roleCall,
+} from '../../../src/phase/io/index.ts';
