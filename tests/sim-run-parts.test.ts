@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { put, tempProject } from './helpers';
+import { parsed, put, tempProject } from './helpers';
 import { parseJournal, journalRequests, SimRefusal } from '../src/sim';
 import { refuse } from '../src/sim/environment/refusal';
 import { readiness } from '../src/sim/environment/readiness';
@@ -18,23 +17,28 @@ import {
 } from '../src/sim/io';
 import { recordFile } from '../src/sim/io/environment/records';
 import { openJournal } from '../src/sim/io/environment/up-record';
+import { field, isRecord, textValue } from '../src/kernel';
+import type { DockerResult } from '../src/sim';
+import { dig } from './guards';
+import { machineWith, manifestOf } from './sim-calls';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 
-const machine = (root: string, answer) => {
-  const calls = [];
+type Answered = (args: readonly string[]) => DockerResult | null;
+
+const machine = (root: string, answer: Answered) => {
+  const calls: string[] = [];
   const docker = {
-    program: () => 'docker',
-    sync: (args) => {
+    sync: (args: readonly string[]) => {
       calls.push(args.join(' '));
       return answer(args) ?? ok();
     },
-    run: async (args, options) => {
+    run: async (args: readonly string[]) => {
       calls.push(args.join(' '));
-      return answer(args, options) ?? ok();
+      return answer(args) ?? ok();
     },
   };
-  return { root, docker, calls };
+  return { ...machineWith(root, docker), calls };
 };
 
 test('a journal gives each request its method, url and status, and refuses a list that is not one', () => {
@@ -59,15 +63,24 @@ test('a refusal is a SimRefusal with the message', () => {
   );
 });
 
-const box = (service: string, State) => ({
+const box = (service: string, State: object) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },
   State,
 });
 const healthy = { Status: 'running', Health: { Status: 'healthy' } };
-const manifest = { services: { app: {}, job: { health: 'exit0' } } };
-const verdict = (app, job = { Status: 'exited', ExitCode: 0 }, door = healthy) =>
-  readiness(manifest, [app && box('app', app), box('job', job), box('door', door)].filter(Boolean));
+const manifest = manifestOf({
+  services: { app: { health: 'healthcheck' }, job: { health: 'exit0' } },
+});
+const verdict = (
+  app: object | null,
+  job: object = { Status: 'exited', ExitCode: 0 },
+  door: object = healthy,
+) =>
+  readiness(
+    manifest,
+    [app && box('app', app), box('job', job), box('door', door)].filter((each) => each !== null),
+  );
 
 test('readiness names the first service that will never be up, and the first still on its way', () => {
   assert.deepEqual(verdict(healthy), { fatal: null, waiting: null });
@@ -135,11 +148,11 @@ test('only the record of this run is marked as interrupted', (t) => {
   journal.note({ sealed: true });
   journal.save({ reasons: ['b'] });
   markInterrupted(root, 'other');
-  const saved = () => JSON.parse(readFileSync(recordFile(root), 'utf8'));
-  assert.equal(saved().interrupted, undefined);
+  const saved = () => parsed(readFileSync(recordFile(root), 'utf8'), isRecord);
+  assert.equal(saved()['interrupted'], undefined);
   markInterrupted(root, 'mine');
-  assert.ok(saved().interrupted);
-  assert.deepEqual(saved().reasons, ['b']);
+  assert.ok(saved()['interrupted']);
+  assert.deepEqual(saved()['reasons'], ['b']);
   assert.equal(journal.record().sealed, true);
   assert.deepEqual(Object.keys(saved()), [
     'run',
@@ -163,20 +176,23 @@ test('the note taken after a run holds how each service ended and the faults sti
     args[0] === 'ps' ? ok('a\n') : ok(JSON.stringify([box('app', healthy)])),
   );
   const after = noteAfter(m, 'p');
-  assert.deepEqual(after.services, [{ service: 'app', state: 'running', health: 'healthy' }]);
-  assert.equal(after.faults, 1);
-  assert.equal(JSON.parse(readFileSync(recordFile(root), 'utf8')).after.faults, 1);
+  assert.deepEqual(field(after, 'services'), [
+    { service: 'app', state: 'running', health: 'healthy' },
+  ]);
+  assert.equal(field(after, 'faults'), 1);
+  const kept = parsed(readFileSync(recordFile(root), 'utf8'), isRecord);
+  assert.equal(dig(kept, 'after', 'faults'), 1);
 });
 
 test('teardown removes the probe, then what carries the project label, and the files with the keys', (t) => {
   const root = tempProject(t);
   put(root, '.phaseproof/runs/sim-faults.json', '[]');
   put(root, `.phaseproof/cache/${composeFile(root).split(/[\\/]/).pop()}`, '{}');
-  const found = { ps: 'c1\nc2\n', network: 'n1\n', volume: '' };
-  const m = machine(root, (args) => (args.includes('-q') ? ok(found[args[0]]) : ok()));
+  const found: Readonly<Record<string, string>> = { ps: 'c1\nc2\n', network: 'n1\n', volume: '' };
+  const m = machine(root, (args) => (args.includes('-q') ? ok(found[args[0] ?? '']) : ok()));
   assert.deepEqual(teardown(m, 'p'), { containers: 2, networks: 1, volumes: 0 });
   const filter = '--filter label=com.docker.compose.project=p';
-  assert.match(m.calls[0], /^rm -f -v \S*p\S*$/);
+  assert.match(textValue(m.calls[0]), /^rm -f -v \S*p\S*$/);
   assert.deepEqual(m.calls.slice(1), [
     `ps -a -q ${filter}`,
     'rm -f -v c1 c2',
@@ -190,12 +206,12 @@ test('teardown removes the probe, then what carries the project label, and the f
 
 test('sim down says what it removed, and refuses when something is left', (t) => {
   const root = tempProject(t);
-  const said = [];
+  const said: string[] = [];
   simDown(
     machine(root, () => ok()),
     (line) => said.push(line),
   );
-  assert.match(said[0], /^sim down: removed 0 containers, 0 networks and 0 volumes of /);
+  assert.match(textValue(said[0]), /^sim down: removed 0 containers, 0 networks and 0 volumes of /);
   const stuck = machine(root, (args) => (args[0] === 'ps' ? ok('c1\n') : ok()));
   assert.throws(() => simDown(stuck, () => {}), /1 container of \S+ could not be removed/);
 });

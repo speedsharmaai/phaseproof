@@ -11,19 +11,25 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { approvedProject, cliAsync, put } from './helpers';
-import { MANIFEST, fakeDocker, recorded } from './sim-fake';
+import { approvedProject, isList, parsed, put } from './helpers';
+import { MANIFEST, fakeDocker, recorded, type FakeOptions, type Stack } from './sim-fake';
 import { benchOf } from './bench';
 import { DOOR_DIGEST, doorSpec } from '../src/sim';
 import { projectName } from '../src/sim/io';
 import { probeProblems, reasonText } from '../src/sim';
 import { runProbe } from '../src/sim/io';
 import { judgeSeal } from './sim-calls';
-import { textValue } from '../src/kernel';
+import { isRecord, setField, textValue } from '../src/kernel';
+import { checked, dig, first, isText, listOfKind, must } from './guards';
 
 const door = doorSpec({ app: 3000 });
 const PROJECT = 'pp-sim-0281ab21';
-const judge = (mutate, extra = {}) => {
+type Mutate = (stack: Stack) => unknown;
+
+const judge = (
+  mutate: Mutate | null = null,
+  extra: Partial<Parameters<typeof judgeSeal>[0]> = {},
+) => {
   const r = recorded();
   mutate?.(r);
   return judgeSeal({
@@ -36,13 +42,14 @@ const judge = (mutate, extra = {}) => {
     ...extra,
   });
 };
-const app = (r) =>
-  r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'app');
+const serviced = (r: Stack, service: string) =>
+  must(r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === service));
+const app = (r: Stack) => serviced(r, 'app');
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-seal-')));
-const doorBox = (r) =>
-  r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door');
-const texts = (r) => r.reasons.map(reasonText).join('\n');
-const refused = (r, re) => {
+const doorBox = (r: Stack) => serviced(r, 'door');
+const published = (r: Stack) => checked(doorBox(r).HostConfig['PortBindings'], isRecord);
+const texts = (r: ReturnType<typeof judge>) => r.reasons.map(reasonText).join('\n');
+const refused = (r: ReturnType<typeof judge>, re: RegExp) => {
   assert.equal(r.sealed, false);
   assert.match(texts(r), re);
 };
@@ -66,57 +73,58 @@ test('a clean stack, as docker created it, is sealed', () => {
 
 test('a service on a second network is not sealed, and the reason names the service', () => {
   refused(
-    judge((x) => (app(x).NetworkSettings.Networks.pp_other = {})),
+    judge((x) => setField(app(x).NetworkSettings.Networks, 'pp_other', {})),
     /service app \(container \/?pp-sim-0281ab21-app-1\) is attached to .*pp_other, not to the sealed network alone/,
   );
 });
 
 test('host networking is not sealed', () => {
   refused(
-    judge((x) => (app(x).HostConfig.NetworkMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'NetworkMode', 'host')),
     /service app .*network mode "host"/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.NetworkMode = 'container:abc')),
+    judge((x) => setField(app(x).HostConfig, 'NetworkMode', 'container:abc')),
     /network mode "container:abc"/,
   );
 });
 
 test('a published port on a service is not sealed, and the door publishes only what sim.json lists, on 127.0.0.1', () => {
   refused(
-    judge(
-      (x) => (app(x).HostConfig.PortBindings = { '4010/tcp': [{ HostIp: '', HostPort: '4010' }] }),
+    judge((x) =>
+      setField(app(x).HostConfig, 'PortBindings', {
+        '4010/tcp': [{ HostIp: '', HostPort: '4010' }],
+      }),
     ),
     /service app .*publishes port 4010 to the host/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.PublishAllPorts = true)),
+    judge((x) => setField(app(x).HostConfig, 'PublishAllPorts', true)),
     /PublishAllPorts/,
   );
   refused(
-    judge(
-      (x) =>
-        (doorBox(x).HostConfig.PortBindings['9999/tcp'] = [{ HostIp: '127.0.0.1', HostPort: '0' }]),
-    ),
+    judge((x) => setField(published(x), '9999/tcp', [{ HostIp: '127.0.0.1', HostPort: '0' }])),
     /service door .*publishes 3000, 9999, but sim.json lists 3000/,
   );
   refused(
-    judge((x) => (doorBox(x).HostConfig.PortBindings['3000/tcp'][0].HostIp = '')),
+    judge((x) =>
+      setField(first(checked(published(x)['3000/tcp'], listOfKind(isRecord))), 'HostIp', ''),
+    ),
     /other than a free one on 127.0.0.1/,
   );
 });
 
 test('privileged mode is not sealed', () => {
   refused(
-    judge((x) => (app(x).HostConfig.Privileged = true)),
+    judge((x) => setField(app(x).HostConfig, 'Privileged', true)),
     /service app .*runs privileged/,
   );
 });
 
 test('every mount is allowed or refused: a bind only inside the project, a volume only a plain local one, tmpfs always', () => {
-  const bind = (source: string) => (x) => {
-    app(x).Mounts = [{ Type: 'bind', Source: source, Destination: '/x' }];
-    app(x).HostConfig.Binds = [`${source}:/x`];
+  const bind = (source: string) => (x: Stack) => {
+    setField(app(x), 'Mounts', [{ Type: 'bind', Source: source, Destination: '/x' }]);
+    setField(app(x).HostConfig, 'Binds', [`${source}:/x`]);
   };
   refused(
     judge(bind('/var/run/docker.sock')),
@@ -133,8 +141,8 @@ test('every mount is allowed or refused: a bind only inside the project, a volum
     refused(judge(bind(join(folder, 'sim/alias'))), /not inside sim\//);
   }
   assert.equal(judge(bind(join(folder, 'sim/mocks'))).sealed, true);
-  const vol = (name: string) => (x) =>
-    (app(x).Mounts = [{ Type: 'volume', Name: name, Destination: '/d' }]);
+  const vol = (name: string) => (x: Stack) =>
+    setField(app(x), 'Mounts', [{ Type: 'volume', Name: name, Destination: '/d' }]);
   refused(
     judge(vol('hostrun'), {
       volumes: {
@@ -190,97 +198,100 @@ test('every mount is allowed or refused: a bind only inside the project, a volum
     true,
     'an anonymous volume of an image',
   );
-  assert.equal(judge((x) => (app(x).Mounts = [{ Type: 'tmpfs', Destination: '/t' }])).sealed, true);
+  assert.equal(
+    judge((x) => setField(app(x), 'Mounts', [{ Type: 'tmpfs', Destination: '/t' }])).sealed,
+    true,
+  );
   refused(
-    judge((x) => (app(x).Mounts = [{ Type: 'npipe', Destination: '/t' }])),
+    judge((x) => setField(app(x), 'Mounts', [{ Type: 'npipe', Destination: '/t' }])),
     /mount of type npipe/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.Binds = ['/var/run/docker.sock:/s'])),
+    judge((x) => setField(app(x).HostConfig, 'Binds', ['/var/run/docker.sock:/s'])),
     /binds that are not in its mount list/,
   );
 });
 
 test('namespaces, capabilities, security options and devices are all read, not only privileged', () => {
   refused(
-    judge((x) => (app(x).HostConfig.PidMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'PidMode', 'host')),
     /service app .*field PidMode is "host"/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.IpcMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'IpcMode', 'host')),
     /field IpcMode/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.UTSMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'UTSMode', 'host')),
     /field UTSMode/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.UsernsMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'UsernsMode', 'host')),
     /field UsernsMode/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.CgroupnsMode = 'host')),
+    judge((x) => setField(app(x).HostConfig, 'CgroupnsMode', 'host')),
     /field CgroupnsMode/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.CapAdd = ['SYS_ADMIN', 'SYS_PTRACE'])),
+    judge((x) => setField(app(x).HostConfig, 'CapAdd', ['SYS_ADMIN', 'SYS_PTRACE'])),
     /adds capabilities SYS_ADMIN, SYS_PTRACE \(field CapAdd\)/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.SecurityOpt = ['apparmor:unconfined', 'seccomp:unconfined'])),
+    judge((x) =>
+      setField(app(x).HostConfig, 'SecurityOpt', ['apparmor:unconfined', 'seccomp:unconfined']),
+    ),
     /SecurityOpt/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.SecurityOpt = ['label=disable'])),
+    judge((x) => setField(app(x).HostConfig, 'SecurityOpt', ['label=disable'])),
     /SecurityOpt/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.Devices = [{ PathOnHost: '/dev/net/tun' }])),
+    judge((x) => setField(app(x).HostConfig, 'Devices', [{ PathOnHost: '/dev/net/tun' }])),
     /host devices/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.DeviceRequests = [{ Driver: 'nvidia' }])),
+    judge((x) => setField(app(x).HostConfig, 'DeviceRequests', [{ Driver: 'nvidia' }])),
     /host devices/,
   );
   assert.equal(
-    judge(
-      (x) => (
-        (app(x).HostConfig.IpcMode = 'private'),
-        (app(x).HostConfig.SecurityOpt = ['no-new-privileges']),
-        (app(x).HostConfig.CapDrop = ['ALL'])
-      ),
-    ).sealed,
+    judge((x) => {
+      setField(app(x).HostConfig, 'IpcMode', 'private');
+      setField(app(x).HostConfig, 'SecurityOpt', ['no-new-privileges']);
+      setField(app(x).HostConfig, 'CapDrop', ['ALL']);
+    }).sealed,
     true,
   );
 });
 
 test('a sealed network that is not internal, not labelled for this project, or holding a stranger is not sealed', () => {
   refused(
-    judge((x) => (x.network.Internal = false)),
+    judge((x) => setField(x.network, 'Internal', false)),
     /pp-sim-0281ab21_sealed is not marked internal/,
   );
   refused(
-    judge((x) => (x.network.Labels = {})),
+    judge((x) => setField(x.network, 'Labels', {})),
     /was not created by this run/,
   );
   refused(
-    judge((x) => (x.network.Containers = { abc: { Name: 'stranger' } })),
+    judge((x) => setField(x.network, 'Containers', { abc: { Name: 'stranger' } })),
     /container stranger is attached to .* not part of this simulation/,
   );
-  refused(
-    judge((x) => (x.network = null)),
-    /does not exist/,
+  refused(judge(null, { network: null }), /does not exist/);
+  assert.equal(
+    judge((x) => setField(x.network, 'Containers', { 'id-app': { Name: 'a' } })).sealed,
+    true,
   );
-  assert.equal(judge((x) => (x.network.Containers = { 'id-app': { Name: 'a' } })).sealed, true);
 });
 
 test('the door must be, field by field, what phaseproof wrote', () => {
   refused(
-    judge((x) => (doorBox(x).Config.Image = 'alpine/socat:1.8.0.3')),
+    judge((x) => setField(doorBox(x).Config, 'Image', 'alpine/socat:1.8.0.3')),
     /service door .*Image is not what phaseproof wrote/,
   );
   refused(
-    judge((x) => (doorBox(x).Config.Env = ['DOOR_CONF=events {}'])),
+    judge((x) => setField(doorBox(x).Config, 'Env', ['DOOR_CONF=events {}'])),
     /Env is not what/,
   );
   refused(
@@ -288,28 +299,27 @@ test('the door must be, field by field, what phaseproof wrote', () => {
     /Env is not what/,
   );
   refused(
-    judge((x) => (doorBox(x).Config.Cmd = ['sh'])),
+    judge((x) => setField(doorBox(x).Config, 'Cmd', ['sh'])),
     /Cmd is not what/,
   );
   refused(
-    judge((x) => (doorBox(x).Config.User = 'root')),
+    judge((x) => setField(doorBox(x).Config, 'User', 'root')),
     /User is not what/,
   );
   refused(
-    judge((x) => (doorBox(x).Config.WorkingDir = '/tmp')),
+    judge((x) => setField(doorBox(x).Config, 'WorkingDir', '/tmp')),
     /WorkingDir is not what/,
   );
   refused(
-    judge((x) => (doorBox(x).HostConfig.CapDrop = ['ALL'])),
+    judge((x) => setField(doorBox(x).HostConfig, 'CapDrop', ['ALL'])),
     /CapDrop is not what/,
   );
   refused(
-    judge(
-      (x) =>
-        (doorBox(x).Mounts = [
-          { Type: 'tmpfs', Destination: '/t' },
-          { Type: 'bind', Source: folder, Destination: '/b' },
-        ]),
+    judge((x) =>
+      setField(doorBox(x), 'Mounts', [
+        { Type: 'tmpfs', Destination: '/t' },
+        { Type: 'bind', Source: folder, Destination: '/b' },
+      ]),
     ),
     /service door .*not inside sim\//,
   );
@@ -318,11 +328,11 @@ test('the door must be, field by field, what phaseproof wrote', () => {
     /not to the sealed and front networks alone/,
   );
   refused(
-    judge((x) => (doorBox(x).NetworkSettings.Networks.a = {})),
+    judge((x) => setField(doorBox(x).NetworkSettings.Networks, 'a', {})),
     /not to the sealed and front networks alone/,
   );
   refused(
-    judge((x) => (doorBox(x).HostConfig.NetworkMode = 'host')),
+    judge((x) => setField(doorBox(x).HostConfig, 'NetworkMode', 'host')),
     /network mode "host"/,
   );
 });
@@ -338,32 +348,30 @@ test("a door with a healthcheck of the overlay's own, which could start a second
     Retries: 20,
   };
   refused(
-    judge((x) => (doorBox(x).Config.Healthcheck = evil)),
+    judge((x) => setField(doorBox(x).Config, 'Healthcheck', evil)),
     /service door .*Healthcheck is not what phaseproof wrote \(\["CMD-SHELL"/,
   );
   assert.equal(
-    judge(
-      (x) =>
-        (doorBox(x).Config.Healthcheck = {
-          Test: door.health.test,
-          Interval: 3e9,
-          Timeout: 3e9,
-          Retries: 20,
-        }),
+    judge((x) =>
+      setField(doorBox(x).Config, 'Healthcheck', {
+        Test: door.health.test,
+        Interval: 3e9,
+        Timeout: 3e9,
+        Retries: 20,
+      }),
     ).sealed,
     true,
     "the door's own healthcheck is fine",
   );
   refused(
-    judge(
-      (x) =>
-        (doorBox(x).Config.Healthcheck = {
-          Test: door.health.test,
-          Interval: 3e9,
-          Timeout: 3e9,
-          Retries: 20,
-          StartPeriod: 5e9,
-        }),
+    judge((x) =>
+      setField(doorBox(x).Config, 'Healthcheck', {
+        Test: door.health.test,
+        Interval: 3e9,
+        Timeout: 3e9,
+        Retries: 20,
+        StartPeriod: 5e9,
+      }),
     ),
     /Healthcheck/,
   );
@@ -371,20 +379,21 @@ test("a door with a healthcheck of the overlay's own, which could start a second
 
 test('every key Docker returns is on a list of harmless ones or empty: device cgroup rules and keys from a newer Docker are not sealed', () => {
   refused(
-    judge((x) => (app(x).HostConfig.DeviceCgroupRules = ['b *:* rwm'])),
+    judge((x) => setField(app(x).HostConfig, 'DeviceCgroupRules', ['b *:* rwm'])),
     /service app .*sets HostConfig\.DeviceCgroupRules, which phaseproof does not allow/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.FutureThing = ['x'])),
+    judge((x) => setField(app(x).HostConfig, 'FutureThing', ['x'])),
     /sets HostConfig\.FutureThing/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.VolumesFrom = ['other'])),
+    judge((x) => setField(app(x).HostConfig, 'VolumesFrom', ['other'])),
     /HostConfig\.VolumesFrom/,
   );
   assert.equal(
     judge((x) =>
-      Object.assign(app(x).HostConfig, {
+      setField(app(x), 'HostConfig', {
+        ...app(x).HostConfig,
         FutureThing: [],
         Memory: 1e9,
         RestartPolicy: { Name: 'no' },
@@ -413,14 +422,14 @@ test('the door must come from the pinned digest: an image built under our tag, o
   );
   refused(judge(null, { images: {} }), /pinned digest/);
   refused(
-    judge((x) => (doorBox(x).Image = 'sha256:built')),
+    judge((x) => setField(doorBox(x), 'Image', 'sha256:built')),
     /pinned digest/,
   );
 });
 
 test('nothing created means nothing is sealed', () => {
   refused(
-    judge((x) => (x.containers.length = 0)),
+    judge((x) => x.containers.splice(0)),
     /no container was created/,
   );
 });
@@ -433,19 +442,22 @@ test('the probe passes only when all four are blocked and its control got throug
     door: 'blocked',
     control: 'open',
   };
-  assert.deepEqual(probeProblems({ results: blocked }), []);
-  assert.deepEqual(probeProblems({ results: { ...blocked, dns: 'open' } }), [
+  assert.deepEqual(probeProblems({ results: blocked, error: null }), []);
+  assert.deepEqual(probeProblems({ results: { ...blocked, dns: 'open' }, error: null }), [
     'a DNS lookup of an outside name got through',
   ]);
   assert.match(
-    textValue(probeProblems({ results: { ...blocked, control: 'blocked' } })[0]),
+    textValue(probeProblems({ results: { ...blocked, control: 'blocked' }, error: null })[0]),
     /could not reach the door\), so it proves nothing/,
   );
   assert.match(
-    textValue(probeProblems({ results: { ...blocked, https: 'broken' } })[0]),
+    textValue(probeProblems({ results: { ...blocked, https: 'broken' }, error: null })[0]),
     /no clear answer for https/,
   );
-  assert.match(textValue(probeProblems({ results: {}, error: 'no such image' })[0]), /no such image/);
+  assert.match(
+    textValue(probeProblems({ results: {}, error: 'no such image' })[0]),
+    /no such image/,
+  );
 });
 
 test('the probe runs in a throwaway container on the sealed network alone, with a name of its own', async () => {
@@ -464,14 +476,14 @@ test('the probe runs in a throwaway container on the sealed network alone, with 
   assert.equal(run?.split(' --network ').length, 2);
 });
 
-async function up(t: TestContext, { mutate, ...opts } = {}) {
+async function up(t: TestContext, { mutate, ...opts }: FakeOptions = {}) {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
   const fake = fakeDocker({ project: projectName(root), mutate, ...opts });
   const r = await benchOf(fake.fn).cliAsync(root, 'sim', 'up');
   const record = existsSync(join(root, '.phaseproof/runs/phase-01-sim.json'))
-    ? JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'))
+    ? parsed(readFileSync(join(root, '.phaseproof/runs/phase-01-sim.json'), 'utf8'), isRecord)
     : null;
   return { root, fake, r, record };
 }
@@ -481,23 +493,25 @@ test('the honest twin: a clean stack comes up sealed, and the record says so', a
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /network: sealed/);
   assert.match(r.out, /door: app http:\/\/127\.0\.0\.1:34567/);
-  assert.equal(record.sealed, true);
-  assert.deepEqual(record.probe, {
+  assert.equal(dig(record, 'sealed'), true);
+  assert.deepEqual(dig(record, 'probe'), {
     https: 'blocked',
     dns: 'blocked',
     host: 'blocked',
     door: 'blocked',
     control: 'open',
   });
-  assert.deepEqual(record.containers.map((c) => c.service).sort(), ['app', 'door']);
-  assert.equal(record.network, `${record.project}_sealed`);
-  assert.match(record.project, /^pp-sim-[0-9a-f]{8}$/);
+  const containers = checked(dig(record, 'containers'), listOfKind(isRecord));
+  assert.deepEqual(containers.map((c) => c['service']).sort(), ['app', 'door']);
+  const project = textValue(dig(record, 'project'));
+  assert.equal(dig(record, 'network'), `${project}_sealed`);
+  assert.match(project, /^pp-sim-[0-9a-f]{8}$/);
   assert.ok(fake.started());
 });
 
 test('a second network on one service: refused before anything starts, the service is named, nothing is left', async (t) => {
   const { r, record, fake } = await up(t, {
-    mutate: ({ containers }) => (containers[0].NetworkSettings.Networks.other = {}),
+    mutate: ({ containers }) => setField(first(containers).NetworkSettings.Networks, 'other', {}),
   });
   assert.notEqual(r.code, 0);
   assert.match(r.err, /not sealed, and nothing was started/);
@@ -509,8 +523,8 @@ test('a second network on one service: refused before anything starts, the servi
     fake.calls.some((c) => c.startsWith('rm -f -v')),
     'the created containers were removed',
   );
-  assert.equal(record.sealed, false);
-  assert.match(record.reasons[0], /service app/);
+  assert.equal(dig(record, 'sealed'), false);
+  assert.match(textValue(checked(dig(record, 'reasons'), isList)[0]), /service app/);
 });
 
 test('a leak found by the probe tears everything down and says which one got through', async (t) => {
@@ -519,7 +533,7 @@ test('a leak found by the probe tears everything down and says which one got thr
   });
   assert.notEqual(r.code, 0);
   assert.match(r.err, /not sealed: an HTTPS request to the internet got through/);
-  assert.equal(record.sealed, false);
+  assert.equal(dig(record, 'sealed'), false);
   assert.ok(fake.calls.some((c) => c.startsWith('rm -f -v')));
 });
 
@@ -527,19 +541,20 @@ test('a probe that could not run its checks is not a pass', async (t) => {
   const { r, record } = await up(t, { probe: 'https=broken\n' });
   assert.notEqual(r.code, 0);
   assert.match(r.err, /the probe could not run its checks/);
-  assert.equal(record.sealed, false);
+  assert.equal(dig(record, 'sealed'), false);
 });
 
 test('a network connect made while the services start is caught by the second inspection, and both moments are recorded', async (t) => {
   const { r, record } = await up(t, {
-    afterStart: ({ network }) => (network.Containers = { stranger: { Name: 'intruder' } }),
+    afterStart: ({ network }) =>
+      setField(network, 'Containers', { stranger: { Name: 'intruder' } }),
   });
   assert.notEqual(r.code, 0);
   assert.match(r.err, /not sealed after the services were healthy/);
   assert.match(r.err, /container intruder is attached to .* not part of this simulation/);
-  assert.equal(record.sealed, false);
+  assert.equal(dig(record, 'sealed'), false);
   const ok = await up(t);
-  assert.deepEqual(ok.record.inspections, { beforeStart: 2, afterHealthy: 2 });
+  assert.deepEqual(dig(ok.record, 'inspections'), { beforeStart: 2, afterHealthy: 2 });
 });
 
 test('a door that has a build section is refused before anything is created', async (t) => {
@@ -553,25 +568,29 @@ test('a door whose image carries no pinned digest is refused by sim up with the 
   const { r, record, fake } = await up(t, { doorDigest: 'sha256:' + 'c'.repeat(64) });
   assert.notEqual(r.code, 0);
   assert.match(r.err, /service door .*image content is not what phaseproof wrote/);
-  assert.equal(record.sealed, false);
+  assert.equal(dig(record, 'sealed'), false);
   assert.ok(!fake.calls.some((c) => / start$/.test(c)));
 });
 
 test('a container whose masked or read-only paths were emptied is not sealed, because /proc/sys becomes writable', () => {
   refused(
-    judge((x) => (app(x).HostConfig.ReadonlyPaths = [])),
+    judge((x) => setField(app(x).HostConfig, 'ReadonlyPaths', [])),
     /service app .*leaves \/proc\/bus, \/proc\/fs, \/proc\/irq, \/proc\/sys, \/proc\/sysrq-trigger open/,
   );
   refused(
-    judge((x) => (app(x).HostConfig.MaskedPaths = ['/proc/kcore'])),
+    judge((x) => setField(app(x).HostConfig, 'MaskedPaths', ['/proc/kcore'])),
     /leaves \/proc\/acpi, .*\/sys\/firmware open/,
   );
   refused(
-    judge((x) => delete app(x).HostConfig.MaskedPaths),
+    judge((x) => delete app(x).HostConfig['MaskedPaths']),
     /MaskedPaths and ReadonlyPaths/,
   );
   assert.equal(
-    judge((x) => app(x).HostConfig.MaskedPaths.push('/sys/devices/virtual/powercap')).sealed,
+    judge((x) =>
+      checked(app(x).HostConfig['MaskedPaths'], listOfKind(isText)).push(
+        '/sys/devices/virtual/powercap',
+      ),
+    ).sealed,
     true,
     'a newer Docker that hides more is fine',
   );
