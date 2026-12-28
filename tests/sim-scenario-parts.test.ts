@@ -9,8 +9,10 @@ import { faultBroken } from '../src/sim/scenarios/step-fault';
 import { sharedBroken } from '../src/sim/scenarios/step-values';
 import { kindBroken } from '../src/sim/scenarios/step-kinds';
 import { stepFound } from '../src/sim/scenarios/step';
+import type { Broken } from '../src/sim/scenarios/values';
+import { manifestOf } from './sim-calls';
 
-const keys = (broken) => broken.map(([key]) => key);
+const keys = (broken: readonly Broken[]) => broken.map(([key]) => key);
 const LISTED = {
   door: { app: 1 },
   mocks: { pay: {} },
@@ -30,7 +32,8 @@ test('references are what stands between "{{" and the next "}}", when it looks l
 });
 
 test('a value nested past the limit is refused, so reading it cannot run out of stack', (t) => {
-  const deep = (levels) => JSON.parse(`${'['.repeat(levels)}${']'.repeat(levels)}`);
+  const deep = (levels: number): unknown =>
+    JSON.parse(`${'['.repeat(levels)}${']'.repeat(levels)}`);
   assert.deepEqual(referencesIn(deep(1000)), []);
   assert.throws(() => referencesIn(deep(1002)), RangeError);
   const root = tempProject(t);
@@ -41,7 +44,7 @@ test('a value nested past the limit is refused, so reading it cannot run out of 
     `{"title":"t","why":"w","manual":["m"],"steps":[{"kind":"receive","says":"s","service":"app","topic":"t","within":1,"match":${match}}]}`,
   );
   assert.throws(
-    () => loadScenarios(root, { services: { app: {} } }),
+    () => loadScenarios(root, manifestOf({ services: { app: { health: 'healthcheck' } } })),
     /deep\.json: file: is nested too deeply/,
   );
 });
@@ -130,7 +133,7 @@ test('each kind of step has its own rules', () => {
 });
 
 test('a kind no step has is reported, and so is a name every object has', () => {
-  const listed = { services: {}, mocks: {}, door: {}, isEarlier: () => false };
+  const listed = { services: {}, mocks: {}, door: {}, browser: undefined, isEarlier: () => false };
   const place = { label: 'step 1', isPoll: false };
   const found = stepFound({ kind: 'nope', says: 'x' }, listed, place);
   assert.match(JSON.stringify(found), /must be one of/);

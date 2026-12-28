@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,17 +15,39 @@ import { checkManifest } from '../src/sim';
 import { fill, getPath, pick, scrub } from '../src/sim';
 import { benchOf } from './bench';
 import { playScenario } from './sim-calls';
-import { sha256, textValue } from '../src/kernel';
-import { put, tempProject, waitFor } from './helpers';
+import { field, isRecord, setField, sha256, textValue } from '../src/kernel';
+import { parsed, put, tempProject, waitFor } from './helpers';
+import type { DockerResult } from '../src/sim';
+import type { NoiseRule } from '../src/sim/environment/manifest-types';
+import { first, last, must, portOf } from './guards';
+import { manifestOf, type Context } from './sim-calls';
 
 const read = (rel: string) =>
-  JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));
+  parsed(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'), isRecord);
 const CTX = {
   door: { app: 3000 },
   mocks: { payments: { service: 'mock-payments', port: 8080 } },
   services: { app: {}, redpanda: {}, rabbitmq: {}, 'mock-payments': {} },
+  browser: undefined,
 };
-const MANIFEST = { ...CTX, mocks: CTX.mocks };
+const MANIFEST = manifestOf({
+  door: CTX.door,
+  mocks: CTX.mocks,
+  services: {
+    app: { health: 'healthcheck' },
+    redpanda: { health: 'healthcheck' },
+    rabbitmq: { health: 'healthcheck' },
+    'mock-payments': { health: 'healthcheck' },
+  },
+});
+type Fields = Readonly<Record<string, unknown>>;
+type Draft = {
+  title?: string;
+  why?: string;
+  manual?: string[];
+  steps: Record<string, unknown>[];
+};
+
 const get = (path: string, extra = {}) => ({
   kind: 'request',
   says: 'Ask for a page.',
@@ -33,29 +55,38 @@ const get = (path: string, extra = {}) => ({
   path,
   ...extra,
 });
-const good = () => ({
+const without = (object: object, key: string) =>
+  Object.fromEntries(Object.entries(object).filter(([name]) => name !== key));
+
+const good = (): Draft => ({
   title: 'T',
   why: 'W',
   manual: ['Do it by hand.'],
   steps: [get('/health', { expect: { status: 200 } })],
 });
-const problems = (sc) => formatScenarioProblems('sim/scenarios/x.json', checkScenario(sc, CTX));
-const make = (mutate) => {
+const problems = (sc: unknown) =>
+  formatScenarioProblems('sim/scenarios/x.json', checkScenario(sc, CTX));
+// A change that takes a key away answers the new scenario. Any other changes the one it is given.
+const make = (mutate: (draft: Draft) => unknown) => {
   const sc = good();
-  mutate(sc);
-  return sc;
+  const rebuilt = mutate(sc);
+  return isRecord(rebuilt) ? rebuilt : sc;
 };
 
 const BAD = [
-  ['no manual', (s) => delete s.manual, /x\.json: file: manual: is missing/],
-  ['no title', (s) => delete s.title, /file: title: is missing/],
-  ['no why', (s) => delete s.why, /file: why: is missing/],
+  ['no manual', (s) => without(s, 'manual'), /x\.json: file: manual: is missing/],
+  ['no title', (s) => without(s, 'title'), /file: title: is missing/],
+  ['no why', (s) => without(s, 'why'), /file: why: is missing/],
   [
     'a step without a sentence',
-    (s) => delete s.steps[0].says,
+    (s) => delete first(s.steps)['says'],
     /step 1: says: needs one plain sentence/,
   ],
-  ['an unknown step kind', (s) => (s.steps[0].kind = 'teleport'), /step 1: kind: must be one of/],
+  [
+    'an unknown step kind',
+    (s) => setField(first(s.steps), 'kind', 'teleport'),
+    /step 1: kind: must be one of/,
+  ],
   [
     'a wait with no limit',
     (s) =>
@@ -86,19 +117,21 @@ const BAD = [
   [
     'a capture name used twice',
     (s) =>
-      (s.steps = [0, 1].map(() =>
-        get('/health', { capture: { name: 'a', pick: { code: 'status' } } }),
-      )),
+      setField(
+        s,
+        'steps',
+        [0, 1].map(() => get('/health', { capture: { name: 'a', pick: { code: 'status' } } })),
+      ),
     /step 2: capture\.name: is used by an earlier capture/,
   ],
   [
     'a capture that keeps nothing',
-    (s) => (s.steps[0].capture = { name: 'a', pick: {} }),
+    (s) => setField(first(s.steps), 'capture', { name: 'a', pick: {} }),
     /step 1: capture\.pick: must name 1 to 30 fields/,
   ],
   [
     'a reference to a capture never made',
-    (s) => (s.steps[0].path = '/orders/{{placed.id}}'),
+    (s) => setField(first(s.steps), 'path', '/orders/{{placed.id}}'),
     /step 1: capture: a \{\{reference\}\} names a capture that no earlier step makes/,
   ],
   [
@@ -131,7 +164,7 @@ const BAD = [
   ],
   [
     'a path that leaves for another host',
-    (s) => (s.steps[0].path = '//evil.test/x'),
+    (s) => setField(first(s.steps), 'path', '//evil.test/x'),
     /step 1: path: must start with one "\/"/,
   ],
   [
@@ -147,28 +180,35 @@ const BAD = [
   ],
   [
     'more steps than the cap',
-    (s) => (s.steps = Array.from({ length: 41 }, () => get('/health'))),
+    (s) =>
+      setField(
+        s,
+        'steps',
+        Array.from({ length: 41 }, () => get('/health')),
+      ),
     /file: steps: needs 1 to 40 steps/,
   ],
   [
     'a door that is not in sim.json',
-    (s) => (s.steps[0].door = 'admin'),
+    (s) => setField(first(s.steps), 'door', 'admin'),
     /step 1: door: must be a service listed under door/,
   ],
-];
+] satisfies [string, (draft: Draft) => unknown, RegExp][];
 
 for (const [label, mutate, expected] of BAD) {
   test(`refused: ${label}`, () => assert.match(problems(make(mutate)), expected));
 }
 
 // The fake docker of a rig, keeping every command it was given.
-const listen = (onDocker, answer) => {
-  const asked: string[][] = [];
+type Answer = (args: readonly string[]) => DockerResult;
+
+const listen = (onDocker: (answer: Answer) => unknown, answer: Answer) => {
+  const asked: (readonly string[])[] = [];
   onDocker((args) => (asked.push(args), answer(args)));
   return asked;
 };
 // The mark at the start of a scenario is one look at the broker; the next one is the step waiting.
-const looked = (asked: string[][]) =>
+const looked = (asked: readonly (readonly string[])[]) =>
   waitFor(
     () => asked.filter((args) => args.includes('describe')).length > 1,
     10000,
@@ -296,7 +336,7 @@ test(
 );
 
 test('noise rules in sim.json: one scenario, one capture, one field; a wildcard or a whole-capture rule is refused when the file is read', () => {
-  const rule = (extra) => ({
+  const rule = (extra: object) => ({
     version: 1,
     name: 'x',
     services: { app: { health: 'healthcheck' } },
@@ -321,7 +361,7 @@ test('noise rules in sim.json: one scenario, one capture, one field; a wildcard 
     );
   assert.ok(checkManifest({ ...rule({}), noise: 'all' }).some((p) => p.key === 'noise'));
   const twice = rule({});
-  twice.noise.push({ ...twice.noise[0], rule: 'ignore' });
+  setField(twice, 'noise', [...twice.noise, { ...first(twice.noise), rule: 'ignore' }]);
   assert.match(
     checkManifest(twice)
       .map((p) => `${p.key} ${p.message}`)
@@ -332,13 +372,15 @@ test('noise rules in sim.json: one scenario, one capture, one field; a wildcard 
 
 test('noise rules are crossed with the scenarios: they must name a real capture and field, and not hide all of it', () => {
   const sc = good();
-  sc.steps[0].capture = { name: 'c', pick: { id: 'json.id', state: 'json.status' } };
-  const found = [{ name: 'a', scenario: sc }];
-  const at = (rules) =>
-    checkNoiseAgainst(
-      { noise: rules.map((r) => ({ scenario: 'a', capture: 'c', rule: 'ignore', ...r })) },
-      found,
-    );
+  setField(first(sc.steps), 'capture', {
+    name: 'c',
+    pick: { id: 'json.id', state: 'json.status' },
+  });
+  const found = [{ name: 'a', file: 'a.json', scenario: sc }];
+  type Aimed = { readonly field: string; readonly capture?: string; readonly rule?: 'any-id' };
+  const noise = (r: Aimed): NoiseRule => ({ scenario: 'a', capture: 'c', rule: 'ignore', ...r });
+  const at = (rules: readonly Aimed[]) =>
+    checkNoiseAgainst(manifestOf({ noise: rules.map(noise) }), found);
   assert.deepEqual(at([{ field: 'id' }]), []);
   assert.match(textValue(at([{ field: 'nope' }])[0]), /noise\.0\.field: is not one of the fields/);
   assert.match(
@@ -383,8 +425,17 @@ test('scrub replaces credential-looking keys and values and any known secret, wh
   assert.deepEqual(got, { token: '<redacted>', note: 'has <redacted> inside', out: '<redacted>' });
 });
 
-async function rig(t: TestContext, handler) {
-  const hits = [];
+type Hit = {
+  readonly method: string | undefined;
+  readonly url: string | undefined;
+  readonly body: string;
+  readonly headers: IncomingHttpHeaders;
+};
+type Reply = { readonly status?: number; readonly body?: unknown };
+type Handler = (req: IncomingMessage, count: number) => Reply | void;
+
+async function rig(t: TestContext, handler: Handler) {
+  const hits: Hit[] = [];
   const server = createServer((req, res) => {
     const parts: string[] = [];
     req.on('data', (d) => parts.push(String(d)));
@@ -397,25 +448,31 @@ async function rig(t: TestContext, handler) {
         .end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
     });
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
   const root = tempProject(t);
-  const calls = [];
+  const calls: (readonly string[])[] = [];
   // The fake a test hands over last answers.
-  const fakes = [() => ({ status: 0, stdout: '', stderr: '' })];
-  const bench = benchOf((args) => (calls.push(args), fakes.at(-1)(args)));
-  const ctx = {
+  const fakes: Answer[] = [() => ({ status: 0, stdout: '', stderr: '' })];
+  const bench = benchOf((args) => (calls.push(args), last(fakes)(args)));
+  const ctx: Context = {
     bench,
     root,
     manifest: MANIFEST,
     file: join(root, 'rendered.json'),
-    door: { app: server.address().port },
+    door: { app: portOf(server) },
     secrets: [],
     dir: join(root, 'cache'),
   };
-  return { ctx, hits, calls, root, onDocker: (fn) => fakes.push(fn) };
+  return { ctx, hits, calls, root, onDocker: (fn: Answer) => fakes.push(fn) };
 }
-const quick = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: ['m'], steps, ...extra });
+const quick = (steps: readonly Fields[], extra: object = {}) => ({
+  title: 'T',
+  why: 'W',
+  manual: ['m'],
+  steps,
+  ...extra,
+});
 const req = (path: string, extra = {}) => get(path, extra);
 
 test('request steps pass and fail on status and body fields; a failed step stops the scenario and cleanup still runs', async (t) => {
@@ -430,7 +487,7 @@ test('request steps pass and fail on status and body fields; a failed step stops
     quick([req('/a', { expect: { status: 200, json: { ok: true, 'n.deep': 2 } } })]),
   );
   assert.equal(ok.ok, true);
-  const out = [];
+  const out: string[] = [];
   const failing = await playScenario(
     ctx,
     'failing',
@@ -486,7 +543,7 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
         }
       : { body: { id: 'abc' } },
   );
-  ctx.secrets = ['swordfish99'];
+  setField(ctx, 'secrets', ['swordfish99']);
   const post = {
     kind: 'request',
     says: 'Place.',
@@ -502,11 +559,11 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
     quick([post, req('/orders/{{placed.id}}', { expect: { json: { id: '{{placed.id}}' } } })]),
   );
   assert.equal(result.ok, true);
-  assert.equal(hits[0].headers['idempotency-key'], 'k1');
-  assert.equal(hits[0].headers['content-type'], 'application/json');
-  assert.equal(hits[1].url, '/orders/abc');
+  assert.equal(first(hits).headers['idempotency-key'], 'k1');
+  assert.equal(first(hits).headers['content-type'], 'application/json');
+  assert.equal(must(hits[1]).url, '/orders/abc');
   const text = readFileSync(join(ctx.dir, 'flow', 'step-1.json'), 'utf8');
-  assert.equal(sha256(text), result.steps[0]['hash']);
+  assert.equal(sha256(text), first(result.steps)['hash']);
   assert.doesNotMatch(text, /sk-live|swordfish99/);
   assert.equal(JSON.parse(text).capture.id, 'abc');
   assert.doesNotMatch(JSON.stringify(result), /abc"|token|swordfish/);
@@ -562,7 +619,7 @@ test('run steps go to one compose exec of one named service, with the arguments 
     expect: { exit: 3, output: { contains: 'hello' } },
   };
   assert.equal((await playScenario(ctx, 'r', quick([step]))).ok, true);
-  const args = calls.at(-1);
+  const args = last(calls);
   assert.deepEqual(args.slice(0, 3), ['compose', '-p', args[2]]);
   assert.deepEqual(args.slice(args.indexOf('exec')), [
     'exec',
@@ -591,7 +648,7 @@ test('run steps go to one compose exec of one named service, with the arguments 
 
 test('the called step counts the mock journal by method, path and body, and a count that is not met fails', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
-  const entry = (method, url, body: string) => ({
+  const entry = (method: string, url: string, body: object) => ({
     request: { method, url, body: JSON.stringify(body) },
   });
   onDocker(() => ({
@@ -606,7 +663,7 @@ test('the called step counts the mock journal by method, path and body, and a co
     }),
     stderr: '',
   }));
-  const step = (count: number, body: string) => ({
+  const step = (count: number, body?: object) => ({
     kind: 'called',
     says: 'Count.',
     api: 'payments',
@@ -622,12 +679,16 @@ test('the called step counts the mock journal by method, path and body, and a co
 });
 
 // A broker with partitions: topics[name][partition] is the list of messages, and the offset is the index.
-function broker(topics, { describeFails } = {}) {
-  return (args) => {
+type Topics = Readonly<Record<string, readonly (readonly object[])[]>>;
+
+function broker(topics: Topics, { describeFails }: { readonly describeFails?: string } = {}) {
+  return (args: readonly string[]) => {
     const ok = (stdout: string) => ({ status: 0, stdout, stderr: '' });
-    const topic = args.includes('describe')
-      ? args[args.indexOf('describe') + 1]
-      : args[args.indexOf('consume') + 1];
+    const topic = must(
+      args.includes('describe')
+        ? args[args.indexOf('describe') + 1]
+        : args[args.indexOf('consume') + 1],
+    );
     if (!args.includes('describe') && !args.includes('consume')) return ok('');
     if (describeFails) return { status: 1, stdout: '', stderr: describeFails };
     const parts = topics[topic];
@@ -636,9 +697,9 @@ function broker(topics, { describeFails } = {}) {
         `PARTITION  LEADER  EPOCH  REPLICAS  LOG-START-OFFSET  HIGH-WATERMARK\n${(parts ?? []).map((m, p) => `${p}          0       1      [0]       0                 ${m.length}`).join('\n')}\n`,
       );
     const p = Number(args[args.lastIndexOf('-p') + 1]);
-    const from = Number(args[args.indexOf('--offset') + 1].split(':')[0]);
+    const from = Number(must(args[args.indexOf('--offset') + 1]).split(':')[0]);
     return ok(
-      parts[p]
+      must(parts?.[p])
         .map((v, o) => ({ v, o }))
         .filter(({ o }) => o >= from)
         .map(({ v, o }) => `${p} ${o} ${JSON.stringify(v)}\n`)
@@ -668,9 +729,9 @@ test('send passes the message as one argument', async (t) => {
     ).ok,
     true,
   );
-  const sent = calls.at(-1).slice(calls.at(-1).indexOf('exec'));
+  const sent = last(calls).slice(last(calls).indexOf('exec'));
   assert.equal(sent.includes(trap), true);
-  assert.match(sent[sent.indexOf('-c') + 1], /^printf "%s\\n" "\$1" \| rpk topic produce/);
+  assert.match(must(sent[sent.indexOf('-c') + 1]), /^printf "%s\\n" "\$1" \| rpk topic produce/);
 });
 
 test('receive reads each partition from its own mark: old messages on one partition, a new one on another is found', async (t) => {
@@ -684,8 +745,8 @@ test('receive reads each partition from its own mark: old messages on one partit
   });
   const first = await playScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
   assert.equal(first.steps[0]?.['why'], 'no-message');
-  const ran = [];
-  const asked: string[][] = [];
+  const ran: string[] = [];
+  const asked: (readonly string[])[] = [];
   onDocker((args) => {
     asked.push(args);
     if (args.includes('consume') && args.includes('-p'))
@@ -695,13 +756,16 @@ test('receive reads each partition from its own mark: old messages on one partit
   const hook = quick([step]);
   const pending = playScenario(ctx, 'rcv', hook);
   await looked(asked);
-  topics.out[1].push({ id: 'new1' });
+  must(topics.out[1]).push({ id: 'new1' });
   assert.equal((await pending).ok, true);
   assert.deepEqual(ran, ['1@0:end']);
-  assert.deepEqual(JSON.parse(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8')).capture, {
-    count: 1,
-    id: 'new1',
-  });
+  assert.deepEqual(
+    field(parsed(readFileSync(join(ctx.dir, 'rcv', 'step-1.json'), 'utf8'), isRecord), 'capture'),
+    {
+      count: 1,
+      id: 'new1',
+    },
+  );
 });
 
 test("a message before a partition's mark never counts, and a partition added later reads from 0", async (t) => {
@@ -720,11 +784,11 @@ test("a message before a partition's mark never counts, and a partition added la
 
 test('a topic missing at the start starts empty; any other broker error fails the scenario at its start', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
-  const topics = {};
+  const topics: Record<string, { id: string }[][]> = {};
   const asked = listen(onDocker, broker(topics));
   const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 3, match: { id: 'x' } })]));
   await looked(asked);
-  topics.out = [[{ id: 'x' }]];
+  setField(topics, 'out', [[{ id: 'x' }]]);
   assert.equal((await pending).ok, true);
   onDocker(broker({}, { describeFails: 'UNKNOWN_TOPIC_OR_PARTITION: no' }));
   assert.equal((await playScenario(ctx, 'rcv', quick([rcv()]))).steps[0]?.['why'], 'no-message');
@@ -750,7 +814,7 @@ test('a describe row that does not parse fails the scenario at its start, and a 
     bad.steps.map((s) => [s['label'], s['why']]),
     [['start', 'offsets']],
   );
-  const topics = { out: [[], []] };
+  const topics: { out: { id: string }[][] } = { out: [[], []] };
   const inner = broker(topics);
   const asked = listen(onDocker, (args) =>
     args.includes('consume')
@@ -759,7 +823,7 @@ test('a describe row that does not parse fails the scenario at its start, and a 
   );
   const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 2, match: { id: 'x' } })]));
   await looked(asked);
-  topics.out[1].push({ id: 'y' });
+  must(topics.out[1]).push({ id: 'y' });
   assert.equal(
     (await pending).steps[0]?.['why'],
     'no-message',

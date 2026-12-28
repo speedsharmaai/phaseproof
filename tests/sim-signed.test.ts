@@ -4,7 +4,6 @@ import {
   chmodSync,
   existsSync,
   linkSync,
-  mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -18,16 +17,22 @@ import { simHash } from '../src/phase';
 import { fingerprintOf } from './gate-calls';
 import { writeProof } from '../src/proof/io/record';
 import { benchOf } from './bench';
-import { cli, cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers';
+import { commitAll, git, gitProject, parsed, PASS, put, tempProject } from './helpers';
 import { HEALTH } from './sim-run-fake';
 import { MANIFEST, clone } from './sim-fake';
-import { textValue } from '../src/kernel';
+import { field, isRecord, setField, textValue } from '../src/kernel';
+import { dig, isText, mapOfKind, must, optional, reasonOf, shape } from './guards';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const BUILT = {
   app: { build: { context: '/p', dockerfile: 'Dockerfile' }, environment: { A: '1' } },
   db: { image: 'mongo:7' },
 };
+const isApproval = shape({
+  base: optional(isText),
+  head: isText,
+  proof: shape({ files: mapOfKind(isText) }),
+});
 const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 const bench = benchOf((args) => {
@@ -41,11 +46,19 @@ const bench = benchOf((args) => {
     );
   return ok();
 });
-const state = { daemon: 'daemon-A', endpoint: 'unix:///var/run/docker.sock', merged: null };
+const state: { daemon: string; endpoint: string; merged: unknown } = {
+  daemon: 'daemon-A',
+  endpoint: 'unix:///var/run/docker.sock',
+  merged: null,
+};
 
 function proofProject(
   t: TestContext,
-  { line = '**Proof:** required', overlayModel, manifest = {} } = {},
+  {
+    line = '**Proof:** required',
+    overlayModel,
+    manifest = {},
+  }: { line?: string; overlayModel?: unknown; manifest?: object } = {},
 ) {
   const root = gitProject(t);
   put(
@@ -58,10 +71,12 @@ function proofProject(
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
   put(root, 'sim/scenarios/a.json', JSON.stringify(HEALTH));
   commitAll(root);
-  Object.assign(state, {
-    daemon: 'daemon-A',
-    endpoint: 'unix:///var/run/docker.sock',
-    merged: overlayModel ?? {
+  setField(state, 'daemon', 'daemon-A');
+  setField(state, 'endpoint', 'unix:///var/run/docker.sock');
+  setField(
+    state,
+    'merged',
+    overlayModel ?? {
       ...clone(BUILT),
       'mock-payments': {
         image: 'wiremock/wiremock:3.13.2',
@@ -72,10 +87,10 @@ function proofProject(
         environment: { A: '1', PAYMENTS_URL: 'http://mock-payments:8080' },
       },
     },
-  });
+  );
   return root;
 }
-const approved = (root: string) => /approved\s+(.*)/.exec(bench.cli(root, 'status').out)[1];
+const approved = (root: string) => must(/approved\s+(.*)/.exec(bench.cli(root, 'status').out))[1];
 const approve = (root: string) => bench.cli(root, 'approve', '01');
 
 test('before approval a proof phase may write sim/, plain files only, and nothing else about closed code changes', (t) => {
@@ -102,7 +117,10 @@ test('a phase without the Proof line treats sim/ exactly as src/: closed before 
   assert.equal(approve(root).code, 0);
   assert.equal(write(root, 'sim/scenarios/new.json').allow, true);
   assert.equal(
-    JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8')).proof,
+    field(
+      parsed(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'), isRecord),
+      'proof',
+    ),
     undefined,
   );
   writeFileSync(join(root, 'sim/sim.json'), '{}');
@@ -124,15 +142,16 @@ test('approve signs every file under sim/, says so, prints what the overlay does
     r.out,
     /docker: docker, endpoint unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A/,
   );
-  const { proof } = JSON.parse(
+  const approval = parsed(
     readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+    isRecord,
   );
-  assert.deepEqual(Object.keys(proof.files), [
+  assert.deepEqual(Object.keys(Object(dig(approval, 'proof', 'files'))), [
     'sim/compose.sim.yml',
     'sim/scenarios/a.json',
     'sim/sim.json',
   ]);
-  assert.deepEqual(proof.docker, {
+  assert.deepEqual(dig(approval, 'proof', 'docker'), {
     path: 'docker',
     endpoint: 'unix:///var/run/docker.sock',
     daemonId: 'daemon-A',
@@ -169,7 +188,7 @@ test('approve refuses: no sim/, no scenario, a bad scenario, a bad Proof word, a
 });
 
 test('an overlay that changes how a project service is built, or mounts over one built from the repo, is refused naming the service and the key', (t) => {
-  const refused = (merged) => approve(proofProject(t, { overlayModel: merged })).err;
+  const refused = (merged: object) => approve(proofProject(t, { overlayModel: merged })).err;
   assert.match(
     refused({
       ...clone(BUILT),
@@ -213,7 +232,7 @@ test('after approval the file tools may not write sim/, code is open, and a chan
   const root = proofProject(t);
   approve(root);
   assert.equal(write(root, 'sim/sim.json').allow, false);
-  assert.match(write(root, 'sim/scenarios/new.json').reason, /signed with phase 01/);
+  assert.match(reasonOf(write(root, 'sim/scenarios/new.json')), /signed with phase 01/);
   assert.equal(write(root, 'src/a.js').allow, true);
   const file = join(root, 'sim/sim.json');
   const text = readFileSync(file, 'utf8');
@@ -272,19 +291,32 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
 
 // This fake docker runs no scenario, so the record a passing run would leave is written from what such a run would report.
 function passingProof(root: string) {
-  const approval = JSON.parse(
+  const approval = parsed(
     readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
+    isApproval,
   );
   const code = fingerprintOf(root, '01', 'code', approval.base ?? approval.head);
-  const seal = { start: { sealed: true }, end: { sealed: true } };
+  const seal = { start: { sealed: true, probe: null }, end: { sealed: true, reasons: [] } };
+  const sim = simHash(approval.proof.files);
   const run = {
     record: {
+      at: '',
+      phase: '01',
       run: 'r',
+      ref: 'head',
+      role: 'after',
+      commit: null,
+      base: null,
+      project: '',
+      note: undefined,
       seal,
       counts: true,
+      why: [],
       fingerprint: { before: code, after: code },
-      sim: { after: simHash(approval.proof.files) },
+      sim: { before: sim, after: sim, signed: true },
       images: {},
+      used: {},
+      scenarios: [],
     },
   };
   writeProof(root, approval, {
@@ -296,7 +328,7 @@ function passingProof(root: string) {
   });
 }
 
-const MUTATIONS = {
+const MUTATIONS: Readonly<Record<string, (root: string) => void>> = {
   'a file added': (r) => put(r, 'sim/extra.json', '{}'),
   'a file removed': (r) => rmSync(join(r, 'sim/compose.sim.yml')),
   'a file renamed': (r) =>
@@ -374,7 +406,8 @@ test('a respelled state.json cannot reopen sim/: "1" for "01", an empty object, 
   const root = proofProject(t);
   approve(root);
   put(root, 'phases/phase-1-other/scope.md', '# Phase 1\n\n**Proof:** required\n');
-  const spell = (s) => writeFileSync(join(root, '.phaseproof/state.json'), JSON.stringify(s));
+  const spell = (s: object) =>
+    writeFileSync(join(root, '.phaseproof/state.json'), JSON.stringify(s));
   spell({ version: 1, phase: '1' });
   assert.equal(
     write(root, 'sim/scenarios/new.json').allow,
@@ -427,18 +460,19 @@ test(
 
 test('approve refuses to sign an overlay while Docker is not answering', (t) => {
   const root = proofProject(t);
-  state.daemon = '';
+  setField(state, 'daemon', '');
   assert.match(approve(root).err, /Docker is not answering\. Start Docker, then approve again/);
   assert.equal(existsSync(join(root, '.phaseproof/approvals/phase-01.json')), false);
 });
 
 test('approve refuses anything the overlay mounts over a service built from the repo', (t) => {
-  for (const [key, mount] of [
+  const mounts: [string, unknown][] = [
     ['volumes', { type: 'bind', source: '/x', target: '/app' }],
     ['tmpfs', '/app'],
     ['configs', { source: 'c', target: '/app/a.js' }],
     ['secrets', { source: 's', target: '/app/a.js' }],
-  ]) {
+  ];
+  for (const [key, mount] of mounts) {
     const root = proofProject(t, {
       overlayModel: { ...clone(BUILT), app: { ...clone(BUILT).app, [key]: [mount] } },
     });
@@ -453,14 +487,15 @@ test('approve refuses anything the overlay mounts over a service built from the 
 test('sim run uses the recorded daemon: another daemon id or endpoint is refused, in words, before anything is built', async (t) => {
   const root = proofProject(t);
   approve(root);
-  state.daemon = 'daemon-B';
+  setField(state, 'daemon', 'daemon-B');
   assert.match(
     (await bench.cliAsync(root, 'sim', 'run')).err,
     /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is unix:\/\/\/var\/run\/docker\.sock, daemon daemon-B/,
   );
-  Object.assign(state, { daemon: 'daemon-A', endpoint: 'tcp://10.0.0.5:2375' });
+  setField(state, 'daemon', 'daemon-A');
+  setField(state, 'endpoint', 'tcp://10.0.0.5:2375');
   assert.match((await bench.cliAsync(root, 'sim', 'run')).err, /another Docker/);
-  Object.assign(state, { endpoint: 'unix:///var/run/docker.sock' });
+  setField(state, 'endpoint', 'unix:///var/run/docker.sock');
   put(root, 'sim/scenarios/late.json', JSON.stringify(HEALTH));
   assert.match(
     (await bench.cliAsync(root, 'sim', 'run')).err,
@@ -472,7 +507,7 @@ test('a recorded docker program that is not text is refused as another Docker, b
   const root = proofProject(t);
   approve(root);
   const file = join(root, '.phaseproof/approvals/phase-01.json');
-  const record = JSON.parse(readFileSync(file, 'utf8'));
+  const record = parsed(readFileSync(file, 'utf8'), shape({ proof: shape({ docker: isRecord }) }));
   for (const path of [['docker'], [['docker']], true, 5]) {
     writeFileSync(
       file,
@@ -506,7 +541,7 @@ test(
     put(root, 'sim/sim.json', JSON.stringify(clone(MANIFEST)));
     put(root, 'sim/scenarios/a.json', JSON.stringify(HEALTH));
     commitAll(root);
-    const bin = (name: string) => {
+    const bin = () => {
       const dir = tempProject(t);
       const file = join(dir, 'docker');
       writeFileSync(
@@ -516,19 +551,20 @@ test(
       chmodSync(file, 0o755);
       return dir;
     };
-    const [real, other] = [bin('real'), bin('other')];
+    const [real, other] = [bin(), bin()];
     const path = process.env['PATH'];
-    t.after(() => (process.env['PATH'] = path));
-    process.env['PATH'] = `${real}${delimiter}${path}`;
+    t.after(() => setField(process.env, 'PATH', path));
+    setField(process.env, 'PATH', `${real}${delimiter}${path}`);
     const done = unfaked.cli(root, 'approve', '01');
     assert.equal(done.code, 0, done.err);
     assert.ok(done.out.includes(`docker: ${join(real, 'docker')}`), done.out);
-    process.env['PATH'] = `${other}${delimiter}${path}`;
+    setField(process.env, 'PATH', `${other}${delimiter}${path}`);
     await unfaked.cliAsync(root, 'sim', 'run').catch(() => {});
     const seen = (dir: string) => {
       try {
         return readFileSync(join(dir, 'log'), 'utf8');
-      } catch {
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
         return '';
       }
     };

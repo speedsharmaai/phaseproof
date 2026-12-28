@@ -3,17 +3,25 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tempProject } from './helpers';
-import { fill, getPath, pick, cutTo, scrub } from '../src/sim';
+import { fill, getPath, pick, cutTo, scrub, type DockerResult, type FaultEntry } from '../src/sim';
 import { spansIn } from '../src/sim/scenarios/references';
 import { lastLine } from '../src/sim/scenarios/step-fail';
 import { rows, jsonLines, endsIn } from '../src/sim/scenarios/messages';
-import { createStopper, runScenario } from '../src/sim/io';
+import { runScenario, type StepContext } from '../src/sim/io';
 import { exec } from '../src/sim/io/scenarios/context';
 import { run, send, called } from '../src/sim/io/scenarios/commands';
 import { receive, marks } from '../src/sim/io/scenarios/receive';
 import { doorTarget, request } from '../src/sim/io/scenarios/request';
 import { rewriteModel } from '../src/sim/io/scenarios/run-model';
 import { perform } from '../src/sim/io/scenarios/perform';
+import type { Docker } from '../src/sim/io/environment/docker';
+import type { Playing } from '../src/sim/io/scenarios/context';
+import type { Plan } from '../src/sim/io/scenarios/run-plan';
+import type { RunOptions } from '../src/sim/environment/docker-client';
+import { setField } from '../src/kernel';
+import { benchOf } from './bench';
+import { dig, portOf } from './guards';
+import { machineWith, manifestOf } from './sim-calls';
 
 test('a reference keeps its type when it is the whole string, and is text inside one', () => {
   const captures = { a: { n: 5, list: [1] } };
@@ -55,32 +63,60 @@ test('what the broker prints: rows, JSON lines and the end of each partition', (
     { p: 1, o: 0, v: undefined },
   ]);
   assert.deepEqual(jsonLines('{"a":1}\n\nbad\n2'), [{ a: 1 }, 2]);
-  const of = (output) => endsIn({ topic: 't', output, hide: undefined });
+  const of = (output: string) => endsIn({ topic: 't', output, hide: undefined });
   assert.deepEqual(of('HEADER\n0 1 0 [1] 0 7\n1 1 0 [1] 0 0\n'), { 0: 7, 1: 0 });
   assert.deepEqual(of(''), {});
   assert.throws(() => of('0 broken row'), /not in the expected form \(0 broken row\)/);
   assert.throws(() => of('A\nB'), /its description/);
 });
 
-const context = (t: TestContext, answers, extra = {}) => {
-  const calls = [];
+const quiet: StepContext['faults'] = {
+  play: () => {},
+  playing: () => 's',
+  apply: () => ({}),
+  active: () => [],
+  undoAll: () => [],
+  log: [],
+};
+
+const context = (
+  t: TestContext,
+  answers: readonly Partial<DockerResult>[],
+  extra: Partial<Playing> = {},
+) => {
+  const calls: { args: readonly string[]; options: RunOptions | undefined }[] = [];
   const root = tempProject(t);
-  const stopper = createStopper(() => {});
-  const docker = {
-    run: async (args, options) => (
-      calls.push({ args: args.slice(args.indexOf('exec')), options }),
-      { status: 0, stdout: '', stderr: '', ...answers[Math.min(calls.length, answers.length) - 1] }
-    ),
-  };
+  const run: Docker['run'] = async (args, options) => (
+    calls.push({ args: args.slice(args.indexOf('exec')), options }),
+    { status: 0, stdout: '', stderr: '', ...answers[Math.min(calls.length, answers.length) - 1] }
+  );
   return {
     calls,
-    machine: { root, stopper, docker },
+    machine: machineWith(root, { run }),
     file: 'f.json',
     door: { web: 1 },
-    manifest: { mocks: { pay: { service: 'pay', port: 9 } } },
+    manifest: manifestOf({ mocks: { pay: { service: 'pay', port: 9 } } }),
+    secrets: [],
+    dir: root,
+    faults: quiet,
+    browser: () => Promise.reject(new Error('this scenario has no browser')),
+    at: { scenario: 's', label: 'step 1' },
     ...extra,
   };
 };
+
+const planFor = (root: string, parts: Pick<Plan, 'project' | 'tag' | 'base'>): Plan => ({
+  machine: machineWith(root, {}),
+  runId: 'r',
+  manifest: manifestOf({}),
+  scenarios: [],
+  phase: null,
+  approval: null,
+  isRequired: false,
+  env: benchOf().env(root),
+  options: { ref: 'head', images: {}, names: [] },
+  ...parts,
+});
 
 test('a command in a service is refused when it is cut or is not there', async (t) => {
   const command = { service: 'app', argv: ['x', null] };
@@ -154,12 +190,12 @@ test('a request goes only to a plain path on a door port', (t) => {
 });
 
 test('a request whose step names no method is a GET', async (t) => {
-  const asked = [];
+  const asked: (string | undefined)[] = [];
   const server = createServer((req, res) => (asked.push(req.method), res.end('{}')));
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
   const made = context(t, [{}], {
-    door: { web: server.address().port },
+    door: { web: portOf(server) },
     hide: (text: string) => text,
   });
   await request(made, { path: '/a' }, {});
@@ -168,13 +204,7 @@ test('a request whose step names no method is a GET', async (t) => {
 
 test('a build context that is not text is not taken for a folder of the project', (t) => {
   const root = tempProject(t);
-  const plan = {
-    machine: { root },
-    options: { images: {} },
-    project: 'p',
-    tag: 'before',
-    base: 'abc',
-  };
+  const plan = planFor(root, { project: 'p', tag: 'before', base: 'abc' });
   const tree = join(root, 'tree');
   for (const build of [{ dockerfile: 'Dockerfile' }, { context: [root] }]) {
     assert.throws(
@@ -186,13 +216,7 @@ test('a build context that is not text is not taken for a folder of the project'
 
 test('for the before run, every folder of the project a build reads comes from the base commit', (t) => {
   const root = tempProject(t);
-  const plan = {
-    machine: { root },
-    options: { images: {} },
-    project: 'p',
-    tag: 't',
-    base: 'b'.repeat(40),
-  };
+  const plan = planFor(root, { project: 'p', tag: 'after', base: 'b'.repeat(40) });
   const tree = join(root, 'cache/base');
   const kept = {
     image: 'docker-image://alpine',
@@ -202,33 +226,40 @@ test('for the before run, every folder of the project a build reads comes from t
   const additional_contexts = { shared: join(root, 'libs/shared'), all: root, ...kept };
   const build = { context: join(root, 'app'), additional_contexts };
   const { model } = rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } });
-  assert.deepEqual(model['services'].app.build, {
+  assert.deepEqual(dig(model['services'], 'app', 'build'), {
     context: join(tree, 'app'),
     additional_contexts: { shared: join(tree, 'libs/shared'), all: tree, ...kept },
   });
   const asIs = rewriteModel(plan, { supplied: {}, tree: null }, { services: { app: { build } } });
-  assert.deepEqual(asIs.model['services'].app.build, build);
+  assert.deepEqual(dig(asIs.model['services'], 'app', 'build'), build);
 });
 
 test('a kind written as a list runs as its name, and any other name is no step', async (t) => {
   const made = context(t, [{ stdout: 'o' }]);
   const step = { kind: ['run'], service: 'app', argv: 'ab' };
   assert.deepEqual(await perform(made, step, {}), { exit: 0, output: 'o' });
-  assert.deepEqual(made.calls[0].args, ['exec', '-T', 'app', 'a', 'b']);
+  assert.deepEqual(made.calls[0]?.args, ['exec', '-T', 'app', 'a', 'b']);
   assert.throws(() => perform(made, { kind: 'constructor' }, {}), TypeError);
 });
 
 test('a fault still on at the end is undone before the record says how it ended', async (t) => {
-  const entries = [];
-  const faults = {
-    play: () => {},
+  const entries: FaultEntry[] = [];
+  const faults: StepContext['faults'] = {
+    ...quiet,
     apply: () => {
-      entries.push({ id: 1, scenario: 's', action: 'pause', endedBy: null });
+      entries.push({
+        id: '1',
+        scenario: 's',
+        action: 'pause',
+        target: 'app',
+        startedAt: '',
+        endedAt: null,
+        endedBy: null,
+      });
       return {};
     },
-    active: () => [],
     undoAll: (by) => {
-      for (const entry of entries) entry.endedBy ??= by;
+      for (const entry of entries) setField(entry, 'endedBy', entry.endedBy ?? by);
       return [];
     },
     log: entries,
@@ -239,13 +270,13 @@ test('a fault still on at the end is undone before the record says how it ended'
     cleanup: [{ kind: 'fault', says: 'S.', service: 'app', action: 'pause' }],
   };
   const played = await runScenario(made, { name: 's', scenario }, () => {});
-  assert.deepEqual(played.faults, [{ action: 'pause', endedBy: 'error' }]);
+  assert.deepEqual(played.faults, [
+    { action: 'pause', target: 'app', startedAt: '', endedAt: null, endedBy: 'error' },
+  ]);
 });
 
 test('every cleanup step runs, also after one of them failed', async (t) => {
-  const faults = { play: () => {}, active: () => [], undoAll: () => [], log: [] };
   const made = context(t, [{ status: 3 }, {}], {
-    faults,
     dir: tempProject(t),
     secrets: [],
     door: {},
