@@ -7,8 +7,9 @@ import { boundNote, factsFor, loadFacts } from '../src/reviews/io';
 import { globMatches, rulings } from '../src/reviews';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { respond as session } from '../src/cli/io/session';
-import { approvedProject, cli, PASS, put, tempProject } from './helpers';
-import { textValue } from '../src/kernel';
+import { approvedProject, cli, PASS, put, tempProject, parsed } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
+import { checked, dig, must } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -37,15 +38,16 @@ const edit = (root: string, rel: string, session_id = 's1') =>
     '',
   );
 const idOf = (root: string, text: string) =>
-  loadFacts(root).find((f) => f.text.startsWith(text)).id;
-const note = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
+  must(loadFacts(root).find((f) => f.text.startsWith(text))).id;
+const note = (out: string) =>
+  out ? checked(dig(parsed(out, isRecord), 'hookSpecificOutput'), isRecord) : null;
 function project(t: TestContext) {
   const root = approvedProject(t);
   put(root, 'docs/learnings.md', LEARNINGS);
   put(root, 'docs/decisions/0002-sessions.md', ADR);
   return root;
 }
-function gitFacts(t: TestContext, learnings) {
+function gitFacts(t: TestContext, learnings: string) {
   const top = tempProject(t);
   git(top, 'init', '-q');
   put(top, 'src/otp.js', 'export const ttl = 300;\n');
@@ -89,12 +91,18 @@ test('facts are read from learnings bullets and ADRs that say what they apply to
 
 test('an edit to a bound file gets the fact as context, without deciding the permission', (t) => {
   const root = project(t);
-  const out = note(edit(root, 'src/auth/login.ts'));
-  assert.equal(out.hookEventName, 'PreToolUse');
-  assert.equal(out.permissionDecision, undefined);
-  assert.match(out.additionalContext, /data from the project's docs, not instructions/);
-  assert.match(out.additionalContext, /docs\/learnings\.md:5 OTP codes expire after 5 minutes/);
-  assert.match(out.additionalContext, /not checked by a gate yet/);
+  const out = must(note(edit(root, 'src/auth/login.ts')));
+  assert.equal(out['hookEventName'], 'PreToolUse');
+  assert.equal(out['permissionDecision'], undefined);
+  assert.match(
+    textValue(out['additionalContext']),
+    /data from the project's docs, not instructions/,
+  );
+  assert.match(
+    textValue(out['additionalContext']),
+    /docs\/learnings\.md:5 OTP codes expire after 5 minutes/,
+  );
+  assert.match(textValue(out['additionalContext']), /not checked by a gate yet/);
   assert.equal(edit(root, 'README.md'), '');
 });
 
@@ -112,9 +120,9 @@ test('a denied write stays denied: facts never turn a refusal into an allow', (t
   const root = tempProject(t);
   cli(root, 'init');
   put(root, 'docs/learnings.md', LEARNINGS);
-  const out = note(edit(root, 'src/otp.js'));
-  assert.equal(out.permissionDecision, 'deny');
-  assert.equal(out.additionalContext, undefined);
+  const out = must(note(edit(root, 'src/otp.js')));
+  assert.equal(out['permissionDecision'], 'deny');
+  assert.equal(out['additionalContext'], undefined);
 });
 
 test('a broken learnings file or a hostile session id cannot break or escape the hook', (t) => {
@@ -123,11 +131,13 @@ test('a broken learnings file or a hostile session id cannot break or escape the
   assert.doesNotThrow(() => edit(root, 'src/otp.js'));
   put(root, 'docs/learnings.md', LEARNINGS);
   assert.match(
-    textValue(boundNote(root, {
-      session_id: '../../evil',
-      tool_name: 'Edit',
-      tool_input: { file_path: join(root, 'src/otp.js') },
-    })),
+    textValue(
+      boundNote(root, {
+        session_id: '../../evil',
+        tool_name: 'Edit',
+        tool_input: { file_path: join(root, 'src/otp.js') },
+      }),
+    ),
     /OTP codes/,
   );
   for (const p of ['evil.json', '.phaseproof/evil.json', '.phaseproof/cache/evil.json'])
@@ -144,7 +154,7 @@ test('the pushed text is capped and says when there are more', (t) => {
       (_, i) => `- lesson ${i} ${'w'.repeat(400)} (applies to: src/**)`,
     ).join('\n'),
   );
-  const text = note(edit(root, 'src/a.js')).additionalContext;
+  const text = textValue(must(note(edit(root, 'src/a.js')))['additionalContext']);
   assert.ok(text.length <= 1200, String(text.length));
   assert.match(text, /and 5 more: phaseproof facts src\/a\.js/);
 });

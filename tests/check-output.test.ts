@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { runChecks } from '../src/gate/io';
 import { approvedProject, cli, isGone, tempProject, waitFor } from './helpers';
 import { textValue } from '../src/kernel';
+import { must } from './guards';
 
 test('a failing check prints its output, not only its name', (t) => {
   const root = approvedProject(t, [
@@ -33,7 +34,7 @@ test('a check that hangs is stopped and reported, with what it started', async (
     ],
     1500,
   );
-  assert.notEqual(r.code, 0);
+  assert.notEqual(must(r).code, 0);
   assert.match(textValue(r?.tail), /timed out after/);
   const pid = Number(readFileSync(pidFile, 'utf8'));
   assert.ok(await isGone(pid), 'the program the check started is still there');
@@ -59,14 +60,15 @@ test(
     const pidFile = join(root, 'pid');
     await waitFor(() => existsSync(pidFile), 30_000, 'the check writing its pid');
     const pid = Number(readFileSync(pidFile, 'utf8'));
-    process.kill(-cliProc.pid, 'SIGINT');
+    process.kill(-must(cliProc.pid), 'SIGINT');
     const running = () => {
       const ps = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
       if (ps.error) {
         try {
           process.kill(pid, 0);
           return true;
-        } catch {
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
           return false;
         }
       }

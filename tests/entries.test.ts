@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { cli, put, tempProject } from './helpers';
 
 const shipped = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url));
-const { CLAUDE_PROJECT_DIR: _, ...bare } = process.env;
-const run = (file: string, cwd: string, args, env = {}) =>
+const bare = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => name !== 'CLAUDE_PROJECT_DIR'),
+);
+const run = (file: string, cwd: string, args: readonly string[], env = {}) =>
   spawnSync(process.execPath, [shipped(file), ...args], {
     cwd,
     encoding: 'utf8',
@@ -42,17 +44,17 @@ const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
     return false;
   }
 };
 
-const until = async (isSo, tries = 200) => {
-  for (const _ of Array(tries)) {
-    if (isSo()) return true;
-    await sleep(50);
-  }
-  return isSo();
+const until = async (isSo: () => boolean, tries = 200): Promise<boolean> => {
+  if (isSo()) return true;
+  if (tries === 0) return false;
+  await sleep(50);
+  return until(isSo, tries - 1);
 };
 
 // The gate is killed in a way it cannot answer; the check it started must not run on alone.

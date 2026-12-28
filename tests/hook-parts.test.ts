@@ -46,12 +46,15 @@ test('the first open task is named with the heading above it', () => {
 });
 
 test('three blockers are shown and the rest counted', () => {
-  const verdict = { blockers: ['a', 'b', 'c', 'd'] };
+  const verdict = { pass: false, reason: '', blockers: ['a', 'b', 'c', 'd'] };
   const lines = blockerLines(verdict, '02', false);
   assert.equal(lines[0], 'Blockers in the last code review, .phaseproof/reviews/phase-02-code.md:');
   assert.deepEqual(lines.slice(1), ['  a', '  b', '  c', '  and 1 more']);
-  assert.match(textValue(blockerLines(verdict, '02', true)[0]), /code was edited after this review/);
-  assert.deepEqual(blockerLines({ blockers: [] }, '02', true), []);
+  assert.match(
+    textValue(blockerLines(verdict, '02', true)[0]),
+    /code was edited after this review/,
+  );
+  assert.deepEqual(blockerLines({ pass: true, reason: '', blockers: [] }, '02', true), []);
 });
 
 test('the failed commands of the last run are named with the end of the first one', () => {

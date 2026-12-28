@@ -7,6 +7,7 @@ import { readJson } from '../src/kernel/io';
 import { runFile } from '../src/phase';
 import { respond } from '../src/cli/io/stop';
 import { cli, PASS, put, tempProject } from './helpers';
+import { dig } from './guards';
 
 const git = (root: string, ...args: string[]) =>
   spawnSync(
@@ -48,7 +49,7 @@ const stop = (root: string, extra = {}) =>
 test('stopping with red checks and no change since asks once to fix or explain', (t) => {
   const root = project(t);
   assert.equal(cli(root, 'check').code, 1);
-  assert.ok(readJson(runFile(root, '01')).fingerprint);
+  assert.ok(dig(readJson(runFile(root, '01'), null), 'fingerprint'));
   const out = JSON.parse(stop(root));
   assert.equal(out.decision, 'block');
   assert.match(out.reason, /last check run for phase 01 failed \(node -e/);

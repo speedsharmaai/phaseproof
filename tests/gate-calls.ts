@@ -7,12 +7,13 @@ import { fingerprintOf as fingerprint, reviewDrift as drift } from '../src/gate/
 import { readWords } from '../src/gate/shell/words';
 
 export type Use = {
-  readonly root: string;
+  readonly root: string | undefined;
   readonly toolName: string;
   readonly toolInput?: Readonly<Record<string, unknown>>;
 };
 
-export const decide = ({ root, toolName, toolInput }: Use): Judged => {
+export const decide = ({ root: given, toolName, toolInput }: Use): Judged => {
+  const root = given ?? null;
   const call = read(JSON.stringify({ tool_name: toolName, tool_input: toolInput }));
   if (call.tool === 'shell') return judge({ root, command: call.command });
   return call.tool === 'write' ? judge({ root, write: call.paths }) : ALLOWED;

@@ -23,7 +23,8 @@ function project(t: TestContext, scope = SCOPE) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const levels = (found) => found.map((f) => `${f.level} ${f.text}`).join('\n');
+const levels = (found: readonly { readonly level: string; readonly text: string }[]) =>
+  found.map((f) => `${f.level} ${f.text}`).join('\n');
 
 test('doctor passes a healthy project and names what is missing', (t) => {
   const root = project(t);

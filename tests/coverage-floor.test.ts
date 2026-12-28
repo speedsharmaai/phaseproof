@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { belowFloor, hasOwnCode, sourceFigures } from '../tooling/coverage-floor.ts';
 
-const file = (lines, branches) => ({
+type Figure = [covered: number, total: number];
+const file = (lines: Figure, branches: Figure) => ({
   lines: { covered: lines[0], total: lines[1] },
   branches: { covered: branches[0], total: branches[1] },
 });

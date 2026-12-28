@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -66,7 +66,7 @@ const HOSTS = '.phaseproof/approvals/hosts.json';
 
 const isWriteAllowed = (root: string): boolean => judge({ root, write: ['src/a.js'] }).allow;
 
-const approved = (t: unknown): string => {
+const approved = (t: TestContext): string => {
   const root = gitProject(t);
   assert.equal(cli(root, 'approve', '01').code, 0);
   return root;
@@ -428,10 +428,11 @@ test('the files that hold keys are removed for every phase, and nothing else is'
 test('a step whose kind is not text is refused', () => {
   const found = (kind: unknown): string =>
     JSON.stringify(
-      stepFound({ kind, says: 'x' }, { isEarlier: () => false } as never, {
-        label: 'step 1',
-        isPoll: false,
-      }),
+      stepFound(
+        { kind, says: 'x' },
+        { door: {}, mocks: {}, services: {}, browser: null, isEarlier: () => false },
+        { label: 'step 1', isPoll: false },
+      ),
     );
   for (const kind of [['run'], ['fault'], 'constructor', 5])
     assert.match(found(kind), /must be one of/);

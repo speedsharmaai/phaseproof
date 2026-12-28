@@ -24,7 +24,7 @@ function project(t: TestContext, scope = SCOPE) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const save = (root: string, kind, text: string) =>
+const save = (root: string, kind: string, text: string) =>
   post(
     JSON.stringify({
       cwd: root,
@@ -64,7 +64,7 @@ test('report shows each phase, its reviews and the blockers caught', (t) => {
   const r = report(root);
   assert.match(
     r,
-    /^01 {5}auth {22}gate passed  3 reviews, 2 failed, 3 blocker findings; 0 gate warnings$/m,
+    /^01 {5}auth {22}gate passed {2}3 reviews, 2 failed, 3 blocker findings; 0 gate warnings$/m,
   );
   assert.match(r, /^02 {5}billing {19}planning {5}-$/m);
   assert.match(

@@ -46,14 +46,17 @@ test('session context: phase, goal, open or closed, capped, silent when not ours
   put(root, 'docs/learnings.md', '# Learnings\n');
   cli(root, 'approve', '--quick');
   const after = context(root);
-  assert.match(textValue(after), /01 \(phase-01-typo\), approved as quick\. State: approved, building/);
+  assert.match(
+    textValue(after),
+    /01 \(phase-01-typo\), approved as quick\. State: approved, building/,
+  );
   assert.match(textValue(after), /Read docs\/learnings\.md/);
   put(
     root,
     'phases/phase-01-typo/scope.md',
     `**Goal:** ${'x'.repeat(5000)}\n\n**Done when:** ${'y'.repeat(5000)}\n`,
   );
-  const big = context(root);
+  const big = textValue(context(root));
   assert.ok(big.length <= 1500);
   assert.match(
     textValue(big),

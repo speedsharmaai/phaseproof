@@ -2,14 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cli, gitProject, put } from './helpers';
+import { isRecord } from '../src/kernel';
+import { checked, dig } from './guards';
+import { cli, gitProject, parsed, put } from './helpers';
 
 const COPILOT = '.github/hooks/phaseproof.json';
 const CODEX = '.codex/hooks.json';
 const RECORD = '.phaseproof/approvals/hosts.json';
 
 const read = (root: string, file: string) => readFileSync(join(root, file), 'utf8');
-const json = (root: string, file: string) => JSON.parse(read(root, file));
+const json = (root: string, file: string) => parsed(read(root, file), isRecord);
+const hostsIn = (root: string) => Object.keys(checked(dig(json(root, RECORD), 'hosts'), isRecord));
 const done = (root: string, ...argv: string[]) => {
   const r = cli(root, ...argv);
   assert.equal(r.code, 0, `${argv.join(' ')}: ${r.err}`);
@@ -20,16 +23,17 @@ const respace = (root: string, file: string) =>
   writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
 
 test('with two tools installed, taking one out leaves the other in the record and removable', (t) => {
-  for (const [first, second] of [
+  const orders: [first: string, second: string][] = [
     ['codex', 'gemini'],
     ['gemini', 'codex'],
-  ]) {
+  ];
+  for (const [first, second] of orders) {
     const root = gitProject(t);
     done(root, 'install', 'codex');
     done(root, 'install', 'gemini');
-    assert.deepEqual(Object.keys(json(root, RECORD).hosts), ['codex', 'gemini']);
+    assert.deepEqual(hostsIn(root), ['codex', 'gemini']);
     done(root, 'uninstall', first);
-    assert.deepEqual(Object.keys(json(root, RECORD).hosts), [second]);
+    assert.deepEqual(hostsIn(root), [second]);
     done(root, 'uninstall', second);
     for (const left of [RECORD, '.codex', '.gemini'])
       assert.equal(existsSync(join(root, left)), false, left);
