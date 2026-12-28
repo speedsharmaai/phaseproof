@@ -23,14 +23,14 @@ const MODEL = {
     cron: {},
   },
 };
-const asCompose = (model) =>
+const asCompose = (model: unknown) =>
   benchOf((args) =>
     args.includes('config')
       ? { status: 0, stdout: JSON.stringify(model), stderr: '' }
       : { status: 1, stdout: '', stderr: 'unexpected' },
   );
 
-function project(t: TestContext, entries = []) {
+function project(t: TestContext, entries: readonly object[] = []) {
   const root = approvedProject(t);
   put(
     root,
@@ -141,7 +141,7 @@ test('a bad --mock or a spec that cannot be read writes nothing', async (t) => {
     [['--mock', 'a=missing.yaml'], /not a file inside the project/],
     [['--mock', 'a=../x.yaml'], /not a file inside the project/],
     [['--mock', 'a=broken.yaml'], /cannot read broken\.yaml: block text/],
-  ]) {
+  ] satisfies [string[], RegExp][]) {
     const r = await bench.cliAsync(root, 'sim', 'init', ...args);
     assert.notEqual(r.code, 0);
     assert.match(r.err, re);
@@ -167,9 +167,9 @@ test('init writes only inside sim/, and never an env file', async (t) => {
   const root = project(t);
   put(root, 'docker-compose.yml', 'services: {}\n');
   const bench = asCompose(MODEL);
-  const before = new Set(readdirSync(root, { recursive: true }));
+  const before = new Set(readdirSync(root, { recursive: true, encoding: 'utf8' }));
   await bench.cliAsync(root, 'sim', 'init');
-  const added = readdirSync(root, { recursive: true }).filter(
+  const added = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
     (f) => !before.has(f) && !f.startsWith('.phaseproof'),
   );
   assert.ok(

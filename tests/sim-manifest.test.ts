@@ -6,10 +6,12 @@ import { approvedProject, cli, cliAsync, put, tempProject } from './helpers';
 import { MANIFEST, clone } from './sim-fake';
 import { ManifestError, checkManifest, formatProblems } from '../src/sim';
 import { loadManifest } from '../src/sim/io';
+import { must } from './guards';
+import { textValue } from '../src/kernel';
 
 const read = (rel: string) =>
   JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
-const keys = (m) => checkManifest(m).map((p) => p.key);
+const keys = (m: unknown) => checkManifest(m).map((p) => p.key);
 
 test('the template, the orders example and a minimal manifest are valid', () => {
   assert.deepEqual(checkManifest(read('templates/sim.json')), []);
@@ -18,16 +20,15 @@ test('the template, the orders example and a minimal manifest are valid', () => 
 });
 
 test('a service with no health check is refused, and the message names the service', () => {
-  const m = clone(MANIFEST);
-  m.services.worker = {};
+  const m = { ...MANIFEST, services: { ...MANIFEST.services, worker: {} } };
   const [p] = checkManifest(m);
   assert.equal(p?.key, 'services.worker.health');
-  assert.match(p?.message, /service "worker" has no health check/);
-  assert.match(formatProblems([p]), /^sim\/sim\.json: services\.worker\.health: /);
+  assert.match(textValue(p?.message), /service "worker" has no health check/);
+  assert.match(formatProblems([must(p)]), /^sim\/sim\.json: services\.worker\.health: /);
 });
 
 test('every other problem is reported with the key it is about', () => {
-  const bad = (edit) => keys(Object.assign(clone(MANIFEST), edit));
+  const bad = (edit: object) => keys({ ...clone(MANIFEST), ...edit });
   assert.deepEqual(bad({ version: 2 }), ['version']);
   assert.deepEqual(bad({ name: 'has space' }), ['name']);
   assert.deepEqual(bad({ compose: ['../outside.yml'] }), ['compose']);
@@ -56,9 +57,11 @@ test('every other problem is reported with the key it is about', () => {
 });
 
 test('two door entries cannot share a port, since the door listens on the service port', () => {
-  const m = clone(MANIFEST);
-  m.services.api = { health: 'healthcheck' };
-  m.door.api = 3000;
+  const m = {
+    ...MANIFEST,
+    services: { ...MANIFEST.services, api: { health: 'healthcheck' } },
+    door: { ...MANIFEST.door, api: 3000 },
+  };
   assert.deepEqual(keys(m), ['door.api']);
 });
 
@@ -82,7 +85,7 @@ test('loadManifest says what is wrong in words', (t) => {
 });
 
 const listing = (root: string) =>
-  readdirSync(root, { recursive: true })
+  readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((f) => !f.startsWith('.phaseproof'))
     .sort();
 

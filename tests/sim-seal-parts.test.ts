@@ -5,15 +5,20 @@ import { join } from 'node:path';
 import { tempProject } from './helpers';
 import { readProbe } from '../src/sim/environment/probe';
 import { runProbe, must, isCleanBind } from '../src/sim/io';
-import { probeProblems, judgeSeal, reasonText } from '../src/sim';
+import { doorSpec, probeProblems, judgeSeal, reasonText } from '../src/sim';
+import { first } from './guards';
+import type { DockerResult } from '../src/sim';
+import type { Docker } from '../src/sim/io';
+import { machineWith } from './sim-calls';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const POSIX = process.platform === 'win32' && 'symbolic links need a privilege on Windows';
 
-const machine = (root: string, answer) => {
-  const calls = [];
-  const docker = {
-    program: () => 'docker',
+type Answer = (args: readonly string[], options?: object) => DockerResult | undefined;
+
+const machine = (root: string, answer: Answer) => {
+  const calls: string[] = [];
+  const docker: Partial<Docker> = {
     sync: (args) => {
       calls.push(args.join(' '));
       return answer(args) ?? ok();
@@ -23,10 +28,10 @@ const machine = (root: string, answer) => {
       return answer(args, options) ?? ok();
     },
   };
-  return { root, docker, calls };
+  return { ...machineWith(root, docker), calls };
 };
 
-const box = (service: string, State) => ({
+const box = (service: string, State: object) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },
   State,
@@ -40,8 +45,8 @@ test('the probe reads only its own lines and runs in a container named for the p
   const m = machine('/x', () => ({ status: 1, stdout: 'https=blocked\n', stderr: 'boom' }));
   const probe = await runProbe(m.docker, { project: 'p', hostPort: '1', doorPort: 2 });
   assert.deepEqual(probe, { results: { https: 'blocked' }, error: 'boom' });
-  assert.match(m.calls[0], /^run --rm --name p_probe|^run --rm --name \S+ --network p_sealed/);
-  assert.match(m.calls[0], / sh 1 2$/);
+  assert.match(first(m.calls), /^run --rm --name p_probe|^run --rm --name \S+ --network p_sealed/);
+  assert.match(first(m.calls), / sh 1 2$/);
   assert.match(probeProblems(probe).join(), /proves nothing/);
 });
 test('a docker call that does not finish is tried once more and then is an error', (t) => {
@@ -67,12 +72,12 @@ test('a bind is clean only inside sim/ with no link on the way', { skip: POSIX }
   assert.equal(isCleanBind(root, undefined), false);
 });
 
-const seal = (over) =>
+const seal = (over: Partial<Parameters<typeof judgeSeal>[0]>) =>
   judgeSeal({
     containers: [],
     network: null,
     project: 'p',
-    door: {},
+    door: doorSpec({}),
     images: {},
     volumes: {},
     isCleanBind: () => false,

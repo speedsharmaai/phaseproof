@@ -11,6 +11,8 @@ import { manifestOf, unmockedNotes } from '../src/sim/environment/init-files';
 import { prettyManifest } from '../src/sim/environment/init-text';
 import { stubsFromSpec } from '../src/sim/scenarios/stubs';
 import { textValue } from '../src/kernel';
+import { dig } from './guards';
+import { manifestOf as simManifest } from './sim-calls';
 
 test('a property is read from an object, and anything else has none', () => {
   assert.equal(propertyOf(null, 'a'), undefined);
@@ -49,7 +51,7 @@ test('a } where a list waits for an item is refused, where it was once read for 
 
 test('deeply indented blocks are read without running out of stack', () => {
   const text = Array.from({ length: 5000 }, (_, i) => `${' '.repeat(i)}k:`).join('\n');
-  assert.ok(parseSpec(text).k);
+  assert.ok(dig(parseSpec(text), 'k'));
 });
 
 test('init reads --mock arguments in pairs and refuses anything else', () => {
@@ -115,6 +117,7 @@ test('the manifest names the folder, and an outside API without a mock is noted'
   const manifest = manifestOf({
     folder: 'My App!',
     file: undefined,
+    overlay: {},
     services: {},
     door: {},
     mocks: [],
@@ -126,7 +129,8 @@ test('the manifest names the folder, and an outside API without a mock is noted'
     services: {},
     door: {},
   });
-  assert.equal(manifestOf({ folder: '!', services: {}, door: {}, mocks: [] }).name, 'sim');
+  const bare = { folder: '!', file: undefined, overlay: {}, services: {}, door: {}, mocks: [] };
+  assert.equal(dig(manifestOf(bare), 'name'), 'sim');
   assert.equal(
     prettyManifest({ a: 1, b: { c: [2] } }),
     '{\n  "a": 1,\n  "b": {\n    "c": [2]\n  }\n}\n',
@@ -137,7 +141,9 @@ test('the manifest names the folder, and an outside API without a mock is noted'
     { name: 'db', kind: 'database' },
   ];
   assert.deepEqual(
-    unmockedNotes(entries, [{ api: 'pay' }]).map((note) => note.split(' ')[0]),
+    unmockedNotes(entries, [{ api: 'pay', spec: '', service: undefined, envKey: undefined }]).map(
+      (note) => note.split(' ')[0],
+    ),
     ['mail'],
   );
 });
@@ -151,7 +157,9 @@ test('the online model opens the networks and passes each mock through, leaving 
   const online = onlineModel(
     model,
     { pay: 'https://x', mail: 'https://y' },
-    { mocks: { pay: { service: 'm' }, mail: { service: 'gone' } } },
+    simManifest({
+      mocks: { pay: { service: 'm', port: 1 }, mail: { service: 'gone', port: 2 } },
+    }),
   );
   assert.deepEqual(online, {
     networks: { sealed: { name: 'n' } },
@@ -165,5 +173,5 @@ test('answers written as a list are read by their number, as an object of answer
   const answer = { content: { 'application/json': { example: 'the 200th' } } };
   const responses = [...Array.from({ length: 200 }, () => null), answer];
   const [stub] = stubsFromSpec({ paths: { '/a': { get: { responses } } } });
-  assert.equal(stub?.mapping['response'].jsonBody, 'the 200th');
+  assert.equal(dig(stub?.mapping, 'response', 'jsonBody'), 'the 200th');
 });

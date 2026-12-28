@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './e2e/prepare-example.mjs';
+import { isText, must, shape } from './guards';
+import { parsed } from './helpers';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip =
@@ -21,7 +23,7 @@ if (skip) console.log(`# sim-docker: skipped, ${skip}`);
 
 const pp = (cwd: string, ...args: string[]) =>
   spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', timeout: 900000 });
-const count = (project: string, list) =>
+const count = (project: string, list: readonly string[]) =>
   spawnSync('docker', [...list, '-q', '--filter', `label=com.docker.compose.project=${project}`], {
     encoding: 'utf8',
   })
@@ -44,9 +46,10 @@ test(
     assert.equal(up.status, 0, up.stderr);
     const seconds = (Date.now() - started) / 1000;
     assert.match(up.stdout, /network: sealed/);
-    const port = /door: app http:\/\/127\.0\.0\.1:(\d+)/.exec(up.stdout)[1];
-    const { project } = JSON.parse(
+    const port = must(/door: app http:\/\/127\.0\.0\.1:(\d+)/.exec(up.stdout))[1];
+    const { project } = parsed(
       readFileSync(join(dir, '.phaseproof/runs/phase-01-sim.json'), 'utf8'),
+      shape({ project: isText }),
     );
     console.log(
       `# sim up took ${seconds} s (images already pulled); ${up.stdout.split('\n').filter((l) => /^sim up/.test(l))[0]}`,

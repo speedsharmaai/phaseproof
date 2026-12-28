@@ -13,19 +13,32 @@ import {
   stubsFromSpec,
 } from '../src/sim';
 import { writeStubs } from '../src/sim/io';
+import { dig, must } from './guards';
 
 const orders = () =>
   readFileSync(new URL('../examples/orders/openapi/payments.yaml', import.meta.url), 'utf8');
 
 test('the orders spec is read, flow maps and quoted keys included', () => {
   const spec = parseSpec(orders().replace(/\n/g, '\r\n'));
-  assert.equal(spec.openapi, '3.0.3');
+  assert.equal(dig(spec, 'openapi'), '3.0.3');
   assert.deepEqual(
-    spec.paths['/v1/charges'].post.responses['201'].content['application/json'].examples.succeeded
-      .value.amount_cents,
+    dig(
+      spec,
+      'paths',
+      '/v1/charges',
+      'post',
+      'responses',
+      '201',
+      'content',
+      'application/json',
+      'examples',
+      'succeeded',
+      'value',
+      'amount_cents',
+    ),
     1001,
   );
-  assert.deepEqual(spec.paths['/v1/charges/{id}'].get.parameters[0], {
+  assert.deepEqual(dig(spec, 'paths', '/v1/charges/{id}', 'get', 'parameters', '0'), {
     name: 'id',
     in: 'path',
     required: true,
@@ -56,10 +69,10 @@ test("one stub per operation, with the spec's example as the answer", () => {
   );
   const [post, get] = stubs.map((s) => s.mapping);
   assert.deepEqual(post?.['request'], { method: 'POST', urlPath: '/v1/charges' });
-  assert.equal(post?.['response'].status, 201);
-  assert.equal(post?.['response'].jsonBody.status, 'succeeded');
+  assert.equal(dig(post, 'response', 'status'), 201);
+  assert.equal(dig(post, 'response', 'jsonBody', 'status'), 'succeeded');
   assert.deepEqual(get?.['request'], { method: 'GET', urlPathPattern: '/v1/charges/[^/]+' });
-  assert.equal(get?.['response'].status, 200);
+  assert.equal(dig(get, 'response', 'status'), 200);
 });
 
 test('stubs from recorded calls keep the shape and drop the credentials', () => {
@@ -73,8 +86,8 @@ test('stubs from recorded calls keep the shape and drop the credentials', () => 
     },
   ]);
   assert.equal(s?.file, 'post-v1-x-y.json');
-  assert.equal(s?.mapping['response'].status, 202);
-  assert.equal(redact(s.mapping).response.headers.Authorization, REDACTED);
+  assert.equal(dig(s?.mapping, 'response', 'status'), 202);
+  assert.equal(dig(redact(must(s).mapping), 'response', 'headers', 'Authorization'), REDACTED);
 });
 
 test('a planted token is nowhere in what is written: headers, secret-looking keys, env names and token-shaped values', (t) => {

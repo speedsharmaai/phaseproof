@@ -16,6 +16,7 @@ import { faultFile, copyHashed, hashFile, walk } from '../src/sim/io';
 import { checkShots, wantedFiles, keptName } from '../src/sim/browser/evidence';
 import { listedRuns, retain } from '../src/sim/browser/retention';
 import { textValue } from '../src/kernel';
+import { dig } from './guards';
 
 test('a fault action knows what undoes it and what docker calls it', () => {
   assert.equal(startedBy('start'), 'stop');
@@ -35,24 +36,31 @@ test('a mock fault matches its path literally and answers as the action says', (
     method: 'GET',
     json: { x: 1 },
   });
-  assert.deepEqual(slow.request, { urlPathPattern: '/a\\.b(/.*)?', method: 'GET' });
-  assert.deepEqual(slow.response, {
+  assert.deepEqual(dig(slow, 'request'), { urlPathPattern: '/a\\.b(/.*)?', method: 'GET' });
+  assert.deepEqual(dig(slow, 'response'), {
     status: 200,
     fixedDelayMilliseconds: 5,
     headers: { 'Content-Type': 'application/json' },
     jsonBody: { x: 1 },
   });
-  assert.deepEqual(faultMapping('i', { action: 'error', path: '/', status: 503 }).response, {
-    status: 503,
-  });
-  assert.deepEqual(faultMapping('i', { action: 'drop', path: '/' }).response, {
+  assert.deepEqual(
+    dig(faultMapping('i', { action: 'error', path: '/', status: 503 }), 'response'),
+    {
+      status: 503,
+    },
+  );
+  assert.deepEqual(dig(faultMapping('i', { action: 'drop', path: '/' }), 'response'), {
     fault: 'CONNECTION_RESET_BY_PEER',
   });
   assert.throws(() => faultMapping('i', { action: 'drop' }), TypeError);
 });
 
 test('a reconnected container must be on the sealed network alone and answer to its name', () => {
-  const to = (networks) => ({ service: 'db', project: 'p', networks });
+  const to = (networks: Readonly<Record<string, object>>) => ({
+    service: 'db',
+    project: 'p',
+    networks,
+  });
   assert.equal(reconnectReason(to({ p_sealed: {} }), ['db']), null);
   assert.match(
     textValue(reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db'])),

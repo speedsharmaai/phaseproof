@@ -1,15 +1,20 @@
 // Calls into the simulation as a test makes them: from a folder and a few values, with what the
 // function needs built around them. The fake docker comes in with the bench.
+import assert from 'node:assert/strict';
 import { type Inspected, judgeSeal as judge, type Manifest } from '../src/sim';
 import {
   createFaults as create,
+  createStopper,
   isCleanBind,
   keepCalls as keep,
   runScenario,
+  type Docker,
   type FaultContext,
+  type Machine,
   type Played,
   type Scenario,
   type StepContext,
+  type Stopper,
 } from '../src/sim/io';
 import { sentence } from '../src/hosts';
 import { InitRefusal } from '../src/sim';
@@ -22,6 +27,24 @@ export const manifestOf = (parts: Partial<Manifest>): Manifest => ({
   services: {},
   door: {},
   ...parts,
+});
+
+// A docker client that answers only what the test says it is asked.
+export const dockerWith = (parts: Partial<Docker>): Docker => ({
+  program: () => 'docker',
+  sync: (args) => assert.fail(`docker was asked at once: ${args.join(' ')}`),
+  run: (args) => assert.fail(`docker was run: ${args.join(' ')}`),
+  ...parts,
+});
+
+export const machineWith = (
+  root: string,
+  docker: Partial<Docker>,
+  stopper: Partial<Stopper> = {},
+): Machine => ({
+  root,
+  docker: dockerWith(docker),
+  stopper: { ...createStopper(() => {}), ...stopper },
 });
 
 export type Context = {
@@ -60,7 +83,7 @@ const faultsFor = (faults: Create): StepContext['faults'] => ({
   },
 });
 
-const stepContext = (context: Context): StepContext => ({
+export const stepContext = (context: Context): StepContext => ({
   machine: context.bench.machine(context.root),
   manifest: manifestOf(context.manifest),
   file: context.file ?? '',

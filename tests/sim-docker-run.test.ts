@@ -20,6 +20,7 @@ import { benchOf } from './bench';
 import { playScenario } from './sim-calls';
 import { checkScenario } from '../src/sim';
 import { projectName } from '../src/sim/io';
+import { first } from './guards';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip =
@@ -80,10 +81,15 @@ test(
       ),
     );
     assert.deepEqual(
-      checkScenario(scenario, { door: {}, mocks: {}, services: { rabbitmq: {} } }),
+      checkScenario(scenario, {
+        door: {},
+        mocks: {},
+        services: { rabbitmq: {} },
+        browser: undefined,
+      }),
       [],
     );
-    const lines = [];
+    const lines: string[] = [];
     const result = await playScenario(
       {
         bench: benchOf(),
@@ -125,7 +131,7 @@ test(
     assert.match(run.stdout, /sealed at the start, sealed at the end/);
     const records = readdirSync(join(dir, '.phaseproof/runs/sim'));
     assert.equal(records.length, 1);
-    const text = readFileSync(join(dir, '.phaseproof/runs/sim', records[0]), 'utf8');
+    const text = readFileSync(join(dir, '.phaseproof/runs/sim', first(records)), 'utf8');
     const record = JSON.parse(text);
     assert.equal(record.counts, true, record.why.join());
     assert.equal(record.fingerprint.before, record.fingerprint.after);

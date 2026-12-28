@@ -59,7 +59,7 @@ test('assignments are read over shell forms, several lines and CRLF', () => {
 });
 
 test('defaults are put into a value, nested ones too', () => {
-  const seen = [];
+  const seen: [string | undefined, string | undefined][] = [];
   const out = withDefaults(
     'p=${A:-x${B:-y}}',
     () => {},
@@ -130,7 +130,7 @@ test('what is added for one value: itself, its key lines and the password in its
   assert.ok(!headers.includes('no'));
 });
 
-const project = (files) => {
+const project = (files: Readonly<Record<string, string>>) => {
   const root = mkdtempSync(join(tmpdir(), 'pp-secrets-'));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, '..'), { recursive: true });

@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { put, tempProject, waitFor } from './helpers';
 import { createDocker, createStopper, runProgram } from '../src/sim/io';
 import { tail } from '../src/sim';
+import type { FakeDocker } from '../src/sim';
+import type { StopPhase } from '../src/sim/io';
 
-const node = (code, options = {}) => runProgram(process.execPath, ['-e', code], options);
+const node = (code: string, options: Parameters<typeof runProgram>[2] = {}) =>
+  runProgram(process.execPath, ['-e', code], options);
 const POSIX = process.platform === 'win32' && 'signals and process groups are POSIX';
 
 // A stopper whose exit only notes the code, and a signal sent to its own listener.
@@ -15,7 +18,7 @@ const stopped = (t: TestContext) => {
   const ended = new EventEmitter();
   const exit = once(ended, 'code').then(([code]) => code);
   const stopper = createStopper((code) => ended.emit('code', code));
-  const said = [];
+  const said: string[] = [];
   t.mock.method(process.stderr, 'write', (text: string) => {
     said.push(String(text));
     return true;
@@ -25,10 +28,17 @@ const stopped = (t: TestContext) => {
 
 test('the cleanup runs keys first and worktree last, waits for calls in flight, and sweeps the teardown twice', async (t) => {
   const { stopper, exit, said } = stopped(t);
-  const ran = [];
+  const ran: string[] = [];
   const call = new EventEmitter();
-  stopper.track(once(call, 'answer').then(() => ran.push('call over')));
-  for (const phase of ['worktree', 'teardown', 'stamp', 'faults', 'abort', 'keys']) {
+  void stopper.track(once(call, 'answer').then(() => ran.push('call over')));
+  for (const phase of [
+    'worktree',
+    'teardown',
+    'stamp',
+    'faults',
+    'abort',
+    'keys',
+  ] satisfies StopPhase[]) {
     stopper.on(phase, () => {
       ran.push(phase);
     });
@@ -147,8 +157,8 @@ test('a program that cannot start answers 1 with the reason', async () => {
 
 test('the client calls the fake in place of docker, and its long calls are waited for', async () => {
   const stopper = createStopper(() => {});
-  const seen = [];
-  const fake = {
+  const seen: string[] = [];
+  const fake: FakeDocker = {
     sync: (args) => (seen.push(args.join(' ')), { status: 0, stdout: 'now', stderr: '' }),
     run: async (args, options) => (
       seen.push(`${args.join(' ')} ${options.timeoutMs}`),

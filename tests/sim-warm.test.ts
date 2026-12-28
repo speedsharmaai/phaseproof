@@ -6,6 +6,9 @@ import { manifestOf } from './sim-calls';
 import { onlineSetup } from '../src/sim/io';
 import { WARM_TRIES } from '../src/sim/io';
 import { runOnce, warmMocks } from '../src/sim/io';
+import type { DockerResult } from '../src/sim';
+import type { Bench } from './bench';
+import { must } from './guards';
 
 const MOCKS = {
   payments: { service: 'app', port: 8080, env: { app: 'PAYMENTS_URL' } },
@@ -14,11 +17,11 @@ const MOCKS = {
 const HEAD = { ref: 'head', images: {}, names: [] };
 const ASK = { kind: 'request', says: 'Ask.', method: 'GET', path: '/health' };
 const reply = (stdout: string, status = 0) => ({ status, stdout, stderr: '' });
-const isWarmUp = (args) => args.includes('%{time_total}');
+const isWarmUp = (args: readonly string[]) => args.includes('%{time_total}');
 
 // Puts `answer` in front of the fake docker for the warm-up requests only, and lists what was called, in order.
-function watch(rig: Rig, answer, clears = true) {
-  const seen = [];
+function watch(rig: Rig, answer: (count: number) => DockerResult, clears = true) {
+  const seen: string[] = [];
   const bench = benchOf((args, options) => {
     if (isWarmUp(args)) {
       seen.push(`warm ${args.at(-1)}`);
@@ -33,8 +36,8 @@ function watch(rig: Rig, answer, clears = true) {
   return { seen, bench };
 }
 
-const run = async (rig: Rig, bench, extra = {}) => {
-  const lines = [];
+const run = async (rig: Rig, bench: Bench, extra: Partial<Parameters<typeof runOnce>[1]> = {}) => {
+  const lines: string[] = [];
   const { record } = await runOnce(bench.env(rig.root), { ...HEAD, ...extra }, (l) =>
     lines.push(l),
   );
@@ -99,7 +102,7 @@ test('a mock that stays slow gets one line, and the run goes on and can still co
   );
 });
 
-test('a mock is asked until curl reports an answer under 200 ms; a failure or no time is not one', async (t) => {
+test('a mock is asked until curl reports an answer under 200 ms; a failure or no time is not one', async () => {
   const answers = [
     reply('0.000200', 7),
     reply('', 1),
@@ -109,9 +112,9 @@ test('a mock is asked until curl reports an answer under 200 ms; a failure or no
     reply('0.199000'),
     reply('0.001'),
   ];
-  const asked = [];
-  const bench = benchOf((args) => (asked.push(args), answers[asked.length - 1]));
-  const lines = [];
+  const asked: (readonly string[])[] = [];
+  const bench = benchOf((args) => (asked.push(args), must(answers[asked.length - 1])));
+  const lines: string[] = [];
   const machine = bench.machine('.');
   const manifest = manifestOf({ mocks: { payments: MOCKS.payments } });
   await warmMocks({ machine, manifest, compose: ['compose', '-p', 'x'] }, (l) => lines.push(l));
@@ -164,7 +167,7 @@ test('Ctrl-C during the warm-up stops asking and cleans up', async (t) => {
   assert.equal(asked.at(-1), 2, 'no request after the signal');
 });
 
-test('a simulation with no mocks asks nothing', async (t) => {
+test('a simulation with no mocks asks nothing', async () => {
   const machine = benchOf(() => assert.fail('docker was called')).machine('.');
   const warming = { machine, manifest: manifestOf({}), compose: [] };
   await warmMocks(warming, () => assert.fail('a line was printed'));

@@ -57,3 +57,9 @@ test('portOf is the port of a listening server', async (t) => {
   t.after(() => void server.close());
   assert.ok(guard.portOf(server) > 0);
 });
+
+test('dig follows the keys, and gives undefined where they stop', () => {
+  assert.equal(guard.dig({ a: { b: [7] } }, 'a', 'b', '0'), 7);
+  assert.equal(guard.dig({ a: null }, 'a', 'b'), undefined);
+  assert.equal(guard.dig(undefined, 'a'), undefined);
+});

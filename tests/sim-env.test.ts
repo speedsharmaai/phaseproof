@@ -9,12 +9,15 @@ import { sealedNetwork } from '../src/sim';
 import { projectName } from '../src/sim/io';
 import { dockerDiagnostics as diagnose } from '../src/sim/io';
 import type { FakeCall } from './bench';
+import type { DockerResult } from '../src/sim';
+import { first } from './guards';
+import { setField } from '../src/kernel';
 
 // With no fake, the docker on PATH.
 const diagnostics = (root: string, fake: FakeCall | null = null) =>
   diagnose({ root, docker: benchOf(fake).docker(root) });
 
-function simProject(t: TestContext, manifest = MANIFEST, fakeOptions = {}) {
+function simProject(t: TestContext, manifest: object = MANIFEST, fakeOptions = {}) {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(manifest));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
@@ -22,7 +25,7 @@ function simProject(t: TestContext, manifest = MANIFEST, fakeOptions = {}) {
   return { root, fake, bench: benchOf(fake.fn) };
 }
 
-const at = (calls, re) => calls.findIndex((c) => re.test(c));
+const at = (calls: readonly string[], re: RegExp) => calls.findIndex((c) => re.test(c));
 
 test('sim up gives compose its own project name and both compose files, then creates, inspects and starts, in that order', async (t) => {
   const { root, fake, bench } = simProject(t);
@@ -37,12 +40,10 @@ test('sim up gives compose its own project name and both compose files, then cre
     ),
     config,
   );
-  const [made, inspected, started, probed] = [
-    / create --build$/,
-    /^inspect /,
-    / start$/,
-    /^run /,
-  ].map((re) => at(fake.calls, re));
+  const made = at(fake.calls, / create --build$/);
+  const inspected = at(fake.calls, /^inspect /);
+  const started = at(fake.calls, / start$/);
+  const probed = at(fake.calls, /^run /);
   assert.ok(
     at(fake.calls, / config /) < made &&
       made < inspected &&
@@ -167,8 +168,8 @@ test('without docker the message says so in words', async (t) => {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   const saved = process.env['PATH'];
-  process.env['PATH'] = '';
-  t.after(() => (process.env['PATH'] = saved));
+  setField(process.env, 'PATH', '');
+  t.after(() => setField(process.env, 'PATH', saved));
   const r = await cliAsync(root, 'sim', 'up');
   assert.notEqual(r.code, 0);
   assert.match(
@@ -192,8 +193,8 @@ test(
     );
     chmodSync(join(bin, 'docker'), 0o755);
     const saved = process.env['PATH'];
-    process.env['PATH'] = `${bin}${delimiter}${saved}`;
-    t.after(() => (process.env['PATH'] = saved));
+    setField(process.env, 'PATH', `${bin}${delimiter}${saved}`);
+    t.after(() => setField(process.env, 'PATH', saved));
     const r = benchOf()
       .docker(root)
       .sync(['ps', '-a', '-q', '--filter', 'label=a b;$(touch pwned)']);
@@ -207,14 +208,14 @@ test('doctor says when docker is missing, the daemon is down, compose is old, or
   const root = approvedProject(t);
   assert.deepEqual(diagnostics(root), [], 'a project with no sim/ is not asked about docker');
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
-  const run = (answers) => {
+  const run = (answers: (line: string) => DockerResult | null) => {
     return diagnostics(
       root,
       (args) => answers(args.join(' ')) ?? { status: 0, stdout: '', stderr: '' },
     );
   };
   assert.match(
-    run((c) => (c.startsWith('version') ? { status: 1, stdout: '', stderr: 'down' } : null))[0]
+    first(run((c) => (c.startsWith('version') ? { status: 1, stdout: '', stderr: 'down' } : null)))
       .text,
     /daemon is not answering/,
   );
@@ -223,7 +224,7 @@ test('doctor says when docker is missing, the daemon is down, compose is old, or
       c === 'compose version --short'
         ? { status: 0, stdout: 'v2.12.2\n', stderr: '' }
         : c.startsWith('version')
-          ? { status: 0, stdout: '24.0.2' }
+          ? { status: 0, stdout: '24.0.2', stderr: '' }
           : null,
     )
       .map((d) => d.text)
@@ -251,7 +252,7 @@ test('doctor says when docker is missing, the daemon is down, compose is old, or
 test('doctor takes the oldest compose it knows as new enough, and names a missing plugin and a manifest it cannot read', (t) => {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', '{ not json');
-  const run = (compose) => {
+  const run = (compose: DockerResult) => {
     return diagnostics(root, (args) =>
       args[0] === 'compose' && args[1] === 'version'
         ? compose

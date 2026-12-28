@@ -60,6 +60,10 @@ export const reasonOf = (judged: Judged): string => {
   return judged.reason;
 };
 
+// What stands at the end of a path of keys, or undefined where the path stops.
+export const dig = (value: unknown, ...keys: readonly string[]): unknown =>
+  keys.reduce((held, key) => field(held, key), value);
+
 export const portOf = (server: Server): number => {
   const address = server.address();
   if (address === null || typeof address === 'string') assert.fail('no port to listen on');
