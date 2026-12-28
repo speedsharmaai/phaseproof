@@ -43,6 +43,7 @@
     "../tests/sim-fake.ts",
     "../tests/sim-run-fake.ts",
     "../tests/stack-calls.ts",
+    "../tests/stack.test.ts",
     "../tests/stdin.test.ts",
     "../tests/verdict-lines.test.ts",
     "../tests/verdict.test.ts"
