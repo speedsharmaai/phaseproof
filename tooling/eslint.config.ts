@@ -4,6 +4,12 @@ import type { Linter } from 'eslint';
 import { builtinModules } from 'node:module';
 import tseslint from 'typescript-eslint';
 import { edgeRules, syntaxRules } from './eslint-rules.ts';
+import tsconfig from './tsconfig.json' with { type: 'json' };
+
+// The test files, as the compiler reads them.
+const TESTS = tsconfig.include
+  .filter((path) => path.startsWith('../tests/'))
+  .map((path) => path.slice('../'.length));
 
 const SIZE: Linter.RulesRecord = {
   'max-lines': ['error', 200],
@@ -38,6 +44,23 @@ export default tseslint.config(
       parserOptions: { project: './tooling/tsconfig.json', tsconfigRootDir: process.cwd() },
     },
     rules: { ...SIZE, ...TYPES, 'no-restricted-syntax': ['error', ...syntaxRules({})] },
+  },
+  {
+    files: TESTS,
+    extends: [js.configs.recommended, tseslint.configs.base],
+    linterOptions: { noInlineConfig: true },
+    languageOptions: {
+      parserOptions: { project: './tooling/tsconfig.json', tsconfigRootDir: process.cwd() },
+    },
+    rules: {
+      ...TYPES,
+      // The runner waits for what test() returns; a test file never does.
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] },
+      ],
+      'no-restricted-syntax': ['error', ...syntaxRules({})],
+    },
   },
   ...edgeRules(builtinModules),
 );

@@ -1,20 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { textValue, isRecord } from '../src/kernel';
+import { parsed } from './helpers';
 
-const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+const read = (rel: string) =>
+  readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 
 test('the release is 1.0.4 in both manifests and the changelog', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '1.0.4');
-  assert.equal(JSON.parse(read('package.json')).private, true);
-  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '1.0.4');
+  assert.equal(parsed(read('package.json'), isRecord)['version'], '1.0.4');
+  assert.equal(parsed(read('package.json'), isRecord)['private'], true);
+  assert.equal(parsed(read('.claude-plugin/plugin.json'), isRecord)['version'], '1.0.4');
   assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.4 /);
 });
 
-test('0.15.0 carries phase 06\'s change to the stack scanner as well as the simulation', () => {
+test("0.15.0 carries phase 06's change to the stack scanner as well as the simulation", () => {
   const entry = read('CHANGELOG.md').split('\n## ')[11];
-  assert.match(entry, /at most 50/);
-  assert.match(entry, /phaseproof sim/);
+  assert.match(textValue(entry), /at most 50/);
+  assert.match(textValue(entry), /phaseproof sim/);
 });
 
 test('README and PRIVACY.md say that sim runs docker, pulls images and starts containers', () => {

@@ -2,32 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cli, gitProject, put } from './helpers';
+import { isRecord } from '../src/kernel';
+import { checked, dig } from './guards';
+import { cli, gitProject, parsed, put } from './helpers';
 
 const COPILOT = '.github/hooks/phaseproof.json';
 const CODEX = '.codex/hooks.json';
 const RECORD = '.phaseproof/approvals/hosts.json';
 
-const read = (root, file) => readFileSync(join(root, file), 'utf8');
-const json = (root, file) => JSON.parse(read(root, file));
-const done = (root, ...argv) => {
+const read = (root: string, file: string) => readFileSync(join(root, file), 'utf8');
+const json = (root: string, file: string) => parsed(read(root, file), isRecord);
+const hostsIn = (root: string) => Object.keys(checked(dig(json(root, RECORD), 'hosts'), isRecord));
+const done = (root: string, ...argv: string[]) => {
   const r = cli(root, ...argv);
   assert.equal(r.code, 0, `${argv.join(' ')}: ${r.err}`);
   return r.out;
 };
 // The same content, spaced another way.
-const respace = (root, file) => writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
+const respace = (root: string, file: string) =>
+  writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
 
 test('with two tools installed, taking one out leaves the other in the record and removable', (t) => {
-  for (const [first, second] of [['codex', 'gemini'], ['gemini', 'codex']]) {
+  const orders: [first: string, second: string][] = [
+    ['codex', 'gemini'],
+    ['gemini', 'codex'],
+  ];
+  for (const [first, second] of orders) {
     const root = gitProject(t);
     done(root, 'install', 'codex');
     done(root, 'install', 'gemini');
-    assert.deepEqual(Object.keys(json(root, RECORD).hosts), ['codex', 'gemini']);
+    assert.deepEqual(hostsIn(root), ['codex', 'gemini']);
     done(root, 'uninstall', first);
-    assert.deepEqual(Object.keys(json(root, RECORD).hosts), [second]);
+    assert.deepEqual(hostsIn(root), [second]);
     done(root, 'uninstall', second);
-    for (const left of [RECORD, '.codex', '.gemini']) assert.equal(existsSync(join(root, left)), false, left);
+    for (const left of [RECORD, '.codex', '.gemini'])
+      assert.equal(existsSync(join(root, left)), false, left);
   }
 });
 
@@ -49,7 +58,7 @@ test('a settings file that install made is removed even when it was spaced anoth
   assert.equal(existsSync(join(root, COPILOT)), false);
 });
 
-test('the version install added stays while the file holds something else, and one of the person\'s own always does', (t) => {
+test("the version install added stays while the file holds something else, and one of the person's own always does", (t) => {
   const added = gitProject(t);
   done(added, 'install', 'copilot');
   writeFileSync(join(added, COPILOT), JSON.stringify({ ...json(added, COPILOT), mine: true }));
@@ -80,8 +89,12 @@ test('settings that can no longer be read are left alone and named, and the rest
     const root = gitProject(t);
     done(root, 'install', 'codex');
     writeFileSync(join(root, CODEX), text);
-    assert.match(done(root, 'uninstall', 'codex'), /\.codex\/hooks\.json cannot be read as JSON, so phaseproof's entries were left in place/);
+    assert.match(
+      done(root, 'uninstall', 'codex'),
+      /\.codex\/hooks\.json cannot be read as JSON, so phaseproof's entries were left in place/,
+    );
     assert.equal(read(root, CODEX), text);
-    for (const left of ['AGENTS.md', '.agents', RECORD]) assert.equal(existsSync(join(root, left)), false, left);
+    for (const left of ['AGENTS.md', '.agents', RECORD])
+      assert.equal(existsSync(join(root, left)), false, left);
   }
 });

@@ -48,7 +48,7 @@ Four stacked branches, to merge in this order, because together they pass the 1,
 
 Found by the review, and fixed:
 
-- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.mjs` runs the built hook on it.
+- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.ts` runs the built hook on it.
 - `.js` and `.mts` files in `src/` were neither linted nor checked for imports. The graph check now refuses them.
 - A running total has no other shape under the rules than a list: the redactor keeps one entry for each stretch it hid.
 
@@ -116,7 +116,7 @@ One pull request, `refactor/closing`: first `proof/`, then `closing/`.
 - Old and new were compared on the reports of a recorded run of each example, byte for byte, and on damaged run records. No difference in what is written or refused. The message of a crash on a damaged record can be worded differently.
 - `src/closing/` has the rules of `approve`, `gate` and `check`. The command line hands it the host check, the signing of a proof and the output, which live above it.
 - `approve` and `gate` were compared on 1,500 made-up projects, one in five with a write made to fail: exit, words, files left and the order of writes. The only difference is the wording of a crash on a damaged approval.
-- The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.mjs` covers them now.
+- The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.ts` covers them now.
 - A step description or a seen value nested more than 1,000 deep is now refused with the message running out of stack gave, as in section 7.
 
 ## Section 9: `install/`, `cli/` and the entry files
@@ -128,17 +128,25 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - The Docker client and the stopper are made by the entry file and handed on. `src/lib/` is gone, with every doorway. The tests keep their old calls through `tests/internals/`.
 - `src/package.json` says the source has no side effects, so the bundler leaves out of a hook what it does not use. Against section 8 the hooks are 600 to 3,900 bytes smaller and `scripts/phaseproof.mjs` is 13 KB larger.
 - `tooling/check-graph.ts` still lists `cli` and `lib` as JavaScript folders, because its tests build such a graph.
-- Old and new were compared on 4,410 command lines, 2,077 installs, uninstalls and doctor runs over good and damaged settings files, 1,218 hook sessions on the five tools and 450 runs of the short command without a terminal, with the order of every write. The differences are the wording of a few crashes: two on damaged records, and `sim drift` without a manifest, which sections 7 and 8 already print with its cause.
+- Old and new were compared on 4,410 command lines, 2,077 installs, uninstalls and doctor runs over good and damaged settings files, 1,218 hook sessions on the five tools and 450 runs of the short command without a terminal, with the order of every write. The differences are the wording of a few crashes: two on damaged records, and `sim drift` without a manifest, which sections 7 and 8 already print with its cause. One more is worded differently: `uninstall` with a damaged `before` in `hosts.json` says "not a text".
 - Start-up of the four hooks, 101 runs each turn by turn with 1.0.4: medians within 1 ms.
 - Three interrupted runs of `examples/orders` left no container, network or volume, and `sim compare` found all 13 scenarios unchanged, as 1.0.4 did.
 - `sim up --online` and `sim run --online` without a readable manifest print the cause of the crash too, as `sim drift` does.
 - The review sent it back for two calls that hid a value of unknown type from the compiler, one of them on the line that puts a person's settings file back. Both are checked now.
-- The review planted 71 bugs, and 21 that change what phaseproof does went unnoticed, most of them in `uninstall` and `doctor`. `tests/uninstall.test.mjs`, `tests/doctor.test.mjs` and `tests/entries.test.mjs` cover them now, with one more test on the owner's terminal and one on interrupting the short command. All 21 were planted again and noticed.
+- The review planted 71 bugs, and 21 that change what phaseproof does went unnoticed, most of them in `uninstall` and `doctor`. `tests/uninstall.test.ts`, `tests/doctor.test.ts` and `tests/entries.test.ts` cover them now, with one more test on the owner's terminal and one on interrupting the short command. All 21 were planted again and noticed.
 
 ## Section 10: the tests
 
 - The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
-- Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
+- Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript.
+- `tooling/planted-bugs.ts` breaks a copy of the source in twelve places and runs the tests nearest to each. The first run noticed 11: no test hid a field named as secret in `sim.json` when its case differs. `tests/sim-mocks.test.ts` has that test now, and all 12 are noticed. CI runs it on Mondays and by hand.
+- `tests/internals/` and the test that guarded it are gone. A test imports the file it tests or a folder's `index.ts`, and a fake Docker is handed over as a value (`tests/bench.ts`). Three tests went with the guard; no other test was dropped.
+- The three end-to-end scripts (`e2e/codex.ts`, `e2e/readme-walkthrough.ts`, `e2e/compare-timing.ts`) are started from their source, so they need a Node that reads TypeScript.
+- Files named after a version are named after what they test.
+- There is no `let` left in the tests. Most waits now look for the thing they wait for, with an upper limit (`waitFor` in `tests/helpers.ts`). Still fixed: the waits before and between signals in `sim-faults.test.ts`, where nothing tells the test that a signal was handled; the waits that show something did not happen; and the simulated slow replies.
+- Types are done: the 143 TypeScript files under `tests/` pass the strict compiler and the linter, with no type assertion. Parsed JSON is read through a guard (`tests/guards.ts`) or a reader from `src/kernel/`. Lint reads the file list from `tooling/tsconfig.json`.
+- Stryker was not tried: nothing was downloaded and no time was spent on it, so that box stays open. The planted bugs do the job either way.
+- After these steps: 1,878 tests, 1,873 pass and 5 are skipped; the golden test passes; 12 of 12 planted bugs noticed; coverage 98.82% of lines and 94.2% of branches.
 
 ## Old bugs, fixed before the release
 

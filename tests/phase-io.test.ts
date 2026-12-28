@@ -33,14 +33,15 @@ import {
   installedHosts,
   readHosts,
   reviewRole,
-} from './internals/phase/io/index.mjs';
+} from '../src/phase/io';
+import { textValue } from '../src/kernel';
 
-const project = (files) => {
+const project = (files: Record<string, string>) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pp-phase-')));
   for (const [name, text] of Object.entries(files)) write(root, name, text);
   return root;
 };
-const write = (root, name, text) => {
+const write = (root: string, name: string, text: string) => {
   mkdirSync(dirname(join(root, name)), { recursive: true });
   writeFileSync(join(root, name), text);
 };
@@ -121,16 +122,20 @@ test('every entry under sim/ is in the digests, and a changed one is named', () 
   assert.deepEqual(simDigests(project({})), {});
 });
 
-test('a link under sim/, and sim/ as a link, are recorded as links', {
-  skip: process.platform === 'win32',
-}, () => {
-  const root = project({ 'sim/a': '' });
-  symlinkSync('a', join(root, 'sim/l'));
-  assert.match(simDigests(root)['sim/l'], /^link:/);
-  const other = project({ 'real/a': '' });
-  symlinkSync('real', join(other, 'sim'));
-  assert.deepEqual(simDigests(other), { sim: 'link' });
-});
+test(
+  'a link under sim/, and sim/ as a link, are recorded as links',
+  {
+    skip: process.platform === 'win32',
+  },
+  () => {
+    const root = project({ 'sim/a': '' });
+    symlinkSync('a', join(root, 'sim/l'));
+    assert.match(textValue(simDigests(root)['sim/l']), /^link:/);
+    const other = project({ 'real/a': '' });
+    symlinkSync('real', join(other, 'sim'));
+    assert.deepEqual(simDigests(other), { sim: 'link' });
+  },
+);
 
 test('the walk of sim/ stops at its limit and says so', () => {
   const files = Object.fromEntries(Array.from({ length: 1005 }, (_, i) => [`sim/f${i}`, '']));
@@ -157,7 +162,7 @@ test('an approval file that is not an approval leaves an agent call alone', () =
   });
   assert.equal(roleCall(root, builder, { phase: '01' }), null);
   assert.equal(loadApproval(root, '01'), null);
-  assert.equal(roleCall(root, builder, { phase: '02' }).model, 'opus');
+  assert.equal(roleCall(root, builder, { phase: '02' })?.['model'], 'opus');
 });
 
 test('the hosts record names the tools and the hook files, and says when it is damaged', (t) => {
@@ -170,11 +175,19 @@ test('the hosts record names the tools and the hook files, and says when it is d
   writeFileSync(record, '{');
   assert.deepEqual(readHosts(root), { hosts: {}, damaged: true });
   assert.equal(hostsOther(root), true);
-  const files = [{ path: 'a.json', kind: 'hooks' }, { path: 'b.md', kind: 'skill' }, null, { kind: 'hooks' }];
+  const files = [
+    { path: 'a.json', kind: 'hooks' },
+    { path: 'b.md', kind: 'skill' },
+    null,
+    { kind: 'hooks' },
+  ];
   writeFileSync(record, JSON.stringify({ hosts: { codex: { files }, other: null } }));
   assert.deepEqual(installedHosts(root), ['codex', 'other']);
   assert.deepEqual(hookConfigFiles(root), ['a.json']);
-  assert.deepEqual(installedFiles({ files }).map((file) => file.path), ['a.json', 'b.md']);
+  assert.deepEqual(
+    installedFiles({ files }).map((file) => file.path),
+    ['a.json', 'b.md'],
+  );
   assert.deepEqual(installedFiles(null), []);
 });
 
@@ -182,10 +195,13 @@ test('a review role with a first provider closes its review file', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-first-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, '.phaseproof'), { recursive: true });
-  writeFileSync(join(root, '.phaseproof/config.json'), JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }));
-  assert.equal(reviewRole(root, 'code').role, 'code-reviewer');
+  writeFileSync(
+    join(root, '.phaseproof/config.json'),
+    JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }),
+  );
+  assert.equal(reviewRole(root, 'code')?.role, 'code-reviewer');
   assert.equal(reviewRole(root, 'design'), undefined);
-  assert.equal(firstEntry(root, 'code').provider, 'codex');
+  assert.equal(firstEntry(root, 'code')?.provider, 'codex');
   assert.equal(firstEntry(root, 'docs'), null);
   assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-code.md'), true);
   assert.equal(firstClosed(root, '.phaseproof/reviews/phase-01-docs.md'), false);

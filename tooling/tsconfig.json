@@ -14,8 +14,10 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": false,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["../src/**/*.ts", "./*.ts"]
+  "include": ["../src/**/*.ts", "./*.ts", "../tests/**/*.ts"]
 }

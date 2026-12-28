@@ -106,11 +106,11 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 10 · The tests
 
-- [ ] Rename each test file to `.ts` in a pull request that changes nothing else, so git still sees a move after the squash merge. Types come in the next ones. `tests/shipped.test.mjs` stays as it is
-- [ ] The doorway goes. Tests import a folder's `index.ts`, or the file they test, and hand a fake Docker over as a value
-- [ ] `let` and fixed waits go from the tests. No expected value changes, apart from the file ending that `run.test` looks for
-- [ ] Files named after a version (`v04` to `v09`) are renamed after what they test
-- [ ] `tooling/planted-bugs.ts`: twelve deliberate bugs, one at a time: six in the gate, three in the shell reader, three in redaction. Each must make at least one test fail. It runs in CI once a week and by hand, not on every pull request
+- [x] Rename each test file to `.ts` in a pull request that changes nothing else, so git still sees a move after the squash merge. Types come in the next ones. `tests/shipped.test.mjs` stays as it is
+- [x] The doorway goes. Tests import a folder's `index.ts`, or the file they test, and hand a fake Docker over as a value
+- [x] `let` and fixed waits go from the tests. No expected value changes, apart from the file ending that `run.test` looks for
+- [x] Files named after a version (`v04` to `v09`) are renamed after what they test
+- [x] `tooling/planted-bugs.ts`: twelve deliberate bugs, one at a time: six in the gate, three in the shell reader, three in redaction. Each must make at least one test fail. It runs in CI once a week and by hand, not on every pull request
 - [ ] Try Stryker with Node's test runner for two hours at most. If it works, note how; if not, note that. The planted bugs do the job either way
 
 **Check:** The number of tests is at least the number from section 1. `node tooling/planted-bugs.ts` prints 12 of 12 noticed. Coverage of lines and branches is at or above section 1.

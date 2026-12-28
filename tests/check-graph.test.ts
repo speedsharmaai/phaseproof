@@ -6,9 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { graphProblems } from '../tooling/graph.ts';
+import { field } from '../src/kernel';
 
-const graph = (edges) => new Map(Object.entries(edges).map(([from, to]) => [from, new Set(to)]));
-const problems = (edges) => graphProblems(graph(edges));
+type Edges = Record<string, string[]>;
+const graph = (edges: Edges) =>
+  new Map(Object.entries(edges).map(([from, to]) => [from, new Set(to)]));
+const problems = (edges: Edges) => graphProblems(graph(edges));
 
 test('imports that go down, and through an index, are accepted', () => {
   assert.deepEqual(
@@ -42,9 +45,7 @@ test('an import that skips the index of another folder is reported, one inside i
     'src/kernel/io/b.ts': ['src/kernel/text.ts'],
     'src/kernel/text.ts': [],
   });
-  assert.deepEqual(found, [
-    "src/lib/a.mjs -> src/kernel/text.ts: skips that folder's index.ts",
-  ]);
+  assert.deepEqual(found, ["src/lib/a.mjs -> src/kernel/text.ts: skips that folder's index.ts"]);
 });
 
 test('a file that is not at an edge may not import from io/', () => {
@@ -61,25 +62,29 @@ test('a cycle is named once, with every file in it, when a converted file is par
     'src/kernel/b.ts': ['src/kernel/c.ts'],
     'src/kernel/c.ts': ['src/kernel/a.ts'],
   });
-  assert.deepEqual(found, [
-    'import cycle: src/kernel/a.ts, src/kernel/b.ts, src/kernel/c.ts',
-  ]);
+  assert.deepEqual(found, ['import cycle: src/kernel/a.ts, src/kernel/b.ts, src/kernel/c.ts']);
 });
 
 test('a cycle among files that are all still JavaScript waits for the section that converts it', () => {
-  assert.deepEqual(problems({ 'src/lib/a.mjs': ['src/lib/b.mjs'], 'src/lib/b.mjs': ['src/lib/a.mjs'] }), []);
+  assert.deepEqual(
+    problems({ 'src/lib/a.mjs': ['src/lib/b.mjs'], 'src/lib/b.mjs': ['src/lib/a.mjs'] }),
+    [],
+  );
 });
 
 test('forbidden and unknown folder names are reported', () => {
   assert.deepEqual(problems({ 'src/kernel/utils/a.ts': [] }), [
     'src/kernel/utils: a folder may not be called utils',
   ]);
-  assert.match(problems({ 'src/things/a.ts': [] }).join(), /src\/things: the order .* does not name/);
+  assert.match(
+    problems({ 'src/things/a.ts': [] }).join(),
+    /src\/things: the order .* does not name/,
+  );
 });
 
 const CHECK = fileURLToPath(new URL('../tooling/check-graph.ts', import.meta.url));
 
-const run = (files) => {
+const run = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), 'pp-graph-'));
   try {
     for (const [name, text] of Object.entries(files)) {
@@ -93,7 +98,7 @@ const run = (files) => {
 };
 
 // The command needs a Node that runs TypeScript. The rules above hold on every version.
-const skip = !process.features.typescript && 'this Node cannot run the check';
+const skip = !field(process.features, 'typescript') && 'this Node cannot run the check';
 
 test('the command sees an import of types only, which the bundler drops', { skip }, () => {
   const result = run({
@@ -106,7 +111,7 @@ test('the command sees an import of types only, which the bundler drops', { skip
 
 test('the command reports 0 problems and exits 0 for a tree that keeps the rules', { skip }, () => {
   const result = run({
-    'src/kernel/index.ts': "export const one = 1;\n",
+    'src/kernel/index.ts': 'export const one = 1;\n',
     'src/phase/index.ts': "export { one } from '../kernel';\n",
   });
   assert.equal(result.status, 0, result.stderr);

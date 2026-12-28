@@ -19,18 +19,26 @@ import {
   setField,
   sha256,
   toForwardSlashes,
+  textValue,
   toLf,
   visibleText,
-} from './internals/kernel/index.mjs';
+} from '../src/kernel';
+import { dig } from './guards';
 
 const fail = () => {
   throw new Error('no');
 };
 
 test('attempt keeps the error, and readOrDefault gives the fallback instead', () => {
-  assert.deepEqual(attempt(() => 1), { ok: true, value: 1 });
-  assert.equal(attempt(fail).error.message, 'no');
-  assert.equal(readOrDefault(() => 1, 2), 1);
+  assert.deepEqual(
+    attempt(() => 1),
+    { ok: true, value: 1 },
+  );
+  assert.equal(dig(attempt(fail), 'error', 'message'), 'no');
+  assert.equal(
+    readOrDefault(() => 1, 2),
+    1,
+  );
   assert.equal(readOrDefault(fail, 2), 2);
 });
 
@@ -100,23 +108,31 @@ test('the folders above a path are listed from the root down, however many there
   assert.equal(foldersAbove(resolve(`/${'a/'.repeat(50_000)}x`)).length, 50_001);
 });
 
-const resolver = (failures) => (folder) => {
+const resolver = (failures: Record<string, string>) => (folder: string) => {
   if (!(folder in failures)) return `real${folder}`;
-  throw Object.assign(new Error(folder), { code: failures[folder] });
+  const error: NodeJS.ErrnoException = new Error(folder);
+  setField(error, 'code', textValue(failures[folder]));
+  throw error;
 };
 
 test('a folder that may not be opened does not hide the ones below that resolve', () => {
   const folders = ['/', '/share', '/share/proj', '/share/proj/docs'];
-  const found = deepestResolved(folders, resolver({ '/share': 'EPERM', '/share/proj/docs': 'EACCES' }));
+  const found = deepestResolved(
+    folders,
+    resolver({ '/share': 'EPERM', '/share/proj/docs': 'EACCES' }),
+  );
   assert.deepEqual(found, { folder: '/share/proj', real: 'real/share/proj' });
   assert.equal(deepestResolved(['/'], resolver({ '/': 'EPERM' })), null);
 });
 
 test('the walk down ends where nothing below can resolve', () => {
   for (const code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE']) {
-    const asked = [];
+    const asked: string[] = [];
     const fail = resolver({ '/a': code });
-    const found = deepestResolved(['/', '/a', '/a/b'], (folder) => (asked.push(folder), fail(folder)));
+    const found = deepestResolved(
+      ['/', '/a', '/a/b'],
+      (folder) => (asked.push(folder), fail(folder)),
+    );
     assert.deepEqual(found, { folder: '/', real: 'real/' });
     assert.deepEqual(asked, ['/', '/a']);
   }
@@ -132,8 +148,8 @@ test('a field is set on the object others hold, the way an assignment sets it', 
   const other = held;
   setField(held, 'runs', 2);
   assert.equal(other.runs, 2);
-  const map = {};
+  const map: Record<string, unknown> = {};
   setField(map, '__proto__', { inherited: true });
-  assert.equal(map.inherited, true);
+  assert.equal(map['inherited'], true);
   assert.deepEqual(Object.keys(map), []);
 });

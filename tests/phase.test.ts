@@ -25,9 +25,9 @@ import {
   scopeList,
   signedSimOf,
   simHash,
-} from './internals/phase/index.mjs';
+} from '../src/phase';
 
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 test('a phase number is two or three digits, with or without "phase-"', () => {
   assert.equal(padPhase('1'), '01');
@@ -128,7 +128,7 @@ test('a budget is read in lines and files, with thousands written either way', (
 });
 
 test('a ticked task hashes like an open one, and the raw hash is of the text as written', () => {
-  const signed = (text) => ({ docs: [{ name: 'tasks.md', text }], locked: [], sim: null });
+  const signed = (text: string) => ({ docs: [{ name: 'tasks.md', text }], locked: [], sim: null });
   const open = scopeHashesOf(signed('- [ ] a\n'));
   const done = scopeHashesOf(signed('- [x] a\r\n'));
   assert.equal(open.folded, done.folded);
@@ -157,7 +157,12 @@ test('every tool has a place for its hook config', () => {
 
 test('each heading takes only the bullets under it, however often it is repeated', () => {
   const block = '**Locked tests:**\n\n\n- a.js\n- b.js\n\ntext\n- not this\n';
-  assert.deepEqual(scopeList(block.repeat(3), 'Locked tests'), Array(3).fill(['a.js', 'b.js']).flat());
-  assert.deepEqual(scopeList('**Locked tests:**\n**Locked tests:**\n- c.js', 'Locked tests'), ['c.js']);
+  assert.deepEqual(
+    scopeList(block.repeat(3), 'Locked tests'),
+    Array(3).fill(['a.js', 'b.js']).flat(),
+  );
+  assert.deepEqual(scopeList('**Locked tests:**\n**Locked tests:**\n- c.js', 'Locked tests'), [
+    'c.js',
+  ]);
   assert.deepEqual(scopeList('**Locked tests:**\n\n', 'Locked tests'), []);
 });

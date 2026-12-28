@@ -59,7 +59,7 @@ Measured on 2026-12-23 on the code of 1.0.3, before anything moved. Apple M1 Pro
 How to measure again:
 
 - Source: parse every `.mjs` under `scripts/` and `bin/`. Count lines, variable declarations that are not `const`, `catch` clauses whose body does not use the error, and the line span of each function.
-- Coverage: `node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-include='bin/**'` with every `tests/*.test.mjs` except `shipped.test.mjs`. One test with a time limit ("hostile 1 MB inputs") can fail under coverage on a busy machine; the numbers stand.
+- Coverage: `node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-include='bin/**'` with every `tests/*.test.ts` except `shipped.test.mjs`. One test with a time limit ("hostile 1 MB inputs") can fail under coverage on a busy machine; the numbers stand.
 - Hook start-up: on a quiet machine (load under 10), make the stored project of `tests/fixtures/shipped/project/` in a temporary folder, with code open. Start `node scripts/hook.mjs` once to warm up, then 25 times, each with a `Write` message for `src/a.js` on standard input and `CLAUDE_PROJECT_DIR` set, and take the median of the wall times. Time `node -e 0` the same way, so that the two can be compared on another machine.
 
 What the golden test taught:

@@ -5,34 +5,36 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { approvedProject, cli, tempProject } from './helpers';
+import { isRecord, textValue } from '../src/kernel';
+import { dig, must } from './guards';
+import { approvedProject, cli, parsed, tempProject } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const DEEP = 'a/'.repeat(50_000);
 
-const CALLS = {
-  claude: (root, file) => ({
+const CALLS: Record<string, (root: string, file: string) => object> = {
+  claude: (root: string, file: string) => ({
     tool_name: 'Write',
     tool_input: { file_path: join(root, file), content: 'x' },
   }),
-  codex: (root, file) => ({
+  codex: (root: string, file: string) => ({
     tool_name: 'apply_patch',
     tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+x\n*** End Patch` },
   }),
 };
 
-const hook = (root, host, file) => {
-  const call = { hook_event_name: 'PreToolUse', cwd: root, ...CALLS[host](root, file) };
+const hook = (root: string, host: string, file: string) => {
+  const call = { hook_event_name: 'PreToolUse', cwd: root, ...must(CALLS[host])(root, file) };
   const env = { ...process.env, CLAUDE_PROJECT_DIR: root };
   const input = JSON.stringify(call);
   return spawnSync(process.execPath, [HOOK, '--host', host], { input, env, encoding: 'utf8' });
 };
 
 // Both hosts are answered in the same shape. Anything else on stdout, or nothing, is not a denial.
-const denial = (result) => {
-  const answer = JSON.parse(result.stdout).hookSpecificOutput;
-  assert.equal(answer.permissionDecision, 'deny');
-  return answer.permissionDecisionReason;
+const denial = (result: ReturnType<typeof hook>) => {
+  const answer = dig(parsed(result.stdout, isRecord), 'hookSpecificOutput');
+  assert.equal(dig(answer, 'permissionDecision'), 'deny');
+  return textValue(dig(answer, 'permissionDecisionReason'));
 };
 
 for (const host of Object.keys(CALLS)) {

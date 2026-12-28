@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { put, tempProject } from './helpers';
-import { findPluginRoot, PLUGIN_ROOT, pluginFile } from './internals/phase/io/plugin-files.mjs';
+import { findPluginRoot, PLUGIN_ROOT, pluginFile } from '../src/phase/io/plugin-files';
 
 test('the plugin folder is the nearest one above the file that holds .claude-plugin/', (t) => {
   const root = tempProject(t);
@@ -13,7 +13,7 @@ test('the plugin folder is the nearest one above the file that holds .claude-plu
   }
 });
 
-test('without the mark it does not throw, and takes the folder above the file\'s own', (t) => {
+test("without the mark it does not throw, and takes the folder above the file's own", (t) => {
   const root = tempProject(t);
   assert.equal(findPluginRoot(join(root, 'scripts', 'hook.mjs')), `${root}${sep}`);
 });

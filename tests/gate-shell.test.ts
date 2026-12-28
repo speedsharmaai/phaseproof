@@ -1,15 +1,15 @@
 // The shell reader: commands as words, and the owner-only action one runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCollector, HERE } from './internals/gate/shell/collector.mjs';
-import { withoutHeredocs } from './internals/gate/shell/heredocs.mjs';
-import { lexemes } from './internals/gate/shell/lexemes.mjs';
-import { MAX_READ, ownerWord } from './internals/gate/shell/owner-word.mjs';
-import { isPhaseproof, lastPart, nestedScripts, readsStdin } from './internals/gate/shell/programs.mjs';
-import { readWords } from './internals/gate/shell/words.mjs';
-import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from './internals/gate/owner.mjs';
+import { createCollector, HERE } from '../src/gate/shell/collector';
+import { withoutHeredocs } from '../src/gate/shell/heredocs';
+import { lexemes } from '../src/gate/shell/lexemes';
+import { MAX_READ, ownerWord } from '../src/gate/shell/owner-word';
+import { isPhaseproof, lastPart, nestedScripts, readsStdin } from '../src/gate/shell/programs';
+import { readWords } from '../src/gate/shell/words';
+import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from '../src/gate/owner';
 
-const commands = (text) => readWords(text).pipelines.flat();
+const commands = (text: string) => readWords(text).pipelines.flat();
 
 test('every character of a command is in exactly one lexeme', () => {
   const text = 'a\\ b "c" $(d) $\'e\' <<< f && g || h |& `i` 😀\\';
@@ -55,14 +55,18 @@ test('past 200 substitutions inside each other the reader says it gave up', () =
 });
 
 test('the reader stays quick on a megabyte of anything', { timeout: 10_000 }, () => {
-  for (const unit of ['a ', '"', '$(', ')', '\\', '<<a\n', '`', 'x']) readWords(unit.repeat(1_000_000 / unit.length));
+  for (const unit of ['a ', '"', '$(', ')', '\\', '<<a\n', '`', 'x'])
+    readWords(unit.repeat(1_000_000 / unit.length));
 });
 
 test('a here-string marks the next word to be completed, wherever that is', () => {
   assert.deepEqual(commands('a <<< x y'), [['a', `${HERE}x`, 'y']]);
   assert.deepEqual(commands('a <<<; b'), [['a'], [`${HERE}b`]]);
   assert.deepEqual(commands('a <<< p$(q)'), [[`${HERE}q`], ['a', `${HERE}q`, 'p']]);
-  assert.deepEqual(commands('a <<< $(b <<< c)'), [[`${HERE}b`, `${HERE}c`], ['a', `${HERE}b`, `${HERE}c`]]);
+  assert.deepEqual(commands('a <<< $(b <<< c)'), [
+    [`${HERE}b`, `${HERE}c`],
+    ['a', `${HERE}b`, `${HERE}c`],
+  ]);
   assert.deepEqual(commands('<<< <<< x'), [[`${HERE}x`]]);
 });
 
@@ -81,17 +85,34 @@ test('the collector joins pieces into words and words into commands', () => {
 });
 
 test('words are known as phaseproof, as scripts for a shell, and as a shell that reads input', () => {
-  for (const word of ['phaseproof', '/a/PhaseProof.mjs', 'phaseproof@1.0.3', 'github:x/phaseproof#main']) assert.ok(isPhaseproof(word), word);
+  for (const word of [
+    'phaseproof',
+    '/a/PhaseProof.mjs',
+    'phaseproof@1.0.3',
+    'github:x/phaseproof#main',
+  ])
+    assert.ok(isPhaseproof(word), word);
   assert.ok(!isPhaseproof('phaseproofs'));
   assert.equal(lastPart('/bin/BASH'), 'bash');
-  assert.deepEqual(nestedScripts(['bash', `${HERE}a b`, '-lc', '--', 'c d', '-c', 'not read', 'eval', 'e', 'f']), ['a b', 'c d', 'e f']);
+  assert.deepEqual(
+    nestedScripts(['bash', `${HERE}a b`, '-lc', '--', 'c d', '-c', 'not read', 'eval', 'e', 'f']),
+    ['a b', 'c d', 'e f'],
+  );
   assert.deepEqual(nestedScripts(['sh', '-c']), []);
-  for (const words of [['bash'], ['sudo', 'sh', '-s', 'x'], ['A=1', 'env', 'zsh', '-x']]) assert.ok(readsStdin(words), words.join(' '));
-  for (const words of [['ls'], ['bash', 'a.sh'], ['bash', '-c', 'x'], ['echo', 'sh']]) assert.ok(!readsStdin(words), words.join(' '));
+  for (const words of [['bash'], ['sudo', 'sh', '-s', 'x'], ['A=1', 'env', 'zsh', '-x']])
+    assert.ok(readsStdin(words), words.join(' '));
+  for (const words of [['ls'], ['bash', 'a.sh'], ['bash', '-c', 'x'], ['echo', 'sh']])
+    assert.ok(!readsStdin(words), words.join(' '));
 });
 
 test('an owner action is found through shells, eval, pipes and xargs', () => {
-  for (const command of ['phaseproof approve', 'bash -c "phaseproof approve"', 'echo "phaseproof approve" | sh', 'echo approve | xargs phaseproof', 'eval phaseproof approve']) {
+  for (const command of [
+    'phaseproof approve',
+    'bash -c "phaseproof approve"',
+    'echo "phaseproof approve" | sh',
+    'echo approve | xargs phaseproof',
+    'eval phaseproof approve',
+  ]) {
     assert.equal(ownerWord(command), 'approve', command);
   }
   assert.equal(ownerWord('echo "phaseproof approve"'), null);
@@ -114,8 +135,8 @@ test('the script spelled plainly names its action, and only with its sub and fla
 
 // A hook that runs for more than 10 seconds lets the call through, and so does a stack overflow.
 test('extreme depth and size are answered fast, as 1.0.3 answered them', () => {
-  const nested = (times) => `${'$('.repeat(times)}phaseproof approve`;
-  const cases = [
+  const nested = (times: number) => `${'$('.repeat(times)}phaseproof approve`;
+  const cases: [command: string, expected: string | null][] = [
     [nested(100_000), 'approve'],
     [nested(20_000) + ')'.repeat(20_000), 'approve'],
     [`${';'.repeat(100_000)}phaseproof approve`, 'approve'],

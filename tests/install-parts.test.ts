@@ -2,35 +2,37 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { approvedProject, put, tempProject } from './helpers';
+import { approvedProject, parsed, put, tempProject } from './helpers';
 import {
   addedKeys,
-  codexGroups,
   hasGroup,
   hooksAt,
-  installGroups,
-  installHost,
   isSameAsBefore,
   mergeHooks,
-  missingDirs,
   pathTo,
-  problemWith,
   removeGroups,
-  uninstallHost,
-} from './internals/install/index.mjs';
+} from '../src/install/merge';
+import { codexGroups, installGroups } from '../src/install/host-config';
+import { installHost, uninstallHost } from '../src/install/io';
+import { missingDirs, problemWith } from '../src/install/io/paths';
+import { isRecord, textValue } from '../src/kernel';
+import { dig } from './guards';
 
 const spec = { at: ['hooks'], base: { version: 1 } };
 const groups = { preToolUse: { type: 'command' } };
-const merged = (before) => mergeHooks(before, { groups, file: 'f.json', spec });
+const merged = (before: string | null) => mergeHooks(before, { groups, file: 'f.json', spec });
 
 test('the hook entry goes after what is there, and the file keeps its other keys', () => {
   const before = '{"keep":1,"hooks":{"preToolUse":[{"a":1}],"other":[]}}';
-  assert.deepEqual(JSON.parse(merged(before)), {
+  assert.deepEqual(parsed(merged(before), isRecord), {
     version: 1,
     keep: 1,
     hooks: { preToolUse: [{ a: 1 }, { type: 'command' }], other: [] },
   });
-  assert.equal(merged(null), `${JSON.stringify({ version: 1, hooks: { preToolUse: [groups.preToolUse] } }, null, 2)}\n`);
+  assert.equal(
+    merged(null),
+    `${JSON.stringify({ version: 1, hooks: { preToolUse: [groups.preToolUse] } }, null, 2)}\n`,
+  );
 });
 
 test('a settings file that cannot take the entry is refused with nothing written', () => {
@@ -38,7 +40,10 @@ test('a settings file that cannot take the entry is refused with nothing written
   for (const text of ['[]', '5', 'null', '{"hooks":[]}', '{"hooks":null}']) {
     assert.throws(() => merged(text), /does not have the shape \{"hooks": \{\.\.\.\}\}/, text);
   }
-  assert.throws(() => mergeHooks('[]', { groups, file: 'f', spec: { at: ['mine'] } }), /an object at mine/);
+  assert.throws(
+    () => mergeHooks('[]', { groups, file: 'f', spec: { at: ['mine'] } }),
+    /an object at mine/,
+  );
   assert.throws(() => merged('{"hooks":{"preToolUse":null}}'), /"preToolUse" is not a list/);
 });
 
@@ -52,8 +57,14 @@ test('only the keys install added are named, and an unreadable old file counts a
 test('removing the entry keeps the others and drops what is left empty', () => {
   const config = { keep: 1, hooks: { preToolUse: [{ a: 1 }, groups.preToolUse] } };
   const at = ['hooks'];
-  assert.deepEqual(removeGroups(config, { groups, at }), { keep: 1, hooks: { preToolUse: [{ a: 1 }] } });
-  assert.deepEqual(removeGroups({ keep: 1, hooks: { preToolUse: [groups.preToolUse] } }, { groups, at }), { keep: 1 });
+  assert.deepEqual(removeGroups(config, { groups, at }), {
+    keep: 1,
+    hooks: { preToolUse: [{ a: 1 }] },
+  });
+  assert.deepEqual(
+    removeGroups({ keep: 1, hooks: { preToolUse: [groups.preToolUse] } }, { groups, at }),
+    { keep: 1 },
+  );
   assert.deepEqual(removeGroups({ preToolUse: [groups.preToolUse] }, { groups, at: [] }), {});
   for (const none of [null, undefined, 'x']) {
     assert.deepEqual(removeGroups(config, { groups: none, at }), config);
@@ -63,7 +74,8 @@ test('removing the entry keeps the others and drops what is left empty', () => {
 
 test('a stored path to the hooks that is not a list fails as it did', () => {
   assert.deepEqual(pathTo(['a', 1]), ['a', '1']);
-  for (const at of ['hooks', 5, {}]) assert.throws(() => pathTo(at), /at\.reduce is not a function/);
+  for (const at of ['hooks', 5, {}])
+    assert.throws(() => pathTo(at), /at\.reduce is not a function/);
   assert.throws(() => pathTo(null), /Cannot read properties of null \(reading 'reduce'\)/);
   assert.equal(hooksAt({ a: { b: 2 } }, ['a', 'b']), 2);
   assert.equal(hooksAt(5, ['a']), undefined);
@@ -84,10 +96,17 @@ test('a config counts as before when only the emptied hooks object differs', () 
 
 test('each tool gets its own shape of hook entry, pointing at the plugin', () => {
   const root = join('plugin', 'dir');
-  assert.match(installGroups('gemini', root).BeforeTool.hooks[0].command, /hook\.mjs" --host gemini$/);
-  assert.equal(installGroups('copilot', root).preToolUse.timeoutSec, 30);
-  assert.equal(installGroups('antigravity', root).PreToolUse.matcher, '^(write_file|edit_file|run_command)$');
-  assert.match(codexGroups(root).PostToolUse.hooks[0].command, /post\.mjs" --host codex$/);
+  assert.match(
+    textValue(dig(installGroups('gemini', root)['BeforeTool'], 'hooks', '0', 'command')),
+    /hook\.mjs" --host gemini$/,
+  );
+  assert.equal(dig(installGroups('copilot', root)['preToolUse'], 'timeoutSec'), 30);
+  assert.equal(
+    dig(installGroups('antigravity', root)['PreToolUse'], 'matcher'),
+    '^(write_file|edit_file|run_command)$',
+  );
+  const after = dig(codexGroups(root)['PostToolUse'], 'hooks', '0', 'command');
+  assert.match(textValue(after), /post\.mjs" --host codex$/);
 });
 
 test('a path install may not write is named', (t) => {
@@ -111,10 +130,10 @@ test('install reports through the function it is given, and uninstall puts the f
   const root = approvedProject(t);
   const before = '{"hooks":{"BeforeTool":[{"a":1}]}}';
   put(root, '.gemini/settings.json', before);
-  const said = [];
+  const said: string[] = [];
   installHost(root, 'gemini', (text) => said.push(text));
   assert.equal(said.length, 2);
-  assert.match(said[0], /^phaseproof will write 1 file in this project:/);
+  assert.match(textValue(said[0]), /^phaseproof will write 1 file in this project:/);
   assert.equal(said[1], 'gemini installed.');
   uninstallHost(root, 'gemini', (text) => said.push(text));
   assert.equal(said[2], 'gemini uninstalled.');
@@ -126,8 +145,8 @@ test('install reports through the function it is given, and uninstall puts the f
 test('an entry under a very long path is taken out without running out of stack', () => {
   const at = Array.from({ length: 50_000 }, () => 'k');
   const inner = { event: [{ ours: 1 }, { theirs: 1 }] };
-  const config = at.reduceRight((value, key) => ({ [key]: value }), inner);
+  const config = at.reduceRight<Record<string, unknown>>((value, key) => ({ [key]: value }), inner);
   const out = removeGroups(config, { groups: { event: { ours: 1 } }, at });
-  const found = at.reduce((held, key) => held[key], out);
+  const found = dig(out, ...at);
   assert.deepEqual(found, { event: [{ theirs: 1 }] });
 });

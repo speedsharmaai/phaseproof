@@ -85,17 +85,20 @@ export function clean(dir) {
   rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
-export function parseArgs(argv) {
-  const opts = { name: null, patch: null, proof: false, clean: null };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--proof' || a === '--bust') opts[a.slice(2)] = true;
-    else if (a === '--patch' || a === '--clean' || a === '--changes') {
-      if (!argv[i + 1]) throw new Error(`${a} needs a value`);
-      opts[a.slice(2)] = argv[++i];
-    } else if (a.startsWith('--') || opts.name) throw new Error(`unexpected argument ${a}`);
-    else opts.name = a;
+function flagsOf(argv, opts) {
+  if (!argv.length) return opts;
+  const [a, value, ...rest] = argv;
+  if (a === '--proof' || a === '--bust') return flagsOf(argv.slice(1), { ...opts, [a.slice(2)]: true });
+  if (a === '--patch' || a === '--clean' || a === '--changes') {
+    if (!value) throw new Error(`${a} needs a value`);
+    return flagsOf(rest, { ...opts, [a.slice(2)]: value });
   }
+  if (a.startsWith('--') || opts.name) throw new Error(`unexpected argument ${a}`);
+  return flagsOf(argv.slice(1), { ...opts, name: a });
+}
+
+export function parseArgs(argv) {
+  const opts = flagsOf(argv, { name: null, patch: null, proof: false, clean: null });
   if (!opts.name && !opts.clean) throw new Error('usage: prepare-example.mjs <name> [--patch <file>] [--proof] [--changes <scenario>] [--bust] | --clean <path>');
   return opts;
 }

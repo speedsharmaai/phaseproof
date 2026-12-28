@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HIDDEN, makeRedactor, ordinary, variants } from './internals/kernel/index.mjs';
+import { HIDDEN, makeRedactor, ordinary, variants } from '../src/kernel';
 
 test('values that overlap are hidden as one, and each stretch is counted once', () => {
   const redactor = makeRedactor(['abcdefgh', 'efghijkl']);
@@ -51,7 +51,10 @@ test('a value is found in JSON, in a URL, in HTML and in base64', () => {
     'p@ss &quot;word&quot; &lt;1&gt;',
     Buffer.from(`user:${secret}`).toString('base64'),
   ]) {
-    assert.ok(forms.some((known) => form.includes(known)), form);
+    assert.ok(
+      forms.some((known) => form.includes(known)),
+      form,
+    );
   }
   assert.ok(forms.every((form) => form.length >= 6));
 });
