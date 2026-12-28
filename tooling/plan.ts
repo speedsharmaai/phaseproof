@@ -18,7 +18,7 @@ export const SHIPPED_FOLDERS = ['bin', 'scripts'] as const;
 const KEPT_FILES: readonly string[] = ['scripts/lib/empty.order'];
 
 // Programs a test starts, and what a program run by hand needs built. All are paths under tests/.
-const TEST_PROGRAMS = ['fixtures/cli-child.mjs', 'internals/lib/sim/compose.mjs'] as const;
+const TEST_PROGRAMS = ['fixtures/cli-child.ts', 'internals/lib/sim/compose.mjs'] as const;
 
 // It runs from its own source, so that it needs no build.
 export const UNBUNDLED_TEST = 'shipped.test.mjs';
@@ -27,7 +27,7 @@ export const banner = (source: string): string =>
   `// Built from ${source} by \`node tooling/build.ts\`. Change the source, not this file.`;
 
 export const testSources = (names: readonly string[]): readonly string[] => [
-  ...names.filter((name) => name.endsWith('.test.mjs') && name !== UNBUNDLED_TEST),
+  ...names.filter((name) => name.endsWith('.test.ts')),
   ...TEST_PROGRAMS,
 ];
 

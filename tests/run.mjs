@@ -1,4 +1,4 @@
-// The root `npm test`: phaseproof's own tests/*.test.mjs, built into .build/tests/ and named one by
+// The root `npm test`: phaseproof's own tests/*.test.ts, built into .build/tests/ and named one by
 // one. Node 20 does not expand a glob and a bare `node --test` walks into examples/, so the list is
 // built here and works the same on every Node, and in cmd.exe, pwsh and sh.
 // `--built` runs what is already built, which is how Node 20 runs them.
@@ -15,11 +15,11 @@ export const INSTALL_TOOLING = 'cd tooling && pnpm install --frozen-lockfile --i
 
 export const testFiles = () =>
   readdirSync(DIR, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.test.mjs'))
+    .filter((e) => e.isFile() && (e.name.endsWith('.test.ts') || `tests/${e.name}` === UNBUNDLED))
     .map((e) => `tests/${e.name}`)
     .sort();
 
-export const builtFile = (file) => (file === UNBUNDLED ? file : `.build/${file}`);
+export const builtFile = (file) => (file === UNBUNDLED ? file : `.build/${file.replace(/\.ts$/, '.mjs')}`);
 
 export const plan = (argv) => ({
   build: !argv.includes('--built'),
