@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,8 +12,22 @@ const reapprove = (root) => {
   const r = cli(root, 'approve', '01');
   assert.equal(r.code, 0, r.err);
 };
-
 const TASKS = '# Tasks\n\n## 1 · Model\n\n- [x] add the otp table\n\n**Check:** node --test\n\n## 2 · Expiry\n\n- [x] store the send time\n- [ ] expire codes after 5 minutes\n\n**Check:** node --test\n';
+const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+function gitProject(t, check = 'node -e "process.exit(1)"') {
+  const root = tempProject(t);
+  git(root, 'init', '-q');
+  put(root, 'src/a.js', '1\n');
+  cli(root, 'init', '--check', check);
+  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
+  put(root, 'phases/phase-01-auth/tasks.md', TASKS);
+  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'init');
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  return root;
+}
+const saveWith = (root, rel, text) => post(JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: put(root, rel, text) } }), root);
 
 test('after a compact the session gets the open blockers, the failing check and the task in progress', (t) => {
   const root = approvedProject(t, ['node -e "console.error(\'expected 300 got 3000 at otp.test.js:12\'); process.exit(1)"']);
@@ -58,24 +72,6 @@ test('long records are clipped so the context stays small', (t) => {
   assert.ok(c.length <= 2500, String(c.length));
   assert.doesNotMatch(c, /b{300}/);
 });
-
-const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
-
-function gitProject(t, check = 'node -e "process.exit(1)"') {
-  const root = tempProject(t);
-  git(root, 'init', '-q');
-  put(root, 'src/a.js', '1\n');
-  cli(root, 'init', '--check', check);
-  put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n');
-  put(root, 'phases/phase-01-auth/tasks.md', TASKS);
-  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
-  git(root, 'add', '-A');
-  git(root, 'commit', '-qm', 'init');
-  assert.equal(cli(root, 'approve', '01').code, 0);
-  return root;
-}
-
-const saveWith = (root, rel, text) => post(JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: put(root, rel, text) } }), root);
 
 test('blockers and a failing run say so when code was edited after them, without calling git', async (t) => {
   const root = gitProject(t);

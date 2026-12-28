@@ -28,7 +28,7 @@ const GATE: readonly Bug[] = [
     file: 'src/gate/io/write.ts',
     now: "if (lock.state === 'locked') {",
     planted: "if (lock.state === 'locked' && root === '') {",
-    tests: ['gate-judge', 'v05'],
+    tests: ['gate-judge', 'locked-tests'],
   },
   {
     what: "a file tool can write phaseproof's own records",

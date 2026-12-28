@@ -48,7 +48,7 @@ Four stacked branches, to merge in this order, because together they pass the 1,
 
 Found by the review, and fixed:
 
-- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.mjs` runs the built hook on it.
+- The first conversion walked a path with recursion. A path of some thousands of parts, written in `scope.md`, ran the hook out of stack and the write went through. `foldersAbove` now lists the folders, and `tests/deep-paths.test.ts` runs the built hook on it.
 - `.js` and `.mts` files in `src/` were neither linted nor checked for imports. The graph check now refuses them.
 - A running total has no other shape under the rules than a list: the redactor keeps one entry for each stretch it hid.
 
@@ -116,7 +116,7 @@ One pull request, `refactor/closing`: first `proof/`, then `closing/`.
 - Old and new were compared on the reports of a recorded run of each example, byte for byte, and on damaged run records. No difference in what is written or refused. The message of a crash on a damaged record can be worded differently.
 - `src/closing/` has the rules of `approve`, `gate` and `check`. The command line hands it the host check, the signing of a proof and the output, which live above it.
 - `approve` and `gate` were compared on 1,500 made-up projects, one in five with a write made to fail: exit, words, files left and the order of writes. The only difference is the wording of a crash on a damaged approval.
-- The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.mjs` covers them now.
+- The review planted 41 bugs. Four at the gate went unnoticed: three second looks at something that changed after the approval or during the checks, and a reviewer whose provider is not text; `tests/gate-again.test.ts` covers them now.
 - A step description or a seen value nested more than 1,000 deep is now refused with the message running out of stack gave, as in section 7.
 
 ## Section 9: `install/`, `cli/` and the entry files
@@ -133,7 +133,7 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - Three interrupted runs of `examples/orders` left no container, network or volume, and `sim compare` found all 13 scenarios unchanged, as 1.0.4 did.
 - `sim up --online` and `sim run --online` without a readable manifest print the cause of the crash too, as `sim drift` does.
 - The review sent it back for two calls that hid a value of unknown type from the compiler, one of them on the line that puts a person's settings file back. Both are checked now.
-- The review planted 71 bugs, and 21 that change what phaseproof does went unnoticed, most of them in `uninstall` and `doctor`. `tests/uninstall.test.mjs`, `tests/doctor.test.mjs` and `tests/entries.test.mjs` cover them now, with one more test on the owner's terminal and one on interrupting the short command. All 21 were planted again and noticed.
+- The review planted 71 bugs, and 21 that change what phaseproof does went unnoticed, most of them in `uninstall` and `doctor`. `tests/uninstall.test.ts`, `tests/doctor.test.ts` and `tests/entries.test.ts` cover them now, with one more test on the owner's terminal and one on interrupting the short command. All 21 were planted again and noticed.
 
 ## Section 10: the tests
 

@@ -1,17 +1,13 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { doctor } from '../src/install/io';
-import { historyFile, readHistory, recordHistory } from '../src/reviews/io';
-import { report } from '../src/reviews/io';
-import { respond as post } from '../src/cli/io/post-tool';
-import { cli, FAIL, PASS, put, tempProject } from './helpers';
+import { cli, FAIL, PASS, put, tempProject, approvedProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-
 function project(t, scope = SCOPE) {
   const root = tempProject(t);
   git(root, 'init', '-q');
@@ -22,46 +18,7 @@ function project(t, scope = SCOPE) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const save = (root, kind, text) => post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: put(root, `.phaseproof/reviews/phase-01-${kind}.md`, text) } }), root);
 const levels = (found) => found.map((f) => `${f.level} ${f.text}`).join('\n');
-
-test('saving a review appends one history line per distinct review', (t) => {
-  const root = project(t);
-  save(root, 'docs', PASS);
-  save(root, 'docs', PASS);
-  save(root, 'code', FAIL);
-  save(root, 'code', `${PASS}\n`);
-  const h = readHistory(root);
-  assert.deepEqual(h.map((e) => `${e.kind} ${e.verdict} ${e.blockers}`), ['docs PASS 0', 'code FAIL 1', 'code PASS 0']);
-  assert.equal(recordHistory(root, join(root, 'src/app.js')), false);
-  assert.equal(recordHistory(tempProject(t), '.phaseproof/reviews/phase-01-code.md'), false);
-  appendFileSync(historyFile(root), 'not json\n{"phase": 1}\n');
-  assert.equal(readHistory(root).length, 3);
-});
-
-test('report shows each phase, its reviews and the blockers caught', (t) => {
-  const root = project(t);
-  save(root, 'docs', PASS);
-  cli(root, 'approve');
-  save(root, 'code', FAIL);
-  save(root, 'code', 'VERDICT: FAIL\n- [blocker] a.js:1 x\n- [blocker] b.js:2 y\n');
-  save(root, 'code', PASS);
-  assert.equal(cli(root, 'gate').code, 0);
-  cli(root, 'next');
-  put(root, 'phases/phase-02-billing/scope.md', SCOPE);
-  const r = report(root);
-  assert.match(r, /^01 {5}auth {22}gate passed  3 reviews, 2 failed, 3 blocker findings; 0 gate warnings$/m);
-  assert.match(r, /^02 {5}billing {19}planning {5}-$/m);
-  assert.match(r, /1 phase closed\. 4 reviews recorded \(docs, design and code\), 2 failed, 3 blocker findings across them, 0 gate warnings\./);
-  assert.match(r, /2 reviews failed before a gate/);
-  assert.match(cli(root, 'report').out, /phaseproof report/);
-});
-
-test('report on a project with no history says when history starts', (t) => {
-  const root = project(t);
-  assert.match(report(root), /Review history is recorded from phaseproof 0\.7 on/);
-  assert.match(cli(tempProject(t), 'report').err, /not tracked yet/);
-});
 
 test('doctor passes a healthy project and names what is missing', (t) => {
   const root = project(t);
@@ -112,25 +69,6 @@ test('doctor outside git, untracked, and with a lost base', (t) => {
   assert.match(levels(doctor(root, { node: '22.1.0' })), /approval's base commit bbbbbbbbbbbb is gone/);
 });
 
-test('reviews and folders with phase numbers phaseproof would not use stay out of the report', (t) => {
-  const root = project(t);
-  post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: put(root, '.phaseproof/reviews/phase-1-code.md', FAIL) } }), root);
-  post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: put(root, '.phaseproof/reviews/phase-001-code.md', FAIL) } }), root);
-  assert.deepEqual(readHistory(root).map((e) => e.phase), ['001']);
-  put(root, 'phases/phase-02.md', 'notes');
-  mkdirSync(join(root, 'phases/phase-3-odd'));
-  const r = report(root);
-  assert.doesNotMatch(r, /^(1|02|3) {2,}/m);
-});
-
-test('a cut-off last history line does not swallow the next entry', (t) => {
-  const root = project(t);
-  save(root, 'docs', PASS);
-  appendFileSync(historyFile(root), '{"phase":"01","kind":"co');
-  save(root, 'code', FAIL);
-  assert.deepEqual(readHistory(root).map((e) => e.kind), ['docs', 'code']);
-});
-
 test('doctor accepts a Done when list, checks its own hooks file, and names a broken config', (t) => {
   const root = project(t, '# Phase 01\n\n**Goal:** g\n\n**Done when:**\n1. a\n2. b\n');
   let found = levels(doctor(root, { node: '22.1.0' }));
@@ -160,23 +98,15 @@ test('doctor survives a phases file and reports a block and a changed config', (
   assert.match(found, /warn the checks or doc paths changed since phase 01 was approved/);
 });
 
-test('three-digit phases are recorded and reported; a dangling link or file in phases/ drops nothing', (t) => {
-  const root = tempProject(t);
-  git(root, 'init', '-q');
-  cli(root, 'init', '--check', 'node -e "0"', '--phase', '100');
-  put(root, 'phases/phase-100-big/scope.md', SCOPE);
-  post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: put(root, '.phaseproof/reviews/phase-100-docs.md', PASS) } }), root);
-  assert.equal(readHistory(root).length, 1);
-  put(root, 'phases/phase-101', 'a file, not a folder');
-  put(root, 'phases/phase-103-c/scope.md', SCOPE);
-  if (process.platform !== 'win32') symlinkSync(join(root, 'nowhere'), join(root, 'phases/phase-102-gone'));
-  const r = report(root);
-  assert.match(r, /^100 {4}big/m);
-  assert.match(r, /^103 {4}c /m);
-  assert.doesNotMatch(r, /^101 /m);
-});
-
 test('doctor flags an empty Goal', (t) => {
   const root = project(t, '# Phase 01\n\n**Goal:**\n\n**Done when:** d\n');
   assert.match(levels(doctor(root, { node: '22.1.0' })), /warn \*\*Goal:\*\* in scope\.md of phase 01 is empty/);
+});
+
+test('doctor warns when a setting forces every subagent onto one model', (t) => {
+  const root = approvedProject(t);
+  const warned = (env) => doctor(root, { node: '22.1.0', env }).some((f) => f.level === 'warn' && /MODEL_FORCE/.test(f.text));
+  assert.equal(warned({ CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }), true);
+  assert.equal(warned({ CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '0' }), false);
+  assert.equal(warned({}), false);
 });

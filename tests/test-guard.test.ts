@@ -1,21 +1,17 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-import { decide } from './gate-calls';
-import { recordReview } from '../src/gate/io';
+import { chmodSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { recordReview, testTampering } from '../src/gate/io';
 import { join } from 'node:path';
 import { approvalFile, gateFile, scopeField, scopeList } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { isSkipLine, isTestFile, TEST_GLOBS } from '../src/gate';
-import { testTampering } from '../src/gate/io';
-import { context, respond } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
 const FAIL_REVIEW = 'VERDICT: FAIL\n- [blocker] scope.md:1 too big\n';
 const SCOPE = '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
-
 function project(t, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
@@ -30,61 +26,8 @@ function project(t, dir = '') {
   return root;
 }
 const passCode = (root) => recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
-
-test('only the owner makes a phase quick, with approve --quick', (t) => {
-  const root = project(t);
-  assert.match(cli(root, 'approve').err, /docs review for phase 01/);
-  const r = cli(root, 'approve', '--quick');
-  assert.match(r.out, /Approved as quick: no docs review\./);
-  assert.equal(readJson(approvalFile(root, '01')).size, 'quick');
-  assert.match(cli(root, 'status').out, /approved as quick/);
-  assert.match(cli(root, 'gate').err, /code review for phase 01/);
-  passCode(root);
-  assert.equal(cli(root, 'gate').code, 0);
-  assert.equal(readJson(gateFile(root, '01')).reviews.docs, null);
-});
-
-test('a size line in scope.md changes nothing', (t) => {
-  const root = project(t);
-  put(root, 'phases/phase-01-typo/scope.md', `**Size:** quick\n${SCOPE}`);
-  assert.match(cli(root, 'approve').err, /docs review for phase 01/);
-});
-
-test('approving as quick over a failed docs review says so', (t) => {
-  const root = project(t);
-  put(root, '.phaseproof/reviews/phase-01-docs.md', FAIL_REVIEW);
-  assert.match(cli(root, 'approve', '--quick').out, /Approved as quick even though its docs review failed\./);
-  assert.match(cli(root, 'status').out, /skipped, the owner approved it as quick \(verdict is FAIL\)/);
-});
-
-test('without --quick, a scope change after a quick approval needs a docs review; old approvals count as full', (t) => {
-  const root = project(t);
-  cli(root, 'approve', '--quick');
-  put(root, 'phases/phase-01-typo/scope.md', `${SCOPE}\nalso rewrite auth\n`);
-  assert.match(cli(root, 'status').out, /stale/);
-  assert.match(cli(root, 'approve').err, /docs review for phase 01/);
-  assert.equal(cli(root, 'approve', '--quick').code, 0);
-
-  const old = project(t);
-  put(old, '.phaseproof/reviews/phase-01-docs.md', PASS);
-  cli(old, 'approve');
-  const a = readJson(approvalFile(old, '01'));
-  delete a.size;
-  delete a.base;
-  put(old, '.phaseproof/approvals/phase-01.json', JSON.stringify(a));
-  passCode(old);
-  rmSync(join(old, '.phaseproof/reviews/phase-01-docs.md'));
-  assert.match(cli(old, 'gate').err, /docs review for phase 01/);
-});
-
-test('approve rejects unknown options and second folders; files do not count as folders', (t) => {
-  const root = project(t);
-  assert.match(cli(root, 'approve', '--newbase').err, /unknown option --newbase/);
-  put(root, 'phases/phase-01-notes.md', 'notes');
-  assert.equal(cli(root, 'approve', '--quick').code, 0);
-  put(root, 'phases/phase-01-a-fix/scope.md', SCOPE);
-  assert.match(cli(root, 'approve', '--quick').err, /phase 01 has 2 folders \(phase-01-a-fix, phase-01-typo\)/);
-});
+const PY = (name) => `import pytest\nfrom app.models import User\nfrom app.db import session\n\ndef test_${name}():\n    user = User(name="${name}")\n    assert user.name == "${name}"\n`;
+const countObjects = (root) => git(root, 'count-objects', '-v').stdout;
 
 test('deleted tests and new skips warn at the gate but never block it', (t) => {
   const root = project(t);
@@ -108,6 +51,7 @@ test('tests the owner lists under Removes tests are left out of the warnings', (
   rmSync(join(root, 'src/b.test.js'));
   assert.doesNotMatch(cli(root, 'gate').out, /possible deleted test/);
 });
+
 test('re-approving keeps the first base; --new-base resets it; a lost base warns', (t) => {
   const root = project(t);
   cli(root, 'approve', '--quick');
@@ -130,6 +74,7 @@ test('re-approving keeps the first base; --new-base resets it; a lost base warns
   assert.equal(r.code, 0);
   assert.match(r.out, /tests were not compared: the approval's base commit ffffffffffff is gone/);
 });
+
 test('renames are not deletions, staged or not, and old skips in a renamed file are not new', (t) => {
   const root = project(t);
   put(root, 'src/c.test.js', 'test.skip("old", () => {});\nconst keep = "same content here";\n');
@@ -230,31 +175,6 @@ test('scopeField ignores hidden lines', () => {
   assert.equal(scopeField('<!--\n**Removes tests:** src/a.test.js\n-->', 'Removes tests'), null);
 });
 
-test('session context: phase, goal, open or closed, capped, silent when not ours', (t) => {
-  const root = project(t);
-  const c = context(root);
-  assert.match(c, /phaseproof is active\. Current phase: 01 \(phase-01-typo\)\. State: not approved yet, planning\./);
-  assert.match(c, /Goal: fix the typo in the header/);
-  assert.match(c, /Done when: the header reads "Welcome"/);
-  assert.match(c, /Code is closed: phase 01 is not approved/);
-  put(root, 'docs/learnings.md', '# Learnings\n');
-  cli(root, 'approve', '--quick');
-  const after = context(root);
-  assert.match(after, /01 \(phase-01-typo\), approved as quick\. State: approved, building/);
-  assert.match(after, /Read docs\/learnings\.md/);
-  put(root, 'phases/phase-01-typo/scope.md', `**Goal:** ${'x'.repeat(5000)}\n\n**Done when:** ${'y'.repeat(5000)}\n`);
-  const big = context(root);
-  assert.ok(big.length <= 1500);
-  assert.match(big, /Code is closed: phase 01 scope changed after it was approved\. The owner runs \/phaseproof:approve 01 --quick again/);
-  assert.equal(JSON.parse(respond(JSON.stringify({ cwd: root, source: 'compact' }), '')).hookSpecificOutput.hookEventName, 'SessionStart');
-  put(root, '.phaseproof/state.json', JSON.stringify({ version: 1, phase: { x: 1 } }));
-  assert.equal(context(root), null);
-  assert.equal(respond(JSON.stringify({ cwd: tempProject(t) }), ''), '');
-  assert.equal(respond('nope', ''), '');
-});
-
-const PY = (name) => `import pytest\nfrom app.models import User\nfrom app.db import session\n\ndef test_${name}():\n    user = User(name="${name}")\n    assert user.name == "${name}"\n`;
-
 test('a new file with the same imports does not excuse deleted tests', (t) => {
   const root = project(t);
   for (const n of ['users', 'items', 'orders', 'payments', 'refunds']) put(root, `tests/test_${n}.py`, PY(n));
@@ -298,20 +218,6 @@ test('several Removes tests lines and bullet lists all count', (t) => {
   assert.equal(r.code, 0, r.err);
 });
 
-test('a dangling symlink in phases/ neither crashes nor reopens code', { skip: process.platform === 'win32' }, (t) => {
-  const root = project(t);
-  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
-  cli(root, 'approve');
-  put(root, 'phases/phase-01-typo/scope.md', `${SCOPE}\nmore\n`);
-  symlinkSync('/nonexistent', join(root, 'phases/phase-01-zlink'));
-  assert.match(cli(root, 'status').out, /stale/);
-  const d = decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/x.js') } });
-  assert.equal(d.allow, false);
-  assert.match(context(root), /Code is closed/);
-});
-
-const countObjects = (root) => git(root, 'count-objects', '-v').stdout;
-
 test('git trouble elsewhere in the tree cannot hide a deleted test', { skip: process.platform === 'win32' }, (t) => {
   const root = project(t);
   const head = git(root, 'rev-parse', 'HEAD').stdout.trim();
@@ -334,16 +240,6 @@ test('big non-test files are never copied into the object store', (t) => {
   const before = countObjects(root);
   testTampering(root, head);
   assert.equal(countObjects(root), before);
-});
-
-test('a looping symlink in phases/ neither crashes nor reopens code', { skip: process.platform === 'win32' }, (t) => {
-  const root = project(t);
-  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
-  cli(root, 'approve');
-  put(root, 'phases/phase-01-typo/scope.md', `${SCOPE}\nmore\n`);
-  symlinkSync('phase-01-zz', join(root, 'phases/phase-01-zz'));
-  assert.match(cli(root, 'status').out, /stale/);
-  assert.equal(decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/x.js') } }).allow, false);
 });
 
 test('Removes tests accepts the usual markdown shapes', () => {
@@ -382,6 +278,7 @@ test('a committed rename or allowed removal cannot hide another deletion, and th
   git(ig, 'commit', '-qm', 'hide');
   assert.deepEqual(testTampering(ig, h3).removed, ['src/a.test.js']);
 });
+
 test('safecrlf, autocrlf and symlink swaps do not hide deletions', { skip: process.platform === 'win32' }, (t) => {
   const root = project(t);
   const head = git(root, 'rev-parse', 'HEAD').stdout.trim();

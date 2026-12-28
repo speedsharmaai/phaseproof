@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,17 +19,29 @@ const LEARNINGS = `# Learnings
 - retries must be idempotent (applies to: src/jobs/*.js)
 `;
 const ADR = '# 0002 - Sessions live in Postgres, not Redis\n\n**Status:** Accepted\n\n**Applies to:** src/session/\n\n## Decision\n\nPostgres.\n';
-
 const edit = (root, rel, session_id = 's1') =>
   hook(JSON.stringify({ cwd: root, session_id, tool_name: 'Edit', tool_input: { file_path: join(root, rel) } }), '');
 const idOf = (root, text) => loadFacts(root).find((f) => f.text.startsWith(text)).id;
 const note = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
-
 function project(t) {
   const root = approvedProject(t);
   put(root, 'docs/learnings.md', LEARNINGS);
   put(root, 'docs/decisions/0002-sessions.md', ADR);
   return root;
+}
+function gitFacts(t, learnings) {
+  const top = tempProject(t);
+  git(top, 'init', '-q');
+  put(top, 'src/otp.js', 'export const ttl = 300;\n');
+  cli(top, 'init', '--check', 'node -e "0"');
+  put(top, 'docs/learnings.md', learnings);
+  put(top, 'phases/phase-01-otp/scope.md', '# Phase 01\n');
+  put(top, '.phaseproof/reviews/phase-01-docs.md', PASS);
+  git(top, 'add', '-A');
+  git(top, 'commit', '-qm', 'init');
+  assert.equal(cli(top, 'approve', '01').code, 0);
+  put(top, 'src/otp.js', 'export const ttl = 3600;\n');
+  return top;
 }
 
 test('glob language: exact path, folder, * and **, case-folded like locked tests', () => {
@@ -133,21 +145,6 @@ test('phaseproof facts lists facts for paths, flags ones that match nothing, and
   assert.match(cli(top, 'facts', 'src/otp.js').out, /checked at the phase 01 gate/);
   assert.match(cli(top, 'facts', 'src/jobs/send.js').out, /not checked by a gate yet/);
 });
-
-function gitFacts(t, learnings) {
-  const top = tempProject(t);
-  git(top, 'init', '-q');
-  put(top, 'src/otp.js', 'export const ttl = 300;\n');
-  cli(top, 'init', '--check', 'node -e "0"');
-  put(top, 'docs/learnings.md', learnings);
-  put(top, 'phases/phase-01-otp/scope.md', '# Phase 01\n');
-  put(top, '.phaseproof/reviews/phase-01-docs.md', PASS);
-  git(top, 'add', '-A');
-  git(top, 'commit', '-qm', 'init');
-  assert.equal(cli(top, 'approve', '01').code, 0);
-  put(top, 'src/otp.js', 'export const ttl = 3600;\n');
-  return top;
-}
 
 test('the gate refuses when the review calls a bound fact broken', (t) => {
   const top = gitFacts(t, LEARNINGS);
