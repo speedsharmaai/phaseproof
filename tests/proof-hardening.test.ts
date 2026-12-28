@@ -23,19 +23,23 @@ import {
 import { makeRedactor, MAX_SECRETS, ordinary } from '../src/kernel';
 import { MAX_ENV_FILES, collectSecrets } from '../src/sim/io';
 import { proofFile, writeProof, judgeProof } from '../src/proof/io/record';
-import { sealedFacts } from '../src/proof/record';
+import { sealedFacts, type Compared } from '../src/proof/record';
 import { cutTo, lastChars } from '../src/sim';
 import { decide } from './gate-calls';
 import { recordReview } from '../src/gate/io';
 import { runOnce } from '../src/sim/io';
 import { onlineSetup } from '../src/sim/io';
 import { benchOf } from './bench';
-import { sha256 } from '../src/kernel';
-import { PASS, cli, cliAsync, put, readAll, tempProject, range } from './helpers';
+import { isRecord, setField, sha256, textValue } from '../src/kernel';
+import { PASS, parsed, put, readAll, tempProject, range } from './helpers';
 import { ask, folder, page, proof, proofRig } from './proof-rig';
 import { scenario, type Rig } from './sim-run-fake';
+import type { BinaryToTextEncoding } from 'node:crypto';
+import type { RunRecord } from '../src/sim/scenarios/run-record';
+import { first, must } from './guards';
+import { runRecord } from './records';
 
-const hidden = (envLine, said) => {
+const hidden = (envLine: string, said: string) => {
   const found = parseEnv(envLine)
     .map(([, v]) => v)
     .filter((v) => v.length >= 6);
@@ -43,25 +47,33 @@ const hidden = (envLine, said) => {
     makeRedactor(found).text(`connecting with ${said} now`) === 'connecting with <redacted> now'
   );
 };
-const approveWith = (rig: Rig, change) => {
+const approveWith = (rig: Rig, change: object) => {
   const file = join(rig.root, '.phaseproof/config.json');
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...change }));
+  writeFileSync(
+    file,
+    JSON.stringify({ ...parsed(readFileSync(file, 'utf8'), isRecord), ...change }),
+  );
   const r = rig.bench.cli(rig.root, 'approve', '01');
   assert.equal(r.code, 0, r.err);
 };
-const sim = (rig: Rig, change) => {
+type Manifested = Readonly<Record<string, unknown>>;
+const sim = (rig: Rig, change: (manifest: Manifested) => object) => {
   const file = join(rig.root, 'sim/sim.json');
-  writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')))));
+  writeFileSync(file, JSON.stringify(change(parsed(readFileSync(file, 'utf8'), isRecord))));
 };
 const recorded = (rig: Rig) => existsSync(proofFile(rig.root, '01'));
-const envProject = async (t: TestContext, env: NodeJS.ProcessEnv, extra) => {
+const envProject = async (
+  t: TestContext,
+  env: string,
+  extra: Parameters<typeof proofRig>[1] = {},
+) => {
   const rig = await proofRig(t, { files: { '.gitignore': '.env\n' }, ...extra });
   writeFileSync(join(rig.root, '.env'), env);
   return rig;
 };
 
 test('a quoted env value ends at its first closing quote, and every other way to read a line is hidden too', () => {
-  for (const [line, said] of [
+  const quoted: [string, string][] = [
     ["P='abc123def456' # don't share", 'abc123def456'],
     ['P="abc123def456" # the "main" key', 'abc123def456'],
     ['P="ab\\"cd12345"', 'ab"cd12345'],
@@ -72,8 +84,8 @@ test('a quoted env value ends at its first closing quote, and every other way to
     ['export A=abc123def456; export B=zzz123def456', 'zzz123def456'],
     ["A='abc123def456'; B='zzz123def456'", 'zzz123def456'],
     ['P="never closed\nNEXT=abc123def456', 'abc123def456'],
-  ])
-    assert.ok(hidden(line, said), `${line} -> ${said}`);
+  ];
+  for (const [line, said] of quoted) assert.ok(hidden(line, said), `${line} -> ${said}`);
   const t0 = Date.now();
   parseEnv(`A="\n${'B=1\n'.repeat(5e4)}${';C='.repeat(5e4)}`);
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
@@ -105,7 +117,8 @@ for (const word of [
     assert.ok(html.includes('class="badge">Passed</span>'), 'the status of the case');
     assert.ok(html.includes('An answer with status 200.'), "phaseproof's own sentence");
     assert.ok(!html.includes(`the ${word} bucket`), 'still hidden in what the project said');
-    assert.equal(JSON.parse(readFileSync(proofFile(rig.root, '01'), 'utf8')).result, 'pass');
+    const kept = parsed(readFileSync(proofFile(rig.root, '01'), 'utf8'), isRecord);
+    assert.equal(kept['result'], 'pass');
   });
 }
 
@@ -179,7 +192,7 @@ test('an invalid sim.json is refused with its own error and no page is written',
     '{ "redact": ["Project Nightjar"], ',
   ]) {
     if (typeof bad === 'string') writeFileSync(join(rig.root, 'sim/sim.json'), bad);
-    else sim(rig, (m) => ({ ...m, redact: ['Project Nightjar'], ...bad }));
+    else sim(rig, (m) => ({ ...m, ...bad }));
     const r = await proof(rig, '--no-run');
     assert.equal(r.code, 1, JSON.stringify(bad));
     assert.match(r.err, /sim\/sim\.json.*No page is written/s);
@@ -239,7 +252,7 @@ test('a secret written with \\u escapes, as Go and Python write JSON, is hidden'
 // Shell and env files put several assignments on one line in many ways. Each secret has to be found through a real report build.
 const [ID, CODE] = ['zzz999yyy888', 'abc123def456'];
 const PAIR = [ID, CODE];
-const BOTH = [
+const BOTH: [string, string[]][] = [
   [`export PARTNER_ID=${ID} PARTNER_CODE=${CODE}`, PAIR],
   [`export PARTNER_ID=${ID} && export PARTNER_CODE=${CODE}`, PAIR],
   [`export PARTNER_ID=${ID}; export PARTNER_CODE=${CODE}`, PAIR],
@@ -255,7 +268,7 @@ const BOTH = [
   ],
   [`Q=${CODE}&page=2 NEXT=${ID}`, [`${CODE}&page=2`, ID]],
 ];
-const SHELL = [
+const SHELL: [string, string[]][] = [
   [`T=${CODE} some-command`, [CODE]],
   [`(T=${CODE})`, [CODE]],
   [`T=${CODE}|tee out`, [CODE]],
@@ -276,10 +289,11 @@ test('every secret of a line with several assignments, or shell around one, appe
   });
   assert.equal((await proof(rig)).code, 0);
   assert.ok(readAll(folder(rig.root)).includes(CODE), 'on the page while no env file names it');
-  for (const [file, cases] of [
+  const files: [string, [string, string[]][]][] = [
     ['.env', BOTH],
     ['.envrc', [...BOTH, ...SHELL]],
-  ]) {
+  ];
+  for (const [file, cases] of files) {
     for (const [line, secrets] of cases) {
       writeFileSync(join(rig.root, file), `${line}\n`);
       assert.equal((await proof(rig, '--no-run')).code, 0);
@@ -340,7 +354,7 @@ test('a tab or return escaped in a quoted value, and a quote written as \\u0022 
 });
 
 test('what joins an assignment to the next is taken off its text', () => {
-  for (const [text, want] of [
+  const joined: [string, string][] = [
     ['abc && export ', 'abc'],
     ['abc || ', 'abc'],
     ['abc;', 'abc'],
@@ -348,13 +362,14 @@ test('what joins an assignment to the next is taken off its text', () => {
     ['abc.export', 'abc.export'],
     ['reexport', 'reexport'],
     ['', ''],
-  ])
-    assert.equal(beforeNext(text), want, JSON.stringify(text));
+  ];
+  for (const [text, want] of joined) assert.equal(beforeNext(text), want, JSON.stringify(text));
 });
 
 // The code review's inputs. S, B and K stand for a plain, a base64 and a dotted secret, a fresh one in every case so none hides for another.
 // The value is what a shell puts in the variable (checked against bash below). 'hidden': gone from the page, no note. 'named': the report names the file and variable.
-const TABLE = [
+type More = { bash?: boolean; env?: string; name?: string; note?: boolean };
+const TABLE: [string, string, string, More?][] = [
   ['export T=S U=zz1', 'S', 'hidden'],
   ['export T=B U=zz1', 'B', 'hidden'],
   ['export U=zz1 T=B', 'B', 'hidden'],
@@ -426,24 +441,23 @@ const TABLE = [
   ["T='S$(x`\\'", 'S$(x`\\', 'hidden'],
   ['T="p\\\\w>S"', 'p\\w>S', 'hidden'],
 ];
-const SECRETS = {
-  S: (n) => `zq${n}abc123def456`,
-  B: (n) => `wJalr${n}XUtn/K7MDENG+bPxRfiCYEXkey9==`,
-  K: (n) => `sk.live_${n}f8a/b7c6d5e4=tail99`,
+const SECRETS: Readonly<Record<'S' | 'B' | 'K' | string, (n: string) => string>> = {
+  S: (n: string) => `zq${n}abc123def456`,
+  B: (n: string) => `wJalr${n}XUtn/K7MDENG+bPxRfiCYEXkey9==`,
+  K: (n: string) => `sk.live_${n}f8a/b7c6d5e4=tail99`,
 };
 // f: the file the case is written to, so that .env and .envrc never share a secret.
-const filledFor = (f) =>
+const filledFor = (f: number) =>
   TABLE.map(([input, value, outcome, more = {}], i) => {
     const fill = (text: string) =>
       text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) =>
-        SECRETS[c](`${String(i).padStart(2, '0')}${f}`),
+        must(SECRETS[c])(`${String(i).padStart(2, '0')}${f}`),
       );
     // Where a .env reader takes the text as written, that text is the value.
     const literal = f === 0 && more.env && !more.name ? input.slice(input.indexOf('=') + 1) : value;
     return {
       input: fill(input),
       value: fill(literal),
-      outcome,
       name: more.name ?? 'T',
       bash: more.bash !== false,
       note: Boolean(more.note),
@@ -490,7 +504,9 @@ test('every input of the code review is hidden or named, in .env and .envrc', as
   const rig = await proofRig(t, {
     files: { '.gitignore': '.env\n.envrc\n' },
     scenarios: { health: scenario(steps) },
-    door: (q) => ({ body: { said: said.slice(Number(q.url.slice(5)) * PER).slice(0, PER) } }),
+    door: (q) => ({
+      body: { said: said.slice(Number(textValue(q.url).slice(5)) * PER).slice(0, PER) },
+    }),
   });
   for (const c of all) put(rig.root, `${c.at}/${c.file}`, `${c.input}\n`);
   const r = await proof(rig);
@@ -502,12 +518,12 @@ test('every input of the code review is hidden or named, in .env and .envrc', as
     const shown = html.slice(from + c.at.length + 1, html.indexOf(']q', from));
     const hidden = shown === '&lt;redacted&gt;';
     const note = html.split('<p class="note">').find((n) => n.startsWith(`${c.at}/${c.file}: `));
-    const named =
-      Boolean(note) &&
-      note
-        .slice(note.indexOf('value of ') + 9, note.indexOf(' is written'))
-        .split(', ')
-        .includes(c.name);
+    const named = note
+      ? note
+          .slice(note.indexOf('value of ') + 9, note.indexOf(' is written'))
+          .split(', ')
+          .includes(c.name)
+      : false;
     const right =
       c.outcome === 'hidden'
         ? hidden && !named && (c.note || !note)
@@ -578,7 +594,7 @@ CALLBACK_URL=http://localhost:3000/auth/callback
 });
 
 // Round 4: what an app would print for each file. Nothing of the secret may be left, however well the line is read.
-const PRINTED = [
+const PRINTED: [string, string][] = [
   [
     'DB_HOST=db1\nDB_PORT=5432\nT=postgres://app:abc123def456@${DB_HOST}:${DB_PORT}/orders',
     'postgres://app:abc123def456@db1:5432/orders',
@@ -650,14 +666,17 @@ const SECRET_PARTS = /abc123def456|c123def456|abc123|w0rd99|line1secret|line3sec
 test('every input of the fourth review leaves nothing of its secret, in .env and .envrc', async (t) => {
   const all = ['.env', '.envrc'].flatMap((file, f) =>
     PRINTED.map(([text, printed], i) => {
-      const own = (x) => x.replace(SECRET_PARTS, (m) => `zq${String(i).padStart(2, '0')}${f}${m}`);
+      const own = (x: string) =>
+        x.replace(SECRET_PARTS, (m) => `zq${String(i).padStart(2, '0')}${f}${m}`);
       return {
         file,
         at: `${file.slice(1)}${i}`,
         text: own(text),
         printed: own(printed),
-        secrets: own(printed).match(
-          /zq\d{3}(?:abc123def456|c123def456|abc123|w0rd99|line1secret|line3secret)/g,
+        secrets: must(
+          own(printed).match(
+            /zq\d{3}(?:abc123def456|c123def456|abc123|w0rd99|line1secret|line3secret)/g,
+          ),
         ),
       };
     }),
@@ -674,7 +693,9 @@ test('every input of the fourth review leaves nothing of its secret, in .env and
   const rig = await proofRig(t, {
     files: { '.gitignore': '.env\n.envrc\n' },
     scenarios: { health: scenario(steps) },
-    door: (q) => ({ body: { said: said.slice(Number(q.url.slice(5)) * PER).slice(0, PER) } }),
+    door: (q) => ({
+      body: { said: said.slice(Number(textValue(q.url).slice(5)) * PER).slice(0, PER) },
+    }),
   });
   for (const c of all) put(rig.root, `${c.at}/${c.file}`, `${c.text}\n`);
   const r = await proof(rig);
@@ -690,10 +711,11 @@ test('every input of the fourth review leaves nothing of its secret, in .env and
 });
 
 test('a database URL with host and port references hides its password in the page, the check output and the zip', async (t) => {
-  for (const [file, password] of [
+  const urls: [string, string][] = [
     ['.env', 'onlyletters'],
     ['.envrc', 'abc123def456'],
-  ]) {
+  ];
+  for (const [file, password] of urls) {
     const url = `postgres://app:${password}@db1:5432/orders`;
     const rig = await proofRig(t, {
       approve: false,
@@ -729,7 +751,7 @@ test('a database URL with host and port references hides its password in the pag
 });
 
 test('the note about a value that is not read carries no part of it', async (t) => {
-  const last = (n) => `Zm9vYmFyU2VjcmV0S2V5TWF0ZXJpYWw5O${n}`;
+  const last = (n: number) => `Zm9vYmFyU2VjcmV0S2V5TWF0ZXJpYWw5O${n}`;
   const first = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo+/abc';
   const files = {
     wrapped: `KEY="${first}\n${last(0)}=="\n`,
@@ -867,7 +889,7 @@ test('URL passwords, references and the net over every line', () => {
 
 // A secret of letters and digits, put into a shell form at random. Seeded: a failure names the seed and repeats.
 test('500 generated env files never leave their secret in the page model', () => {
-  const FORMS = [
+  const FORMS: ((secret: string) => string | [string, string])[] = [
     (s) => `T=${s}`,
     (s) => `export T=${s}`,
     (s) => `T="${s}"`,
@@ -914,15 +936,15 @@ test('500 generated env files never leave their secret in the page model', () =>
   const started = Date.now();
   for (const seed of range(501, 1)) {
     const states = [seed * 2654435761];
-    const next = (n) => {
-      states.push((states.at(-1) * 48271) % 2147483647);
-      return states.at(-1) % n;
+    const next = (n: number) => {
+      states.push((must(states.at(-1)) * 48271) % 2147483647);
+      return must(states.at(-1)) % n;
     };
     const chars = Array.from({ length: 12 + next(20) }, () => `${LETTERS}0123456789`[next(62)]);
     const at = next(chars.length - 1);
     chars.splice(at, 2, LETTERS[next(52)], String(next(10)));
     const secret = chars.join('');
-    const [line, said = secret] = [FORMS[next(FORMS.length)](secret)].flat();
+    const [line, said = secret] = [must(FORMS[next(FORMS.length)])(secret)].flat();
     const text = `NODE_ENV=production\n${line}\nPORT=3000\n`;
     const shell = next(2) === 1;
     const model = { cases: [{ happened: `it said ${said}.`, saw: { [said]: said } }] };
@@ -936,7 +958,8 @@ test('500 generated env files never leave their secret in the page model', () =>
 });
 
 // Round 5: fake provider values, built from parts so that no scanner takes them for real ones.
-const fake = (seed, n, as = 'base64') => createHash('sha512').update(seed).digest(as).slice(0, n);
+const fake = (seed: string, n: number, as: BinaryToTextEncoding = 'base64') =>
+  createHash('sha512').update(seed).digest(as).slice(0, n);
 const BODY = Array.from({ length: 6 }, (_, i) => fake(`line${i}`, 64));
 const PEM = [
   '-----BEGIN PRIVATE KEY-----',
@@ -957,9 +980,13 @@ const WORD = 'correcthorse';
 const SYMBOLS = 'Tr!ck-Horse*Zz';
 
 test('keys, provider values and passwords in a part of a value are hidden however they are printed', (t) => {
-  const whole = (v) => [v, [[v, [v]]]];
-  const login = (value, password) => [value, [[`login ${password} failed`, [password]]]];
-  const cases = {
+  type Said = [string, [string, string[]][]];
+  const whole = (v: string): Said => [v, [[v, [v]]]];
+  const login = (value: string, password: string): Said => [
+    value,
+    [[`login ${password} failed`, [password]]],
+  ];
+  const cases: Readonly<Record<string, Said>> = {
     stripe: whole(`sk_${'live'}_${fake('stripe', 24, 'hex')}`),
     github: whole(`gh${'p'}_${fake('github', 36, 'hex')}`),
     slack: whole(`xo${'xb'}-123456789012-${fake('slack', 24, 'hex')}`),
@@ -1003,7 +1030,7 @@ test('keys, provider values and passwords in a part of a value are hidden howeve
     spaced: login(`host=db password=${WORD} dbname=x`, WORD),
     quoted: login(`host=db password="${WORD}" dbname=x`, WORD),
   };
-  const forms = {
+  const forms: Readonly<Record<string, (value: string) => string>> = {
     bare: (v) => `T=${v}`,
     double: (v) => `T="${/(?<!\\)"/.test(v) ? v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') : v}"`,
     single: (v) => `export T='${v}'`,
@@ -1023,7 +1050,7 @@ test('keys, provider values and passwords in a part of a value are hidden howeve
         for (const [i, [said, parts]] of printed.entries()) {
           const shown = hide.text(said);
           assert.equal(
-            parts.filter((part) => shown.includes(part)).length,
+            parts.filter((part: string) => shown.includes(part)).length,
             0,
             `${file} ${name} ${form}, printed form ${i}`,
           );
@@ -1061,7 +1088,7 @@ test('a line that ends with the start of a secret is hidden from 8 characters on
 });
 
 test('a flag names its part, and "pw" is a word for password', () => {
-  for (const [line, shell] of [
+  const flagged: [string, boolean?][] = [
     [`JAVA_OPTS=-Djavax.net.ssl.trustStorePassword=${WORD}`],
     [`JAVA_OPTS="-Xmx512m -Dspring.datasource.password=${WORD}"`],
     [`export JAVA_OPTS="-Dspring.datasource.password=${WORD} -Xmx512m"`, true],
@@ -1078,7 +1105,8 @@ test('a flag names its part, and "pw" is a word for password', () => {
     [`Q=http://h/?apikeyv2=${WORD}`],
     [`D="Server=db;Password = ${WORD};"`],
     [`J={"keys":["first","${WORD}"]}`],
-  ])
+  ];
+  for (const [line, shell = false] of flagged)
     assert.equal(
       makeRedactor(readEnv(line, { shell })).text(`login ${WORD} failed`),
       'login <redacted> failed',
@@ -1211,10 +1239,12 @@ for (const [kind, file] of [
 }
 
 const SECRET = 'abc123def456ghi789';
-for (const [where, run] of [
+type Wrapped = (step: { readonly says: string }) => Readonly<Record<string, unknown>>;
+const WAYS: [string, Wrapped][] = [
   ['an error line', (step) => step],
   ['the last error of a wait', ({ says, ...poll }) => ({ kind: 'wait', says, within: 1, poll })],
-]) {
+];
+for (const [where, run] of WAYS) {
   test(`a secret cut by the length limit of ${where} leaves no part behind`, async (t) => {
     const step = {
       kind: 'run',
@@ -1259,10 +1289,14 @@ test('.phaseproof/proof is closed to the shell, a file whose name only starts wi
 test('a rename Windows refuses for a moment is tried again, another error is not', (t) => {
   const dir = tempProject(t);
   // A rename that fails its first `times` calls, and the calls made to it.
-  const flaky = (code, times: number) => {
+  const flaky = (code: string, times: number) => {
     const calls: string[] = [];
     const rename = (from: string, to: string) => {
-      if (calls.push(from) <= times) throw Object.assign(new Error(code), { code });
+      if (calls.push(from) <= times) {
+        const refusal: NodeJS.ErrnoException = new Error(code);
+        setField(refusal, 'code', code);
+        throw refusal;
+      }
       renameSync(from, to);
     };
     return { calls, rename };
@@ -1294,36 +1328,41 @@ test("the heading is the phase's own title, or the folder name when scope.md has
 });
 
 // The gaps a mutation of the record code went through.
-const run = (change = {}) => ({
-  record: {
-    run: 'r',
-    counts: true,
-    online: false,
-    seal: { start: { sealed: true }, end: { sealed: true } },
+const run = (change: Partial<RunRecord> = {}) => ({
+  record: runRecord({
     fingerprint: { before: 'f', after: 'f' },
-    sim: { after: 's' },
-    images: {},
+    sim: { before: '', after: 's', signed: true },
     ...change,
-  },
+  }),
+  dir: 'd',
 });
-const compared = (runs) => ({ phase: '01', runs, results: [], problems: [], listed: [] });
+const compared = (runs: Compared['runs']): Compared => ({
+  phase: '01',
+  runs,
+  results: [],
+  problems: [],
+  listed: [],
+});
 
 test('a run not sealed at its end is not sealed; one that cannot count fails; code that moved during a run has no fingerprint', (t) => {
-  const open = run({ seal: { start: { sealed: true }, end: { sealed: false } } });
+  const open = run({
+    seal: { start: { sealed: true, probe: null }, end: { sealed: false, reasons: [] } },
+  });
   assert.equal(sealedFacts([run(), run(), open]).containers, false);
   const root = tempProject(t);
-  const written = (last) => writeProof(root, {}, compared([run(), run(), last]));
+  const written = (last: ReturnType<typeof run>) =>
+    writeProof(root, {}, compared([run(), run(), last]));
   assert.equal(written(run({ counts: false })).result, 'fail');
   assert.equal(written(run({ fingerprint: { before: 'f', after: 'g' } })).fingerprint, null);
   assert.deepEqual([written(run()).result, written(run()).fingerprint], ['pass', 'f']);
 });
 
 test('a proof run whose seal fails at the end is reported NOT SEALED and does not pass the gate', async (t) => {
-  const opened: object[] = [];
+  const opened: Record<string, object>[] = [];
   const rig = await proofRig(t, {
     door: (_q, state) => {
-      if (state.created === 3) opened.push(state.fake.containers[0].NetworkSettings.Networks);
-      for (const networks of opened) Object.assign(networks, { outside: {} });
+      if (state.created === 3) opened.push(first(state.fake.containers).NetworkSettings.Networks);
+      for (const networks of opened) setField(networks, 'outside', {});
       return { body: {} };
     },
   });
@@ -1520,8 +1559,8 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
       browser: { mode: 'container', image: P, imageId: 'sha256:2', playwright: '1.65.2' },
     }),
   );
-  const marked = (v) => `⟦${v}⟧`;
-  const deep = (v) =>
+  const marked = (v: unknown) => `⟦${String(v)}⟧`;
+  const deep = (v: unknown): unknown =>
     typeof v === 'string'
       ? marked(v)
       : Array.isArray(v)
@@ -1546,7 +1585,7 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
     [false, true],
   );
   // Marks can sit inside marks, so take out the innermost until none are left.
-  const unmarked = (text: string) => {
+  const unmarked = (text: string): string => {
     const less = text.replace(/⟦[^⟦⟧]*⟧/g, '');
     return less === text ? text : unmarked(less);
   };
@@ -1603,7 +1642,8 @@ test('defaults, what is not understood and where the next assignment begins', ()
   assert.deepEqual(names('  # A=secret-value'), []);
   assert.deepEqual(names('A=1 # B=2'), ['A']);
   assert.deepEqual(names('A="x # y" B=2'), ['A', 'B']);
-  const values = (line: string, more) => parseEnv(line, more).map(([, v]) => v);
+  const values = (line: string, more?: Parameters<typeof parseEnv>[1]) =>
+    parseEnv(line, more).map(([, v]) => v);
   assert.ok(!values('A=1 TITLE=Orders service').includes('Orders'));
   for (const line of [
     'env T=abc123def456 node x',

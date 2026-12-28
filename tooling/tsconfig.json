@@ -38,6 +38,7 @@
     "../tests/plugin-files.test.ts",
     "../tests/proof-calls.ts",
     "../tests/proof-gate.test.ts",
+    "../tests/proof-hardening.test.ts",
     "../tests/proof-model.test.ts",
     "../tests/proof-parts.test.ts",
     "../tests/proof-report.test.ts",
