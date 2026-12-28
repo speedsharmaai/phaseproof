@@ -8,14 +8,21 @@ import { describe, judge, normalise } from '../src/sim';
 import { compareScenario } from '../src/sim/io';
 import { parseRunArgs } from '../src/sim';
 import { runOnce, simRun } from '../src/sim/io';
-import { sha256, textValue } from '../src/kernel';
-import { cliAsync, git, tempProject } from './helpers';
-import { HEALTH, edit, request, scenario, simRig } from './sim-run-fake';
+import { setField, sha256, textValue } from '../src/kernel';
+import { git, tempProject } from './helpers';
+import { HEALTH, edit, request, scenario, simRig, type RigOptions } from './sim-run-fake';
+import type { Run } from '../src/sim/compare/captures';
+import type { Verdict } from '../src/sim/compare/verdict';
+import type { NoiseRule } from '../src/sim/environment/manifest-types';
+import { dig, first, must } from './guards';
 
-function fakeRun(t: TestContext, scenarios, counts = true) {
+type Door = NonNullable<RigOptions['door']>;
+
+type Played = { readonly ok?: boolean; readonly caps?: Readonly<Record<string, object>> };
+
+function fakeRun(t: TestContext, played: Readonly<Record<string, Played>>, counts = true): Run {
   const dir = tempProject(t);
-  const record = { run: 'r', role: 'x', counts, why: ['because'], scenarios: [] };
-  for (const [name, { ok = true, caps = {} }] of Object.entries(scenarios)) {
+  const scenarios = Object.entries(played).map(([name, { ok = true, caps = {} }]) => {
     const steps = Object.entries(caps).map(([cap, values], i) => {
       const text = `${JSON.stringify({ capture: values })}\n`;
       mkdirSync(join(dir, name), { recursive: true });
@@ -29,17 +36,46 @@ function fakeRun(t: TestContext, scenarios, counts = true) {
         ...(ok ? {} : { why: 'status' }),
       };
     });
-    record.scenarios.push({
+    return {
       name,
       ok,
       steps: steps.length ? steps : [{ n: 1, ok, why: 'status' }],
-    });
-  }
+      file: `${name}.json`,
+      def: '',
+    };
+  });
+  const record = {
+    at: '',
+    phase: '01',
+    run: 'r',
+    ref: 'head',
+    role: 'x',
+    commit: null,
+    base: null,
+    project: 'p',
+    note: undefined,
+    fingerprint: { before: null, after: null },
+    seal: { start: { sealed: true, probe: null }, end: { sealed: true, reasons: [] } },
+    sim: { before: '', after: '', signed: true },
+    images: {},
+    used: {},
+    counts,
+    why: ['because'],
+    scenarios,
+  };
   return { record, dir };
 }
-const three = (t: TestContext, [a, b, c]) =>
-  [a, b, c].map((v) => fakeRun(t, { s: { caps: { c: v } } }));
-const rule = (extra) => ({ scenario: 's', capture: 'c', field: 'f', rule: 'any-id', ...extra });
+const three = (t: TestContext, values: readonly [object, object, object]): [Run, Run, Run] => {
+  const run = (v: object) => fakeRun(t, { s: { caps: { c: v } } });
+  return [run(values[0]), run(values[1]), run(values[2])];
+};
+const rule = (extra: Partial<NoiseRule> = {}): NoiseRule => ({
+  scenario: 's',
+  capture: 'c',
+  field: 'f',
+  rule: 'any-id',
+  ...extra,
+});
 const ID = '8f14e45f-ceea-4672-9a5b-0d1e5e0c9d11';
 
 test('a sort rule sorts by the field it names, not by the whole item', () => {
@@ -65,7 +101,7 @@ test('an item without the field a sort rule names keeps its place, in either ord
 
 test('longer lists with an item that lacks the field are sorted as they always were', () => {
   // Such an order contradicts itself, so the way the list is sorted decides: Node 26 answers otherwise for toSorted.
-  const before = (items) =>
+  const before = (items: readonly { readonly id?: number }[]) =>
     [...items].sort((a, b) => (JSON.stringify(a.id) < JSON.stringify(b.id) ? -1 : 1));
   const lists = [
     [0, 2, null, 1],
@@ -156,7 +192,12 @@ test('a rule covers exactly its field: an id that moves is not noise once the ru
 
 test('the verdict: a change not listed, a listed one that did not change, noise, failure and a record that cannot count each fail it', (t) => {
   const run = fakeRun(t, {});
-  const row = (name: string, status) => ({ name, status });
+  const row = (name: string, status: Verdict['status']) => ({
+    name,
+    status,
+    changed: [],
+    noisy: [],
+  });
   assert.deepEqual(judge([row('a', 'changed')], ['a'], [run, run, run]), []);
   assert.match(
     textValue(judge([row('a', 'changed')], [], [run])[0]),
@@ -172,7 +213,9 @@ test('the verdict: a change not listed, a listed one that did not change, noise,
   );
   assert.match(textValue(judge([row('a', 'noisy')], [], [run])[0]), /a is noisy/);
   assert.match(
-    textValue(judge([{ ...row('a', 'failed'), note: 'after run: step 2 failed (status)' }], [], [run])[0]),
+    textValue(
+      judge([{ ...row('a', 'failed'), note: 'after run: step 2 failed (status)' }], [], [run])[0],
+    ),
     /a did not pass: after run: step 2/,
   );
   assert.match(
@@ -213,8 +256,8 @@ test('sim run options', () => {
 });
 
 const out = () => {
-  const lines = [];
-  return Object.assign((l) => lines.push(l), { lines });
+  const lines: string[] = [];
+  return { lines, say: (l: string) => lines.push(l) };
 };
 
 test('a head run is tied to its code and its seal, keeps what steps saw in cache/, and puts no body in the record', async (t) => {
@@ -222,7 +265,7 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
   const { record, dir } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'head', images: {}, names: [] },
-    out(),
+    out().say,
   );
   assert.equal(record.counts, true, record.why.join());
   assert.deepEqual(
@@ -233,14 +276,17 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
   assert.equal(record.fingerprint.before, record.fingerprint.after);
   assert.deepEqual(record.images['app']?.how, 'built here from the code as it is');
   assert.equal(record.images['app']?.id, 'sha256:appimg');
-  assert.match(rig.models[0]?.['services'].app.image, /^pp-sim-[0-9a-f]{8}-after-app$/);
+  assert.match(
+    textValue(dig(rig.models[0]?.['services'], 'app', 'image')),
+    /^pp-sim-[0-9a-f]{8}-after-app$/,
+  );
   assert.equal(record.scenarios[0]?.steps[0]?.ok, true);
   const file = join(rig.root, '.phaseproof/runs/sim', `${record.run}.json`);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(record)));
   assert.doesNotMatch(readFileSync(file, 'utf8'), /swordfish|"ok":true,"secret/);
   assert.equal(
     sha256(readFileSync(join(dir, 'health', 'step-1.json'), 'utf8')),
-    record.scenarios[0].steps[0]['hash'],
+    record.scenarios[0]?.steps[0]?.['hash'],
   );
   assert.equal(
     spawnSync('git', ['status', '--porcelain', '--', 'src'], { cwd: rig.root, encoding: 'utf8' })
@@ -252,31 +298,31 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
 
 test('code edited while the run is in progress is recorded as such, and cannot count', async (t) => {
   const rig = await simRig(t);
-  rig.mutate = () => edit(rig.root, 'src/a.js', 'two\n');
+  setField(rig, 'mutate', () => edit(rig.root, 'src/a.js', 'two\n'));
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'head', images: {}, names: [] },
-    out(),
+    out().say,
   );
   assert.equal(record.counts, false);
   assert.deepEqual(record.why, ['code changed during the run']);
   assert.notEqual(record.fingerprint.before, record.fingerprint.after);
   edit(rig.root, 'src/a.js', 'one\n');
   await assert.rejects(
-    () => simRun(rig.bench.env(rig.root), { args: [], out: out() }),
+    () => simRun(rig.bench.env(rig.root), { args: [], out: out().say }),
     /this run cannot count as proof/,
   );
 });
 
 test('a seal that fails while the scenarios run is recorded, with the reason', async (t) => {
   const rig = await simRig(t);
-  rig.mutate = () => {
-    rig.fake.containers[0].NetworkSettings.Networks['extra'] = {};
-  };
+  setField(rig, 'mutate', () => {
+    setField(first(rig.fake.containers).NetworkSettings.Networks, 'extra', {});
+  });
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'head', images: {}, names: [] },
-    out(),
+    out().say,
   );
   assert.deepEqual(
     [record.counts, record.seal.start.sealed, record.seal.end.sealed],
@@ -292,15 +338,15 @@ test('an unapproved phase runs head only, says so, and cannot count; a worktree 
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'head', images: {}, names: [] },
-    o,
+    o.say,
   );
   assert.match(
-    o.lines[0],
+    textValue(o.lines[0]),
     /not approved yet, so this runs the code as it is \(--ref head\) and cannot count as proof/,
   );
   assert.equal(record.counts, false);
   await assert.rejects(
-    () => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out()),
+    () => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out().say),
     /no approval yet, so it has no base commit: only --ref head/,
   );
 });
@@ -310,21 +356,27 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
   edit(rig.root, 'src/a.js', 'newer\n');
   const before = git(rig.root, 'status', '--porcelain', '--', 'src', 'sim', 'phases');
   const inside: number[] = [];
-  rig.mutate = () => {
-    inside[inside.length] = git(rig.root, 'worktree', 'list').trim().split('\n').length;
-  };
+  setField(rig, 'mutate', () => {
+    inside.push(git(rig.root, 'worktree', 'list').trim().split('\n').length);
+  });
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'base', images: {}, names: [] },
-    out(),
+    out().say,
   );
-  const context = rig.models[0]['services'].app.build.context;
+  const context = textValue(dig(rig.models[0]?.['services'], 'app', 'build', 'context'));
   assert.notEqual(context, rig.root);
   assert.match(context, /phaseproof-base-.*tree$/);
-  assert.match(rig.models[0]?.['services'].app.image, /-before-app$/);
-  assert.match(textValue(record.images['app']?.how), /^built here from the base commit [0-9a-f]{12}$/);
+  assert.match(textValue(dig(rig.models[0]?.['services'], 'app', 'image')), /-before-app$/);
+  assert.match(
+    textValue(record.images['app']?.how),
+    /^built here from the base commit [0-9a-f]{12}$/,
+  );
   assert.equal(record.role, 'before');
-  assert.match(textValue(record.note), /old code with the current compose files and the current sim\//);
+  assert.match(
+    textValue(record.note),
+    /old code with the current compose files and the current sim\//,
+  );
   assert.equal(inside.at(-1), 2, 'the worktree existed while the run ran');
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.equal(git(rig.root, 'status', '--porcelain', '--', 'src', 'sim', 'phases'), before);
@@ -334,23 +386,23 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
 
 test('the worktree and the containers are removed when the run fails, and when it is interrupted', async (t) => {
   const rig = await simRig(t);
-  rig.failOn = /create/;
+  setField(rig, 'failOn', /create/);
   await assert.rejects(
-    () => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out()),
+    () => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out().say),
     /could not create the simulation/,
   );
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')));
-  rig.failOn = null;
+  setField(rig, 'failOn', null);
   const treesAtExit: number[] = [];
   const exit = t.mock.method(process, 'exit', () => {
     treesAtExit.push(git(rig.root, 'worktree', 'list').trim().split('\n').length);
   });
-  rig.mutate = () => {
+  setField(rig, 'mutate', () => {
     if (exit.mock.callCount() === 0) process.emit('SIGINT', 'SIGINT');
-  };
-  rig.calls.length = 0;
-  await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out());
+  });
+  rig.calls.splice(0);
+  await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out().say);
   assert.equal(exit.mock.calls[0]?.arguments[0], 130);
   assert.equal(treesAtExit.at(-1), 1, 'the interrupt removed the worktree before it left');
   assert.ok(
@@ -370,7 +422,7 @@ test('a project that is itself a linked git worktree runs, builds its base in an
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'base', images: {}, names: [] },
-    out(),
+    out().say,
   );
   assert.equal(record.counts, true, record.why.join());
   assert.equal(
@@ -387,7 +439,7 @@ test('--before-image uses an existing image by id, refuses one that is not there
       runOnce(
         rig.bench.env(rig.root),
         { ref: 'base', images: { app: 'orders:before' }, names: [] },
-        out(),
+        out().say,
       ),
     /orders:before for app is not present locally/,
   );
@@ -395,20 +447,20 @@ test('--before-image uses an existing image by id, refuses one that is not there
   const { record } = await runOnce(
     rig.bench.env(rig.root),
     { ref: 'base', images: { app: 'orders:before' }, names: [] },
-    out(),
+    out().say,
   );
-  const app = rig.models.at(-1)['services'].app;
+  const app = dig(rig.models.at(-1)?.['services'], 'app');
   assert.deepEqual(
-    [app.image, app.pull_policy, app.build],
+    [dig(app, 'image'), dig(app, 'pull_policy'), dig(app, 'build')],
     ['sha256:supplied', 'never', undefined],
   );
   assert.deepEqual(
     [record.images['app']?.how, record.images['app']?.ref],
     ['image supplied, not built here', 'orders:before'],
   );
-  assert.equal(app.build, undefined);
+  assert.equal(dig(app, 'build'), undefined);
   assert.match(
-    rig.models.at(-1)?.['services'].payments.build.context,
+    textValue(dig(rig.models.at(-1)?.['services'], 'payments', 'build', 'context')),
     /phaseproof-base-.*tree$/,
     'what has no supplied image is built from the base commit',
   );
@@ -420,7 +472,11 @@ test('--before-image uses an existing image by id, refuses one that is not there
   rig.present.add('x:y');
   await assert.rejects(
     () =>
-      runOnce(rig.bench.env(rig.root), { ref: 'base', images: { door: 'x:y' }, names: [] }, out()),
+      runOnce(
+        rig.bench.env(rig.root),
+        { ref: 'base', images: { door: 'x:y' }, names: [] },
+        out().say,
+      ),
     /not built from the repo|not a service/,
   );
 });
@@ -428,8 +484,8 @@ test('--before-image uses an existing image by id, refuses one that is not there
 test('two runs get two records, and a refused run overwrites nothing', async (t) => {
   const rig = await simRig(t);
   const [a, b] = [
-    await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out()),
-    await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out()),
+    await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out().say),
+    await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out().say),
   ];
   assert.notEqual(a.record.run, b.record.run);
   const dir = join(rig.root, '.phaseproof/runs/sim');
@@ -439,7 +495,7 @@ test('two runs get two records, and a refused run overwrites nothing', async (t)
   assert.equal(Object.keys(before).length, 2);
   for (const bad of [['nope'], ['health', 'nope']])
     await assert.rejects(
-      () => runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: bad }, out()),
+      () => runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: bad }, out().say),
       /no such scenario/,
     );
   const refused = await rig.bench.cliAsync(
@@ -459,7 +515,9 @@ test('two runs get two records, and a refused run overwrites nothing', async (t)
 });
 
 test('compare runs before twice and after once and says what changed, field by field; it fails on a change nobody listed', async (t) => {
-  const total = (req, state) => ({ body: { totalCents: state.created >= 3 ? 1002 : 1001 } });
+  const total: Door = (_req, state) => ({
+    body: { totalCents: state.created >= 3 ? 1002 : 1001 },
+  });
   const sc = scenario([
     request('/orders', {
       says: 'Place.',
@@ -478,7 +536,9 @@ test('compare runs before twice and after once and says what changed, field by f
   assert.match(r.out, /1 changed, 1 unchanged, 0 noisy, 0 failed/);
   assert.equal(listed.created, 3);
   assert.deepEqual(
-    listed.models.map((m) => /-(before|after)-app$/.exec(m['services'].app.image)[1]),
+    listed.models.map(
+      (m) => must(/-(before|after)-app$/.exec(textValue(dig(m['services'], 'app', 'image'))))[1],
+    ),
     ['before', 'before', 'after'],
   );
   assert.equal(git(listed.root, 'worktree', 'list').trim().split('\n').length, 1);
@@ -506,7 +566,9 @@ test('compare --before-image for one service still builds the others from the ba
     scenarios: { s: sc },
     door: (req, state) => ({
       body: {
-        v: /phaseproof-base/.test(state.models.at(-1)['services'].payments.build?.context ?? '')
+        v: /phaseproof-base/.test(
+          textValue(dig(state.models.at(-1)?.['services'], 'payments', 'build', 'context') ?? ''),
+        )
           ? 1
           : 2,
       },
@@ -524,7 +586,7 @@ test('compare --before-image for one service still builds the others from the ba
 });
 
 test('compare reports a capture that moves between two runs of the same image as noisy, until a rule covers it', async (t) => {
-  const moving = (req, state) => ({ body: { stamp: `${state.created}` } });
+  const moving: Door = (_req, state) => ({ body: { stamp: `${state.created}` } });
   const sc = scenario([request('/x', { capture: { name: 'c', pick: { stamp: 'json.stamp' } } })]);
   const rig = await simRig(t, { scenarios: { s: sc }, door: moving });
   const r = await rig.bench.cliAsync(rig.root, 'sim', 'compare');

@@ -43,6 +43,7 @@
     "../tests/sim-browser-parts.test.ts",
     "../tests/sim-browser.test.ts",
     "../tests/sim-calls.ts",
+    "../tests/sim-compare.test.ts",
     "../tests/sim-docker-run.test.ts",
     "../tests/sim-docker.test.ts",
     "../tests/sim-env.test.ts",
