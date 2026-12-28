@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attempt, parseJson, readOrDefault, sha256 } from '../../../kernel';
-import { LONG_RECORD, readJson } from '../../../kernel/io';
+import { readJson } from '../../../kernel/io';
 import { driftLines, type Line } from '../../compare/drift-lines';
 import type { Manifest } from '../../environment/manifest-types';
 import { SimRefusal } from '../../environment/refusal';
@@ -38,7 +38,7 @@ const recordsIn = (root: string, online: boolean): readonly RunRecord[] => {
   return names
     .filter((name) => name.endsWith('.json') && !name.startsWith('compare-'))
     .flatMap((name) => {
-      const record = readJson(join(runsDir(root), name), null, LONG_RECORD);
+      const record = readJson(join(runsDir(root), name), null);
       const scenarios = scenariosOf(record, online);
       return scenarios ? [{ record, scenarios }] : [];
     });

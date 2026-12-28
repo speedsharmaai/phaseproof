@@ -1,7 +1,7 @@
 // Which other tools phaseproof was installed for, and the files the install wrote.
 import { existsSync } from 'node:fs';
 import { isRecord } from '../../kernel';
-import { readJson, readText } from '../../kernel/io';
+import { readSettings, readText } from '../../kernel/io';
 import { ppPath } from '../files';
 
 export type HostRecord = {
@@ -17,7 +17,7 @@ export const readHosts = (root: string): HostRecord => {
   if (readText(hostsFile(root)) === null) {
     return { hosts: {}, damaged: existsSync(hostsFile(root)) };
   }
-  const raw = readJson(hostsFile(root), null);
+  const raw = readSettings(hostsFile(root), null);
   const hosts = isRecord(raw) ? raw['hosts'] : null;
   return isRecord(hosts) ? { hosts, damaged: false } : { hosts: {}, damaged: true };
 };

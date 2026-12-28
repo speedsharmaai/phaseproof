@@ -47,7 +47,8 @@ type Stamp = ApproveOptions & { readonly previous: unknown; readonly isLost: boo
 
 // Read before anything is written, so a read that fails leaves the project as it was.
 const standing = (root: string, { phase, newBase, previous }: Stamp) => {
-  const scopeHashNow = scopeHash(root, phase);
+  const scopeHashNow =
+    scopeHash(root, phase) ?? refuse(`the documents of phase ${phase} could not be read`);
   const head = gitHead(root);
   const base = newBase ? head : (field(previous, 'base') ?? field(previous, 'head') ?? head);
   return { scope: scopeHashNow, head, base };

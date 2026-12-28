@@ -1,7 +1,7 @@
 // Why code is closed in this project, or null while it is open.
 import { existsSync } from 'node:fs';
 import { isRecord } from '../../kernel';
-import { readJson } from '../../kernel/io';
+import { readSettings } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile } from '../../phase';
 import {
   changedLocked,
@@ -15,7 +15,7 @@ import {
 import type { Closed } from '../refusal';
 
 const staleScope = (root: string, phase: string): Closed => {
-  const approval = readJson(approvalFile(root, phase), {});
+  const approval = readSettings(approvalFile(root, phase), {});
   const facts = {
     phase,
     isQuick: isRecord(approval) && approval['size'] === 'quick',

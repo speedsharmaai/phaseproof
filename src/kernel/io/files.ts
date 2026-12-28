@@ -23,21 +23,25 @@ export const readText = (file: string): string | null => readOrDefault(() => rea
 export const isOver = (file: string, bytes: number): boolean =>
   readOrDefault(() => statSync(file).size > bytes, false);
 
-// What a person or an agent writes is kilobytes. Parsing cannot be interrupted, and a hook has
-// seconds to answer.
-const MAX_WRITTEN = 5_000_000;
-// The records of a run and the stack map, which only commands read.
-export const LONG_RECORD = 30_000_000;
-
 // Throws for a file that is too long, or nested too deep to be walked.
-export const loadJson = (file: string, maxBytes = MAX_WRITTEN): unknown => {
+export const loadJson = (file: string, maxBytes = Infinity): unknown => {
   const value = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value)) throw new Error('nested too deep');
   return value;
 };
 
-export const readJson = <F>(file: string, fallback: F, maxBytes?: number): unknown =>
-  readOrDefault(() => loadJson(file, maxBytes), fallback);
+// Without a limit: a record of an honest project can list every file it has.
+export const readJson = <F>(file: string, fallback: F): unknown =>
+  readOrDefault(() => loadJson(file), fallback);
+
+// The settings and approvals are kilobytes. The hook reads them before it answers, it has seconds
+// for that, and parsing cannot be interrupted.
+const MAX_SETTINGS = 5_000_000;
+
+export const loadSettings = (file: string): unknown => loadJson(file, MAX_SETTINGS);
+
+export const readSettings = <F>(file: string, fallback: F): unknown =>
+  readOrDefault(() => loadSettings(file), fallback);
 
 export const writeText = (file: string, text: string): void => {
   mkdirSync(dirname(file), { recursive: true });

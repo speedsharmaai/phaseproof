@@ -387,14 +387,15 @@ var readFile = (file, maxBytes = Infinity) => {
 };
 var readText = (file) => readOrDefault(() => readFile(file), null);
 var isOver = (file, bytes) => readOrDefault(() => statSync(file).size > bytes, false);
-var MAX_WRITTEN = 5e6;
-var LONG_RECORD = 3e7;
-var loadJson = (file, maxBytes = MAX_WRITTEN) => {
+var loadJson = (file, maxBytes = Infinity) => {
   const value2 = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value2)) throw new Error("nested too deep");
   return value2;
 };
-var readJson = (file, fallback, maxBytes) => readOrDefault(() => loadJson(file, maxBytes), fallback);
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
+var MAX_SETTINGS = 5e6;
+var loadSettings = (file) => loadJson(file, MAX_SETTINGS);
+var readSettings = (file, fallback) => readOrDefault(() => loadSettings(file), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
   const found2 = attempt(() => statSync(file));
@@ -1156,7 +1157,7 @@ var readHosts = (root2) => {
   if (readText(hostsFile(root2)) === null) {
     return { hosts: {}, damaged: existsSync(hostsFile(root2)) };
   }
-  const raw = readJson(hostsFile(root2), null);
+  const raw = readSettings(hostsFile(root2), null);
   const hosts2 = isRecord(raw) ? raw["hosts"] : null;
   return isRecord(hosts2) ? { hosts: hosts2, damaged: false } : { hosts: {}, damaged: true };
 };
@@ -1177,10 +1178,10 @@ import { join as join4 } from "node:path";
 // src/phase/io/records.ts
 import { existsSync as existsSync2 } from "node:fs";
 import { resolve as resolve3 } from "node:path";
-var loadConfig = (root2) => parseConfig(readJson(ppPath(root2, "config.json"), {}));
-var loadState = (root2) => readJson(ppPath(root2, "state.json"), null);
+var loadConfig = (root2) => parseConfig(readSettings(ppPath(root2, "config.json"), {}));
+var loadState = (root2) => readSettings(ppPath(root2, "state.json"), null);
 var currentPhase = (root2) => phaseOfState(loadState(root2));
-var loadApproval = (root2, phase) => parseApproval(readJson(approvalFile(root2, phase), null));
+var loadApproval = (root2, phase) => parseApproval(readSettings(approvalFile(root2, phase), null));
 var isActive = (root2) => root2 ? existsSync2(ppPath(root2, "state.json")) : false;
 var findRoot = (start4) => {
   if (!start4) return start4;
@@ -1330,7 +1331,7 @@ var lockFile = (root2) => ppPath(root2, "runs", "outside-reviews.lock");
 // src/phase/io/providers/allowed.ts
 var isAllowed = (raw) => isRecord(raw) && isRecord(raw["providers"]);
 var readAllowed = (root2) => {
-  const raw = readJson(allowFile(root2), null);
+  const raw = readSettings(allowFile(root2), null);
   return isAllowed(raw) ? raw : { providers: {} };
 };
 var writeAllowed = (root2, record3) => writeJson(allowFile(root2), record3);
@@ -1402,7 +1403,7 @@ var appendLedger = (root2, entry2) => {
 
 // src/phase/io/providers/load.ts
 var loadProviders = (root2) => {
-  const raw = readJson(ppPath(root2, "config.json"), {});
+  const raw = readSettings(ppPath(root2, "config.json"), {});
   return resolveProviders(isRecord(raw) ? raw[CONFIG_KEYS.providers] : void 0);
 };
 var missing = (root2, provider, env) => {
@@ -1581,7 +1582,7 @@ var assembleRoles = (section, loaded) => {
 
 // src/phase/io/roles/load.ts
 var readRolesSection = (root2) => {
-  const raw = readJson(ppPath(root2, "config.json"), null);
+  const raw = readSettings(ppPath(root2, "config.json"), null);
   return isRecord(raw) && Object.hasOwn(raw, CONFIG_KEYS.roles) ? { present: true, raw: raw[CONFIG_KEYS.roles] } : { present: false };
 };
 var loadRoles = (root2) => assembleRoles(readRolesSection(root2), loadProviders(root2));
@@ -2425,7 +2426,7 @@ var testTampering = (root2, base2, allowList = "") => {
 // src/gate/io/closed.ts
 import { existsSync as existsSync5 } from "node:fs";
 var staleScope = (root2, phase) => {
-  const approval = readJson(approvalFile(root2, phase), {});
+  const approval = readSettings(approvalFile(root2, phase), {});
   const facts4 = {
     phase,
     isQuick: isRecord(approval) && approval["size"] === "quick",
@@ -6591,7 +6592,7 @@ var rolesSigned = (root2, phase, { roles: roles2 }) => {
   return { roles: table2, ...appliedState(root2) };
 };
 var standing = (root2, { phase, newBase, previous }) => {
-  const scopeHashNow = scopeHash(root2, phase);
+  const scopeHashNow = scopeHash(root2, phase) ?? refuse(`the documents of phase ${phase} could not be read`);
   const head = gitHead(root2);
   const base2 = newBase ? head : field(previous, "base") ?? field(previous, "head") ?? head;
   return { scope: scopeHashNow, head, base: base2 };
@@ -8004,7 +8005,7 @@ var writeStubs = (dir, stubs, names2 = []) => {
 // src/sim/io/environment/init.ts
 var COMPOSE_FILES = ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"];
 var readStack = (root2) => {
-  const stack2 = readJson(ppPath(root2, "stack.json"), null, LONG_RECORD);
+  const stack2 = readJson(ppPath(root2, "stack.json"), null);
   const entries2 = propertyOf(stack2, "entries");
   if (!Array.isArray(entries2)) {
     return refuseInit(
@@ -9813,7 +9814,7 @@ var hasCalls = (scenario) => {
 var recordsIn = (root2, online) => {
   const names2 = readOrDefault(() => readdirSync12(runsDir(root2)), []);
   return names2.filter((name) => name.endsWith(".json") && !name.startsWith("compare-")).flatMap((name) => {
-    const record3 = readJson(join38(runsDir(root2), name), null, LONG_RECORD);
+    const record3 = readJson(join38(runsDir(root2), name), null);
     const scenarios = scenariosOf(record3, online);
     return scenarios ? [{ record: record3, scenarios }] : [];
   });
@@ -14565,7 +14566,7 @@ var staleStack = (root2) => {
   const file = ppPath(root2, "stack.json");
   const writtenMs = modifiedMs(file);
   if (writtenMs === null) return { damaged: false, changed: [], deleted: [] };
-  const inputs = inputsOf(readJson(file, null, LONG_RECORD));
+  const inputs = inputsOf(readJson(file, null));
   if (!inputs) return { damaged: true, changed: [], deleted: [] };
   const times2 = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join55(root2, rel)) }));
   return {
@@ -14638,7 +14639,7 @@ var isScenario = (value2) => {
 };
 var isRunId = (value2) => typeof value2 === "string" && RUN_ID2.test(value2);
 var runOf = (root2, id) => {
-  const record3 = readJson(join57(runsDir(root2), `${id}.json`), null, LONG_RECORD);
+  const record3 = readJson(join57(runsDir(root2), `${id}.json`), null);
   if (!isRunRecord(record3)) {
     throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
   }
@@ -14706,7 +14707,7 @@ var checksRead = (root2, phase) => {
   return { run: run3, note: isStale ? "These checks ran before the latest code changes." : null };
 };
 var stackRead = (root2) => {
-  const written3 = field(readJson(ppPath(root2, "stack.json"), null, LONG_RECORD), "entries");
+  const written3 = field(readJson(ppPath(root2, "stack.json"), null), "entries");
   if (Array.isArray(written3)) return written3;
   const scanned2 = attempt(() => scanStack(root2));
   return scanned2.ok ? scanned2.value.entries : [];
@@ -14859,7 +14860,7 @@ var writeZip = (root2, report5) => {
 
 // src/proof/io/command.ts
 var build = (root2, phase, fresh) => {
-  const record3 = readJson(lastCompareFile(root2, phase), null, LONG_RECORD);
+  const record3 = readJson(lastCompareFile(root2, phase), null);
   if (!record3) {
     throw new ReportRefusal(
       `no run is recorded for phase ${phase} yet, so there is nothing to build from. Run phaseproof proof without --no-run`
@@ -15369,7 +15370,7 @@ var repositoryCheck = ({ root: root2, inGit }) => {
 
 // src/install/io/doctor-config.ts
 var parses = (file) => {
-  const read3 = attempt(() => loadJson(file));
+  const read3 = attempt(() => loadSettings(file));
   return read3.ok || field(read3.error, "code") === "ENOENT";
 };
 var isStrings = (value2) => Array.isArray(value2) && value2.every((item) => typeof item === "string");
@@ -15380,7 +15381,7 @@ var configCheck = ({ root: root2 }) => {
       ".phaseproof/config.json cannot be read as JSON (a trailing comma, nested too deep, too long, or not a file), so its checks and doc paths are ignored"
     )
   ];
-  const raw = readJson(file, {}) ?? {};
+  const raw = readSettings(file, {}) ?? {};
   const oddList = (key, rest2) => {
     const value2 = field(raw, key);
     if (value2 === void 0 || isStrings(value2)) return [];
@@ -16616,7 +16617,7 @@ var changedRoles = (section, action, args) => {
 
 // src/cli/io/commands/roles.ts
 var readConfig2 = (file) => {
-  const raw = existsSync27(file) ? readJson(file, void 0) : {};
+  const raw = existsSync27(file) ? readSettings(file, void 0) : {};
   if (!isRecord(raw)) {
     refuse(
       ".phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor"

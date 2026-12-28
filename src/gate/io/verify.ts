@@ -93,7 +93,7 @@ export const verify = (root: string, id: unknown): Changes | null => {
   const file = snapshotFile(folder, root, id);
   if (isLink(file)) return null;
   // It has a line for every changed file, so it may be long.
-  const record = readOrDefault(() => loadJson(file, Infinity), null);
+  const record = readOrDefault(() => loadJson(file), null);
   try {
     const entries = isRecord(record) ? record['entries'] : null;
     return isRecord(record) && Array.isArray(entries) ? compare(root, record, entries) : null;

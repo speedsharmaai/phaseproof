@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../kernel';
-import { LONG_RECORD, readJson } from '../../kernel/io';
+import { readJson } from '../../kernel/io';
 import { ppPath } from '../../phase';
 import { isInsidePath, type Staleness } from '../stale';
 
@@ -24,7 +24,7 @@ export const staleStack = (root: string): Staleness => {
   const file = ppPath(root, 'stack.json');
   const writtenMs = modifiedMs(file);
   if (writtenMs === null) return { damaged: false, changed: [], deleted: [] };
-  const inputs = inputsOf(readJson(file, null, LONG_RECORD));
+  const inputs = inputsOf(readJson(file, null));
   if (!inputs) return { damaged: true, changed: [], deleted: [] };
   const times = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join(root, rel)) }));
   return {

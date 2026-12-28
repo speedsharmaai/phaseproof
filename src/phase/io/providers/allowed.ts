@@ -1,5 +1,5 @@
 import { isRecord } from '../../../kernel';
-import { readJson, writeJson } from '../../../kernel/io';
+import { readSettings, writeJson } from '../../../kernel/io';
 import { settingsHash } from '../../providers/describe';
 import type { Settings } from '../../providers/settings';
 import { allowFile } from './files';
@@ -11,7 +11,7 @@ export type Allowed = { readonly providers: Records; readonly [key: string]: unk
 const isAllowed = (raw: unknown): raw is Allowed => isRecord(raw) && isRecord(raw['providers']);
 
 export const readAllowed = (root: string): Allowed => {
-  const raw = readJson(allowFile(root), null);
+  const raw = readSettings(allowFile(root), null);
   return isAllowed(raw) ? raw : { providers: {} };
 };
 

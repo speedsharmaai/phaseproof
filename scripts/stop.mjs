@@ -131,13 +131,15 @@ var readFile = (file, maxBytes = Infinity) => {
 };
 var readText = (file) => readOrDefault(() => readFile(file), null);
 var isOver = (file, bytes) => readOrDefault(() => statSync(file).size > bytes, false);
-var MAX_WRITTEN = 5e6;
-var loadJson = (file, maxBytes = MAX_WRITTEN) => {
+var loadJson = (file, maxBytes = Infinity) => {
   const value = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value)) throw new Error("nested too deep");
   return value;
 };
-var readJson = (file, fallback, maxBytes) => readOrDefault(() => loadJson(file, maxBytes), fallback);
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
+var MAX_SETTINGS = 5e6;
+var loadSettings = (file) => loadJson(file, MAX_SETTINGS);
+var readSettings = (file, fallback) => readOrDefault(() => loadSettings(file), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
   const found = attempt(() => statSync(file));
@@ -690,10 +692,10 @@ import { join as join3 } from "node:path";
 // src/phase/io/records.ts
 import { existsSync } from "node:fs";
 import { resolve as resolve2 } from "node:path";
-var loadConfig = (root) => parseConfig(readJson(ppPath(root, "config.json"), {}));
-var loadState = (root) => readJson(ppPath(root, "state.json"), null);
+var loadConfig = (root) => parseConfig(readSettings(ppPath(root, "config.json"), {}));
+var loadState = (root) => readSettings(ppPath(root, "state.json"), null);
 var currentPhase = (root) => phaseOfState(loadState(root));
-var loadApproval = (root, phase) => parseApproval(readJson(approvalFile(root, phase), null));
+var loadApproval = (root, phase) => parseApproval(readSettings(approvalFile(root, phase), null));
 var isActive = (root) => root ? existsSync(ppPath(root, "state.json")) : false;
 var findRoot = (start) => {
   if (!start) return start;
@@ -813,7 +815,7 @@ var scopeChanged = (root, phase) => {
 
 // src/phase/io/providers/load.ts
 var loadProviders = (root) => {
-  const raw2 = readJson(ppPath(root, "config.json"), {});
+  const raw2 = readSettings(ppPath(root, "config.json"), {});
   return resolveProviders(isRecord(raw2) ? raw2[CONFIG_KEYS.providers] : void 0);
 };
 
@@ -850,7 +852,7 @@ var assembleRoles = (section, loaded) => {
 
 // src/phase/io/roles/load.ts
 var readRolesSection = (root) => {
-  const raw2 = readJson(ppPath(root, "config.json"), null);
+  const raw2 = readSettings(ppPath(root, "config.json"), null);
   return isRecord(raw2) && Object.hasOwn(raw2, CONFIG_KEYS.roles) ? { present: true, raw: raw2[CONFIG_KEYS.roles] } : { present: false };
 };
 var loadRoles = (root) => assembleRoles(readRolesSection(root), loadProviders(root));
@@ -973,7 +975,7 @@ var codeFingerprint = (root, base) => readFingerprint(root, base).fingerprint;
 // src/gate/io/closed.ts
 import { existsSync as existsSync2 } from "node:fs";
 var staleScope = (root, phase) => {
-  const approval = readJson(approvalFile(root, phase), {});
+  const approval = readSettings(approvalFile(root, phase), {});
   const facts = {
     phase,
     isQuick: isRecord(approval) && approval["size"] === "quick",

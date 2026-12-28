@@ -1,5 +1,5 @@
 import { isRecord } from '../../../kernel';
-import { readJson, resolveProgram } from '../../../kernel/io';
+import { readSettings, resolveProgram } from '../../../kernel/io';
 import { ppPath } from '../../files';
 import { CONFIG_KEYS } from '../../names';
 import { where } from '../../providers/describe';
@@ -8,7 +8,7 @@ import type { Provider } from '../../providers/settings';
 import { allowState } from './allowed';
 
 export const loadProviders = (root: string): Providers => {
-  const raw = readJson(ppPath(root, 'config.json'), {});
+  const raw = readSettings(ppPath(root, 'config.json'), {});
   return resolveProviders(isRecord(raw) ? raw[CONFIG_KEYS.providers] : undefined);
 };
 
