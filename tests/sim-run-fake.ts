@@ -47,7 +47,7 @@ export type Rig = {
   failOn: RegExp | null;
   fake: Fake;
   readonly root: string;
-  readonly fn: FakeCall;
+  readonly fn: (args: readonly string[]) => DockerResult;
   readonly bench: Bench;
 };
 

@@ -9,6 +9,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './e2e/prepare-example.mjs';
 import { imageRef } from '../src/sim';
+import { parsed } from './helpers';
+import { isBoolean, isText, listOfKind, must, shape } from './guards';
+
+const isRecorded = shape({
+  run: isText,
+  counts: isBoolean,
+  browser: shape({ sealed: isBoolean }),
+  seal: shape({ end: shape({ sealed: isBoolean }) }),
+  evidence: listOfKind(shape({ kind: isText, name: isText, file: isText, sha256: isText })),
+});
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const docker = (...args: string[]) =>
@@ -39,7 +49,7 @@ test(
     });
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const runs = join(dir, '.phaseproof/runs/sim');
-    const record = JSON.parse(readFileSync(join(runs, readdirSync(runs)[0]), 'utf8'));
+    const record = parsed(readFileSync(join(runs, must(readdirSync(runs)[0])), 'utf8'), isRecorded);
     const folder = join(dir, '.phaseproof/cache/sim', record.run, 'evidence');
     const files = readdirSync(folder);
     assert.deepEqual(
@@ -50,13 +60,7 @@ test(
       [1, 4],
     );
     assert.ok(
-      statSync(
-        join(
-          folder,
-          files.find((f) => f.endsWith('.webm')),
-        ),
-      ).size >
-        10 * 1024,
+      statSync(join(folder, must(files.find((f) => f.endsWith('.webm'))))).size > 10 * 1024,
     );
     assert.equal(record.evidence.length, 5);
     for (const e of record.evidence)

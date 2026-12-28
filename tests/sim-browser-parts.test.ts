@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { tempProject } from './helpers';
 import { imageRef, browserSpec, usesBrowser, lastChars, mountProblem } from '../src/sim';
 import { isPinned, pinnedOf } from '../src/sim/browser/spec';
-import { referencesFor, createStopper, runBrowser } from '../src/sim/io';
+import { referencesFor, runBrowser, type BrowserContext } from '../src/sim/io';
 import { inContainer, onHost } from '../src/sim/io/browser/container';
 import { textValue } from '../src/kernel';
+import { machineWith } from './sim-calls';
 
 test('the image is named by tag and digest, and only for a pinned release', () => {
   assert.match(
@@ -83,26 +84,23 @@ test('a reference is copied only when its hash and the mode still match', (t) =>
   assert.throws(() => referencesFor(nameless.refs, WANTED, nameless.into), TypeError);
 });
 
-const boxMachine = (root: string, calls, fail) => ({
-  root,
-  stopper: createStopper(() => {}),
-  docker: {
+const boxMachine = (root: string, calls: (string | undefined)[], fail?: string) =>
+  machineWith(root, {
     sync: (args) => {
       calls.push(args[0]);
       return { status: args[0] === fail ? 1 : 0, stdout: '', stderr: 'no' };
     },
     run: async () => ({ status: 0, stdout: '', stderr: '' }),
-  },
-});
+  });
 
 test('the container is removed whatever fails, and a comma in the path is refused before any call', async (t) => {
-  const calls = [];
+  const calls: (string | undefined)[] = [];
   const launch = {
     listed: {},
     raw: 'raw',
     env: {},
     seconds: 1,
-    image: { id: 'i' },
+    image: { id: 'i', ref: 'r', name: 'n' },
     run: 0,
     refsIn: null,
   };
@@ -111,7 +109,7 @@ test('the container is removed whatever fails, and a comma in the path is refuse
     /docker create did not finish \(exit 1\): no/,
   );
   assert.deepEqual(calls, ['create', 'rm']);
-  calls.length = 0;
+  calls.splice(0);
   const comma = join(tempProject(t), 'a,b');
   mkdirSync(comma);
   await assert.rejects(inContainer({ ...launch, machine: boxMachine(comma, calls) }), /comma/);
@@ -121,7 +119,13 @@ test('the container is removed whatever fails, and a comma in the path is refuse
 test('host mode runs the command in sim/browser/ with the output folder of the step', async (t) => {
   const root = tempProject(t);
   mkdirSync(join(root, 'sim/browser'), { recursive: true });
-  const launch = { machine: boxMachine(root, []), raw: 'here', env: { PP_TEST: 'a' }, seconds: 30 };
+  const launch = {
+    machine: boxMachine(root, []),
+    listed: {},
+    raw: 'here',
+    env: { PP_TEST: 'a' },
+    seconds: 30,
+  };
   const ran = await onHost(launch, [
     process.execPath,
     '-e',
@@ -136,14 +140,16 @@ test('what the browser left is kept also when the test then fails', async (t) =>
   const root = tempProject(t);
   mkdirSync(join(root, 'sim/browser'), { recursive: true });
   writeFileSync(join(root, 'sim/browser/a.spec.mjs'), '');
-  const kept = [];
-  const context = {
+  const kept: unknown[] = [];
+  const context: BrowserContext = {
     machine: boxMachine(root, []),
     dir: join(root, 'run'),
     door: { web: 1 },
     listed: {},
+    image: null,
     spec: {
       mode: 'host',
+      version: '1.65.2',
       app: { service: 'web', port: 1 },
       viewports: {},
       first: 'd',

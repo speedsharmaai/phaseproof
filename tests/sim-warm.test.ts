@@ -22,7 +22,7 @@ const isWarmUp = (args: readonly string[]) => args.includes('%{time_total}');
 // Puts `answer` in front of the fake docker for the warm-up requests only, and lists what was called, in order.
 function watch(rig: Rig, answer: (count: number) => DockerResult, clears = true) {
   const seen: string[] = [];
-  const bench = benchOf((args, options) => {
+  const bench = benchOf((args) => {
     if (isWarmUp(args)) {
       seen.push(`warm ${args.at(-1)}`);
       return answer(seen.length);
@@ -31,7 +31,7 @@ function watch(rig: Rig, answer: (count: number) => DockerResult, clears = true)
       seen.push('journal cleared');
       if (!clears) return reply('', 1);
     }
-    return rig.fn(args, options);
+    return rig.fn(args);
   });
   return { seen, bench };
 }
