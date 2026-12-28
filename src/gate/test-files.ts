@@ -1,13 +1,15 @@
 // Which files count as tests, by their name and place.
+// Those that name a folder look at the ending first: a path can repeat the folder's name.
 const TEST_FILE = [
-  /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,
+  /\.(?=(c|m)?[jt]sx?$)(?<=(^|\/)(tests?|__tests__|spec)\/.+\.)/,
   /\.(test|spec|cy)\.(c|m)?[jt]sx?$/,
   /_(test|spec)\.(c|m)?[jt]sx?$/,
-  /(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.py$/,
+  /\.(?=py$)(?<=(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.)/,
   /_test\.go$/,
-  /(^|\/)(spec|test)\/.+\.rb$|_(spec|test)\.rb$/,
-  /(^|\/)tests\/.+\.rs$/,
-  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$|(^|\/)src\/test\/.+\.(java|kt)$/,
+  /\.(?=rb$)(?<=(^|\/)(spec|test)\/.+\.)|_(spec|test)\.rb$/,
+  /\.(?=rs$)(?<=(^|\/)tests\/.+\.)/,
+  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$/,
+  /\.(?=(java|kt)$)(?<=(^|\/)src\/test\/.+\.)/,
 ];
 const NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
 

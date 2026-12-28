@@ -9,6 +9,7 @@ import {
   configChanged,
   configWhat,
   currentPhase,
+  loadApproval,
   scopeChanged,
 } from '../../phase/io';
 import type { Closed } from '../refusal';
@@ -36,7 +37,8 @@ const sinceApproval = (root: string, phase: string): Closed | null => {
 export const closedState = (root: string): Closed | null => {
   const phase = currentPhase(root);
   if (!phase) return { kind: 'no-phase', facts: {} };
-  if (!existsSync(approvalFile(root, phase))) return { kind: 'not-approved', facts: { phase } };
+  // An approval that is there and cannot be read says nothing about what was approved.
+  if (!loadApproval(root, phase)) return { kind: 'not-approved', facts: { phase } };
   if (existsSync(blockFile(root, phase))) return { kind: 'blocked', facts: { phase } };
   return sinceApproval(root, phase);
 };

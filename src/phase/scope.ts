@@ -32,14 +32,17 @@ const entries = (text: string | null | undefined, name: string): readonly Entry[
   }));
 };
 
+// "src/a.js (the reason)" names src/a.js. The note runs from the first bracket after a space to the
+// end of the line.
+const withoutNote = (value: string): string => {
+  if (!value.endsWith(')')) return value;
+  const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
+  const space = value.slice(from).search(/\s\(/);
+  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+};
+
 const cleanPath = (value: string): string =>
-  value
-    .trim()
-    .replace(/^`|`$/g, '')
-    .replace(/\s+\(.*\)$/, '')
-    .replace(/^`|`$/g, '')
-    .replace(/^\.\//, '')
-    .trim();
+  withoutNote(value.trim().replace(/^`|`$/g, '')).replace(/^`|`$/g, '').replace(/^\.\//, '').trim();
 
 const isSomething = (value: string): boolean => Boolean(value) && value.toLowerCase() !== 'none';
 

@@ -1,8 +1,8 @@
 // Writes what was planned and records it, or puts back everything it wrote.
 import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { attempt, canonicalJson, field, sha256 } from '../../kernel';
-import { readText, writeJson } from '../../kernel/io';
+import { jsonText, readText } from '../../kernel/io';
 import { HOST_PLACES } from '../../phase';
 import { hostsFile, PLUGIN_ROOT } from '../../phase/io';
 import { agentsSection } from '../codex-skill';
@@ -16,6 +16,8 @@ import {
 import { addedKeys, mergeHooks } from '../merge';
 import { missingDirs } from './paths';
 import type { Planned } from './plan';
+
+type Write = (file: string, text: string) => void;
 
 type Wanted = { readonly groups: Groups; readonly spec: HostSpec };
 type Content = { readonly text: string; readonly entry: object };
@@ -51,31 +53,37 @@ const contentOf = (file: Planned, before: string | null, wanted: Wanted): Conten
 
 // What has been written so far, which a failure halfway has to take back. It is the one place that
 // changes while an install runs.
-const createJournal = (root: string) => {
-  const written: { readonly path: string; readonly before: string | null }[] = [];
+const createJournal = (root: string, write: Write) => {
+  const written: { readonly file: string; readonly before: string | null }[] = [];
   const dirs: string[] = [];
   const files: object[] = [];
   return {
     madeDir: (folder: string): void => {
       dirs.push(folder);
     },
-    wrote: (path: string, before: string | null, entry: object): void => {
-      written.push({ path, before });
-      files.push({ path, ...entry });
+    // Noted before the write: one that fails can already have emptied the file.
+    write: (file: string, before: string | null, text: string): void => {
+      written.push({ file, before });
+      write(file, text);
+    },
+    wrote: (entry: object): void => {
+      files.push(entry);
     },
     record: (): { readonly files: readonly object[]; readonly dirs: readonly string[] } => ({
       files,
       dirs,
     }),
-    undo: (): void => {
-      for (const { path, before } of [...written].reverse()) {
+    // Gives the files that could not be put back. Each is tried, whatever became of the others.
+    undo: (): readonly string[] => {
+      const lost = [...written].reverse().filter(({ file, before }) => {
         // The write that failed may not have touched the file, or be allowed to.
-        if (readText(join(root, path)) === before) continue;
-        if (before === null) rmSync(join(root, path), { force: true });
-        else writeFileSync(join(root, path), before);
-      }
+        if (readText(file) === before) return false;
+        if (before === null) return !attempt(() => rmSync(file, { force: true })).ok;
+        return !attempt(() => write(file, before)).ok;
+      });
       // A folder that holds something else by now stays.
       for (const folder of [...dirs].reverse()) attempt(() => rmdirSync(join(root, folder)));
+      return lost.map(({ file }) => relative(root, file));
     },
   };
 };
@@ -90,9 +98,8 @@ const writeOne = (root: string, file: Planned, { journal, wanted }: Writing): vo
     mkdirSync(join(root, folder));
     journal.madeDir(folder);
   }
-  // Noted first: a write that fails can already have emptied the file.
-  journal.wrote(file.path, before, { ...entry, after: sha256(text) });
-  writeFileSync(absolute, text);
+  journal.write(absolute, before, text);
+  journal.wrote({ path: file.path, ...entry, after: sha256(text) });
 };
 
 export type Install = {
@@ -101,18 +108,29 @@ export type Install = {
   readonly hosts: Readonly<Record<string, unknown>>;
 };
 
-export const writeHost = (root: string, { host, files, hosts }: Install): void => {
+const undone = (lost: readonly string[]): string =>
+  lost.length
+    ? `These files could not be put back: ${lost.join(', ')}`
+    : 'Everything written so far was put back';
+
+export const writeHost = (
+  root: string,
+  { host, files, hosts }: Install,
+  write: Write = writeFileSync,
+): void => {
   const groups = host === 'codex' ? codexGroups(PLUGIN_ROOT) : installGroups(host, PLUGIN_ROOT);
   const wanted: Wanted = { groups, spec: HOST_PLACES[host] };
   const installedAt = new Date().toISOString();
-  const journal = createJournal(root);
+  const journal = createJournal(root, write);
   try {
     for (const file of files) writeOne(root, file, { journal, wanted });
     const record = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
-    writeJson(hostsFile(root), { hosts: { ...hosts, [host]: record } });
+    const recordFile = hostsFile(root);
+    mkdirSync(dirname(recordFile), { recursive: true });
+    const text = jsonText({ hosts: { ...hosts, [host]: record } });
+    journal.write(recordFile, readText(recordFile), text);
   } catch (error) {
-    journal.undo();
-    const why = field(error, 'message');
-    throw new Error(`${why}. Everything written so far was put back`, { cause: error });
+    const lost = journal.undo();
+    throw new Error(`${field(error, 'message')}. ${undone(lost)}`, { cause: error });
   }
 };

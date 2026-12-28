@@ -1,6 +1,6 @@
 export { setField } from './fields';
 export { sha256 } from './hashing';
-export { canonicalJson, isOneOf, isRecord, isTooDeep, parseJson } from './json';
+export { canonicalJson, isOneOf, isRecord, parseJson } from './json';
 export { visibleText } from './markdown';
 export {
   deepestResolved,

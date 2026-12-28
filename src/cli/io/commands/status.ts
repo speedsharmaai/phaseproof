@@ -19,6 +19,7 @@ import {
   configChanged,
   configWhat,
   installedHosts,
+  loadApproval,
   loadRoles,
   lockedTests,
   phaseDir,
@@ -54,7 +55,7 @@ const standingLines = (root: string, phase: string): string[] => {
   const docs = verdictOf(root, phase, 'docs');
   const code = verdictOf(root, phase, 'code');
   const run = readJson(runFile(root, phase), null);
-  const isApproved = existsSync(approvalFile(root, phase));
+  const isApproved = loadApproval(root, phase) !== null;
   const size = field(readJson(approvalFile(root, phase), {}), 'size');
   const checks = run ? (hasPassed(field(run, 'results')) ? 'pass' : 'failing') : 'not run';
   return [

@@ -4,7 +4,9 @@ import { fieldsOf, fileAt, parseMessage, type Answer, type Decision, type HostCa
 export const name = 'codex';
 
 // Rust's trim removes U+0085 and the Unicode spaces; JavaScript's does not remove U+0085.
-const EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
+const EDGE = /^[\s\u0085]+|(?<![\s\u0085])[\s\u0085]+$/g;
+// The same spaces without the line breaks: a patch can start with any number of empty lines.
+const BEGIN = /^(?:(?![\n\r\u2028\u2029])[\s\u0085])*\*\*\* Begin Patch/m;
 const HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 const FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 
@@ -19,7 +21,7 @@ const pathIn = (line: string): string => {
 export const patchPaths = (text: unknown): string[] | null => {
   if (typeof text !== 'string') return null;
   const paths = text.split(/\r?\n/).map(pathIn).filter(Boolean);
-  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text) ? paths : null;
+  return paths.length && BEGIN.test(text) ? paths : null;
 };
 
 export const read = (raw: string): HostCall => {

@@ -104,7 +104,7 @@ export const askHttp = async (provider: HttpProvider, question: Question): Promi
   if (keyEnv && !key) {
     throw new Error(`the environment variable ${keyEnv} is not set, so nothing was sent`);
   }
-  const url = `${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const url = `${provider.baseUrl.replace(/(?<!\/)\/+$/, '')}/chat/completions`;
   const answer = await sendTwice(provider, { url, key }, question);
   // A server may repeat the key in what it says.
   const shown = key ? answer.body.split(key).join('***') : answer.body;

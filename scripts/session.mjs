@@ -103,10 +103,15 @@ var toLf = (text) => text.replace(/\r\n/g, "\n");
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => {
-  const found = attempt(() => parseJson(readFileSync(file, "utf8")));
-  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+var MAX_JSON_LENGTH = 1e7;
+var loadJson = (file) => {
+  const text = readFileSync(file, "utf8");
+  if (text.length > MAX_JSON_LENGTH) throw new Error("too long");
+  const value = parseJson(text);
+  if (isTooDeep(value)) throw new Error("nested too deep");
+  return value;
 };
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 
 // src/kernel/io/links.ts
@@ -231,7 +236,13 @@ var entries = (text, name) => {
     bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
   }));
 };
-var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var withoutNote = (value) => {
+  if (!value.endsWith(")")) return value;
+  const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
+  const space = value.slice(from).search(/\s\(/);
+  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+};
+var cleanPath = (value) => withoutNote(value.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
 var scopeList = (text, name) => entries(text, name).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text, name) => {
@@ -843,7 +854,7 @@ var sinceApproval = (root, phase) => {
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync2(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root, phase)) return { kind: "not-approved", facts: { phase } };
   if (existsSync2(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };

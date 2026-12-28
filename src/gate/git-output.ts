@@ -32,7 +32,7 @@ export const treeEntries = (output: string): TreeEntry[] =>
 export const plusPath = (line: string): string | null => {
   const written = line.slice(4);
   if (!written.startsWith('"')) return sideB(written.replace(/\t$/, ''));
-  const unquoted = attempt(() => parseJson(written.replace(/\t.*$/, '')));
+  const unquoted = attempt(() => parseJson(written.split('\t', 1)[0] ?? ''));
   return unquoted.ok && typeof unquoted.value === 'string' ? sideB(unquoted.value) : null;
 };
 

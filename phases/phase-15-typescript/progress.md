@@ -146,8 +146,11 @@ A pull request of its own, `fix/damaged-input`, because the sections above chang
 
 Fixed from the notes above: the word `undefined` after a lone backslash, a folder with a one-letter name, and a `facts.json` that holds a single value.
 
+Found by the review of that pull request and fixed there too: patterns that start over from every space, bracket or `@` of a long line. Every pattern in `src/` was timed on 40,000 repeated characters, and those the hook can reach take one pass now.
+
 Left as they are:
 
+- The same kind of pattern in `src/stack/readers/` and `src/sim/scenarios/spec.ts`, which cut a comment off a line. Only commands read those files, and a command has no time limit.
 - A `<<<` with nothing after it still marks a later word. The effect is that the command is read more strictly, so it does no harm.
 - An uninstall stopped half way by a full disk leaves what it had not reached. Running it again finishes the job.
 - A Codex patch that names thousands of files takes about 40% longer than in 1.0.3. At that size both are far from an ordinary patch.

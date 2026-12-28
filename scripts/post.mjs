@@ -107,16 +107,22 @@ var endWithNewline = (text2) => text2 && !text2.endsWith("\n") ? `${text2}
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => {
-  const found = attempt(() => parseJson(readFileSync(file, "utf8")));
-  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+var MAX_JSON_LENGTH = 1e7;
+var loadJson = (file) => {
+  const text2 = readFileSync(file, "utf8");
+  if (text2.length > MAX_JSON_LENGTH) throw new Error("too long");
+  const value = parseJson(text2);
+  if (isTooDeep(value)) throw new Error("nested too deep");
+  return value;
 };
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text2) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text2);
 };
-var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
-`);
+var jsonText = (data) => `${JSON.stringify(data, null, 2)}
+`;
+var writeJson = (file, data) => writeText(file, jsonText(data));
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 var canTakeLine = (file) => {
   const found = attempt(() => lstatSync(file).isFile());
@@ -191,7 +197,7 @@ var padPhase = (id) => {
 var inStateDir = (relativePath) => {
   const [segment = ""] = relativePath.split("/");
   const [stem = ""] = foldName(segment).split(":");
-  const name6 = stem.replace(/[. ]+$/, "");
+  const name6 = stem.replace(/(?<![. ])[. ]+$/, "");
   return name6 === DIR || /^phasep~\d+$/.test(name6);
 };
 
@@ -268,7 +274,13 @@ var entries = (text2, name6) => {
     bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
   }));
 };
-var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var withoutNote = (value) => {
+  if (!value.endsWith(")")) return value;
+  const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
+  const space = value.slice(from).search(/\s\(/);
+  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+};
+var cleanPath = (value) => withoutNote(value.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
 var scopeList = (text2, name6) => entries(text2, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text2, name6) => {
@@ -1298,7 +1310,7 @@ var sinceApproval = (root, phase) => {
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync4(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root, phase)) return { kind: "not-approved", facts: { phase } };
   if (existsSync4(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
@@ -1432,7 +1444,8 @@ __export(codex_exports, {
   read: () => read
 });
 var name = "codex";
-var EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
+var EDGE = /^[\s\u0085]+|(?<![\s\u0085])[\s\u0085]+$/g;
+var BEGIN = /^(?:(?![\n\r\u2028\u2029])[\s\u0085])*\*\*\* Begin Patch/m;
 var HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 var FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 var pathIn = (line) => {
@@ -1443,7 +1456,7 @@ var pathIn = (line) => {
 var patchPaths = (text2) => {
   if (typeof text2 !== "string") return null;
   const paths = text2.split(/\r?\n/).map(pathIn).filter(Boolean);
-  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text2) ? paths : null;
+  return paths.length && BEGIN.test(text2) ? paths : null;
 };
 var read = (raw2) => {
   const { input, fields } = parseMessage(raw2);

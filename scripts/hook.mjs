@@ -100,16 +100,22 @@ var endWithNewline = (text3) => text3 && !text3.endsWith("\n") ? `${text3}
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => {
-  const found = attempt(() => parseJson(readFileSync(file, "utf8")));
-  return found.ok && !isTooDeep(found.value) ? found.value : fallback;
+var MAX_JSON_LENGTH = 1e7;
+var loadJson = (file) => {
+  const text3 = readFileSync(file, "utf8");
+  if (text3.length > MAX_JSON_LENGTH) throw new Error("too long");
+  const value = parseJson(text3);
+  if (isTooDeep(value)) throw new Error("nested too deep");
+  return value;
 };
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text3) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text3);
 };
-var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
-`);
+var jsonText = (data) => `${JSON.stringify(data, null, 2)}
+`;
+var writeJson = (file, data) => writeText(file, jsonText(data));
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 var canTakeLine = (file) => {
   const found = attempt(() => lstatSync(file).isFile());
@@ -206,7 +212,7 @@ var padPhase = (id) => {
 var inStateDir = (relativePath) => {
   const [segment = ""] = relativePath.split("/");
   const [stem = ""] = foldName(segment).split(":");
-  const name6 = stem.replace(/[. ]+$/, "");
+  const name6 = stem.replace(/(?<![. ])[. ]+$/, "");
   return name6 === DIR || /^phasep~\d+$/.test(name6);
 };
 
@@ -282,7 +288,13 @@ var entries = (text3, name6) => {
     bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
   }));
 };
-var cleanPath = (value) => value.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var withoutNote = (value) => {
+  if (!value.endsWith(")")) return value;
+  const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
+  const space = value.slice(from).search(/\s\(/);
+  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+};
+var cleanPath = (value) => withoutNote(value.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
 var scopeList = (text3, name6) => entries(text3, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text3, name6) => {
@@ -1092,14 +1104,15 @@ var statusPaths = (output) => {
 
 // src/gate/test-files.ts
 var TEST_FILE = [
-  /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,
+  /\.(?=(c|m)?[jt]sx?$)(?<=(^|\/)(tests?|__tests__|spec)\/.+\.)/,
   /\.(test|spec|cy)\.(c|m)?[jt]sx?$/,
   /_(test|spec)\.(c|m)?[jt]sx?$/,
-  /(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.py$/,
+  /\.(?=py$)(?<=(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.)/,
   /_test\.go$/,
-  /(^|\/)(spec|test)\/.+\.rb$|_(spec|test)\.rb$/,
-  /(^|\/)tests\/.+\.rs$/,
-  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$|(^|\/)src\/test\/.+\.(java|kt)$/
+  /\.(?=rb$)(?<=(^|\/)(spec|test)\/.+\.)|_(spec|test)\.rb$/,
+  /\.(?=rs$)(?<=(^|\/)tests\/.+\.)/,
+  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$/,
+  /\.(?=(java|kt)$)(?<=(^|\/)src\/test\/.+\.)/
 ];
 var NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
 var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
@@ -1290,7 +1303,7 @@ var sinceApproval = (root, phase) => {
 var closedState = (root) => {
   const phase = currentPhase(root);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync5(approvalFile(root, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root, phase)) return { kind: "not-approved", facts: { phase } };
   if (existsSync5(blockFile(root, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root, phase);
 };
@@ -1390,8 +1403,9 @@ var createCollector = () => {
 // src/gate/shell/programs.ts
 var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh"]);
 var PREFIXES = /* @__PURE__ */ new Set(["sudo", "doas", "env", "command", "exec", "nohup", "time", "nice"]);
-var DASH_C = /^-[a-z]*c[a-z]*$/i;
-var nameOf = (word) => (word.replace(/#.*$/, "").replace(/@[^/]*$/, "").split("/").pop() ?? "").replace(/\.(mjs|js|cmd|exe|git)$/i, "").toLowerCase();
+var DASH_C = /^-(?=[a-z]*$)[a-z]*c/i;
+var MARK = /(?<!.)([^#\n\r\u2028\u2029]*)#.*$/;
+var nameOf = (word) => (word.replace(MARK, "$1").split("/").pop() ?? "").replace(/@[\s\S]*$/, "").replace(/\.(mjs|js|cmd|exe|git)$/i, "").toLowerCase();
 var isPhaseproof = (word) => nameOf(word) === "phaseproof";
 var lastPart = (word) => (word.split("/").pop() ?? "").toLowerCase();
 var otherwise = (words, at, seen) => {
@@ -1868,7 +1882,8 @@ __export(codex_exports, {
   read: () => read2
 });
 var name = "codex";
-var EDGE = /^[\s\u0085]+|[\s\u0085]+$/g;
+var EDGE = /^[\s\u0085]+|(?<![\s\u0085])[\s\u0085]+$/g;
+var BEGIN = /^(?:(?![\n\r\u2028\u2029])[\s\u0085])*\*\*\* Begin Patch/m;
 var HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to):(?:[ \t](.*))?$/;
 var FRAME = /^\*\*\* (Begin Patch|End Patch|End of File)\s*$/;
 var pathIn = (line) => {
@@ -1879,7 +1894,7 @@ var pathIn = (line) => {
 var patchPaths = (text3) => {
   if (typeof text3 !== "string") return null;
   const paths = text3.split(/\r?\n/).map(pathIn).filter(Boolean);
-  return paths.length && /^[\s\u0085]*\*\*\* Begin Patch/m.test(text3) ? paths : null;
+  return paths.length && BEGIN.test(text3) ? paths : null;
 };
 var read2 = (raw2) => {
   const { input, fields } = parseMessage(raw2);

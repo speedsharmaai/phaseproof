@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { ownerAction } from './internals/lib/owner.mjs';
-import { visibleText } from './internals/kernel/index.mjs';
+import { isSkipLine } from './internals/lib/tests-guard.mjs';
+import { planFor, writeHost } from './internals/lib/install.mjs';
 import { loadRuns } from './internals/proof/index.mjs';
 import { onlineSetup } from './internals/lib/sim/online.mjs';
 import { runProgram } from './internals/sim/environment.mjs';
@@ -11,18 +15,27 @@ import { removeComposeFiles } from './internals/sim/run.mjs';
 import { simDrift } from './internals/lib/sim/drift.mjs';
 import { stepFound } from './internals/sim/scenarios.mjs';
 import { judge } from './internals/lib/decide.mjs';
-import { cli, cliAsync, commitAll, fakeTool, gitProject, put, tempProject } from './helpers';
+import { cli, cliAsync, commitAll, fakeTool, gitProject, put, readAll, tempProject } from './helpers';
 
-// Installed hooks have a time limit, and one that runs out of it lets the call through.
-const isQuick = (run: () => void): boolean => {
-  const from = performance.now();
-  run();
-  return performance.now() - from < 5000;
+// Installed hooks have a time limit, and one that runs out of it lets the call through. So these
+// start the real hook with the shortest limit any tool gives it.
+const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
+const hookAnswer = (root: string, tool_name: string, tool_input: object, ...host: string[]): string => {
+  const input = JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_name, tool_input });
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: '' };
+  const r = spawnSync(process.execPath, [HOOK, ...host], { input, env, encoding: 'utf8', timeout: 10_000 });
+  assert.equal(r.error, undefined);
+  return r.stdout;
 };
+// The same limit for a single function. It ends a pattern that would go on for hours.
+const inTime = (run: () => unknown): unknown => runInNewContext('run()', { run }, { timeout: 10_000 });
+
+const writeAnswer = (root: string): string => hookAnswer(root, 'Write', { file_path: join(root, 'src/a.js'), content: 'x' });
 
 const nested = (levels: number): string => `${'['.repeat(levels)}${']'.repeat(levels)}`;
 const CONFIG = '.phaseproof/config.json';
 const APPROVAL = '.phaseproof/approvals/phase-01.json';
+const HOSTS = '.phaseproof/approvals/hosts.json';
 
 const isWriteAllowed = (root: string): boolean => judge({ root, write: ['src/a.js'] }).allow;
 
@@ -46,15 +59,81 @@ test('a config nested too deep to walk counts as broken, so the approval no long
   }
 });
 
-test('a scope full of comments inside comments is read in time', () => {
-  const deep = `${'<!'.repeat(75_000)}<!---->${'---->'.repeat(75_000)}`;
-  assert.ok(isQuick(() => visibleText(`a${deep}b`)));
+test('a scope with a very long run of the same characters does not hold the hook up', (t) => {
+  const root = gitProject(t);
+  const lines = [
+    `a${'<!'.repeat(75_000)}<!---->${'---->'.repeat(75_000)}b`,
+    `**Locked tests:** a${' '.repeat(200_000)}b`,
+    `**Locked tests:** a${' ('.repeat(200_000)}`,
+  ];
+  for (const line of lines) {
+    put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n${line}\n`);
+    assert.match(writeAnswer(root), /phase 01 is not approved/, line.slice(0, 30));
+  }
 });
 
-test('an owner-only action behind a long run of the same words is found in time', () => {
-  const padding = 'node phaseproof.mjs sim '.repeat(20_000);
-  assert.ok(isQuick(() => assert.equal(ownerAction(padding), null)));
-  assert.ok(isQuick(() => assert.equal(ownerAction(`${padding}; node phaseproof.mjs sim run --online`), 'sim run --online')));
+test('a command with a very long run of the same characters is still read', (t) => {
+  const root = gitProject(t);
+  // Longer commands are not taken apart, and what stands inside brackets is read once per bracket.
+  const inside = (words: string): string => `${'$('.repeat(10)}${words}${')'.repeat(10)}; npx phaseproof approve 01`;
+  const commands = [
+    `${'node phaseproof.mjs sim '.repeat(20_000)}; node phaseproof.mjs sim run --online`,
+    inside(`${'@'.repeat(60_000)}/`),
+    inside(`'${'#'.repeat(60_000)}\n'`),
+    inside(`sh -${'c'.repeat(60_000)}1`),
+  ];
+  for (const command of commands) {
+    assert.match(hookAnswer(root, 'Bash', { command }), /"deny"/, command.slice(0, 40));
+  }
+  assert.equal(inTime(() => ownerAction('node phaseproof.mjs sim '.repeat(20_000))), null);
+});
+
+test('a patch with very long lines, empty lines or paths is still read', (t) => {
+  const root = gitProject(t);
+  assert.equal(cli(root, 'install', 'codex').code, 0);
+  const starts = [
+    `*** Begin Patch\n*** Add File: docs/b.md\n+a${' '.repeat(300_000)}b`,
+    `${'\n'.repeat(300_000)}*** Begin Patch`,
+    `*** Begin Patch\n*** Add File: ${'tests/'.repeat(60_000)}b.md\n+x`,
+    `*** Begin Patch\n*** Add File: ${' '.repeat(200_000)}b/c.md\n+x`,
+  ];
+  for (const start of starts) {
+    const command = `${start}\n*** Add File: src/a.js\n+x\n*** End Patch`;
+    const said = hookAnswer(root, 'apply_patch', { command }, '--host', 'codex');
+    assert.match(said, /phase 01 is not approved/, start.slice(0, 50));
+  }
+});
+
+test('a line that switches tests off is found behind any number of brackets', () => {
+  const cases = [
+    ['a.test.js', '{ ', "{ skip: true"],
+    ['a.test.js', '{', '} { a, only: true'],
+    ['ATest.java', '@Test(', '@Test(a @B, enabled = false'],
+    ['ATests.swift', '@Test(', '@Test("x", .disabled'],
+  ] as const;
+  for (const [file, padding, skip] of cases) {
+    assert.equal(inTime(() => isSkipLine(file, padding.repeat(200_000))), false, padding);
+    assert.equal(inTime(() => isSkipLine(file, `${padding.repeat(200_000)}${skip}`)), true, skip);
+  }
+  assert.equal(isSkipLine('a.test.js', '{ a } skip: true'), false);
+  assert.equal(isSkipLine('ATest.java', '@Test(a) enabled = false'), false);
+});
+
+test('an approval that cannot be read leaves code closed', (t) => {
+  for (const damaged of ['{', '[]', '', `{"size":"full","x":${nested(1001)}}`]) {
+    const root = approved(t);
+    assert.equal(isWriteAllowed(root), true);
+    put(root, APPROVAL, damaged);
+    assert.equal(isWriteAllowed(root), false, damaged.slice(0, 20));
+    assert.match(cli(root, 'status').out, /approved\s+no/);
+  }
+});
+
+test('a config longer than any real one counts as broken, before it is parsed', (t) => {
+  const root = approved(t);
+  put(root, CONFIG, `{"checks":["true"],"x":[${'[],'.repeat(3_500_000)}[]]}`);
+  assert.match(writeAnswer(root), /config\.json changed after phase 01 was approved/);
+  assert.match(cli(root, 'doctor').out, /config\.json cannot be read as JSON .*too long/);
 });
 
 test('the flag counts only in the command that runs the script', () => {
@@ -197,4 +276,33 @@ test('an install stopped by a file it may not write puts the others back', { ski
   assert.equal(r.code, 1);
   assert.equal(readFileSync(rules, 'utf8'), 'mine\n');
   for (const left of ['.codex', '.agents', '.phaseproof/approvals/hosts.json']) assert.equal(existsSync(join(root, left)), false, left);
+});
+
+test('an install whose write fails half way puts every file back, and names one it cannot', (t) => {
+  const root = gitProject(t);
+  put(root, 'AGENTS.md', 'mine\n');
+  assert.equal(cli(root, 'install', 'gemini').code, 0);
+  const held = (): string => readAll(root);
+  const before = held();
+  const { hosts } = JSON.parse(readFileSync(join(root, HOSTS), 'utf8'));
+  const install = { host: 'codex', files: planFor(root, 'codex'), hosts } as const;
+  const emptied = (file: string): never => {
+    writeFileSync(file, '');
+    throw new Error('the disk is full');
+  };
+  const targets = [...install.files.map(({ path }) => path), HOSTS];
+  for (const target of targets) {
+    const failed: string[] = [];
+    const failsOnce = (file: string, text: string): void => {
+      if (failed.length || file !== join(root, target)) return writeFileSync(file, text);
+      failed.push(file);
+      emptied(file);
+    };
+    assert.throws(() => writeHost(root, install, failsOnce), /the disk is full\. Everything written so far was put back/, target);
+    assert.equal(held(), before, target);
+  }
+  const failsAlways = (file: string, text: string): void => (file === join(root, HOSTS) ? emptied(file) : writeFileSync(file, text));
+  assert.throws(() => writeHost(root, install, failsAlways), /could not be put back: .*hosts\.json$/);
+  assert.equal(readFileSync(join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.equal(existsSync(join(root, '.codex')), false);
 });

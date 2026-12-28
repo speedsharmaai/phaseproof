@@ -176,7 +176,7 @@ var urlForms = (secret) => {
   ];
 };
 var htmlForm = (secret) => secret.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-var urlSafe = (base64) => base64.replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+var urlSafe = (base64) => base64.replaceAll("+", "-").replaceAll("/", "_").replace(/(?<!=)=+$/, "");
 var base64At = (bytes, offset) => {
   const whole = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64");
   const first2 = Math.ceil(offset * 8 / 6);
@@ -376,16 +376,22 @@ var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 var readText = (file) => readOrDefault(() => readFileSync(file, "utf8"), null);
-var readJson = (file, fallback) => {
-  const found2 = attempt(() => parseJson(readFileSync(file, "utf8")));
-  return found2.ok && !isTooDeep(found2.value) ? found2.value : fallback;
+var MAX_JSON_LENGTH = 1e7;
+var loadJson = (file) => {
+  const text = readFileSync(file, "utf8");
+  if (text.length > MAX_JSON_LENGTH) throw new Error("too long");
+  const value2 = parseJson(text);
+  if (isTooDeep(value2)) throw new Error("nested too deep");
+  return value2;
 };
+var readJson = (file, fallback) => readOrDefault(() => loadJson(file), fallback);
 var writeText = (file, text) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
 };
-var writeJson = (file, data) => writeText(file, `${JSON.stringify(data, null, 2)}
-`);
+var jsonText = (data) => `${JSON.stringify(data, null, 2)}
+`;
+var writeJson = (file, data) => writeText(file, jsonText(data));
 var isDirectory = (path) => readOrDefault(() => statSync(path).isDirectory(), false);
 var canTakeLine = (file) => {
   const found2 = attempt(() => lstatSync(file).isFile());
@@ -514,7 +520,7 @@ var padPhase = (id) => {
 var inStateDir = (relativePath) => {
   const [segment = ""] = relativePath.split("/");
   const [stem = ""] = foldName(segment).split(":");
-  const name = stem.replace(/[. ]+$/, "");
+  const name = stem.replace(/(?<![. ])[. ]+$/, "");
   return name === DIR || /^phasep~\d+$/.test(name);
 };
 
@@ -607,7 +613,13 @@ var entries = (text, name) => {
     bullets: () => bulletsIn(lines3.slice(at4 + 1, found2[index + 1]?.at))
   }));
 };
-var cleanPath = (value2) => value2.trim().replace(/^`|`$/g, "").replace(/\s+\(.*\)$/, "").replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var withoutNote = (value2) => {
+  if (!value2.endsWith(")")) return value2;
+  const from = Math.max(value2.search(/(?<!.).*$/) - 1, 0);
+  const space = value2.slice(from).search(/\s\(/);
+  return space === -1 ? value2 : value2.slice(0, from + space).trimEnd();
+};
+var cleanPath = (value2) => withoutNote(value2.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
 var isSomething = (value2) => Boolean(value2) && value2.toLowerCase() !== "none";
 var scopeList = (text, name) => entries(text, name).flatMap(({ value: value2, bullets }) => [...value2.split(","), ...value2.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeCommands = (text, name) => entries(text, name).flatMap(({ value: value2, bullets }) => value2.trim() ? [value2] : bullets()).map(
@@ -636,7 +648,7 @@ var settingsHash = (settings) => {
   if (written3 === void 0) throw new TypeError("these are not the settings of a provider");
   return sha256(written3);
 };
-var where = (settings) => settings.kind === "http" ? settings.baseUrl.replace(/\/+$/, "") : settings.command.join(" ");
+var where = (settings) => settings.kind === "http" ? settings.baseUrl.replace(/(?<!\/)\/+$/, "") : settings.command.join(" ");
 var hostOf = (settings) => settings.kind === "http" ? new URL(settings.baseUrl).host : settings.command[0];
 var LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 var isLocalHost = (settings) => settings.kind === "http" && LOCAL_HOSTS.includes(new URL(settings.baseUrl).hostname);
@@ -1861,7 +1873,7 @@ var treeEntries = (output2) => nulList(output2).map((entry2) => {
 var plusPath = (line) => {
   const written3 = line.slice(4);
   if (!written3.startsWith('"')) return sideB(written3.replace(/\t$/, ""));
-  const unquoted2 = attempt(() => parseJson(written3.replace(/\t.*$/, "")));
+  const unquoted2 = attempt(() => parseJson(written3.split("	", 1)[0] ?? ""));
   return unquoted2.ok && typeof unquoted2.value === "string" ? sideB(unquoted2.value) : null;
 };
 var sideB = (path) => path.startsWith("b/") ? path.slice(2) : null;
@@ -1881,14 +1893,15 @@ var numstat = (output2) => {
 
 // src/gate/test-files.ts
 var TEST_FILE = [
-  /(^|\/)(tests?|__tests__|spec)\/.+\.(c|m)?[jt]sx?$/,
+  /\.(?=(c|m)?[jt]sx?$)(?<=(^|\/)(tests?|__tests__|spec)\/.+\.)/,
   /\.(test|spec|cy)\.(c|m)?[jt]sx?$/,
   /_(test|spec)\.(c|m)?[jt]sx?$/,
-  /(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.py$/,
+  /\.(?=py$)(?<=(^|\/)(tests?\/.+|test_[^/]+|[^/]+_test|tests|conftest)\.)/,
   /_test\.go$/,
-  /(^|\/)(spec|test)\/.+\.rb$|_(spec|test)\.rb$/,
-  /(^|\/)tests\/.+\.rs$/,
-  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$|(^|\/)src\/test\/.+\.(java|kt)$/
+  /\.(?=rb$)(?<=(^|\/)(spec|test)\/.+\.)|_(spec|test)\.rb$/,
+  /\.(?=rs$)(?<=(^|\/)tests\/.+\.)/,
+  /(^|\/)[A-Z]\w*(Tests?|Spec|IT)\.(java|kt|cs|swift)$/,
+  /\.(?=(java|kt)$)(?<=(^|\/)src\/test\/.+\.)/
 ];
 var NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
 var TEST_GLOBS = [
@@ -1927,7 +1940,7 @@ var SKIPS = {
   js: [
     /\b(it|test|describe|context|suite|bench)(\.concurrent)?\.(skip|only|todo|fixme|skipIf|runIf)\b/,
     /(?<![\w.$])(xit|xdescribe|xtest|xcontext|fit|fdescribe|fcontext)\s*\(/,
-    /\{\s*[^}]*\b(skip|only|todo)\s*:\s*(true|['"`])/,
+    /\{[^{}]*\b(skip|only|todo)\s*:\s*(true|['"`])/,
     /\b(t|this|ctx|context)\.skip\s*\(/
   ],
   py: [
@@ -1945,9 +1958,9 @@ var SKIPS = {
     /(^|[\s,(]):focus\b/
   ],
   rs: [/#\[ignore\b/],
-  jvm: [/@(Disabled\w*|Ignore)\b/, /@Test\s*\([^)]*enabled\s*=\s*false/],
+  jvm: [/@(Disabled\w*|Ignore)\b/, /@Test\s*\([^)@]*(?:@(?!Test\s*\()[^)@]*)*enabled\s*=\s*false/],
   cs: [/\[\s*(Ignore|Explicit)\b/, /\bSkip\s*=\s*"/],
-  swift: [/\bXCTSkip\w*\s*\(/, /@Test\s*\([^)]*\.disabled/]
+  swift: [/\bXCTSkip\w*\s*\(/, /@Test\s*\([^)@]*(?:@(?!Test\s*\()[^)@]*)*\.disabled/]
 };
 var languageOf = (path) => LANGUAGES.find(([pattern]) => pattern.test(path))?.[1] ?? null;
 var isSkipLine = (path, line) => {
@@ -2408,7 +2421,7 @@ var sinceApproval = (root2, phase) => {
 var closedState = (root2) => {
   const phase = currentPhase(root2);
   if (!phase) return { kind: "no-phase", facts: {} };
-  if (!existsSync5(approvalFile(root2, phase))) return { kind: "not-approved", facts: { phase } };
+  if (!loadApproval(root2, phase)) return { kind: "not-approved", facts: { phase } };
   if (existsSync5(blockFile(root2, phase))) return { kind: "blocked", facts: { phase } };
   return sinceApproval(root2, phase);
 };
@@ -3161,7 +3174,7 @@ var askHttp = async (provider, question) => {
   if (keyEnv && !key) {
     throw new Error(`the environment variable ${keyEnv} is not set, so nothing was sent`);
   }
-  const url = `${provider.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const url = `${provider.baseUrl.replace(/(?<!\/)\/+$/, "")}/chat/completions`;
   const answer4 = await sendTwice(provider, { url, key }, question);
   const shown4 = key ? answer4.body.split(key).join("***") : answer4.body;
   if (!answer4.isOk) {
@@ -15309,17 +15322,16 @@ var repositoryCheck = ({ root: root2, inGit }) => {
 };
 
 // src/install/io/doctor-config.ts
-import { readFileSync as readFileSync20 } from "node:fs";
 var parses = (file) => {
-  const read3 = attempt(() => parseJson(readFileSync20(file, "utf8")));
-  return read3.ok ? !isTooDeep(read3.value) : field(read3.error, "code") === "ENOENT";
+  const read3 = attempt(() => loadJson(file));
+  return read3.ok || field(read3.error, "code") === "ENOENT";
 };
 var isStrings = (value2) => Array.isArray(value2) && value2.every((item) => typeof item === "string");
 var configCheck = ({ root: root2 }) => {
   const file = ppPath(root2, "config.json");
   const broken2 = parses(file) ? [] : [
     fail2(
-      ".phaseproof/config.json cannot be read as JSON (a trailing comma, nested too deep, or not a file), so its checks and doc paths are ignored"
+      ".phaseproof/config.json cannot be read as JSON (a trailing comma, nested too deep, too long, or not a file), so its checks and doc paths are ignored"
     )
   ];
   const raw = readJson(file, {}) ?? {};
@@ -15749,7 +15761,7 @@ var refuseStaleEntry = (root2, host) => {
 
 // src/install/io/write-host.ts
 import { mkdirSync as mkdirSync18, rmdirSync as rmdirSync2, rmSync as rmSync16, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join66 } from "node:path";
+import { dirname as dirname11, join as join66, relative as relative5 } from "node:path";
 
 // src/install/host-config.ts
 import { join as join65 } from "node:path";
@@ -15836,7 +15848,7 @@ var contentOf2 = (file, before, wanted) => {
   if (file.kind === "skill") return { text: file.text, entry: { kind: "skill", existed: false } };
   return sectionContent(before);
 };
-var createJournal = (root2) => {
+var createJournal = (root2, write2) => {
   const written3 = [];
   const dirs = [];
   const files = [];
@@ -15844,21 +15856,27 @@ var createJournal = (root2) => {
     madeDir: (folder) => {
       dirs.push(folder);
     },
-    wrote: (path, before, entry2) => {
-      written3.push({ path, before });
-      files.push({ path, ...entry2 });
+    // Noted before the write: one that fails can already have emptied the file.
+    write: (file, before, text) => {
+      written3.push({ file, before });
+      write2(file, text);
+    },
+    wrote: (entry2) => {
+      files.push(entry2);
     },
     record: () => ({
       files,
       dirs
     }),
+    // Gives the files that could not be put back. Each is tried, whatever became of the others.
     undo: () => {
-      for (const { path, before } of [...written3].reverse()) {
-        if (readText(join66(root2, path)) === before) continue;
-        if (before === null) rmSync16(join66(root2, path), { force: true });
-        else writeFileSync12(join66(root2, path), before);
-      }
+      const lost = [...written3].reverse().filter(({ file, before }) => {
+        if (readText(file) === before) return false;
+        if (before === null) return !attempt(() => rmSync16(file, { force: true })).ok;
+        return !attempt(() => write2(file, before)).ok;
+      });
       for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join66(root2, folder)));
+      return lost.map(({ file }) => relative5(root2, file));
     }
   };
 };
@@ -15870,22 +15888,25 @@ var writeOne = (root2, file, { journal, wanted }) => {
     mkdirSync18(join66(root2, folder));
     journal.madeDir(folder);
   }
-  journal.wrote(file.path, before, { ...entry2, after: sha256(text) });
-  writeFileSync12(absolute, text);
+  journal.write(absolute, before, text);
+  journal.wrote({ path: file.path, ...entry2, after: sha256(text) });
 };
-var writeHost = (root2, { host, files, hosts: hosts2 }) => {
+var undone2 = (lost) => lost.length ? `These files could not be put back: ${lost.join(", ")}` : "Everything written so far was put back";
+var writeHost = (root2, { host, files, hosts: hosts2 }, write2 = writeFileSync12) => {
   const groups = host === "codex" ? codexGroups(PLUGIN_ROOT) : installGroups(host, PLUGIN_ROOT);
   const wanted = { groups, spec: HOST_PLACES[host] };
   const installedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const journal = createJournal(root2);
+  const journal = createJournal(root2, write2);
   try {
     for (const file of files) writeOne(root2, file, { journal, wanted });
     const record3 = { installedAt, plugin: PLUGIN_ROOT, ...journal.record() };
-    writeJson(hostsFile(root2), { hosts: { ...hosts2, [host]: record3 } });
+    const recordFile3 = hostsFile(root2);
+    mkdirSync18(dirname11(recordFile3), { recursive: true });
+    const text = jsonText({ hosts: { ...hosts2, [host]: record3 } });
+    journal.write(recordFile3, readText(recordFile3), text);
   } catch (error) {
-    journal.undo();
-    const why = field(error, "message");
-    throw new Error(`${why}. Everything written so far was put back`, { cause: error });
+    const lost = journal.undo();
+    throw new Error(`${field(error, "message")}. ${undone2(lost)}`, { cause: error });
   }
 };
 
@@ -16788,7 +16809,7 @@ var standingLines = (root2, phase) => {
   const docs = verdictOf5(root2, phase, "docs");
   const code = verdictOf5(root2, phase, "code");
   const run3 = readJson(runFile(root2, phase), null);
-  const isApproved = existsSync28(approvalFile(root2, phase));
+  const isApproved = loadApproval(root2, phase) !== null;
   const size = field(readJson(approvalFile(root2, phase), {}), "size");
   const checks = run3 ? hasPassed(field(run3, "results")) ? "pass" : "failing" : "not run";
   return [
