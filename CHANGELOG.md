@@ -7,13 +7,16 @@
 Some projects could get past the gate, or were let down by it. Fixed:
 
 - A `.phaseproof/config.json` that is nested very deep, or has a provider whose `kind` is a word like `toString`, stopped the hook from working, and the write went through. The write is refused now
-- A shell command that names phaseproof's script thousands of times, or a `scope.md` with tens of thousands of comments inside each other, or a path in it with very many parts, took longer than a hook may take, and the call went through. All three are read in time now
+- A shell command that names phaseproof's script thousands of times, or a `scope.md` with tens of thousands of comments inside each other, or a path in it with very many parts, took longer than a hook may take, and the call went through. So did a line with about 100 KB of spaces or brackets in a scope, a patch or a command. They are read in time now, and a call that still cannot be judged in seven seconds is refused
+- A `scope.md` of 250 MB used up the hook's memory, and the write went through. Code is closed now while a planning document is over 10 MB or a locked test over 16 MB, and `approve` refuses both. A locked test that long has to come off the list
+- An approval that cannot be read, because of a merge conflict in it for example, left the code open and let `gate` pass. The code is closed now, `gate` refuses, and `status` and `doctor` name the file. Put it back as it was, or approve again
+- A pipe in the place of `config.json` or `scope.md` made every later hook wait for ever. Only a plain file is opened now
 - `sim compare` built the "before" version partly from the new code when a build in the compose file has `additional_contexts`
 - When the phase changed during a run with `--online`, the file with that run's keys could stay in `.phaseproof/cache/`. It is removed now. If you have used `--online`, run `phaseproof sim down` once
 - A reviewer that is started as a command got a changed text when the diff held `$&` or `$$`
 - A wait step could end a moment before its limit and miss the last check
 - A step whose `kind` is a list is refused, because its other settings were not checked
-- `uninstall` stops before it takes anything out when its record is damaged. If a write fails during `install`, the settings file is put back even when the write had already emptied it
+- `uninstall` stops before it takes anything out when its record is damaged. An `install` that fails half way puts every file back, and names one it could not
 - `gate`, `status`, `doctor`, `sim drift` and `sim up --online` say what is wrong with a damaged or missing file instead of printing a stack trace
 
 Two things are stricter: `[}` in the YAML of a mock's spec is refused, and so is a scenario or a spec nested more than 1,000 deep.
