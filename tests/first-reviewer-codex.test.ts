@@ -1,5 +1,5 @@
 // The advice for a machine without Claude: what Codex alone gets, and what the guide's block changes.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ppPath } from '../src/phase';
@@ -9,7 +9,7 @@ import { cli, cliAsync, fakeTool, gitProject, put } from './helpers';
 const guide = readFileSync(new URL('../docs/guide/other-tools.md', import.meta.url), 'utf8');
 const block = () => JSON.parse(/```json\r?\n([\s\S]*?)```/.exec(guide)[1]);
 
-function codexOnly(t, config = {}) {
+function codexOnly(t: TestContext, config = {}) {
   const tool = fakeTool(t);
   const root = gitProject(t, {
     ...config,

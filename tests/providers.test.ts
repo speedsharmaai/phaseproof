@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
@@ -13,7 +13,7 @@ import { resolveRoles, signedRoles } from '../src/phase';
 import { cli, gitProject, tempProject } from './helpers';
 
 const posix = process.platform === 'win32' ? { skip: 'the PATH tool is a shell script' } : {};
-const setConfig = (root, patch) =>
+const setConfig = (root: string, patch) =>
   writeJson(ppPath(root, 'config.json'), {
     ...readJson(ppPath(root, 'config.json'), {}),
     ...patch,
@@ -23,16 +23,20 @@ const OUTSIDE = (extra = {}) => [
   { provider: 'ollama', model: 'llama3.1:8b', required: true, ...extra },
 ];
 
-function pathTool(t, name, text = '#!/usr/bin/env node\nconsole.log("tool")\n') {
+function pathTool(
+  t: TestContext,
+  name: string,
+  text = '#!/usr/bin/env node\nconsole.log("tool")\n',
+) {
   const dir = realpathSync(tempProject(t));
   mkdirSync(join(dir, 'bin'));
   const file = join(dir, 'bin', name);
   writeFileSync(file, text);
   chmodSync(file, 0o755);
-  const saved = process.env.PATH;
-  process.env.PATH = `${join(dir, 'bin')}${delimiter}${saved}`;
+  const saved = process.env['PATH'];
+  process.env['PATH'] = `${join(dir, 'bin')}${delimiter}${saved}`;
   t.after(() => {
-    process.env.PATH = saved;
+    process.env['PATH'] = saved;
   });
   return file;
 }
@@ -51,10 +55,10 @@ test('the 9 built-in providers load with no problems and no model or price in th
     'groq',
     'claude',
   ]);
-  assert.equal(providers.codex.kind, 'command');
-  assert.ok(providers.codex.command.includes('read-only'));
-  assert.equal(providers.ollama.keyEnv, null);
-  assert.equal(providers.openai.keyEnv, 'OPENAI_API_KEY');
+  assert.equal(providers['codex']?.kind, 'command');
+  assert.ok(providers['codex']?.command.includes('read-only'));
+  assert.equal(providers['ollama'].keyEnv, null);
+  assert.equal(providers['openai']?.keyEnv, 'OPENAI_API_KEY');
   assert.ok(!JSON.stringify(BUILTIN).match(/gpt-|llama3|price/i));
 });
 
@@ -64,10 +68,10 @@ test('a config provider overrides one field of a built-in and keeps the rest', (
     mine: { kind: 'http', baseUrl: 'https://llm.example.com/v1', keyEnv: 'MY_KEY' },
   });
   assert.deepEqual(problems, []);
-  assert.equal(providers.ollama.baseUrl, 'http://localhost:9999/v1');
-  assert.equal(providers.ollama.maxChars, BUILTIN.ollama.maxChars);
-  assert.equal(providers.ollama.keyEnv, null);
-  assert.equal(providers.mine.keyEnv, 'MY_KEY');
+  assert.equal(providers['ollama']?.baseUrl, 'http://localhost:9999/v1');
+  assert.equal(providers['ollama']?.maxChars, BUILTIN['ollama'].maxChars);
+  assert.equal(providers['ollama'].keyEnv, null);
+  assert.equal(providers['mine']?.keyEnv, 'MY_KEY');
 });
 
 test('malformed entries are each refused with their key', () => {
@@ -161,7 +165,7 @@ test('a one-entry list with no provider hashes like the entry alone, and outside
 
 test('a provider is not allowed until allow runs, and changed since allowed after its address is edited', (t) => {
   const root = gitProject(t);
-  const get = () => loadProviders(root).providers.ollama;
+  const get = () => loadProviders(root).providers['ollama'];
   assert.equal(allowState(root, get(), 'ollama'), 'not allowed');
   const r = cli(root, 'allow', 'ollama');
   assert.equal(r.code, 0, r.err);
@@ -169,7 +173,7 @@ test('a provider is not allowed until allow runs, and changed since allowed afte
   assert.match(r.out, /without files that look like secrets/);
   assert.match(r.out, /Key: none needed/);
   assert.equal(allowState(root, get(), 'ollama'), 'allowed');
-  assert.equal(readAllowed(root).providers.ollama.hash, settingsHash(get()));
+  assert.equal(readAllowed(root).providers['ollama'].hash, settingsHash(get()));
   setConfig(root, { providers: { ollama: { baseUrl: 'http://localhost:11435/v1' } } });
   assert.equal(allowState(root, get(), 'ollama'), 'changed since allowed');
   assert.match(cli(root, 'providers').out, /ollama\s+http\s+changed since allowed/);
@@ -189,7 +193,7 @@ test(
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /can read every file in it/);
     assert.match(r.out, /runs in your project folder/i);
-    assert.equal(readAllowed(root).providers.codex.path, tool);
+    assert.equal(readAllowed(root).providers['codex'].path, tool);
     assert.equal(resolveProgram(root, 'codex'), tool);
   },
 );
@@ -197,10 +201,10 @@ test(
 test('allow refuses an unknown provider, a missing program and a malformed entry, naming what is wrong', (t) => {
   const root = gitProject(t);
   assert.match(cli(root, 'allow', 'nope').err, /nope is not a provider\. Known: codex, ollama/);
-  const saved = process.env.PATH;
-  process.env.PATH = '';
+  const saved = process.env['PATH'];
+  process.env['PATH'] = '';
   t.after(() => {
-    process.env.PATH = saved;
+    process.env['PATH'] = saved;
   });
   assert.match(cli(root, 'allow', 'codex').err, /codex was not found on PATH/);
   setConfig(root, { providers: { ollama: { baseUrl: 'ftp://x' } } });
@@ -212,11 +216,11 @@ test('allow refuses an unknown provider, a missing program and a malformed entry
 
 test('providers lists each one and never prints a key', (t) => {
   const root = gitProject(t);
-  const saved = process.env.OPENAI_API_KEY;
-  process.env.OPENAI_API_KEY = 'sk-test-123';
+  const saved = process.env['OPENAI_API_KEY'];
+  process.env['OPENAI_API_KEY'] = 'sk-test-123';
   t.after(() => {
-    if (saved === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = saved;
+    if (saved === undefined) delete process.env['OPENAI_API_KEY'];
+    else process.env['OPENAI_API_KEY'] = saved;
   });
   cli(root, 'allow', 'openai');
   const r = cli(root, 'providers');

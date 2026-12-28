@@ -8,8 +8,9 @@ import { OWNER_ONLY, ownerAction } from '../src/gate';
 import { cli, docPages, tempProject } from './helpers';
 import { SOURCE_DIRS } from './places';
 
-const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
-const write = (root, file) =>
+const bash = (root: string, command: string) =>
+  decide({ root, toolName: 'Bash', toolInput: { command } });
+const write = (root: string, file: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });
 
 const spellings = (a) => [

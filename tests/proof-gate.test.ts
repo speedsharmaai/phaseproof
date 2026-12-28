@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -12,20 +12,20 @@ import { PASS, approvedProject, cli, commitAll, git, gitProject, put, waitFor } 
 import { PROOF, ask, proof, proofRig } from './proof-rig';
 import { CLI_CHILD } from './places';
 
-const review = (root) => put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
+const review = (root: string) => put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
 // The hook records what a saved review saw; a test says so itself by writing the review again after an edit.
-const gate = (root) => {
+const gate = (root: string) => {
   review(root);
   return cli(root, 'gate', '01');
 };
-const read = (root) => JSON.parse(readFileSync(proofFile(root, '01'), 'utf8'));
-const rewrite = (root, change) => {
+const read = (root: string) => JSON.parse(readFileSync(proofFile(root, '01'), 'utf8'));
+const rewrite = (root: string, change) => {
   const record = read(root);
   change(record);
   writeFileSync(proofFile(root, '01'), JSON.stringify(record));
 };
-const statusLine = (root) => /proof\s+(.+)/.exec(cli(root, 'status').out)?.[1];
-const proven = async (t, extra) => {
+const statusLine = (root: string) => /proof\s+(.+)/.exec(cli(root, 'status').out)?.[1];
+const proven = async (t: TestContext, extra) => {
   const rig = await proofRig(t, extra);
   const r = await proof(rig);
   assert.equal(r.code, 0, r.err + r.out);

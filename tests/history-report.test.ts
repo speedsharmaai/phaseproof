@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,14 +7,14 @@ import { historyFile, readHistory, recordHistory, report } from '../src/reviews/
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, FAIL, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-function project(t, scope = SCOPE) {
+function project(t: TestContext, scope = SCOPE) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -24,7 +24,7 @@ function project(t, scope = SCOPE) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const save = (root, kind, text) =>
+const save = (root: string, kind, text: string) =>
   post(
     JSON.stringify({
       cwd: root,

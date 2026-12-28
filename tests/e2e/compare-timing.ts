@@ -17,7 +17,7 @@ const BASE_IMAGES = [
   'curlimages/curl:8.24.0',
   'node:22.23.4-alpine',
 ];
-const docker = (...args) => spawnSync('docker', args, { encoding: 'utf8' });
+const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8' });
 const at = process.argv.indexOf('--runs');
 const runs = at === -1 ? 5 : Number(process.argv[at + 1]);
 

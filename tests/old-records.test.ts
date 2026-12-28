@@ -31,7 +31,7 @@ const projectOf = (version) => {
   return root;
 };
 
-const written = (root) =>
+const written = (root: string) =>
   JSON.parse(readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'));
 
 for (const version of ['0.4.0', '0.9.0', '1.0.2']) {
@@ -59,9 +59,9 @@ test('roles signed by 1.0.2 are read, and still match the config', () => {
   const approval = loadApproval(root, '01');
   const { present, table } = loadRoles(root);
   assert.equal(present, true);
-  assert.deepEqual(signedRow(approval, 'code-reviewer').effort, 'max');
+  assert.deepEqual(signedRow(approval, 'code-reviewer')?.effort, 'max');
   const chosen = table.map(({ role, model, effort }) => ({ role, model, effort }));
-  assert.deepEqual(chosen, approval.roles);
+  assert.deepEqual(chosen, approval['roles']);
   assert.equal(unsignedStart(root, '01', approval), null);
 });
 
@@ -70,7 +70,7 @@ test('a provider allowed by 1.0.2 is still allowed, and its record of reviews st
   const { providers, problems } = loadProviders(root);
   assert.deepEqual(problems, []);
   assert.ok('mine' in providers);
-  assert.equal(allowState(root, providers.ollama, 'ollama'), 'allowed');
+  assert.equal(allowState(root, providers['ollama'], 'ollama'), 'allowed');
   assert.equal(readLedger(root).ok, true);
   assert.equal(readLedger(root).entries.length, 1);
 });

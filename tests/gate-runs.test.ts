@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { decide } from './gate-calls';
@@ -8,14 +8,14 @@ import { runFile, scopeCommands } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-function project(t, scope) {
+function project(t: TestContext, scope) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -26,7 +26,7 @@ function project(t, scope) {
   git(root, 'commit', '-qm', 'init');
   return root;
 }
-const review = (root) =>
+const review = (root: string) =>
   recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
 
 test('Gate runs keeps whole commands, inline or as a list, and skips ``` examples and comments', () => {

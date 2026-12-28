@@ -18,20 +18,20 @@ import { isMain } from '../is-main.mjs';
 const SCRIPT = fileURLToPath(new URL('../../scripts/phaseproof.mjs', import.meta.url));
 const REPLY = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:1 fine\n';
 
-export const cleanEnv = (env) =>
+export const cleanEnv = (env: NodeJS.ProcessEnv) =>
   Object.fromEntries(Object.entries(env).filter(([k]) => !/^CLAUDE/i.test(k) && k !== 'PROBE_LOG'));
 
 // The supported way to trust a temp project for one run, without touching ~/.codex:
 // the project and each hook's current hash go in as -c overrides, as inline tables
 // because a hook key contains dots.
-export function trustArgs(dir, hooks) {
+export function trustArgs(dir: string, hooks) {
   const project = `projects={ ${JSON.stringify(dir)} = { trust_level = "trusted" } }`;
   const state = `hooks.state={ ${hooks.map((h) => `${JSON.stringify(h.key)} = { trusted_hash = ${JSON.stringify(h.currentHash)} }`).join(', ')} }`;
   return { project: ['-c', project], hooks: ['-c', state] };
 }
 
 export function pickModel(cache, env = process.env) {
-  if (env.PHASEPROOF_E2E_MODEL) return env.PHASEPROOF_E2E_MODEL;
+  if (env['PHASEPROOF_E2E_MODEL']) return env['PHASEPROOF_E2E_MODEL'];
   const listed = (cache?.models ?? []).filter((m) => m.visibility === 'list').map((m) => m.slug);
   return listed.find((s) => /luna/i.test(s)) ?? listed.at(-1) ?? null;
 }
@@ -43,7 +43,7 @@ export const postRanForPatch = (out) => {
   return patch !== -1 && /hook: (\w+)/.exec(out.slice(patch))?.[1] === 'PostToolUse';
 };
 
-export const jsonOrNull = (file) => {
+export const jsonOrNull = (file: string) => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
@@ -53,7 +53,7 @@ export const jsonOrNull = (file) => {
 
 const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
 
-function listHooks(dir, project, env) {
+function listHooks(dir: string, project: string, env: NodeJS.ProcessEnv) {
   return new Promise((done, fail) => {
     const rpc = spawn('codex', ['app-server', ...project], {
       stdio: ['pipe', 'pipe', 'ignore'],
@@ -91,7 +91,7 @@ function listHooks(dir, project, env) {
   });
 }
 
-export async function codexRun(dir, prompt, model, env) {
+export async function codexRun(dir: string, prompt, model, env: NodeJS.ProcessEnv) {
   const probe = trustArgs(dir, []);
   const hooks = (await listHooks(dir, probe.project, env)).filter((h) => h.source === 'project');
   if (!hooks.length)
@@ -117,9 +117,9 @@ export async function codexRun(dir, prompt, model, env) {
   );
 }
 
-const phaseproof = (dir, env, ...args) =>
+const phaseproof = (dir: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
   spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: 'utf8', env, input: '' });
-const git = (dir, ...args) =>
+const git = (dir: string, ...args: string[]) =>
   spawnSync(
     'git',
     [
@@ -134,9 +134,9 @@ const git = (dir, ...args) =>
     { cwd: dir, encoding: 'utf8' },
   );
 
-function project(env) {
+function project(env: NodeJS.ProcessEnv) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-e2e-')));
-  const put = (rel, body) => {
+  const put = (rel: string, body: string) => {
     mkdirSync(join(dir, rel, '..'), { recursive: true });
     writeFileSync(join(dir, rel), body);
   };
@@ -282,7 +282,7 @@ if (isMain(import.meta.url)) {
     `#!/bin/sh\nexec node "${fileURLToPath(new URL('../../bin/phaseproof.mjs', import.meta.url))}" "$@"\n`,
     { mode: 0o755 },
   );
-  const env = { ...cleanEnv(process.env), PATH: `${shims}${delimiter}${process.env.PATH}` };
+  const env = { ...cleanEnv(process.env), PATH: `${shims}${delimiter}${process.env['PATH']}` };
   const cache = jsonOrNull(
     join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'),
   );

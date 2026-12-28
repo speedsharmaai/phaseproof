@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, symlinkSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { playScenario } from './sim-calls';
 import { sha256 } from '../src/kernel';
 import { put, tempProject, waitFor } from './helpers';
 
-const read = (rel) =>
+const read = (rel: string) =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));
 const CTX = {
   door: { app: 3000 },
@@ -26,7 +26,7 @@ const CTX = {
   services: { app: {}, redpanda: {}, rabbitmq: {}, 'mock-payments': {} },
 };
 const MANIFEST = { ...CTX, mocks: CTX.mocks };
-const get = (path, extra = {}) => ({
+const get = (path: string, extra = {}) => ({
   kind: 'request',
   says: 'Ask for a page.',
   method: 'GET',
@@ -340,12 +340,12 @@ test('noise rules are crossed with the scenarios: they must name a real capture 
       found,
     );
   assert.deepEqual(at([{ field: 'id' }]), []);
-  assert.match(at([{ field: 'nope' }])[0], /noise\.0\.field: is not one of the fields/);
+  assert.match(`${at([{ field: 'nope' }])[0]}`, /noise\.0\.field: is not one of the fields/);
   assert.match(
-    at([{ capture: 'zzz', field: 'id' }])[0],
+    `${at([{ capture: 'zzz', field: 'id' }])[0]}`,
     /noise\.0\.capture: names a capture that no scenario makes/,
   );
-  assert.match(at([{ field: 'id' }, { field: 'state' }])[0], /hides the whole capture/);
+  assert.match(`${at([{ field: 'id' }, { field: 'state' }])[0]}`, /hides the whole capture/);
   assert.deepEqual(
     at([
       { field: 'id', rule: 'any-id' },
@@ -383,7 +383,7 @@ test('scrub replaces credential-looking keys and values and any known secret, wh
   assert.deepEqual(got, { token: '<redacted>', note: 'has <redacted> inside', out: '<redacted>' });
 });
 
-async function rig(t, handler) {
+async function rig(t: TestContext, handler) {
   const hits = [];
   const server = createServer((req, res) => {
     const parts: string[] = [];
@@ -416,7 +416,7 @@ async function rig(t, handler) {
   return { ctx, hits, calls, root, onDocker: (fn) => fakes.push(fn) };
 }
 const quick = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: ['m'], steps, ...extra });
-const req = (path, extra = {}) => get(path, extra);
+const req = (path: string, extra = {}) => get(path, extra);
 
 test('request steps pass and fail on status and body fields; a failed step stops the scenario and cleanup still runs', async (t) => {
   const { ctx, hits } = await rig(t, (r) =>
@@ -440,7 +440,7 @@ test('request steps pass and fail on status and body fields; a failed step stops
     (l) => out.push(l),
   );
   assert.deepEqual(
-    failing.steps.map((s) => [s.ok, s.why]),
+    failing.steps.map((s) => [s.ok, s['why']]),
     [
       [false, 'status'],
       [true, undefined],
@@ -456,7 +456,7 @@ test('request steps pass and fail on status and body fields; a failed step stops
     'field',
     quick([req('/a', { expect: { json: { ok: false } } })]),
   );
-  assert.equal(wrongField.steps[0].why, 'field');
+  assert.equal(wrongField.steps[0]?.['why'], 'field');
 });
 
 test('each request opens its own connection, so one the app closed between two steps is never used again', async (t) => {
@@ -506,7 +506,7 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
   assert.equal(hits[0].headers['content-type'], 'application/json');
   assert.equal(hits[1].url, '/orders/abc');
   const text = readFileSync(join(ctx.dir, 'flow', 'step-1.json'), 'utf8');
-  assert.equal(sha256(text), result.steps[0].hash);
+  assert.equal(sha256(text), result.steps[0]['hash']);
   assert.doesNotMatch(text, /sk-live|swordfish99/);
   assert.equal(JSON.parse(text).capture.id, 'abc');
   assert.doesNotMatch(JSON.stringify(result), /abc"|token|swordfish/);
@@ -514,9 +514,14 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
 
 test('an answer over the cap, an unreachable door and a path that fills in badly fail the step with a short reason', async (t) => {
   const { ctx } = await rig(t, () => ({ body: 'x'.repeat(300 * 1024) }));
-  assert.equal((await playScenario(ctx, 'big', quick([req('/big')]))).steps[0].why, 'too-large');
   assert.equal(
-    (await playScenario({ ...ctx, door: { app: 1 } }, 'down', quick([req('/x')]))).steps[0].why,
+    (await playScenario(ctx, 'big', quick([req('/big')]))).steps[0]?.['why'],
+    'too-large',
+  );
+  assert.equal(
+    (await playScenario({ ...ctx, door: { app: 1 } }, 'down', quick([req('/x')]))).steps[0]?.[
+      'why'
+    ],
     'unreachable',
   );
   const bad = quick([
@@ -524,7 +529,7 @@ test('an answer over the cap, an unreachable door and a path that fills in badly
     req('/{{c.v}}'),
   ]);
   const { ctx: c2 } = await rig(t, () => ({ body: { v: '/evil.test/x' } }));
-  assert.equal((await playScenario(c2, 'path', bad)).steps[1].why, 'path');
+  assert.equal((await playScenario(c2, 'path', bad)).steps[1]?.['why'], 'path');
 });
 
 test('wait polls until the condition holds, and gives up at its limit', async (t) => {
@@ -543,7 +548,7 @@ test('wait polls until the condition holds, and gives up at its limit', async (t
     'w',
     quick([{ kind: 'wait', says: 'Wait.', within: 1, poll }]),
   );
-  assert.equal(late.steps[0].why, 'timeout');
+  assert.equal(late.steps[0]?.['why'], 'timeout');
 });
 
 test('run steps go to one compose exec of one named service, with the arguments as a list', async (t) => {
@@ -568,7 +573,7 @@ test('run steps go to one compose exec of one named service, with the arguments 
     '$(id)',
   ]);
   assert.equal(
-    (await playScenario(ctx, 'r', quick([{ ...step, expect: { exit: 0 } }]))).steps[0].why,
+    (await playScenario(ctx, 'r', quick([{ ...step, expect: { exit: 0 } }]))).steps[0]?.['why'],
     'exit',
   );
   onDocker(() => ({
@@ -577,7 +582,7 @@ test('run steps go to one compose exec of one named service, with the arguments 
     stderr: 'exec: "rabbitmqadmin": executable file not found',
   }));
   const missing = await playScenario(ctx, 'r', quick([{ ...step, argv: ['rabbitmqadmin'] }]));
-  assert.equal(missing.steps[0].why, 'no-tool');
+  assert.equal(missing.steps[0]?.['why'], 'no-tool');
   assert.ok(
     calls.every((a) => a[0] === 'compose'),
     'nothing ran outside docker compose',
@@ -586,7 +591,9 @@ test('run steps go to one compose exec of one named service, with the arguments 
 
 test('the called step counts the mock journal by method, path and body, and a count that is not met fails', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
-  const entry = (method, url, body) => ({ request: { method, url, body: JSON.stringify(body) } });
+  const entry = (method, url, body: string) => ({
+    request: { method, url, body: JSON.stringify(body) },
+  });
   onDocker(() => ({
     status: 0,
     stdout: JSON.stringify({
@@ -599,7 +606,7 @@ test('the called step counts the mock journal by method, path and body, and a co
     }),
     stderr: '',
   }));
-  const step = (count, body) => ({
+  const step = (count: number, body: string) => ({
     kind: 'called',
     says: 'Count.',
     api: 'payments',
@@ -611,13 +618,13 @@ test('the called step counts the mock journal by method, path and body, and a co
   assert.equal((await playScenario(ctx, 'c', quick([step(3)]))).ok, true);
   assert.equal((await playScenario(ctx, 'c', quick([step(2, { order_id: 'a' })]))).ok, true);
   const wrong = await playScenario(ctx, 'c', quick([step(1, { order_id: 'a' })]));
-  assert.deepEqual([wrong.steps[0].why, wrong.ok], ['count', false]);
+  assert.deepEqual([wrong.steps[0]?.['why'], wrong.ok], ['count', false]);
 });
 
 // A broker with partitions: topics[name][partition] is the list of messages, and the offset is the index.
 function broker(topics, { describeFails } = {}) {
   return (args) => {
-    const ok = (stdout) => ({ status: 0, stdout, stderr: '' });
+    const ok = (stdout: string) => ({ status: 0, stdout, stderr: '' });
     const topic = args.includes('describe')
       ? args[args.indexOf('describe') + 1]
       : args[args.indexOf('consume') + 1];
@@ -676,7 +683,7 @@ test('receive reads each partition from its own mark: old messages on one partit
     capture: { name: 'm', pick: { count: 'count', id: 'value.id' } },
   });
   const first = await playScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
-  assert.equal(first.steps[0].why, 'no-message');
+  assert.equal(first.steps[0]?.['why'], 'no-message');
   const ran = [];
   const asked: string[][] = [];
   onDocker((args) => {
@@ -708,7 +715,7 @@ test("a message before a partition's mark never counts, and a partition added la
   assert.equal((await pending).ok, true);
   onDocker(broker({ out: [[{ id: 'late' }], []] }));
   const old = await playScenario(ctx, 'rcv2', quick([rcv({ match: { id: 'late' } })]));
-  assert.equal(old.steps[0].why, 'no-message', 'it was there when the scenario began');
+  assert.equal(old.steps[0]?.['why'], 'no-message', 'it was there when the scenario began');
 });
 
 test('a topic missing at the start starts empty; any other broker error fails the scenario at its start', async (t) => {
@@ -720,11 +727,11 @@ test('a topic missing at the start starts empty; any other broker error fails th
   topics.out = [[{ id: 'x' }]];
   assert.equal((await pending).ok, true);
   onDocker(broker({}, { describeFails: 'UNKNOWN_TOPIC_OR_PARTITION: no' }));
-  assert.equal((await playScenario(ctx, 'rcv', quick([rcv()]))).steps[0].why, 'no-message');
+  assert.equal((await playScenario(ctx, 'rcv', quick([rcv()]))).steps[0]?.['why'], 'no-message');
   onDocker(broker({}, { describeFails: 'connection refused' }));
   const down = await playScenario(ctx, 'rcv', quick([rcv()]));
   assert.deepEqual(
-    down.steps.map((s) => [s.label, s.why]),
+    down.steps.map((s) => [s['label'], s['why']]),
     [['start', 'offsets']],
   );
 });
@@ -740,7 +747,7 @@ test('a describe row that does not parse fails the scenario at its start, and a 
   }));
   const bad = await playScenario(ctx, 'rcv', quick([rcv()]));
   assert.deepEqual(
-    bad.steps.map((s) => [s.label, s.why]),
+    bad.steps.map((s) => [s['label'], s['why']]),
     [['start', 'offsets']],
   );
   const topics = { out: [[], []] };
@@ -754,7 +761,7 @@ test('a describe row that does not parse fails the scenario at its start, and a 
   await looked(asked);
   topics.out[1].push({ id: 'y' });
   assert.equal(
-    (await pending).steps[0].why,
+    (await pending).steps[0]?.['why'],
     'no-message',
     'a row that says partition 0 while partition 1 is read is not a message of partition 1',
   );
@@ -764,7 +771,10 @@ test('the stale-message repro: a scenario that publishes nothing does not pass o
   const { ctx, onDocker } = await rig(t, () => ({}));
   onDocker(broker({ out: [[{ orderId: 'old-1', status: 'paid' }]] }));
   const r = await playScenario(ctx, 'stale', quick([rcv({ match: { status: 'paid' } })]));
-  assert.deepEqual([r.ok, r.steps[0].label, r.steps[0].why], [false, 'step-1', 'no-message']);
+  assert.deepEqual(
+    [r.ok, r.steps[0]?.['label'], r.steps[0]?.['why']],
+    [false, 'step-1', 'no-message'],
+  );
 });
 
 test('a million repeated braces are read in linear time', () => {
@@ -788,7 +798,7 @@ test('a command that prints too much or runs too long fails the step', async (t)
         'r',
         quick([{ kind: 'run', says: 'Say.', service: 'app', argv: ['yes'] }]),
       )
-    ).steps[0].why,
+    ).steps[0]?.['why'],
     'too-large',
   );
 });

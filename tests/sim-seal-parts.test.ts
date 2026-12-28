@@ -10,7 +10,7 @@ import { probeProblems, judgeSeal, reasonText } from '../src/sim';
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const POSIX = process.platform === 'win32' && 'symbolic links need a privilege on Windows';
 
-const machine = (root, answer) => {
+const machine = (root: string, answer) => {
   const calls = [];
   const docker = {
     program: () => 'docker',
@@ -26,7 +26,7 @@ const machine = (root, answer) => {
   return { root, docker, calls };
 };
 
-const box = (service, State) => ({
+const box = (service: string, State) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },
   State,

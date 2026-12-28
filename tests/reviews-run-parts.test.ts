@@ -1,5 +1,5 @@
 // Asking a reviewer, saving its reply, and what the record then means for the gate, part by part.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -21,7 +21,7 @@ import {
 } from '../src/reviews/io/status';
 import { cli, cliAsync, FAIL, gitProject, PASS, put, replyServer, tempProject } from './helpers';
 
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const reviewer = {
   role: 'code-reviewer',
   provider: 'local',
@@ -36,25 +36,28 @@ test('a record counts only when the signed reviewer was asked', () => {
   const asked = (more) =>
     askedProblem({ reviewer, kind: 'code', last, provider: http, isAllowed: () => true, ...more });
   assert.equal(asked({}), null);
-  assert.match(asked({ last: undefined }), /^has not reviewed this code/);
+  assert.match(`${asked({ last: undefined })}`, /^has not reviewed this code/);
   assert.match(
-    asked({ provider: undefined, isAllowed: () => assert.fail() }),
+    `${asked({ provider: undefined, isAllowed: () => assert.fail() })}`,
     /^is not allowed now/,
   );
-  assert.match(asked({ isAllowed: () => false }), /^is not allowed now/);
-  assert.match(asked({ last: { ...last, model: 'x' } }), /^reviewed with model x, but m is signed/);
+  assert.match(`${asked({ isAllowed: () => false })}`, /^is not allowed now/);
   assert.match(
-    asked({ last: { ...last, settings: 'x' } }),
+    `${asked({ last: { ...last, model: 'x' } })}`,
+    /^reviewed with model x, but m is signed/,
+  );
+  assert.match(
+    `${asked({ last: { ...last, settings: 'x' } })}`,
     /^was asked under other provider settings/,
   );
   assert.match(
-    asked({ last: { ...last, settings: 'x', address: 'http://elsewhere' } }),
+    `${asked({ last: { ...last, settings: 'x', address: 'http://elsewhere' } })}`,
     /^was asked at http:\/\/elsewhere, but/,
   );
 });
 
 test('the saved review must be the one recorded, current, and a pass', () => {
-  const found = (text, more = {}) =>
+  const found = (text: string, more = {}) =>
     savedFinding({
       reviewer,
       kind: 'code',
@@ -65,9 +68,9 @@ test('the saved review must be the one recorded, current, and a pass', () => {
     });
   const head = '<!-- header -->\n';
   assert.deepEqual(found(`${head}${PASS}`), { why: null, warning: null });
-  assert.match(found(head, { text: null }).why, /missing or does not match/);
-  assert.match(found(head, { text: 'other' }).why, /missing or does not match/);
-  assert.match(found(head, { fingerprint: 'g' }).why, /older than the code/);
+  assert.match(`${found(head, { text: null }).why}`, /missing or does not match/);
+  assert.match(`${found(head, { text: 'other' }).why}`, /missing or does not match/);
+  assert.match(`${found(head, { fingerprint: 'g' }).why}`, /older than the code/);
   assert.deepEqual(found(`${head}${FAIL}`), {
     why: 'says FAIL: - [blocker] src/a.js:10 no test',
     warning: null,
@@ -102,7 +105,7 @@ const roles = (required) => ({
   'code-reviewer': [{ model: 'sonnet' }, { provider: 'local', model: 'm', required }],
 });
 
-async function built(t, { required = true, more = {}, isAllowed = true } = {}) {
+async function built(t: TestContext, { required = true, more = {}, isAllowed = true } = {}) {
   const server = await replyServer(t);
   const providers = {
     local: { kind: 'http', baseUrl: server.url, keyEnv: null, timeoutMs: 5000, ...more },
@@ -127,14 +130,14 @@ async function built(t, { required = true, more = {}, isAllowed = true } = {}) {
   return { root, server, lines, edit, ask, signed: reviewersFor(root, 'code-reviewer') };
 }
 
-const judged = (root, signed, fingerprint = 'f') =>
+const judged = (root: string, signed, fingerprint = 'f') =>
   judgeOutside(root, { phase: '01', kind: 'code', fingerprint }, signed);
-const ledgerOf = (root) => readFileSync(ledgerFile(root), 'utf8');
+const ledgerOf = (root: string) => readFileSync(ledgerFile(root), 'utf8');
 
 test('a reply is recorded, saved and told, and the same code is not asked about twice', async (t) => {
   const { root, server, lines, edit, ask, signed } = await built(t);
   assert.deepEqual(outsideLines(root, '01'), ['  code review by local (required)  not reviewed']);
-  assert.match(judged(root, signed).failures[0], /has not reviewed this code/);
+  assert.match(`${judged(root, signed).failures[0]}`, /has not reviewed this code/);
   server.replies.push(server.reply(FAIL));
   await ask();
   assert.match(lines[0], /^local {6}FAIL {2}1 blocker, \d+\.\ds, round 1\/3$/);
@@ -158,7 +161,7 @@ test('a reply is recorded, saved and told, and the same code is not asked about 
   edit();
   await assert.rejects(ask(), /has reviewed phase 01 code 3 times/);
   assert.equal(server.requests.length, 3);
-  assert.match(thirdRoundFailure(root, '01', signed), /local did not pass in its third round/);
+  assert.match(`${thirdRoundFailure(root, '01', signed)}`, /local did not pass in its third round/);
   assert.equal(thirdRoundFailure(root, '01', [{ ...signed[0], required: false }]), null);
   assert.deepEqual(outsideLines(root, '01'), [
     '  code review by local (required)  FAIL, round 3/3',
@@ -175,12 +178,12 @@ test('a record that is damaged stops the question, and is said everywhere', asyn
   assert.equal(server.requests.length, 1);
   assert.equal(judged(root, signed).failures.length, 1);
   assert.equal(thirdRoundFailure(root, '01', signed), null);
-  assert.match(outsideLines(root, '01')[0], /record damaged$/);
-  assert.match(outsideReport(root)[0], /^Outside reviews: /);
+  assert.match(`${outsideLines(root, '01')[0]}`, /record damaged$/);
+  assert.match(`${outsideReport(root)[0]}`, /^Outside reviews: /);
 });
 
 // Puts a folder where a file goes once the request has arrived, after the check that runs before sending.
-const blockOnRequest = (server, path) =>
+const blockOnRequest = (server, path: string) =>
   server.server.prependListener('request', () => {
     rmSync(path, { recursive: true, force: true });
     mkdirSync(path, { recursive: true });
@@ -348,12 +351,12 @@ test('status and doctor say where each reviewer stands', async (t) => {
   );
   const [allowed] = providerDiagnostics(root, {});
   assert.match(
-    allowed.text,
+    `${allowed?.text}`,
     /^local is allowed (and answering|but nothing answers) on 127\.0\.0\.1:\d+/,
   );
   cli(root, 'allow', '--remove', 'local');
   assert.match(describeOutside(root, one), /, NOT ALLOWED$/);
-  assert.match(providerDiagnostics(root, {})[0].text, /set as a reviewer but is not allowed/);
+  assert.match(`${providerDiagnostics(root, {})[0]?.text}`, /set as a reviewer but is not allowed/);
 });
 
 test('doctor tells a missing key from a set one, and finds a program that left', async (t) => {
@@ -379,7 +382,7 @@ test('doctor tells a missing key from a set one, and finds a program that left',
 });
 
 // A command reviewer whose allow record has had its `path` edited by hand.
-function edited(t, change) {
+function edited(t: TestContext, change) {
   const roles = { 'code-reviewer': [{ model: 'sonnet' }, { provider: 'tool', model: 'm' }] };
   const root = gitProject(t, {
     roles,

@@ -54,12 +54,15 @@ test('a reconnected container must be on the sealed network alone and answer to 
   const to = (networks) => ({ service: 'db', project: 'p', networks });
   assert.equal(reconnectReason(to({ p_sealed: {} }), ['db']), null);
   assert.match(
-    reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db']),
+    `${reconnectReason(to({ p_sealed: {}, bridge: {} }), ['db'])}`,
     /attached to p_sealed, bridge after/,
   );
-  assert.match(reconnectReason(to({}), ['db']), /attached to no network/);
-  assert.match(reconnectReason(to({ p_sealed: {} }), ['other']), /no longer answers to its name/);
-  assert.match(reconnectReason(to({ p_sealed: {} }), undefined), /no longer answers/);
+  assert.match(`${reconnectReason(to({}), ['db'])}`, /attached to no network/);
+  assert.match(
+    `${reconnectReason(to({ p_sealed: {} }), ['other'])}`,
+    /no longer answers to its name/,
+  );
+  assert.match(`${reconnectReason(to({ p_sealed: {} }), undefined)}`, /no longer answers/);
 });
 
 test('the ledger writes the faults that are on at every change and logs each one', (t) => {
@@ -74,8 +77,8 @@ test('the ledger writes the faults that are on at every change and logs each one
   assert.equal(ledger.log.length, 1);
   ledger.end(first, 'cleanup');
   assert.deepEqual(saved(), []);
-  assert.equal(ledger.log[0].endedBy, 'cleanup');
-  assert.equal(ledger.log[0].target, 'db');
+  assert.equal(ledger.log[0]?.endedBy, 'cleanup');
+  assert.equal(ledger.log[0]?.target, 'db');
 });
 
 test('screenshots are refused unless each is exactly what the helper writes, once', () => {
@@ -99,7 +102,7 @@ test('the files to keep are the shots, their diffs, and the videos and traces, n
     wanted.map((each) => keptName(each, where)),
     ['s.2.screenshot.a.png', 's.2.diff.a.png', 's.2.video.my-test.webm', 's.2.trace.x.zip'],
   );
-  assert.deepEqual(wanted[0].extra, { verdict: 'changed', diff: 's.2.diff.a.png' });
+  assert.deepEqual(wanted[0]?.extra, { verdict: 'changed', diff: 's.2.diff.a.png' });
 });
 
 test('the newest three runs of a phase keep their evidence, and a protected one always does', () => {

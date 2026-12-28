@@ -7,7 +7,8 @@ import { MANIFEST, clone } from './sim-fake';
 import { ManifestError, checkManifest, formatProblems } from '../src/sim';
 import { loadManifest } from '../src/sim/io';
 
-const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+const read = (rel: string) =>
+  JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
 const keys = (m) => checkManifest(m).map((p) => p.key);
 
 test('the template, the orders example and a minimal manifest are valid', () => {
@@ -20,8 +21,8 @@ test('a service with no health check is refused, and the message names the servi
   const m = clone(MANIFEST);
   m.services.worker = {};
   const [p] = checkManifest(m);
-  assert.equal(p.key, 'services.worker.health');
-  assert.match(p.message, /service "worker" has no health check/);
+  assert.equal(p?.key, 'services.worker.health');
+  assert.match(p?.message, /service "worker" has no health check/);
   assert.match(formatProblems([p]), /^sim\/sim\.json: services\.worker\.health: /);
 });
 
@@ -80,7 +81,7 @@ test('loadManifest says what is wrong in words', (t) => {
   assert.equal(loadManifest(root).name, 'orders');
 });
 
-const listing = (root) =>
+const listing = (root: string) =>
   readdirSync(root, { recursive: true })
     .filter((f) => !f.startsWith('.phaseproof'))
     .sort();

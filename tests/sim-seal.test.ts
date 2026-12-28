@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   existsSync,
@@ -113,7 +113,7 @@ test('privileged mode is not sealed', () => {
 });
 
 test('every mount is allowed or refused: a bind only inside the project, a volume only a plain local one, tmpfs always', () => {
-  const bind = (source) => (x) => {
+  const bind = (source: string) => (x) => {
     app(x).Mounts = [{ Type: 'bind', Source: source, Destination: '/x' }];
     app(x).HostConfig.Binds = [`${source}:/x`];
   };
@@ -132,7 +132,7 @@ test('every mount is allowed or refused: a bind only inside the project, a volum
     refused(judge(bind(join(folder, 'sim/alias'))), /not inside sim\//);
   }
   assert.equal(judge(bind(join(folder, 'sim/mocks'))).sealed, true);
-  const vol = (name) => (x) =>
+  const vol = (name: string) => (x) =>
     (app(x).Mounts = [{ Type: 'volume', Name: name, Destination: '/d' }]);
   refused(
     judge(vol('hostrun'), {
@@ -437,14 +437,14 @@ test('the probe passes only when all four are blocked and its control got throug
     'a DNS lookup of an outside name got through',
   ]);
   assert.match(
-    probeProblems({ results: { ...blocked, control: 'blocked' } })[0],
+    `${probeProblems({ results: { ...blocked, control: 'blocked' } })[0]}`,
     /could not reach the door\), so it proves nothing/,
   );
   assert.match(
-    probeProblems({ results: { ...blocked, https: 'broken' } })[0],
+    `${probeProblems({ results: { ...blocked, https: 'broken' } })[0]}`,
     /no clear answer for https/,
   );
-  assert.match(probeProblems({ results: {}, error: 'no such image' })[0], /no such image/);
+  assert.match(`${probeProblems({ results: {}, error: 'no such image' })[0]}`, /no such image/);
 });
 
 test('the probe runs in a throwaway container on the sealed network alone, with a name of its own', async () => {
@@ -454,16 +454,16 @@ test('the probe runs in a throwaway container on the sealed network alone, with 
     hostPort: 34567,
     doorPort: 3000,
   });
-  assert.equal(results.control, 'open');
+  assert.equal(results['control'], 'open');
   const run = fake.calls.find((c) => c.startsWith('run '));
   assert.match(
-    run,
+    `${run}`,
     /--rm --name pp-sim-0281ab21-probe --network pp-sim-0281ab21_sealed --add-host host\.docker\.internal:host-gateway --entrypoint sh curlimages\/curl:8\.24\.0/,
   );
-  assert.equal(run.split(' --network ').length, 2);
+  assert.equal(run?.split(' --network ').length, 2);
 });
 
-async function up(t, { mutate, ...opts } = {}) {
+async function up(t: TestContext, { mutate, ...opts } = {}) {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');

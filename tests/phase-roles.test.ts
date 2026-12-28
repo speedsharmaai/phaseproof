@@ -112,7 +112,7 @@ test('only the plugin own agents have a role', () => {
 test('reviewers below the builder are named, one or several', () => {
   const table = resolveRoles({ builder: { model: 'opus' }, 'doc-reviewer': { model: 'haiku' } });
   assert.equal(weakReviewers(table.table).length, 1);
-  assert.match(weakReviewerNote(table.table), /doc-reviewer \(haiku\) is on a lower tier/);
+  assert.match(`${weakReviewerNote(table.table)}`, /doc-reviewer \(haiku\) is on a lower tier/);
   assert.equal(weakReviewerNote(resolveRoles(undefined).table), null);
   assert.equal(describeRole(table.table[2]), 'builder opus/medium');
 });
@@ -154,5 +154,5 @@ test('a provider listed twice for one role is said in these words', () => {
   const chosen = { provider: 'ollama', model: 'm1' };
   const listed = [{ model: 'opus' }, chosen, chosen];
   const [problem] = resolveRoles({ 'code-reviewer': listed }, ['ollama']).problems;
-  assert.equal(problem.message, 'ollama is listed twice for code-reviewer');
+  assert.equal(problem?.message, 'ollama is listed twice for code-reviewer');
 });

@@ -8,15 +8,15 @@ const COPILOT = '.github/hooks/phaseproof.json';
 const CODEX = '.codex/hooks.json';
 const RECORD = '.phaseproof/approvals/hosts.json';
 
-const read = (root, file) => readFileSync(join(root, file), 'utf8');
-const json = (root, file) => JSON.parse(read(root, file));
-const done = (root, ...argv) => {
+const read = (root: string, file: string) => readFileSync(join(root, file), 'utf8');
+const json = (root: string, file: string) => JSON.parse(read(root, file));
+const done = (root: string, ...argv: string[]) => {
   const r = cli(root, ...argv);
   assert.equal(r.code, 0, `${argv.join(' ')}: ${r.err}`);
   return r.out;
 };
 // The same content, spaced another way.
-const respace = (root, file) =>
+const respace = (root: string, file: string) =>
   writeFileSync(join(root, file), JSON.stringify(json(root, file), null, 7));
 
 test('with two tools installed, taking one out leaves the other in the record and removable', (t) => {

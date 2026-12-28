@@ -9,7 +9,7 @@ import { isPhaseproof, lastPart, nestedScripts, readsStdin } from '../src/gate/s
 import { readWords } from '../src/gate/shell/words';
 import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from '../src/gate/owner';
 
-const commands = (text) => readWords(text).pipelines.flat();
+const commands = (text: string) => readWords(text).pipelines.flat();
 
 test('every character of a command is in exactly one lexeme', () => {
   const text = 'a\\ b "c" $(d) $\'e\' <<< f && g || h |& `i` 😀\\';
@@ -135,7 +135,7 @@ test('the script spelled plainly names its action, and only with its sub and fla
 
 // A hook that runs for more than 10 seconds lets the call through, and so does a stack overflow.
 test('extreme depth and size are answered fast, as 1.0.3 answered them', () => {
-  const nested = (times) => `${'$('.repeat(times)}phaseproof approve`;
+  const nested = (times: number) => `${'$('.repeat(times)}phaseproof approve`;
   const cases = [
     [nested(100_000), 'approve'],
     [nested(20_000) + ')'.repeat(20_000), 'approve'],

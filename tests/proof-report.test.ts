@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
@@ -28,7 +28,7 @@ import { proofFile } from '../src/proof/io/record';
 import { cli, commitAll, put, readAll, tempProject, range } from './helpers';
 import { PROOF, ask, assets, folder, page, proof, proofRig } from './proof-rig';
 
-const count = (text, part) => text.split(part).length - 1;
+const count = (text: string, part) => text.split(part).length - 1;
 const fixture = fileURLToPath(new URL('./fixtures/env.fixture', import.meta.url));
 const SECRET = 'zq7Hk2+pLm/9xWv';
 
@@ -125,7 +125,7 @@ test('a planted secret in a response body, a log line and a request header is in
   if (zipped) assert.equal(count(readAll(zipped), SECRET), 0);
 });
 
-function unzipped(t, file) {
+function unzipped(t: TestContext, file: string) {
   if (spawnSync('unzip', ['-v']).status !== 0) {
     t.diagnostic('unzip is not installed here, so the zip was not opened');
     return null;
@@ -449,7 +449,7 @@ test('1 MB of hostile text is redacted in under 5 seconds', () => {
 });
 
 const HOSTILE = '"><img src=x onerror=alert(1)></pre></script><script>alert(2)</script>\'';
-function hostileModel(text) {
+function hostileModel(text: string) {
   const step = {
     says: text,
     expected: text,

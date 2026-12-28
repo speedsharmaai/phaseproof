@@ -16,7 +16,7 @@ import {
 } from '../src/gate/snapshot';
 import { describeViolation, ownerNotice } from '../src/hosts/report-words';
 
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 test('files are compared by content where both have it, else by size and time', () => {
   const file = (rest) => ({ kind: 'file', ...rest });

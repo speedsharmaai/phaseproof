@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -21,15 +21,15 @@ import { respond as pre } from '../src/cli/io/pre-tool';
 import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, put, tempProject, range } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
-const read = (root, rel) => readFileSync(join(root, rel), 'utf8');
+const read = (root: string, rel: string) => readFileSync(join(root, rel), 'utf8');
 
-function closedRepo(t) {
+function closedRepo(t: TestContext) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/a.js', 'original\n');
@@ -40,13 +40,13 @@ function closedRepo(t) {
   return root;
 }
 
-const changedBy = (root, id, act) => {
+const changedBy = (root: string, id, act) => {
   assert.equal(snapshot(root, id), true);
   act();
   return verify(root, id);
 };
 
-const editRecord = (root, id, edit) => {
+const editRecord = (root: string, id, edit) => {
   const dir = storeDir(root);
   const file = join(
     dir,
@@ -116,7 +116,7 @@ test('dirtyCodeFiles skips docs, markdown and phaseproof records, and parses ren
   put(root, 'NOTES.md', 'md\n');
   put(root, '.phaseproof/reviews/phase-01-docs.md', 'x');
   git(root, 'mv', 'src/a.js', 'src/b.js');
-  assert.deepEqual(dirtyCodeFiles(root).sort(), ['src/a.js', 'src/b.js', 'src/new.js']);
+  assert.deepEqual(dirtyCodeFiles(root)?.sort(), ['src/a.js', 'src/b.js', 'src/new.js']);
   assert.equal(dirtyCodeFiles(tempProject(t)), null);
 });
 
@@ -131,7 +131,7 @@ test('edits, new files and deletes are reported and no file is touched', (t) => 
     rmSync(join(root, 'src/keep.js'));
     put(root, 'docs/plan.txt', 'allowed\n');
   });
-  assert.deepEqual(r.changed, ['src/a.js', 'src/keep.js', 'src/new.js']);
+  assert.deepEqual(r?.changed, ['src/a.js', 'src/keep.js', 'src/new.js']);
   assert.equal(read(root, 'src/a.js'), 'by shell\n');
   assert.equal(read(root, 'src/new.js'), 'sneaky\n');
   assert.equal(existsSync(join(root, '.phaseproof/quarantine')), false);
@@ -167,7 +167,7 @@ test('a retargeted symlink is reported', { skip: process.platform === 'win32' },
     rmSync(join(root, 'src/link.js'));
     symlinkSync('/etc/hosts', join(root, 'src/link.js'));
   });
-  assert.deepEqual(r.changed, ['src/link.js']);
+  assert.deepEqual(r?.changed, ['src/link.js']);
 });
 
 test('a project inside a bigger repo only watches its own folder', (t) => {
@@ -185,7 +185,7 @@ test('a project inside a bigger repo only watches its own folder', (t) => {
     put(app, '.phaseproof/runs/x.json', '{}');
     put(top, 'other/b.js', 'sibling edit\n');
   });
-  assert.deepEqual(r.changed, ['src/a.js']);
+  assert.deepEqual(r?.changed, ['src/a.js']);
 });
 
 test('commits made by the shell are reported, including the first commit', (t) => {
@@ -194,7 +194,7 @@ test('commits made by the shell are reported, including the first commit', (t) =
     put(root, 'src/a.js', 'committed by shell\n');
     git(root, 'commit', '-qam', 'sneaky');
   });
-  assert.deepEqual(r.committed, ['src/a.js']);
+  assert.deepEqual(r?.committed, ['src/a.js']);
   assert.match(
     describeViolation('phase 01 is not approved', r),
     /HEAD moved during that command .* differs from before: src\/a\.js/,
@@ -208,7 +208,7 @@ test('commits made by the shell are reported, including the first commit', (t) =
     git(fresh, 'add', '-A');
     git(fresh, 'commit', '-qm', 'first');
   });
-  assert.deepEqual(f.committed, ['src/x.js']);
+  assert.deepEqual(f?.committed, ['src/x.js']);
 });
 
 test('a nested repo does not switch the guard off', (t) => {
@@ -225,7 +225,7 @@ test('many dirty files fall back to size and mtime', (t) => {
   for (const i of range(2100)) put(root, `gen/f${i}.js`, `${i}\n`);
   const started = Date.now();
   const r = changedBy(root, 'p1', () => put(root, 'gen/f7.js', 'changed and longer\n'));
-  assert.deepEqual(r.changed, ['gen/f7.js']);
+  assert.deepEqual(r?.changed, ['gen/f7.js']);
   assert.ok(Date.now() - started < 8000);
 });
 
@@ -284,8 +284,8 @@ test('a dirty file returned to its committed version is reported as discarded wo
   const root = closedRepo(t);
   put(root, 'src/a.js', 'owner work\n');
   const r = changedBy(root, 'u1', () => git(root, 'checkout', '--', 'src/a.js'));
-  assert.deepEqual(r.changed, []);
-  assert.deepEqual(r.discarded, ['src/a.js']);
+  assert.deepEqual(r?.changed, []);
+  assert.deepEqual(r?.discarded, ['src/a.js']);
   assert.match(
     describeViolation('closed', r),
     /uncommitted changes that existed before the command are gone now: src\/a\.js/,
@@ -299,8 +299,8 @@ test('moving owner work is reported on both paths and the message never advises 
     put(root, 'src/moved.js', 'only copy\n');
     rmSync(join(root, 'src/owner-new.js'));
   });
-  assert.deepEqual(r.changed, ['src/moved.js']);
-  assert.deepEqual(r.discarded, ['src/owner-new.js']);
+  assert.deepEqual(r?.changed, ['src/moved.js']);
+  assert.deepEqual(r?.discarded, ['src/owner-new.js']);
   const m = describeViolation('closed', r);
   assert.match(m, /Do not modify, restore, move or delete these files/);
   assert.doesNotMatch(m, /undo them|delete files you created|restore them from git/);
@@ -312,26 +312,26 @@ test('a committed rename reports both paths', (t) => {
     git(root, 'mv', 'src/a.js', 'src/b.js');
     git(root, 'commit', '-qm', 'rename');
   });
-  assert.deepEqual(r.committed.sort(), ['src/a.js', 'src/b.js']);
+  assert.deepEqual(r?.committed.sort(), ['src/a.js', 'src/b.js']);
 });
 
 test('files over 1 MB are compared by size and mtime', (t) => {
   const root = closedRepo(t);
   put(root, 'big.bin', Buffer.alloc(1536 * 1024, 1));
   const r = changedBy(root, 'big1', () => put(root, 'big.bin', Buffer.alloc(1600 * 1024, 2)));
-  assert.deepEqual(r.changed, ['big.bin']);
+  assert.deepEqual(r?.changed, ['big.bin']);
 });
 
 test('snapshots live inside .git, so git clean and stash cannot silence the report', (t) => {
   const root = closedRepo(t);
-  assert.ok(storeDir(root).endsWith(join('.git', 'phaseproof')));
+  assert.ok(storeDir(root)?.endsWith(join('.git', 'phaseproof')));
   put(root, 'src/owner.js', 'untracked owner work\n');
   const clean = changedBy(root, 'c1', () => git(root, 'clean', '-fdxq'));
-  assert.deepEqual(clean.discarded, ['src/owner.js']);
+  assert.deepEqual(clean?.discarded, ['src/owner.js']);
   put(root, 'src/owner.js', 'again\n');
   put(root, 'src/a.js', 'edit\n');
   const stash = changedBy(root, 'c2', () => git(root, 'stash', '-a', '-q'));
-  assert.deepEqual(stash.discarded, ['src/a.js', 'src/owner.js']);
+  assert.deepEqual(stash?.discarded, ['src/a.js', 'src/owner.js']);
 });
 
 test('the report survives the command deleting .phaseproof itself', (t) => {
@@ -430,8 +430,8 @@ test('owner work committed by the shell is reported once, as committed', (t) => 
   const root = closedRepo(t);
   put(root, 'src/a.js', 'owner work\n');
   const r = changedBy(root, 'oc1', () => git(root, 'commit', '-qam', 'took it'));
-  assert.deepEqual(r.discarded, []);
-  assert.deepEqual(r.committed, ['src/a.js']);
+  assert.deepEqual(r?.discarded, []);
+  assert.deepEqual(r?.committed, ['src/a.js']);
 });
 
 test('the owner notice says what happened to their work', () => {
@@ -457,7 +457,7 @@ test('owner work destroyed by a reset or forced checkout is reported as wiped, n
   git(root, 'commit', '-qam', 'v2');
   put(root, 'src/a.js', 'OWNER WORK\n');
   const r = changedBy(root, 'rh1', () => git(root, 'reset', '-q', '--hard', 'HEAD~1'));
-  assert.deepEqual(r.discarded, ['src/a.js']);
+  assert.deepEqual(r?.discarded, ['src/a.js']);
   assert.match(ownerNotice(r), /wiped your uncommitted changes in src\/a\.js/);
 });
 
@@ -465,7 +465,7 @@ test('overwriting a file the owner had changed says so', (t) => {
   const root = closedRepo(t);
   put(root, 'src/a.js', 'OWNER UNCOMMITTED\n');
   const r = changedBy(root, 'ow1', () => put(root, 'src/a.js', 'claude\n'));
-  assert.deepEqual(r.overwritten, ['src/a.js']);
+  assert.deepEqual(r?.overwritten, ['src/a.js']);
   assert.match(ownerNotice(r), /overwrote your uncommitted changes in src\/a\.js/);
   assert.match(
     describeViolation('closed', r),
@@ -512,13 +512,13 @@ test('a forced checkout over owner work reports it wiped, unless the target bran
   git(root, 'checkout', '-q', base);
   put(root, 'src/a.js', 'OWNER WORK\n');
   const kept = changedBy(root, 'cf1', () => git(root, 'checkout', '-qf', 'other'));
-  assert.deepEqual(kept.discarded, []);
-  assert.deepEqual(kept.committed, ['src/a.js']);
+  assert.deepEqual(kept?.discarded, []);
+  assert.deepEqual(kept?.committed, ['src/a.js']);
   assert.match(ownerNotice(kept), /moved HEAD, so the committed code in src\/a\.js is different/);
 
   put(root, 'src/a.js', 'MORE OWNER WORK\n');
   const lost = changedBy(root, 'cf2', () => git(root, 'checkout', '-qf', 'third'));
-  assert.deepEqual(lost.discarded, ['src/a.js']);
+  assert.deepEqual(lost?.discarded, ['src/a.js']);
   assert.match(ownerNotice(lost), /wiped your uncommitted changes in src\/a\.js; moved HEAD/);
 });
 
@@ -530,6 +530,6 @@ test('mass wipes are checked against HEAD in one pass', (t) => {
   for (const i of range(600)) put(root, `src/g${i}.js`, `owner ${i}\n`);
   const started = Date.now();
   const r = changedBy(root, 'mw1', () => git(root, 'reset', '-q', '--hard'));
-  assert.equal(r.discarded.length, 600);
+  assert.equal(r?.discarded?.length, 600);
   assert.ok(Date.now() - started < 8000, `${Date.now() - started} ms`);
 });

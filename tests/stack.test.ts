@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -37,12 +37,13 @@ import { SOURCE_DIRS } from './places';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/stacks/', import.meta.url));
 const NAMES = ['node-orders', 'py-billing', 'next-chat'];
-const expected = (name) => JSON.parse(readFileSync(join(FIXTURES, name, 'expected.json'), 'utf8'));
+const expected = (name: string) =>
+  JSON.parse(readFileSync(join(FIXTURES, name, 'expected.json'), 'utf8'));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const names = (r) => r.entries.map(pair);
 
-function fixtureCopy(t, name) {
+function fixtureCopy(t: TestContext, name: string) {
   const root = tempProject(t);
   cpSync(join(FIXTURES, name), root, {
     recursive: true,
@@ -55,16 +56,16 @@ function fixtureCopy(t, name) {
 
 const pair = (e) => `${e.kind}: ${e.name}`;
 
-function checkLine(root, file, line) {
+function checkLine(root: string, file: string, line: string) {
   const lines = readFileSync(join(root, file), 'utf8').replace(/\r\n/g, '\n').split('\n');
   assert.ok(
     Number.isInteger(line) && line >= 1 && line <= lines.length,
     `${file}:${line} is past the end of the file`,
   );
-  assert.ok(lines[line - 1].trim(), `${file}:${line} is a blank line`);
+  assert.ok(lines[line - 1]?.trim(), `${file}:${line} is a blank line`);
 }
 
-function stackOf(root) {
+function stackOf(root: string) {
   const r = cli(root, 'stack');
   assert.equal(r.code, 0, r.err);
   return { ...r, json: JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8')) };
@@ -73,7 +74,7 @@ function stackOf(root) {
 // What each fixture planted and how much of it was found, filled by the test of that fixture.
 const found: number[] = [];
 const planted: number[] = [];
-const sum = (counts) => counts.reduce((total, count) => total + count, 0);
+const sum = (counts) => counts.reduce((total, count: number) => total + count, 0);
 
 for (const name of NAMES) {
   test(`${name}: every planted entry is found, nothing else is a dependency, the decoy is listed apart`, (t) => {
@@ -219,7 +220,7 @@ test('the yaml reader reads maps, lists, quotes, comments and several documents,
     '# top\na: 1 # c\nb:\n  - x\n  - "y: z"\n  - k: v\n    m: \'it\'\'s\'\nc:\n- p\n- q\nd: [1, "2", three]\ne: {}\nf:\n  g: http://h:80/p\n',
   );
   assert.equal(scalar(value(root, 'a')), '1');
-  assert.equal(entry(root, 'b').line, 3);
+  assert.equal(entry(root, 'b')?.line, 3);
   const b = items(value(root, 'b'));
   assert.deepEqual(
     [scalar(b[0]), scalar(b[1]), scalar(value(b[2], 'k')), scalar(value(b[2], 'm'))],
@@ -227,13 +228,13 @@ test('the yaml reader reads maps, lists, quotes, comments and several documents,
   );
   assert.deepEqual(items(value(root, 'c')).map(scalar), ['p', 'q']);
   assert.deepEqual(items(value(root, 'd')).map(scalar), ['1', '2', 'three']);
-  assert.deepEqual(value(root, 'e').entries, []);
+  assert.deepEqual(value(root, 'e')?.entries, []);
   assert.equal(scalar(value(value(root, 'f'), 'g')), 'http://h:80/p');
-  assert.equal(entry(value(root, 'f'), 'g').line, 14);
+  assert.equal(entry(value(root, 'f'), 'g')?.line, 14);
   const docs = parseDocs('---\na: 1\n---\nb: 2\n---\nc: !!str x\n');
-  assert.equal(entry(docs[0].node, 'a').line, 2);
-  assert.equal(entry(docs[1].node, 'b').line, 4);
-  assert.match(docs[2].error, /line 6/);
+  assert.equal(entry(docs[0]?.node, 'a')?.line, 2);
+  assert.equal(entry(docs[1]?.node, 'b')?.line, 4);
+  assert.match(`${docs[2]?.error}`, /line 6/);
   assert.equal(parseYaml(''), null);
 });
 
@@ -303,10 +304,10 @@ test('compose: services, images, ports, depends_on and the build context are rea
     ports: [],
   });
   assert.deepEqual(
-    [got[1].image, got[1].imageLine, got[1].ports],
+    [got[1]?.image, got[1]?.imageLine, got[1]?.ports],
     ['postgres:16', 6, ['5432:5432']],
   );
-  assert.deepEqual([got[2].build, got[2].depends], [{ context: './api', line: 10 }, ['db']]);
+  assert.deepEqual([got[2]?.build, got[2]?.depends], [{ context: './api', line: 10 }, ['db']]);
 });
 
 test('compose: the service built from the project is the app, another built service is an own service', (t) => {
@@ -358,7 +359,7 @@ test('openapi and asyncapi: names, operations, and a spec that matches nothing i
   const [api] = readSpec(
     'openapi: 3.0.0\ninfo:\n  title: Pay API\npaths:\n  /a:\n    get:\n      x: 1\n    parameters: []\n  /b/{id}:\n    post:\n      x: 1\n    delete:\n      x: 1\n',
   );
-  assert.deepEqual([api.type, api.title, api.titleLine], ['openapi', 'Pay API', 3]);
+  assert.deepEqual([api?.type, api?.title, api?.titleLine], ['openapi', 'Pay API', 3]);
   assert.deepEqual(
     api.operations.map((o) => [o.op, o.line]),
     [
@@ -370,7 +371,7 @@ test('openapi and asyncapi: names, operations, and a spec that matches nothing i
   const [ev] = readSpec(
     'asyncapi: 2.6.0\ninfo:\n  title: Ev\nservers:\n  s:\n    protocol: kafka\nchannels:\n  a.b:\n    publish:\n      operationId: pub\n  c:\n    subscribe: {}\n',
   );
-  assert.equal(ev.protocol, 'kafka');
+  assert.equal(ev?.protocol, 'kafka');
   assert.deepEqual(
     ev.channels.map((c) => [c.name, c.line, c.operations.map((o) => o.op)]),
     [
@@ -578,10 +579,10 @@ for (const [lang, manifest, manifestText, source, sourceText, want] of LANG_CASE
     const imp = r2.entries[0].evidence.find((x) => x.type === 'import');
     assert.equal(imp.file, source);
     assert.equal(
-      readFileSync(join(root, imp.file), 'utf8').split('\n')[imp.line - 1].trim().length > 0,
+      readFileSync(join(root, imp?.file), 'utf8').split('\n')[imp?.line - 1]?.trim().length > 0,
       true,
     );
-    assert.equal(r2.entries[0].strength, 'weak', 'a package and its import alone are one source');
+    assert.equal(r2.entries[0]?.strength, 'weak', 'a package and its import alone are one source');
     assert.equal(r2.unused.length, 0);
   });
 }
@@ -716,7 +717,10 @@ test('doctor warns once, naming stack.json and the changed file, when the map is
     .out.split('\n')
     .filter((l) => /stack\.json/.test(l));
   assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /^warn .*\.phaseproof\/stack\.json is older than docker-compose\.yml/);
+  assert.match(
+    `${warnings[0]}`,
+    /^warn .*\.phaseproof\/stack\.json is older than docker-compose\.yml/,
+  );
   utimesSync(join(root, 'package.json'), later, later);
   assert.match(
     cli(root, 'doctor').out,
@@ -952,7 +956,7 @@ test('every document of a YAML file is read, and a bad one is named', () => {
     docs.map((d) => d.error ?? Object.keys(d.node.entries.map((e) => e.key))[0]),
     ['0', '0', 'line 6: content after "---" on the same line', '0'],
   );
-  assert.match(parseDocs('--- !tag\na: 1\n')[0].error, /same line/);
+  assert.match(`${parseDocs('--- !tag\na: 1\n')[0].error}`, /same line/);
   assert.equal(parseDocs('--- # note\na: 1\n')[0].error, undefined);
 });
 
@@ -1294,7 +1298,7 @@ test('doctor: a damaged map, a deleted input and a project with another tool ins
       .out.split('\n')
       .filter((l) => /stack\.json/.test(l));
     assert.equal(lines.length, 1, JSON.stringify(inputs));
-    assert.match(lines[0], /is damaged/);
+    assert.match(`${lines[0]}`, /is damaged/);
     assert.ok(!/older than/.test(lines[0]));
   }
   writeFileSync(file, '{ not json');
@@ -1307,7 +1311,7 @@ test('doctor: a damaged map, a deleted input and a project with another tool ins
     .filter((l) => /stack\.json/.test(l));
   assert.equal(gone.length, 1);
   assert.match(
-    gone[0],
+    `${gone[0]}`,
     /docker-compose\.yml was deleted since \.phaseproof\/stack\.json was made.*Run \/phaseproof:stack/,
   );
   assert.equal(cli(root, 'install', 'codex').code, 0);
@@ -1360,8 +1364,8 @@ test('the skill never has an env file opened, by the explorer or by the main age
     assert.ok(!/open (?:the )?env/i.test(line), line);
   assert.doesNotMatch(skill, /including env/i);
   const step5 = skill.split('\n').find((l) => /^5\./.test(l));
-  assert.match(step5, /source files only/);
-  assert.match(step5, /env/i);
+  assert.match(`${step5}`, /source files only/);
+  assert.match(`${step5}`, /env/i);
 });
 
 test('any requirements file with a dev word in its name is not runtime', (t) => {
@@ -1392,7 +1396,7 @@ test('any requirements file with a dev word in its name is not runtime', (t) => 
 });
 
 test('a gem is runtime only when it is plainly in the default group', () => {
-  const gems = (text) => readGemfile(text).deps.map((d) => [d.pkg, d.dev]);
+  const gems = (text: string) => readGemfile(text).deps.map((d) => [d.pkg, d.dev]);
   assert.deepEqual(
     gems(
       "gem 'a'\ngem 'b', group: :test\ngem 'c', :group => :test\ngem 'd', group: \"test\"\ngem 'e', groups: %i[test development]\ngem 'f', :groups => [:test]\ngem 'g', group: [:default, :test]\ngem('h', group: :test)\n",
@@ -1585,7 +1589,7 @@ test("rule B has one choke point: the reviewer's stripe project, and no other ca
     r.specs.map((s) => s.file),
     ['openapi/stripe.yaml'],
   );
-  assert.equal(r.entries[0].contract.source, 'sdk');
+  assert.equal(r.entries[0]?.contract?.source, 'sdk');
   // `related` is called `isRelated` now. The registry's `find` is its one caller.
   const callers = SOURCE_DIRS.filter((dir) => /^src\/stack(\/|$)/.test(dir)).flatMap((dir) =>
     readdirSync(join(ROOT, dir))
@@ -1914,7 +1918,7 @@ test('twenty thousand env keys against four hundred thousand source lines, and a
   const r = scanStack(root);
   assert.ok(Date.now() - started < 20000, `${Date.now() - started} ms`);
   assert.equal(r.candidates.length, 20000);
-  assert.deepEqual(r.candidates.at(-1).use, { file: 'src/f39.js', line: 10001 });
+  assert.deepEqual(r.candidates.at(-1)?.use, { file: 'src/f39.js', line: 10001 });
   assert.equal(r.entries.length, 1);
 });
 
@@ -2247,7 +2251,7 @@ const POM_SHAPES = {
 
 test('long runs of spaces, of identifier characters and closers before openers cannot slow any reader', (t) => {
   const times: [string, number][] = [['', 0]];
-  const run = (name, files) => {
+  const run = (name: string, files) => {
     const root = tempProject(t);
     for (const [file, text] of Object.entries(files)) put(root, file, text);
     const started = Date.now();

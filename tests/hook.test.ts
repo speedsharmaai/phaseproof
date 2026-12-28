@@ -7,7 +7,7 @@ import { respond } from '../src/cli/io/pre-tool';
 import { cli, tempProject } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
-const input = (root, file) =>
+const input = (root: string, file: string) =>
   JSON.stringify({
     cwd: root,
     hook_event_name: 'PreToolUse',

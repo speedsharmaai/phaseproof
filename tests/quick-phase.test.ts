@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { recordReview } from '../src/gate/io';
@@ -8,7 +8,7 @@ import { approvalFile, gateFile } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -17,7 +17,7 @@ const git = (root, ...args) =>
 const FAIL_REVIEW = 'VERDICT: FAIL\n- [blocker] scope.md:1 too big\n';
 const SCOPE =
   '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
-function project(t, dir = '') {
+function project(t: TestContext, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
   const root = dir ? join(top, dir) : top;
@@ -34,7 +34,7 @@ function project(t, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const passCode = (root) =>
+const passCode = (root: string) =>
   recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
 
 test('only the owner makes a phase quick, with approve --quick', (t) => {

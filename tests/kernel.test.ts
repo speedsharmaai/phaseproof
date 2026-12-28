@@ -106,7 +106,7 @@ test('the folders above a path are listed from the root down, however many there
   assert.equal(foldersAbove(resolve(`/${'a/'.repeat(50_000)}x`)).length, 50_001);
 });
 
-const resolver = (failures) => (folder) => {
+const resolver = (failures) => (folder: string) => {
   if (!(folder in failures)) return `real${folder}`;
   throw Object.assign(new Error(folder), { code: failures[folder] });
 };

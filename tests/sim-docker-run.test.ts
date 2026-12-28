@@ -23,7 +23,7 @@ import { projectName } from '../src/sim/io';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip =
-  process.env.PHASEPROOF_DOCKER_TESTS !== '1'
+  process.env['PHASEPROOF_DOCKER_TESTS'] !== '1'
     ? 'set PHASEPROOF_DOCKER_TESTS=1 to run the real-Docker checks'
     : spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], {
           encoding: 'utf8',
@@ -36,7 +36,8 @@ console.log(
   '# sim-docker-run: the compare of three simulations is local-only, because it builds and starts three stacks (about 2.5 minutes with images pulled); run node tests/e2e/compare-timing.ts',
 );
 
-const docker = (...args) => spawnSync('docker', args, { encoding: 'utf8', timeout: 600000 });
+const docker = (...args: string[]) =>
+  spawnSync('docker', args, { encoding: 'utf8', timeout: 600000 });
 
 test(
   'the RabbitMQ template publishes and reads back one message in a bare RabbitMQ container',

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,10 +19,10 @@ import { anchors } from './markdown';
 const WHEN = '2020-03-04T05:06:07.000Z';
 const page = (title, order, body = '', description = `About ${title}.`) =>
   `---\ntitle: ${title}\ndescription: "${description}"\norder: ${order}\n---\n\n# ${title}\n\n${body}\n`;
-const count = (folder) => readdirSync(folder).filter((f) => f.endsWith('.md')).length;
+const count = (folder: string) => readdirSync(folder).filter((f) => f.endsWith('.md')).length;
 
 // A small repository with one commit at a fixed past date, and an empty folder for the site.
-function fixture(t, files = {}) {
+function fixture(t: TestContext, files = {}) {
   const root = tempProject(t);
   const site = tempProject(t);
   const all = {
@@ -62,10 +62,10 @@ function fixture(t, files = {}) {
     { cwd: root, env: { ...process.env, GIT_AUTHOR_DATE: WHEN, GIT_COMMITTER_DATE: WHEN } },
   );
   assert.equal(r.status, 0);
-  return { root, site, read: (rel) => readFileSync(join(site, rel), 'utf8') };
+  return { root, site, read: (rel: string) => readFileSync(join(site, rel), 'utf8') };
 }
 
-const context = (root) => ({
+const context = (root: string) => ({
   root,
   pages: new Map(sources(root).map((p) => [p.from, p.to])),
   pictures: new Map(),

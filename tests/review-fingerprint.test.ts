@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { readJson, writeJson } from '../src/kernel/io';
 import { respond as post } from '../src/cli/io/post-tool';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -20,7 +20,7 @@ const git = (root, ...args) =>
 const SCOPE =
   '# Phase 01\n\n**Goal:** sign in with a code\n\n**Done when:** a user signs in with the emailed code\n';
 const REVIEW = '.phaseproof/reviews/phase-01-code.md';
-function project(t, scope = SCOPE, dir = '') {
+function project(t: TestContext, scope = SCOPE, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
   const root = dir ? join(top, dir) : top;
@@ -33,7 +33,7 @@ function project(t, scope = SCOPE, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const saveReview = (root, text = PASS) =>
+const saveReview = (root: string, text = PASS) =>
   post(
     JSON.stringify({
       cwd: root,
@@ -151,7 +151,7 @@ test('fingerprints outside git, with bad bases, or of odd files', (t) => {
   put(root, 'constructor', 'y');
   const fp = codeFingerprint(root, head);
   assert.equal(isFingerprint(fp), true);
-  assert.equal(typeof fp.untracked.__proto__, 'string');
+  assert.equal(typeof fp?.untracked['__proto__'], 'string');
   assert.equal(isFingerprint({ tracked: [], untracked: {} }), false);
   assert.equal(isFingerprint(null), false);
   assert.deepEqual(driftSince(fp, fp), { changed: [], fresh: [] });

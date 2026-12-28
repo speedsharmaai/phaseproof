@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { doctor } from '../src/install/io';
 import { cli, FAIL, PASS, put, tempProject, approvedProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
 const SCOPE = '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n';
-function project(t, scope = SCOPE) {
+function project(t: TestContext, scope = SCOPE) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -123,7 +123,7 @@ test('doctor flags an empty Goal', (t) => {
 
 test('doctor warns when a setting forces every subagent onto one model', (t) => {
   const root = approvedProject(t);
-  const warned = (env) =>
+  const warned = (env: NodeJS.ProcessEnv) =>
     doctor(root, { node: '22.1.0', env }).some(
       (f) => f.level === 'warn' && /MODEL_FORCE/.test(f.text),
     );

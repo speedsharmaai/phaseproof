@@ -19,7 +19,7 @@ import {
 
 test('each host has an adapter and an unknown name has none', () => {
   for (const name of ['claude', 'codex', 'copilot', 'gemini', 'antigravity']) {
-    assert.equal(typeof adapterFor(name).read, 'function', name);
+    assert.equal(typeof adapterFor(name)?.read, 'function', name);
   }
   assert.equal(adapterFor('nope'), undefined);
 });
@@ -33,7 +33,7 @@ test('text is cut without halving a character', () => {
 test('a scope line is shortened, and a missing or empty one is left out', () => {
   assert.equal(scopeNote('**Goal:** sign in\n', 'Goal'), 'sign in');
   assert.equal(scopeNote('**Goal:**\n', 'Goal'), null);
-  assert.equal(scopeNote('**Goal:** ' + 'x'.repeat(400), 'Goal').length, 300);
+  assert.equal(scopeNote('**Goal:** ' + 'x'.repeat(400), 'Goal')?.length, 300);
 });
 
 test('the first open task is named with the heading above it', () => {
@@ -49,7 +49,7 @@ test('three blockers are shown and the rest counted', () => {
   const lines = blockerLines(verdict, '02', false);
   assert.equal(lines[0], 'Blockers in the last code review, .phaseproof/reviews/phase-02-code.md:');
   assert.deepEqual(lines.slice(1), ['  a', '  b', '  c', '  and 1 more']);
-  assert.match(blockerLines(verdict, '02', true)[0], /code was edited after this review/);
+  assert.match(`${blockerLines(verdict, '02', true)[0]}`, /code was edited after this review/);
   assert.deepEqual(blockerLines({ blockers: [] }, '02', true), []);
 });
 
@@ -58,7 +58,7 @@ test('the failed commands of the last run are named with the end of the first on
   const failing = failingResults(run);
   assert.equal(failing.length, 1);
   assert.deepEqual(failedRunLines(failing, false), ['Last check run failed: no', '  a', '  b']);
-  assert.match(failedRunLines(failing, true)[0], /run check again/);
+  assert.match(`${failedRunLines(failing, true)[0]}`, /run check again/);
   for (const odd of [null, 5, {}, { results: 'x' }]) assert.deepEqual(failingResults(odd), []);
   assert.deepEqual(failedRunLines([], false), []);
 });
@@ -89,7 +89,7 @@ test('the session note about the phase stops at 1500 characters', (t) => {
   const tests = [1, 2, 3, 4, 5].map((n) => `tests/${long}${n}.test.js`).join(', ');
   const scope = `# Phase 01\n\n**Goal:** ${long}\n\n**Done when:** ${long}\n\n**Locked tests:** ${tests}\n`;
   put(root, 'phases/phase-01-auth/scope.md', scope);
-  assert.equal(context(root).length, 1500);
+  assert.equal(context(root)?.length, 1500);
 });
 
 test('a compacted or cleared session is told the facts again', (t) => {
@@ -106,5 +106,5 @@ test('five locked tests are named and the rest counted', (t) => {
   cli(root, 'init');
   const tests = [1, 2, 3, 4, 5, 6].map((n) => `tests/${n}.test.js`).join(', ');
   put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Locked tests:** ${tests}\n`);
-  assert.match(context(root), /tests\/5\.test\.js and 1 more/);
+  assert.match(`${context(root)}`, /tests\/5\.test\.js and 1 more/);
 });

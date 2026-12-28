@@ -11,17 +11,17 @@ const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const DEEP = 'a/'.repeat(50_000);
 
 const CALLS = {
-  claude: (root, file) => ({
+  claude: (root: string, file: string) => ({
     tool_name: 'Write',
     tool_input: { file_path: join(root, file), content: 'x' },
   }),
-  codex: (root, file) => ({
+  codex: (root: string, file: string) => ({
     tool_name: 'apply_patch',
     tool_input: { command: `*** Begin Patch\n*** Add File: ${file}\n+x\n*** End Patch` },
   }),
 };
 
-const hook = (root, host, file) => {
+const hook = (root: string, host: string, file: string) => {
   const call = { hook_event_name: 'PreToolUse', cwd: root, ...CALLS[host](root, file) };
   const env = { ...process.env, CLAUDE_PROJECT_DIR: root };
   const input = JSON.stringify(call);

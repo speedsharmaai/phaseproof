@@ -19,8 +19,8 @@ import { docPages } from './helpers';
 import { composeSecrets, leaks, reportFiles, unzip } from './leaks';
 import { anchors, commandsNamed, links, localTarget, skillsNamed } from './markdown';
 
-const at = (rel) => new URL(`../${rel}`, import.meta.url);
-const read = (rel) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
+const at = (rel: string) => new URL(`../${rel}`, import.meta.url);
+const read = (rel: string) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
 const SKILLS = readdirSync(at('skills'));
 const STABLE = 'stable in 1.x';
 const NEW = 'may still change in 1.x';
@@ -46,7 +46,7 @@ const REFERENCES = [
 ];
 
 // The text under one heading, up to the next heading of the same or a higher level.
-export function section(md, heading) {
+export function section(md: string, heading: string) {
   const found = new RegExp(
     `^(#{2,3}) ${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`,
     'm',
@@ -58,7 +58,7 @@ export function section(md, heading) {
 }
 
 // The first cell of each table row under a heading, without its backticks and bold marks.
-export const firstCells = (md, heading) =>
+export const firstCells = (md: string, heading: string) =>
   (section(md, heading) ?? '')
     .split('\n')
     .filter((l) => l.startsWith('|') && !/^\|[-\s:|]+\|?$/.test(l))
@@ -70,7 +70,7 @@ export const firstCells = (md, heading) =>
         .replace(/^`|`$/g, ''),
     );
 
-const documented = (page, heading, names) => {
+const documented = (page, heading: string, names) => {
   const cells = firstCells(read(`docs/reference/${page}.md`), heading);
   assert.deepEqual(
     [...cells].sort(),
@@ -84,7 +84,7 @@ test('the section and table readers see what is there, and only that', () => {
     '## A\n\ntext\n\n| k | v |\n|---|---|\n| `x` | 1 |\n| **y** | a \\| b |\n\n### Sub\n\nmore\n\n## B\n\n| k |\n|---|\n| `z` |\n';
   assert.deepEqual(firstCells(md, 'A'), ['x', '**y**']);
   assert.deepEqual(firstCells(md, 'B'), ['z']);
-  assert.match(section(md, 'A'), /more/);
+  assert.match(`${section(md, 'A')}`, /more/);
   assert.equal(section(md, 'C'), null);
 });
 
@@ -128,9 +128,9 @@ test('every line phaseproof reads from scope.md, tasks.md and the fact files is 
     Object.values(SCOPE_LINES).map((n) => `**${n}:**`),
   );
   const page = read('docs/reference/scope-lines.md');
-  assert.match(section(page, 'Lines in tasks.md'), /- \[ \]/);
+  assert.match(`${section(page, 'Lines in tasks.md')}`, /- \[ \]/);
   const facts = section(page, 'Lines that bind a fact to files');
-  assert.ok(facts.includes(`**${ADR_LINE}:**`) && facts.includes('(applies to: '));
+  assert.ok(facts?.includes(`**${ADR_LINE}:**`) && facts?.includes('(applies to: '));
 });
 
 test('every scenario key, step kind and fault action is documented', () => {
@@ -244,7 +244,7 @@ test('every link in docs/guide and docs/reference is relative and resolves, and 
 });
 
 test('the leak check finds a home path, a machine name and a secret, also inside a zip, and passes clean text', () => {
-  const look = (text) =>
+  const look = (text: string) =>
     leaks([{ name: 'f', data: Buffer.from(text) }], {
       names: ['zaphod', 'runner'],
       secrets: ['hunter2hunter2'],
@@ -263,7 +263,7 @@ test('the leak check finds a home path, a machine name and a secret, also inside
   const packed = unzip(
     zip([{ name: 'a/index.html', data: Buffer.from('/Users/zed '.repeat(50)) }]),
   );
-  assert.equal(packed[0].name, 'a/index.html');
+  assert.equal(packed[0]?.name, 'a/index.html');
   assert.equal(leaks(packed, {}).length, 1);
 });
 

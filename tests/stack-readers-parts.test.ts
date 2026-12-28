@@ -23,7 +23,7 @@ import { xmlPieces } from '../src/stack/readers/xml';
 const names = ({ value }) => value.deps.map((dep) => `${dep.pkg}:${dep.line}`);
 
 test('the problems of a YAML file keep the order of the file', () => {
-  const read = (root) => ({ value: [root.line], problems: [problemAt(root.line, 'seen')] });
+  const read = (root: string) => ({ value: [root.line], problems: [problemAt(root.line, 'seen')] });
   assert.deepEqual(readDocuments('a: 1\n---\nb: !x\n---\nc: 1\n', read), {
     value: [1, 5],
     problems: [
@@ -53,14 +53,17 @@ test('compose services, and a services key that is no map', () => {
   );
   assert.deepEqual(problems, ['line 14: services is not a map of names']);
   const [bare] = readCompose('services:\n  a:\n    build:\n      args: 1\n').value;
-  assert.equal(bare.build.context, '.');
+  assert.equal(bare?.build?.context, '.');
 });
 
 test('workloads of Kubernetes and of Helm values', () => {
   const pod = (indent) => `${indent}containers:\n${indent}  - image: redis\n`;
   const cron = `kind: CronJob\nmetadata:\n  name: n\nspec:\n  jobTemplate:\n    spec:\n      template:\n        spec:\n${pod('          ')}`;
   const [job] = readKube(cron).value;
-  assert.deepEqual([job.name, job.image, job.kind, job.imageLine], ['n', 'redis', 'CronJob', 10]);
+  assert.deepEqual(
+    [job?.name, job?.image, job?.kind, job?.imageLine],
+    ['n', 'redis', 'CronJob', 10],
+  );
   assert.deepEqual(
     readKube(
       'kind: Service\nmetadata:\n  name: n\nspec:\n  template:\n    spec:\n      containers:\n        - image: x\n',
@@ -92,12 +95,12 @@ test('an OpenAPI and an AsyncAPI description', () => {
   const [events] = readSpec(
     'asyncapi: 2\nservers:\n  s:\n    protocol: KAFKA\nchannels:\n  c:\n    publish:\n      operationId: send\n    subscribe: {}\n    other: 1\n',
   ).value;
-  assert.deepEqual([events.protocol, events.title, events.titleLine], ['kafka', '', 1]);
+  assert.deepEqual([events?.protocol, events?.title, events?.titleLine], ['kafka', '', 1]);
   assert.deepEqual(
     events.channels[0].operations.map((o) => o.op),
     ['publish send', 'subscribe'],
   );
-  assert.equal(readSpec('swagger: 2\n').value[0].type, 'openapi');
+  assert.equal(readSpec('swagger: 2\n').value[0]?.type, 'openapi');
   assert.deepEqual(readSpec('a: 1\n').value, []);
 });
 
@@ -116,9 +119,9 @@ test('env keys, with values in quotes passed over', () => {
 test('the lines of the keys of a JSON manifest', () => {
   const sections = sectionsOf('{"a":[{"b":1}],\n"d\\"": {\n"p": 1,\n"p": {"q":2}},\n"a":{"z":1}}');
   assert.deepEqual([...sections.keys()], ['a', 'd"']);
-  assert.deepEqual([...sections.get('d"').keys], [['p', 3]]);
-  assert.equal(sections.get('a').line, 1);
-  assert.deepEqual([...sections.get('a').keys], [['z', 5]]);
+  assert.deepEqual([...sections.get('d"')?.keys], [['p', 3]]);
+  assert.equal(sections.get('a')?.line, 1);
+  assert.deepEqual([...sections.get('a')?.keys], [['z', 5]]);
   assert.deepEqual(names(readNpm('{\n"name":"n",\n"dependencies":\n{\n"x":"1"}}')), ['x:5']);
   assert.deepEqual(readNpm('{"name":1}').value, { name: null, deps: [] });
   assert.deepEqual(names(readComposer('{"require":{"php":1,"ext-x":1,"a/b":1}}')), ['a/b:1']);
@@ -232,7 +235,7 @@ test('the runtime dependencies of a pom', () => {
 });
 
 test('the name before a brace is read backwards, and only so far', () => {
-  const before = (text) => wordBefore(mirrored(`${text}{`), text.length);
+  const before = (text: string) => wordBefore(mirrored(`${text}{`), text.length);
   assert.equal(before('dependencies'), 'dependencies');
   assert.equal(before(`a (x(y) z)  `), 'a');
   assert.equal(before('x'.repeat(70)), 'x'.repeat(64));

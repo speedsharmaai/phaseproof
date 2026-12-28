@@ -1,20 +1,20 @@
 // What a run takes away with it when it is stopped.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { put, tempProject } from './helpers';
 import { registerCleanup } from '../src/sim/io/scenarios/run-cleanup';
 import { composeFile } from '../src/sim/io';
 import { openJournal } from '../src/sim/io/environment/up-record';
 import { recordFile } from '../src/sim/io/environment/records';
 
-const rig = (t) => {
+const rig = (t: TestContext) => {
   const root = tempProject(t);
   const calls = [];
   const steps = new Map();
   const taken = [];
   const stopper = {
-    on: (name, step) => {
+    on: (name: string, step) => {
       steps.set(name, step);
       return () => taken.push(name);
     },

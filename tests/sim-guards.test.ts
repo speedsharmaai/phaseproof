@@ -1,5 +1,5 @@
 // What nothing else notices when it breaks.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,18 +31,18 @@ test('a base commit that is not text is not checked out', (t) => {
   assert.equal(git(root, 'worktree', 'list').trim().split('\n').length, 1);
 });
 
-const box = (service, health) => ({
+const box = (service: string, health) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },
   State: { Status: 'running', Health: { Status: health } },
 });
 
 // A clock that moves ten seconds each time the start waits for the next look.
-const startRig = (t, healthyAfterMs) => {
+const startRig = (t: TestContext, healthyAfterMs) => {
   const clock = { now: 0 };
   t.mock.method(Date, 'now', () => clock.now);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const answer = (stdout) => ({ status: 0, stdout, stderr: '' });
+  const answer = (stdout: string) => ({ status: 0, stdout, stderr: '' });
   const sync = (args) => {
     if (args[0] === 'ps') return answer(args.includes('-q') ? 'app\ndoor\n' : '');
     if (args[0] !== 'inspect') return answer('');

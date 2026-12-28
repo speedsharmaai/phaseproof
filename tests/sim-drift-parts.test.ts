@@ -58,7 +58,7 @@ test('noise rules apply at the top level of an answer, and a sorted list is comp
 });
 
 test('calls are paired by method, path with ids left out, and turn', () => {
-  const call = (path) => ({ method: 'get', path, status: 200, response: {} });
+  const call = (path: string) => ({ method: 'get', path, status: 200, response: {} });
   const lines = driftLines(
     {
       scenario: 's',
@@ -72,7 +72,7 @@ test('calls are paired by method, path with ids left out, and turn', () => {
     lines.map((line) => line.same),
     [true, false],
   );
-  assert.match(lines[1].text, /s {2}pay {2}GET \/b: differs: the sealed run made this call/);
+  assert.match(`${lines[1]?.text}`, /s {2}pay {2}GET \/b: differs: the sealed run made this call/);
   assert.throws(
     () => driftLines({ scenario: 's', api: 'pay', sealed: {}, online: [] }, []),
     TypeError,
@@ -100,8 +100,8 @@ test('what each mock answered is kept in the order it was asked, with secrets hi
     secrets: ['hunter22'],
   };
   const kept = keepCalls(keeping, 's');
-  assert.equal(kept.pay.n, 2);
-  assert.deepEqual(kept.mail, { error: 'the mock did not return its request journal' });
+  assert.equal(kept['pay']?.n, 2);
+  assert.deepEqual(kept['mail'], { error: 'the mock did not return its request journal' });
   assert.deepEqual(
     JSON.parse(readFileSync(join(root, 'run/s/calls-pay.json'), 'utf8')).map((call) => call.path),
     ['/<redacted>', '/two'],

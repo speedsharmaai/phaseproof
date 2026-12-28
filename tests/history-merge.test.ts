@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { decide } from './gate-calls';
 import { approvedProject, cli, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 
 test('init sets a union merge for the review history inside .phaseproof only', (t) => {

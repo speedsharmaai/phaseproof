@@ -1,5 +1,5 @@
 // What goes into a brief, and how a reviewer on this computer or over HTTP is asked, part by part.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -143,10 +143,10 @@ test('an HTTP reviewer is sent the brief and the key, and its text comes back', 
     'VERDICT: PASS',
   );
   const [sent] = server.requests;
-  assert.equal(sent.url, '/v1/chat/completions');
-  assert.equal(sent.headers.authorization, 'Bearer sk-1');
-  assert.equal(sent.headers['x-a'], '1');
-  assert.deepEqual(JSON.parse(sent.body), {
+  assert.equal(sent?.url, '/v1/chat/completions');
+  assert.equal(sent?.headers.authorization, 'Bearer sk-1');
+  assert.equal(sent?.headers['x-a'], '1');
+  assert.deepEqual(JSON.parse(sent?.body), {
     model: 'm',
     messages: [{ role: 'user', content: 'the brief' }],
     stream: false,
@@ -216,7 +216,7 @@ test('the key is hidden before the reply is cut, so no part of it shows at the c
 test('a provider that sets its own authorization is obeyed', async (t) => {
   const server = await replyServer(t);
   await askHttp(provider(server, { headers: { authorization: 'Token own' } }), question());
-  assert.equal(server.requests[0].headers.authorization, 'Token own');
+  assert.equal(server.requests[0]?.headers.authorization, 'Token own');
 });
 
 test('the time limit covers the reply, not only its first line', { timeout: 10000 }, async (t) => {
@@ -265,7 +265,7 @@ test('the end of a long stream is kept', () => {
   assert.equal(kept.text(), 'fghij');
 });
 
-const script = (t, body) => {
+const script = (t: TestContext, body: string) => {
   const root = tempProject(t);
   const path = join(root, 'tool');
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
@@ -322,7 +322,7 @@ test(
 );
 
 test('a program that fails, says nothing, is late or is gone', posix, async (t) => {
-  const asked = (body, more) => {
+  const asked = (body: string, more) => {
     const { root, path } = script(t, body);
     return askCommand(
       root,

@@ -38,7 +38,7 @@ test('the built in providers need no config, and take their limits', () => {
   const { providers, problems } = resolveProviders(undefined);
   assert.deepEqual(problems, []);
   assert.deepEqual(Object.keys(providers), Object.keys(BUILTIN));
-  assert.equal(providers.codex.timeoutMs, 900_000);
+  assert.equal(providers['codex']?.timeoutMs, 900_000);
 });
 
 test('a setting changes a built in one, and another kind replaces it', () => {
@@ -46,9 +46,9 @@ test('a setting changes a built in one, and another kind replaces it', () => {
     ollama: { maxChars: 5 },
     openai: { kind: 'command', command: ['x'] },
   });
-  assert.equal(providers.ollama.maxChars, 5);
-  assert.equal(providers.ollama.baseUrl, BUILTIN.ollama.baseUrl);
-  assert.equal('baseUrl' in providers.openai, false);
+  assert.equal(providers['ollama']?.maxChars, 5);
+  assert.equal(providers['ollama']?.baseUrl, BUILTIN['ollama'].baseUrl);
+  assert.equal('baseUrl' in providers['openai'], false);
 });
 
 test('every wrong setting is named, and that provider is left out', () => {

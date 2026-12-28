@@ -34,7 +34,7 @@ import {
 } from '../src/gate/review-drift';
 import { createHash } from 'node:crypto';
 
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 test('a document is Markdown or sits in a doc path, and a path of dots names none', () => {
   assert.ok(isDoc('a/README.MD', []));
@@ -123,7 +123,7 @@ test('a test is removed when it is gone from the index or the disk and did not m
       { code: 'R', from: 'tests/lost.test.js', to: 'tests/void.test.js' },
     ],
     movedTo: new Set(['2']),
-    isFile: (path) => ['tests/kept.test.js', 'tests/new.test.js'].includes(path),
+    isFile: (path: string) => ['tests/kept.test.js', 'tests/new.test.js'].includes(path),
   };
   assert.deepEqual(removedTests(state), [
     'tests/old.test.js',
@@ -216,11 +216,11 @@ test('what cannot be compared says so, and hidden files are named', () => {
   assert.equal(noBase(true).skipped, true);
   assert.deepEqual(noBase(false), { changed: [], fresh: [] });
   assert.equal(cannotRead('slow').unknown, 'slow; run the gate again');
-  assert.match(cannotRead(undefined).unknown, /^git could not list or read/);
+  assert.match(`${cannotRead(undefined).unknown}`, /^git could not list or read/);
   const drift = { changed: ['a'], fresh: [] };
   assert.equal(withHidden(drift, []), drift);
   assert.match(
-    withHidden(drift, ['1', '2', '3', '4', '5', '6']).warning,
+    `${withHidden(drift, ['1', '2', '3', '4', '5', '6']).warning}`,
     /1, 2, 3, 4, 5 and 1 more$/,
   );
   assert.deepEqual(hiddenEntries('H a\0h b\0S c\0'), ['b', 'c']);

@@ -21,7 +21,7 @@ import { openJournal } from '../src/sim/io/environment/up-record';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 
-const machine = (root, answer) => {
+const machine = (root: string, answer) => {
   const calls = [];
   const docker = {
     program: () => 'docker',
@@ -59,7 +59,7 @@ test('a refusal is a SimRefusal with the message', () => {
   );
 });
 
-const box = (service, State) => ({
+const box = (service: string, State) => ({
   Id: `id-${service}`,
   Config: { Labels: { 'com.docker.compose.service': service } },
   State,
@@ -71,19 +71,22 @@ const verdict = (app, job = { Status: 'exited', ExitCode: 0 }, door = healthy) =
 
 test('readiness names the first service that will never be up, and the first still on its way', () => {
   assert.deepEqual(verdict(healthy), { fatal: null, waiting: null });
-  assert.equal(verdict(null).fatal.why, 'was not created by docker compose');
-  assert.equal(verdict({ Status: 'dead', ExitCode: 3 }).fatal.why, 'stopped with exit code 3');
+  assert.equal(verdict(null).fatal?.why, 'was not created by docker compose');
+  assert.equal(verdict({ Status: 'dead', ExitCode: 3 }).fatal?.why, 'stopped with exit code 3');
   assert.equal(
-    verdict({ Status: 'running' }).fatal.why,
+    verdict({ Status: 'running' }).fatal?.why,
     'has no health check in its compose definition, but sim.json says it has one',
   );
-  assert.equal(verdict({ Status: 'created' }).waiting.state, 'created');
+  assert.equal(verdict({ Status: 'created' }).waiting?.state, 'created');
   assert.equal(
-    verdict({ Status: 'running', Health: { Status: 'starting' } }).waiting.state,
+    verdict({ Status: 'running', Health: { Status: 'starting' } }).waiting?.state,
     'starting',
   );
-  assert.equal(verdict(healthy, { Status: 'exited', ExitCode: 1 }).fatal.why, 'exited with code 1');
-  assert.equal(verdict(healthy, { Status: 'running' }).waiting.service, 'job');
+  assert.equal(
+    verdict(healthy, { Status: 'exited', ExitCode: 1 }).fatal?.why,
+    'exited with code 1',
+  );
+  assert.equal(verdict(healthy, { Status: 'running' }).waiting?.service, 'job');
 });
 
 test('status words a fault, the last run, the end of a run and a container', () => {

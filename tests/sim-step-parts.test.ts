@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -39,7 +39,7 @@ test('a path is read through own fields only, and a capture writes cents as an a
 });
 
 test('secrets are hidden before a text is cut, and in everything that is written', () => {
-  const hide = (text) => text.replaceAll('hunter2', '<hidden>');
+  const hide = (text: string) => text.replaceAll('hunter2', '<hidden>');
   assert.equal(cutTo(hide, 'a hunter2 tail', 6), 'a <hid');
   assert.equal(lastLine(hide, 'first\nlast', 20), 'last');
   assert.equal(lastLine(hide, `${'x'.repeat(10)} hunter2`, 14), 'xxxxxxxxxx <hi');
@@ -62,7 +62,7 @@ test('what the broker prints: rows, JSON lines and the end of each partition', (
   assert.throws(() => of('A\nB'), /its description/);
 });
 
-const context = (t, answers, extra = {}) => {
+const context = (t: TestContext, answers, extra = {}) => {
   const calls = [];
   const root = tempProject(t);
   const stopper = createStopper(() => {});
@@ -158,7 +158,10 @@ test('a request whose step names no method is a GET', async (t) => {
   const server = createServer((req, res) => (asked.push(req.method), res.end('{}')));
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  const made = context(t, [{}], { door: { web: server.address().port }, hide: (text) => text });
+  const made = context(t, [{}], {
+    door: { web: server.address().port },
+    hide: (text: string) => text,
+  });
   await request(made, { path: '/a' }, {});
   assert.deepEqual(asked, ['GET']);
 });
@@ -199,12 +202,12 @@ test('for the before run, every folder of the project a build reads comes from t
   const additional_contexts = { shared: join(root, 'libs/shared'), all: root, ...kept };
   const build = { context: join(root, 'app'), additional_contexts };
   const { model } = rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } });
-  assert.deepEqual(model.services.app.build, {
+  assert.deepEqual(model['services'].app.build, {
     context: join(tree, 'app'),
     additional_contexts: { shared: join(tree, 'libs/shared'), all: tree, ...kept },
   });
   const asIs = rewriteModel(plan, { supplied: {}, tree: null }, { services: { app: { build } } });
-  assert.deepEqual(asIs.model.services.app.build, build);
+  assert.deepEqual(asIs.model['services'].app.build, build);
 });
 
 test('a kind written as a list runs as its name, and any other name is no step', async (t) => {
@@ -254,7 +257,7 @@ test('every cleanup step runs, also after one of them failed', async (t) => {
     () => {},
   );
   assert.deepEqual(
-    played.steps.map((step) => [step.label, step.ok]),
+    played.steps.map((step) => [step['label'], step.ok]),
     [
       ['cleanup-1', false],
       ['cleanup-2', true],

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,26 +107,30 @@ test('approve says which roles and reviewers were signed', () => {
   const { table } = resolveRoles(undefined);
   const full = roleNotes({ quick: false, table, used: null, described: ['x'], docsOutside: [] });
   assert.equal(full[0], 'Roles signed: all seven at their defaults.');
-  assert.match(full[1], /^No doc-reviewer start was recorded/);
+  assert.match(`${full[1]}`, /^No doc-reviewer start was recorded/);
   assert.equal(full[2], 'Outside reviewers signed: x.');
   assert.match(
-    roleNotes({
-      quick: false,
-      table,
-      used: { model: 'opus', effort: 'high' },
-      described: [],
-      docsOutside: [],
-    })[1],
+    `${
+      roleNotes({
+        quick: false,
+        table,
+        used: { model: 'opus', effort: 'high' },
+        described: [],
+        docsOutside: [],
+      })[1]
+    }`,
     /opus\/high, the one being signed/,
   );
   assert.match(
-    roleNotes({
-      quick: false,
-      table,
-      used: { model: 'haiku', effort: 'low' },
-      described: [],
-      docsOutside: [],
-    })[1],
+    `${
+      roleNotes({
+        quick: false,
+        table,
+        used: { model: 'haiku', effort: 'low' },
+        described: [],
+        docsOutside: [],
+      })[1]
+    }`,
     /^Warning: .*signed as opus\/high\.$/,
   );
   const quick = roleNotes({
@@ -195,7 +199,7 @@ test('gate names what made the approval stale, and the broken fact', () => {
 
 test('gate words the test warnings, capped, and every other warning in order', () => {
   assert.deepEqual(testLines(null, '01'), []);
-  assert.match(testLines({ unverifiable: 'a'.repeat(40) }, '01')[0], /commit a{12} is gone/);
+  assert.match(`${testLines({ unverifiable: 'a'.repeat(40) }, '01')[0]}`, /commit a{12} is gone/);
   assert.deepEqual(testLines({ unchecked: 'why' }, '01'), ['tests were not compared: why']);
   const many = testLines(
     {
@@ -220,13 +224,13 @@ test('gate words the test warnings, capped, and every other warning in order', (
     tests: ['t'],
   });
   assert.equal(warnings.length, 18);
-  assert.match(warnings[0], /^scenarios changed .*\(s\)/);
+  assert.match(`${warnings[0]}`, /^scenarios changed .*\(s\)/);
   assert.deepEqual(warnings.slice(1, 3), ['d', 'o']);
   assert.equal(warnings[13], 'and 2 more untracked files that appeared after the code review');
   assert.equal(warnings.at(-1), 't');
 });
 
-const project = (t, checks = ['node -e "process.exit(0)"']) => {
+const project = (t: TestContext, checks = ['node -e "process.exit(0)"']) => {
   const root = tempProject(t);
   put(root, '.phaseproof/state.json', '{"phase":"01"}');
   put(root, '.phaseproof/config.json', JSON.stringify({ checks }));
@@ -235,7 +239,7 @@ const project = (t, checks = ['node -e "process.exit(0)"']) => {
   const tools = {
     hostProblems: () => [],
     signProof: () => ({ files: {}, docker: null, lines: [] }),
-    out: (text) => said.push(text),
+    out: (text: string) => said.push(text),
   };
   return { root, said, tools, at: { root, current: '01' } };
 };
@@ -253,7 +257,7 @@ test('the records phaseproof writes are merged and ignored as they should be', (
 
 test('checks are run and recorded, and none configured is refused', (t) => {
   const { root } = project(t);
-  assert.equal(checkResults(root, '01')[0].code, 0);
+  assert.equal(checkResults(root, '01')[0]?.code, 0);
   assert.equal(
     JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-checks.json'), 'utf8')).phase,
     '01',

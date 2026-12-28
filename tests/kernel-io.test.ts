@@ -108,7 +108,7 @@ test('what git prints is returned, and null where it fails', () => {
     '-m',
     'x',
   );
-  assert.match(gitHead(root), /^[0-9a-f]{40}$/);
+  assert.match(`${gitHead(root)}`, /^[0-9a-f]{40}$/);
   assert.equal(readGit(root, ['rev-parse', '--is-inside-work-tree']), 'true');
   assert.equal(readGit(root, ['nonsense']), null);
 });

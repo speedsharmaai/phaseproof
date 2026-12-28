@@ -13,8 +13,8 @@ import { declaring } from '../src/stack/sources/declared';
 import { isInsidePath } from '../src/stack/stale';
 import { put, tempProject } from './helpers';
 
-const dep = (pkg, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder, deps, more = {}) => ({
+const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
+const manifest = (folder: string, deps, more = {}) => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
@@ -67,7 +67,7 @@ test('includes are followed inside the project only', (t) => {
   put(root, 'req/base.txt', 'redis\n-r ../req/base.txt\n-r more.txt\n');
   put(root, 'req/more.txt', 'stripe\n');
   put(root, 'req/bin.txt', '\0');
-  const include = (path, line = 1, more = {}) => ({ path, line, ...more });
+  const include = (path: string, line = 1, more = {}) => ({ path, line, ...more });
   const followed = followIncludes(root, 'requirements.txt', [
     include('req/base.txt'),
     include('../x.txt', 2),
@@ -96,7 +96,7 @@ test('includes are followed inside the project only', (t) => {
   const chain = Array.from({ length: 7 }, (_, i) => put(root, `d${i}.txt`, `-r d${i + 1}.txt\n`));
   assert.equal(chain.length, 7);
   assert.match(
-    followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0].reason,
+    followIncludes(root, 'r.txt', [include('d0.txt')]).unread[0]?.reason,
     /nested more than 5 deep/,
   );
   const many = followIncludes(
@@ -104,12 +104,12 @@ test('includes are followed inside the project only', (t) => {
     'r.txt',
     Array.from({ length: 51 }, () => include('req/more.txt')),
   );
-  assert.equal(many.unread[0].reason, 'more than 50 includes, the rest not followed');
+  assert.equal(many.unread[0]?.reason, 'more than 50 includes, the rest not followed');
 });
 
 test('each file of the walk is configuration, source, unrecognised or nothing', (t) => {
   const root = tempProject(t);
-  const file = (rel, text = '') => ({
+  const file = (rel: string, text = '') => ({
     rel,
     abs: put(root, rel, text),
     name: rel.split('/').at(-1),
@@ -120,7 +120,7 @@ test('each file of the walk is configuration, source, unrecognised or nothing', 
   assert.deepEqual(kinds(file('requirements-dev.txt')), []);
   assert.deepEqual(kinds(file('Cargo.toml')), ['unrecognised']);
   assert.equal(
-    sortFile(root, file('openapi.json'))[0].finding.unread[0].reason,
+    sortFile(root, file('openapi.json'))[0]?.finding.unread[0].reason,
     'JSON specs are not read, only YAML ones',
   );
   put(root, 'more.txt', 'stripe\n');
@@ -134,7 +134,7 @@ test('each file of the walk is configuration, source, unrecognised or nothing', 
 
 test('the source pass reads only the files that can still tell something', (t) => {
   const root = tempProject(t);
-  const source = (rel, text, ecosystem = 'npm') => ({
+  const source = (rel: string, text: string, ecosystem = 'npm') => ({
     rel,
     file: rel,
     folder: folderOf(rel),
@@ -152,7 +152,7 @@ test('the source pass reads only the files that can still tell something', (t) =
     bigSources: [],
   });
   assert.equal(broken.seen.unchecked.size, 1);
-  assert.equal(broken.unread[0].file, 'c.ts');
+  assert.equal(broken.unread[0]?.file, 'c.ts');
   const big = readCode({
     declaring: found,
     keys: [],

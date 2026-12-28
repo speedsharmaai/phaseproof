@@ -95,15 +95,15 @@ test('a config counts as before when only the emptied hooks object differs', () 
 test('each tool gets its own shape of hook entry, pointing at the plugin', () => {
   const root = join('plugin', 'dir');
   assert.match(
-    installGroups('gemini', root).BeforeTool.hooks[0].command,
+    installGroups('gemini', root)['BeforeTool'].hooks[0].command,
     /hook\.mjs" --host gemini$/,
   );
-  assert.equal(installGroups('copilot', root).preToolUse.timeoutSec, 30);
+  assert.equal(installGroups('copilot', root)['preToolUse'].timeoutSec, 30);
   assert.equal(
-    installGroups('antigravity', root).PreToolUse.matcher,
+    installGroups('antigravity', root)['PreToolUse'].matcher,
     '^(write_file|edit_file|run_command)$',
   );
-  assert.match(codexGroups(root).PostToolUse.hooks[0].command, /post\.mjs" --host codex$/);
+  assert.match(codexGroups(root)['PostToolUse'].hooks[0].command, /post\.mjs" --host codex$/);
 });
 
 test('a path install may not write is named', (t) => {

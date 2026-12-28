@@ -14,9 +14,9 @@ import { gitProject, put } from './helpers';
 const plugin = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(plugin, 'bin', 'phaseproof.mjs');
 const script = join(plugin, 'scripts', 'phaseproof.mjs');
-const run = (file, root, ...args) => {
+const run = (file: string, root: string, ...args: string[]) => {
   const env = { ...process.env };
-  delete env.CLAUDE_PROJECT_DIR;
+  delete env['CLAUDE_PROJECT_DIR'];
   return spawnSync(process.execPath, [file, ...args], {
     cwd: root,
     encoding: 'utf8',
@@ -24,8 +24,8 @@ const run = (file, root, ...args) => {
     input: '',
   });
 };
-const codex = (root, command) => judge({ root, host: 'codex', command });
-const approved = (root) => existsSync(join(root, '.phaseproof/approvals/phase-01.json'));
+const codex = (root: string, command: string) => judge({ root, host: 'codex', command });
+const approved = (root: string) => existsSync(join(root, '.phaseproof/approvals/phase-01.json'));
 
 test('started by the short name with no terminal, approve exits non-zero and writes no approval', (t) => {
   const root = gitProject(t);
@@ -45,7 +45,7 @@ test('started by the script path, as the approve skill does, approve needs no te
 test('every owner-only action is refused by the short name without a terminal, and the others are not', (t) => {
   const root = gitProject(t);
   const said = [];
-  const code = (...argv) =>
+  const code = (...argv: string[]) =>
     main(argv, {
       root,
       engine: benchOf().engine,
@@ -230,7 +230,7 @@ test('the word rule names the action it found', () => {
 });
 
 test('words reads quotes, escapes and separators', () => {
-  const flat = (text) => words(text).map((s) => s.words);
+  const flat = (text: string) => words(text).map((s) => s.words);
   assert.deepEqual(flat('a "b c" d'), [['a', 'b c', 'd']]);
   assert.deepEqual(flat("a 'b c'd"), [['a', 'b cd']]);
   assert.deepEqual(flat('a\\ b c'), [['a b', 'c']]);

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ const asCompose = (model) =>
       : { status: 1, stdout: '', stderr: 'unexpected' },
   );
 
-function project(t, entries = []) {
+function project(t: TestContext, entries = []) {
   const root = approvedProject(t);
   put(
     root,
@@ -39,7 +39,7 @@ function project(t, entries = []) {
   );
   return root;
 }
-const written = (root) => JSON.parse(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
+const written = (root: string) => JSON.parse(readFileSync(join(root, 'sim/sim.json'), 'utf8'));
 
 test('init reads the compose services through docker, picks the door and says what is missing', async (t) => {
   const root = project(t);

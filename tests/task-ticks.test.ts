@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide } from './gate-calls';
@@ -9,11 +9,11 @@ import { readJson, writeJson } from '../src/kernel/io';
 import { sha256 } from '../src/kernel';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 const TASKS =
   '# Tasks\n\n## 1. Model\n- [ ] add the otp table\n- [ ] expire codes after 5 minutes\n\n**Check:** node --test\n';
-function withTasks(t, tasks = TASKS) {
+function withTasks(t: TestContext, tasks = TASKS) {
   const root = tempProject(t);
   cli(root, 'init', '--check', 'node -e "process.exit(0)"');
   put(root, 'phases/phase-01-otp/scope.md', '# Phase 01\n');

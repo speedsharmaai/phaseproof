@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -33,27 +33,27 @@ import {
 } from './helpers';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
-const setConfig = (root, patch) =>
+const setConfig = (root: string, patch) =>
   writeJson(ppPath(root, 'config.json'), {
     ...readJson(ppPath(root, 'config.json'), {}),
     ...patch,
   });
-const review = (root, ...args) => cliAsync(root, 'review', ...args);
-const codeFile = (root) => join(root, '.phaseproof/reviews/phase-01-code.md');
+const review = (root: string, ...args: string[]) => cliAsync(root, 'review', ...args);
+const codeFile = (root: string) => join(root, '.phaseproof/reviews/phase-01-code.md');
 // Every call writes text the file has not held before.
 const edits: string[] = [];
-const edit = (root) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
-const sessionSave = (root, text, kind = 'code') => {
+const edit = (root: string) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
+const sessionSave = (root: string, text: string, kind = 'code') => {
   const file = put(root, `.phaseproof/reviews/phase-01-${kind}.md`, text);
   post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: file } }), root);
 };
 
-function fakeProvider(t, name, reply = PASS) {
+function fakeProvider(t: TestContext, name: string, reply = PASS) {
   const tool = fakeTool(t, reply);
   return { tool, entry: { [name]: { kind: 'command', command: tool.command, input: 'stdin' } } };
 }
 
-async function codexProject(t, prep = () => {}) {
+async function codexProject(t: TestContext, prep = () => {}) {
   const { tool, entry } = fakeProvider(t, 'claude');
   const root = gitProject(t, { providers: entry });
   prep(root);
@@ -77,13 +77,13 @@ test('outside Claude Code, review code writes phase-01-code.md and its record, a
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /claude\s+PASS\s+0 blockers/);
   const saved = readFileSync(codeFile(root), 'utf8');
-  assert.match(saved.split('\n')[0], /^<!-- outside review: provider=claude model=opus /);
+  assert.match(`${saved.split('\n')[0]}`, /^<!-- outside review: provider=claude model=opus /);
   const entry = readLedger(root)
-    .entries.filter((e) => e.slot === 'first' && e.kind === 'code')
+    .entries.filter((e) => e['slot'] === 'first' && e['kind'] === 'code')
     .at(-1);
-  assert.equal(entry.provider, 'first:claude');
-  assert.equal(entry.verdict, 'PASS');
-  assert.ok(entry.review && entry.fingerprint);
+  assert.equal(entry?.['provider'], 'first:claude');
+  assert.equal(entry?.['verdict'], 'PASS');
+  assert.ok(entry?.['review'] && entry?.['fingerprint']);
   const g = cli(root, 'gate', '01');
   assert.equal(g.code, 0, g.err);
   assert.match(g.out, /phase 01 gate: PASS/);
@@ -334,10 +334,10 @@ test('claude is an ordinary built-in provider in every project, and not allowed 
     cli(plain, 'providers').out,
     /^claude\s+command\s+not allowed.*claude -p --model \{model\}/m,
   );
-  const path = process.env.PATH;
-  process.env.PATH = '';
+  const path = process.env['PATH'];
+  process.env['PATH'] = '';
   t.after(() => {
-    process.env.PATH = path;
+    process.env['PATH'] = path;
   });
   assert.match(cli(plain, 'allow', 'claude').err, /claude was not found on PATH/);
 });

@@ -9,7 +9,7 @@ import { clean, prepare } from './e2e/prepare-example.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip =
-  process.env.PHASEPROOF_DOCKER_TESTS !== '1'
+  process.env['PHASEPROOF_DOCKER_TESTS'] !== '1'
     ? 'set PHASEPROOF_DOCKER_TESTS=1 to run the real-Docker checks'
     : spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], {
           encoding: 'utf8',
@@ -19,9 +19,9 @@ const skip =
       : false;
 if (skip) console.log(`# sim-docker: skipped, ${skip}`);
 
-const pp = (cwd, ...args) =>
+const pp = (cwd: string, ...args: string[]) =>
   spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', timeout: 900000 });
-const count = (project, list) =>
+const count = (project: string, list) =>
   spawnSync('docker', [...list, '-q', '--filter', `label=com.docker.compose.project=${project}`], {
     encoding: 'utf8',
   })

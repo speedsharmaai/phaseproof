@@ -26,8 +26,8 @@ import { declaring, appNames } from '../src/stack/sources/declared';
 import { newSeen } from '../src/stack/sources/seen';
 import { put, tempProject } from './helpers';
 
-const dep = (pkg, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder, deps, more = {}) => ({
+const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
+const manifest = (folder: string, deps, more = {}) => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
@@ -35,7 +35,7 @@ const manifest = (folder, deps, more = {}) => ({
   deps,
   ...more,
 });
-const key = (name, folder = '.', more = {}) => ({
+const key = (name: string, folder = '.', more = {}) => ({
   key: `${name.toUpperCase()}_URL`,
   line: 1,
   file: folder === '.' ? 'app.env' : `${folder}/app.env`,
@@ -148,7 +148,7 @@ test('packages: imported ones make entries, the rest are listed', () => {
     lists.unused.map((each) => each.package),
     ['ioredis', 'stripe'],
   );
-  assert.equal(listEntries(registry)[1].contract.source, 'sdk');
+  assert.equal(listEntries(registry)[1]?.contract?.source, 'sdk');
   seen.unchecked.add(shop);
   assert.equal(joinPackages(createRegistry(), [shop], seen).notChecked.length, 2);
 });
@@ -202,7 +202,7 @@ test('what is run makes entries: infrastructure by image, the rest only if it is
     'own service:billing@.',
     'own service:mailer@.',
   ]);
-  assert.equal(listEntries(registry)[0].service.image, 'redis:7');
+  assert.equal(listEntries(registry)[0]?.service?.image, 'redis:7');
 });
 
 test('env keys confirm entries; the others stay candidates', () => {
@@ -250,8 +250,8 @@ test('an OpenAPI description joins the entry of its name, or the env key of its 
   };
   assert.deepEqual(joinOpenApi(describing, { file: 'o.yaml', folder: '.' }, openapi), []);
   const [entry] = listEntries(registry);
-  assert.deepEqual(entry.operations, [{ op: 'GET /a', file: 'o.yaml', line: 7 }]);
-  assert.deepEqual(entry.contract, { source: 'spec', file: 'o.yaml' });
+  assert.deepEqual(entry?.operations, [{ op: 'GET /a', file: 'o.yaml', line: 7 }]);
+  assert.deepEqual(entry?.contract, { source: 'spec', file: 'o.yaml' });
   assert.equal(describing.confirmed.size, 1);
   const none = joinOpenApi(
     { ...describing, registry: createRegistry(), keysByName: new Map() },
@@ -290,7 +290,7 @@ test('an AsyncAPI description makes a queue of each channel of a broker in use',
   registry.add(broker, { type: 'compose', file: 'compose.yaml', line: 4 });
   assert.deepEqual(joinAsyncApi(registry, at, spec), []);
   const channel = listEntries(registry).find((each) => each.name === 'paid');
-  assert.equal(channel.via, 'kafka');
+  assert.equal(channel?.via, 'kafka');
   assert.deepEqual(
     channel.evidence.map((each) => [each.type, each.line]),
     [
@@ -313,9 +313,9 @@ test('entries are listed by kind, name and folder, and are strong with two kinds
   const slot = registry.make('z', '.');
   registry.add(slot, { type: 'compose', file: 'c', line: 1 });
   registry.add(slot, { type: 'kubernetes', file: 'k', line: 1 });
-  assert.equal(listEntries(registry)[0].strength, 'weak', 'both say where it runs');
+  assert.equal(listEntries(registry)[0]?.strength, 'weak', 'both say where it runs');
   registry.add(slot, { type: 'env', file: 'app.env', line: 1 });
-  assert.equal(listEntries(registry)[0].strength, 'strong');
+  assert.equal(listEntries(registry)[0]?.strength, 'strong');
   assert.deepEqual(entries(registry), ['database:z@.', 'cache:a@.', 'cache:a@z', 'cache:b@.']);
   assert.deepEqual(
     [
@@ -332,7 +332,7 @@ test('entries are listed by kind, name and folder, and are strong with two kinds
 test('a package with no import still counts for an entry of its own folder', () => {
   const registry = createRegistry();
   registry.make('redis', '.');
-  const row = (name, keyName, kind, folder = '.') => ({
+  const row = (name: string, keyName, kind, folder = '.') => ({
     package: name,
     key: keyName,
     kind,
@@ -352,7 +352,7 @@ test('a package with no import still counts for an entry of its own folder', () 
     listUnused(registry, lists).map((each) => each.package),
     ['pg', 'redis'],
   );
-  assert.equal(listEntries(registry)[0].evidence[0].note, 'ioredis (no import found)');
+  assert.equal(listEntries(registry)[0]?.evidence[0]?.note, 'ioredis (no import found)');
   assert.deepEqual(listNotChecked(lists), [
     { package: 'x', kind: 'cache', name: 'y', folder: '.', file: 'package.json', line: 2 },
   ]);

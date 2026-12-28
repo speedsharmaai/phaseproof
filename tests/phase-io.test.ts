@@ -40,7 +40,7 @@ const project = (files) => {
   for (const [name, text] of Object.entries(files)) write(root, name, text);
   return root;
 };
-const write = (root, name, text) => {
+const write = (root: string, name: string, text: string) => {
   mkdirSync(dirname(join(root, name)), { recursive: true });
   writeFileSync(join(root, name), text);
 };
@@ -129,7 +129,7 @@ test(
   () => {
     const root = project({ 'sim/a': '' });
     symlinkSync('a', join(root, 'sim/l'));
-    assert.match(simDigests(root)['sim/l'], /^link:/);
+    assert.match(`${simDigests(root)['sim/l']}`, /^link:/);
     const other = project({ 'real/a': '' });
     symlinkSync('real', join(other, 'sim'));
     assert.deepEqual(simDigests(other), { sim: 'link' });
@@ -161,7 +161,7 @@ test('an approval file that is not an approval leaves an agent call alone', () =
   });
   assert.equal(roleCall(root, builder, { phase: '01' }), null);
   assert.equal(loadApproval(root, '01'), null);
-  assert.equal(roleCall(root, builder, { phase: '02' }).model, 'opus');
+  assert.equal(roleCall(root, builder, { phase: '02' })?.['model'], 'opus');
 });
 
 test('the hosts record names the tools and the hook files, and says when it is damaged', (t) => {
@@ -198,7 +198,7 @@ test('a review role with a first provider closes its review file', (t) => {
     join(root, '.phaseproof/config.json'),
     JSON.stringify({ roles: { 'code-reviewer': { provider: 'codex', model: 'm' } } }),
   );
-  assert.equal(reviewRole(root, 'code').role, 'code-reviewer');
+  assert.equal(reviewRole(root, 'code')?.role, 'code-reviewer');
   assert.equal(reviewRole(root, 'design'), undefined);
   assert.equal(firstEntry(root, 'code').provider, 'codex');
   assert.equal(firstEntry(root, 'docs'), null);

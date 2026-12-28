@@ -167,7 +167,7 @@ test('a tool that is missing or signed out is skipped with the reason', () => {
     ),
     'claude is not signed in',
   );
-  assert.match(skipReason('claude', exec({ '--version': { status: 0 } })), /no answer/);
+  assert.match(`${skipReason('claude', exec({ '--version': { status: 0 } }))}`, /no answer/);
   assert.equal(skipReason('codex', exec({ '--version': { status: 0 } })), 'codex is not signed in');
   assert.equal(
     skipReason('codex', exec({ '--version': { status: 0 }, login: { status: 0 } })),

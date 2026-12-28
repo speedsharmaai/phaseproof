@@ -5,8 +5,10 @@ import { toProjectPath } from '../src/kernel/io';
 import { decide } from './gate-calls';
 import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
 
-const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: file } });
-const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
+const write = (root: string, file: string) =>
+  decide({ root, toolName: 'Write', toolInput: { file_path: file } });
+const bash = (root: string, command: string) =>
+  decide({ root, toolName: 'Bash', toolInput: { command } });
 
 test('does nothing in a project that is not tracked', (t) => {
   const root = tempProject(t);

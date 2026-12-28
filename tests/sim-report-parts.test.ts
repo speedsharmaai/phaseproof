@@ -41,17 +41,17 @@ const DOUBTS = {
 test('a run counts only when nothing speaks against it', () => {
   assert.deepEqual([...whyNotProof(DOUBTS)], []);
   const one = (change) => whyNotProof({ ...DOUBTS, ...change });
-  assert.match(one({ after: { code: null, sim: 's' } })[0], /could not list/);
-  assert.match(one({ after: { code: 'd', sim: 's' } })[0], /code changed/);
-  assert.match(one({ browserMode: 'host' })[0], /browser not sealed/);
+  assert.match(`${one({ after: { code: null, sim: 's' } })[0]}`, /could not list/);
+  assert.match(`${one({ after: { code: 'd', sim: 's' } })[0]}`, /code changed/);
+  assert.match(`${one({ browserMode: 'host' })[0]}`, /browser not sealed/);
   assert.deepEqual(
     [...one({ isOnline: true, isSealed: false })],
     ['this run had the network on: it is not sealed, so it is never proof'],
   );
-  assert.match(one({ isSealed: false })[0], /not sealed when the run ended/);
-  assert.match(one({ isSimChanged: true })[0], /sim\/ changed/);
-  assert.match(one({ isUnsigned: true })[0], /not signed/);
-  assert.match(one({ isApproved: false })[0], /not approved/);
+  assert.match(`${one({ isSealed: false })[0]}`, /not sealed when the run ended/);
+  assert.match(`${one({ isSimChanged: true })[0]}`, /sim\/ changed/);
+  assert.match(`${one({ isUnsigned: true })[0]}`, /not signed/);
+  assert.match(`${one({ isApproved: false })[0]}`, /not approved/);
 });
 
 const record = (more) => ({
@@ -96,7 +96,7 @@ test('the summary says what ran, whether it was sealed and whether it can count'
 });
 
 const run = (more, role = 'after') => ({ record: record({ role, ...more }), dir: '' });
-const shot = (name, verdict, more) => ({
+const shot = (name: string, verdict, more) => ({
   kind: 'screenshot',
   scenario: 'a',
   step: 1,
@@ -129,7 +129,7 @@ test('screenshots are same, changed, new, gone or noisy', () => {
     screens.map((s) => `${s.name}:${s.status}`),
     ['same:same', 'moved:changed', 'flaky:noisy', 'added:new', 'lost:gone'],
   );
-  assert.equal(screens[1].diff, '.phaseproof/cache/sim/r9/evidence/d.png');
+  assert.equal(screens[1]?.diff, '.phaseproof/cache/sim/r9/evidence/d.png');
 });
 
 const compared = (c1, c2, c3, screens = []) => ({ name: 'a', captures: [c1, c2, c3], screens });
@@ -154,9 +154,9 @@ test('a scenario that did not pass in any run is failed, naming the first such r
     scenarios: [{ name: 'a', ok: false, steps: [{ ok: false, n: 2, why: 'no answer' }] }],
   });
   assert.equal(failedIn('a', [ok, ok, ok]), null);
-  assert.equal(failedIn('a', [ok, ok, bad]).note, 'after run: step 2 failed (no answer)');
+  assert.equal(failedIn('a', [ok, ok, bad])?.note, 'after run: step 2 failed (no answer)');
   assert.equal(
-    failedIn('a', [run({ scenarios: [] }), ok, bad]).note,
+    failedIn('a', [run({ scenarios: [] }), ok, bad])?.note,
     'before run: the scenario did not run',
   );
 });
@@ -186,11 +186,11 @@ test('the report prints each verdict and what keeps the comparison from holding'
     /a: noisy\n {2}c\.f differs[^\n]*1 then 2[^\n]*\na \/ s: noisy {2}it differs/,
   );
   assert.deepEqual([...judge([changed], ['a'], [run({})])], []);
-  assert.match(judge([changed], [], [])[0], /does not list it/);
-  assert.match(judge([{ ...changed, status: 'unchanged' }], ['a'], [])[0], /did not change/);
-  assert.match(judge([], ['nope'], [])[0], /not a scenario that ran/);
+  assert.match(`${judge([changed], [], [])[0]}`, /does not list it/);
+  assert.match(`${judge([{ ...changed, status: 'unchanged' }], ['a'], [])[0]}`, /did not change/);
+  assert.match(`${judge([], ['nope'], [])[0]}`, /not a scenario that ran/);
   assert.match(
-    judge([], [], [run({ counts: false, why: ['w'] })])[0],
+    `${judge([], [], [run({ counts: false, why: ['w'] })])[0]}`,
     /the after run r1 cannot count as proof: w/,
   );
 });

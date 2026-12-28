@@ -4,8 +4,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { COMMAND_NAMES } from '../src/cli/io/commands';
 import { anchors, codeText, commandsNamed, links, localTarget, skillsNamed } from './markdown';
 
-const at = (rel) => new URL(`../${rel}`, import.meta.url);
-const read = (rel) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
+const at = (rel: string) => new URL(`../${rel}`, import.meta.url);
+const read = (rel: string) => readFileSync(at(rel), 'utf8').replace(/\r\n?/g, '\n');
 const readme = read('README.md');
 
 test('the readers find commands, skills, links and anchors, so nothing below passes by looking at nothing', () => {
@@ -102,14 +102,14 @@ test('every link and image in the README that points into this repository resolv
     .filter((l) => l.target);
   assert.ok(local.length, 'the README links into the repository');
   for (const { link, target } of local) {
-    assert.ok(existsSync(at(target.path)), `${link}: ${target.path} does not exist`);
+    assert.ok(existsSync(at(target?.path)), `${link}: ${target.path} does not exist`);
     if (!target.anchor) continue;
     assert.ok(
-      statSync(at(target.path)).isFile() && target.path.endsWith('.md'),
+      statSync(at(target?.path)).isFile() && target?.path.endsWith('.md'),
       `${link}: only a Markdown page has headings`,
     );
     assert.ok(
-      anchors(read(target.path)).includes(target.anchor),
+      anchors(read(target?.path)).includes(target?.anchor),
       `${link}: no heading "${target.anchor}" in ${target.path}`,
     );
   }

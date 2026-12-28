@@ -30,7 +30,7 @@ const ANSWER =
 const PHASE_ANSWER =
   'Yes, phase 01 is exactly what my command named: change the phase list to match. Keep it to the smallest useful thing, one small file, with no open questions for me. Write scope.md and tasks.md and get them reviewed now.';
 
-const block = (md, test, what) => {
+const block = (md: string, test, what) => {
   const found = fences(md)
     .map((f) =>
       f
@@ -47,11 +47,11 @@ const block = (md, test, what) => {
 };
 
 // The run uses the owner's sign-in, not a key or address this shell happens to carry.
-export const signInEnv = (env) =>
+export const signInEnv = (env: NodeJS.ProcessEnv) =>
   Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k]) => !/^ANTHROPIC_/i.test(k)));
 
-export const slashCommand = (line) => line.split(/\s{2,}/)[0].trim();
-export const shellCommand = (line) => line.replace(/\s+#.*$/, '').trim();
+export const slashCommand = (line: string) => line.split(/\s{2,}/)[0].trim();
+export const shellCommand = (line: string) => line.replace(/\s+#.*$/, '').trim();
 
 const line = (lines, start, what) => {
   const found = lines.find((l) => l.startsWith(start));
@@ -59,7 +59,7 @@ const line = (lines, start, what) => {
   return found;
 };
 
-export function claudeCommands(md) {
+export function claudeCommands(md: string) {
   const add = block(
     md,
     (ls) => ls.some((l) => l.startsWith('/plugin marketplace add ')),
@@ -85,7 +85,7 @@ export function claudeCommands(md) {
   };
 }
 
-export function codexCommands(md) {
+export function codexCommands(md: string) {
   const lines = block(
     md,
     (ls) =>
@@ -103,16 +103,16 @@ export function codexCommands(md) {
 }
 
 // The words of `/plugin ...` as `claude plugin ...` takes them.
-export function pluginArgs(command, source) {
+export function pluginArgs(command: string, source: string) {
   const words = command.slice(1).split(/\s+/);
   if (source && words[1] === 'marketplace') words[3] = source;
   return words;
 }
 
-export const cloneCommand = (command, source) =>
+export const cloneCommand = (command: string, source: string) =>
   source ? command.replace(REPO_URL, () => JSON.stringify(source)) : command;
 
-export const linkSteps = (commands, source) =>
+export const linkSteps = (commands, source: string) =>
   [cloneCommand(commands.clone, source), commands.mkdir, commands.link].filter(Boolean);
 
 export function events(stream) {
@@ -145,7 +145,7 @@ export const loadedPlugins = (list) =>
     .filter((p) => p.name === 'phaseproof')
     .map((p) => p.path);
 
-const run = (cmd, args, { cwd, env, timeout = 120000 } = {}) =>
+const run = (cmd: string, args, { cwd, env, timeout = 120000 } = {}) =>
   spawnSync(cmd, args, {
     cwd,
     env,
@@ -163,7 +163,7 @@ const must = (r, what) => {
   return r;
 };
 
-const git = (dir, env, ...args) =>
+const git = (dir: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
   must(
     run(
       'git',
@@ -181,7 +181,7 @@ const git = (dir, env, ...args) =>
     `git ${args[0]}`,
   );
 
-function cleanProject(temp, env, files = {}) {
+function cleanProject(temp, env: NodeJS.ProcessEnv, files = {}) {
   const dir = join(temp, 'project');
   mkdirSync(dir);
   git(dir, env, 'init', '-q');
@@ -192,7 +192,7 @@ function cleanProject(temp, env, files = {}) {
   return dir;
 }
 
-export function hasScreens(dir, number) {
+export function hasScreens(dir: string, number) {
   const phases = join(dir, 'phases');
   return readdirSync(phases).some(
     (name) => name.startsWith(`phase-${number}-`) && existsSync(join(phases, name, 'screens.md')),
@@ -210,7 +210,7 @@ function stopwatch(say) {
   };
 }
 
-function session(dir, plugin, env, clock, prompt, resume) {
+function session(dir: string, plugin, env: NodeJS.ProcessEnv, clock, prompt, resume) {
   const args = [
     '-p',
     prompt,
@@ -387,7 +387,7 @@ export async function walkCodex({ readme, source, temp, say }) {
   }
   const env = {
     ...signInEnv(process.env),
-    CODEX_HOME: process.env.CODEX_HOME || join(homedir(), '.codex'),
+    CODEX_HOME: process.env['CODEX_HOME'] || join(homedir(), '.codex'),
   };
   const fresh = { ...env, HOME: home, PATH: `${bin}${delimiter}${env.PATH}` };
   for (const command of linkSteps(commands, source))
@@ -404,7 +404,7 @@ export async function walkCodex({ readme, source, temp, say }) {
   const dir = cleanProject(temp, env, { 'package.json': `${JSON.stringify(manifest, null, 2)}\n` });
   const clone = join(home, 'phaseproof');
   const owner = { ...env, PATH: `${bin}${delimiter}${env.PATH}` };
-  const script = (...args) =>
+  const script = (...args: string[]) =>
     must(
       run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], {
         cwd: dir,

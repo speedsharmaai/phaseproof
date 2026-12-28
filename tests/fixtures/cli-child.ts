@@ -11,7 +11,7 @@ import { fakeDocker } from '../sim-fake';
 import { browserFake, renameApp } from '../sim-browser-fake';
 
 const [root, createMs, doorMs, ...argv] = process.argv.slice(2);
-const log = (line) => appendFileSync(join(root, 'docker.log'), `${line}\n`);
+const log = (line: string) => appendFileSync(join(root, 'docker.log'), `${line}\n`);
 const server = createServer((_req, res) => {
   log('DOOR');
   setTimeout(
@@ -22,7 +22,7 @@ const server = createServer((_req, res) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const base = fakeDocker({
   project: projectName(root),
-  mutate: process.env.FAKE_BROWSER ? renameApp : undefined,
+  mutate: process.env['FAKE_BROWSER'] ? renameApp : undefined,
   afterStart: ({ containers }) => {
     containers.find(
       (c) => c.Config.Labels['com.docker.compose.service'] === 'door',
@@ -34,9 +34,9 @@ const base = fakeDocker({
 // FAKE_BROWSER=container: the browser's docker commands too, with a `start -a` that ends only when the run is stopped.
 const signal = () => bench.stopper.signal();
 const more =
-  process.env.FAKE_BROWSER === 'container'
+  process.env['FAKE_BROWSER'] === 'container'
     ? browserFake(base.fn, root, { signal, hangUntilAbort: true }).fn
-    : process.env.FAKE_BROWSER === 'pull'
+    : process.env['FAKE_BROWSER'] === 'pull'
       ? browserFake(base.fn, root, { signal, absent: true, note: log }).fn
       : base.fn;
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
@@ -46,7 +46,7 @@ const bench = benchOf((args, options) => {
   const line = args.join(' ');
   log(line);
   // Ctrl-C landing while the end-of-run cleanup runs without yielding: the signal is queued until the main path next yields.
-  if (process.env.SELF_SIGINT_ON_RM && !sent.length && line.startsWith('rm -f -v id-')) {
+  if (process.env['SELF_SIGINT_ON_RM'] && !sent.length && line.startsWith('rm -f -v id-')) {
     sent.push(line);
     process.kill(process.pid, 'SIGINT');
   }

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   existsSync,
@@ -37,10 +37,10 @@ import { projectName } from '../src/sim/io';
 import { cliAsync, git, tempProject, range, waitFor } from './helpers';
 import { MANIFEST } from './sim-fake';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake';
-import { scenario, simRig } from './sim-run-fake';
+import { scenario, simRig, type Rig } from './sim-run-fake';
 import { CLI_CHILD } from './places';
 
-const lf = (text) => text.replace(/\r\n/g, '\n');
+const lf = (text: string) => text.replace(/\r\n/g, '\n');
 
 const POSIX =
   process.platform === 'win32' ? 'no process groups or symbolic links on Windows' : false;
@@ -155,7 +155,7 @@ test('sim.json browser section: pinned version, the app, sizes, mode; a service 
 
 // --- the realtime step against a real WebSocket server
 
-function wsServer(t, onOpen) {
+function wsServer(t: TestContext, onOpen) {
   const server = createServer();
   const sockets = new Set();
   server.on('upgrade', (req, socket) => {
@@ -167,7 +167,7 @@ function wsServer(t, onOpen) {
       `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
     socket.on('error', () => {});
-    const frame = (text) => {
+    const frame = (text: string) => {
       const body = Buffer.from(text);
       const head =
         body.length < 126
@@ -185,7 +185,7 @@ function wsServer(t, onOpen) {
               ]);
       return Buffer.concat([head, body]);
     };
-    socket.on('data', () => onOpen((text) => socket.write(frame(text)), socket));
+    socket.on('data', () => onOpen((text: string) => socket.write(frame(text)), socket));
   });
   server.listen(0, '127.0.0.1');
   t.after(() => {
@@ -253,15 +253,15 @@ test(
     const port = await wsServer(t, (send) => send(JSON.stringify({ type: 'tick' })));
     const started = Date.now();
     const none = await rt(port, { within: 1 });
-    assert.deepEqual([none.ok, none.steps[0].why], [false, 'no-message']);
+    assert.deepEqual([none.ok, none.steps[0]?.['why']], [false, 'no-message']);
     assert.ok(Date.now() - started < 5000);
     const flood = await wsServer(t, (send) => {
       for (const i of range(700)) send(JSON.stringify({ type: 'tick', i }));
     });
-    assert.equal((await rt(flood, { within: 3 })).steps[0].why, 'too-many');
+    assert.equal((await rt(flood, { within: 3 })).steps[0]?.['why'], 'too-many');
     const closing = await wsServer(t, (_send, socket) => socket.end());
-    assert.equal((await rt(closing, { within: 3 })).steps[0].why, 'closed');
-    assert.equal((await rt(1, { within: 2 })).steps[0].why, 'unreachable');
+    assert.equal((await rt(closing, { within: 3 })).steps[0]?.['why'], 'closed');
+    assert.equal((await rt(1, { within: 2 })).steps[0]?.['why'], 'unreachable');
   },
 );
 
@@ -289,7 +289,7 @@ test('realtime: a Node without WebSocket (Node 20) fails the step with "this ste
       },
       (l) => lines.push(l),
     );
-    assert.deepEqual([r.ok, r.steps[0].why], [false, 'node22']);
+    assert.deepEqual([r.ok, r.steps[0]?.['why']], [false, 'node22']);
     assert.match(
       lines.join('\n'),
       /this step needs Node 22, which has WebSocket built in\. This is Node \d+/,
@@ -309,7 +309,7 @@ test('doctor says a scenario that uses the realtime step needs Node 22, on Node 
   writeFileSync(join(root, 'sim/scenarios/big.json'), `${' '.repeat(1e6)}"kind": "realtime"`);
   const on20 = diagnostics(root, { node: '20.11.0' });
   assert.match(
-    on20[0].text,
+    `${on20[0]?.text}`,
     /^chat\.json uses the realtime step, and this step needs Node 22 \(this is Node 20\.11\.0\)/,
   );
   assert.deepEqual(diagnostics(root, { node: '22.1.0' }), []);
@@ -320,7 +320,7 @@ test('doctor says a scenario that uses the realtime step needs Node 22, on Node 
 test('the Playwright version in the test files, the lockfile and sim.json must be the same release, or the step refuses before any docker call', (t) => {
   const root = tempProject(t);
   const spec = { version: VERSION };
-  const put = (rel, text) => {
+  const put = (rel: string, text: string) => {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), text);
   };
@@ -355,7 +355,7 @@ test('the Playwright version in the test files, the lockfile and sim.json must b
 });
 
 // The check reads the version of this Node, which a test names.
-const diagnostics = (root, { node }) => diagnose(benchOf().machine(root), { node });
+const diagnostics = (root: string, { node }) => diagnose(benchOf().machine(root), { node });
 
 test('the image is pinned by version and by index digest, and the pin is the one the scope names', () => {
   assert.equal(
@@ -366,14 +366,14 @@ test('the image is pinned by version and by index digest, and the pin is the one
 });
 
 // Puts the browser's docker commands in front of the rig's, for the runs made after this.
-const browserFake = (rig, o = {}) => {
+const browserFake = (rig: Rig, o = {}) => {
   const signal = () => bench.stopper.signal();
   const made = makeBrowserFake(rig.fn, rig.root, { ...o, signal });
   const bench = benchOf(made.fn);
   Object.assign(rig, { bench });
   return made.box;
 };
-const rigOf = (t, extra = {}) =>
+const rigOf = (t: TestContext, extra = {}) =>
   simRig(t, {
     scenarios: { shots: SHOTS },
     files: TESTS,
@@ -387,14 +387,15 @@ const rigOf = (t, extra = {}) =>
     fakeOptions: { mutate: renameApp },
     ...extra.rig,
   });
-const record = (root) => {
+const record = (root: string) => {
   const dir = join(root, '.phaseproof/runs/sim');
   return readdirSync(dir)
     .filter((n) => n.startsWith('phase-'))
     .sort()
     .map((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')));
 };
-const run = async (rig, ...names) => rig.bench.cliAsync(rig.root, 'sim', 'run', ...names);
+const run = async (rig: Rig, ...names: string[]) =>
+  rig.bench.cliAsync(rig.root, 'sim', 'run', ...names);
 
 test('a browser step: the image is built before the seal from the pinned base and the lockfile, and run once on the sealed network with a read-only mount', async (t) => {
   const rig = await rigOf(t);
@@ -402,10 +403,10 @@ test('a browser step: the image is built before the seal from the pinned base an
   const r = await run(rig);
   assert.equal(r.code, 0, r.err + r.out);
   const [build] = box.builds;
-  assert.deepEqual(build.files, ['Dockerfile', 'package-lock.json', 'package.json']);
-  assert.ok(build.dockerfile.startsWith(`FROM ${imageRef(VERSION)}\n`), build.dockerfile);
-  assert.match(build.dockerfile, /RUN npm ci --ignore-scripts/);
-  assert.ok(build.args.includes('--pull=false'), 'the build never pulls the base');
+  assert.deepEqual(build?.files, ['Dockerfile', 'package-lock.json', 'package.json']);
+  assert.ok(build?.dockerfile.startsWith(`FROM ${imageRef(VERSION)}\n`), build.dockerfile);
+  assert.match(build?.dockerfile, /RUN npm ci --ignore-scripts/);
+  assert.ok(build?.args.includes('--pull=false'), 'the build never pulls the base');
   assert.ok(
     box.order.indexOf('build') < box.order.indexOf('compose create'),
     'the browser image is built before the simulation is created',
@@ -692,7 +693,7 @@ test(
   (t) => {
     const dir = tempProject(t);
     const raw = join(dir, 'raw');
-    const put = (rel, bytes) => {
+    const put = (rel: string, bytes) => {
       mkdirSync(dirname(join(raw, rel)), { recursive: true });
       writeFileSync(join(raw, rel), bytes);
     };
@@ -720,8 +721,8 @@ test(
     const large = collect(raw, join(dir, 'ev3'), { scenario: 's', step: 'step-1' }).find(
       (e) => e.name === 'big',
     );
-    assert.equal(large.large, true);
-    assert.equal(large.sha256, sha(Buffer.alloc(51 * 1024 * 1024)));
+    assert.equal(large?.large, true);
+    assert.equal(large?.sha256, sha(Buffer.alloc(51 * 1024 * 1024)));
   },
 );
 
@@ -1170,7 +1171,7 @@ test('the shipped chat example: its scenarios pass the checker, its browser test
 // --- real signals, sent to the real command in a process group, as a terminal does
 
 const CHILD = CLI_CHILD;
-const alive = (pid) => {
+const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -1178,7 +1179,12 @@ const alive = (pid) => {
     return false;
   }
 };
-async function signalled(t, rig, env, command = ['sim', 'run']) {
+async function signalled(
+  t: TestContext,
+  rig: Rig,
+  env: NodeJS.ProcessEnv,
+  command = ['sim', 'run'],
+) {
   const proc = spawn(process.execPath, [CHILD, rig.root, '100', '0', ...command], {
     cwd: rig.root,
     env: { ...process.env, ...env },
@@ -1306,7 +1312,7 @@ test(
 );
 
 test('the skill stops before the first pull, and the docs name the image, its size and where evidence is written', () => {
-  const read = (rel) =>
+  const read = (rel: string) =>
     readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8').replace(
       /\r\n?/g,
       '\n',

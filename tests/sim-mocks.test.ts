@@ -55,11 +55,11 @@ test("one stub per operation, with the spec's example as the answer", () => {
     ['post-v1-charges.json', 'get-v1-charges-id.json'],
   );
   const [post, get] = stubs.map((s) => s.mapping);
-  assert.deepEqual(post.request, { method: 'POST', urlPath: '/v1/charges' });
-  assert.equal(post.response.status, 201);
-  assert.equal(post.response.jsonBody.status, 'succeeded');
-  assert.deepEqual(get.request, { method: 'GET', urlPathPattern: '/v1/charges/[^/]+' });
-  assert.equal(get.response.status, 200);
+  assert.deepEqual(post?.['request'], { method: 'POST', urlPath: '/v1/charges' });
+  assert.equal(post?.['response'].status, 201);
+  assert.equal(post?.['response'].jsonBody.status, 'succeeded');
+  assert.deepEqual(get?.['request'], { method: 'GET', urlPathPattern: '/v1/charges/[^/]+' });
+  assert.equal(get?.['response'].status, 200);
 });
 
 test('stubs from recorded calls keep the shape and drop the credentials', () => {
@@ -72,8 +72,8 @@ test('stubs from recorded calls keep the shape and drop the credentials', () => 
       headers: { Authorization: 'Bearer abc.def.ghi' },
     },
   ]);
-  assert.equal(s.file, 'post-v1-x-y.json');
-  assert.equal(s.mapping.response.status, 202);
+  assert.equal(s?.file, 'post-v1-x-y.json');
+  assert.equal(s?.mapping['response'].status, 202);
   assert.equal(redact(s.mapping).response.headers.Authorization, REDACTED);
 });
 

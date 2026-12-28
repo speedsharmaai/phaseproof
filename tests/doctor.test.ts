@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { doctor } from '../src/install/io';
 import { cli, git, gitProject, put, tempProject } from './helpers';
 
-const said = (root, options = {}) =>
+const said = (root: string, options = {}) =>
   doctor(root, { node: '22.1.0', env: {}, ...options })
     .map((f) => `${f.level} ${f.text}`)
     .join('\n');
@@ -13,12 +13,12 @@ const said = (root, options = {}) =>
 test('the plugin folder comes from CLAUDE_PLUGIN_ROOT when Claude Code sets it', (t) => {
   const root = gitProject(t);
   const elsewhere = tempProject(t);
-  const saved = process.env.CLAUDE_PLUGIN_ROOT;
+  const saved = process.env['CLAUDE_PLUGIN_ROOT'];
   t.after(() => {
-    if (saved === undefined) delete process.env.CLAUDE_PLUGIN_ROOT;
-    else process.env.CLAUDE_PLUGIN_ROOT = saved;
+    if (saved === undefined) delete process.env['CLAUDE_PLUGIN_ROOT'];
+    else process.env['CLAUDE_PLUGIN_ROOT'] = saved;
   });
-  process.env.CLAUDE_PLUGIN_ROOT = elsewhere;
+  process.env['CLAUDE_PLUGIN_ROOT'] = elsewhere;
   assert.ok(said(root).includes(`FAIL no hooks/hooks.json under ${elsewhere}`));
   put(elsewhere, 'hooks/hooks.json', '{}');
   assert.match(said(root), /ok plugin hooks file found/);

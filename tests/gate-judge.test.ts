@@ -1,5 +1,5 @@
 // The write gate: its verdicts as data, on real projects.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { linkSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,7 +35,7 @@ test('a command is refused by what it names or runs', () => {
 });
 
 test('the owner is told the whole online line, even from the flag alone', () => {
-  const typed = (command) => judgeCommand('claude', command).refusal.facts.typed;
+  const typed = (command: string) => judgeCommand('claude', command).refusal.facts.typed;
   assert.equal(typed('npx phaseproof x --online'), 'sim run --online');
   assert.equal(typed('npx phaseproof up --online'), 'sim up --online');
   assert.equal(typed('npx phaseproof up run --online'), 'sim run --online');
@@ -52,13 +52,13 @@ test('closedState names why code is closed', (t) => {
   const root = approvedProject(t);
   assert.equal(closedState(root), null);
   put(root, '.phaseproof/blocks/phase-01.json', '{}');
-  assert.equal(closedState(root).kind, 'blocked');
+  assert.equal(closedState(root)?.kind, 'blocked');
 });
 
 test('closedState sees a changed scope, changed checks and a passed gate', (t) => {
   const passed = approvedProject(t);
   put(passed, '.phaseproof/gates/phase-01.json', '{}');
-  assert.equal(closedState(passed).kind, 'gate-passed');
+  assert.equal(closedState(passed)?.kind, 'gate-passed');
 
   const stale = approvedProject(t);
   put(stale, 'phases/phase-01-auth/scope.md', '# Phase 01\nmore\n');
@@ -69,10 +69,10 @@ test('closedState sees a changed scope, changed checks and a passed gate', (t) =
 
   const config = approvedProject(t);
   put(config, '.phaseproof/config.json', '{"checks":["true"]}');
-  assert.equal(closedState(config).kind, 'config-changed');
+  assert.equal(closedState(config)?.kind, 'config-changed');
 });
 
-const locking = (t, approve) => {
+const locking = (t: TestContext, approve) => {
   const root = gitProject(t);
   cli(root, 'init');
   put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Locked tests:** tests/a.test.js\n');

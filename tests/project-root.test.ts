@@ -10,13 +10,13 @@ import { readJson } from '../src/kernel/io';
 import { respond as hook } from '../src/cli/io/pre-tool';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 
 test('the CLI finds the project from a subfolder, the same root the hook uses', (t) => {

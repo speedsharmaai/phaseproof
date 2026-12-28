@@ -266,6 +266,6 @@ test('a proof run of a sim/ the owner did not sign is stale, and one of the sign
   };
   const other = judged('other');
   assert.equal(other.state, 'stale');
-  assert.match(other.why, /^the proof run used a different sim\//);
+  assert.match(`${other.why}`, /^the proof run used a different sim\//);
   assert.equal(judged(simHash({})).state, 'failed');
 });

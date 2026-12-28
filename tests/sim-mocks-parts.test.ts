@@ -88,7 +88,7 @@ test('init adds a service for each stack entry it has an image for', () => {
     { name: '__proto__', kind: 'queue' },
   ]);
   assert.deepEqual(drafted.services, [['postgres', { health: 'healthcheck' }]]);
-  assert.deepEqual(drafted.overlay[0][1].networks, ['sealed']);
+  assert.deepEqual(drafted.overlay[0]?.[1]['networks'], ['sealed']);
   assert.deepEqual(
     drafted.notes.map((note) => note.split(':')[0]),
     ['no image is known for zzz', 'no image is known for __proto__'],
@@ -99,13 +99,13 @@ test('a mock is added to the overlay and the service that reads its address is t
   const overlay = { app: { networks: ['sealed'], environment: { A: '1' } } };
   const mock = { api: 'pay', spec: 's', service: 'app', envKey: 'PAY_URL' };
   const added = withMock(overlay, mock);
-  assert.deepEqual(added.app.environment, { A: '1', PAY_URL: 'http://mock-pay:8080' });
-  assert.deepEqual(added.app.depends_on, { 'mock-pay': { condition: 'service_healthy' } });
-  assert.deepEqual(added['mock-pay'].volumes, ['./sim/mocks/pay:/home/wiremock:ro']);
+  assert.deepEqual(added['app']?.['environment'], { A: '1', PAY_URL: 'http://mock-pay:8080' });
+  assert.deepEqual(added['app']?.['depends_on'], { 'mock-pay': { condition: 'service_healthy' } });
+  assert.deepEqual(added['mock-pay']?.['volumes'], ['./sim/mocks/pay:/home/wiremock:ro']);
   assert.deepEqual(overlay.app.environment, { A: '1' });
   assert.deepEqual(handNote(added, mock, 'c.yml'), []);
   assert.match(
-    handNote({}, mock, undefined)[0],
+    `${handNote({}, mock, undefined)[0]}`,
     /app is not a service of the simulation: point it at http:\/\/mock-pay:8080 by hand/,
   );
 });
@@ -164,5 +164,5 @@ test('answers written as a list are read by their number, as an object of answer
   const answer = { content: { 'application/json': { example: 'the 200th' } } };
   const responses = [...Array.from({ length: 200 }, () => null), answer];
   const [stub] = stubsFromSpec({ paths: { '/a': { get: { responses } } } });
-  assert.equal(stub.mapping.response.jsonBody, 'the 200th');
+  assert.equal(stub?.mapping['response'].jsonBody, 'the 200th');
 });

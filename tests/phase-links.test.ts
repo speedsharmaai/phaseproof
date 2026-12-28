@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { symlinkSync } from 'node:fs';
 import { decide } from './gate-calls';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { context } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -15,7 +15,7 @@ const git = (root, ...args) =>
   );
 const SCOPE =
   '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
-function project(t, dir = '') {
+function project(t: TestContext, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
   const root = dir ? join(top, dir) : top;
@@ -45,7 +45,7 @@ test(
     assert.match(cli(root, 'status').out, /stale/);
     const d = decide({ root, toolName: 'Write', toolInput: { file_path: join(root, 'src/x.js') } });
     assert.equal(d.allow, false);
-    assert.match(context(root), /Code is closed/);
+    assert.match(`${context(root)}`, /Code is closed/);
   },
 );
 

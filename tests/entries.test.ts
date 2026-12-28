@@ -7,9 +7,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { cli, put, tempProject } from './helpers';
 
-const shipped = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
+const shipped = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const { CLAUDE_PROJECT_DIR: _, ...bare } = process.env;
-const run = (file, cwd, args, env = {}) =>
+const run = (file: string, cwd: string, args, env = {}) =>
   spawnSync(process.execPath, [shipped(file), ...args], {
     cwd,
     encoding: 'utf8',
@@ -38,7 +38,7 @@ test('init is about the folder it is typed in, so below another project it is re
   }
 });
 
-const isAlive = (pid) => {
+const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;

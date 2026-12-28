@@ -1,9 +1,9 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, docPages, gitProject, put, readAll, tempProject } from './helpers';
-import { scenario, simRig } from './sim-run-fake';
+import { scenario, simRig, type Rig } from './sim-run-fake';
 import { decide } from './gate-calls';
 import { ONLINE_ONLY, ownerAction } from '../src/gate';
 import { ownerWord } from '../src/gate';
@@ -21,7 +21,8 @@ import { driftLines } from '../src/sim';
 import { parseRunArgs } from '../src/sim';
 import { runOnce } from '../src/sim/io';
 
-const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
+const bash = (root: string, command: string) =>
+  decide({ root, toolName: 'Bash', toolInput: { command } });
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const MOCKS = { payments: { service: 'app', port: 8080, env: { app: 'PAYMENTS_URL' } } };
 const ENV = { PAYMENTS_URL: 'http://host.docker.internal:4999' };
@@ -76,13 +77,14 @@ const linesOf = (scenario, api, sealed, online, noise) =>
   driftLines({ scenario, api, sealed, online }, noise);
 
 // A bench that answers what handle() answers and hands every other command to the rig's fake.
-const over = (rig, handle) => benchOf((args, options) => handle(args) ?? rig.fn(args, options));
+const over = (rig: Rig, handle) =>
+  benchOf((args, options) => handle(args) ?? rig.fn(args, options));
 
 const journals = (journal) =>
   benchOf((args) => (args.includes('exec') ? ok(JSON.stringify({ requests: journal.now })) : ok()));
 
 // A project with a manifest, and a recorded run per call of record(): what keepCalls kept, hashed into a record the way runOnce writes it.
-function drifting(t, noise = []) {
+function drifting(t: TestContext, noise = []) {
   const root = tempProject(t);
   put(
     root,
@@ -222,11 +224,13 @@ test('status, value, fault and unpaired differences are each named, and the nois
     [],
   );
   assert.match(
-    differences(
-      { status: 201, response: null },
-      { status: 200, fault: 'CONNECTION_RESET_BY_PEER', response: null },
-      new Map(),
-    )[0],
+    `${
+      differences(
+        { status: 201, response: null },
+        { status: 200, fault: 'CONNECTION_RESET_BY_PEER', response: null },
+        new Map(),
+      )[0]
+    }`,
     /real CONNECTION_RESET_BY_PEER/,
   );
   const lines = linesOf(
@@ -335,7 +339,7 @@ test('a journal that is not JSON is recorded as unreadable, and big or deeply ne
   );
   const started = Date.now();
   const kept = keepCalls({ ...ctx, bench: big }, 's');
-  assert.equal(kept.payments.n, 2);
+  assert.equal(kept['payments']?.n, 2);
   assert.ok(Date.now() - started < 5000);
   const calls = JSON.parse(readFileSync(join(ctx.dir, 's', 'calls-payments.json'), 'utf8'));
   assert.equal(calls[0].response, null, 'a body over 64 KB is not kept');
@@ -434,17 +438,17 @@ test('an online run is recorded as not sealed and never proof, with the addresse
     (l) => lines.push(l),
   );
   assert.deepEqual(
-    [record.role, record.counts, record.seal.end.sealed, record.online.addresses],
+    [record.role, record.counts, record.seal.end.sealed, record.online?.addresses],
     ['online', false, false, { payments: 'http://host.docker.internal:4999' }],
   );
   assert.match(record.why.join(), /network on: it is not sealed, so it is never proof/);
-  assert.equal(record.scenarios[0].calls.payments.n, 1);
+  assert.equal(record.scenarios[0]?.calls.payments.n, 1);
   assert.equal(
     existsSync(join(rig.root, '.phaseproof/cache/phase-01-sim.compose.json')),
     false,
     'the rendered file, which holds resolved environment values, is removed',
   );
-  assert.deepEqual(rig.models.at(-1).services.app.command, [
+  assert.deepEqual(rig.models.at(-1)?.['services'].app.command, [
     '--proxy-all',
     'http://host.docker.internal:4999',
   ]);
@@ -539,7 +543,7 @@ test('--online refuses when the address is not in the environment, and goes with
 });
 
 test("README, PRIVACY.md, the changelog and the skill tell users an online run is the owner's, sends real requests, and is never proof", () => {
-  const read = (rel) =>
+  const read = (rel: string) =>
     readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
   for (const file of ['docs/guide/simulate-a-system.md', 'PRIVACY.md'])
     assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
@@ -548,9 +552,9 @@ test("README, PRIVACY.md, the changelog and the skill tell users an online run i
   assert.match(read('skills/simulate/SKILL.md'), /never runs? (it )?online|never run `?--online/i);
 });
 
-const online = async (rig) =>
+const online = async (rig: Rig) =>
   onlineSetup(rig.root, () => {}, { terminal: () => true, env: ENV, confirm: async () => true });
-const compose = (rig) => composeFile(rig.root);
+const compose = (rig: Rig) => composeFile(rig.root);
 
 test('the online compose model, which holds resolved keys, is created 0600 from its first byte and is gone after a pass, a failed up, an interrupt and sim down', async (t) => {
   const rig = await simRig(t, { manifest: { mocks: MOCKS } });
@@ -658,7 +662,7 @@ test('keeping a journal of about 1 MB is quick, and a noise rule applies only to
     { bench, root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'c'), secrets: [] },
     's',
   );
-  assert.equal(kept.payments.n, 4000);
+  assert.equal(kept['payments']?.n, 4000);
   assert.ok(Date.now() - started < 5000);
   const call = (response) => [{ method: 'GET', path: '/x', status: 200, response }];
   const rule = (capture, field) => [{ scenario: 's', capture, field, rule: 'ignore' }];
@@ -719,7 +723,7 @@ test('the refusal names the --online command that was typed, and no doc claims m
     bash(root, 'node /p/scripts/phaseproof.mjs sim run --online').reason,
     /phaseproof sim run --online/,
   );
-  const read = (rel) =>
+  const read = (rel: string) =>
     readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
   for (const file of [
     'README.md',

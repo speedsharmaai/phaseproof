@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,9 +14,10 @@ const cleanEnv = () =>
   Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('CLAUDE')),
   );
-const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanEnv() });
-const gitOut = (cwd, ...args) => sh(cwd, 'git', ...args).stdout.trim();
-const prepared = (t, name, opts) => {
+const sh = (cwd: string, cmd: string, ...args: string[]) =>
+  spawnSync(cmd, args, { cwd, encoding: 'utf8', env: cleanEnv() });
+const gitOut = (cwd: string, ...args: string[]) => sh(cwd, 'git', ...args).stdout.trim();
+const prepared = (t: TestContext, name: string, opts) => {
   const dir = prepare(name, opts);
   t.after(() => clean(dir));
   return dir;

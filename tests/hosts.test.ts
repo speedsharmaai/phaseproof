@@ -14,7 +14,7 @@ const fixtures = JSON.parse(
   readFileSync(new URL('./fixtures/hosts/codex/messages.json', import.meta.url), 'utf8'),
 ).messages;
 
-const message = (name, root, patch) => {
+const message = (name: string, root: string, patch) => {
   const m = JSON.parse(
     JSON.stringify(fixtures[name]).replaceAll('{ROOT}', root.replace(/\\/g, '\\\\')),
   );
@@ -22,7 +22,8 @@ const message = (name, root, patch) => {
   return JSON.stringify(m);
 };
 const patch = (...lines) => `*** Begin Patch\n${lines.join('\n')}\n*** End Patch`;
-const codexPre = (root, name, text) => pre(message(name, root, text), undefined, 'codex');
+const codexPre = (root: string, name: string, text: string) =>
+  pre(message(name, root, text), undefined, 'codex');
 const denied = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
 
 test('the claude adapter reads each tool into the neutral shape', () => {
@@ -201,7 +202,7 @@ test('a patch touching only docs is allowed while code is closed', (t) => {
 test('every path of a patch is judged: a move carries code into docs, or a record into .phaseproof', (t) => {
   const root = gitProject(t);
   cli(root, 'approve', '01');
-  const move = (from, to) =>
+  const move = (from: string, to: string) =>
     patch(`*** Update File: ${from}`, `*** Move to: ${to}`, '@@', '-a', '+a');
   assert.equal(
     codexPre(root, 'patch-add-relative.pre', move('docs/a.md', 'src/a.js')),
@@ -327,11 +328,11 @@ test('codex finds the project from the message, never from CLAUDE_PROJECT_DIR', 
   const root = gitProject(t);
   const other = gitProject(t);
   cli(other, 'approve', '01');
-  const saved = process.env.CLAUDE_PROJECT_DIR;
-  process.env.CLAUDE_PROJECT_DIR = other;
+  const saved = process.env['CLAUDE_PROJECT_DIR'];
+  process.env['CLAUDE_PROJECT_DIR'] = other;
   t.after(() => {
-    if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR;
-    else process.env.CLAUDE_PROJECT_DIR = saved;
+    if (saved === undefined) delete process.env['CLAUDE_PROJECT_DIR'];
+    else process.env['CLAUDE_PROJECT_DIR'] = saved;
   });
   assert.equal(denied(codexPre(root, 'patch-add-relative.pre')).permissionDecision, 'deny');
 });
@@ -521,7 +522,7 @@ test('the matchers install writes cover the recorded patch and shell messages, b
   const root = gitProject(t);
   assert.equal(cli(root, 'install', 'codex').code, 0);
   const hooks = JSON.parse(readFileSync(join(root, '.codex/hooks.json'), 'utf8')).hooks;
-  const runs = (event, name) =>
+  const runs = (event, name: string) =>
     hooks[event].filter((g) =>
       new RegExp(`^(?:${g.matcher})$`).test(JSON.parse(message(name, root)).tool_name),
     );

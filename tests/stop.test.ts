@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -8,14 +8,14 @@ import { runFile } from '../src/phase';
 import { respond } from '../src/cli/io/stop';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
 
-function project(t) {
+function project(t: TestContext) {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/app.js', 'export const app = 1;\n');
@@ -33,7 +33,7 @@ function project(t) {
   return root;
 }
 
-const stop = (root, extra = {}) =>
+const stop = (root: string, extra = {}) =>
   respond(
     JSON.stringify({
       cwd: root,

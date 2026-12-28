@@ -10,22 +10,22 @@ import { requireActive } from '../src/cli/io/context';
 
 const context = () => {
   const said = [];
-  return { said, say: (text) => said.push(text), io: {}, engine: createEngine(() => {}) };
+  return { said, say: (text: string) => said.push(text), io: {}, engine: createEngine(() => {}) };
 };
 
 test('a command returns what to print and its exit code, and prints nothing itself', (t) => {
   const root = approvedProject(t);
   const given = context();
-  const result = COMMANDS.status(root, [], given);
+  const result = COMMANDS['status'](root, [], given);
   assert.equal(result.code, 0);
   assert.match(result.out, /^phase 01/);
   assert.deepEqual(given.said, []);
-  assert.deepEqual(COMMANDS.hosts(root, [], given).code, 0);
+  assert.deepEqual(COMMANDS['hosts'](root, [], given).code, 0);
 });
 
 test('check hands back what ran together with its refusal', (t) => {
   const root = approvedProject(t, ['node -e "process.exit(2)"']);
-  const result = COMMANDS.check(root, [], context());
+  const result = COMMANDS['check'](root, [], context());
   assert.equal(result.code, 1);
   assert.match(result.out, /^ {2}FAIL node/);
   assert.equal(result.err, 'phaseproof: checks failing');
@@ -67,7 +67,7 @@ test('roles set changes the role in a new section and keeps what else its entry 
     builder: [{ model: 'opus', extra: 1, effort: 'low' }, 'kept'],
     other: 2,
   });
-  assert.equal(section.builder[0].model, 'haiku');
+  assert.equal(section.builder[0]?.model, 'haiku');
   assert.deepEqual(changedRoles({}, 'set', ['builder', 'opus']), { builder: { model: 'opus' } });
 });
 

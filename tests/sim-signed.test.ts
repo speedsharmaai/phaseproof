@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -27,7 +27,7 @@ const BUILT = {
   app: { build: { context: '/p', dockerfile: 'Dockerfile' }, environment: { A: '1' } },
   db: { image: 'mongo:7' },
 };
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
 const bench = benchOf((args) => {
   if (args[0] === 'info') return ok(state.daemon);
@@ -42,7 +42,10 @@ const bench = benchOf((args) => {
 });
 const state = { daemon: 'daemon-A', endpoint: 'unix:///var/run/docker.sock', merged: null };
 
-function proofProject(t, { line = '**Proof:** required', overlayModel, manifest = {} } = {}) {
+function proofProject(
+  t: TestContext,
+  { line = '**Proof:** required', overlayModel, manifest = {} } = {},
+) {
   const root = gitProject(t);
   put(
     root,
@@ -71,8 +74,8 @@ function proofProject(t, { line = '**Proof:** required', overlayModel, manifest 
   });
   return root;
 }
-const approved = (root) => /approved\s+(.*)/.exec(bench.cli(root, 'status').out)[1];
-const approve = (root) => bench.cli(root, 'approve', '01');
+const approved = (root: string) => /approved\s+(.*)/.exec(bench.cli(root, 'status').out)[1];
+const approve = (root: string) => bench.cli(root, 'approve', '01');
 
 test('before approval a proof phase may write sim/, plain files only, and nothing else about closed code changes', (t) => {
   const root = proofProject(t);
@@ -244,7 +247,7 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
   const root = proofProject(t);
   approve(root);
   put(root, 'sim/scenarios/b.json', JSON.stringify(HEALTH));
-  assert.match(approved(root), /^stale, sim\/scenarios\/b\.json changed/);
+  assert.match(`${approved(root)}`, /^stale, sim\/scenarios\/b\.json changed/);
   assert.match(
     approve(root).err,
     /scope changed since the last approval\. Get a fresh docs review first/,
@@ -267,7 +270,7 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
 });
 
 // This fake docker runs no scenario, so the record a passing run would leave is written from what such a run would report.
-function passingProof(root) {
+function passingProof(root: string) {
   const approval = JSON.parse(
     readFileSync(join(root, '.phaseproof/approvals/phase-01.json'), 'utf8'),
   );
@@ -326,7 +329,7 @@ for (const [label, mutate] of Object.entries(MUTATIONS)) {
       approve(root);
       const signed = simDigests(root);
       mutate(root);
-      assert.match(approved(root), /^stale, sim\//, label);
+      assert.match(`${approved(root)}`, /^stale, sim\//, label);
       assert.ok(changedSim(root, '01').length > 0);
       assert.equal(write(root, 'src/a.js').allow, false, 'code is closed while it differs');
       rmSync(join(root, 'sim'), { recursive: true, force: true });
@@ -347,7 +350,7 @@ test('a change committed and then reset away leaves the signed state, one left i
   put(root, 'sim/extra.json', '{}');
   git(root, 'add', 'sim');
   git(root, 'commit', '-q', '-m', 'sim');
-  assert.match(approved(root), /^stale/);
+  assert.match(`${approved(root)}`, /^stale/);
   git(root, 'reset', '--hard', 'HEAD~1');
   assert.equal(approved(root), 'yes');
 });
@@ -362,8 +365,8 @@ test('the digest of a file does not depend on its line endings, and a link and a
   put(root, 'x.txt', 'x');
   symlinkSync(join(root, 'x.txt'), join(root, 'sim/l'));
   linkSync(join(root, 'x.txt'), join(root, 'sim/h'));
-  assert.match(simDigests(root)['sim/l'], /^link:/);
-  assert.match(simDigests(root)['sim/h'], /^hardlink:/);
+  assert.match(`${simDigests(root)['sim/l']}`, /^link:/);
+  assert.match(`${simDigests(root)['sim/h']}`, /^hardlink:/);
 });
 
 test('a respelled state.json cannot reopen sim/: "1" for "01", an empty object, or another phase', (t) => {
@@ -502,7 +505,7 @@ test(
     put(root, 'sim/sim.json', JSON.stringify(clone(MANIFEST)));
     put(root, 'sim/scenarios/a.json', JSON.stringify(HEALTH));
     commitAll(root);
-    const bin = (name) => {
+    const bin = (name: string) => {
       const dir = tempProject(t);
       const file = join(dir, 'docker');
       writeFileSync(
@@ -513,15 +516,15 @@ test(
       return dir;
     };
     const [real, other] = [bin('real'), bin('other')];
-    const path = process.env.PATH;
-    t.after(() => (process.env.PATH = path));
-    process.env.PATH = `${real}${delimiter}${path}`;
+    const path = process.env['PATH'];
+    t.after(() => (process.env['PATH'] = path));
+    process.env['PATH'] = `${real}${delimiter}${path}`;
     const done = unfaked.cli(root, 'approve', '01');
     assert.equal(done.code, 0, done.err);
     assert.ok(done.out.includes(`docker: ${join(real, 'docker')}`), done.out);
-    process.env.PATH = `${other}${delimiter}${path}`;
+    process.env['PATH'] = `${other}${delimiter}${path}`;
     await unfaked.cliAsync(root, 'sim', 'run').catch(() => {});
-    const seen = (dir) => {
+    const seen = (dir: string) => {
       try {
         return readFileSync(join(dir, 'log'), 'utf8');
       } catch {

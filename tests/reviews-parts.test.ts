@@ -1,5 +1,5 @@
 // Verdicts, bound facts, the history of reviews, the first review and the report, part by part.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync } from 'node:fs';
@@ -86,18 +86,18 @@ test('facts are read from list items and from decisions', () => {
     `intro\r\n${LEARNINGS}no bullet (applies to: a)\n- nothing (applies to: none)`,
   );
   assert.deepEqual(
-    [one.line, one.text, one.patterns, rest.length],
+    [one?.line, one?.text, one?.patterns, rest.length],
     [2, 'cents, not rupees', ['src/pay/', 'src/a.ts'], 0],
   );
-  assert.match(one.id, /^[0-9a-f]{10}$/);
+  assert.match(`${one?.id}`, /^[0-9a-f]{10}$/);
   const [twice] = factsIn('docs/learnings.md', '- a (applies to: x) (applies to: y)');
-  assert.deepEqual([twice.text, twice.patterns], ['a (applies to: x)', ['y']]);
+  assert.deepEqual([twice?.text, twice?.patterns], ['a (applies to: x)', ['y']]);
   const [decision] = factsIn(
     'docs/decisions/1.md',
     '# Use cents\n\n**Applies to:** src/pay/\nwhy\n',
   );
-  assert.equal(decision.text, 'decision: Use cents. Read it before changing this file');
-  assert.equal(decision.line, 3);
+  assert.equal(decision?.text, 'decision: Use cents. Read it before changing this file');
+  assert.equal(decision?.line, 3);
   assert.notEqual(
     factsIn('docs/decisions/1.md', '# Use cents\n\n**Applies to:** src/pay/\nother\n')[0].id,
     decision.id,
@@ -196,7 +196,7 @@ test('the report adds up the phases and their reviews', () => {
     text[6],
     '1 phase closed. 3 reviews recorded (docs, design and code), 1 failed, 2 blocker findings across them, 1 gate warning.',
   );
-  assert.match(text[7], /^1 review failed before a gate/);
+  assert.match(`${text[7]}`, /^1 review failed before a gate/);
   assert.match(reportText([], []), /Review history is recorded from phaseproof 0\.7/);
   assert.match(reportText([], [entry('PASS', 0)]), /across them, 0 gate warnings\.$/);
 });
@@ -223,7 +223,7 @@ test('the record of the first review is found by its text', () => {
         entry({ type: 'x' }),
       ],
       asked,
-    ).n,
+    )?.['n'],
     2,
   );
   assert.match(stale('docs'), /^the docs changed/);
@@ -250,7 +250,7 @@ test('facts of a project: loaded, described and confirmed at a gate', (t) => {
   assert.equal(existsSync(join(root, '.phaseproof/runs/facts.json')), false);
   assert.equal(confirmFacts(root, '03', [facts[0]]), 1);
   assert.match(describeFact(root, facts[0]), /\(checked at the phase 03 gate\)$/);
-  assert.equal(judgeFacts(root, ['src/a.ts'], `Facts\n- [${facts[0].id}] holds`).holds.length, 1);
+  assert.equal(judgeFacts(root, ['src/a.ts'], `Facts\n- [${facts[0]?.id}] holds`).holds.length, 1);
   assert.equal(confirmFacts(root, '04', [facts[1]]), 1);
   assert.match(
     describeFact(root, facts[0]),
@@ -265,7 +265,7 @@ test('facts of a project: loaded, described and confirmed at a gate', (t) => {
   }
 });
 
-const edit = (path, session = 's/1') => ({
+const edit = (path: string, session = 's/1') => ({
   tool_name: 'Edit',
   tool_input: { file_path: path },
   session_id: session,
@@ -278,13 +278,13 @@ test('a session is shown each fact once, three at a time', (t) => {
     'docs/learnings.md',
     Array.from({ length: 4 }, (_, i) => `- fact ${i} (applies to: a.ts)`).join('\n'),
   );
-  assert.match(boundNote(root, edit('a.ts')), /\nand 1 more: phaseproof facts a\.ts$/);
+  assert.match(`${boundNote(root, edit('a.ts'))}`, /\nand 1 more: phaseproof facts a\.ts$/);
   assert.equal(existsSync(join(root, '.phaseproof/cache/seen-s_1.json')), true);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /cache\//);
-  assert.match(boundNote(root, edit('a.ts')), /fact 3/);
+  assert.match(`${boundNote(root, edit('a.ts'))}`, /fact 3/);
   assert.equal(boundNote(root, edit('a.ts')), null);
   forgetSeen(root, 's/1');
-  assert.match(boundNote(root, edit('a.ts')), /fact 0/);
+  assert.match(`${boundNote(root, edit('a.ts'))}`, /fact 0/);
   for (const input of [
     null,
     { ...edit('a.ts'), tool_name: 'Read' },
@@ -301,14 +301,14 @@ test('a linked seen file is not written through', (t) => {
   put(root, 'target.json', '[]');
   mkdirSync(join(root, '.phaseproof/cache'), { recursive: true });
   symlinkSync(join(root, 'target.json'), join(root, '.phaseproof/cache/seen-s.json'));
-  assert.match(boundNote(root, edit('a.ts', 's')), /facts bound to a\.ts/);
+  assert.match(`${boundNote(root, edit('a.ts', 's'))}`, /facts bound to a\.ts/);
   assert.equal(readFileSync(join(root, 'target.json'), 'utf8'), '[]');
 });
 
 test('old notes of what was seen are removed after a week', (t) => {
   const root = tempProject(t);
   const now = Date.now();
-  const aged = (name, days) => {
+  const aged = (name: string, days) => {
     const file = put(root, `.phaseproof/cache/${name}`, '[]');
     const then = new Date(now - days * 86_400_000);
     utimesSync(file, then, then);
@@ -327,7 +327,7 @@ test('old notes of what was seen are removed after a week', (t) => {
   pruneSeen(join(root, 'nowhere'));
 });
 
-const active = (t) => {
+const active = (t: TestContext) => {
   const root = tempProject(t);
   put(root, '.phaseproof/state.json', '{"phase":"02"}');
   return root;
@@ -431,5 +431,5 @@ test('the first review is the one the script or a session recorded', (t) => {
     { ok: true, via: 'session' },
   );
   put(root, '.phaseproof/approvals/hosts.json', '{"hosts":{"codex":{}}}');
-  assert.equal(firstReviewer(root, 'code').provider, 'claude');
+  assert.equal(firstReviewer(root, 'code')?.provider, 'claude');
 });

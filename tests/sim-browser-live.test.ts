@@ -11,9 +11,10 @@ import { clean, prepare } from './e2e/prepare-example.mjs';
 import { imageRef } from '../src/sim';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
-const docker = (...args) => spawnSync('docker', args, { encoding: 'utf8', timeout: 30000 });
+const docker = (...args: string[]) =>
+  spawnSync('docker', args, { encoding: 'utf8', timeout: 30000 });
 const skip =
-  process.env.PHASEPROOF_DOCKER_TESTS !== '1'
+  process.env['PHASEPROOF_DOCKER_TESTS'] !== '1'
     ? 'set PHASEPROOF_DOCKER_TESTS=1 to run the real-Docker checks'
     : docker('version', '--format', '{{.Server.Version}}').status !== 0
       ? 'Docker is not installed or its daemon is not answering'

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { chmodSync, existsSync } from 'node:fs';
@@ -11,12 +11,12 @@ const node = (code, options = {}) => runProgram(process.execPath, ['-e', code], 
 const POSIX = process.platform === 'win32' && 'signals and process groups are POSIX';
 
 // A stopper whose exit only notes the code, and a signal sent to its own listener.
-const stopped = (t) => {
+const stopped = (t: TestContext) => {
   const ended = new EventEmitter();
   const exit = once(ended, 'code').then(([code]) => code);
   const stopper = createStopper((code) => ended.emit('code', code));
   const said = [];
-  t.mock.method(process.stderr, 'write', (text) => {
+  t.mock.method(process.stderr, 'write', (text: string) => {
     said.push(String(text));
     return true;
   });

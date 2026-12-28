@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -40,7 +40,7 @@ const SERVICES = ['mongo2', 'mongo3', 'redpanda', 'mock-payments'];
 
 // Docker as it answered when probed: a plain `network connect` drops the service name from the aliases, `--alias` keeps it.
 // Sits on top of another fake (the run rig's, or one of its own) and passes down what it does not know.
-function withFaults(project, { below, extraNet = false, dropAlias = false }) {
+function withFaults(project: string, { below, extraNet = false, dropAlias = false }) {
   const net = `${project}_sealed`;
   const state = { calls: [], gone: new Set(), aliases: {}, mappings: new Set() };
   const fn = (args) => {
@@ -88,7 +88,7 @@ function withFaults(project, { below, extraNet = false, dropAlias = false }) {
   return Object.assign(state, { bench: benchOf(fn) });
 }
 
-function harness(t, options) {
+function harness(t: TestContext, options) {
   const root = tempProject(t);
   const project = projectName(root);
   const base = fakeDocker({
@@ -126,7 +126,7 @@ const ids = (h) => JSON.parse(readFileSync(faultFile(h.root), 'utf8'));
 
 test('each service fault issues the one docker command it stands for, and a connect asks for the service name back', (t) => {
   const h = harness(t);
-  const run = (action, service) => h.faults.apply({ action, service });
+  const run = (action, service: string) => h.faults.apply({ action, service });
   for (const [action, expected] of [
     ['stop', 'kill id-mongo2'],
     ['pause', 'pause id-mongo3'],
@@ -299,10 +299,10 @@ test('a scenario that fails after stop still issues start, and its record holds 
     [['stop', 'mongo2', 'cleanup']],
   );
   assert.deepEqual(
-    result.steps.map((s) => s.kind),
+    result.steps.map((s) => s['kind']),
     ['fault', 'run', 'fault', 'run'],
   );
-  assert.equal(result.steps[2].ok, true);
+  assert.equal(result.steps[2]?.ok, true);
   assert.equal(existsSync(faultFile(h.root)) ? ids(h).length : 0, 0);
 });
 
@@ -500,7 +500,7 @@ test('a 1 MB scenario or a 1 MB value in a fault step is refused in well under 5
     scenario(Array.from({ length: 100000 }, () => fault('stop', { service: 'mongo1' }))),
     CTX,
   );
-  assert.match(many[0].message, new RegExp(`needs 1 to ${LIMITS.steps} steps`));
+  assert.match(many[0]?.message, new RegExp(`needs 1 to ${LIMITS.steps} steps`));
   assert.ok(Date.now() - started < 5000);
 });
 
@@ -522,7 +522,7 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
     'w',
     scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]),
   );
-  assert.equal(r.steps[0].why, 'timeout');
+  assert.equal(r.steps[0]?.['why'], 'timeout');
   assert.ok(Date.now() - started < 2500, `${Date.now() - started} ms`);
 });
 
@@ -552,11 +552,12 @@ test('a wait makes no further attempt when the timer of its last attempt fires a
     'w',
     scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]),
   );
-  assert.equal(r.steps[0].why, 'timeout');
+  assert.equal(r.steps[0]?.['why'], 'timeout');
   assert.equal(asked.length, 1);
 });
 
-const read = (rel) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+const read = (rel: string) =>
+  JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
 const RECIPES = [
   'replica-down',
   'primary-down',
@@ -616,14 +617,14 @@ const POSIX =
   process.platform === 'win32'
     ? 'POSIX signals: closing a terminal sends SIGHUP, which Windows has not'
     : false;
-const appears = (file, pattern) =>
+const appears = (file: string, pattern) =>
   waitFor(
     () => existsSync(file) && pattern.test(readFileSync(file, 'utf8')),
     20000,
     `${pattern} in ${file}`,
   );
 
-async function cut(t, { argv, marker, signal }) {
+async function cut(t: TestContext, { argv, marker, signal }) {
   const rig = await simRig(t, {
     scenarios: {
       health: scenario([
@@ -723,7 +724,7 @@ test('nothing in the simulation installs a signal listener except the stopper: e
 });
 
 // A real `docker` program on PATH: the abort that spawn reports at once is not the exit, and the create that was in flight still makes its container.
-const withFakeDocker = (t) => {
+const withFakeDocker = (t: TestContext) => {
   const dir = tempProject(t);
   mkdirSync(join(dir, 'bin'));
   writeFileSync(
@@ -733,7 +734,11 @@ const withFakeDocker = (t) => {
   chmodSync(join(dir, 'bin/docker'), 0o755);
   return {
     dir,
-    env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_DOCKER_DIR: dir },
+    env: {
+      ...process.env,
+      PATH: `${join(dir, 'bin')}:${process.env['PATH']}`,
+      FAKE_DOCKER_DIR: dir,
+    },
   };
 };
 
@@ -841,7 +846,7 @@ test('a message that cannot be written does not stop the cleanup, which runs bef
 });
 
 // Ctrl-C goes to the whole process group, so these children are started in one of their own and the test signals the group, as a terminal does.
-const spawnGroup = (t, cwd, args, env) => {
+const spawnGroup = (t: TestContext, cwd: string, args, env: NodeJS.ProcessEnv) => {
   const proc = spawn(process.execPath, args, {
     cwd,
     env,
@@ -946,7 +951,7 @@ test(
 );
 
 // Docker Desktop's docker is a launcher; the real work is done by children in its group. Killing only the launcher leaves them running.
-const alive = (pid) => {
+const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -954,7 +959,7 @@ const alive = (pid) => {
     return false;
   }
 };
-const gone = (pid) =>
+const gone = (pid: number) =>
   waitFor(() => !alive(pid), 6000, `the end of process ${pid}`).then(
     () => true,
     () => false,
@@ -987,10 +992,10 @@ test(
   async (t) => {
     const fake = withFakeDocker(t);
     const saved = {
-      PATH: process.env.PATH,
-      dir: process.env.FAKE_DOCKER_DIR,
-      grand: process.env.FAKE_GRANDCHILD,
-      ms: process.env.FAKE_CREATE_MS,
+      PATH: process.env['PATH'],
+      dir: process.env['FAKE_DOCKER_DIR'],
+      grand: process.env['FAKE_GRANDCHILD'],
+      ms: process.env['FAKE_CREATE_MS'],
     };
     Object.assign(process.env, {
       PATH: fake.env.PATH,
@@ -1026,7 +1031,7 @@ test('Docker 24 says "network X not found": a missing sealed network is "not sea
   const answer = { status: 1, stdout: '', stderr: 'Error: network pp-sim-x_sealed not found' };
   const bench = benchOf((args) => (args[0] === 'network' ? answer : ok()));
   const judged = () => judgeNow(bench.machine(root), 'pp-sim-x', doorSpec({ app: 3000 }));
-  assert.match(judged().reasons[0].reason, /does not exist/);
+  assert.match(`${judged().reasons[0]?.reason}`, /does not exist/);
   Object.assign(answer, { stderr: 'Cannot connect to the Docker daemon' });
   assert.throws(judged, /did not finish/);
 });
@@ -1048,9 +1053,9 @@ test(
   async (t) => {
     const fake = withFakeDocker(t);
     const saved = {
-      PATH: process.env.PATH,
-      dir: process.env.FAKE_DOCKER_DIR,
-      late: process.env.FAKE_LATE_OUT,
+      PATH: process.env['PATH'],
+      dir: process.env['FAKE_DOCKER_DIR'],
+      late: process.env['FAKE_LATE_OUT'],
     };
     Object.assign(process.env, {
       PATH: fake.env.PATH,
@@ -1131,7 +1136,7 @@ test('a row that is wrong before the scenario starts still fails at once', async
   const { bench } = rpk(['0 - - [] 0 -']);
   const r = await playScenario({ ...ctx, bench }, 'c', receiving(10));
   assert.equal(r.ok, false);
-  assert.equal(r.steps[0].label, 'start');
+  assert.equal(r.steps[0]?.['label'], 'start');
 });
 
 test('a body nested 100,000 deep, in a mock journal or in anything a step saw, cannot overflow the stack: it is not kept, or it is replaced', (t) => {
@@ -1160,7 +1165,7 @@ test('a body nested 100,000 deep, in a mock journal or in anything a step saw, c
     },
     's',
   );
-  assert.equal(kept.payments.n, 1);
+  assert.equal(kept['payments']?.n, 1);
   assert.deepEqual(
     JSON.parse(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'))[0].response,
     null,

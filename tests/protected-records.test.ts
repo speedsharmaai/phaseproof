@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { decide } from './gate-calls';
 import { approvedProject, cli, put, tempProject } from './helpers';
 
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
+const bash = (root: string, command: string) =>
+  decide({ root, toolName: 'Bash', toolInput: { command } });
 
 test('.phaseproof records are protected under any spelling the file system folds to it', (t) => {
   const root = approvedProject(t);

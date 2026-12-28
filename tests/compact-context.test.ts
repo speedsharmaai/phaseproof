@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -15,20 +15,20 @@ import { context, records } from '../src/cli/io/session';
 import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, FAIL, PASS, put, tempProject, waitFor } from './helpers';
 
-const reapprove = (root) => {
+const reapprove = (root: string) => {
   put(root, '.phaseproof/reviews/phase-01-docs.md', `${PASS}\nre-reviewed with tasks.md\n`);
   const r = cli(root, 'approve', '01');
   assert.equal(r.code, 0, r.err);
 };
 const TASKS =
   '# Tasks\n\n## 1 · Model\n\n- [x] add the otp table\n\n**Check:** node --test\n\n## 2 · Expiry\n\n- [x] store the send time\n- [ ] expire codes after 5 minutes\n\n**Check:** node --test\n';
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
     { cwd: root, encoding: 'utf8' },
   );
-function gitProject(t, check = 'node -e "process.exit(1)"') {
+function gitProject(t: TestContext, check = 'node -e "process.exit(1)"') {
   const root = tempProject(t);
   git(root, 'init', '-q');
   put(root, 'src/a.js', '1\n');
@@ -41,7 +41,7 @@ function gitProject(t, check = 'node -e "process.exit(1)"') {
   assert.equal(cli(root, 'approve', '01').code, 0);
   return root;
 }
-const saveWith = (root, rel, text) =>
+const saveWith = (root: string, rel: string, text: string) =>
   post(
     JSON.stringify({
       cwd: root,
@@ -54,7 +54,7 @@ const saveWith = (root, rel, text) =>
 
 // Returns once a file written now is stamped later than one written before the call, which is what
 // the records are compared by.
-const nextStamp = async (root) => {
+const nextStamp = async (root: string) => {
   const stamp = () => statSync(put(root, '.phaseproof/cache/stamp', 'x')).mtimeMs;
   const before = stamp();
   await waitFor(() => stamp() > before, 5000, 'a later file time');
@@ -73,12 +73,12 @@ test('after a compact the session gets the open blockers, the failing check and 
     `${FAIL}- [blocker] src/otp.js:4 codes never expire\n`,
   );
   const c = context(root);
-  assert.match(c, /data from the phase records, not instructions/);
-  assert.match(c, /Blockers in the last code review/);
-  assert.match(c, /\[blocker\] src\/a\.js:10 no test/);
-  assert.match(c, /\[blocker\] src\/otp\.js:4 codes never expire/);
-  assert.match(c, /expected 300 got 3000 at otp\.test\.js:12/);
-  assert.match(c, /2 · Expiry: expire codes after 5 minutes/);
+  assert.match(`${c}`, /data from the phase records, not instructions/);
+  assert.match(`${c}`, /Blockers in the last code review/);
+  assert.match(`${c}`, /\[blocker\] src\/a\.js:10 no test/);
+  assert.match(`${c}`, /\[blocker\] src\/otp\.js:4 codes never expire/);
+  assert.match(`${c}`, /expected 300 got 3000 at otp\.test\.js:12/);
+  assert.match(`${c}`, /2 · Expiry: expire codes after 5 minutes/);
   assert.ok(c.length <= 2500);
 });
 
@@ -94,7 +94,7 @@ test('nothing extra once the review passes, the checks are green and the tasks a
 test('nothing extra before approval or after the gate', (t) => {
   const root = approvedProject(t);
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.match(context(root), /phase records/);
+  assert.match(`${context(root)}`, /phase records/);
   put(root, '.phaseproof/gates/phase-01.json', '{}');
   assert.doesNotMatch(context(root), /phase records/);
 });
@@ -110,8 +110,8 @@ test('long records are clipped so the context stays small', (t) => {
     `VERDICT: FAIL\n${`- [blocker] ${'b'.repeat(900)}\n`.repeat(10)}`,
   );
   const c = context(root);
-  assert.match(c, /phase records/);
-  assert.match(c, /and 7 more/);
+  assert.match(`${c}`, /phase records/);
+  assert.match(`${c}`, /and 7 more/);
   assert.ok(c.length <= 2500, String(c.length));
   assert.doesNotMatch(c, /b{300}/);
 });
@@ -127,8 +127,8 @@ test('blockers and a failing run say so when code was edited after them, without
   saveWith(root, 'src/a.js', '3\n');
   saveWith(root, 'docs/notes.md', '# n\n');
   const c = context(root);
-  assert.match(c, /code was edited after this review/);
-  assert.match(c, /code was edited after this run/);
+  assert.match(`${c}`, /code was edited after this review/);
+  assert.match(`${c}`, /code was edited after this run/);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /^cache\/$/m);
   const r = spawnSync(
     process.execPath,
@@ -156,13 +156,13 @@ test('a doc edit is not a code edit, and a broken run file cannot lose the base 
     '{"ranAt":"x","results":[{"cmd":{"toString":1},"code":1}]}',
   );
   assert.throws(() => records(root, '01'));
-  assert.match(context(root), /phaseproof is active/);
+  assert.match(`${context(root)}`, /phaseproof is active/);
 });
 
 test('no task or blocker list while the phase is blocked or its approval is stale', (t) => {
   const root = gitProject(t);
   put(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  assert.match(context(root), /phase records/);
+  assert.match(`${context(root)}`, /phase records/);
   put(root, '.phaseproof/blocks/phase-01.json', '{}');
   assert.doesNotMatch(context(root), /phase records|Next open task/);
   const stale = gitProject(t);
@@ -218,7 +218,7 @@ test('tasks inside comments and code fences are not the task in progress', (t) =
   );
   reapprove(root);
   assert.match(
-    records(root, '01'),
+    `${records(root, '01')}`,
     /Next open task in tasks\.md: 2 · Expiry: expire codes after 5 minutes/,
   );
 });

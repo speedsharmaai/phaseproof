@@ -24,7 +24,7 @@ const plain = (node) => {
   return node.list ? node.list.map(plain) : node.scalar;
 };
 
-const flow = (text, named) => plain(readFlow(text, 3, anchors(named)));
+const flow = (text: string, named) => plain(readFlow(text, 3, anchors(named)));
 const refused = (run, why) =>
   assert.throws(run, (error) => error instanceof Unreadable && why.test(error.message));
 
@@ -159,13 +159,13 @@ test('aliases share one budget, and what was spent stays spent', () => {
   refused(() => useAlias(made, { name: 'text', line: 4, isQuiet: false }), /block text/);
   assert.throws(() => checkAnchorName('a b', 1), Unreadable);
   const two = parseDocs('a: &a [1]\nb: *a\n---\nc: *a\n');
-  assert.match(two[1].error, /not defined above it/);
+  assert.match(`${two[1]?.error}`, /not defined above it/);
 });
 
 test('a document is read with any depth of nesting, without running out of stack', () => {
   const lines = Array.from({ length: 6000 }, (_, i) => `${' '.repeat(i)}a:`);
   const root = readDocument(lines.join('\n'), 1, newBudget());
-  assert.equal(root.size, 6001);
+  assert.equal(root?.size, 6001);
   assert.equal(readDocument('# only a comment', 1, newBudget()), null);
 });
 

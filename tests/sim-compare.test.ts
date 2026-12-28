@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import { sha256 } from '../src/kernel';
 import { cliAsync, git, tempProject } from './helpers';
 import { HEALTH, edit, request, scenario, simRig } from './sim-run-fake';
 
-function fakeRun(t, scenarios, counts = true) {
+function fakeRun(t: TestContext, scenarios, counts = true) {
   const dir = tempProject(t);
   const record = { run: 'r', role: 'x', counts, why: ['because'], scenarios: [] };
   for (const [name, { ok = true, caps = {} }] of Object.entries(scenarios)) {
@@ -37,7 +37,8 @@ function fakeRun(t, scenarios, counts = true) {
   }
   return { record, dir };
 }
-const three = (t, [a, b, c]) => [a, b, c].map((v) => fakeRun(t, { s: { caps: { c: v } } }));
+const three = (t: TestContext, [a, b, c]) =>
+  [a, b, c].map((v) => fakeRun(t, { s: { caps: { c: v } } }));
 const rule = (extra) => ({ scenario: 's', capture: 'c', field: 'f', rule: 'any-id', ...extra });
 const ID = '8f14e45f-ceea-4672-9a5b-0d1e5e0c9d11';
 
@@ -103,7 +104,7 @@ test('same, changed, noisy and failed are told apart, field by field', (t) => {
   );
   assert.deepEqual(describe(changed), ['s: changed  before 10.01  after 10.02']);
   const noisy = compareScenario('s', three(t, [{ f: 1 }, { f: 2 }, { f: 3 }]), []);
-  assert.deepEqual([noisy.status, noisy.changed.length, noisy.noisy[0].field], ['noisy', 0, 'f']);
+  assert.deepEqual([noisy.status, noisy.changed.length, noisy.noisy[0]?.field], ['noisy', 0, 'f']);
   assert.match(
     describe(noisy).join('\n'),
     /c\.f differs between two runs of the same before image: 1 then 2/,
@@ -155,27 +156,27 @@ test('a rule covers exactly its field: an id that moves is not noise once the ru
 
 test('the verdict: a change not listed, a listed one that did not change, noise, failure and a record that cannot count each fail it', (t) => {
   const run = fakeRun(t, {});
-  const row = (name, status) => ({ name, status });
+  const row = (name: string, status) => ({ name, status });
   assert.deepEqual(judge([row('a', 'changed')], ['a'], [run, run, run]), []);
   assert.match(
-    judge([row('a', 'changed')], [], [run])[0],
+    `${judge([row('a', 'changed')], [], [run])[0]}`,
     /a changed, and \*\*Changes behaviour:\*\* in the scope does not list it/,
   );
   assert.match(
-    judge([row('a', 'unchanged')], ['a'], [run])[0],
+    `${judge([row('a', 'unchanged')], ['a'], [run])[0]}`,
     /a is listed under \*\*Changes behaviour:\*\* and did not change/,
   );
   assert.match(
-    judge([row('a', 'unchanged')], ['b'], [run])[0],
+    `${judge([row('a', 'unchanged')], ['b'], [run])[0]}`,
     /lists b, which is not a scenario that ran/,
   );
-  assert.match(judge([row('a', 'noisy')], [], [run])[0], /a is noisy/);
+  assert.match(`${judge([row('a', 'noisy')], [], [run])[0]}`, /a is noisy/);
   assert.match(
-    judge([{ ...row('a', 'failed'), note: 'after run: step 2 failed (status)' }], [], [run])[0],
+    `${judge([{ ...row('a', 'failed'), note: 'after run: step 2 failed (status)' }], [], [run])[0]}`,
     /a did not pass: after run: step 2/,
   );
   assert.match(
-    judge([row('a', 'unchanged')], [], [fakeRun(t, {}, false)])[0],
+    `${judge([row('a', 'unchanged')], [], [fakeRun(t, {}, false)])[0]}`,
     /cannot count as proof: because/,
   );
 });
@@ -228,18 +229,18 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
     [record.ref, record.role, record.seal.start.sealed, record.seal.end.sealed],
     ['head', 'after', true, true],
   );
-  assert.match(record.fingerprint.before, /^[0-9a-f]{64}$/);
+  assert.match(`${record.fingerprint.before}`, /^[0-9a-f]{64}$/);
   assert.equal(record.fingerprint.before, record.fingerprint.after);
-  assert.deepEqual(record.images.app.how, 'built here from the code as it is');
-  assert.equal(record.images.app.id, 'sha256:appimg');
-  assert.match(rig.models[0].services.app.image, /^pp-sim-[0-9a-f]{8}-after-app$/);
-  assert.equal(record.scenarios[0].steps[0].ok, true);
+  assert.deepEqual(record.images['app']?.how, 'built here from the code as it is');
+  assert.equal(record.images['app']?.id, 'sha256:appimg');
+  assert.match(rig.models[0]?.['services'].app.image, /^pp-sim-[0-9a-f]{8}-after-app$/);
+  assert.equal(record.scenarios[0]?.steps[0]?.ok, true);
   const file = join(rig.root, '.phaseproof/runs/sim', `${record.run}.json`);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(record)));
   assert.doesNotMatch(readFileSync(file, 'utf8'), /swordfish|"ok":true,"secret/);
   assert.equal(
     sha256(readFileSync(join(dir, 'health', 'step-1.json'), 'utf8')),
-    record.scenarios[0].steps[0].hash,
+    record.scenarios[0].steps[0]['hash'],
   );
   assert.equal(
     spawnSync('git', ['status', '--porcelain', '--', 'src'], { cwd: rig.root, encoding: 'utf8' })
@@ -270,7 +271,7 @@ test('code edited while the run is in progress is recorded as such, and cannot c
 test('a seal that fails while the scenarios run is recorded, with the reason', async (t) => {
   const rig = await simRig(t);
   rig.mutate = () => {
-    rig.fake.containers[0].NetworkSettings.Networks.extra = {};
+    rig.fake.containers[0].NetworkSettings.Networks['extra'] = {};
   };
   const { record } = await runOnce(
     rig.bench.env(rig.root),
@@ -281,7 +282,7 @@ test('a seal that fails while the scenarios run is recorded, with the reason', a
     [record.counts, record.seal.start.sealed, record.seal.end.sealed],
     [false, true, false],
   );
-  assert.match(record.seal.end.reasons[0], /not to the sealed network alone/);
+  assert.match(`${record.seal.end.reasons[0]}`, /not to the sealed network alone/);
   assert.deepEqual(record.why, ['the simulation was not sealed when the run ended']);
 });
 
@@ -317,13 +318,13 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
     { ref: 'base', images: {}, names: [] },
     out(),
   );
-  const context = rig.models[0].services.app.build.context;
+  const context = rig.models[0]['services'].app.build.context;
   assert.notEqual(context, rig.root);
   assert.match(context, /phaseproof-base-.*tree$/);
-  assert.match(rig.models[0].services.app.image, /-before-app$/);
-  assert.match(record.images.app.how, /^built here from the base commit [0-9a-f]{12}$/);
+  assert.match(rig.models[0]?.['services'].app.image, /-before-app$/);
+  assert.match(`${record.images['app']?.how}`, /^built here from the base commit [0-9a-f]{12}$/);
   assert.equal(record.role, 'before');
-  assert.match(record.note, /old code with the current compose files and the current sim\//);
+  assert.match(`${record.note}`, /old code with the current compose files and the current sim\//);
   assert.equal(inside.at(-1), 2, 'the worktree existed while the run ran');
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.equal(git(rig.root, 'status', '--porcelain', '--', 'src', 'sim', 'phases'), before);
@@ -396,22 +397,25 @@ test('--before-image uses an existing image by id, refuses one that is not there
     { ref: 'base', images: { app: 'orders:before' }, names: [] },
     out(),
   );
-  const app = rig.models.at(-1).services.app;
+  const app = rig.models.at(-1)['services'].app;
   assert.deepEqual(
     [app.image, app.pull_policy, app.build],
     ['sha256:supplied', 'never', undefined],
   );
   assert.deepEqual(
-    [record.images.app.how, record.images.app.ref],
+    [record.images['app']?.how, record.images['app']?.ref],
     ['image supplied, not built here', 'orders:before'],
   );
   assert.equal(app.build, undefined);
   assert.match(
-    rig.models.at(-1).services.payments.build.context,
+    rig.models.at(-1)?.['services'].payments.build.context,
     /phaseproof-base-.*tree$/,
     'what has no supplied image is built from the base commit',
   );
-  assert.match(record.images.payments.how, /^built here from the base commit [0-9a-f]{12}$/);
+  assert.match(
+    `${record.images['payments']?.how}`,
+    /^built here from the base commit [0-9a-f]{12}$/,
+  );
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   rig.present.add('x:y');
   await assert.rejects(
@@ -474,7 +478,7 @@ test('compare runs before twice and after once and says what changed, field by f
   assert.match(r.out, /1 changed, 1 unchanged, 0 noisy, 0 failed/);
   assert.equal(listed.created, 3);
   assert.deepEqual(
-    listed.models.map((m) => /-(before|after)-app$/.exec(m.services.app.image)[1]),
+    listed.models.map((m) => /-(before|after)-app$/.exec(m['services'].app.image)[1]),
     ['before', 'before', 'after'],
   );
   assert.equal(git(listed.root, 'worktree', 'list').trim().split('\n').length, 1);
@@ -502,7 +506,7 @@ test('compare --before-image for one service still builds the others from the ba
     scenarios: { s: sc },
     door: (req, state) => ({
       body: {
-        v: /phaseproof-base/.test(state.models.at(-1).services.payments.build?.context ?? '')
+        v: /phaseproof-base/.test(state.models.at(-1)['services'].payments.build?.context ?? '')
           ? 1
           : 2,
       },

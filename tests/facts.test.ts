@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { respond as hook } from '../src/cli/io/pre-tool';
 import { respond as session } from '../src/cli/io/session';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -25,7 +25,7 @@ const LEARNINGS = `# Learnings
 `;
 const ADR =
   '# 0002 - Sessions live in Postgres, not Redis\n\n**Status:** Accepted\n\n**Applies to:** src/session/\n\n## Decision\n\nPostgres.\n';
-const edit = (root, rel, session_id = 's1') =>
+const edit = (root: string, rel: string, session_id = 's1') =>
   hook(
     JSON.stringify({
       cwd: root,
@@ -35,15 +35,16 @@ const edit = (root, rel, session_id = 's1') =>
     }),
     '',
   );
-const idOf = (root, text) => loadFacts(root).find((f) => f.text.startsWith(text)).id;
+const idOf = (root: string, text: string) =>
+  loadFacts(root).find((f) => f.text.startsWith(text)).id;
 const note = (out) => (out ? JSON.parse(out).hookSpecificOutput : null);
-function project(t) {
+function project(t: TestContext) {
   const root = approvedProject(t);
   put(root, 'docs/learnings.md', LEARNINGS);
   put(root, 'docs/decisions/0002-sessions.md', ADR);
   return root;
 }
-function gitFacts(t, learnings) {
+function gitFacts(t: TestContext, learnings) {
   const top = tempProject(t);
   git(top, 'init', '-q');
   put(top, 'src/otp.js', 'export const ttl = 300;\n');
@@ -79,8 +80,8 @@ test('facts are read from learnings bullets and ADRs that say what they apply to
     facts.map((f) => `${f.source}:${f.line}`),
     ['docs/learnings.md:5', 'docs/learnings.md:7', 'docs/decisions/0002-sessions.md:5'],
   );
-  assert.deepEqual(facts[0].patterns, ['src/auth/**', 'src/otp.js']);
-  assert.match(facts[2].text, /Sessions live in Postgres/);
+  assert.deepEqual(facts[0]?.patterns, ['src/auth/**', 'src/otp.js']);
+  assert.match(`${facts[2]?.text}`, /Sessions live in Postgres/);
   assert.equal(factsFor(root, 'src/auth/login.ts').length, 1);
   assert.equal(factsFor(root, 'README.md').length, 0);
 });
@@ -121,11 +122,11 @@ test('a broken learnings file or a hostile session id cannot break or escape the
   assert.doesNotThrow(() => edit(root, 'src/otp.js'));
   put(root, 'docs/learnings.md', LEARNINGS);
   assert.match(
-    boundNote(root, {
+    `${boundNote(root, {
       session_id: '../../evil',
       tool_name: 'Edit',
       tool_input: { file_path: join(root, 'src/otp.js') },
-    }),
+    })}`,
     /OTP codes/,
   );
   for (const p of ['evil.json', '.phaseproof/evil.json', '.phaseproof/cache/evil.json'])
@@ -344,8 +345,8 @@ test('a fact whose text has letters that change length when lower-cased still bi
   const root = approvedProject(t);
   put(root, 'docs/learnings.md', '- \u0130\u0130\u0130\u0130 rule (applies to: src/auth/otp.js)\n');
   const [f] = loadFacts(root);
-  assert.equal(f.text, '\u0130\u0130\u0130\u0130 rule');
-  assert.deepEqual(f.patterns, ['src/auth/otp.js']);
+  assert.equal(f?.text, '\u0130\u0130\u0130\u0130 rule');
+  assert.deepEqual(f?.patterns, ['src/auth/otp.js']);
 });
 
 test('a broken ruling still refuses when the changed code cannot be listed', (t) => {

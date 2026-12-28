@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
@@ -43,18 +43,18 @@ const roles = (required, model = 'llama3.1:8b') => ({
     { provider: 'ollama', model, required },
   ],
 });
-const reviewPath = (root, name = 'phase-01-code.ollama.md') =>
+const reviewPath = (root: string, name = 'phase-01-code.ollama.md') =>
   join(root, '.phaseproof/reviews', name);
 // Every call writes text the file has not held before.
 const edits: string[] = [];
-const edit = (root) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
-const setConfig = (root, patch) =>
+const edit = (root: string) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
+const setConfig = (root: string, patch) =>
   writeJson(ppPath(root, 'config.json'), {
     ...readJson(ppPath(root, 'config.json'), {}),
     ...patch,
   });
 
-async function built(t, { required = true, providers = {}, config = {}, model } = {}) {
+async function built(t: TestContext, { required = true, providers = {}, config = {}, model } = {}) {
   const server = await replyServer(t);
   const root = gitProject(t, {
     roles: roles(required, model),
@@ -68,7 +68,7 @@ async function built(t, { required = true, providers = {}, config = {}, model } 
   edit(root);
   return { root, server };
 }
-const review = (root, ...args) => cliAsync(root, 'review', ...args);
+const review = (root: string, ...args: string[]) => cliAsync(root, 'review', ...args);
 
 test('a provider that is in the config but not allowed receives no request', async (t) => {
   const server = await replyServer(t);
@@ -94,7 +94,7 @@ test('a PASS reply and a FAIL reply are each saved unchanged, after a line the s
   assert.match(first.out, /\[blocker\] src\/a\.js:10 no test/);
   const saved = readFileSync(reviewPath(root), 'utf8');
   assert.match(
-    saved.split('\n')[0],
+    `${saved.split('\n')[0]}`,
     /^<!-- outside review: provider=ollama model=llama3\.1:8b at=\d{4}-/,
   );
   assert.equal(saved.slice(saved.indexOf('\n') + 1), FAIL);
@@ -104,7 +104,7 @@ test('a PASS reply and a FAIL reply are each saved unchanged, after a line the s
   assert.equal(readFileSync(reviewPath(root), 'utf8').split('\n').slice(1).join('\n'), PASS);
   const body = JSON.parse(server.requests[0].body);
   assert.equal(body.model, 'llama3.1:8b');
-  assert.equal(server.requests[0].url, '/v1/chat/completions');
+  assert.equal(server.requests[0]?.url, '/v1/chat/completions');
   assert.ok(!('authorization' in server.requests[0].headers));
   assert.match(body.messages[0].content, /cannot run commands or open other files/);
   assert.match(body.messages[0].content, /a user can log in/);
@@ -167,15 +167,15 @@ test('a fourth call in one phase is refused, and works again after the owner all
 
 test('a retry, then the clear messages for 401, 404 and a refused connection', async (t) => {
   const { root, server } = await built(t, { providers: { keyEnv: 'PP_TEST_KEY' } });
-  process.env.PP_TEST_KEY = 'sk-test-123';
-  t.after(() => delete process.env.PP_TEST_KEY);
+  process.env['PP_TEST_KEY'] = 'sk-test-123';
+  t.after(() => delete process.env['PP_TEST_KEY']);
   server.replies.push(
     { status: 429, headers: { 'retry-after': '0' }, body: 'slow down' },
     { status: 200, body: { choices: [{ message: { content: PASS } }] } },
   );
   assert.equal((await review(root, 'code')).code, 0);
   assert.equal(server.requests.length, 2);
-  assert.equal(server.requests[1].headers.authorization, 'Bearer sk-test-123');
+  assert.equal(server.requests[1]?.headers.authorization, 'Bearer sk-test-123');
   edit(root);
   server.replies.push({
     status: 401,
@@ -195,7 +195,7 @@ test('a retry, then the clear messages for 401, 404 and a refused connection', a
   const down = await review(root, 'code');
   assert.match(down.err, /HTTP 503: down \*\*\*/);
   assert.ok(!down.err.includes('sk-test'));
-  delete process.env.PP_TEST_KEY;
+  delete process.env['PP_TEST_KEY'];
   const before = server.requests.length;
   assert.match((await review(root, 'code')).err, /PP_TEST_KEY is not set, so nothing was sent/);
   assert.equal(server.requests.length, before);
@@ -271,11 +271,11 @@ test(
       chmodSync(file, 0o755);
       return dir;
     });
-    const saved = process.env.PATH;
+    const saved = process.env['PATH'];
     t.after(() => {
-      process.env.PATH = saved;
+      process.env['PATH'] = saved;
     });
-    process.env.PATH = `${dirs[0]}${delimiter}${saved}`;
+    process.env['PATH'] = `${dirs[0]}${delimiter}${saved}`;
     const root = gitProject(t, {
       roles: {
         'code-reviewer': [{ model: 'sonnet' }, { provider: 'fake', model: 'm', required: true }],
@@ -285,7 +285,7 @@ test(
     assert.equal(cli(root, 'allow', 'fake').code, 0);
     assert.equal(cli(root, 'approve', '01').code, 0);
     edit(root);
-    process.env.PATH = `${dirs[1]}${delimiter}${dirs[0]}${delimiter}${saved}`;
+    process.env['PATH'] = `${dirs[1]}${delimiter}${dirs[0]}${delimiter}${saved}`;
     const r = await review(root, 'code');
     assert.equal(r.code, 0, r.err);
     assert.match(readFileSync(reviewPath(root, 'phase-01-code.fake.md'), 'utf8'), /from a/);
@@ -491,7 +491,7 @@ test('state.json in another spelling, empty, or on another phase cannot reset or
   const state = ppPath(root, 'state.json');
   writeJson(state, { version: 1, phase: '1' });
   assert.equal((await review(root, 'code')).code, 0);
-  assert.equal(readLedger(root).entries.at(-1).phase, '01');
+  assert.equal(readLedger(root).entries.at(-1)?.['phase'], '01');
   assert.equal(cli(root, 'gate', '01').code, 0);
   writeJson(state, {});
   edit(root);
@@ -511,8 +511,8 @@ test('two reviews in the same millisecond are told apart by position, not by tim
   edit(root);
   assert.equal((await review(root, 'code')).code, 0);
   const at = readLedger(root)
-    .entries.filter((e) => e.type === 'review')
-    .map((e) => e.at);
+    .entries.filter((e) => e['type'] === 'review')
+    .map((e) => e['at']);
   assert.equal(new Set(at).size, 1);
   assert.equal(cli(root, 'gate', '01').code, 0);
   edit(root);
@@ -849,7 +849,7 @@ const canChmod =
   process.platform === 'win32' || process.getuid?.() === 0
     ? { skip: 'file modes are not enforced here' }
     : {};
-const snapshot = (dir) =>
+const snapshot = (dir: string) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => !(e.parentPath ?? e.path).includes('.git'))
     .map(
@@ -931,7 +931,7 @@ test(
       cli(root, 'gate', '01').err,
       /missing or does not match.*\/phaseproof:allow ollama to ask again/,
     );
-    assert.equal(readLedger(root).entries.at(-1).round, 1);
+    assert.equal(readLedger(root).entries.at(-1)?.['round'], 1);
     assert.equal(server.requests.length, 1);
   },
 );

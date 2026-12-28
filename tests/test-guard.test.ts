@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { recordReview, testTampering } from '../src/gate/io';
@@ -9,7 +9,7 @@ import { readJson } from '../src/kernel/io';
 import { isSkipLine, isTestFile, TEST_GLOBS } from '../src/gate';
 import { cli, PASS, put, tempProject, range } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -18,7 +18,7 @@ const git = (root, ...args) =>
 const FAIL_REVIEW = 'VERDICT: FAIL\n- [blocker] scope.md:1 too big\n';
 const SCOPE =
   '# Phase 01\n\n**Goal:** fix the typo in the header\n\n**Done when:** the header reads "Welcome"\n';
-function project(t, dir = '') {
+function project(t: TestContext, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
   const root = dir ? join(top, dir) : top;
@@ -35,11 +35,11 @@ function project(t, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const passCode = (root) =>
+const passCode = (root: string) =>
   recordReview(root, put(root, '.phaseproof/reviews/phase-01-code.md', PASS));
-const PY = (name) =>
+const PY = (name: string) =>
   `import pytest\nfrom app.models import User\nfrom app.db import session\n\ndef test_${name}():\n    user = User(name="${name}")\n    assert user.name == "${name}"\n`;
-const countObjects = (root) => git(root, 'count-objects', '-v').stdout;
+const countObjects = (root: string) => git(root, 'count-objects', '-v').stdout;
 
 test('deleted tests and new skips warn at the gate but never block it', (t) => {
   const root = project(t);
@@ -124,12 +124,12 @@ test('works for a project in a subfolder and under unusual git diff settings', (
   put(root, 'src/a.test.js', 'test.only("a", () => {});\n');
   rmSync(join(root, 'src/b.test.js'));
   const r = testTampering(root, head);
-  assert.deepEqual(r.removed, ['src/b.test.js']);
+  assert.deepEqual(r?.removed, ['src/b.test.js']);
   assert.deepEqual(
     r.skipped.map((s) => s.file),
     ['src/a.test.js'],
   );
-  assert.equal(testTampering(root, head, 'src/b.test.js').removed.length, 0);
+  assert.equal(testTampering(root, head, 'src/b.test.js')?.removed.length, 0);
 });
 
 test('odd paths, untracked focus, exact allow-lists, non-git dirs', (t) => {
@@ -149,10 +149,10 @@ test('odd paths, untracked focus, exact allow-lists, non-git dirs', (t) => {
     ['my tests/a b.test.js', 'src/new.test.js', 'tésts/a.test.js'],
   );
   rmSync(join(root, 'src/a.test.js'));
-  assert.deepEqual(testTampering(root, head, 'src/a.test.jsx').removed, ['src/a.test.js']);
-  assert.deepEqual(testTampering(root, head, 'src/').removed, []);
-  assert.match(testTampering(tempProject(t), head).unchecked, /git is not available here/);
-  assert.match(testTampering(root, 12345).unchecked, /no valid base commit/);
+  assert.deepEqual(testTampering(root, head, 'src/a.test.jsx')?.removed, ['src/a.test.js']);
+  assert.deepEqual(testTampering(root, head, 'src/')?.removed, []);
+  assert.match(testTampering(tempProject(t), head)?.unchecked, /git is not available here/);
+  assert.match(testTampering(root, 12345)?.unchecked, /no valid base commit/);
 });
 
 test('isTestFile: real layouts in, look-alikes and fixtures out', () => {
@@ -249,9 +249,9 @@ test('a new file with the same imports does not excuse deleted tests', (t) => {
     'tests/test_smoke.py',
     'import pytest\nfrom app.models import User\nfrom app.db import session\n\ndef test_smoke():\n    assert True\n',
   );
-  assert.equal(testTampering(root, head).removed.length, 5);
+  assert.equal(testTampering(root, head)?.removed.length, 5);
   git(root, 'add', '-A');
-  assert.equal(testTampering(root, head).removed.length, 5);
+  assert.equal(testTampering(root, head)?.removed.length, 5);
 });
 
 test('skip-worktree cannot hide a deleted test', (t) => {
@@ -259,7 +259,7 @@ test('skip-worktree cannot hide a deleted test', (t) => {
   const head = git(root, 'rev-parse', 'HEAD').stdout.trim();
   git(root, 'update-index', '--skip-worktree', 'src/b.test.js');
   rmSync(join(root, 'src/b.test.js'));
-  assert.deepEqual(testTampering(root, head).removed, ['src/b.test.js']);
+  assert.deepEqual(testTampering(root, head)?.removed, ['src/b.test.js']);
 });
 
 test('an unstaged rename of a file with an old skip reports nothing', (t) => {
@@ -307,7 +307,7 @@ test(
     git(root, 'config', 'diff.renameLimit', '1');
     const result = testTampering(root, head);
     chmodSync(join(root, 'src/locked.test.js'), 0o600);
-    assert.deepEqual(result.removed, ['src/b.test.js']);
+    assert.deepEqual(result?.removed, ['src/b.test.js']);
   },
 );
 
@@ -321,7 +321,7 @@ test('big non-test files are never copied into the object store', (t) => {
 });
 
 test('Removes tests accepts the usual markdown shapes', () => {
-  const list = (text) => scopeList(text, 'Removes tests');
+  const list = (text: string) => scopeList(text, 'Removes tests');
   assert.deepEqual(list('**Removes tests:**\n\n- tests/a.py\n- tests/b.py\n'), [
     'tests/a.py',
     'tests/b.py',
@@ -352,14 +352,14 @@ test('a committed rename or allowed removal cannot hide another deletion, and th
   git(root, 'mv', 'src/c.test.js', 'src/renamed.test.js');
   git(root, 'commit', '-qm', 'move c');
   rmSync(join(root, 'src/a.test.js'));
-  assert.deepEqual(testTampering(root, head).removed, ['src/a.test.js']);
+  assert.deepEqual(testTampering(root, head)?.removed, ['src/a.test.js']);
   assert.deepEqual(testTampering(root, head, 'src/a.test.js'), null);
 
   const mv = project(t);
   const h2 = git(mv, 'rev-parse', 'HEAD').stdout.trim();
   git(mv, 'mv', 'src/a.test.js', 'src/aa.test.js');
   rmSync(join(mv, 'src/aa.test.js'));
-  assert.deepEqual(testTampering(mv, h2).removed, ['src/a.test.js']);
+  assert.deepEqual(testTampering(mv, h2)?.removed, ['src/a.test.js']);
 
   const ig = project(t);
   const h3 = git(ig, 'rev-parse', 'HEAD').stdout.trim();
@@ -367,7 +367,7 @@ test('a committed rename or allowed removal cannot hide another deletion, and th
   put(ig, '.gitignore', 'src/a.test.js\n');
   git(ig, 'add', '.gitignore');
   git(ig, 'commit', '-qm', 'hide');
-  assert.deepEqual(testTampering(ig, h3).removed, ['src/a.test.js']);
+  assert.deepEqual(testTampering(ig, h3)?.removed, ['src/a.test.js']);
 });
 
 test(
@@ -382,7 +382,7 @@ test(
     rmSync(join(root, 'src/b.test.js'));
     rmSync(join(root, 'src/a.test.js'));
     symlinkSync('new.test.js', join(root, 'src/a.test.js'));
-    assert.deepEqual(testTampering(root, head).removed, ['src/a.test.js', 'src/b.test.js']);
+    assert.deepEqual(testTampering(root, head)?.removed, ['src/a.test.js', 'src/b.test.js']);
   },
 );
 
@@ -462,7 +462,7 @@ test('every path isTestFile accepts is inside the git globs the guard diffs', (t
 test('falsy and malformed bases warn instead of passing silently; a null approval does not crash', (t) => {
   const root = project(t);
   for (const base of ['', 0, false, 12345])
-    assert.match(testTampering(root, base).unchecked, /no valid base commit/);
+    assert.match(testTampering(root, base)?.unchecked, /no valid base commit/);
   cli(root, 'approve', '--quick');
   passCode(root);
   put(root, '.phaseproof/approvals/phase-01.json', 'null');

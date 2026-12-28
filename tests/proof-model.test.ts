@@ -84,10 +84,10 @@ test('the steps are the ones written and then what ran besides, each with what i
     ],
   );
   assert.equal(
-    stepsOf(read({ ok: false, detail: { detail: 'boom' } }), marking)[0].happened,
+    stepsOf(read({ ok: false, detail: { detail: 'boom' } }), marking)[0]?.happened,
     'It failed: <boom>',
   );
-  assert.equal(stepsOf(read({ ok: false, detail: {} }), marking)[0].happened, 'It failed: exit');
+  assert.equal(stepsOf(read({ ok: false, detail: {} }), marking)[0]?.happened, 'It failed: exit');
 });
 
 const run = { record: { run: 'r', evidence: [] }, dir: 'd' };
@@ -144,10 +144,10 @@ test('each evidence file is listed once, in the order the page first needs it', 
       ['c', 'webm'],
     ],
   );
-  assert.deepEqual(listed.cases[0].shots, [
+  assert.deepEqual(listed.cases[0]?.shots, [
     { name: 's', status: 'changed', before: 0, after: 0, diff: 1 },
   ]);
-  assert.equal(listed.cases[0].videos[0].asset, 2);
+  assert.equal(listed.cases[0]?.videos[0]?.asset, 2);
   assert.deepEqual(found.traces, ['.phaseproof/cache/sim/r/evidence/t.zip']);
   assert.throws(() => evidenceOf('shots', { runs, name: 'n', hide: AS_IS }), TypeError);
 });
@@ -235,11 +235,11 @@ test('what could not be searched for secrets is said once for each kind', () => 
     short: 2,
   });
   assert.equal(all.length, 7);
-  assert.match(all[0], /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/);
-  assert.match(all[2], /^1 env file skipped, over the limit of 7 \(s\)/);
-  assert.match(all[3], /^2 env files have a line with more than/);
-  assert.match(all[6], /^2 entries under "redact" in sim\.json are shorter/);
-  assert.match(notes({ short: 1 })[0], /^1 entry .* is shorter .* and is not used/);
+  assert.match(`${all[0]}`, /^12 env files could not be read \(e0, .*e9 and 2 more\), so values/);
+  assert.match(`${all[2]}`, /^1 env file skipped, over the limit of 7 \(s\)/);
+  assert.match(`${all[3]}`, /^2 env files have a line with more than/);
+  assert.match(`${all[6]}`, /^2 entries under "redact" in sim\.json are shorter/);
+  assert.match(`${notes({ short: 1 })[0]}`, /^1 entry .* is shorter .* and is not used/);
 });
 
 test('the run records are read only when all three are named and hold what a report needs', (t) => {

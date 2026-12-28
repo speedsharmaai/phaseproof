@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,13 +22,13 @@ test('the image is named by tag and digest, and only for a pinned release', () =
 test('the browser section gets its defaults, and a manifest without one has no spec', () => {
   assert.equal(browserSpec({}), null);
   const spec = browserSpec({ browser: { playwright: '1.65.2', app: { service: 'web', port: 1 } } });
-  assert.deepEqual([spec.mode, spec.first, spec.seconds], ['container', 'desktop', 180]);
+  assert.deepEqual([spec?.mode, spec?.first, spec?.seconds], ['container', 'desktop', 180]);
   assert.equal(usesBrowser([{ scenario: { steps: [], cleanup: [{ kind: 'browser' }] } }]), true);
   assert.equal(usesBrowser([{ scenario: { steps: [{ kind: 'run' }] } }]), false);
 });
 
 test('a long log keeps its end, with secrets hidden before the cut', () => {
-  const hide = (text) => text.replaceAll('SECRET', '######');
+  const hide = (text: string) => text.replaceAll('SECRET', '######');
   assert.equal(lastChars(hide, 'aaSECRETbb', 5), '###bb');
   assert.equal(lastChars(undefined, 'short', 10), 'short');
 });
@@ -36,13 +36,13 @@ test('a long log keeps its end, with secrets hidden before the cut', () => {
 test('the browser container may mount the test files read-only and nothing else', () => {
   const mount = { Type: 'bind', Destination: '/work/tests', RW: false };
   assert.equal(mountProblem({ Mounts: [mount] }), null);
-  assert.match(mountProblem({ Mounts: [{ ...mount, RW: true }] }), /read-only/);
-  assert.match(mountProblem({ Mounts: [mount, mount] }), /has 2$/);
-  assert.match(mountProblem({}), /has 0$/);
-  assert.match(mountProblem({ Mounts: mount }), /exactly one mount/);
+  assert.match(`${mountProblem({ Mounts: [{ ...mount, RW: true }] })}`, /read-only/);
+  assert.match(`${mountProblem({ Mounts: [mount, mount] })}`, /has 2$/);
+  assert.match(`${mountProblem({})}`, /has 0$/);
+  assert.match(`${mountProblem({ Mounts: mount })}`, /exactly one mount/);
 });
 
-const earlier = (t, patch = {}) => {
+const earlier = (t: TestContext, patch = {}) => {
   const root = tempProject(t);
   mkdirSync(join(root, 'evidence'));
   writeFileSync(join(root, 'evidence/a.png'), 'png');
@@ -82,7 +82,7 @@ test('a reference is copied only when its hash and the mode still match', (t) =>
   assert.throws(() => referencesFor(nameless.refs, WANTED, nameless.into), TypeError);
 });
 
-const boxMachine = (root, calls, fail) => ({
+const boxMachine = (root: string, calls, fail) => ({
   root,
   stopper: createStopper(() => {}),
   docker: {

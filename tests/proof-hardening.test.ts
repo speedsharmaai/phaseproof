@@ -1,5 +1,5 @@
 // The cases the phase 11 code review broke the report, the redaction and the gate with.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +33,7 @@ import { benchOf } from './bench';
 import { sha256 } from '../src/kernel';
 import { PASS, cli, cliAsync, put, readAll, tempProject, range } from './helpers';
 import { ask, folder, page, proof, proofRig } from './proof-rig';
-import { scenario } from './sim-run-fake';
+import { scenario, type Rig } from './sim-run-fake';
 
 const hidden = (envLine, said) => {
   const found = parseEnv(envLine)
@@ -43,18 +43,18 @@ const hidden = (envLine, said) => {
     makeRedactor(found).text(`connecting with ${said} now`) === 'connecting with <redacted> now'
   );
 };
-const approveWith = (rig, change) => {
+const approveWith = (rig: Rig, change) => {
   const file = join(rig.root, '.phaseproof/config.json');
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...change }));
   const r = rig.bench.cli(rig.root, 'approve', '01');
   assert.equal(r.code, 0, r.err);
 };
-const sim = (rig, change) => {
+const sim = (rig: Rig, change) => {
   const file = join(rig.root, 'sim/sim.json');
   writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')))));
 };
-const recorded = (rig) => existsSync(proofFile(rig.root, '01'));
-const envProject = async (t, env, extra) => {
+const recorded = (rig: Rig) => existsSync(proofFile(rig.root, '01'));
+const envProject = async (t: TestContext, env: NodeJS.ProcessEnv, extra) => {
   const rig = await proofRig(t, { files: { '.gitignore': '.env\n' }, ...extra });
   writeFileSync(join(rig.root, '.env'), env);
   return rig;
@@ -434,7 +434,7 @@ const SECRETS = {
 // f: the file the case is written to, so that .env and .envrc never share a secret.
 const filledFor = (f) =>
   TABLE.map(([input, value, outcome, more = {}], i) => {
-    const fill = (text) =>
+    const fill = (text: string) =>
       text.replace(/(?<![A-Za-z_])[SBK](?![A-Za-z_-])|(?<=abc|pre-|x-)S/g, (c) =>
         SECRETS[c](`${String(i).padStart(2, '0')}${f}`),
       );
@@ -749,7 +749,7 @@ test('the note about a value that is not read carries no part of it', async (t) 
 });
 
 test('a .env value read whole is not named; shell code and words stuck to an unknown reference are', (t) => {
-  const named = (line, file = '.env') => {
+  const named = (line: string, file = '.env') => {
     const root = tempProject(t);
     put(root, file, `${line}\n`);
     return collectSecrets(root).unclear.flatMap((u) => u.names);
@@ -1244,7 +1244,7 @@ test('the other cuts of a run hide before they cut', () => {
 
 test('.phaseproof/proof is closed to the shell, a file whose name only starts with proof is not', async (t) => {
   const rig = await proofRig(t);
-  const allows = (command) =>
+  const allows = (command: string) =>
     decide({ root: rig.root, toolName: 'Bash', toolInput: { command } }).allow;
   for (const command of [
     'ls .phaseproof/proof',
@@ -1259,9 +1259,9 @@ test('.phaseproof/proof is closed to the shell, a file whose name only starts wi
 test('a rename Windows refuses for a moment is tried again, another error is not', (t) => {
   const dir = tempProject(t);
   // A rename that fails its first `times` calls, and the calls made to it.
-  const flaky = (code, times) => {
+  const flaky = (code, times: number) => {
     const calls: string[] = [];
-    const rename = (from, to) => {
+    const rename = (from: string, to: string) => {
       if (calls.push(from) <= times) throw Object.assign(new Error(code), { code });
       renameSync(from, to);
     };
@@ -1546,7 +1546,7 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
     [false, true],
   );
   // Marks can sit inside marks, so take out the innermost until none are left.
-  const unmarked = (text) => {
+  const unmarked = (text: string) => {
     const less = text.replace(/⟦[^⟦⟧]*⟧/g, '');
     return less === text ? text : unmarked(less);
   };
@@ -1587,7 +1587,7 @@ test('defaults, what is not understood and where the next assignment begins', ()
   ])
     assert.equal(unclear(text), false, text);
   assert.equal(unclear('a $(x)', 2), false, "what follows the next assignment is that one's");
-  const names = (line) => [...new Set(parseEnv(line).map(([k]) => k))];
+  const names = (line: string) => [...new Set(parseEnv(line).map(([k]) => k))];
   assert.deepEqual(names('A=1 B=2;C=3&&D=4||E=5 (F=6 {G=7 H="x"I=8'), [
     'A',
     'B',
@@ -1603,7 +1603,7 @@ test('defaults, what is not understood and where the next assignment begins', ()
   assert.deepEqual(names('  # A=secret-value'), []);
   assert.deepEqual(names('A=1 # B=2'), ['A']);
   assert.deepEqual(names('A="x # y" B=2'), ['A', 'B']);
-  const values = (line, more) => parseEnv(line, more).map(([, v]) => v);
+  const values = (line: string, more) => parseEnv(line, more).map(([, v]) => v);
   assert.ok(!values('A=1 TITLE=Orders service').includes('Orders'));
   for (const line of [
     'env T=abc123def456 node x',

@@ -1,5 +1,5 @@
 // What every tool's hook promises: phaseproof's own breakage never blocks or crashes a session.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -19,7 +19,7 @@ import { approvedProject, cli, put, tempProject } from './helpers';
 const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'];
 
 // A write of src/a.js as each tool sends it.
-const writeBy = (host, root) => {
+const writeBy = (host: string, root: string) => {
   const path = join(root, 'src/a.js');
   const messages = {
     claude: { cwd: root, tool_name: 'Write', tool_input: { file_path: path } },
@@ -35,9 +35,9 @@ const writeBy = (host, root) => {
   return JSON.stringify(messages[host]);
 };
 
-const unharmed = (host) => HOSTS[host].answer(null);
+const unharmed = (host: string) => HOSTS[host].answer(null);
 
-const project = (t) => {
+const project = (t: TestContext) => {
   const root = tempProject(t);
   cli(root, 'init');
   return root;

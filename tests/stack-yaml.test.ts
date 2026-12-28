@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ const readCompose = reading(compose);
 import { cli, put, readAll, tempProject, range, slowest } from './helpers';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const unreadable = (text, re) =>
+const unreadable = (text: string, re) =>
   assert.throws(
     () => parseYaml(text),
     (e) => e instanceof Unreadable && re.test(e.message),
@@ -27,7 +27,7 @@ test('an anchor on a block map, a list and a scalar can be used again by alias, 
   const use = value(root, 'use');
   assert.equal(value(use, 'x'), value(root, 'base'));
   assert.equal(scalar(value(value(use, 'x'), 'image')), 'redis:7');
-  assert.equal(entry(value(use, 'x'), 'image').line, 2);
+  assert.equal(entry(value(use, 'x'), 'image')?.line, 2);
   assert.deepEqual(items(value(use, 'y')).map(scalar), ['a', 'b']);
   assert.equal(scalar(value(use, 'z')), 'text');
   assert.deepEqual(items(value(use, 'w')).map(scalar), ['text', 'text']);
@@ -64,7 +64,7 @@ test('a merge of something that is not a map, or an alias that is not defined, i
   unreadable('b:\n  <<: [*a]\n', /^line 2: an alias to an anchor that is not defined/);
   unreadable('b:\n  <<:\n', /^line 2: a merge key that is not a map/);
   unreadable('b:\n  <<: plain\n', /^line 2: a merge key that is not a map/);
-  assert.deepEqual(keys(parseYaml('b:\n  "<<": 1\n').entries[0].value), ['<<']);
+  assert.deepEqual(keys(parseYaml('b:\n  "<<": 1\n')?.entries[0].value), ['<<']);
 });
 
 test('an alias to an anchor that is missing, defined later, or its own parent is a note, never a cycle', () => {
@@ -83,7 +83,7 @@ test('an alias to an anchor that is missing, defined later, or its own parent is
 test('an anchor of one document is not visible in the next', () => {
   const docs = parseDocs('a: &x 1\n---\nb: *x\n');
   assert.equal(docs[0].error, undefined);
-  assert.match(docs[1].error, /^line 3: an alias to an anchor/);
+  assert.match(`${docs[1]?.error}`, /^line 3: an alias to an anchor/);
 });
 
 test('one-line flow maps, with quotes, nesting and a trailing comma', () => {
@@ -100,14 +100,14 @@ test('one-line flow maps, with quotes, nesting and a trailing comma', () => {
     ['1', 'q, r', "it's", ''],
   );
   assert.equal(scalar(value(items(value(value(value(root, 'b'), 'n'), 'm'))[1], 'p')), 'zed');
-  assert.deepEqual(value(root, 'c').entries, []);
+  assert.deepEqual(value(root, 'c')?.entries, []);
   const d = items(value(root, 'd'));
   assert.deepEqual(
-    [scalar(value(d[0], 'a')), items(d[1]).map(scalar), d[2].entries.length],
+    [scalar(value(d[0], 'a')), items(d[1]).map(scalar), d[2]?.entries.length],
     ['1', ['2', '3'], 0],
   );
   assert.equal(scalar(value(value(root, 'e'), 'u')), 'http://h:80/p');
-  assert.equal(entry(a, 'x').line, 1);
+  assert.equal(entry(a, 'x')?.line, 1);
 });
 
 test('aliases work inside one-line collections', () => {
@@ -159,16 +159,16 @@ test('block text under a key nothing reads is skipped by its indentation, and th
   ]);
   for (const k of ['command', 'entrypoint', 'args', 'x-note', 'summary']) {
     assert.equal(scalar(value(root, k)), undefined, k);
-    assert.equal(value(root, k).unread, true, k);
+    assert.equal(value(root, k)?.unread, true, k);
   }
   assert.equal(value(root, 'summary'), value(root, 'x-note'));
-  assert.equal(value(value(root, 'healthcheck'), 'test').unread, true);
+  assert.equal(value(value(root, 'healthcheck'), 'test')?.unread, true);
   const d = items(value(root, 'description'));
   assert.deepEqual(
-    [d[0].unread, scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))],
+    [d[0]?.unread, scalar(d[1]), scalar(value(d[2], 'k')), scalar(value(d[2], 'j'))],
     [true, 'plain', 'plain', '1'],
   );
-  assert.equal(entry(root, 'g').line, 24);
+  assert.equal(entry(root, 'g')?.line, 24);
   unreadable('a: |x\n', /^line 1: block text this reader does not understand/);
 });
 
@@ -186,7 +186,7 @@ test('block text under any other key is a note, and an unread node is never a va
   const got = readCompose(
     'services:\n  db:\n    image: postgres:16\n    command: |\n      run\n    entrypoint:\n      - |\n        x\n',
   );
-  assert.deepEqual([got[0].image, got[0].ports, got[0].depends], ['postgres:16', [], []]);
+  assert.deepEqual([got[0]?.image, got[0]?.ports, got[0]?.depends], ['postgres:16', [], []]);
 });
 
 test('the four inputs that used to be named are still named, in the whole run', (t) => {
@@ -220,7 +220,7 @@ test('the four inputs that used to be named are still named, in the whole run', 
 
 test('a tab inside block text does not make the file unread, and a tab anywhere else still does', () => {
   const root = parseYaml('command: |\n    \tx\n  \ty\nb: 1\n');
-  assert.equal(entry(root, 'b').line, 4);
+  assert.equal(entry(root, 'b')?.line, 4);
   assert.ok(parseYaml('command: |\n\tx\n'));
   unreadable('command: |\n  x\nb:\n\tc: 1\n', /^line 4: a tab used as indentation/);
   unreadable('a:\n  \tb: 1\n', /^line 2: a tab used as indentation/);
@@ -258,7 +258,7 @@ test('examples/orders: both files are read, mongodb, redis and kafka agree with 
   assert.deepEqual(r.unread, []);
   const named = (n) => r.entries.find((e) => e.name === n);
   for (const n of ['mongodb', 'redis', 'kafka']) {
-    assert.equal(named(n).strength, 'strong', n);
+    assert.equal(named(n)?.strength, 'strong', n);
     assert.ok(
       named(n).evidence.some((x) => x.type === 'compose' && x.file === 'docker-compose.yml'),
       n,
@@ -319,7 +319,7 @@ test('a bomb in one document does not stop the next document from being named, a
     `a: &a [${'x, '.repeat(988)}x]\nb: [${'*a, '.repeat(9)}*a]\n---\nc: &c [${'x, '.repeat(988)}x]\nd: [${'*c, '.repeat(9)}*c]\n`,
   );
   assert.equal(docs[0].error, undefined);
-  assert.match(docs[1].error, /too many aliases/);
+  assert.match(`${docs[1]?.error}`, /too many aliases/);
 });
 
 test('a file whose alias use adds up to 9,999 nodes is read, one use more is a note', () => {
@@ -329,7 +329,7 @@ test('a file whose alias use adds up to 9,999 nodes is read, one use more is a n
   unreadable(body(100), /too many aliases/);
 });
 
-function planted(t, secret) {
+function planted(t: TestContext, secret) {
   const root = tempProject(t);
   put(
     root,
@@ -392,7 +392,7 @@ test('every reason is fixed words, whatever the file holds', () => {
 
 test('carriage returns do not change what is read or the line numbers', () => {
   const root = parseYaml('a: &a\r\n  x: 1\r\nb: { y: *a }\r\ncommand: |\r\n  text\r\nd: 1\r\n');
-  assert.equal(entry(root, 'd').line, 6);
+  assert.equal(entry(root, 'd')?.line, 6);
   assert.equal(scalar(value(value(value(root, 'b'), 'y'), 'x')), '1');
 });
 
@@ -557,7 +557,7 @@ test('an alias to block text is named outside a quiet place, so an anchored valu
     /^line 3: block text, which this reader does not read$/,
   );
   assert.equal(
-    value(parseYaml('command: &c |\n  run\nentrypoint: *c\n'), 'entrypoint').unread,
+    value(parseYaml('command: &c |\n  run\nentrypoint: *c\n'), 'entrypoint')?.unread,
     true,
   );
 });

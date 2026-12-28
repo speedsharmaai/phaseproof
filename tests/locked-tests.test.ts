@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { respond as post } from '../src/cli/io/post-tool';
 import { context } from '../src/cli/io/session';
 import { cli, PASS, put, tempProject } from './helpers';
 
-const git = (root, ...args) =>
+const git = (root: string, ...args: string[]) =>
   spawnSync(
     'git',
     ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
@@ -23,7 +23,7 @@ const LOCKED = `${SCOPE}\n**Locked tests:** tests/otp.test.js\n`;
 const REVIEW = '.phaseproof/reviews/phase-01-code.md';
 const PINNED = 'e64fe665c18b692b3bda82decd2301ccf7ad59ac9e1f55cfa7b14f25a1354666';
 const PINNED_NONE = '23faa4698f87117f688c9d960dad10edb8eb16a96505c7bfccb19803430b8125';
-function project(t, scope = SCOPE, dir = '') {
+function project(t: TestContext, scope = SCOPE, dir = '') {
   const top = tempProject(t);
   git(top, 'init', '-q');
   const root = dir ? join(top, dir) : top;
@@ -36,9 +36,9 @@ function project(t, scope = SCOPE, dir = '') {
   git(top, 'commit', '-qm', 'init');
   return root;
 }
-const write = (root, rel) =>
+const write = (root: string, rel: string) =>
   decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const saveReview = (root, text = PASS) =>
+const saveReview = (root: string, text = PASS) =>
   post(
     JSON.stringify({
       cwd: root,
@@ -79,7 +79,7 @@ test('approve refuses locked tests that are missing, outside the project or not 
   assert.match(r.out, /Locked tests, closed to edits until the gate: tests\/otp\.test\.js\./);
   assert.match(cli(root, 'status').out, /locked tests tests\/otp\.test\.js/);
   assert.match(
-    context(root),
+    `${context(root)}`,
     /Locked tests \(make them pass, never edit them\): tests\/otp\.test\.js/,
   );
 });
@@ -141,7 +141,7 @@ test('a locked test under the doc paths is still closed after approval', (t) => 
 test('approve refuses absolute, backslashed, symlinked and wrongly cased locked paths', (t) => {
   const root = project(t, SCOPE);
   put(root, 'tests/otp.test.js', 'test("otp", () => {});\n');
-  const lock = (line) =>
+  const lock = (line: string) =>
     put(root, 'phases/phase-01-otp/scope.md', `${SCOPE}\n**Locked tests:** ${line}\n`);
   lock(join(root, 'tests/otp.test.js'));
   assert.match(cli(root, 'approve').err, /relative to the project folder, with forward slashes/);

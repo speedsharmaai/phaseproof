@@ -24,8 +24,8 @@ import { foundImport, hasUnusedKey, indexKeys, newSeen, noteUses } from '../src/
 import { importedAs, kindOf, packageKey, serviceNamed } from '../src/stack/table';
 import { capLines, capText, decode } from '../src/stack/text';
 
-const dep = (pkg, line = 1, more = {}) => ({ pkg, line, ...more });
-const manifest = (folder, deps, more = {}) => ({
+const dep = (pkg: string, line = 1, more = {}) => ({ pkg, line, ...more });
+const manifest = (folder: string, deps, more = {}) => ({
   file: folder === '.' ? 'package.json' : `${folder}/package.json`,
   folder,
   name: null,
@@ -33,7 +33,7 @@ const manifest = (folder, deps, more = {}) => ({
   deps,
   ...more,
 });
-const key = (name, folder = '.', more = {}) => ({
+const key = (name: string, folder = '.', more = {}) => ({
   key: `${name.toUpperCase()}_URL`,
   line: 1,
   file: folder === '.' ? 'app.env' : `${folder}/app.env`,
@@ -101,7 +101,8 @@ test('bytes are read by their byte order mark, and long lines are left out', () 
 });
 
 test('the line that imports a package, in each language', () => {
-  const imports = (ecosystem, pkg, line) => importPattern(ecosystem, pkg).test(line);
+  const imports = (ecosystem, pkg: string, line: string) =>
+    importPattern(ecosystem, pkg).test(line);
   assert.equal(imports('npm', 'pg', "const x = require('pg/lib')"), true);
   assert.equal(imports('npm', 'pg', "import x from 'pg-pool'"), false);
   assert.equal(imports('go', 'a.io/b', '\tx "a.io/b/c"'), true);
@@ -213,7 +214,7 @@ test('Bundler loads every gem that is not marked otherwise', () => {
 });
 
 test('a configuration file goes to the source that can read it', () => {
-  const holds = (file, text) => configFinding(file, text).holding?.kind;
+  const holds = (file: string, text: string) => configFinding(file, text).holding?.kind;
   assert.equal(holds('a/app.env', 'X=1'), 'env');
   assert.equal(holds('package.json', '{}'), 'manifest');
   assert.equal(holds('x.yaml', 'openapi: 3\ninfo:\n  title: T\n'), 'specs');
@@ -223,9 +224,9 @@ test('a configuration file goes to the source that can read it', () => {
   assert.equal(holds('d.yaml', 'a: 1\n'), undefined);
   assert.deepEqual(configFinding('d.yaml', 'a: 1\n').inputs, []);
   assert.deepEqual(configFinding('package.json', '{').inputs, []);
-  assert.match(configFinding('package.json', '{').unread[0].reason, /./);
+  assert.match(configFinding('package.json', '{').unread[0]?.reason, /./);
   assert.equal(
-    configFinding('Gemfile', `gem 'pg'\n${'x'.repeat(5000)}`).unread[0].reason,
+    configFinding('Gemfile', `gem 'pg'\n${'x'.repeat(5000)}`).unread[0]?.reason,
     'lines over 4,096 characters not read',
   );
   assert.deepEqual(configFinding('package.json', `{"name":"${'x'.repeat(5000)}"}`).unread, []);
@@ -235,20 +236,20 @@ test('what each kind of configuration file finds', () => {
   assert.equal(isReadWhole('pom'), true);
   assert.equal(isReadWhole('gradle'), false);
   assert.equal(
-    manifestFinding('a/go.mod', 'goMod', 'require x v1').holding.manifest.ecosystem,
+    manifestFinding('a/go.mod', 'goMod', 'require x v1').holding?.manifest.ecosystem,
     'go',
   );
   assert.equal(
-    composeFinding('a/compose.yaml', 'services:\n  b:\n    image: redis\n').holding.compose.folder,
+    composeFinding('a/compose.yaml', 'services:\n  b:\n    image: redis\n').holding?.compose.folder,
     'a',
   );
-  assert.equal(helmFinding('values.yaml', 'a: 1').holding.workloads.type, 'helm');
+  assert.equal(helmFinding('values.yaml', 'a: 1').holding?.workloads.type, 'helm');
   assert.equal(
-    kubeFinding('d.yaml', 'apiVersion: v1\nkind: Pod').holding.workloads.type,
+    kubeFinding('d.yaml', 'apiVersion: v1\nkind: Pod').holding?.workloads.type,
     'kubernetes',
   );
   assert.equal(
-    kubeFinding('d.yaml', '{{ a }}').unread[0].reason,
+    kubeFinding('d.yaml', '{{ a }}').unread[0]?.reason,
     'a Helm template, which needs rendering first',
   );
   assert.deepEqual(specFinding('o.yaml', 'openapi: 3\ninfo:\n  title: T\n').inputs, ['o.yaml']);

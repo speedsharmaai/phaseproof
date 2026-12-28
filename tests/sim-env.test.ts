@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -14,7 +14,7 @@ import type { FakeCall } from './bench';
 const diagnostics = (root: string, fake: FakeCall | null = null) =>
   diagnose({ root, docker: benchOf(fake).docker(root) });
 
-function simProject(t, manifest = MANIFEST, fakeOptions = {}) {
+function simProject(t: TestContext, manifest = MANIFEST, fakeOptions = {}) {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(manifest));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
@@ -32,7 +32,7 @@ test('sim up gives compose its own project name and both compose files, then cre
   assert.match(project, /^pp-sim-[0-9a-f]{8}$/);
   const config = fake.calls.find((c) => c.includes(' config '));
   assert.ok(
-    config.startsWith(
+    config?.startsWith(
       `compose -p ${project} --project-directory ${root} -f ${join(root, 'docker-compose.yml')} -f ${join(root, 'sim/compose.sim.yml')} config`,
     ),
     config,
@@ -166,9 +166,9 @@ test('sim status reads the containers, the seal and the mock journal', async (t)
 test('without docker the message says so in words', async (t) => {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
-  const saved = process.env.PATH;
-  process.env.PATH = '';
-  t.after(() => (process.env.PATH = saved));
+  const saved = process.env['PATH'];
+  process.env['PATH'] = '';
+  t.after(() => (process.env['PATH'] = saved));
   const r = await cliAsync(root, 'sim', 'up');
   assert.notEqual(r.code, 0);
   assert.match(
@@ -191,9 +191,9 @@ test(
       `#!/bin/sh\nfor a in "$@"; do printf '[%s]' "$a" >> '${log}'; done\nprintf '\\n' >> '${log}'\nexit 0\n`,
     );
     chmodSync(join(bin, 'docker'), 0o755);
-    const saved = process.env.PATH;
-    process.env.PATH = `${bin}${delimiter}${saved}`;
-    t.after(() => (process.env.PATH = saved));
+    const saved = process.env['PATH'];
+    process.env['PATH'] = `${bin}${delimiter}${saved}`;
+    t.after(() => (process.env['PATH'] = saved));
     const r = benchOf()
       .docker(root)
       .sync(['ps', '-a', '-q', '--filter', 'label=a b;$(touch pwned)']);

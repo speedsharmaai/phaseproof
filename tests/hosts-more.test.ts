@@ -15,14 +15,14 @@ import { installedHosts } from '../src/phase/io';
 import { cli, git, gitProject, put, tempProject } from './helpers';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
-const status = (root) => git(root, 'status', '--porcelain');
+const status = (root: string) => git(root, 'status', '--porcelain');
 const HOSTS = ['copilot', 'gemini', 'antigravity'];
 const CONFIG = {
   copilot: '.github/hooks/phaseproof.json',
   gemini: '.gemini/settings.json',
   antigravity: '.agents/hooks.json',
 };
-const owner = (root, ...args) =>
+const owner = (root: string, ...args: string[]) =>
   spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, encoding: 'utf8' });
 const slash = (p) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '');
 
@@ -85,7 +85,7 @@ test('gemini and antigravity read the keys their tool pages list', () => {
     ],
     [false, false, true],
   );
-  const a = (name, args) =>
+  const a = (name: string, args) =>
     antigravity.read(JSON.stringify({ cwd: '/p', toolCall: { id: 't', name, args } }));
   assert.equal(a('write_file', { Path: '/p/a.js', Content: 'x' }).tool, 'write');
   assert.equal(a('edit_file', { Path: 'a.js' }).paths.length, 1);
@@ -151,10 +151,11 @@ test('a write whose path cannot be read is refused open or closed, naming the to
 test("the owner-only list and the closed reviews apply on each new host, in that host's words", (t) => {
   const root = gitProject(t);
   const messages = {
-    copilot: (command) => JSON.stringify({ cwd: root, toolName: 'bash', toolArgs: { command } }),
-    gemini: (command) =>
+    copilot: (command: string) =>
+      JSON.stringify({ cwd: root, toolName: 'bash', toolArgs: { command } }),
+    gemini: (command: string) =>
       JSON.stringify({ cwd: root, tool_name: 'run_shell_command', tool_input: { command } }),
-    antigravity: (command) =>
+    antigravity: (command: string) =>
       JSON.stringify({
         cwd: root,
         toolCall: { name: 'run_command', args: { CommandLine: command } },
@@ -320,13 +321,13 @@ test('a message with no usable cwd is judged in the folder the hook runs in on t
   const root = gitProject(t);
   cli(root, 'install', 'gemini');
   const hook = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
-  const send = (host, message, where = root) =>
+  const send = (host: string, message, where = root) =>
     spawnSync(process.execPath, [hook, '--host', host], {
       input: JSON.stringify(message),
       encoding: 'utf8',
       cwd: where,
     });
-  const gem = (cwd, rel) => ({
+  const gem = (cwd: string, rel: string) => ({
     hook_event_name: 'BeforeTool',
     tool_name: 'write_file',
     tool_input: { file_path: rel, content: 'x' },
@@ -339,7 +340,7 @@ test('a message with no usable cwd is judged in the folder the hook runs in on t
   assert.equal(send('gemini', gem('', 'docs/a.md')).status, 0);
   const outside = tempProject(t);
   assert.equal(send('gemini', gem('', '.phaseproof/approvals/x.json'), outside).status, 0);
-  const codex = (cwd) => ({
+  const codex = (cwd: string) => ({
     hook_event_name: 'PreToolUse',
     tool_name: 'apply_patch',
     tool_input: { command: '*** Begin Patch\n*** Add File: src/a.js\n+x\n*** End Patch' },
@@ -409,7 +410,7 @@ test('the damaged-record message names a step that works, and the Codex shape er
   cli(root, 'install', 'gemini');
   writeFileSync(join(root, '.phaseproof/approvals/hosts.json'), '{ nope');
   const text = hostProblems(root)[0];
-  assert.match(text, /install <host> again/);
+  assert.match(`${text}`, /install <host> again/);
   assert.doesNotMatch(text, /uninstall codex/);
   const bad = gitProject(t);
   put(bad, '.codex/hooks.json', '{"hooks": 5}');

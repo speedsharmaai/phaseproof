@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -20,14 +20,14 @@ import { installedHosts } from '../src/phase/io';
 import { formatHosts, hostsTable } from '../src/install';
 import { cli, commitAll, git, gitProject, put, tempProject } from './helpers';
 
-const status = (root) => git(root, 'status', '--porcelain');
-const hooksFile = (root) => join(root, '.codex/hooks.json');
+const status = (root: string) => git(root, 'status', '--porcelain');
+const hooksFile = (root: string) => join(root, '.codex/hooks.json');
 const canChmod =
   process.platform === 'win32' || process.getuid?.() === 0
     ? { skip: 'file modes are not enforced here' }
     : {};
 
-function installed(t) {
+function installed(t: TestContext) {
   const root = gitProject(t);
   const r = cli(root, 'install', 'codex');
   assert.equal(r.code, 0, r.err);
@@ -319,8 +319,12 @@ test('the skills are generated from the Claude ones with the Claude-only parts r
   assert.equal(codexSkill('no frontmatter', '/t'), null);
   assert.equal(codexSkill('---\nname: x\n---\nbody', '/t'), null);
   assert.match(
-    codexSkill('---\nname: x\ndescription: d\n---\nuse ${CLAUDE_PLUGIN_ROOT}/templates/a.md', '/t')
-      .text,
+    `${
+      codexSkill(
+        '---\nname: x\ndescription: d\n---\nuse ${CLAUDE_PLUGIN_ROOT}/templates/a.md',
+        '/t',
+      )?.text
+    }`,
     /use \/t\/a\.md/,
   );
 });

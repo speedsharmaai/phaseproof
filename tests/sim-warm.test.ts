@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { scenario, simRig } from './sim-run-fake';
+import { scenario, simRig, type Rig } from './sim-run-fake';
 import { benchOf } from './bench';
 import { manifestOf } from './sim-calls';
 import { onlineSetup } from '../src/sim/io';
@@ -13,11 +13,11 @@ const MOCKS = {
 };
 const HEAD = { ref: 'head', images: {}, names: [] };
 const ASK = { kind: 'request', says: 'Ask.', method: 'GET', path: '/health' };
-const reply = (stdout, status = 0) => ({ status, stdout, stderr: '' });
+const reply = (stdout: string, status = 0) => ({ status, stdout, stderr: '' });
 const isWarmUp = (args) => args.includes('%{time_total}');
 
 // Puts `answer` in front of the fake docker for the warm-up requests only, and lists what was called, in order.
-function watch(rig, answer, clears = true) {
+function watch(rig: Rig, answer, clears = true) {
   const seen = [];
   const bench = benchOf((args, options) => {
     if (isWarmUp(args)) {
@@ -33,14 +33,14 @@ function watch(rig, answer, clears = true) {
   return { seen, bench };
 }
 
-const run = async (rig, bench, extra = {}) => {
+const run = async (rig: Rig, bench, extra = {}) => {
   const lines = [];
   const { record } = await runOnce(bench.env(rig.root), { ...HEAD, ...extra }, (l) =>
     lines.push(l),
   );
   return { record, lines };
 };
-const rigWith = (t) =>
+const rigWith = (t: TestContext) =>
   simRig(t, { scenarios: { a: scenario([ASK]), b: scenario([ASK]) }, manifest: { mocks: MOCKS } });
 
 test('every mock is asked before the first scenario, and its journal is cleared after that', async (t) => {

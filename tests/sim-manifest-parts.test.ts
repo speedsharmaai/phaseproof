@@ -5,7 +5,7 @@ import { mergedModel } from '../src/sim/io';
 
 test('a merged model that cannot be read is an error, never a model with nothing to refuse', (t) => {
   const root = tempProject(t);
-  const printing = (stdout, status = 0) => ({
+  const printing = (stdout: string, status = 0) => ({
     root,
     docker: { sync: () => ({ status, stdout, stderr: 'line one\nline two\n' }) },
   });

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,12 +36,12 @@ const CONFIG = {
   antigravity: '.agents/hooks.json',
 };
 
-const fixture = (host) =>
+const fixture = (host: string) =>
   JSON.parse(
     readFileSync(new URL(`./fixtures/hosts/${host}/messages.json`, import.meta.url), 'utf8'),
   ).messages;
 
-export function runHook(root, host, name) {
+export function runHook(root: string, host: string, name: string) {
   return runMessage(
     root,
     host,
@@ -51,7 +51,7 @@ export function runHook(root, host, name) {
   );
 }
 
-function runMessage(root, host, message) {
+function runMessage(root: string, host: string, message) {
   const tool = TOOLS[host];
   const entry = tool.entry(JSON.parse(readFileSync(join(root, CONFIG[host]), 'utf8')));
   assert.ok(
@@ -67,7 +67,7 @@ function runMessage(root, host, message) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-async function project(t, host, { approve = false } = {}) {
+async function project(t: TestContext, host: string, { approve = false } = {}) {
   const tool = fakeTool(t);
   const root = gitProject(t, {
     providers: { claude: { kind: 'command', command: tool.command, input: 'stdin' } },
@@ -83,7 +83,7 @@ async function project(t, host, { approve = false } = {}) {
   return root;
 }
 
-const reasonOf = (host, r) =>
+const reasonOf = (host: string, r) =>
   host === 'antigravity'
     ? JSON.parse(r.out).reason
     : host === 'copilot'
@@ -123,14 +123,14 @@ test('devin is not built: its reference prints no file-write message, and the sa
 });
 
 const WRITES = {
-  copilot: (root, tool, args) => ({ toolName: tool, cwd: root, toolArgs: args }),
-  gemini: (root, tool, args) => ({
+  copilot: (root: string, tool, args) => ({ toolName: tool, cwd: root, toolArgs: args }),
+  gemini: (root: string, tool, args) => ({
     hook_event_name: 'BeforeTool',
     cwd: root,
     tool_name: tool,
     tool_input: args,
   }),
-  antigravity: (root, tool, args) => ({
+  antigravity: (root: string, tool, args) => ({
     hookEventName: 'PreToolUse',
     cwd: root,
     toolCall: { id: 't', name: tool, args },
@@ -141,9 +141,9 @@ const FILE_TOOL = {
   gemini: ['write_file', 'file_path'],
   antigravity: ['write_file', 'Path'],
 };
-const isRefused = (host, r) =>
+const isRefused = (host: string, r) =>
   host === 'antigravity' ? JSON.parse(r.out).decision === 'deny' : r.code === 2;
-const patch = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+const patch = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
 
 for (const host of Object.keys(TOOLS)) {
   test(`${host}: with code open, guarded paths and unreadable writes are refused and an honest write is allowed`, async (t) => {
@@ -232,8 +232,8 @@ test('gemini and antigravity: every path key their pages use is judged', async (
 });
 
 test('copilot: a JSON-string toolArgs is parsed once, so an honest apply_patch is allowed open and a src patch is refused closed', async (t) => {
-  const patchText = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
-  const run = (root, args) =>
+  const patchText = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+  const run = (root: string, args) =>
     runMessage(root, 'copilot', WRITES.copilot(root, 'apply_patch', JSON.stringify(args)));
   const open = await project(t, 'copilot', { approve: true });
   assert.equal(run(open, { input: patchText('src/a.js') }).code, 0);
@@ -246,7 +246,7 @@ test('copilot: a JSON-string toolArgs is parsed once, so an honest apply_patch i
 });
 
 test('copilot: a patch hidden in a nested value, an extra path key or a bare header is refused while code is closed, and the documented shapes are not', async (t) => {
-  const patchText = (rel) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
+  const patchText = (rel: string) => `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch`;
   const closed = await project(t, 'copilot');
   const run = (tool, args) => runMessage(closed, 'copilot', WRITES.copilot(closed, tool, args));
   for (const args of [
@@ -285,7 +285,8 @@ test('copilot: a patch hidden in a nested value, an extra path key or a bare hea
 });
 
 test('copilot: what a file tool writes is content, never read for paths or patch frames', async (t) => {
-  const run = (root, tool, args) => runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
+  const run = (root: string, tool, args) =>
+    runMessage(root, 'copilot', WRITES.copilot(root, tool, args));
   const open = await project(t, 'copilot', { approve: true });
   const closed = await project(t, 'copilot');
   const cases = [

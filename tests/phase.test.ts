@@ -27,7 +27,7 @@ import {
   simHash,
 } from '../src/phase';
 
-const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 test('a phase number is two or three digits, with or without "phase-"', () => {
   assert.equal(padPhase('1'), '01');
@@ -128,7 +128,7 @@ test('a budget is read in lines and files, with thousands written either way', (
 });
 
 test('a ticked task hashes like an open one, and the raw hash is of the text as written', () => {
-  const signed = (text) => ({ docs: [{ name: 'tasks.md', text }], locked: [], sim: null });
+  const signed = (text: string) => ({ docs: [{ name: 'tasks.md', text }], locked: [], sim: null });
   const open = scopeHashesOf(signed('- [ ] a\n'));
   const done = scopeHashesOf(signed('- [x] a\r\n'));
   assert.equal(open.folded, done.folded);
