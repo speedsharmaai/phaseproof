@@ -2,16 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tempProject } from './helpers';
+import { isList, parsed, tempProject } from './helpers';
 import { depthOf, parseBody } from '../src/sim/compare/calls';
 import { keptCall, differences, normalise, driftLines, DockerError } from '../src/sim';
 import { keepCalls, dockerIdentity } from '../src/sim/io';
-import { textValue } from '../src/kernel';
+import { field, textValue } from '../src/kernel';
+import type { Rule } from '../src/sim/compare/calls';
+import type { Docker } from '../src/sim/io/environment/docker';
+import { checked, dig, isNumber, listOfKind } from './guards';
+import { dockerWith, machineWith, manifestOf } from './sim-calls';
 
 test('depth is counted outside strings, and a body too deep or not JSON is not kept', () => {
   assert.equal(depthOf('{"a":["{[", {"b":1}]}'), 3);
   assert.equal(depthOf('"\\"{{{'), 0);
-  assert.equal(parseBody('[1]')[0], 1);
+  assert.equal(checked(parseBody('[1]'), listOfKind(isNumber))[0], 1);
   assert.equal(parseBody('['.repeat(70) + ']'.repeat(70)), null);
   assert.equal(parseBody(`"${'a'.repeat(65 * 1024)}"`), null);
   for (const bad of ['', 'x', 7, null]) assert.equal(parseBody(bad), null);
@@ -41,7 +45,7 @@ test('a call is kept without its query, headers or addresses', () => {
 });
 
 test('noise rules apply at the top level of an answer, and a sorted list is compared by its key', () => {
-  const rules = new Map([
+  const rules = new Map<string, Rule>([
     ['id', { rule: 'ignore' }],
     ['list', { rule: 'sort', by: 'k' }],
   ]);
@@ -73,7 +77,10 @@ test('calls are paired by method, path with ids left out, and turn', () => {
     lines.map((line) => line.same),
     [true, false],
   );
-  assert.match(textValue(lines[1]?.text), /s {2}pay {2}GET \/b: differs: the sealed run made this call/);
+  assert.match(
+    textValue(lines[1]?.text),
+    /s {2}pay {2}GET \/b: differs: the sealed run made this call/,
+  );
   assert.throws(
     () => driftLines({ scenario: 's', api: 'pay', sealed: {}, online: [] }, []),
     TypeError,
@@ -89,36 +96,38 @@ test('what each mock answered is kept in the order it was asked, with secrets hi
     ],
   };
   const answers = [
-    { status: 0, stdout: JSON.stringify(journal) },
-    { status: 0, stdout: 'nonsense' },
-  ];
-  const docker = { sync: (args) => answers[args.includes('a') ? 0 : 1] };
+    { status: 0, stdout: JSON.stringify(journal), stderr: '' },
+    { status: 0, stdout: 'nonsense', stderr: '' },
+  ] as const;
+  const sync: Docker['sync'] = (args) => answers[args.includes('a') ? 0 : 1];
   const keeping = {
-    machine: { root, docker },
-    manifest: { mocks: { pay: { service: 'a', port: 1 }, mail: { service: 'b', port: 1 } } },
+    machine: machineWith(root, { sync }),
+    manifest: manifestOf({
+      mocks: { pay: { service: 'a', port: 1 }, mail: { service: 'b', port: 1 } },
+    }),
     file: 'f',
     dir: join(root, 'run'),
     secrets: ['hunter22'],
   };
   const kept = keepCalls(keeping, 's');
-  assert.equal(kept['pay']?.n, 2);
+  assert.equal(dig(kept['pay'], 'n'), 2);
   assert.deepEqual(kept['mail'], { error: 'the mock did not return its request journal' });
   assert.deepEqual(
-    JSON.parse(readFileSync(join(root, 'run/s/calls-pay.json'), 'utf8')).map((call) => call.path),
+    parsed(readFileSync(join(root, 'run/s/calls-pay.json'), 'utf8'), isList).map((call) =>
+      field(call, 'path'),
+    ),
     ['/<redacted>', '/two'],
   );
 });
 
 test('a docker call that fails to run stops the run and is not recorded as an unreadable journal', (t) => {
   const root = tempProject(t);
-  const docker = {
-    sync: () => {
-      throw new DockerError('gone');
-    },
+  const sync = () => {
+    throw new DockerError('gone');
   };
   const keeping = {
-    machine: { root, docker },
-    manifest: { mocks: { pay: { service: 'a', port: 1 } } },
+    machine: machineWith(root, { sync }),
+    manifest: manifestOf({ mocks: { pay: { service: 'a', port: 1 } } }),
     file: 'f',
     dir: join(root, 'run'),
     secrets: [],
@@ -127,19 +136,19 @@ test('a docker call that fails to run stops the run and is not recorded as an un
 });
 
 test('the identity of docker is empty without the program, and each answer it cannot give is null', () => {
-  const none = {
+  const none = dockerWith({
     program: () => {
       throw new DockerError('no');
     },
-  };
+  });
   assert.deepEqual(dockerIdentity(none), { path: null, endpoint: null, daemonId: null });
-  const half = {
+  const half = dockerWith({
     program: () => '/d',
     sync: (args) => {
       if (args[0] === 'info') throw new Error('down');
-      return { status: 1, stdout: '' };
+      return { status: 1, stdout: '', stderr: '' };
     },
-  };
+  });
   assert.equal(dockerIdentity(half).daemonId, null);
   assert.equal(dockerIdentity(half).path, '/d');
 });

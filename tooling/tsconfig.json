@@ -46,6 +46,8 @@
     "../tests/sim-compare.test.ts",
     "../tests/sim-docker-run.test.ts",
     "../tests/sim-docker.test.ts",
+    "../tests/sim-drift-parts.test.ts",
+    "../tests/sim-drift.test.ts",
     "../tests/sim-env.test.ts",
     "../tests/sim-environment-parts.test.ts",
     "../tests/sim-fake.ts",
