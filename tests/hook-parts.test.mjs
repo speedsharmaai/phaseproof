@@ -1,5 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { approvedProject, cli, gitProject, put, tempProject } from './helpers.mjs';
+import { respond as afterTool } from './internals/post.mjs';
+import { respond as onStop } from './internals/stop.mjs';
+import { context, respond as onSession } from './internals/session.mjs';
 import {
   adapterFor,
   blockerLines,
@@ -55,4 +61,50 @@ test('the failed commands of the last run are named with the end of the first on
   assert.match(failedRunLines(failing, true)[0], /run check again/);
   for (const odd of [null, 5, {}, { results: 'x' }]) assert.deepEqual(failingResults(odd), []);
   assert.deepEqual(failedRunLines([], false), []);
+});
+
+test('each tool that edits a file records the edit', (t) => {
+  for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+    const root = approvedProject(t);
+    const call = { cwd: root, tool_name: tool, tool_input: { file_path: join(root, 'src/a.js') } };
+    afterTool(JSON.stringify(call), root);
+    assert.ok(existsSync(join(root, '.phaseproof/cache/last-edit.json')), tool);
+  }
+});
+
+test('the stop reminder names three failed checks at most', (t) => {
+  const failing = [1, 2, 3, 4].map((n) => `node -e "process.exit(${n})"`);
+  const root = gitProject(t, { checks: failing });
+  assert.equal(cli(root, 'approve').code, 0);
+  assert.equal(cli(root, 'check').code, 1);
+  const { reason } = JSON.parse(onStop(JSON.stringify({ cwd: root }), root));
+  assert.match(reason, /exit\(3\)/);
+  assert.doesNotMatch(reason, /exit\(4\)/);
+});
+
+test('the session note about the phase stops at 1500 characters', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init');
+  const long = 'x'.repeat(400);
+  const tests = [1, 2, 3, 4, 5].map((n) => `tests/${long}${n}.test.js`).join(', ');
+  const scope = `# Phase 01\n\n**Goal:** ${long}\n\n**Done when:** ${long}\n\n**Locked tests:** ${tests}\n`;
+  put(root, 'phases/phase-01-auth/scope.md', scope);
+  assert.equal(context(root).length, 1500);
+});
+
+test('a compacted or cleared session is told the facts again', (t) => {
+  for (const source of ['compact', 'clear']) {
+    const root = approvedProject(t);
+    put(root, '.phaseproof/cache/seen-s1.json', '[]');
+    onSession(JSON.stringify({ cwd: root, source, session_id: 's1' }), root);
+    assert.equal(existsSync(join(root, '.phaseproof/cache/seen-s1.json')), false, source);
+  }
+});
+
+test('five locked tests are named and the rest counted', (t) => {
+  const root = tempProject(t);
+  cli(root, 'init');
+  const tests = [1, 2, 3, 4, 5, 6].map((n) => `tests/${n}.test.js`).join(', ');
+  put(root, 'phases/phase-01-auth/scope.md', `# Phase 01\n\n**Locked tests:** ${tests}\n`);
+  assert.match(context(root), /tests\/5\.test\.js and 1 more/);
 });
