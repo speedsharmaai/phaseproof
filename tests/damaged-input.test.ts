@@ -331,11 +331,17 @@ test('the record of a code review with very many files still stops the gate', (t
   put(root, 'src/a.js', 'reviewed');
   const review = put(root, '.phaseproof/reviews/phase-01-code.md', 'VERDICT: PASS\n');
   recordReview(root, review);
-  edit(root, '.phaseproof/runs/phase-01-code-review.json', (held) => ({ ...held, padding: 'x'.repeat(31_000_000) }));
+  edit(root, '.phaseproof/runs/phase-01-code-review.json', (held) => ({
+    ...held,
+    padding: 'x'.repeat(31_000_000),
+  }));
   assert.equal(cli(root, 'gate', '01').code, 0);
   rmSync(join(root, '.phaseproof/gates/phase-01.json'), { force: true });
   put(root, 'src/a.js', 'changed');
-  assert.match(cli(root, 'gate', '01').err, /code changed after the code review was saved: src\/a\.js/);
+  assert.match(
+    cli(root, 'gate', '01').err,
+    /code changed after the code review was saved: src\/a\.js/,
+  );
 });
 
 test('the flag counts only in the command that runs the script', () => {
