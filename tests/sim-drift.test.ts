@@ -579,7 +579,7 @@ test("README, PRIVACY.md, the changelog and the skill tell users an online run i
   for (const file of ['docs/guide/simulate-a-system.md', 'PRIVACY.md'])
     assert.match(read(file), /--online[\s\S]{0,900}(real requests|real keys)/i, file);
   assert.match(read('PRIVACY.md'), /unless the owner types/i);
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.4 /);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.5 /);
   assert.match(read('skills/simulate/SKILL.md'), /never runs? (it )?online|never run `?--online/i);
 });
 
