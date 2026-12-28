@@ -145,6 +145,10 @@ test(
       cwd: root,
       overrideConfigFile: 'tooling/eslint.config.ts',
       flags: ['unstable_native_nodejs_ts_config'],
+      // Where CI is set, the parser reads the file from disk and not the text it is given.
+      overrideConfig: {
+        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+      },
     });
     const refusedBy = async ({ at = PURE, code }: Sample): Promise<readonly (string | null)[]> => {
       const [result] = await linter.lintText(code, { filePath: join(root, at) });
