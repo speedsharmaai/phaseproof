@@ -6,9 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { graphProblems } from '../tooling/graph.ts';
+import { field } from '../src/kernel';
 
-const graph = (edges) => new Map(Object.entries(edges).map(([from, to]) => [from, new Set(to)]));
-const problems = (edges) => graphProblems(graph(edges));
+type Edges = Record<string, string[]>;
+const graph = (edges: Edges) =>
+  new Map(Object.entries(edges).map(([from, to]) => [from, new Set(to)]));
+const problems = (edges: Edges) => graphProblems(graph(edges));
 
 test('imports that go down, and through an index, are accepted', () => {
   assert.deepEqual(
@@ -81,7 +84,7 @@ test('forbidden and unknown folder names are reported', () => {
 
 const CHECK = fileURLToPath(new URL('../tooling/check-graph.ts', import.meta.url));
 
-const run = (files) => {
+const run = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), 'pp-graph-'));
   try {
     for (const [name, text] of Object.entries(files)) {
@@ -95,7 +98,7 @@ const run = (files) => {
 };
 
 // The command needs a Node that runs TypeScript. The rules above hold on every version.
-const skip = !process.features.typescript && 'this Node cannot run the check';
+const skip = !field(process.features, 'typescript') && 'this Node cannot run the check';
 
 test('the command sees an import of types only, which the bundler drops', { skip }, () => {
   const result = run({

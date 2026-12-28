@@ -99,7 +99,7 @@ test('every /phaseproof: skill the README names exists in skills/', () => {
 test('every link and image in the README that points into this repository resolves, with its heading', () => {
   const local = links(readme)
     .map((link) => ({ link, target: localTarget(link, 'README.md') }))
-    .filter((l) => l.target);
+    .flatMap(({ link, target }) => (target ? [{ link, target }] : []));
   assert.ok(local.length, 'the README links into the repository');
   for (const { link, target } of local) {
     assert.ok(existsSync(at(target?.path)), `${link}: ${target.path} does not exist`);

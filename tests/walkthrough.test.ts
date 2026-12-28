@@ -102,7 +102,7 @@ test('--source replaces the marketplace and the clone address, and nothing else'
   assert.equal(cloneCommand('git clone u', null), 'git clone u');
 });
 
-const stream = (result) =>
+const stream = (result: object) =>
   [
     {
       type: 'system',
@@ -152,7 +152,9 @@ test('keys and agent variables from the calling shell are left out of the run', 
 });
 
 test('a tool that is missing or signed out is skipped with the reason', () => {
-  const exec = (answers) => (_cmd, args) => answers[args[0]] ?? { status: 1, stdout: '' };
+  type Answer = { readonly status: number; readonly stdout?: string };
+  const exec = (answers: Record<string, Answer>) => (_cmd: string, args: readonly string[]) =>
+    answers[textValue(args[0])] ?? { status: 1, stdout: '' };
   assert.equal(skipReason('claude', exec({})), 'claude is not installed');
   assert.equal(
     skipReason(

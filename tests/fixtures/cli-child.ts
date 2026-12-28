@@ -9,8 +9,11 @@ import { benchOf } from '../bench';
 import { projectName } from '../../src/sim/io';
 import { fakeDocker } from '../sim-fake';
 import { browserFake, renameApp } from '../sim-browser-fake';
+import { setField, textValue } from '../../src/kernel';
+import { must, portOf } from '../guards';
 
-const [root, createMs, doorMs, ...argv] = process.argv.slice(2);
+const [first, createMs, doorMs, ...argv] = process.argv.slice(2);
+const root = textValue(first);
 const log = (line: string) => appendFileSync(join(root, 'docker.log'), `${line}\n`);
 const server = createServer((_req, res) => {
   log('DOOR');
@@ -19,16 +22,17 @@ const server = createServer((_req, res) => {
     Number(doorMs),
   );
 });
-await new Promise((done) => server.listen(0, '127.0.0.1', done));
+await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
 const base = fakeDocker({
   project: projectName(root),
   mutate: process.env['FAKE_BROWSER'] ? renameApp : undefined,
   afterStart: ({ containers }) => {
-    containers.find(
-      (c) => c.Config.Labels['com.docker.compose.service'] === 'door',
-    ).NetworkSettings.Ports = {
-      '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: String(server.address().port) }],
-    };
+    const door = must(
+      containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door'),
+    );
+    setField(door.NetworkSettings, 'Ports', {
+      '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: String(portOf(server)) }],
+    });
   },
 });
 // FAKE_BROWSER=container: the browser's docker commands too, with a `start -a` that ends only when the run is stopped.
@@ -72,10 +76,14 @@ const bench = benchOf((args, options) => {
     );
   return more(args, options);
 });
-process.exitCode = await main(argv, {
-  root,
-  engine: bench.engine,
-  out: (s) => console.log(s),
-  err: (s) => console.error(s),
-});
+setField(
+  process,
+  'exitCode',
+  await main(argv, {
+    root,
+    engine: bench.engine,
+    out: (s) => console.log(s),
+    err: (s) => console.error(s),
+  }),
+);
 server.close();

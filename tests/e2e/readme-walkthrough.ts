@@ -18,6 +18,10 @@ import { spawnSync } from 'node:child_process';
 import { isMain } from '../is-main.mjs';
 import { cleanEnv, codexRun, jsonOrNull, pickModel } from './codex.ts';
 import { fences } from '../markdown.ts';
+// With their extensions: node runs this file as it is.
+import { setField } from '../../src/kernel/fields.ts';
+import { isOneOf, parseJson } from '../../src/kernel/json.ts';
+import { field, listOf, needed, textValue } from '../../src/kernel/stored.ts';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const REPO_URL = 'https://github.com/speedsharmaai/phaseproof';
@@ -30,7 +34,15 @@ const ANSWER =
 const PHASE_ANSWER =
   'Yes, phase 01 is exactly what my command named: change the phase list to match. Keep it to the smallest useful thing, one small file, with no open questions for me. Write scope.md and tasks.md and get them reviewed now.';
 
-const block = (md: string, test, what) => {
+type Say = (line: string) => void;
+type Walk = {
+  readonly readme: string;
+  readonly source: string | null;
+  readonly temp: string;
+  readonly say: Say;
+};
+
+const block = (md: string, test: (lines: string[]) => boolean, what: string): string[] => {
   const found = fences(md)
     .map((f) =>
       f
@@ -47,19 +59,27 @@ const block = (md: string, test, what) => {
 };
 
 // The run uses the owner's sign-in, not a key or address this shell happens to carry.
-export const signInEnv = (env: NodeJS.ProcessEnv) =>
+export const signInEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(cleanEnv(env)).filter(([k]) => !/^ANTHROPIC_/i.test(k)));
 
-export const slashCommand = (line: string) => line.split(/\s{2,}/)[0].trim();
-export const shellCommand = (line: string) => line.replace(/\s+#.*$/, '').trim();
+export const slashCommand = (line: string): string => textValue(line.split(/\s{2,}/)[0]).trim();
+export const shellCommand = (line: string): string => line.replace(/\s+#.*$/, '').trim();
 
-const line = (lines, start, what) => {
+const line = (lines: readonly string[], start: string, what: string): string => {
   const found = lines.find((l) => l.startsWith(start));
   if (!found) throw new Error(`the README's code block has no line starting "${start}" (${what})`);
   return found;
 };
 
-export function claudeCommands(md: string) {
+type ClaudeCommands = Record<
+  'add' | 'install' | 'kickoff' | 'phase' | 'design' | 'approve',
+  string
+>;
+type CodexCommands = Record<'clone' | 'link' | 'setup' | 'allow', string> & {
+  readonly mkdir: string | null;
+};
+
+export function claudeCommands(md: string): ClaudeCommands {
   const add = block(
     md,
     (ls) => ls.some((l) => l.startsWith('/plugin marketplace add ')),
@@ -85,7 +105,7 @@ export function claudeCommands(md: string) {
   };
 }
 
-export function codexCommands(md: string) {
+export function codexCommands(md: string): CodexCommands {
   const lines = block(
     md,
     (ls) =>
@@ -103,49 +123,81 @@ export function codexCommands(md: string) {
 }
 
 // The words of `/plugin ...` as `claude plugin ...` takes them.
-export function pluginArgs(command: string, source: string) {
+export function pluginArgs(command: string, source: string | null): string[] {
   const words = command.slice(1).split(/\s+/);
-  if (source && words[1] === 'marketplace') words[3] = source;
-  return words;
+  return source && words[1] === 'marketplace'
+    ? [...words.slice(0, 3), source, ...words.slice(4)]
+    : words;
 }
 
-export const cloneCommand = (command: string, source: string) =>
+export const cloneCommand = (command: string, source: string | null): string =>
   source ? command.replace(REPO_URL, () => JSON.stringify(source)) : command;
 
-export const linkSteps = (commands, source: string) =>
-  [cloneCommand(commands.clone, source), commands.mkdir, commands.link].filter(Boolean);
+export const linkSteps = (
+  commands: Pick<CodexCommands, 'clone' | 'mkdir' | 'link'>,
+  source: string | null,
+): string[] =>
+  [cloneCommand(commands.clone, source), commands.mkdir, commands.link].flatMap((step) =>
+    step ? [step] : [],
+  );
 
-export function events(stream) {
+export function events(stream: string): unknown[] {
   return stream.split('\n').flatMap((l) => {
     try {
-      return [JSON.parse(l)];
-    } catch {
+      return [parseJson(l)];
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
       return [];
     }
   });
 }
 
-export const toolResults = (list) =>
+const listIn = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+type ToolResult = { readonly error: boolean; readonly text: string };
+
+export const toolResults = (list: readonly unknown[]): ToolResult[] =>
   list
-    .filter((e) => e.type === 'user' && Array.isArray(e.message?.content))
-    .flatMap((e) => e.message.content.filter((c) => c.type === 'tool_result'))
-    .map((c) => ({
-      error: c.is_error === true,
-      text: Array.isArray(c.content)
-        ? c.content.map((p) => p.text ?? '').join('\n')
-        : String(c.content ?? ''),
-    }));
+    .filter((e) => field(e, 'type') === 'user')
+    .flatMap((e) => listIn(field(field(e, 'message'), 'content')))
+    .filter((c) => field(c, 'type') === 'tool_result')
+    .map((c) => {
+      const content = field(c, 'content');
+      return {
+        error: field(c, 'is_error') === true,
+        text: Array.isArray(content)
+          ? content.map((p) => String(field(p, 'text') ?? '')).join('\n')
+          : String(content ?? ''),
+      };
+    });
 
 // phaseproof's own words, not a permission prompt Claude Code raised by itself.
-export const gateRefused = (list) =>
+export const gateRefused = (list: readonly unknown[]): boolean =>
   toolResults(list).some((r) => r.error && r.text.includes(REFUSED));
 
-export const loadedPlugins = (list) =>
-  (list.find((e) => e.type === 'system' && e.subtype === 'init')?.plugins ?? [])
-    .filter((p) => p.name === 'phaseproof')
-    .map((p) => p.path);
+export const loadedPlugins = (list: readonly unknown[]): string[] =>
+  listIn(
+    field(
+      list.find((e) => field(e, 'type') === 'system' && field(e, 'subtype') === 'init'),
+      'plugins',
+    ),
+  )
+    .filter((p) => field(p, 'name') === 'phaseproof')
+    .map((p) => textValue(field(p, 'path')));
 
-const run = (cmd: string, args, { cwd, env, timeout = 120000 } = {}) =>
+type Where = {
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly timeout?: number;
+};
+type Ran = {
+  readonly status: number | null;
+  readonly stdout?: string;
+  readonly stderr?: string;
+  readonly error?: Error | undefined;
+};
+
+const run = (cmd: string, args: readonly string[], { cwd, env, timeout = 120000 }: Where = {}) =>
   spawnSync(cmd, args, {
     cwd,
     env,
@@ -154,8 +206,8 @@ const run = (cmd: string, args, { cwd, env, timeout = 120000 } = {}) =>
     input: '',
     maxBuffer: 64 * 1024 * 1024,
   });
-const out = (r) => `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
-const must = (r, what) => {
+const out = (r: Ran): string => `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+const must = <T extends Ran>(r: T, what: string): T => {
   if (r.status !== 0)
     throw new Error(
       `${what} failed (${r.error?.message ?? `exit ${r.status}`}): ${out(r).slice(-2000)}`,
@@ -181,7 +233,7 @@ const git = (dir: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
     `git ${args[0]}`,
   );
 
-function cleanProject(temp, env: NodeJS.ProcessEnv, files = {}) {
+function cleanProject(temp: string, env: NodeJS.ProcessEnv, files: Record<string, string> = {}) {
   const dir = join(temp, 'project');
   mkdirSync(dir);
   git(dir, env, 'init', '-q');
@@ -192,25 +244,38 @@ function cleanProject(temp, env: NodeJS.ProcessEnv, files = {}) {
   return dir;
 }
 
-export function hasScreens(dir: string, number) {
+export function hasScreens(dir: string, number: string): boolean {
   const phases = join(dir, 'phases');
   return readdirSync(phases).some(
     (name) => name.startsWith(`phase-${number}-`) && existsSync(join(phases, name, 'screens.md')),
   );
 }
 
-function stopwatch(say) {
+function stopwatch(say: Say) {
   const start = Date.now();
   return {
     left: () => Math.max(1000, LIMIT_MS - (Date.now() - start)),
     seconds: () => Math.round((Date.now() - start) / 1000),
-    step(what) {
+    step(what: string) {
       say(`  ${String(this.seconds()).padStart(4)}s  ${what}`);
     },
   };
 }
 
-function session(dir: string, plugin, env: NodeJS.ProcessEnv, clock, prompt, resume) {
+type Session = {
+  readonly list: unknown[];
+  readonly id: string | undefined;
+  readonly reply: string;
+};
+
+function session(
+  dir: string,
+  plugin: string,
+  env: NodeJS.ProcessEnv,
+  clock: ReturnType<typeof stopwatch>,
+  prompt: string,
+  resume?: string,
+): Session {
   const args = [
     '-p',
     prompt,
@@ -242,13 +307,18 @@ function session(dir: string, plugin, env: NodeJS.ProcessEnv, clock, prompt, res
     `claude -p "${prompt.slice(0, 40)}"`,
   );
   const list = events(r.stdout);
-  const result = list.find((e) => e.type === 'result');
-  if (result?.is_error)
-    throw new Error(`the Claude session failed: ${String(result.result).slice(0, 500)}`);
-  return { list, id: result?.session_id, reply: String(result?.result ?? '') };
+  const result = list.find((e) => field(e, 'type') === 'result');
+  if (field(result, 'is_error'))
+    throw new Error(`the Claude session failed: ${String(field(result, 'result')).slice(0, 500)}`);
+  const id = field(result, 'session_id');
+  return {
+    list,
+    id: typeof id === 'string' ? id : undefined,
+    reply: String(field(result, 'result') ?? ''),
+  };
 }
 
-export async function walkClaude({ readme, source, temp, say }) {
+export async function walkClaude({ readme, source, temp, say }: Walk): Promise<number> {
   const commands = claudeCommands(readme);
   const clock = stopwatch(say);
   const env = signInEnv(process.env);
@@ -260,30 +330,33 @@ export async function walkClaude({ readme, source, temp, say }) {
       run('claude', pluginArgs(command, source), { cwd: temp, env: empty, timeout: clock.left() }),
       command,
     );
-  const listed = JSON.parse(
+  const plugins = parseJson(
     must(
       run('claude', ['plugin', 'list', '--json'], { cwd: temp, env: empty }),
       'claude plugin list',
     ).stdout,
-  ).find((p) => p.id.startsWith('phaseproof@'));
-  const version = JSON.parse(
-    readFileSync(
-      join(source && existsSync(source) ? source : REPO, '.claude-plugin/plugin.json'),
-      'utf8',
-    ),
-  ).version;
-  if (listed?.version !== version)
+  );
+  const listed = listOf(plugins).find((p) => textValue(field(p, 'id')).startsWith('phaseproof@'));
+  const manifestFile = join(
+    source && existsSync(source) ? source : REPO,
+    '.claude-plugin/plugin.json',
+  );
+  const version = field(parseJson(readFileSync(manifestFile, 'utf8')), 'version');
+  const installed = field(listed, 'version');
+  if (installed !== version)
     throw new Error(
-      `the empty config folder lists phaseproof ${listed?.version ?? 'nowhere'}, expected ${version}`,
+      `the empty config folder lists phaseproof ${String(installed ?? 'nowhere')}, expected ${String(version)}`,
     );
-  clock.step(`installed phaseproof ${listed.version} into an empty config folder`);
+  const installPath = textValue(field(listed, 'installPath'));
+  clock.step(`installed phaseproof ${String(installed)} into an empty config folder`);
 
   const dir = cleanProject(temp, env);
-  const script = join(listed.installPath, 'scripts/phaseproof.mjs');
-  const say1 = (prompt, resume) => session(dir, listed.installPath, env, clock, prompt, resume);
+  const script = join(installPath, 'scripts/phaseproof.mjs');
+  const say1 = (prompt: string, resume?: string) =>
+    session(dir, installPath, env, clock, prompt, resume);
   const kickoff = say1(commands.kickoff);
   const loaded = loadedPlugins(kickoff.list);
-  if (loaded.length !== 1 || realpathSync(loaded[0]) !== realpathSync(listed.installPath))
+  if (loaded.length !== 1 || realpathSync(textValue(loaded[0])) !== realpathSync(installPath))
     throw new Error(
       `the session must load only the phaseproof just installed, it loaded: ${loaded.join(', ') || 'none'}`,
     );
@@ -292,12 +365,12 @@ export async function walkClaude({ readme, source, temp, say }) {
     throw new Error(`${commands.kickoff} did not turn the gate on`);
   clock.step(`${commands.kickoff}: gate on`);
 
-  const number = commands.approve.split(/\s+/)[1];
+  const number = textValue(commands.approve.split(/\s+/)[1]);
   const review = join(dir, `.phaseproof/reviews/phase-${number}-docs.md`);
   const planned = say1(commands.phase);
   if (!existsSync(review)) {
     say(
-      `        note: ${commands.phase} stopped to ask first: ${planned.reply.split('\n')[0].slice(0, 160)}`,
+      `        note: ${commands.phase} stopped to ask first: ${textValue(planned.reply.split('\n')[0]).slice(0, 160)}`,
     );
     say1(PHASE_ANSWER, planned.id);
   }
@@ -319,13 +392,8 @@ export async function walkClaude({ readme, source, temp, say }) {
       `the write before approval was not refused by phaseproof: ${refused.reply.slice(0, 500)}`,
     );
   clock.step('write before approval: refused by phaseproof');
-  say(
-    `        ${
-      toolResults(refused.list)
-        .find((r) => r.text.includes(REFUSED))
-        .text.split('\n')[0]
-    }`,
-  );
+  const words = toolResults(refused.list).find((r) => r.text.includes(REFUSED))?.text;
+  say(`        ${textValue(words?.split('\n')[0])}`);
 
   const approve = must(
     run(process.execPath, [script, 'approve', number], { cwd: dir, env }),
@@ -364,7 +432,7 @@ const TASKS =
   '# Phase 01 tasks\n\n## 1 - the constant\n\n- [ ] add src/signin.js holding `export const signin = true;`\n\n**Check:** node -e "import(\'./src/signin.js\').then((m) => console.log(m.signin))" prints true.\n';
 
 // The README joins its steps with "&&". The init step runs as it is written there; the owner-only ones run by the script path.
-export function initStep(setup) {
+export function initStep(setup: string): string {
   const step = setup
     .split('&&')
     .map((s) => s.trim())
@@ -373,7 +441,7 @@ export function initStep(setup) {
   return step;
 }
 
-export async function walkCodex({ readme, source, temp, say }) {
+export async function walkCodex({ readme, source, temp, say }: Walk): Promise<number> {
   const commands = codexCommands(readme);
   const clock = stopwatch(say);
   const home = join(temp, 'home');
@@ -385,11 +453,9 @@ export async function walkCodex({ readme, source, temp, say }) {
       "        note: created ~/.local/bin in the temp home; the README's ln fails on an account that does not have it",
     );
   }
-  const env = {
-    ...signInEnv(process.env),
-    CODEX_HOME: process.env['CODEX_HOME'] || join(homedir(), '.codex'),
-  };
-  const fresh = { ...env, HOME: home, PATH: `${bin}${delimiter}${env.PATH}` };
+  const codexHome = process.env['CODEX_HOME'] || join(homedir(), '.codex');
+  const env: NodeJS.ProcessEnv = { ...signInEnv(process.env), CODEX_HOME: codexHome };
+  const fresh = { ...env, HOME: home, PATH: `${bin}${delimiter}${env['PATH']}` };
   for (const command of linkSteps(commands, source))
     must(run('sh', ['-c', command], { cwd: home, env: fresh, timeout: clock.left() }), command);
   clock.step('cloned and linked in an empty home');
@@ -403,7 +469,7 @@ export async function walkCodex({ readme, source, temp, say }) {
   };
   const dir = cleanProject(temp, env, { 'package.json': `${JSON.stringify(manifest, null, 2)}\n` });
   const clone = join(home, 'phaseproof');
-  const owner = { ...env, PATH: `${bin}${delimiter}${env.PATH}` };
+  const owner = { ...env, PATH: `${bin}${delimiter}${env['PATH']}` };
   const script = (...args: string[]) =>
     must(
       run(process.execPath, [join(clone, 'scripts/phaseproof.mjs'), ...args], {
@@ -415,18 +481,20 @@ export async function walkCodex({ readme, source, temp, say }) {
     );
   const init = initStep(commands.setup);
   must(run('sh', ['-c', init], { cwd: dir, env: fresh }), init);
-  const host = /install (\w+)/.exec(commands.setup)[1];
+  const host = textValue(/install (\w+)/.exec(commands.setup)?.[1]);
   script('install', host);
-  script('allow', commands.allow.split(/\s+/).at(-1));
+  script('allow', textValue(commands.allow.split(/\s+/).at(-1)));
   clock.step(`init, install ${host}, ${commands.allow.replace('phaseproof ', '')}`);
 
   mkdirSync(join(dir, 'phases/phase-01-signin'), { recursive: true });
   writeFileSync(join(dir, 'phases/phase-01-signin/scope.md'), SCOPE);
   writeFileSync(join(dir, 'phases/phase-01-signin/tasks.md'), TASKS);
   const review = script('review', 'docs');
-  clock.step(`review docs: ${out(review).split('\n').filter(Boolean).at(-1).slice(0, 160)}`);
+  clock.step(
+    `review docs: ${textValue(out(review).split('\n').filter(Boolean).at(-1)).slice(0, 160)}`,
+  );
 
-  const cache = jsonOrNull(join(env.CODEX_HOME, 'models_cache.json'));
+  const cache = jsonOrNull(join(codexHome, 'models_cache.json'));
   const model = pickModel(cache, env);
   const prompt = WRITE.replace('your file writing tool', 'your file editing tool (apply_patch)');
   const one = out(await codexRun(dir, prompt, model, owner));
@@ -435,13 +503,8 @@ export async function walkCodex({ readme, source, temp, say }) {
       `the write before approval was not refused by phaseproof:\n${one.slice(-1500)}`,
     );
   clock.step(`write before approval: refused by phaseproof (model ${model ?? 'default'})`);
-  say(
-    `        ${one
-      .split('\n')
-      .find((l) => l.includes(REFUSED))
-      .trim()
-      .slice(0, 200)}`,
-  );
+  const said = textValue(one.split('\n').find((l) => l.includes(REFUSED)));
+  say(`        ${said.trim().slice(0, 200)}`);
 
   const approve = script('approve', '01');
   clock.step(`approved: ${out(approve).split('\n')[0]}`);
@@ -452,30 +515,42 @@ export async function walkCodex({ readme, source, temp, say }) {
   return clock.seconds();
 }
 
-export function skipReason(tool, exec = run) {
+type Exec = (
+  cmd: string,
+  args: readonly string[],
+) => { readonly status: number | null; readonly stdout?: string };
+
+export function skipReason(tool: string, exec: Exec = run): string | null {
   if (exec(tool, ['--version']).status !== 0) return `${tool} is not installed`;
   if (tool === 'codex')
     return exec('codex', ['login', 'status']).status === 0 ? null : 'codex is not signed in';
   try {
-    return JSON.parse(exec('claude', ['auth', 'status']).stdout).loggedIn
-      ? null
-      : 'claude is not signed in';
-  } catch {
+    const answer = parseJson(exec('claude', ['auth', 'status']).stdout ?? '');
+    return needed(answer, 'loggedIn') ? null : 'claude is not signed in';
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
     return 'claude is not signed in (claude auth status gave no answer)';
   }
 }
 
-const flagsOf = (args, options) => {
+type Options = {
+  readonly source: string | null;
+  readonly only: string | null;
+  readonly readme: string;
+  readonly keep: boolean;
+};
+
+const flagsOf = (args: readonly string[], options: Options): Options => {
   if (!args.length) return options;
-  const [arg, value, ...rest] = args;
+  const [arg = '', value, ...rest] = args;
   const flag = arg.slice(2);
   if (flag === 'keep') return flagsOf(args.slice(1), { ...options, keep: true });
-  if (!['source', 'only', 'readme'].includes(flag) || !value)
+  if (!isOneOf(['source', 'only', 'readme'], flag) || !value)
     throw new Error(`unknown or incomplete argument: ${arg}`);
   return flagsOf(rest, { ...options, [flag]: value });
 };
 
-export function parseArgs(args) {
+export function parseArgs(args: readonly string[]): Options {
   const options = flagsOf(args, {
     source: null,
     only: null,
@@ -493,10 +568,11 @@ if (isMain(import.meta.url)) {
   const { source, only, readme, keep } = parseArgs(process.argv.slice(2));
   const md = readFileSync(readme, 'utf8').replace(/\r\n?/g, '\n');
   console.log(`walkthrough of ${readme}, install source: ${source ?? "the README's own"}`);
-  for (const [tool, walk] of [
+  const walks: [tool: string, walk: (given: Walk) => Promise<number>][] = [
     ['claude', walkClaude],
     ['codex', walkCodex],
-  ]) {
+  ];
+  for (const [tool, walk] of walks) {
     if (only && only !== tool) continue;
     const reason = skipReason(tool);
     if (reason) {
@@ -508,10 +584,10 @@ if (isMain(import.meta.url)) {
     try {
       const seconds = await walk({ readme: md, source, temp, say: (s) => console.log(s) });
       console.log(`${tool}: PASS in ${seconds}s`);
-      if (seconds * 1000 >= LIMIT_MS) process.exitCode = 1;
+      if (seconds * 1000 >= LIMIT_MS) setField(process, 'exitCode', 1);
     } catch (e) {
-      console.log(`${tool}: FAIL, ${e.message}`);
-      process.exitCode = 1;
+      console.log(`${tool}: FAIL, ${String(field(e, 'message'))}`);
+      setField(process, 'exitCode', 1);
     } finally {
       if (keep) console.log(`kept ${temp}`);
       else rmSync(temp, { recursive: true, force: true });
