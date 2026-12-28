@@ -2,6 +2,7 @@ export { withinTime } from './deadline';
 export {
   ensureLine,
   isDirectory,
+  isOver,
   jsonText,
   loadJson,
   readFile,

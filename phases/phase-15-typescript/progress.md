@@ -151,7 +151,9 @@ Found by the reviews of that pull request and fixed there too:
 - Patterns that start over from every space, bracket or `@` of a long line. Every pattern in `src/` was timed on 40,000 repeated characters, and those the hook can reach take one pass now.
 - There will always be some input that takes too long, so judging a call has a limit of seven seconds, and a call that reaches it is refused. `node:vm` ends the work; it adds less than a millisecond to a hook.
 - Only a plain file is opened. A pipe put where `config.json` was made every later hook wait for ever.
-- An approval that is there and cannot be read closes the code, stops `gate`, and is named by `status` and `doctor`. A merge conflict in it was enough to pass the gate.
+- An approval that is there and cannot be read closes the code, stops `gate`, and is named by `status` and `doctor`. A merge conflict in it was enough to pass the gate. The tests named in the scope stay locked meanwhile, and approving again says what is no longer compared.
+- A `scope.md` of 250 MB ran the hook out of memory, which no time limit catches. A planning document over 10 MB and a locked test over 16 MB are not read: code closes, and `approve` refuses them.
+- Telling whether code is open has a limit of three seconds where a command is only recorded. A command that ran while that took too long is recorded too.
 
 Left as they are:
 

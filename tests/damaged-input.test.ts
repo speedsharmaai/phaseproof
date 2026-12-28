@@ -23,7 +23,7 @@ import { cli, cliAsync, commitAll, fakeTool, gitProject, put, readAll, tempProje
 // start the real hook with the shortest limit any tool gives it.
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const hookAnswer = (root: string, tool_name: string, tool_input: object, ...host: string[]): string => {
-  const input = JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_name, tool_input });
+  const input = JSON.stringify({ cwd: root, hook_event_name: 'PreToolUse', tool_use_id: 'one', tool_name, tool_input });
   const env = { ...process.env, CLAUDE_PROJECT_DIR: '' };
   const r = spawnSync(process.execPath, [HOOK, ...host], { input, env, encoding: 'utf8', timeout: 10_000 });
   assert.equal(r.error, undefined);
@@ -175,6 +175,67 @@ test('an approval that cannot be read approves nothing', (t) => {
     assert.equal(cli(root, 'approve', '01').code, 0);
     assert.equal(isWriteAllowed(root), true);
   }
+});
+
+test('approving over an approval that cannot be read says what is lost', (t) => {
+  const root = approved(t);
+  assert.doesNotMatch(cli(root, 'approve', '01').out, /earlier approval/);
+  put(root, APPROVAL, '{');
+  assert.match(cli(root, 'approve', '01').out, /The earlier approval could not be read, so .* was not checked/);
+});
+
+const SCOPE = 'phases/phase-01-auth/scope.md';
+const LOCKED = 'tests/kept.test.js';
+const locking = (root: string, ...paths: string[]): string => {
+  put(root, LOCKED, "test('a', () => {});\n");
+  return put(root, SCOPE, `# Phase 01\n\n**Locked tests:** ${paths.join(', ')}\n`);
+};
+const lockedAnswer = (root: string): string => hookAnswer(root, 'Write', { file_path: join(root, LOCKED), content: 'x' });
+
+test('a test the scope locks stays closed when the approval cannot be read', (t) => {
+  const root = gitProject(t);
+  locking(root, LOCKED);
+  assert.equal(lockedAnswer(root), '');
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  put(root, APPROVAL, '{');
+  assert.match(lockedAnswer(root), /kept\.test\.js is a locked test/);
+});
+
+// A hook that runs out of memory lets the call through.
+test('a planning document of any size is answered, and cannot be approved', (t) => {
+  for (const name of ['scope.md', 'tasks.md', 'screens.md']) {
+    const root = approved(t);
+    const file = join(root, 'phases/phase-01-auth', name);
+    writeFileSync(file, Buffer.alloc(250_000_000, '\n'));
+    assert.match(writeAnswer(root), /changed after phase 01 was approved|scope/, name);
+    assert.match(cli(root, 'doctor').out, new RegExp(`FAIL .*${name} of phase 01 is over 10 MB`));
+    const r = cli(root, 'approve', '01');
+    assert.equal(r.code, 1);
+    assert.match(r.err, new RegExp(`phase-01-auth/${name} is over 10 MB`));
+    writeFileSync(file, Buffer.alloc(10_000_000, '\n'));
+    assert.match(writeAnswer(root), /changed after phase 01 was approved|scope/, name);
+  }
+});
+
+test('a locked test of any size is answered, and one too long to compare is not locked', (t) => {
+  const root = gitProject(t);
+  locking(root, LOCKED);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  writeFileSync(join(root, LOCKED), Buffer.alloc(500_000_000, '\r\n'));
+  assert.match(writeAnswer(root), /kept\.test\.js/);
+  const r = cli(root, 'approve', '01');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /kept\.test\.js is over 16 MB/);
+});
+
+test('a command is recorded also when it takes too long to tell whether code is open', (t) => {
+  const root = approved(t);
+  const spellings = Array.from({ length: 200 }, (_, at) => `tests${'/'.repeat(at + 1)}kept.test.js`);
+  locking(root, ...spellings);
+  writeFileSync(join(root, LOCKED), Buffer.alloc(16_000_000, '\r\n'));
+  assert.equal(hookAnswer(root, 'Bash', { command: 'ls' }), '');
+  put(root, 'src/a.js', 'changed');
+  assert.deepEqual(verify(root, 'one')?.changed, ['src/a.js']);
 });
 
 test('a config longer than any real one counts as broken, before it is parsed', (t) => {

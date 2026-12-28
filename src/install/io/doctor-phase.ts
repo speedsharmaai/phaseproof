@@ -8,6 +8,7 @@ import {
   configWhat,
   gateRuns,
   loadConfig,
+  longDocument,
   phaseDirs,
   loadApproval,
   scopeChanged,
@@ -47,6 +48,9 @@ export const phaseFolderCheck = ({ root, phase }: Tracked): Finding[] => {
       warn(`phase ${phase} has no folder yet. Plan it with /phaseproof:phase ${phase} <name>`),
     ];
   }
+  const [folder = ''] = folders;
+  const long = longDocument(folder);
+  if (long !== null) return [fail(`${long} of phase ${phase} is over 10 MB. Cut it down`)];
   const scope = scopeText(root, phase);
   return scope ? lineProblems(scope, phase) : [warn(`phase ${phase} has no scope.md yet`)];
 };
@@ -95,7 +99,7 @@ export const approvalCheck = (tracked: Tracked): Finding[] => {
     return [
       ...locks,
       fail(
-        `${file} cannot be read, so code is closed until the owner puts it back or approves again`,
+        `${file} cannot be read, so code is closed until the owner puts it back, or approves again and has only later changes compared`,
       ),
     ];
   }

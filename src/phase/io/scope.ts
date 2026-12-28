@@ -1,11 +1,12 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { foldName, readOrDefault } from '../../kernel';
-import { isDirectory, readText } from '../../kernel/io';
+import { isDirectory } from '../../kernel/io';
 import { ppPath } from '../files';
 import { scopeHashesOf, type ScopeHashes, type Signed } from '../hashes';
 import { SCOPE_FILES, SCOPE_LINES, SIM_DIR } from '../names';
 import { budgetOf, scopeCommands, scopeField, scopeList, type Budget } from '../scope';
+import { documentText } from './documents';
 import { lockedDigest } from './locks';
 import { currentPhase, loadApproval } from './records';
 import { simDigests } from './sim';
@@ -25,7 +26,7 @@ export const phaseDir = (root: string, phase: string): string | null =>
 
 export const scopeText = (root: string, phase: string): string => {
   const folder = phaseDir(root, phase);
-  return (folder && readText(join(folder, 'scope.md'))) ?? '';
+  return folder ? documentText(join(folder, 'scope.md')) : '';
 };
 
 export const gateRuns = (root: string, phase: string): string[] =>
@@ -49,7 +50,7 @@ const signedParts = (root: string, phase: string): Signed | null => {
   const folder = phaseDir(root, phase);
   if (!folder) return null;
   return {
-    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join(folder, name)) ?? '' })),
+    docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join(folder, name)) })),
     locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),
     sim: proofRequired(root, phase) ? simDigests(root) : null,
   };

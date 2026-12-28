@@ -3,7 +3,7 @@ import { lstatSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { readOrDefault } from '../../kernel';
 import { exactCase, linkedPath, toProjectPath } from '../../kernel/io';
-import { lockedTests } from '../../phase/io';
+import { isTooLongToLock, lockedTests } from '../../phase/io';
 import { isTestFile } from '../test-files';
 
 export const isRegularFile = (path: string): boolean =>
@@ -22,6 +22,10 @@ const FILE_FAULTS: readonly Fault[] = [
     'differs in upper and lower case from the file on disk. Use the exact name.',
   ],
   [(_root, path) => !isTestFile(path), 'does not look like a test file. Only tests can be locked.'],
+  [
+    isTooLongToLock,
+    'is over 16 MB, too long to be compared. Split it, or take it off **Locked tests:**.',
+  ],
 ];
 
 export const lockIssue = (root: string, written: string): string | null => {

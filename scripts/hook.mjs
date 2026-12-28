@@ -125,16 +125,17 @@ import { dirname } from "node:path";
 var refuseSpecial = (file, found) => {
   if (!found.isFile() && !found.isDirectory()) throw new Error(`${file} is not a file`);
 };
-var readFile = (file) => {
-  refuseSpecial(file, statSync(file));
+var readFile = (file, maxBytes = Infinity) => {
+  const found = statSync(file);
+  refuseSpecial(file, found);
+  if (found.size > maxBytes) throw new Error(`${file} is too long`);
   return readFileSync(file, "utf8");
 };
 var readText = (file) => readOrDefault(() => readFile(file), null);
+var isOver = (file, bytes) => readOrDefault(() => statSync(file).size > bytes, false);
 var MAX_WRITTEN = 3e7;
-var loadJson = (file, maxLength = MAX_WRITTEN) => {
-  const text3 = readFile(file);
-  if (text3.length > maxLength) throw new Error("too long");
-  const value = parseJson(text3);
+var loadJson = (file, maxBytes = MAX_WRITTEN) => {
+  const value = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value)) throw new Error("nested too deep");
   return value;
 };
@@ -775,9 +776,12 @@ var findRoot = (start) => {
 };
 
 // src/phase/io/locks.ts
+var MAX_LOCKED_BYTES = 16 * 1024 * 1024;
+var isTooLongToLock = (root, path) => isOver(join3(root, path), MAX_LOCKED_BYTES);
 var lockedDigest = (root, path) => {
   const relativePath = toProjectPath(root, path);
   if (!relativePath) return "outside";
+  if (isTooLongToLock(root, relativePath)) return "too-large";
   const read7 = () => sha256(toLf(readFile(join3(root, relativePath))));
   return readOrDefault(read7, "missing");
 };
@@ -790,6 +794,10 @@ var changedLocked = (root, phase) => {
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
 import { join as join5 } from "node:path";
+
+// src/phase/io/documents.ts
+var MAX_DOCUMENT_BYTES = 1e7;
+var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "too long to be read" : readText(file) ?? "";
 
 // src/phase/io/sim.ts
 import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
@@ -846,7 +854,7 @@ var phaseDirs = (root, phase) => {
 var phaseDir = (root, phase) => phaseDirs(root, phase)[0] ?? null;
 var scopeText = (root, phase) => {
   const folder = phaseDir(root, phase);
-  return (folder && readText(join5(folder, "scope.md"))) ?? "";
+  return folder ? documentText(join5(folder, "scope.md")) : "";
 };
 var lockedTests = (root, phase) => [...new Set(scopeList(scopeText(root, phase), SCOPE_LINES.lockedTests))].sort();
 var proofRequired = (root, phase) => {
@@ -857,7 +865,7 @@ var signedParts = (root, phase) => {
   const folder = phaseDir(root, phase);
   if (!folder) return null;
   return {
-    docs: SCOPE_FILES.map((name6) => ({ name: name6, text: readText(join5(folder, name6)) ?? "" })),
+    docs: SCOPE_FILES.map((name6) => ({ name: name6, text: documentText(join5(folder, name6)) })),
     locked: lockedTests(root, phase).map((path) => ({ path, digest: lockedDigest(root, path) })),
     sim: proofRequired(root, phase) ? simDigests(root) : null
   };
@@ -1736,10 +1744,9 @@ var isCommitted = (root, path) => {
   return git2(root, ["rev-parse", "-q", "--verify", "HEAD"]).status === 0;
 };
 var signedTests = (root, phase) => {
-  const approval = readJson(approvalFile(root, phase), null);
-  if (!approval) return null;
-  const locked = typeof approval === "object" && "locked" in approval ? approval.locked : null;
-  return locked && typeof locked === "object" ? Object.keys(locked) : [];
+  if (!existsSync6(approvalFile(root, phase))) return null;
+  const approval = loadApproval(root, phase);
+  return approval ? Object.keys(lockedOf(approval) ?? {}) : lockedTests(root, phase);
 };
 var beforeApproval = (root, phase, path) => {
   const isNamed = listsPath(root, lockedTests(root, phase), path);
@@ -2182,7 +2189,7 @@ var scopeChanged2 = (facts) => {
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
   "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
-  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
+  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again, and then only later changes are compared.`,
   blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   "scope-changed": scopeChanged2,
   "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,
@@ -2229,10 +2236,12 @@ var judge = (call) => {
   if (verdict.allow) return ALLOWED;
   return { allow: false, reason: reasonFor(verdict.refusal, call.host ?? "claude") };
 };
-var closedReason = (root) => {
+var CLOSED_MS = 3e3;
+var closedWords = (root) => {
   const closed = closedState(root);
   return closed ? sentence(closed) : null;
 };
+var closedReason = (root) => withinTime(CLOSED_MS, () => closedWords(root), "it took too long to tell whether code is open.");
 
 // src/cli/adapter.ts
 var ADAPTERS = HOSTS;

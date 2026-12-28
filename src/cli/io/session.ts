@@ -5,6 +5,7 @@ import { attempt, field, needed, parseJson, readOrDefault } from '../../kernel';
 import { readJson, readText } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile, reviewFile, runFile, SCOPE_LINES } from '../../phase';
 import {
+  documentText,
   findRoot,
   isActive,
   loadApproval,
@@ -48,7 +49,7 @@ const recordLines = (root: string, phase: string): string[] => {
   const failing = failingResults(run);
   const ranAt = failing.length ? Date.parse(String(field(run, 'ranAt'))) : null;
   const folder = phaseDir(root, phase);
-  const task = taskInProgress((folder && readText(join(folder, 'tasks.md'))) ?? '');
+  const task = taskInProgress(folder ? documentText(join(folder, 'tasks.md')) : '');
   return [
     ...blockerLines(verdict, phase, isAfter(edited.mtime, reviewed)),
     ...failedRunLines(failing, isAfter(edited.at, ranAt)),

@@ -4,7 +4,7 @@ import type { Fact, Judged } from '../reviews';
 import { listed } from './words';
 
 export const damagedApproval = (phase: string): string =>
-  `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again`;
+  `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again and has only later changes compared`;
 
 export const staleScope = (
   phase: string,

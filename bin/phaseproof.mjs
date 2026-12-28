@@ -379,16 +379,17 @@ import { dirname } from "node:path";
 var refuseSpecial = (file, found2) => {
   if (!found2.isFile() && !found2.isDirectory()) throw new Error(`${file} is not a file`);
 };
-var readFile = (file) => {
-  refuseSpecial(file, statSync(file));
+var readFile = (file, maxBytes = Infinity) => {
+  const found2 = statSync(file);
+  refuseSpecial(file, found2);
+  if (found2.size > maxBytes) throw new Error(`${file} is too long`);
   return readFileSync(file, "utf8");
 };
 var readText = (file) => readOrDefault(() => readFile(file), null);
+var isOver = (file, bytes) => readOrDefault(() => statSync(file).size > bytes, false);
 var MAX_WRITTEN = 3e7;
-var loadJson = (file, maxLength = MAX_WRITTEN) => {
-  const text = readFile(file);
-  if (text.length > maxLength) throw new Error("too long");
-  const value2 = parseJson(text);
+var loadJson = (file, maxBytes = MAX_WRITTEN) => {
+  const value2 = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value2)) throw new Error("nested too deep");
   return value2;
 };
@@ -1187,9 +1188,12 @@ var findRoot = (start4) => {
 };
 
 // src/phase/io/locks.ts
+var MAX_LOCKED_BYTES = 16 * 1024 * 1024;
+var isTooLongToLock = (root2, path) => isOver(join4(root2, path), MAX_LOCKED_BYTES);
 var lockedDigest = (root2, path) => {
   const relativePath = toProjectPath(root2, path);
   if (!relativePath) return "outside";
+  if (isTooLongToLock(root2, relativePath)) return "too-large";
   const read3 = () => sha256(toLf(readFile(join4(root2, relativePath))));
   return readOrDefault(read3, "missing");
 };
@@ -1218,11 +1222,17 @@ var pluginFile = (...parts) => join5(PLUGIN_ROOT, ...parts);
 
 // src/phase/io/scope.ts
 import { readdirSync as readdirSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { join as join8 } from "node:path";
+
+// src/phase/io/documents.ts
+import { join as join6 } from "node:path";
+var MAX_DOCUMENT_BYTES = 1e7;
+var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "too long to be read" : readText(file) ?? "";
+var longDocument = (folder) => SCOPE_FILES.find((name) => isOver(join6(folder, name), MAX_DOCUMENT_BYTES)) ?? null;
 
 // src/phase/io/sim.ts
 import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 var MAX_FILES = 1e3;
 var MAX_BYTES = 16 * 1024 * 1024;
 var FOLDER = null;
@@ -1239,7 +1249,7 @@ var entryDigest = (file) => {
   return found2.size > MAX_BYTES ? `too-large:${found2.size}` : contentDigest(file, found2);
 };
 var walk = (state, folder) => {
-  const names2 = readOrDefault(() => readdirSync2(join6(state.root, folder)).sort(), []);
+  const names2 = readOrDefault(() => readdirSync2(join7(state.root, folder)).sort(), []);
   for (const name of names2) {
     const path = `${folder}/${name}`;
     state.seen.push(path);
@@ -1247,14 +1257,14 @@ var walk = (state, folder) => {
       state.digests.set(`${SIM_DIR}/...`, "too-many");
       return;
     }
-    const digest = readOrDefault(() => entryDigest(join6(state.root, path)), "unreadable");
+    const digest = readOrDefault(() => entryDigest(join7(state.root, path)), "unreadable");
     if (digest === FOLDER) walk(state, path);
     else state.digests.set(path, digest);
   }
 };
 var simDigests = (root2) => {
   const state = { root: root2, digests: /* @__PURE__ */ new Map(), seen: [] };
-  const isLink = readOrDefault(() => lstatSync3(join6(root2, SIM_DIR)).isSymbolicLink(), null);
+  const isLink = readOrDefault(() => lstatSync3(join7(root2, SIM_DIR)).isSymbolicLink(), null);
   if (isLink) state.digests.set(SIM_DIR, "link");
   if (isLink === false) walk(state, SIM_DIR);
   return Object.fromEntries(state.digests);
@@ -1268,14 +1278,14 @@ var changedSim = (root2, phase) => {
 
 // src/phase/io/scope.ts
 var phaseDirs = (root2, phase) => {
-  const base2 = join7(root2, "phases");
+  const base2 = join8(root2, "phases");
   if (!isDirectory(base2)) return [];
-  return readdirSync3(base2).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join7(base2, name)).filter(isDirectory);
+  return readdirSync3(base2).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join8(base2, name)).filter(isDirectory);
 };
 var phaseDir = (root2, phase) => phaseDirs(root2, phase)[0] ?? null;
 var scopeText = (root2, phase) => {
   const folder = phaseDir(root2, phase);
-  return (folder && readText(join7(folder, "scope.md"))) ?? "";
+  return folder ? documentText(join8(folder, "scope.md")) : "";
 };
 var gateRuns = (root2, phase) => scopeCommands(scopeText(root2, phase), SCOPE_LINES.gateRuns);
 var scopeBudget = (root2, phase) => budgetOf(scopeField(scopeText(root2, phase), SCOPE_LINES.budget) ?? "");
@@ -1289,7 +1299,7 @@ var signedParts = (root2, phase) => {
   const folder = phaseDir(root2, phase);
   if (!folder) return null;
   return {
-    docs: SCOPE_FILES.map((name) => ({ name, text: readText(join7(folder, name)) ?? "" })),
+    docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join8(folder, name)) })),
     locked: lockedTests(root2, phase).map((path) => ({ path, digest: lockedDigest(root2, path) })),
     sim: proofRequired(root2, phase) ? simDigests(root2) : null
   };
@@ -1333,10 +1343,10 @@ var allowState = (root2, settings, name = settings.name) => {
 };
 
 // src/phase/io/providers/counts.ts
-import { join as join8, resolve as resolve4 } from "node:path";
+import { join as join9, resolve as resolve4 } from "node:path";
 var countsFile = (root2) => {
   const folder = readGit(root2, ["rev-parse", "--git-common-dir"]);
-  return folder ? join8(resolve4(root2, folder), "phaseproof", "outside-rounds.json") : null;
+  return folder ? join9(resolve4(root2, folder), "phaseproof", "outside-rounds.json") : null;
 };
 var countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
 var askedKey = (key, { fingerprint, settings }) => `${countKey(key)}|${fingerprint}|${settings}`;
@@ -1661,7 +1671,7 @@ var firstEntry = (root2, kind) => reviewRole(root2, kind)?.first ?? null;
 
 // src/reviews/io/facts.ts
 import { readdirSync as readdirSync4, statSync as statSync4 } from "node:fs";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 
 // src/reviews/glob.ts
 var partMatches = (pattern, part2) => {
@@ -1806,12 +1816,12 @@ var judge = (facts4, bound, review2) => {
 var MAX_SOURCE = 256 * 1024;
 var recordFile = (root2) => ppPath(root2, "runs", "facts.json");
 var readSource = (root2, path) => {
-  const file = join9(root2, path);
+  const file = join10(root2, path);
   const isSmall = readOrDefault(() => statSync4(file).size <= MAX_SOURCE, false);
   return isSmall ? readText(file) : null;
 };
 var decisions = (root2) => readOrDefault(
-  () => readdirSync4(join9(root2, "docs", "decisions")).filter((name) => name.toLowerCase().endsWith(".md")).sort().map((name) => `docs/decisions/${name}`),
+  () => readdirSync4(join10(root2, "docs", "decisions")).filter((name) => name.toLowerCase().endsWith(".md")).sort().map((name) => `docs/decisions/${name}`),
   []
 );
 var loadFacts = (root2) => [LEARNINGS, ...decisions(root2)].flatMap((source) => {
@@ -1844,7 +1854,7 @@ var confirmFacts = (root2, phase, facts4) => {
 
 // src/gate/io/budget.ts
 import { lstatSync as lstatSync4, readFileSync as readFileSync3 } from "node:fs";
-import { join as join10 } from "node:path";
+import { join as join11 } from "node:path";
 
 // src/gate/budget.ts
 var countsForBudget = (relativePath, docPaths) => relativePath !== ".phaseproof" && !relativePath.startsWith(".phaseproof/") && !isDoc(relativePath, docPaths);
@@ -2058,7 +2068,7 @@ var measure = (root2, base2) => {
   const tracked = found2.tracked.filter(({ path }) => isCounted(path));
   const files = new Set(tracked.map(({ path }) => path));
   const untracked = found2.untracked.filter((path) => isCounted(path) && !files.has(path));
-  const newLines = untracked.reduce((sum, path) => sum + lineCount(join10(root2, path)), 0);
+  const newLines = untracked.reduce((sum, path) => sum + lineCount(join11(root2, path)), 0);
   return {
     lines: tracked.reduce((sum, entry2) => sum + entry2.changedLines, newLines),
     files: (/* @__PURE__ */ new Set([...files, ...untracked])).size
@@ -2101,7 +2111,7 @@ var runChecks = (root2, commands, timeoutMs = CHECK_TIMEOUT_MS) => commands.map(
 
 // src/gate/io/fingerprint.ts
 import { lstatSync as lstatSync5, readlinkSync as readlinkSync3 } from "node:fs";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 
 // src/gate/fingerprint.ts
 var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
@@ -2142,7 +2152,7 @@ var standIn = (file) => readOrDefault(() => {
 var objectIds = (root2, paths2) => {
   if (!paths2.length) return { hashes: {}, hasTimedOut: false };
   if (paths2.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
-  const input = `${paths2.map((path) => join11(root2, path)).join("\n")}
+  const input = `${paths2.map((path) => join12(root2, path)).join("\n")}
 `;
   const result = git(root2, ["hash-object", "--no-filters", "--stdin-paths"], input);
   const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
@@ -2150,7 +2160,7 @@ var objectIds = (root2, paths2) => {
   return { hashes, hasTimedOut: hasTimedOut(result) };
 };
 var contentHashes = (root2, paths2) => {
-  const looked = paths2.map((path) => [path, standIn(join11(root2, path))]);
+  const looked = paths2.map((path) => [path, standIn(join12(root2, path))]);
   const others = looked.flatMap(
     ([path, found2]) => found2 === null ? [] : [[path, found2]]
   );
@@ -2194,19 +2204,23 @@ var fingerprintOf = (root2, phase, { kind, base: base2 }) => {
 
 // src/gate/io/locks.ts
 import { lstatSync as lstatSync6 } from "node:fs";
-import { isAbsolute as isAbsolute3, join as join12 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join13 } from "node:path";
 var isRegularFile = (path) => readOrDefault(() => lstatSync6(path).isFile(), false);
 var FILE_FAULTS = [
   [linkedPath, "is or sits under a symlink. Lock the real file."],
   [
-    (root2, path) => !isRegularFile(join12(root2, path)),
+    (root2, path) => !isRegularFile(join13(root2, path)),
     "does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**."
   ],
   [
     (root2, path) => !exactCase(root2, path),
     "differs in upper and lower case from the file on disk. Use the exact name."
   ],
-  [(_root, path) => !isTestFile(path), "does not look like a test file. Only tests can be locked."]
+  [(_root, path) => !isTestFile(path), "does not look like a test file. Only tests can be locked."],
+  [
+    isTooLongToLock,
+    "is over 16 MB, too long to be compared. Split it, or take it off **Locked tests:**."
+  ]
 ];
 var lockIssue = (root2, written3) => {
   if (isAbsolute3(written3) || written3.includes("\\")) {
@@ -2312,7 +2326,7 @@ var reviewDrift = (root2, phase, { approval, reviewText }) => {
 
 // src/gate/io/tampering.ts
 import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync4 } from "node:fs";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
 var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 var git2 = (root2, args, input) => spawnGit(root2, ["--literal-pathspecs", ...CONFIG, ...args], input === void 0 ? {} : { input });
@@ -2342,7 +2356,7 @@ var statusSince = (root2, range) => {
 };
 var isReadable = (file) => attempt(() => accessSync3(file, constants3.R_OK)).ok;
 var hashFiles = (root2, all) => {
-  const paths2 = all.filter((path) => isReadable(join13(root2, path)));
+  const paths2 = all.filter((path) => isReadable(join14(root2, path)));
   if (!paths2.length) return /* @__PURE__ */ new Map();
   const args = ["hash-object", "--no-filters", "--stdin-paths"];
   const result = git2(root2, args, `${paths2.join("\n")}
@@ -2359,7 +2373,7 @@ var removedSince = (root2, base2) => {
   const committed = statusSince(root2, [base2, "HEAD"]);
   const staged = statusSince(root2, ["--cached", "HEAD"]);
   if (!committed || !staged) return null;
-  const isFile = (path) => isRegularFile(join13(root2, path));
+  const isFile = (path) => isRegularFile(join14(root2, path));
   const hashes = hashFiles(root2, untracked.filter(isTestFile).filter(isFile));
   if (!hashes) return null;
   const movedTo = new Set(hashes.values());
@@ -2375,7 +2389,7 @@ var skippedInUntracked = (root2, untracked) => {
   const committed = new Set((treeTests(root2, "HEAD") ?? /* @__PURE__ */ new Map()).values());
   const hashes = hashFiles(root2, fresh) ?? /* @__PURE__ */ new Map();
   return fresh.filter((path) => !committed.has(hashes.get(path))).flatMap((path) => {
-    const text = readOrDefault(() => readFileSync4(join13(root2, path), "utf8"), null);
+    const text = readOrDefault(() => readFileSync4(join14(root2, path), "utf8"), null);
     return text === null ? [] : skippedInNewFile(path, text);
   });
 };
@@ -2588,7 +2602,7 @@ var recordHistory = (root2, file) => {
 
 // src/reviews/io/report.ts
 import { existsSync as existsSync6, readdirSync as readdirSync5, statSync as statSync5 } from "node:fs";
-import { join as join14 } from "node:path";
+import { join as join15 } from "node:path";
 
 // src/reviews/outside.ts
 var MAX_ROUNDS = 3;
@@ -2642,11 +2656,11 @@ var isFolder = (path) => readOrDefault(() => statSync5(path).isDirectory(), fals
 var phaseFolder = (root2, folder) => {
   const [, number = "", name = ""] = /^phase-(\d{2,3})(?:-(.*))?$/.exec(folder) ?? [];
   if (!number || padPhase(number) !== number) return null;
-  return isFolder(join14(root2, "phases", folder)) ? { number, name } : null;
+  return isFolder(join15(root2, "phases", folder)) ? { number, name } : null;
 };
 var folders = (root2) => {
   const found2 = /* @__PURE__ */ new Map();
-  const names2 = readOrDefault(() => readdirSync5(join14(root2, "phases")).sort(), []);
+  const names2 = readOrDefault(() => readdirSync5(join15(root2, "phases")).sort(), []);
   for (const folder of names2.flatMap((each) => phaseFolder(root2, each) ?? [])) {
     if (!found2.has(folder.number)) found2.set(folder.number, folder.name);
   }
@@ -2905,7 +2919,7 @@ var checkSize = (brief, limit, name) => {
 // src/reviews/io/brief.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
 import { closeSync as closeSync2, lstatSync as lstatSync7, openSync as openSync2, readFileSync as readFileSync5, readSync } from "node:fs";
-import { join as join15 } from "node:path";
+import { join as join16 } from "node:path";
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 var git3 = (root2, args) => spawnSync5(
   "git",
@@ -2929,7 +2943,7 @@ var trackedPart = (root2, base2, path) => {
   return { path, text: result.stdout, isDiff: true };
 };
 var newPart = (root2, path) => {
-  const file = join15(root2, path);
+  const file = join16(root2, path);
   const found2 = lstatSync7(file);
   if (!found2.isFile()) return { path, why: "not a regular file" };
   if (found2.size > MAX_NEW_FILE) {
@@ -2959,7 +2973,7 @@ var codeParts = (root2, base2) => {
   return [...diffs, ...added];
 };
 var learned2 = (root2) => {
-  const text = readText(join15(root2, "docs/learnings.md"));
+  const text = readText(join16(root2, "docs/learnings.md"));
   return { sections: text ? [{ path: "docs/learnings.md", text }] : [], left: [] };
 };
 var changed = (root2, base2) => {
@@ -2983,9 +2997,9 @@ var documents = (root2, { kind, phase }) => {
     );
   }
   const folder = phaseDir(root2, phase);
-  const scope = folder ? readText(join15(folder, "scope.md")) : null;
+  const scope = folder ? readText(join16(folder, "scope.md")) : null;
   if (!folder || !scope) throw new Error(`phase ${phase} has no scope.md to review`);
-  const tasks = readText(join15(folder, "tasks.md"));
+  const tasks = readText(join16(folder, "tasks.md"));
   return [
     { path: "reviewer instructions", text: instructionsOf(agent) },
     { path: "scope.md", text: scope },
@@ -3004,7 +3018,7 @@ var buildBrief = (root2, reviewing) => {
 import { spawnSync as spawnSync7 } from "node:child_process";
 import { existsSync as existsSync8, mkdtempSync, readFileSync as readFileSync6, rmSync as rmSync3 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join16 } from "node:path";
+import { join as join17 } from "node:path";
 
 // src/reviews/io/process.ts
 import { spawn, spawnSync as spawnSync6 } from "node:child_process";
@@ -3097,10 +3111,10 @@ var askCommand = async (root2, program2, question) => {
   if (!existsSync8(path)) {
     throw new Error(programGone(path, name));
   }
-  const folder = mkdtempSync(join16(tmpdir(), "phaseproof-out-"));
+  const folder = mkdtempSync(join17(tmpdir(), "phaseproof-out-"));
   const before = status(root2);
   try {
-    const reply2 = await answer(program2, question, { root: root2, out: join16(folder, "reply.md") });
+    const reply2 = await answer(program2, question, { root: root2, out: join17(folder, "reply.md") });
     const after = status(root2);
     return { reply: reply2, changed: before !== null && after !== null && before !== after };
   } finally {
@@ -3465,11 +3479,13 @@ var outsideInUse = (root2) => existsSync9(allowFile(root2)) || loadRoles(root2).
 
 // src/closing/approval-notes.ts
 var quickNote = (existingDocs) => existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.";
+var LOST = "The earlier approval could not be read, so what changed in the scope since then was not checked, and tests and budget are compared from this approval on.";
 var openingNotes = (opening3) => {
-  const { noGit, quick, existingDocs, allowance, locked, wasLocked } = opening3;
+  const { noGit, isLost, quick, existingDocs, allowance, locked, wasLocked } = opening3;
   const dropped = wasLocked.filter((path) => !locked.includes(path));
   return [
     ...noGit ? [noGit] : [],
+    ...isLost ? [LOST] : [],
     ...quick ? [quickNote(existingDocs)] : [],
     ...allowance ? [`The scope allows removing tests: ${allowance}.`] : [],
     ...locked.length ? [`Locked tests, closed to edits until the gate: ${listed(locked)}.`] : [],
@@ -3600,10 +3616,10 @@ var rolesInOrder = (root2) => {
 
 // src/closing/io/signable.ts
 import { existsSync as existsSync10 } from "node:fs";
-import { join as join18 } from "node:path";
+import { basename as basename4, join as join19 } from "node:path";
 
 // src/sim/environment/compose.ts
-import { join as join17 } from "node:path";
+import { join as join18 } from "node:path";
 
 // src/sim/environment/manifest-types.ts
 var MANIFEST = "sim/sim.json";
@@ -3634,7 +3650,7 @@ var base = ({ root: root2, project }) => [
 ];
 var composeArgs = (compose, manifest, rest2) => {
   const files = [...manifest.compose ?? [], manifest.overlay ?? OVERLAY].map(
-    (file) => join17(compose.root, file)
+    (file) => join18(compose.root, file)
   );
   return [...base(compose), ...files.flatMap((file) => ["-f", file]), ...rest2];
 };
@@ -4593,8 +4609,8 @@ var passColon = (flow, piece) => {
 };
 var inPlain = (flow, state, piece) => {
   const isKey = state.role === "key";
-  const isOver2 = piece === END || (isKey ? piece === ":" : END_OF_VALUE.includes(piece));
-  if (!isOver2) {
+  const isOver3 = piece === END || (isKey ? piece === ":" : END_OF_VALUE.includes(piece));
+  if (!isOver3) {
     state.parts.push(piece);
     return state;
   }
@@ -4605,9 +4621,9 @@ var inPlain = (flow, state, piece) => {
 };
 var inQuotes = (flow, state, piece) => {
   const quote = state.parts[0];
-  const isOver2 = piece === END || !state.isEscaped && piece === quote;
+  const isOver3 = piece === END || !state.isEscaped && piece === quote;
   state.parts.push(piece);
-  if (!isOver2) {
+  if (!isOver3) {
     const isEscaped = !state.isEscaped && quote === '"' && piece === "\\";
     return { ...state, isEscaped };
   }
@@ -6090,7 +6106,7 @@ var inQuote = (marks2, text, quote) => {
   }
   return null;
 };
-var isOver = ({ text, char, index }, end) => index >= end || char === "\n" || char === "#" && /\s/.test(text.charAt(index - 1));
+var isOver2 = ({ text, char, index }, end) => index >= end || char === "\n" || char === "#" && /\s/.test(text.charAt(index - 1));
 var isShellSyntax = ({ text, char, index }) => {
   if (char === "\\") return true;
   const isRedirect = char === ">" || char === "<";
@@ -6103,7 +6119,7 @@ var opening = ({ text, char, index }, shell) => {
 };
 var outside = (at4, { end, shell }) => {
   const { text, char, index } = at4;
-  if (isOver(at4, end)) return false;
+  if (isOver2(at4, end)) return false;
   if (isSubstitution(at4) || char === "$" && text[index + 1] === "'") return true;
   if (shell && isShellSyntax(at4)) return true;
   return opening(at4, shell);
@@ -6484,9 +6500,11 @@ var headerValues = (value2, depth = 0) => {
 // src/closing/io/signable.ts
 var phaseFolder2 = (root2, phase) => {
   const dir = oneFolder(root2, phase);
-  if (!dir || !existsSync10(join18(dir, "scope.md"))) {
+  if (!dir || !existsSync10(join19(dir, "scope.md"))) {
     return refuse(`write phases/phase-${phase}-<name>/scope.md first`);
   }
+  const long = longDocument(dir);
+  if (long !== null) refuse(`${basename4(dir)}/${long} is over 10 MB. Cut it down first`);
   return dir;
 };
 var docsOf = (root2, phase, quick) => {
@@ -6533,7 +6551,7 @@ var signable = ({ root: root2, phase, quick }, tools) => {
   const dir = phaseFolder2(root2, phase);
   hostsInPlace(root2, tools.hostProblems);
   const docs = docsOf(root2, phase, quick);
-  if (existsSync10(join18(dir, "screens.md"))) passedReview(root2, { phase, kind: "design" });
+  if (existsSync10(join19(dir, "screens.md"))) passedReview(root2, { phase, kind: "design" });
   const locked = lockable(root2, phase);
   const proof2 = proofFor(root2, phase, tools.signProof);
   const roles2 = rolesInOrder(root2);
@@ -6608,10 +6626,11 @@ var gitNote = (root2) => {
   const off = 'so the shell guard, the test comparison, the budget and the "code changed after review" check are off';
   return inRepo ? `The repository has no commits yet, ${off}. Commit once and approve again.` : `This project is not a git repository, ${off}. Run git init, commit once and approve again.`;
 };
-var opening2 = (root2, { phase, quick, previous }, { docs, locked }) => {
+var opening2 = (root2, { phase, quick, previous, isLost }, { docs, locked }) => {
   const before = field(previous, "locked");
   return {
     noGit: gitNote(root2),
+    isLost,
     quick,
     existingDocs: docs.existing,
     allowance: removalAllowance(root2, phase),
@@ -6645,7 +6664,8 @@ var approvePhase = ({ root: root2, current }, args, tools) => {
   const options = approveOptions(args, current);
   const { phase } = options;
   const previous = readJson(approvalFile(root2, phase), null);
-  const stamp = { ...options, previous };
+  const isLost = existsSync11(approvalFile(root2, phase)) && !loadApproval(root2, phase);
+  const stamp = { ...options, previous, isLost };
   const ready2 = signable({ root: root2, ...options }, tools);
   changedWithoutReview(root2, options, { previous, docs: ready2.docs.hash });
   const before = { stamp, ...standing(root2, stamp) };
@@ -6682,7 +6702,7 @@ var checkResults = (root2, phase) => {
 import { existsSync as existsSync21 } from "node:fs";
 
 // src/closing/gate-words.ts
-var damagedApproval = (phase) => `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again`;
+var damagedApproval = (phase) => `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again and has only later changes compared`;
 var staleScope2 = (phase, { locked, sim: sim2 }) => {
   if (locked.length) {
     return `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again`;
@@ -6752,17 +6772,17 @@ var gateWarnings = (found2) => {
 };
 
 // src/proof/io/command.ts
-import { join as join58 } from "node:path";
+import { join as join59 } from "node:path";
 
 // src/sim/io/environment/diagnostics.ts
 import { existsSync as existsSync12, statfsSync } from "node:fs";
-import { join as join20 } from "node:path";
+import { join as join21 } from "node:path";
 
 // src/sim/io/environment/manifest.ts
 import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join19 } from "node:path";
+import { join as join20 } from "node:path";
 var loadManifest = (root2) => {
-  const read3 = attempt(() => readFileSync7(join19(root2, MANIFEST), "utf8"));
+  const read3 = attempt(() => readFileSync7(join20(root2, MANIFEST), "utf8"));
   if (!read3.ok) {
     throw new ManifestError(
       `${MANIFEST} was not found. Run phaseproof sim init to write a first one`,
@@ -6839,7 +6859,7 @@ var look = (looking, found2) => {
   found2.push(...archIssues(docker, images).map(warn2));
 };
 var dockerDiagnostics = (looking) => {
-  if (!existsSync12(join20(looking.root, MANIFEST))) return [];
+  if (!existsSync12(join21(looking.root, MANIFEST))) return [];
   const found2 = [];
   try {
     look(looking, found2);
@@ -6999,7 +7019,7 @@ var createDocker = (setup) => ({
 });
 
 // src/sim/io/environment/overlay.ts
-import { join as join21 } from "node:path";
+import { join as join22 } from "node:path";
 var TIMEOUT_MS = 6e4;
 var isServices = (value2) => isRecord(value2) && Object.values(value2).every(isRecord);
 var servicesOf = (text) => {
@@ -7009,7 +7029,7 @@ var servicesOf = (text) => {
   throw new Error("docker compose printed a model with no readable services");
 };
 var mergedModel = ({ root: root2, docker }, files) => {
-  const listed9 = files.flatMap((file) => ["-f", join21(root2, file)]);
+  const listed9 = files.flatMap((file) => ["-f", join22(root2, file)]);
   const asked2 = ["compose", "-p", projectName(root2), "--project-directory", root2, ...listed9];
   const result = docker.sync([...asked2, "config", "--format", "json"], TIMEOUT_MS);
   if (result.status !== 0) {
@@ -7133,7 +7153,7 @@ var createStopper = (exit) => {
 
 // src/sim/io/environment/inspect.ts
 import { lstatSync as lstatSync8, realpathSync as realpathSync4 } from "node:fs";
-import { isAbsolute as isAbsolute5, join as join22, relative as relative2, sep as sep3 } from "node:path";
+import { isAbsolute as isAbsolute5, join as join23, relative as relative2, sep as sep3 } from "node:path";
 var must = ({ docker }, args) => {
   const first2 = docker.sync(args);
   if (first2.status === 0) return first2;
@@ -7158,7 +7178,7 @@ var networkOf = (machine2, project) => {
   if (/no such network|network .* not found/i.test(result.stderr)) return null;
   return listed5(must(machine2, args).stdout)[0];
 };
-var hasLink = (base2, parts) => parts.some((_, index) => lstatSync8(join22(base2, ...parts.slice(0, index + 1))).isSymbolicLink());
+var hasLink = (base2, parts) => parts.some((_, index) => lstatSync8(join23(base2, ...parts.slice(0, index + 1))).isSymbolicLink());
 var isCleanBind = (root2, source) => {
   const looked = attempt(() => {
     for (const base2 of [root2, realpathSync4(root2)]) {
@@ -7220,7 +7240,7 @@ var runProbe = async (docker, target) => {
 
 // src/sim/io/environment/records.ts
 import { readdirSync as readdirSync6, rmSync as rmSync5 } from "node:fs";
-import { join as join23 } from "node:path";
+import { join as join24 } from "node:path";
 var recordFile2 = (root2) => ppPath(root2, "runs", `phase-${currentPhase(root2)}-sim.json`);
 var composeFile = (root2) => ppPath(root2, "cache", `phase-${currentPhase(root2)}-sim.compose.json`);
 var faultFile = (root2) => ppPath(root2, "runs", "sim-faults.json");
@@ -7228,7 +7248,7 @@ var removeComposeFiles = (root2) => {
   const folder = ppPath(root2, "cache");
   const names2 = readOrDefault(() => readdirSync6(folder), []);
   for (const name of names2.filter((one) => /^phase-.*-sim\.compose\.json$/.test(one))) {
-    rmSync5(join23(folder, name), { force: true });
+    rmSync5(join24(folder, name), { force: true });
   }
 };
 var activeFaults = (root2) => {
@@ -7802,7 +7822,7 @@ var simUp = async (machine2, out, options = {}) => {
 
 // src/sim/io/environment/init.ts
 import { existsSync as existsSync14, mkdirSync as mkdirSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename4, dirname as dirname8, join as join25 } from "node:path";
+import { basename as basename5, dirname as dirname8, join as join26 } from "node:path";
 
 // src/sim/environment/init-mocks.ts
 var MOCK_PORT = 8080;
@@ -7968,13 +7988,13 @@ var fromStack = (entries2) => {
 
 // src/sim/io/scenarios/stubs.ts
 import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join24 } from "node:path";
+import { join as join25 } from "node:path";
 var writeStubs = (dir, stubs, names2 = []) => {
-  const target = join24(dir, "mappings");
+  const target = join25(dir, "mappings");
   mkdirSync6(target, { recursive: true });
   for (const stub of stubs) {
     const text = JSON.stringify(redact(stub.mapping, names2));
-    writeFileSync4(join24(target, stub.file), `${text}
+    writeFileSync4(join25(target, stub.file), `${text}
 `);
   }
   return stubs.length;
@@ -8001,7 +8021,7 @@ var secretNames = ({ candidates }) => {
   });
 };
 var composeModel = ({ root: root2, docker }, file) => {
-  const args = ["compose", "--project-directory", root2, "-f", join25(root2, file)];
+  const args = ["compose", "--project-directory", root2, "-f", join26(root2, file)];
   const result = docker.sync([...args, "config", "--format", "json"]);
   if (result.status !== 0) {
     refuseInit(
@@ -8012,7 +8032,7 @@ var composeModel = ({ root: root2, docker }, file) => {
   return isRecord(services) ? services : {};
 };
 var stubsOf = (root2, { api, spec }) => {
-  const file = join25(root2, spec);
+  const file = join26(root2, spec);
   if (!existsSync14(file) || spec.split(/[\\/]/).includes("..")) {
     refuseInit(`the spec ${spec} for ${api} is not a file inside the project`);
   }
@@ -8030,7 +8050,7 @@ var addMock = (setup, stack2, file) => (sofar, mock) => {
   }
   const overlay = withMock(asServices(sofar.overlay), mock);
   const notes = [...sofar.notes, ...handNote(overlay, mock, file)];
-  writeStubs(join25(setup.root, "sim", "mocks", mock.api), stubs, secretNames(stack2));
+  writeStubs(join26(setup.root, "sim", "mocks", mock.api), stubs, secretNames(stack2));
   const services = { ...sofar.services, [`mock-${mock.api}`]: { health: "healthcheck" } };
   return { services, overlay, notes };
 };
@@ -8039,7 +8059,7 @@ var asServices = (overlay) => Object.fromEntries(
 );
 var draw = (setup, stack2, mocks) => {
   const { root: root2 } = setup;
-  const file = COMPOSE_FILES.find((name) => existsSync14(join25(root2, name)));
+  const file = COMPOSE_FILES.find((name) => existsSync14(join26(root2, name)));
   const drafted = file ? fromCompose(composeModel(setup, file), file) : fromStack(stack2.entries);
   const first2 = {
     services: Object.fromEntries(drafted.services),
@@ -8054,13 +8074,13 @@ var draw = (setup, stack2, mocks) => {
     ...unmockedNotes(stack2.entries, mocks),
     ...Object.keys(door).length ? [] : [noDoor]
   ];
-  return { ...mocked2, folder: basename4(root2), file, door, mocks, notes };
+  return { ...mocked2, folder: basename5(root2), file, door, mocks, notes };
 };
 var write = ({ root: root2 }, drawn, out) => {
   const manifest = manifestOf(drawn);
-  mkdirSync7(dirname8(join25(root2, OVERLAY)), { recursive: true });
-  writeFileSync5(join25(root2, OVERLAY), overlayText(drawn));
-  writeFileSync5(join25(root2, MANIFEST), manifestText(manifest));
+  mkdirSync7(dirname8(join26(root2, OVERLAY)), { recursive: true });
+  writeFileSync5(join26(root2, OVERLAY), overlayText(drawn));
+  writeFileSync5(join26(root2, MANIFEST), manifestText(manifest));
   const apis = drawn.mocks.map((mock) => mock.api).join(", sim/mocks/");
   const stubs = drawn.mocks.length ? ` and stubs under sim/mocks/${apis}` : "";
   out(`wrote ${MANIFEST}, ${OVERLAY}${stubs}`);
@@ -8073,7 +8093,7 @@ sim up refuses until these are fixed.`);
 var initSim = (setup, args, out) => {
   const closed2 = closedState(setup.root);
   if (closed2) return closed2;
-  if (existsSync14(join25(setup.root, "sim"))) {
+  if (existsSync14(join26(setup.root, "sim"))) {
     refuseInit(
       "sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start"
     );
@@ -8111,9 +8131,9 @@ var onlineSetup = async (root2, out, io = {}) => {
 
 // src/sim/io/scenarios/load.ts
 import { lstatSync as lstatSync9, readdirSync as readdirSync7, readFileSync as readFileSync9 } from "node:fs";
-import { join as join26 } from "node:path";
+import { join as join27 } from "node:path";
 var namesIn = (root2) => {
-  const read3 = attempt(() => readdirSync7(join26(root2, SCENARIOS)));
+  const read3 = attempt(() => readdirSync7(join27(root2, SCENARIOS)));
   const names2 = read3.ok ? read3.value : [];
   return names2.filter((name) => name.endsWith(".json")).sort();
 };
@@ -8129,7 +8149,7 @@ var parsed = (path, file) => {
 var load = (root2, file, listed9) => {
   const rel = `${SCENARIOS}/${file}`;
   const name = file.slice(0, -".json".length);
-  const path = join26(root2, rel);
+  const path = join27(root2, rel);
   const stats = lstatSync9(path);
   if (!stats.isFile() || stats.size > LIMITS.bytes) {
     throw new ScenarioError(
@@ -8174,7 +8194,7 @@ var loadScenarios = (root2, manifest) => {
 
 // src/sim/io/browser/collect.ts
 import { lstatSync as lstatSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync10 } from "node:fs";
-import { join as join28 } from "node:path";
+import { join as join29 } from "node:path";
 
 // src/sim/io/browser/files.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -8188,7 +8208,7 @@ import {
   rmSync as rmSync8,
   writeSync as writeSync2
 } from "node:fs";
-import { join as join27 } from "node:path";
+import { join as join28 } from "node:path";
 var CHUNK = 1024 * 1024;
 function* chunks(file) {
   const buffer = Buffer.alloc(CHUNK);
@@ -8240,7 +8260,7 @@ var statOf = (path) => {
   return read3.ok ? read3.value : null;
 };
 var entryAt = (root2, path, depth) => {
-  const stats = statOf(join27(root2, path));
+  const stats = statOf(join28(root2, path));
   if (!stats || stats.isSymbolicLink()) return { kind: "skipped" };
   if (stats.isDirectory() && depth < EVIDENCE_LIMITS.depth) {
     return { kind: "folder", folder: [path, depth + 1] };
@@ -8261,7 +8281,7 @@ var walk3 = (root2) => {
   const todo = [["", 0]];
   while (todo.length) {
     const [folder, depth] = todo.pop() ?? ["", 0];
-    for (const name of namesIn2(join27(root2, folder))) {
+    for (const name of namesIn2(join28(root2, folder))) {
       if (found2.length >= EVIDENCE_LIMITS.entries) {
         throw new EvidenceError(`the browser left more than ${EVIDENCE_LIMITS.entries} files`);
       }
@@ -8275,7 +8295,7 @@ var walk3 = (root2) => {
 
 // src/sim/io/browser/collect.ts
 var indexText = (raw) => {
-  const path = join28(raw, "shots", "index.json");
+  const path = join29(raw, "shots", "index.json");
   try {
     const stats = lstatSync11(path);
     if (!stats.isFile() || stats.size > EVIDENCE_LIMITS.index) {
@@ -8312,7 +8332,7 @@ var checkSize2 = ({ sizes }, { kind, name, from }) => {
 };
 var copied = (copy, wanted, file) => {
   try {
-    return copyHashed(join28(copy.raw, wanted.from), join28(copy.evidence, file));
+    return copyHashed(join29(copy.raw, wanted.from), join29(copy.evidence, file));
   } catch (error) {
     throw new EvidenceError(
       `${wanted.from} could not be read as a plain file, so the ${wanted.kind} "${wanted.name}" cannot be kept`,
@@ -8348,7 +8368,7 @@ var collect = (raw, evidence2, where3) => {
 
 // src/sim/io/browser/keep.ts
 import { existsSync as existsSync15, lstatSync as lstatSync12, readdirSync as readdirSync9, rmSync as rmSync9 } from "node:fs";
-import { join as join29 } from "node:path";
+import { join as join30 } from "node:path";
 
 // src/sim/browser/retention.ts
 var RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -8373,7 +8393,7 @@ var removeCutOff = (root2, { run: run3, cacheDir: cacheDir2, protect = [] }) => 
   for (const name of read3.ok ? read3.value : []) {
     const isKnown = name === run3 || protect.includes(name);
     if (!isKnown && !existsSync15(ppPath(root2, "runs", "sim", `${name}.json`))) {
-      remove(join29(cacheDir2, name));
+      remove(join30(cacheDir2, name));
     }
   }
 };
@@ -8382,7 +8402,7 @@ var keepNewest = (root2, cache) => {
   const { run: run3, cacheDir: cacheDir2, protect = [] } = cache;
   const runs = listedRuns(readJson(orderFile(root2), []));
   const { list, old } = retain(runs, { phase: String(cache.phase), run: run3, protect });
-  for (const each of old) remove(join29(cacheDir2, each, "evidence"));
+  for (const each of old) remove(join30(cacheDir2, each, "evidence"));
   writeJson(orderFile(root2), list);
   return old;
 };
@@ -8623,11 +8643,11 @@ var createFaults = ({ machine: machine2, manifest, online }) => {
 
 // src/sim/io/browser/command.ts
 import { lstatSync as lstatSync13, readdirSync as readdirSync10, readFileSync as readFileSync11 } from "node:fs";
-import { join as join31 } from "node:path";
+import { join as join32 } from "node:path";
 
 // src/sim/io/browser/image.ts
 import { copyFileSync, mkdirSync as mkdirSync9, mkdtempSync as mkdtempSync2, rmSync as rmSync10, statfsSync as statfsSync2, writeFileSync as writeFileSync6 } from "node:fs";
-import { join as join30 } from "node:path";
+import { join as join31 } from "node:path";
 var PULL_TIMEOUT_MS = 36e5;
 var BUILD_TIMEOUT_MS = 12e5;
 var GIGABYTE = 1024 ** 3;
@@ -8661,13 +8681,13 @@ var pullBrowser = async (machine2, version, out) => {
 };
 var makeContext = (root2, base2) => {
   mkdirSync9(ppPath(root2, "cache"), { recursive: true });
-  const context = mkdtempSync2(join30(ppPath(root2, "cache"), "browser-build-"));
+  const context = mkdtempSync2(join31(ppPath(root2, "cache"), "browser-build-"));
   try {
     for (const file of ["package.json", "package-lock.json"]) {
-      copyFileSync(join30(root2, BROWSER_DIR, file), join30(context, file));
+      copyFileSync(join31(root2, BROWSER_DIR, file), join31(context, file));
     }
     writeFileSync6(
-      join30(context, "Dockerfile"),
+      join31(context, "Dockerfile"),
       `FROM ${base2}
 WORKDIR /work
 COPY package.json package-lock.json ./
@@ -8798,16 +8818,16 @@ var imageState = (machine2) => {
   }
 };
 var browserDiagnostics = (machine2, { node }) => {
-  const folder = join31(machine2.root, "sim", "scenarios");
+  const folder = join32(machine2.root, "sim", "scenarios");
   const listed9 = attempt(() => readdirSync10(folder));
   if (!listed9.ok) return [];
-  const using = listed9.value.filter((name) => name.endsWith(".json")).slice(0, MAX_SCENARIOS).filter((name) => usesRealtime(join31(folder, name)));
+  const using = listed9.value.filter((name) => name.endsWith(".json")).slice(0, MAX_SCENARIOS).filter((name) => usesRealtime(join32(folder, name)));
   return [...nodeWarning(using, node), ...imageState(machine2)];
 };
 
 // src/sim/io/browser/references.ts
 import { copyFileSync as copyFileSync2, mkdirSync as mkdirSync10 } from "node:fs";
-import { join as join32 } from "node:path";
+import { join as join33 } from "node:path";
 var evidenceOf = (record3) => {
   const list = propertyOf(record3, "evidence") ?? [];
   if (!isIterable(list)) throw new TypeError("the record of the earlier run lists no evidence");
@@ -8822,7 +8842,7 @@ var isWanted = (entry2, { scenario, step: step7 }) => {
 var copyOne = (entry2, { dir, into }, scenario) => {
   const file = propertyOf(entry2, "file");
   if (typeof file !== "string") throw new TypeError("a screenshot in the record names no file");
-  const from = join32(dir, "evidence", file);
+  const from = join33(dir, "evidence", file);
   const name = String(propertyOf(entry2, "name"));
   const hashed = attempt(() => hashFile(from));
   if (!hashed.ok || hashed.value !== propertyOf(entry2, "sha256")) {
@@ -8831,7 +8851,7 @@ var copyOne = (entry2, { dir, into }, scenario) => {
       `the reference screenshot ${name} of ${scenario} is missing or no longer matches the hash in its record, so it was changed after that run. Run it again`
     );
   }
-  copyFileSync2(from, join32(into, `${name}.png`));
+  copyFileSync2(from, join33(into, `${name}.png`));
 };
 var refuseOtherMode = (record3, mode) => {
   const made = propertyOf(propertyOf(record3, "browser"), "mode");
@@ -8855,10 +8875,10 @@ var referencesFor = (references, wanted, into) => {
 
 // src/sim/io/browser/step.ts
 import { copyFileSync as copyFileSync3, existsSync as existsSync16, mkdirSync as mkdirSync11, readdirSync as readdirSync11, rmSync as rmSync11 } from "node:fs";
-import { join as join34 } from "node:path";
+import { join as join35 } from "node:path";
 
 // src/sim/io/browser/container.ts
-import { join as join33 } from "node:path";
+import { join as join34 } from "node:path";
 var MAX_LOG = 4 * 1024 * 1024;
 var ranOf = ({ status: status3, cut, stdout, stderr }) => ({
   status: status3,
@@ -8890,7 +8910,7 @@ ${lines3}`);
 };
 var createArgs = (boxed, { project, name }) => {
   const { machine: machine2, env, image } = boxed;
-  const tests = `type=bind,source=${join33(machine2.root, BROWSER_DIR)},target=/work/tests,readonly`;
+  const tests = `type=bind,source=${join34(machine2.root, BROWSER_DIR)},target=/work/tests,readonly`;
   return [
     "create",
     "--name",
@@ -8952,7 +8972,7 @@ var onHost = async (launch, command3) => {
   if (program2 === void 0) throw new TypeError("host mode has no command");
   const { stopper } = machine2;
   const running = runProgram(program2, rest2, {
-    cwd: join33(machine2.root, BROWSER_DIR),
+    cwd: join34(machine2.root, BROWSER_DIR),
     env: { ...process.env, ...env, PP_OUT: raw },
     timeoutMs: seconds2 * 1e3,
     maxBytes: MAX_LOG,
@@ -8966,16 +8986,16 @@ var remove2 = (folder) => rmSync11(folder, { recursive: true, force: true, maxRe
 var prepare3 = (context) => {
   const { dir, spec, references } = context;
   const { scenario, label } = context.at;
-  const raw = join34(dir, "browser-raw", `${scenario}.${label}`);
-  const refsIn = join34(dir, "browser-refs", `${scenario}.${label}`);
+  const raw = join35(dir, "browser-raw", `${scenario}.${label}`);
+  const refsIn = join35(dir, "browser-refs", `${scenario}.${label}`);
   rmSync11(raw, { recursive: true, force: true });
   mkdirSync11(raw, { recursive: true });
   const wanted = { mode: spec.mode, scenario, step: label };
   const copied2 = referencesFor(references, wanted, refsIn);
   if (spec.mode === "host" && copied2) {
-    mkdirSync11(join34(raw, "refs"), { recursive: true });
+    mkdirSync11(join35(raw, "refs"), { recursive: true });
     for (const file of readdirSync11(refsIn)) {
-      copyFileSync3(join34(refsIn, file), join34(raw, "refs", file));
+      copyFileSync3(join35(refsIn, file), join35(raw, "refs", file));
     }
   }
   return { raw, refsIn, copied: copied2 };
@@ -9015,7 +9035,7 @@ var start2 = async (context, launch, refsIn) => {
 var gather = (context, { raw, refsIn }) => {
   const { scenario, label } = context.at;
   try {
-    return collect(raw, join34(context.dir, "evidence"), { scenario, step: label });
+    return collect(raw, join35(context.dir, "evidence"), { scenario, step: label });
   } catch (error) {
     if (error instanceof EvidenceError) throw new BrowserFail("evidence", error.message);
     throw error;
@@ -9049,7 +9069,7 @@ var shownBy = (found2) => ({
 });
 var runBrowser = async (context, step7) => {
   const { machine: machine2, spec, listed: listed9, keep: keep3 } = context;
-  if (!existsSync16(join34(machine2.root, BROWSER_DIR, step7.test))) {
+  if (!existsSync16(join35(machine2.root, BROWSER_DIR, step7.test))) {
     throw new BrowserFail("test", `${BROWSER_DIR}/${step7.test} was not found`);
   }
   const seconds2 = step7.timeout ?? spec.seconds;
@@ -9065,7 +9085,7 @@ var runBrowser = async (context, step7) => {
 
 // src/sim/io/browser/test-files.ts
 import { existsSync as existsSync17, lstatSync as lstatSync14, readFileSync as readFileSync12 } from "node:fs";
-import { join as join35 } from "node:path";
+import { join as join36 } from "node:path";
 var MAX_JSON = 1024 * 1024;
 var readText2 = (path, what) => {
   const read3 = attempt(() => {
@@ -9080,7 +9100,7 @@ var readText2 = (path, what) => {
 };
 var readSmallJson = (root2, file) => {
   const what = `${BROWSER_DIR}/${file}`;
-  const text = readText2(join35(root2, BROWSER_DIR, file), what);
+  const text = readText2(join36(root2, BROWSER_DIR, file), what);
   const parsed2 = attempt(() => parseJson(text));
   if (!parsed2.ok) throw new BrowserFail("files", `${what} is not valid JSON`);
   return parsed2.value;
@@ -9089,7 +9109,7 @@ var askedBy2 = (manifest) => propertyOf(propertyOf(manifest, "devDependencies"),
 var lockedBy = (lock) => propertyOf(propertyOf(propertyOf(lock, "packages"), "node_modules/@playwright/test"), "version");
 var checkFiles = (root2, version) => {
   if (!isPinned2(version)) throw new BrowserFail("version", unknownVersion(version));
-  if (existsSync17(join35(root2, BROWSER_DIR, "node_modules"))) {
+  if (existsSync17(join36(root2, BROWSER_DIR, "node_modules"))) {
     throw new BrowserFail(
       "files",
       `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`
@@ -9236,7 +9256,7 @@ var receive = async (context, step7, captures2) => {
 
 // src/sim/io/scenarios/step-record.ts
 import { mkdirSync as mkdirSync12, writeFileSync as writeFileSync7 } from "node:fs";
-import { join as join36 } from "node:path";
+import { join as join37 } from "node:path";
 
 // src/sim/io/scenarios/commands.ts
 var checkRun = (context, ran2, { want, captures: captures2 }) => {
@@ -9588,8 +9608,8 @@ var wait2 = async (context, step7, captures2) => {
 var store = ({ context, name }, label, record3) => {
   const text = `${JSON.stringify(record3)}
 `;
-  mkdirSync12(join36(context.dir, name), { recursive: true });
-  writeFileSync7(join36(context.dir, name, `${label}.json`), text);
+  mkdirSync12(join37(context.dir, name), { recursive: true });
+  writeFileSync7(join37(context.dir, name, `${label}.json`), text);
   return sha256(text);
 };
 var say = ({ context, out }, line) => {
@@ -9770,7 +9790,7 @@ var runScenario = async (context, { name, scenario }, out) => {
 
 // src/sim/io/compare/drift.ts
 import { readdirSync as readdirSync12, readFileSync as readFileSync13 } from "node:fs";
-import { join as join37 } from "node:path";
+import { join as join38 } from "node:path";
 
 // src/sim/io/scenarios/run-env.ts
 var runsDir = (root2) => ppPath(root2, "runs", "sim");
@@ -9792,7 +9812,7 @@ var hasCalls = (scenario) => {
 var recordsIn = (root2, online) => {
   const names2 = readOrDefault(() => readdirSync12(runsDir(root2)), []);
   return names2.filter((name) => name.endsWith(".json") && !name.startsWith("compare-")).flatMap((name) => {
-    const record3 = readJson(join37(runsDir(root2), name), null);
+    const record3 = readJson(join38(runsDir(root2), name), null);
     const scenarios = scenariosOf(record3, online);
     return scenarios ? [{ record: record3, scenarios }] : [];
   });
@@ -9808,7 +9828,7 @@ var keptFor = (root2, { record: record3 }, asked2) => {
   const { scenario, api, calls } = asked2;
   const run3 = propertyOf(record3, "run");
   if (typeof run3 !== "string") throw new TypeError("the run of a record is not a name");
-  const file = join37(cacheDir(root2), run3, scenario, `calls-${api}.json`);
+  const file = join38(cacheDir(root2), run3, scenario, `calls-${api}.json`);
   const read3 = attempt(() => readFileSync13(file, "utf8"));
   const what = `what the ${api} mock answered in ${scenario}`;
   if (!read3.ok) {
@@ -9898,7 +9918,7 @@ var simDrift = (root2, args, out) => {
 
 // src/sim/io/compare/keep-calls.ts
 import { mkdirSync as mkdirSync13, writeFileSync as writeFileSync8 } from "node:fs";
-import { join as join38 } from "node:path";
+import { join as join39 } from "node:path";
 var answerOf = (keeping, mock) => {
   const { machine: machine2, file } = keeping;
   const compose = { root: machine2.root, project: projectName(machine2.root) };
@@ -9920,8 +9940,8 @@ var keepOne = (keeping, mock, { scenario, api }) => {
   const calls = inOrder(journal.list);
   const text = `${JSON.stringify(scrub(calls, keeping.secrets))}
 `;
-  mkdirSync13(join38(keeping.dir, scenario), { recursive: true });
-  writeFileSync8(join38(keeping.dir, scenario, `calls-${api}.json`), text);
+  mkdirSync13(join39(keeping.dir, scenario), { recursive: true });
+  writeFileSync8(join39(keeping.dir, scenario, `calls-${api}.json`), text);
   return { hash: sha256(text), n: calls.length };
 };
 var keepCalls = (keeping, scenario) => Object.fromEntries(
@@ -9958,7 +9978,7 @@ var dockerIdentity = (docker) => {
 
 // src/sim/io/environment/sign.ts
 import { existsSync as existsSync18 } from "node:fs";
-import { join as join39 } from "node:path";
+import { join as join40 } from "node:path";
 var PLAIN = /^(?:hardlink:)?[0-9a-f]{64}$/;
 var refuse4 = (message3) => {
   throw new ProofRefusal(message3);
@@ -10036,7 +10056,7 @@ var signProof = (machine2) => {
   const files = plainFiles(root2);
   const overlay = signedPlaces(manifest);
   const docker = dockerIdentity(machine2.docker);
-  const isThere = existsSync18(join39(root2, overlay));
+  const isThere = existsSync18(join40(root2, overlay));
   if (isThere && !docker.daemonId) {
     refuse4(
       "proof is required: approve reads the merged compose configuration to check the overlay, and Docker is not answering. Start Docker, then approve again"
@@ -10050,13 +10070,13 @@ var signProof = (machine2) => {
 import { spawnSync as spawnSync9 } from "node:child_process";
 import { mkdtempSync as mkdtempSync3, realpathSync as realpathSync5, rmSync as rmSync12 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { join as join40 } from "node:path";
+import { join as join41 } from "node:path";
 var GIT_TIMEOUT_MS3 = 12e4;
 var addWorktree = (root2, base2) => {
   if (typeof base2 !== "string") throw new TypeError("the approval's base commit is not text");
-  const dir = realpathSync5(mkdtempSync3(join40(tmpdir2(), "phaseproof-base-")));
-  const tree = join40(dir, "tree");
-  const git6 = (...args) => spawnSync9("git", ["-c", `core.hooksPath=${join40(dir, "no-hooks")}`, ...args], {
+  const dir = realpathSync5(mkdtempSync3(join41(tmpdir2(), "phaseproof-base-")));
+  const tree = join41(dir, "tree");
+  const git6 = (...args) => spawnSync9("git", ["-c", `core.hooksPath=${join41(dir, "no-hooks")}`, ...args], {
     cwd: root2,
     encoding: "utf8",
     timeout: GIT_TIMEOUT_MS3
@@ -10168,7 +10188,7 @@ var registerCleanup2 = (plan, held2) => {
 
 // src/sim/io/scenarios/run-context.ts
 import { mkdirSync as mkdirSync14 } from "node:fs";
-import { join as join41 } from "node:path";
+import { join as join42 } from "node:path";
 var MIN_SECRET = 6;
 var secretsIn = (rendered) => {
   const services = rendered["services"];
@@ -10225,7 +10245,7 @@ var playable = (plan, { up: up2 }, browser2) => {
   const faults = createFaults({ machine: machine2, manifest, online: Boolean(options.online) });
   const sources = { manifest, scenarios: scenarios.map(({ scenario }) => scenario) };
   const secrets = secretsIn(up2.rendered);
-  const dir = join41(cacheDir(machine2.root), runId);
+  const dir = join42(cacheDir(machine2.root), runId);
   const hide = makeRedactor(env.secretsOf(machine2.root, sources)).text;
   mkdirSync14(dir, { recursive: true });
   const evidence2 = [];
@@ -10244,7 +10264,7 @@ var playable = (plan, { up: up2 }, browser2) => {
 };
 
 // src/sim/io/scenarios/run-finish.ts
-import { join as join42 } from "node:path";
+import { join as join43 } from "node:path";
 
 // src/sim/scenarios/run-record.ts
 var whyNotProof = (doubts) => {
@@ -10362,7 +10382,7 @@ var finishRun = (plan, ran2) => {
   const after = versionsOf(plan, ran2.tree);
   const isSigned2 = Boolean(plan.isRequired && propertyOf(plan.approval, "proof")) && !options.online;
   const record3 = recordOf(plan, ran2, { end, after, isSigned: isSigned2 });
-  writeJson(join42(runsDir(root2), `${runId}.json`), record3);
+  writeJson(join43(runsDir(root2), `${runId}.json`), record3);
   if (ran2.playing.evidence.length) {
     const earlier = propertyOf(options.references?.record, "run");
     keepNewest(root2, {
@@ -10465,7 +10485,7 @@ var planRun = (env, options, out) => {
 
 // src/sim/io/scenarios/run-scenarios.ts
 import { mkdirSync as mkdirSync15, writeFileSync as writeFileSync9 } from "node:fs";
-import { join as join43 } from "node:path";
+import { join as join44 } from "node:path";
 var clearJournals = (plan, { compose, name, out }) => {
   for (const [api, mock] of Object.entries(plan.manifest.mocks ?? {})) {
     const cleared = plan.machine.docker.sync([
@@ -10489,8 +10509,8 @@ var playOne = async (plan, { context, out }, { name, file, scenario }) => {
   const calls = keepCalls(context, name);
   const text = `${JSON.stringify(scenario)}
 `;
-  mkdirSync15(join43(context.dir, name), { recursive: true });
-  writeFileSync9(join43(context.dir, name, "scenario.json"), text);
+  mkdirSync15(join44(context.dir, name), { recursive: true });
+  writeFileSync9(join44(context.dir, name, "scenario.json"), text);
   const kept2 = Object.keys(calls).length ? { calls } : {};
   return { file, def: sha256(text), ...played2, ...kept2 };
 };
@@ -10510,7 +10530,7 @@ var playAll = async (plan, playing, out) => {
 };
 
 // src/sim/io/scenarios/run-model.ts
-import { isAbsolute as isAbsolute6, join as join44, relative as relative3, resolve as resolve5 } from "node:path";
+import { isAbsolute as isAbsolute6, join as join45, relative as relative3, resolve as resolve5 } from "node:path";
 import { realpathSync as realpathSync6 } from "node:fs";
 var within = (root2, path) => {
   for (const base2 of /* @__PURE__ */ new Set([resolve5(root2), realpathSync6(root2)])) {
@@ -10533,7 +10553,7 @@ var fromSupplied = (plan, { name, service }, id) => {
 var movedExtras = (root2, tree, extras2) => {
   const entries2 = Object.entries(Object(extras2)).map(([name, from]) => {
     const rel = typeof from === "string" && isAbsolute6(from) ? within(root2, from) : null;
-    return [name, rel === null ? from : join44(tree, rel)];
+    return [name, rel === null ? from : join45(tree, rel)];
   });
   return Object.fromEntries(entries2);
 };
@@ -10549,7 +10569,7 @@ var movedBuild = (plan, { name, build: build2, tree }) => {
   const extras2 = propertyOf(build2, "additional_contexts");
   return {
     ...build2,
-    context: join44(tree, String(rel)),
+    context: join45(tree, String(rel)),
     ...extras2 ? { additional_contexts: movedExtras(plan.machine.root, tree, extras2) } : {}
   };
 };
@@ -10696,7 +10716,7 @@ var simRun = async (env, { args, out, io = {} }) => {
 
 // src/sim/io/compare/captures.ts
 import { readFileSync as readFileSync14 } from "node:fs";
-import { join as join45 } from "node:path";
+import { join as join46 } from "node:path";
 
 // src/sim/compare/verdict.ts
 import { isDeepStrictEqual as isDeepStrictEqual4 } from "node:util";
@@ -10758,7 +10778,7 @@ var verdictOf3 = (compared3, rules) => {
 var seenBy2 = (folder, scenario, step7) => {
   const text = () => {
     try {
-      return readFileSync14(join45(folder, `${String(step7["label"])}.json`), "utf8");
+      return readFileSync14(join46(folder, `${String(step7["label"])}.json`), "utf8");
     } catch (error) {
       throw new SimRefusal(
         `what ${scenario} step ${String(step7["n"])} saw is missing from .phaseproof/cache/sim/. Run it again`,
@@ -10781,7 +10801,7 @@ var captures = (run3, scenario) => {
   const named3 = (found2?.steps ?? []).flatMap((step7) => {
     const name = step7["capture"];
     if (!name) return [];
-    return [[String(name), seenBy2(join45(run3.dir, scenario), scenario, step7)]];
+    return [[String(name), seenBy2(join46(run3.dir, scenario), scenario, step7)]];
   });
   return Object.fromEntries(named3);
 };
@@ -10795,7 +10815,7 @@ var compareScenario = (name, runs, rules) => {
 
 // src/sim/io/compare/compare.ts
 import { randomBytes as randomBytes3 } from "node:crypto";
-import { join as join46 } from "node:path";
+import { join as join47 } from "node:path";
 var lastCompareFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-compare.json`);
 var asked = (root2, argv) => {
   const args = parseRunArgs(["--ref", "base", ...argv]);
@@ -10872,7 +10892,7 @@ var keep2 = (root2, comparison, notRun2) => {
     results: results.map(keptResult),
     problems
   };
-  writeJson(join46(runsDir(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record3);
+  writeJson(join47(runsDir(root2), `compare-${randomBytes3(4).toString("hex")}.json`), record3);
   writeJson(lastCompareFile(root2, phase), record3);
 };
 var compare = async (env, argv, out) => {
@@ -10901,7 +10921,7 @@ ${listed9}`);
 
 // src/sim/io/environment/env-files.ts
 import { readdirSync as readdirSync13 } from "node:fs";
-import { join as join47 } from "node:path";
+import { join as join48 } from "node:path";
 var MAX_ENV_FILES = 200;
 var MAX_DIRS = 5e3;
 var ENV_FILE = /^\.env(\..*)?$|\.env$|^\.envrc$/;
@@ -10914,7 +10934,7 @@ var paths = (rel, entries2, takes) => entries2.filter(takes).map(({ name }) => r
 var isSearched = (entry2) => entry2.isDirectory() && !SKIP_DIRS.has(entry2.name);
 var isEnvFile = (entry2) => !entry2.isDirectory() && ENV_FILE.test(entry2.name);
 var lookInto = (root2, rel) => {
-  const entries2 = entriesOf3(join47(root2, rel));
+  const entries2 = entriesOf3(join48(root2, rel));
   if (!entries2) return { folders: [], files: [], unreadable: [`${rel || "."}/`] };
   const folders2 = paths(rel, entries2, isSearched);
   return { folders: folders2, files: paths(rel, entries2, isEnvFile), unreadable: [] };
@@ -10937,7 +10957,7 @@ var envFiles = (root2) => {
 
 // src/sim/io/environment/secrets.ts
 import { lstatSync as lstatSync15, readFileSync as readFileSync15, statSync as statSync6 } from "node:fs";
-import { join as join48 } from "node:path";
+import { join as join49 } from "node:path";
 var MAX_ENV_BYTES = 256 * 1024;
 var isStillThere = (file, error) => {
   const looked = attempt(() => lstatSync15(file).isFile());
@@ -10955,7 +10975,7 @@ var textOf2 = (file) => {
   }
 };
 var fromFile = (root2, rel, services) => {
-  const read3 = textOf2(join48(root2, rel));
+  const read3 = textOf2(join49(root2, rel));
   const nothing2 = { rel, values: [], isUnread: false, isCrowded: false, names: [] };
   if (!("text" in read3)) return { ...nothing2, isUnread: read3.isUnread };
   const names2 = /* @__PURE__ */ new Set();
@@ -11455,14 +11475,14 @@ var proofOf = (compared3, { approval, at: at4 }) => {
 import { copyFileSync as copyFileSync4, existsSync as existsSync19, lstatSync as lstatSync16, mkdirSync as mkdirSync16, readFileSync as readFileSync16 } from "node:fs";
 import { readdirSync as readdirSync14, realpathSync as realpathSync7, rmdirSync, rmSync as rmSync13, statSync as statSync7, writeFileSync as writeFileSync10 } from "node:fs";
 import { spawnSync as spawnSync10 } from "node:child_process";
-import { dirname as dirname9, isAbsolute as isAbsolute7, join as join49, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
+import { dirname as dirname9, isAbsolute as isAbsolute7, join as join50, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
 var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
 var GIT_TIMEOUT_MS4 = 2e4;
 var inside = (path) => path !== "" && path !== ".." && !path.startsWith(`..${sep4}`) && !isAbsolute7(path);
 var isOurs = (value2) => typeof value2 === "string" && OURS.test(value2);
 var marked = (dir) => readOrDefault(() => {
-  const file = join49(dir, MARKER);
+  const file = join50(dir, MARKER);
   if (!lstatSync16(file).isFile()) return null;
   const files = field(parseJson(readFileSync16(file, "utf8")), "files");
   return Array.isArray(files) && files.every(isOurs) ? files : null;
@@ -11501,10 +11521,10 @@ var checkOwn = ({ dir, files }, no) => {
       "that folder holds files phaseproof did not write, and it never clears such a folder. Give a new or empty one"
     );
   }
-  if (names2.includes("assets") && !lstatSync16(join49(dir, "assets")).isDirectory()) {
+  if (names2.includes("assets") && !lstatSync16(join50(dir, "assets")).isDirectory()) {
     no("its assets entry is not a plain folder");
   }
-  const foreign = files.find((file) => !before?.includes(file) && existsSync19(join49(dir, file)));
+  const foreign = files.find((file) => !before?.includes(file) && existsSync19(join50(dir, file)));
   if (foreign !== void 0) {
     no(`${foreign} there is not from an earlier report, so it is not overwritten`);
   }
@@ -11528,15 +11548,15 @@ var dropIfEmpty = (folder) => {
 };
 var writeOut = (root2, report5, target) => {
   const dir = checkOut(root2, target, report5.files);
-  for (const file of marked(dir) ?? []) rmSync13(join49(dir, file), { force: true });
+  for (const file of marked(dir) ?? []) rmSync13(join50(dir, file), { force: true });
   mkdirSync16(dir, { recursive: true });
-  writeFileSync10(join49(dir, MARKER), `${JSON.stringify({ files: report5.files })}
+  writeFileSync10(join50(dir, MARKER), `${JSON.stringify({ files: report5.files })}
 `);
   for (const file of report5.files) {
-    mkdirSync16(dirname9(join49(dir, file)), { recursive: true });
-    copyFileSync4(join49(report5.dir, file), join49(dir, file));
+    mkdirSync16(dirname9(join50(dir, file)), { recursive: true });
+    copyFileSync4(join50(report5.dir, file), join50(dir, file));
   }
-  if (!report5.files.some((file) => file.startsWith("assets/"))) dropIfEmpty(join49(dir, "assets"));
+  if (!report5.files.some((file) => file.startsWith("assets/"))) dropIfEmpty(join50(dir, "assets"));
   return dir;
 };
 
@@ -11611,7 +11631,7 @@ var judgeProof = (root2, phase) => {
 // src/proof/io/write.ts
 import { lstatSync as lstatSync19, mkdirSync as mkdirSync17, mkdtempSync as mkdtempSync4, readFileSync as readFileSync18, renameSync as renameSync2 } from "node:fs";
 import { rmSync as rmSync15, statSync as statSync9, writeFileSync as writeFileSync11 } from "node:fs";
-import { join as join57 } from "node:path";
+import { join as join58 } from "node:path";
 
 // src/proof/zip.ts
 import { deflateRawSync } from "node:zlib";
@@ -11688,7 +11708,7 @@ var zip = (entries2, { maxBytes = 4294967294, maxEntries = 65534 } = {}) => {
 };
 
 // src/proof/evidence.ts
-import { join as join50 } from "node:path";
+import { join as join51 } from "node:path";
 var SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,250}$/;
 var assetOf = (run3, entry2) => {
   const file = field(entry2, "file");
@@ -11696,7 +11716,7 @@ var assetOf = (run3, entry2) => {
   if (typeof file !== "string" || !SAFE_FILE.test(file)) return null;
   if (typeof sha2562 !== "string" || !/^[0-9a-f]{64}$/.test(sha2562)) return null;
   const ext = file.endsWith(".webm") ? "webm" : "png";
-  return { from: join50(run3.dir, "evidence", file), sha256: sha2562, ext };
+  return { from: join51(run3.dir, "evidence", file), sha256: sha2562, ext };
 };
 var entriesIn2 = (run3, name) => listOf(run3.record.evidence ?? []).filter((entry2) => needed(entry2, "scenario") === name);
 var fileFor = (run3, name, { kind, screen }) => {
@@ -12690,7 +12710,7 @@ var byName = (keys) => {
 var joinSpecs = (describing, specs) => specs.flatMap(
   (file) => file.spec.type === "openapi" ? joinOpenApi(describing, file, file.spec) : joinAsyncApi(describing.registry, file, file.spec)
 );
-var join51 = (joining) => {
+var join52 = (joining) => {
   const { declaring: declaring2, keys, composes, kubes, helms, specs, seen } = joining;
   const registry = createRegistry();
   const packages = joinPackages(registry, declaring2, seen);
@@ -14302,7 +14322,7 @@ var configFinding = (file, text) => {
 
 // src/stack/io/includes.ts
 import { lstatSync as lstatSync17 } from "node:fs";
-import { join as join52, posix as posix2 } from "node:path";
+import { join as join53, posix as posix2 } from "node:path";
 var MAX_INCLUDES = 50;
 var MAX_DEPTH3 = 5;
 var nothing = (unread2 = []) => ({ deps: [], unread: unread2, inputs: [] });
@@ -14314,7 +14334,7 @@ var joined2 = (parts) => ({
 var isPlainFile = (root2, rel) => {
   const end = rel.split("/").reduce((at4, part2) => {
     if (at4 === null) return null;
-    const next2 = join52(at4, part2);
+    const next2 = join53(at4, part2);
     return readOrDefault(() => !lstatSync17(next2).isSymbolicLink(), false) ? next2 : null;
   }, root2);
   const isSmall = (file) => {
@@ -14337,7 +14357,7 @@ var followIncludes = (root2, first2, includes2) => {
   const seen = /* @__PURE__ */ new Set([first2]);
   const open2 = (rel, depth) => {
     seen.add(rel);
-    const got = readFileText(join52(root2, ...rel.split("/")));
+    const got = readFileText(join53(root2, ...rel.split("/")));
     if (!got.ok) return nothing([{ file: rel, reason: got.reason }]);
     const { text, isLong } = capText(got.text);
     const { value: value2, problems } = readRequirements(text);
@@ -14400,7 +14420,7 @@ var sortFile = (root2, file) => {
 
 // src/stack/io/walk.ts
 import { lstatSync as lstatSync18, readdirSync as readdirSync15 } from "node:fs";
-import { join as join53 } from "node:path";
+import { join as join54 } from "node:path";
 var RootUnreadable = class extends Error {
 };
 var entriesOf5 = (folder) => readdirSync15(folder, { withFileTypes: true }).sort(
@@ -14432,7 +14452,7 @@ var takeFolder = (walked, { rel, abs, name }) => {
 var visit = (walked, { abs, rel }, entries2) => {
   for (const entry2 of entries2) {
     const { name } = entry2;
-    const found2 = { rel: rel ? `${rel}/${name}` : name, abs: join53(abs, name), name };
+    const found2 = { rel: rel ? `${rel}/${name}` : name, abs: join54(abs, name), name };
     if (entry2.isSymbolicLink()) walked.links.push(found2.rel);
     else if (entry2.isDirectory()) takeFolder(walked, found2);
     else if (entry2.isFile()) takeFile(walked, found2);
@@ -14494,7 +14514,7 @@ var surveyStack = (root2) => {
   const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names2) };
   const { sources, unrecognised } = sorted2;
   const code = readCode({ ...wanted, sources, bigSources: walked.bigSources });
-  const joined3 = join51({ ...wanted, ...held2, appNames: names2, seen: code.seen });
+  const joined3 = join52({ ...wanted, ...held2, appNames: names2, seen: code.seen });
   const unread2 = [
     ...oversized(walked),
     ...sorted2.configs.flatMap((config) => config.unread),
@@ -14521,7 +14541,7 @@ var scanStack = (root2) => surveyStack(root2).stack;
 
 // src/stack/io/stale.ts
 import { statSync as statSync8 } from "node:fs";
-import { join as join54 } from "node:path";
+import { join as join55 } from "node:path";
 
 // src/stack/stale.ts
 var isInsidePath = (path) => typeof path === "string" && path !== "" && !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.split(/[\\/]/).includes("..");
@@ -14546,7 +14566,7 @@ var staleStack = (root2) => {
   if (writtenMs === null) return { damaged: false, changed: [], deleted: [] };
   const inputs = inputsOf(readJson(file, null));
   if (!inputs) return { damaged: true, changed: [], deleted: [] };
-  const times2 = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join54(root2, rel)) }));
+  const times2 = inputs.map((rel) => ({ rel, timeMs: modifiedMs(join55(root2, rel)) }));
   return {
     damaged: false,
     changed: times2.flatMap(
@@ -14568,9 +14588,9 @@ var storedFingerprint = (value2) => {
 };
 
 // src/proof/io/cases.ts
-import { join as join55 } from "node:path";
+import { join as join56 } from "node:path";
 var kept = (run3, { scenario, file, hash: hash2 }) => {
-  const text = readText(join55(run3.dir, scenario, file));
+  const text = readText(join56(run3.dir, scenario, file));
   if (text === null || sha256(text) !== hash2) return null;
   return readOrDefault(() => parseJson(text), null);
 };
@@ -14607,7 +14627,7 @@ var readCase = (result, sources) => {
 };
 
 // src/proof/io/runs.ts
-import { join as join56 } from "node:path";
+import { join as join57 } from "node:path";
 var RUN_ID2 = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 var isRunRecord = (value2) => isRecord(value2) && Boolean(value2["seal"]) && Array.isArray(value2["scenarios"]) && value2["scenarios"].every(isScenario) && Boolean(value2["fingerprint"]) && Boolean(value2["sim"]);
 var isFileName = (value2) => !/[\\/\0]|^\.\.?$/.test(String(value2));
@@ -14617,11 +14637,11 @@ var isScenario = (value2) => {
 };
 var isRunId = (value2) => typeof value2 === "string" && RUN_ID2.test(value2);
 var runOf = (root2, id) => {
-  const record3 = readJson(join56(runsDir(root2), `${id}.json`), null);
+  const record3 = readJson(join57(runsDir(root2), `${id}.json`), null);
   if (!isRunRecord(record3)) {
     throw new ReportRefusal(`the record of run ${id} is missing or damaged. Run phaseproof proof`);
   }
-  return { record: record3, dir: join56(cacheDir(root2), id) };
+  return { record: record3, dir: join57(cacheDir(root2), id) };
 };
 var loadRuns = (root2, compared3) => {
   const ids = field(compared3, "runs");
@@ -14740,9 +14760,9 @@ var redactedModel = (request2) => {
 var SINGLE_LIMIT = 25 * 1024 * 1024;
 var remove3 = (path) => rmSync15(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 var proofDir = (root2) => ppPath(root2, "proof");
-var reportDir = (root2, phase) => join57(proofDir(root2), `phase-${phase}`);
-var zipFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.zip`);
-var singleFile = (root2, phase) => join57(proofDir(root2), `proof-phase-${phase}.html`);
+var reportDir = (root2, phase) => join58(proofDir(root2), `phase-${phase}`);
+var zipFile = (root2, phase) => join58(proofDir(root2), `proof-phase-${phase}.zip`);
+var singleFile = (root2, phase) => join58(proofDir(root2), `proof-phase-${phase}.html`);
 var templateText = (name) => toLf(readFileSync18(pluginFile("templates", "proof", name), "utf8"));
 var reportId = (record3) => sha256(JSON.stringify([field(record3, "runs"), field(record3, "phase")])).slice(0, 16);
 var ownFolder = (root2) => {
@@ -14757,7 +14777,7 @@ var ownFolder = (root2) => {
 };
 var copyAsset = (asset, dir) => {
   const name = `assets/${asset.sha256.slice(0, 32)}.${asset.ext}`;
-  const to = join57(dir, ...name.split("/"));
+  const to = join58(dir, ...name.split("/"));
   const copied2 = attempt(
     () => lstatSync19(asset.from).isFile() && copyHashed(asset.from, to).sha256 === asset.sha256
   );
@@ -14766,7 +14786,7 @@ var copyAsset = (asset, dir) => {
   return null;
 };
 var copyAssets = (assets, dir) => {
-  mkdirSync17(join57(dir, "assets"), { recursive: true });
+  mkdirSync17(join58(dir, "assets"), { recursive: true });
   return assets.map((asset) => copyAsset(asset, dir));
 };
 var RETRY = ["EPERM", "EACCES", "EBUSY"];
@@ -14793,13 +14813,13 @@ var writeReport = (request2, { fresh = false, rename } = {}) => {
   const { root: root2, phase, record: record3 } = request2;
   const built2 = redactedModel({ ...request2, fresh });
   const { model, skipped, replaced, assets } = built2;
-  const staging = mkdtempSync4(join57(ownFolder(root2), ".building-"));
+  const staging = mkdtempSync4(join58(ownFolder(root2), ".building-"));
   try {
     const files = copyAssets(assets, staging);
     const look2 = { css: templateText("report.css"), js: templateText("report.js") };
     const page = { ...look2, reportId: reportId(record3), model, skipped, replaced };
     const src = (n) => files[n] ?? null;
-    writeFileSync11(join57(staging, "index.html"), render(model, { ...page, src }));
+    writeFileSync11(join58(staging, "index.html"), render(model, { ...page, src }));
     const dir = putInPlace({ root: root2, phase, staging }, rename);
     const kept2 = [...new Set(files.filter((file) => file !== null))].sort();
     return { dir, files: ["index.html", ...kept2], built: built2, page, assetFiles: files };
@@ -14811,11 +14831,11 @@ var dataOf = ({ dir, assetFiles }, n) => {
   const file = assetFiles[n];
   if (!file) return null;
   const kind = file.endsWith(".webm") ? "video/webm" : "image/png";
-  return `data:${kind};base64,${readFileSync18(join57(dir, file)).toString("base64")}`;
+  return `data:${kind};base64,${readFileSync18(join58(dir, file)).toString("base64")}`;
 };
 var writeSingle = (root2, report5, { limit = SINGLE_LIMIT } = {}) => {
   const { dir, page, files } = report5;
-  const total = files.slice(1).reduce((sum, file2) => sum + statSync9(join57(dir, file2)).size, 0);
+  const total = files.slice(1).reduce((sum, file2) => sum + statSync9(join58(dir, file2)).size, 0);
   if (total > limit) {
     throw new ReportRefusal(
       `the pictures and videos are ${Math.ceil(total / 1024 / 1024)} MB, over the ${Math.round(limit / 1024 / 1024)} MB a single file holds. Use --zip instead`
@@ -14830,7 +14850,7 @@ var writeZip = (root2, report5) => {
   const file = zipFile(root2, phase);
   const entries2 = report5.files.map((name) => ({
     name: `proof-phase-${phase}/${name}`,
-    data: readFileSync18(join57(report5.dir, name))
+    data: readFileSync18(join58(report5.dir, name))
   }));
   writeFileSync11(file, zip(entries2));
   return file;
@@ -14883,12 +14903,12 @@ verdict: ${model.verdict}${sealed}. ${passed2} of ${total} cases passed.`);
     out("warning: some values could not be hidden or were not used. The notes above say which");
 };
 var sayFiles = (root2, report5, { args, out }) => {
-  out(`report: ${join58(report5.dir, "index.html")}`);
+  out(`report: ${join59(report5.dir, "index.html")}`);
   out(LIMIT);
   if (args.zip) out(`zip: ${writeZip(root2, report5)}`);
   if (args.single) out(`single file: ${writeSingle(root2, report5)}`);
   if (args.out !== null) {
-    out(`copy: ${join58(writeOut(root2, report5, { wanted: args.out }), "index.html")}`);
+    out(`copy: ${join59(writeOut(root2, report5, { wanted: args.out }), "index.html")}`);
   }
 };
 var proofCommand = async (env, argv, out) => {
@@ -15004,12 +15024,12 @@ ${WROTE}, then review again`);
 
 // src/closing/io/warnings.ts
 import { existsSync as existsSync20 } from "node:fs";
-import { join as join59 } from "node:path";
+import { join as join60 } from "node:path";
 var testWarnings = ({ root: root2, phase, approval }) => {
   try {
     const base2 = baseOf(approval);
     if (base2 === null) {
-      return [noBaseForTests(gitHead(root2) !== null || existsSync20(join59(root2, ".git")))];
+      return [noBaseForTests(gitHead(root2) !== null || existsSync20(join60(root2, ".git")))];
     }
     return testLines(testTampering(root2, base2, removalAllowance(root2, phase)), phase);
   } catch (error) {
@@ -15214,6 +15234,9 @@ var phaseFolderCheck = ({ root: root2, phase }) => {
       warn3(`phase ${phase} has no folder yet. Plan it with /phaseproof:phase ${phase} <name>`)
     ];
   }
+  const [folder = ""] = folders2;
+  const long = longDocument(folder);
+  if (long !== null) return [fail2(`${long} of phase ${phase} is over 10 MB. Cut it down`)];
   const scope = scopeText(root2, phase);
   return scope ? lineProblems(scope, phase) : [warn3(`phase ${phase} has no scope.md yet`)];
 };
@@ -15251,7 +15274,7 @@ var approvalCheck = (tracked) => {
     return [
       ...locks,
       fail2(
-        `${file} cannot be read, so code is closed until the owner puts it back or approves again`
+        `${file} cannot be read, so code is closed until the owner puts it back, or approves again and has only later changes compared`
       )
     ];
   }
@@ -15260,7 +15283,7 @@ var approvalCheck = (tracked) => {
 
 // src/install/io/doctor-repo.ts
 import { existsSync as existsSync23, readdirSync as readdirSync16, statSync as statSync10 } from "node:fs";
-import { join as join60 } from "node:path";
+import { join as join61 } from "node:path";
 var MANY_UNTRACKED = 500;
 var named2 = (files) => `${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ""}`;
 var stackCheck = ({ root: root2 }) => {
@@ -15287,7 +15310,7 @@ var untrackedCheck = ({ root: root2, inGit }) => {
   return [...ignored ? [warn3(hidden)] : [], ...count3 > MANY_UNTRACKED ? [warn3(many)] : []];
 };
 var phasesFolderCheck = ({ root: root2 }) => {
-  const folder = join60(root2, "phases");
+  const folder = join61(root2, "phases");
   const hasPhases = readOrDefault(
     () => statSync10(folder).isDirectory() && readdirSync16(folder).length > 0,
     false
@@ -15297,13 +15320,13 @@ var phasesFolderCheck = ({ root: root2 }) => {
 
 // src/install/io/doctor-setup.ts
 import { existsSync as existsSync24 } from "node:fs";
-import { join as join61 } from "node:path";
+import { join as join62 } from "node:path";
 var nodeCheck = ({ node }) => {
   const major = Number(`${node}`.split(".")[0]);
   if (major >= 20) return [ok3(`Node ${node}`)];
   return [fail2(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`)];
 };
-var pluginCheck = ({ pluginRoot }) => existsSync24(join61(pluginRoot, "hooks", "hooks.json")) ? [ok3("plugin hooks file found")] : [fail2(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`)];
+var pluginCheck = ({ pluginRoot }) => existsSync24(join62(pluginRoot, "hooks", "hooks.json")) ? [ok3("plugin hooks file found")] : [fail2(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`)];
 var isForced = (env) => {
   const forced = env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"];
   return Boolean(forced) && forced !== "0" && forced?.toLowerCase() !== "false";
@@ -15430,7 +15453,7 @@ var doctor = (root2, options = {}) => {
 };
 
 // src/install/io/host-problems.ts
-import { join as join62 } from "node:path";
+import { join as join63 } from "node:path";
 
 // src/install/merge.ts
 var pathTo = (at4) => {
@@ -15551,7 +15574,7 @@ var isDamaged = (record3) => !installedFiles(record3).every(isUsable);
 // src/install/io/host-problems.ts
 var DAMAGED = " cannot be read, so the installed hosts are not known. The owner restores it from git. If that is not possible, the owner deletes it, takes phaseproof's hook entries (the commands with --host <name>) out of each tool's config by hand, and runs phaseproof install <host> again";
 var entryProblems2 = (root2, name, file) => {
-  const config = readJson(join62(root2, file.path), null);
+  const config = readJson(join63(root2, file.path), null);
   const redo = `The owner runs phaseproof uninstall ${name}, then install ${name}`;
   if (!config) {
     return [
@@ -15600,7 +15623,7 @@ var hostDiagnostics = (root2) => {
 
 // src/install/io/plan.ts
 import { readdirSync as readdirSync17 } from "node:fs";
-import { join as join64 } from "node:path";
+import { join as join65 } from "node:path";
 
 // src/install/codex-skill.ts
 var BEGIN = "<!-- phaseproof:begin -->";
@@ -15648,7 +15671,7 @@ ${NOTE2}${reword(body, templates)}`;
 
 // src/install/io/paths.ts
 import { accessSync as accessSync4, constants as constants5, existsSync as existsSync25, lstatSync as lstatSync20, statSync as statSync11 } from "node:fs";
-import { dirname as dirname10, join as join63 } from "node:path";
+import { dirname as dirname10, join as join64 } from "node:path";
 var REASONS2 = {
   EACCES: "is read-only for this user",
   EPERM: "is read-only for this user",
@@ -15683,7 +15706,7 @@ var partProblem = ({ shown: shown4, isLast, at: at4 }, found2) => {
 var problemWith = (root2, rel) => {
   const parts = rel.split("/");
   for (const index of parts.keys()) {
-    const at4 = join63(root2, ...parts.slice(0, index + 1));
+    const at4 = join64(root2, ...parts.slice(0, index + 1));
     const found2 = attempt(() => lstatSync20(at4));
     if (!found2.ok) {
       const isMissing2 = field(found2.error, "code") === "ENOENT";
@@ -15697,7 +15720,7 @@ var problemWith = (root2, rel) => {
 };
 var missingDirs = (root2, rel) => {
   const parts = rel.split("/").slice(0, -1);
-  return parts.map((_, index) => parts.slice(0, index + 1).join("/")).filter((folder) => !existsSync25(join63(root2, folder)));
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/")).filter((folder) => !existsSync25(join64(root2, folder)));
 };
 
 // src/install/io/plan.ts
@@ -15711,9 +15734,9 @@ var NO_SKILL = /* @__PURE__ */ new Set([
   "proof"
 ]);
 var codexSkills = (pluginRoot = PLUGIN_ROOT) => {
-  const dir = join64(pluginRoot, "skills");
+  const dir = join65(pluginRoot, "skills");
   return readdirSync17(dir).filter((name) => !NO_SKILL.has(name)).sort().flatMap(
-    (name) => codexSkill(readText(join64(dir, name, "SKILL.md")) ?? "", join64(pluginRoot, "templates")) ?? []
+    (name) => codexSkill(readText(join65(dir, name, "SKILL.md")) ?? "", join65(pluginRoot, "templates")) ?? []
   );
 };
 var checkPaths = (root2, files) => {
@@ -15729,7 +15752,7 @@ var checkPaths = (root2, files) => {
 var checkOwnSkills = (root2, files) => {
   for (const file of files) {
     if (file.kind !== "skill") continue;
-    const now2 = readText(join64(root2, file.path));
+    const now2 = readText(join65(root2, file.path));
     if (now2 !== null && now2 !== file.text) {
       throw new Error(
         `${file.path} already exists and is not phaseproof's, so nothing was written. Move it, then run install again`
@@ -15772,7 +15795,7 @@ var hostsNamed = (group2) => {
 };
 var refuseStaleEntry = (root2, host) => {
   const spec = HOST_PLACES[host];
-  const events = hooksAt(readJson(join64(root2, spec.path), null), spec.at);
+  const events = hooksAt(readJson(join65(root2, spec.path), null), spec.at);
   const isStale = (list) => Array.isArray(list) && list.some((group2) => hostsNamed(group2).includes(host));
   if (isRecord(events) && Object.values(events).some(isStale)) {
     throw new Error(
@@ -15783,10 +15806,10 @@ var refuseStaleEntry = (root2, host) => {
 
 // src/install/io/write-host.ts
 import { mkdirSync as mkdirSync18, rmdirSync as rmdirSync2, rmSync as rmSync16, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join66, relative as relative5, sep as sep5 } from "node:path";
+import { join as join67, relative as relative5, sep as sep5 } from "node:path";
 
 // src/install/host-config.ts
-import { join as join65 } from "node:path";
+import { join as join66 } from "node:path";
 var matching3 = (matcher) => matcher === void 0 ? {} : { matcher };
 var plain2 = (command3, matcher) => ({
   ...matching3(matcher),
@@ -15814,7 +15837,7 @@ var SHELL_AND_FILES = {
   gemini: "^(write_file|replace|run_shell_command)$",
   antigravity: "^(write_file|edit_file|run_command)$"
 };
-var hookCommand = (pluginRoot, file, host) => `node ${JSON.stringify(join65(pluginRoot, "scripts", file))} --host ${host}`;
+var hookCommand = (pluginRoot, file, host) => `node ${JSON.stringify(join66(pluginRoot, "scripts", file))} --host ${host}`;
 var installGroups = (host, pluginRoot) => ({
   [HOST_PLACES[host].event]: ENTRIES[host](
     hookCommand(pluginRoot, "hook.mjs", host),
@@ -15898,19 +15921,19 @@ var createJournal = (root2, write2) => {
         if (before === null) return !attempt(() => rmSync16(file, { force: true })).ok;
         return !attempt(() => write2(file, before)).ok;
       });
-      for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join66(root2, folder)));
+      for (const folder of [...dirs].reverse()) attempt(() => rmdirSync2(join67(root2, folder)));
       return lost.map(({ file }) => inProject(root2, file));
     }
   };
 };
 var makeFolders = (root2, path, journal) => {
   for (const folder of missingDirs(root2, path)) {
-    mkdirSync18(join66(root2, folder));
+    mkdirSync18(join67(root2, folder));
     journal.madeDir(folder);
   }
 };
 var writeOne = (root2, file, { journal, wanted }) => {
-  const absolute = join66(root2, file.path);
+  const absolute = join67(root2, file.path);
   const before = readText(absolute);
   const { text, entry: entry2 } = contentOf2(file, before, wanted);
   makeFolders(root2, file.path, journal);
@@ -15959,7 +15982,7 @@ var installHost = (root2, host, out) => {
 
 // src/install/io/uninstall.ts
 import { rmdirSync as rmdirSync3, rmSync as rmSync17, writeFileSync as writeFileSync13 } from "node:fs";
-import { join as join67 } from "node:path";
+import { join as join68 } from "node:path";
 var putBack = (path, before) => {
   writeFileSync13(path, textValue(before));
 };
@@ -16018,7 +16041,7 @@ var removeSection = (file, { absolute, now: now2, isUnchanged }) => {
   return `${file.path} was edited since install; phaseproof's section was taken out and the rest was kept`;
 };
 var removeOne = (root2, file) => {
-  const absolute = join67(root2, file.path);
+  const absolute = join68(root2, file.path);
   const now2 = readText(absolute);
   if (now2 === null) return `${file.path} was already gone`;
   const found2 = { absolute, now: now2, isUnchanged: sha256(now2) === file["after"] };
@@ -16029,7 +16052,7 @@ var removeOne = (root2, file) => {
 var removeDirs = (root2, record3) => {
   const dirs = field(record3, "dirs");
   for (const folder of Array.isArray(dirs) ? [...dirs].reverse() : []) {
-    attempt(() => rmdirSync3(join67(root2, textValue(folder))));
+    attempt(() => rmdirSync3(join68(root2, textValue(folder))));
   }
 };
 var forget = (root2, host, hosts2) => {
@@ -16642,7 +16665,7 @@ var scopeChanged2 = (facts4) => {
 var CLOSED_WORDS = {
   "no-phase": () => ".phaseproof/state.json cannot be read or has no valid phase number. Run /phaseproof:doctor.",
   "not-approved": ({ phase }) => `phase ${phase} is not approved, so code stays closed. Finish and review the phase docs, then the owner runs /phaseproof:approve ${phase}.`,
-  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again.`,
+  "approval-damaged": ({ phase }) => `.phaseproof/approvals/phase-${phase}.json cannot be read, so code stays closed. The owner puts the file back as it was, or runs /phaseproof:approve ${phase} again, and then only later changes are compared.`,
   blocked: ({ phase }) => `phase ${phase} is blocked after two failed code reviews. The owner decides: fix the scope and re-review it, or run /phaseproof:approve ${phase} to give the builder another round.`,
   "scope-changed": scopeChanged2,
   "config-changed": ({ phase, what }) => `the ${what} in .phaseproof/config.json changed after phase ${phase} was approved. The owner looks at the change and runs /phaseproof:approve ${phase} again.`,

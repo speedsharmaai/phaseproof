@@ -10,22 +10,26 @@ const refuseSpecial = (file: string, found: Stats): void => {
   if (!found.isFile() && !found.isDirectory()) throw new Error(`${file} is not a file`);
 };
 
-export const readFile = (file: string): string => {
-  refuseSpecial(file, statSync(file));
+// Throws for a file above the limit, before any of it is in memory.
+export const readFile = (file: string, maxBytes = Infinity): string => {
+  const found = statSync(file);
+  refuseSpecial(file, found);
+  if (found.size > maxBytes) throw new Error(`${file} is too long`);
   return readFileSync(file, 'utf8');
 };
 
 export const readText = (file: string): string | null => readOrDefault(() => readFile(file), null);
+
+export const isOver = (file: string, bytes: number): boolean =>
+  readOrDefault(() => statSync(file).size > bytes, false);
 
 // What a person or an agent writes is kilobytes. Parsing cannot be interrupted, and a hook has
 // seconds to answer.
 const MAX_WRITTEN = 30_000_000;
 
 // Throws for a file that is too long, or nested too deep to be walked.
-export const loadJson = (file: string, maxLength = MAX_WRITTEN): unknown => {
-  const text = readFile(file);
-  if (text.length > maxLength) throw new Error('too long');
-  const value = parseJson(text);
+export const loadJson = (file: string, maxBytes = MAX_WRITTEN): unknown => {
+  const value = parseJson(readFile(file, maxBytes));
   if (isTooDeep(value)) throw new Error('nested too deep');
   return value;
 };

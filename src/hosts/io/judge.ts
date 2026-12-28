@@ -15,8 +15,14 @@ export const judge = (call: Call): Judged => {
   return { allow: false, reason: reasonFor(verdict.refusal, call.host ?? 'claude') };
 };
 
-// Why code is closed, for the reports and commands that say so.
-export const closedReason = (root: string): string | null => {
+// Less than a call gets, because the hook still has to list the project's files after it.
+const CLOSED_MS = 3000;
+
+const closedWords = (root: string): string | null => {
   const closed = closedState(root);
   return closed ? sentence(closed) : null;
 };
+
+// Why code is closed, for the reports and commands that say so.
+export const closedReason = (root: string): string | null =>
+  withinTime(CLOSED_MS, () => closedWords(root), 'it took too long to tell whether code is open.');
