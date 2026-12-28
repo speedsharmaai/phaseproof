@@ -4,31 +4,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  BUILTIN,
-  hostOf,
-  isLocalHost,
-  lastAsked,
-  resolveProviders,
-  reviewsOf,
-  roundsUsed,
-  sees,
-  settingsHash,
-  where,
-} from './internals/phase/index.mjs';
-import {
-  allowProvider,
-  appendLedger,
-  assertWritable,
-  bumpCount,
-  gitAsked,
-  gitCount,
-  ledgerFile,
-  readLedger,
-  reasonOf,
-  removeProvider,
-} from './internals/phase/io/index.mjs';
-import { resolveProgram } from './internals/lib/providers.mjs';
+import { BUILTIN, hostOf, isLocalHost, lastAsked, resolveProviders, reviewsOf, roundsUsed, sees, settingsHash, where } from '../src/phase';
+import { allowProvider, appendLedger, assertWritable, bumpCount, gitAsked, gitCount, ledgerFile, readLedger, reasonOf, removeProvider } from '../src/phase/io';
+import { resolveProgram } from '../src/kernel/io';
 import { git } from './helpers';
 
 const keys = (raw) => resolveProviders(raw).problems.map((problem) => problem.key);

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { approvalFile, blockFile, gateFile, loadConfig, loadState, readJson, runFile } from './internals/lib/project.mjs';
+import { approvalFile, blockFile, gateFile, runFile } from '../src/phase';
+import { loadConfig, loadState } from '../src/phase/io';
+import { readJson } from '../src/kernel/io';
 import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
 
 test('usage without a command, error on an unknown one', (t) => {

@@ -4,15 +4,22 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cliAsync, docPages, gitProject, put, readAll, tempProject } from './helpers';
 import { scenario, simRig } from './sim-run-fake';
-import { decide } from './internals/lib/decide.mjs';
-import { ONLINE_ONLY, ownerAction } from './internals/lib/owner.mjs';
-import { ownerWord } from './internals/lib/words.mjs';
-import { main } from './internals/phaseproof.mjs';
-import { dockerSync, useDocker } from './internals/lib/sim/docker.mjs';
-import { WARNING, composeFile, markInterrupted } from './internals/lib/sim/run.mjs';
-import { addressesFrom, onlineModel, onlineSetup } from './internals/lib/sim/online.mjs';
-import { differences, driftLines, keepCalls, simDrift } from './internals/lib/sim/drift.mjs';
-import { parseRunArgs, runOnce } from './internals/lib/sim/session.mjs';
+import { decide } from './gate-calls';
+import { ONLINE_ONLY, ownerAction } from '../src/gate';
+import { ownerWord } from '../src/gate';
+import { main } from '../src/cli/io/main';
+import { benchOf } from './bench';
+import { keepCalls, manifestOf } from './sim-calls';
+import { WARNING } from '../src/sim';
+import { composeFile, markInterrupted } from '../src/sim/io';
+import { addressesFrom } from '../src/sim';
+import { onlineModel } from '../src/sim';
+import { onlineSetup } from '../src/sim/io';
+import { differences } from '../src/sim';
+import { simDrift } from '../src/sim/io';
+import { driftLines } from '../src/sim';
+import { parseRunArgs } from '../src/sim';
+import { runOnce } from '../src/sim/io';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
@@ -27,41 +34,26 @@ const entry = ({ method = 'POST', url = '/v1/charges', at = 0, status = 201, req
 });
 const CHARGE = { id: 'ch_1', order_id: 'o1', amount_cents: 1001, currency: 'USD', status: 'succeeded', token: 'planted-body-token' };
 
-// Answers what handle() answers and passes every other command to the docker installed below it.
-function over(t, handle) {
-  let restore;
-  const fn = (args) => {
-    const done = handle(args);
-    if (done) return done;
-    restore();
-    try {
-      return dockerSync('.', args);
-    } finally {
-      restore = useDocker(fn);
-    }
-  };
-  restore = useDocker(fn);
-  t.after(() => {
-    restore();
-    useDocker(null);
-  });
-}
+const linesOf = (scenario, api, sealed, online, noise) =>
+  driftLines({ scenario, api, sealed, online }, noise);
 
-function journals(t, journal) {
-  t.after(useDocker((args) => (args.includes('exec') ? ok(JSON.stringify({ requests: journal.now })) : ok())));
-}
+// A bench that answers what handle() answers and hands every other command to the rig's fake.
+const over = (rig, handle) => benchOf((args, options) => handle(args) ?? rig.fn(args, options));
+
+const journals = (journal) =>
+  benchOf((args) => (args.includes('exec') ? ok(JSON.stringify({ requests: journal.now })) : ok()));
 
 // A project with a manifest, and a recorded run per call of record(): what keepCalls kept, hashed into a record the way runOnce writes it.
 function drifting(t, noise = []) {
   const root = tempProject(t);
   put(root, 'sim/sim.json', JSON.stringify({ version: 1, name: 'orders', services: { app: { health: 'healthcheck' } }, door: { app: 3000 }, mocks: MOCKS, noise }));
   const journal = { now: [] };
-  journals(t, journal);
+  const bench = journals(journal);
   const record = (run, { online = false, at, scenarios, sealed = true, commit = 'c1', simHash = 'h1' }) => {
     const dir = join(root, '.phaseproof/cache/sim', run);
     const kept = Object.entries(scenarios).map(([name, entries]) => {
       journal.now = entries;
-      return { name, ok: true, steps: [], calls: keepCalls({ root, manifest: { mocks: MOCKS }, file: 'f.json', dir, secrets: ['planted-env-secret'] }, name) };
+      return { name, ok: true, steps: [], calls: keepCalls({ bench, root, manifest: { mocks: MOCKS }, file: 'f.json', dir, secrets: ['planted-env-secret'] }, name) };
     });
     put(root, `.phaseproof/runs/sim/${run}.json`, JSON.stringify({ run, at, commit, sim: { after: simHash }, ...(online ? { online: { addresses: ENV } } : {}), seal: { end: { sealed } }, scenarios: kept }));
   };
@@ -87,7 +79,7 @@ test('status, value, fault and unpaired differences are each named, and the nois
   assert.deepEqual(differences({ ...mock, status: 200 }, real, rules), ['n: mock 1, real 2']);
   assert.deepEqual(differences({ status: 200, response: { a: '8f14e45f-ceea-467a-9575-0e1a6f4e3b11' } }, { status: 200, response: { a: '11111111-2222-4333-8444-555555555555' } }, new Map([['a', { rule: 'any-id' }]])), []);
   assert.match(differences({ status: 201, response: null }, { status: 200, fault: 'CONNECTION_RESET_BY_PEER', response: null }, new Map())[0], /real CONNECTION_RESET_BY_PEER/);
-  const lines = driftLines('s', 'payments', [{ method: 'POST', path: '/a', status: 200, response: null }], [{ method: 'POST', path: '/b', status: 200, response: null }], []);
+  const lines = linesOf('s', 'payments', [{ method: 'POST', path: '/a', status: 200, response: null }], [{ method: 'POST', path: '/b', status: 200, response: null }], []);
   assert.deepEqual(lines.map((l) => l.text.split(': ').slice(1).join(': ')), ['differs: the sealed run made this call and the online run did not', 'differs: the online run made this call and the sealed run did not']);
 });
 
@@ -133,13 +125,11 @@ test('a key planted in a header, a cookie, the query, the environment or a body 
 test('a journal that is not JSON is recorded as unreadable, and big or deeply nested bodies are skipped, quickly', (t) => {
   const root = tempProject(t);
   const journal = { now: [] };
-  journals(t, journal);
-  const ctx = { root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'cache'), secrets: [] };
-  t.after(useDocker(() => ok('not json')));
+  const ctx = { bench: benchOf(() => ok('not json')), root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'cache'), secrets: [] };
   assert.deepEqual(keepCalls(ctx, 's'), { payments: { error: 'the mock did not return its request journal' } });
-  t.after(useDocker((args) => ok(JSON.stringify({ requests: [entry({ body: { v: 'x'.repeat(1024 * 1024) } }), entry({ body: `${'{"a":'.repeat(1000)}1${'}'.repeat(1000)}` })] }))));
+  const big = benchOf(() => ok(JSON.stringify({ requests: [entry({ body: { v: 'x'.repeat(1024 * 1024) } }), entry({ body: `${'{"a":'.repeat(1000)}1${'}'.repeat(1000)}` })] })));
   const started = Date.now();
-  const kept = keepCalls(ctx, 's');
+  const kept = keepCalls({ ...ctx, bench: big }, 's');
   assert.equal(kept.payments.n, 2);
   assert.ok(Date.now() - started < 5000);
   const calls = JSON.parse(readFileSync(join(ctx.dir, 's', 'calls-payments.json'), 'utf8'));
@@ -159,7 +149,8 @@ test('the addresses come from the variable the app reads, and an unset, odd or k
 
 test('with the network on the model loses the internal flag, and each mock stops serving stubs and passes calls on to the real address', () => {
   const model = { networks: { sealed: { internal: true }, front: {} }, services: { app: { volumes: ['x'] }, redis: {} } };
-  onlineModel(model, { payments: 'https://sandbox.example.com' }, { mocks: MOCKS });
+  const manifest = manifestOf({ mocks: MOCKS });
+  Object.assign(model, onlineModel(model, { payments: 'https://sandbox.example.com' }, manifest));
   assert.deepEqual(model.networks, { sealed: {}, front: {} });
   assert.deepEqual([model.services.app.volumes, model.services.app.command], [undefined, ['--proxy-all', 'https://sandbox.example.com']]);
   assert.deepEqual(model.services.redis, {});
@@ -181,10 +172,11 @@ test('--online prints the addresses and the sentence, waits for the owner to typ
 
 test('an online run is recorded as not sealed and never proof, with the addresses it called, no rendered file left, and its mock calls kept', async (t) => {
   const rig = await simRig(t, { scenarios: { a: scenario([{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health' }]) }, manifest: { mocks: MOCKS } });
-  over(t, (args) => (args.includes('exec') && args.includes('curl') ? ok(JSON.stringify({ requests: [entry({ body: CHARGE })] })) : null));
+  const journal = ok(JSON.stringify({ requests: [entry({ body: CHARGE })] }));
+  const bench = over(rig, (args) => (args.includes('exec') && args.includes('curl') ? journal : null));
   const lines = [];
   const setup = await onlineSetup(rig.root, (l) => lines.push(l), { terminal: () => true, env: ENV, confirm: async () => true });
-  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: setup }, (l) => lines.push(l));
+  const { record } = await runOnce(bench.env(rig.root), { ref: 'head', images: {}, names: [], online: setup }, (l) => lines.push(l));
   assert.deepEqual([record.role, record.counts, record.seal.end.sealed, record.online.addresses], ['online', false, false, { payments: 'http://host.docker.internal:4999' }]);
   assert.match(record.why.join(), /network on: it is not sealed, so it is never proof/);
   assert.equal(record.scenarios[0].calls.payments.n, 1);
@@ -205,10 +197,10 @@ test('sim run --online and sim up --online are owner-only: refused from the agen
   assert.equal(ownerAction('node /p/scripts/phaseproof.mjs sim run order-placed --online'), 'sim run --online');
   assert.equal(ownerWord('phaseproof sim up --online'), '--online');
   const err = [];
-  for (const argv of [['sim', 'run', '--online'], ['sim', 'up', '--online']]) assert.equal(main(argv, { root, out: () => {}, err: (s) => err.push(s), terminal: () => false }), 1, argv.join(' '));
+  for (const argv of [['sim', 'run', '--online'], ['sim', 'up', '--online']]) assert.equal(main(argv, { root, engine: benchOf().engine, out: () => {}, err: (s) => err.push(s), terminal: () => false }), 1, argv.join(' '));
   assert.match(err[0], /sim run --online belongs to the owner and needs a terminal/);
   const lied = [];
-  assert.equal(main(['sim', 'run', '--online'], { root, out: () => {}, err: (s) => lied.push(s), terminal: () => true, env: ENV, confirm: async () => true }), 1, 'an io argument cannot stand in for the terminal, the environment or the prompt');
+  assert.equal(main(['sim', 'run', '--online'], { root, engine: benchOf().engine, out: () => {}, err: (s) => lied.push(s), terminal: () => true, env: ENV, confirm: async () => true }), 1, 'an io argument cannot stand in for the terminal, the environment or the prompt');
   assert.match(lied[0], /needs a terminal/);
 });
 
@@ -216,7 +208,7 @@ test('--online refuses when the address is not in the environment, and goes with
   const rig = await simRig(t, { manifest: { mocks: MOCKS } });
   await assert.rejects(() => onlineSetup(rig.root, () => {}, { terminal: () => true, env: {}, confirm: async () => true }), /PAYMENTS_URL is not set to an address/);
   assert.throws(() => parseRunArgs(['--ref', 'base', '--online']), /--online runs the code as it is/);
-  assert.match((await cliAsync(rig.root, 'sim', 'compare', '--online')).err, /--online runs the code as it is/);
+  assert.match((await rig.bench.cliAsync(rig.root, 'sim', 'compare', '--online')).err, /--online runs the code as it is/);
 });
 
 test('README, PRIVACY.md, the changelog and the skill tell users an online run is the owner\'s, sends real requests, and is never proof', () => {
@@ -233,26 +225,26 @@ const compose = (rig) => composeFile(rig.root);
 test('the online compose model, which holds resolved keys, is created 0600 from its first byte and is gone after a pass, a failed up, an interrupt and sim down', async (t) => {
   const rig = await simRig(t, { manifest: { mocks: MOCKS } });
   const modes = [];
-  over(t, (args) => {
+  const bench = over(rig, (args) => {
     if (args.includes('create')) {
       modes.push(statSync(compose(rig)).mode & 0o777);
       assert.match(JSON.parse(readFileSync(join(rig.root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')).run, /^phase-01-(online|after)-/, 'a record with this run\'s id exists before anything is built');
     }
     return null;
   });
-  await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
+  await runOnce(bench.env(rig.root), { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
   const POSIX_MODES = process.platform !== 'win32';
   if (POSIX_MODES) assert.deepEqual(modes, [0o600], 'not readable by anyone else when docker compose first reads it');
-  await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  await runOnce(bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {});
   if (POSIX_MODES) assert.deepEqual(modes, [0o600, 0o600], 'a sealed run writes it 0600 too');
   assert.equal(existsSync(compose(rig)), false);
   rig.failOn = /create/;
   const setup = await online(rig);
-  await assert.rejects(() => runOnce(rig.root, { ref: 'head', images: {}, names: [], online: setup }, () => {}), /could not create the simulation/);
+  await assert.rejects(() => runOnce(bench.env(rig.root), { ref: 'head', images: {}, names: [], online: setup }, () => {}), /could not create the simulation/);
   assert.equal(existsSync(compose(rig)), false, 'a failed up leaves no file');
   rig.failOn = null;
   put(rig.root, '.phaseproof/cache/phase-01-sim.compose.json', '{}');
-  assert.equal((await cliAsync(rig.root, 'sim', 'down')).code, 0);
+  assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'down')).code, 0);
   assert.equal(existsSync(compose(rig)), false, 'sim down removes it');
 });
 
@@ -270,16 +262,16 @@ for (const [signal, expected] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 
     process.emit(signal, signal);
     leftBehind = existsSync(compose(rig));
   };
-  await runOnce(rig.root, { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
+  await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [], online: await online(rig) }, () => {});
   assert.equal(code, expected);
   assert.equal(leftBehind, false);
-  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /last run: interrupted at \d{4}-/);
+  assert.match((await rig.bench.cliAsync(rig.root, 'sim', 'status')).out, /last run: interrupted at \d{4}-/);
 });
 
 test('drift on a journal of tens of thousands of calls stays linear, and its output is one line per call', () => {
   const calls = (n, extra) => Array.from({ length: n }, (_, i) => ({ method: 'POST', path: i % 2 ? '/v1/charges' : `/v1/charges/ch_${String(i).padStart(24, '0')}`, status: 201, response: { id: i, ...extra } }));
   const started = Date.now();
-  const lines = driftLines('s', 'payments', calls(40000, {}), calls(40000, { amount: 1 }), []);
+  const lines = linesOf('s', 'payments', calls(40000, {}), calls(40000, { amount: 1 }), []);
   assert.equal(lines.length, 40000);
   assert.ok(lines.every((l) => !l.same));
   assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
@@ -287,14 +279,14 @@ test('drift on a journal of tens of thousands of calls stays linear, and its out
 
 test('keeping a journal of about 1 MB is quick, and a noise rule applies only to its own API and its top-level field', (t) => {
   const root = tempProject(t);
-  t.after(useDocker(() => ok(JSON.stringify({ requests: Array.from({ length: 4000 }, (_, i) => entry({ at: i, body: { id: i, note: 'x'.repeat(120) } })) }))));
+  const bench = benchOf(() => ok(JSON.stringify({ requests: Array.from({ length: 4000 }, (_, i) => entry({ at: i, body: { id: i, note: 'x'.repeat(120) } })) })));
   const started = Date.now();
-  const kept = keepCalls({ root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
+  const kept = keepCalls({ bench, root, manifest: { mocks: MOCKS }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
   assert.equal(kept.payments.n, 4000);
   assert.ok(Date.now() - started < 5000);
   const call = (response) => [{ method: 'GET', path: '/x', status: 200, response }];
   const rule = (capture, field) => [{ scenario: 's', capture, field, rule: 'ignore' }];
-  const text = (noise) => driftLines('s', 'payments', call({ a: 1, inner: { a: 1 } }), call({ a: 2, inner: { a: 2 } }), noise)[0].text;
+  const text = (noise) => linesOf('s', 'payments', call({ a: 1, inner: { a: 1 } }), call({ a: 2, inner: { a: 2 } }), noise)[0].text;
   assert.match(text(rule('payments', 'a')), /inner\.a: mock 1, real 2/, 'the top-level field is ignored, the same name deeper is not');
   assert.match(text(rule('shipping', 'a')), /; a: mock 1, real 2|differs: a: mock 1/, 'another API\'s rule does not apply');
 });

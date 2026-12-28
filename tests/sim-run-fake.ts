@@ -3,10 +3,10 @@
 import { createServer } from 'node:http';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cli, commitAll, git, gitProject, put, tempProject } from './helpers';
+import { commitAll, git, gitProject, put, tempProject } from './helpers';
 import { MANIFEST, clone, fakeDocker } from './sim-fake';
-import { useDocker } from './internals/lib/sim/docker.mjs';
-import { projectName } from './internals/lib/sim/compose.mjs';
+import { benchOf } from './bench';
+import { projectName } from '../src/sim/io';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 export const request = (path, extra = {}) => ({ kind: 'request', says: 'Ask.', method: 'GET', path, ...extra });
@@ -14,7 +14,7 @@ export const scenario = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: 
 export const HEALTH = scenario([request('/health', { expect: { status: 200 }, capture: { name: 'health', pick: { code: 'status' } } })]);
 
 // door(req, state): the reply of the stand-in door. state.created counts `compose create` calls, so it says which run this is.
-export async function simRig(t, { scenarios = { health: HEALTH }, door, approve = true, manifest = {}, scope = '', link = false, files = {}, fakeOptions = {} } = {}) {
+export async function simRig(t, { scenarios = { health: HEALTH }, door, approve = true, manifest = {}, scope = '', link = false, files = {}, fakeOptions = {}, wrap } = {}) {
   const main = gitProject(t);
   let root = main;
   put(root, 'src/a.js', 'one\n');
@@ -60,9 +60,10 @@ export async function simRig(t, { scenarios = { health: HEALTH }, door, approve 
     return fake.fn(args);
   };
   state.fn = fn;
-  t.after(useDocker(fn));
+  const bench = benchOf(wrap ? wrap(fn, root, () => bench.stopper.signal()) : fn);
+  Object.assign(state, { bench });
   if (approve) {
-    const r = cli(root, 'approve', '01');
+    const r = bench.cli(root, 'approve', '01');
     if (r.code !== 0) throw new Error(r.err);
   }
   return state;

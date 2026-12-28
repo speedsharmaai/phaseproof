@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { respond } from './internals/hook.mjs';
+import { respond } from '../src/cli/io/pre-tool';
 import { cli, tempProject } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));

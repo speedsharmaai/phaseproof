@@ -4,21 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from 
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  ensureLine,
-  exactCase,
-  gitHead,
-  isDirectory,
-  linkedPath,
-  readGit,
-  readJson,
-  readText,
-  realOf,
-  toProjectPath,
-  writeJson,
-  writeTarget,
-  writeText,
-} from './internals/kernel/io/index.mjs';
+import { ensureLine, exactCase, gitHead, isDirectory, linkedPath, readGit, readJson, readText, realOf, toProjectPath, writeJson, writeTarget, writeText } from '../src/kernel/io';
 import { git } from './helpers';
 
 // The native form, as the code uses: on Windows only that one writes out a short name such as RUNNER~1.

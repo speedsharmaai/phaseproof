@@ -3,21 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { approvedProject, put, tempProject } from './helpers';
-import {
-  addedKeys,
-  codexGroups,
-  hasGroup,
-  hooksAt,
-  installGroups,
-  installHost,
-  isSameAsBefore,
-  mergeHooks,
-  missingDirs,
-  pathTo,
-  problemWith,
-  removeGroups,
-  uninstallHost,
-} from './internals/install/index.mjs';
+import { addedKeys, hasGroup, hooksAt, isSameAsBefore, mergeHooks, pathTo, removeGroups } from '../src/install/merge';
+import { codexGroups, installGroups } from '../src/install/host-config';
+import { installHost, uninstallHost } from '../src/install/io';
+import { missingDirs, problemWith } from '../src/install/io/paths';
 
 const spec = { at: ['hooks'], base: { version: 1 } };
 const groups = { preToolUse: { type: 'command' } };

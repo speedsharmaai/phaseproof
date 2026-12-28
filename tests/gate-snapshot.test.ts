@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { blobHashes } from './internals/gate/blobs.mjs';
-import { statusPaths } from './internals/gate/git-output.mjs';
-import { codePaths, isExpired, isSame, isSnapshotName, MAX_HASHED_BYTES, recordedEntry, snapshotName, withinBudget } from './internals/gate/snapshot.mjs';
-import { describeViolation, ownerNotice } from './internals/hosts/report-words.mjs';
+import { blobHashes } from '../src/gate/blobs';
+import { statusPaths } from '../src/gate/git-output';
+import { codePaths, isExpired, isSame, isSnapshotName, MAX_HASHED_BYTES, recordedEntry, snapshotName, withinBudget } from '../src/gate/snapshot';
+import { describeViolation, ownerNotice } from '../src/hosts/report-words';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 

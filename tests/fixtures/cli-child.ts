@@ -4,9 +4,9 @@
 import { appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { main } from '../internals/phaseproof.mjs';
-import { useDocker } from '../internals/lib/sim/docker.mjs';
-import { projectName } from '../internals/lib/sim/compose.mjs';
+import { main } from '../../src/cli/io/main';
+import { benchOf } from '../bench';
+import { projectName } from '../../src/sim/io';
 import { fakeDocker } from '../sim-fake';
 import { browserFake, renameApp } from '../sim-browser-fake';
 
@@ -21,11 +21,12 @@ const base = fakeDocker({ project: projectName(root), mutate: process.env.FAKE_B
   containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door').NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: String(server.address().port) }] };
 } });
 // FAKE_BROWSER=container: the browser's docker commands too, with a `start -a` that ends only when the run is stopped.
-const more = process.env.FAKE_BROWSER === 'container' ? browserFake(base.fn, root, { hangUntilAbort: true }).fn : process.env.FAKE_BROWSER === 'pull' ? browserFake(base.fn, root, { absent: true, note: log }).fn : base.fn;
+const signal = () => bench.stopper.signal();
+const more = process.env.FAKE_BROWSER === 'container' ? browserFake(base.fn, root, { signal, hangUntilAbort: true }).fn : process.env.FAKE_BROWSER === 'pull' ? browserFake(base.fn, root, { signal, absent: true, note: log }).fn : base.fn;
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const build = { context: root, dockerfile: 'Dockerfile' };
 let sent = false;
-useDocker((args, options) => {
+const bench = benchOf((args, options) => {
   const line = args.join(' ');
   log(line);
   // Ctrl-C landing while the end-of-run cleanup runs without yielding: the signal is queued until the main path next yields.
@@ -38,5 +39,5 @@ useDocker((args, options) => {
   if (args[0] === 'compose' && args.includes('create')) return new Promise((done) => setTimeout(() => (log('create settled'), done(base.fn(args))), Number(createMs)));
   return more(args, options);
 });
-process.exitCode = await main(argv, { root, out: (s) => console.log(s), err: (s) => console.error(s) });
+process.exitCode = await main(argv, { root, engine: bench.engine, out: (s) => console.log(s), err: (s) => console.error(s) });
 server.close();

@@ -3,16 +3,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fieldsOf, fileAt, parseMessage } from './internals/hosts/call.mjs';
-import { CLOSED_WORDS } from './internals/hosts/closed-words.mjs';
-import { HOSTS, hostArg } from './internals/hosts/index.mjs';
-import { closedReason, judge } from './internals/hosts/judge.mjs';
-import { decide } from './internals/lib/decide.mjs';
-import { neutral, parseArgs, say } from './internals/hosts/neutral.mjs';
-import { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken } from './internals/hosts/promise.mjs';
-import { reasonFor, sentence } from './internals/hosts/wording.mjs';
-import { run } from './internals/hook.mjs';
-import { initSim, simInit } from './internals/lib/sim/init.mjs';
+import { fieldsOf, fileAt, parseMessage } from '../src/hosts/call';
+import { CLOSED_WORDS } from '../src/hosts/closed-words';
+import { HOSTS, hostArg } from '../src/hosts';
+import { closedReason, judge } from '../src/hosts/io/judge';
+import { decide } from './gate-calls';
+import { neutral, parseArgs, say } from '../src/hosts/neutral';
+import { ALLOWED, allowWhenBroken, SILENT, silentWhenBroken } from '../src/hosts/promise';
+import { reasonFor, sentence } from '../src/hosts/wording';
+import { run } from '../src/cli/io/pre-tool';
+import { benchOf } from './bench';
+import { initSim, simInit } from './sim-calls';
 import { approvedProject, cli, put, tempProject } from './helpers';
 
 const NAMES = ['claude', 'codex', 'copilot', 'gemini', 'antigravity'];
@@ -181,6 +182,6 @@ test('judge and closedReason answer in words, and the old decide call still does
 test('sim init answers the reason as data, and words it for the old call', (t) => {
   const root = project(t);
   const reason = { kind: 'not-approved', facts: { phase: '01' } };
-  assert.deepEqual(initSim(root, [], assert.fail), reason);
-  assert.throws(() => simInit(root, [], assert.fail), { message: sentence(reason) });
+  assert.deepEqual(initSim(benchOf(), root, [], assert.fail), reason);
+  assert.throws(() => simInit(benchOf(), root, [], assert.fail), { message: sentence(reason) });
 });

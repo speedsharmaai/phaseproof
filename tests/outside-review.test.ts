@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, statSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { respond } from './internals/hook.mjs';
-import { allowFile, ledgerFile, readLedger } from './internals/lib/providers.mjs';
-import { ppPath, readJson, writeJson } from './internals/lib/project.mjs';
+import { respond } from '../src/cli/io/pre-tool';
+import { allowFile, ledgerFile, readLedger } from '../src/phase/io';
+import { ppPath } from '../src/phase';
+import { readJson, writeJson } from '../src/kernel/io';
 import { cli, cliAsync, commitAll, FAIL, fakeTool, git, gitProject, isGone, PASS, put, readAll, replyServer, tempProject } from './helpers';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};

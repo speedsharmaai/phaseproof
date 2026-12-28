@@ -1,21 +1,21 @@
 // What each source of the stack map reads out of the text of a file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canon, serviceOfImage } from './internals/stack/canon.mjs';
-import { foldersOver, folderOf, isRelated, isWithin } from './internals/stack/folders.mjs';
-import { isConfig, isDevRequirements, isEnvFile, isTestPath, manifestKind, sourceEcosystem } from './internals/stack/names.mjs';
-import { configFinding } from './internals/stack/sources/config.mjs';
-import { declaring, envKeys, appNames } from './internals/stack/sources/declared.mjs';
-import { composeFinding, helmFinding, kubeFinding } from './internals/stack/sources/deploy.mjs';
-import { envFinding, specFinding } from './internals/stack/sources/described.mjs';
-import { importPattern, pipModule } from './internals/stack/sources/import-lines.mjs';
-import { isReadWhole, manifestFinding } from './internals/stack/sources/manifest.mjs';
-import { pythonImports } from './internals/stack/sources/python-imports.mjs';
-import { withoutStrings } from './internals/stack/sources/python-strings.mjs';
-import { bundlerLine, importLines, wordsOf } from './internals/stack/sources/search.mjs';
-import { foundImport, hasUnusedKey, indexKeys, newSeen, noteUses } from './internals/stack/sources/seen.mjs';
-import { importedAs, kindOf, packageKey, serviceNamed } from './internals/stack/table.mjs';
-import { capLines, capText, decode } from './internals/stack/text.mjs';
+import { canon, serviceOfImage } from '../src/stack/canon';
+import { foldersOver, folderOf, isRelated, isWithin } from '../src/stack/folders';
+import { isConfig, isDevRequirements, isEnvFile, isTestPath, manifestKind, sourceEcosystem } from '../src/stack/names';
+import { configFinding } from '../src/stack/sources/config';
+import { declaring, envKeys, appNames } from '../src/stack/sources/declared';
+import { composeFinding, helmFinding, kubeFinding } from '../src/stack/sources/deploy';
+import { envFinding, specFinding } from '../src/stack/sources/described';
+import { importPattern, pipModule } from '../src/stack/sources/import-lines';
+import { isReadWhole, manifestFinding } from '../src/stack/sources/manifest';
+import { pythonImports } from '../src/stack/sources/python-imports';
+import { withoutStrings } from '../src/stack/sources/python-strings';
+import { bundlerLine, importLines, wordsOf } from '../src/stack/sources/search';
+import { foundImport, hasUnusedKey, indexKeys, newSeen, noteUses } from '../src/stack/sources/seen';
+import { importedAs, kindOf, packageKey, serviceNamed } from '../src/stack/table';
+import { capLines, capText, decode } from '../src/stack/text';
 
 const dep = (pkg, line = 1, more = {}) => ({ pkg, line, ...more });
 const manifest = (folder, deps, more = {}) => ({

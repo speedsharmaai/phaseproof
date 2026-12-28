@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ppPath, readJson, writeJson } from './internals/lib/project.mjs';
+import { ppPath } from '../src/phase';
+import { readJson, writeJson } from '../src/kernel/io';
 import { cli, cliAsync, fakeTool, gitProject, put } from './helpers';
 
 const guide = readFileSync(new URL('../docs/guide/other-tools.md', import.meta.url), 'utf8');

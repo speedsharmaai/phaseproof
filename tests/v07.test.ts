@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { doctor } from './internals/lib/doctor.mjs';
-import { historyFile, readHistory, recordHistory } from './internals/lib/history.mjs';
-import { report } from './internals/lib/report.mjs';
-import { respond as post } from './internals/post.mjs';
+import { doctor } from '../src/install/io';
+import { historyFile, readHistory, recordHistory } from '../src/reviews/io';
+import { report } from '../src/reviews/io';
+import { respond as post } from '../src/cli/io/post-tool';
 import { cli, FAIL, PASS, put, tempProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

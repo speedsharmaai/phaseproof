@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SOURCE_ROOT } from './internals/paths.mjs';
+import { SOURCE_ROOT } from './places';
 
 test('the hosts table imports nothing, so the website build can load it with plain Node', () => {
   const source = readFileSync(new URL(`../${SOURCE_ROOT}/install/hosts.ts`, import.meta.url), 'utf8');

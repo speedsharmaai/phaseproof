@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvedProject, cliAsync, put } from './helpers';
 import { MANIFEST, fakeDocker, recorded } from './sim-fake';
-import { useDocker } from './internals/lib/sim/docker.mjs';
-import { DOOR_DIGEST, doorSpec, projectName } from './internals/lib/sim/compose.mjs';
-import { judgeSeal, probeProblems, reasonText, runProbe } from './internals/lib/sim/seal.mjs';
+import { benchOf } from './bench';
+import { DOOR_DIGEST, doorSpec } from '../src/sim';
+import { projectName } from '../src/sim/io';
+import { probeProblems, reasonText } from '../src/sim';
+import { runProbe } from '../src/sim/io';
+import { judgeSeal } from './sim-calls';
 
 const door = doorSpec({ app: 3000 });
 const PROJECT = 'pp-sim-0281ab21';
@@ -158,13 +161,8 @@ test('the probe passes only when all four are blocked and its control got throug
 
 test('the probe runs in a throwaway container on the sealed network alone, with a name of its own', async () => {
   const fake = fakeDocker();
-  const restore = useDocker(fake.fn);
-  try {
-    const { results } = await runProbe('/', { project: 'pp-sim-0281ab21', hostPort: 34567, doorPort: 3000 });
-    assert.equal(results.control, 'open');
-  } finally {
-    restore();
-  }
+  const { results } = await runProbe(benchOf(fake.fn).docker('/'), { project: 'pp-sim-0281ab21', hostPort: 34567, doorPort: 3000 });
+  assert.equal(results.control, 'open');
   const run = fake.calls.find((c) => c.startsWith('run '));
   assert.match(run, /--rm --name pp-sim-0281ab21-probe --network pp-sim-0281ab21_sealed --add-host host\.docker\.internal:host-gateway --entrypoint sh curlimages\/curl:8\.24\.0/);
   assert.equal(run.split(' --network ').length, 2);
@@ -175,9 +173,7 @@ async function up(t, { mutate, ...opts } = {}) {
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
   const fake = fakeDocker({ project: projectName(root), mutate, ...opts });
-  const restore = useDocker(fake.fn);
-  t.after(restore);
-  const r = await cliAsync(root, 'sim', 'up');
+  const r = await benchOf(fake.fn).cliAsync(root, 'sim', 'up');
   const record = existsSync(join(root, '.phaseproof/runs/phase-01-sim.json')) ? JSON.parse(readFileSync(join(root, '.phaseproof/runs/phase-01-sim.json'), 'utf8')) : null;
   return { root, fake, r, record };
 }

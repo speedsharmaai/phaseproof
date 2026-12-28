@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { main } from './internals/phaseproof.mjs';
+import { benchOf } from './bench';
 
 export function tempProject(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-')));
@@ -19,12 +19,7 @@ export function put(root, rel, text = '') {
   return file;
 }
 
-export function cli(root, ...argv) {
-  const out = [];
-  const err = [];
-  const code = main(argv, { root, out: (s) => out.push(s), err: (s) => err.push(s) });
-  return { code, out: out.join('\n'), err: err.join('\n') };
-}
+export const cli = (root, ...argv) => benchOf().cli(root, ...argv);
 
 export const PASS = 'VERDICT: PASS\n\n## Findings\n- [minor] README.md:3 typo\n';
 export const FAIL = 'VERDICT: FAIL\n\n## Findings\n- [blocker] src/a.js:10 no test\n';
@@ -39,12 +34,7 @@ export function approvedProject(t, checks = ['node -e "process.exit(0)"']) {
   return root;
 }
 
-export async function cliAsync(root, ...argv) {
-  const out = [];
-  const err = [];
-  const code = await main(argv, { root, out: (s) => out.push(s), err: (s) => err.push(s) });
-  return { code, out: out.join('\n'), err: err.join('\n') };
-}
+export const cliAsync = (root, ...argv) => benchOf().cliAsync(root, ...argv);
 
 export function git(root, ...args) {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });

@@ -2,9 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
-import { BUILTIN, allowState, loadProviders, readAllowed, resolveProviders, resolveProgram, settingsHash } from './internals/lib/providers.mjs';
-import { configHash, ppPath, readJson, writeJson } from './internals/lib/project.mjs';
-import { loadRoles, resolveRoles, signedRoles } from './internals/lib/roles.mjs';
+import { BUILTIN, resolveProviders, settingsHash } from '../src/phase';
+import { allowState, loadProviders, readAllowed } from '../src/phase/io';
+import { resolveProgram } from '../src/kernel/io';
+import { configHash } from '../src/phase/io';
+import { ppPath } from '../src/phase';
+import { readJson, writeJson } from '../src/kernel/io';
+import { loadRoles } from '../src/phase/io';
+import { resolveRoles, signedRoles } from '../src/phase';
 import { cli, gitProject, tempProject } from './helpers';
 
 const posix = process.platform === 'win32' ? { skip: 'the PATH tool is a shell script' } : {};

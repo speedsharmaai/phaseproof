@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { decide } from './internals/lib/decide.mjs';
-import { judgeProof, proofFile } from './internals/lib/proof/record.mjs';
-import { fingerprintOf } from './internals/lib/drift.mjs';
-import { simHash, sha256 } from './internals/lib/project.mjs';
+import { decide } from './gate-calls';
+import { judgeProof, proofFile } from '../src/proof/io/record';
+import { fingerprintOf } from './gate-calls';
+import { simHash } from '../src/phase';
+import { sha256 } from '../src/kernel';
 import { PASS, approvedProject, cli, commitAll, git, gitProject, put } from './helpers';
 import { PROOF, ask, proof, proofRig } from './proof-rig';
-import { CLI_CHILD } from './internals/paths.mjs';
+import { CLI_CHILD } from './places';
 
 const review = (root) => put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
 // The hook records what a saved review saw; a test says so itself by writing the review again after an edit.
@@ -44,7 +45,7 @@ test('required and missing refuses; a passing, sealed and fresh proof allows; wr
   const passed = gate(rig.root);
   assert.equal(passed.code, 0, passed.err);
   assert.match(passed.out, /gate: PASS/);
-  assert.equal(cli(rig.root, 'gate', '1').code, 0, 'the phase spelled "1" is the same phase');
+  assert.equal(rig.bench.cli(rig.root, 'gate', '1').code, 0, 'the phase spelled "1" is the same phase');
 
   const record = read(rig.root);
   assert.deepEqual([record.result, record.sealed, record.runs.length, record.problems], ['pass', { containers: true, browser: null }, 3, []]);
@@ -115,7 +116,7 @@ test('a record from an online run refuses "not sealed", from a host browser "bro
 
 test('approving again after the run asks for a fresh proof run', async (t) => {
   const rig = await proven(t);
-  assert.equal(cli(rig.root, 'approve', '01').code, 0);
+  assert.equal(rig.bench.cli(rig.root, 'approve', '01').code, 0);
   const r = gate(rig.root);
   assert.match(r.err, /approved again after the proof run/);
   assert.equal((await proof(rig)).code, 0);

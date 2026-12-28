@@ -1,19 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULTS,
-  describeRole,
-  differsFromDefaults,
-  formatRoles,
-  PRESETS,
-  resolveRoles,
-  roleForAgent,
-  ROLES,
-  signedRoles,
-  signedRow,
-  weakReviewerNote,
-  weakReviewers,
-} from './internals/phase/index.mjs';
+import { DEFAULTS, describeRole, differsFromDefaults, formatRoles, PRESETS, resolveRoles, roleForAgent, ROLES, signedRoles, signedRow, weakReviewerNote, weakReviewers } from '../src/phase';
 
 const rowOf = (section, role) => section.table.find((row) => row.role === role);
 const keys = (section) => section.problems.map((problem) => problem.key);

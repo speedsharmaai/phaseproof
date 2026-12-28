@@ -5,25 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { respond } from './internals/hook.mjs';
-import { doctor } from './internals/lib/doctor.mjs';
-import { readHistory, recordHistory } from './internals/lib/history.mjs';
-import { configChanged, configHash, loadConfig, ppPath, readJson, writeJson } from './internals/lib/project.mjs';
-import {
-  DEFAULTS,
-  EFFORTS,
-  MODELS,
-  PRESETS,
-  ROLES,
-  appliedFor,
-  differsFromDefaults,
-  formatRoles,
-  loadRoles,
-  resolveRoles,
-  roleCall,
-  roleForAgent,
-  weakReviewerNote,
-} from './internals/lib/roles.mjs';
+import { respond } from '../src/cli/io/pre-tool';
+import { doctor } from '../src/install/io';
+import { readHistory, recordHistory } from '../src/reviews/io';
+import { configChanged, configHash, loadConfig } from '../src/phase/io';
+import { ppPath } from '../src/phase';
+import { readJson, writeJson } from '../src/kernel/io';
+import { DEFAULTS, EFFORTS, MODELS, PRESETS, ROLES, differsFromDefaults, formatRoles, resolveRoles, roleForAgent, weakReviewerNote } from '../src/phase';
+import { appliedFor, loadRoles, roleCall } from '../src/phase/io';
 import { approvedProject, cli, PASS, put, tempProject } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));

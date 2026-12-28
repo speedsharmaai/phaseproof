@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanStack } from './internals/lib/stack.mjs';
-import { Unreadable, entry, items, parseDocs, parseYaml, scalar, value } from './internals/lib/stack-yaml.mjs';
-import { readCompose } from './internals/lib/stack-read.mjs';
+import { scanStack } from './stack-calls';
+import { Unreadable, entry, items, parseDocs, parseYaml, scalar, value } from '../src/stack';
+import { readCompose as compose } from '../src/stack';
+import { reading } from './stack-calls';
+
+const readCompose = reading(compose);
 import { cli, put, readAll, tempProject } from './helpers';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

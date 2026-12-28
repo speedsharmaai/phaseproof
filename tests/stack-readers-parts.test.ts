@@ -1,24 +1,24 @@
 // The manifest, deployment and spec readers of the stack map, one part at a time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mirrored, wordBefore } from './internals/stack/readers/backwards.mjs';
-import { readCompose } from './internals/stack/readers/compose.mjs';
-import { readEnv } from './internals/stack/readers/env.mjs';
-import { gemOf, groupNames, isEnd } from './internals/stack/readers/gem-lines.mjs';
-import { readGemfile } from './internals/stack/readers/gemfile.mjs';
-import { readGoMod } from './internals/stack/readers/go-mod.mjs';
-import { gradlePieces } from './internals/stack/readers/gradle-pieces.mjs';
-import { readGradle } from './internals/stack/readers/gradle.mjs';
-import { readComposer, readNpm, sectionsOf } from './internals/stack/readers/package-json.mjs';
-import { pipName } from './internals/stack/readers/pip-name.mjs';
-import { readPom } from './internals/stack/readers/pom.mjs';
-import { readPyproject } from './internals/stack/readers/pyproject.mjs';
-import { problemAt, readDocuments } from './internals/stack/readers/read.mjs';
-import { readRequirements } from './internals/stack/readers/requirements.mjs';
-import { readSpec } from './internals/stack/readers/spec.mjs';
-import { bracketDepth, quotedStrings, tableHead } from './internals/stack/readers/toml.mjs';
-import { readHelm, readKube } from './internals/stack/readers/workloads.mjs';
-import { xmlPieces } from './internals/stack/readers/xml.mjs';
+import { mirrored, wordBefore } from '../src/stack/readers/backwards';
+import { readCompose } from '../src/stack/readers/compose';
+import { readEnv } from '../src/stack/readers/env';
+import { gemOf, groupNames, isEnd } from '../src/stack/readers/gem-lines';
+import { readGemfile } from '../src/stack/readers/gemfile';
+import { readGoMod } from '../src/stack/readers/go-mod';
+import { gradlePieces } from '../src/stack/readers/gradle-pieces';
+import { readGradle } from '../src/stack/readers/gradle';
+import { readComposer, readNpm, sectionsOf } from '../src/stack/readers/package-json';
+import { pipName } from '../src/stack/readers/pip-name';
+import { readPom } from '../src/stack/readers/pom';
+import { readPyproject } from '../src/stack/readers/pyproject';
+import { problemAt, readDocuments } from '../src/stack/readers/read';
+import { readRequirements } from '../src/stack/readers/requirements';
+import { readSpec } from '../src/stack/readers/spec';
+import { bracketDepth, quotedStrings, tableHead } from '../src/stack/readers/toml';
+import { readHelm, readKube } from '../src/stack/readers/workloads';
+import { xmlPieces } from '../src/stack/readers/xml';
 
 const names = ({ value }) => value.deps.map((dep) => `${dep.pkg}:${dep.line}`);
 

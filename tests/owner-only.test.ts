@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decide } from './internals/lib/decide.mjs';
-import { OWNER_ONLY, ownerAction } from './internals/lib/owner.mjs';
+import { decide } from './gate-calls';
+import { OWNER_ONLY, ownerAction } from '../src/gate';
 import { cli, docPages, tempProject } from './helpers';
-import { SOURCE_DIRS } from './internals/paths.mjs';
+import { SOURCE_DIRS } from './places';
 
 const bash = (root, command) => decide({ root, toolName: 'Bash', toolInput: { command } });
 const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, file) } });

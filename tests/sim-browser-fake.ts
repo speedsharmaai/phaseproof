@@ -3,8 +3,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { projectName } from './internals/lib/sim/compose.mjs';
-import { abortSignal } from './internals/lib/sim/signals.mjs';
+import { projectName } from '../src/sim/io';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/browser-inspect.json', import.meta.url));
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
@@ -22,7 +21,7 @@ export const renameApp = ({ containers }) => {
   }
 };
 
-// base(args, options) is the fake of the rest; the result is a function to give to useDocker, and the state of the browser container.
+// base(args, options) is the fake of the rest; the result is a fake for a bench, and the state of the browser container.
 export function browserFake(base, root, o = {}) {
   const project = projectName(root);
   const box = { made: false, name: null, args: null, refs: [], order: [], builds: [] };
@@ -66,16 +65,16 @@ export function browserFake(base, root, o = {}) {
     }
     if (a === 'start' && b === '-a') {
       box.started = true;
-      box.startTimeout = options?.timeout;
+      box.startTimeout = options?.timeoutMs;
       if (o.cut) return Promise.resolve({ status: 137, stdout: '', stderr: '', cut: o.cut });
-      if (o.hang) return new Promise((done) => setTimeout(() => done({ status: 137, stdout: '', stderr: '', cut: 'timeout' }), options.timeout));
+      if (o.hang) return new Promise((done) => setTimeout(() => done({ status: 137, stdout: '', stderr: '', cut: 'timeout' }), options.timeoutMs));
       // What docker does when it is stopped: the client dies and the container goes on.
-      if (o.hangUntilAbort) return new Promise((done) => abortSignal().addEventListener('abort', () => done({ status: 130, stdout: '', stderr: '' }), { once: true }));
+      if (o.hangUntilAbort) return new Promise((done) => o.signal().addEventListener('abort', () => done({ status: 130, stdout: '', stderr: '' }), { once: true }));
       return Promise.resolve({ status: o.exit ?? 0, stdout: 'running 1 test\n', stderr: o.exit ? 'Error: boom' : '' });
     }
     if (a === 'pull') {
       box.pulls = (box.pulls ?? 0) + 1;
-      return new Promise((done) => abortSignal().addEventListener('abort', () => (o.note?.('pull aborted'), done({ status: 130, stdout: '', stderr: '' })), { once: true }));
+      return new Promise((done) => o.signal().addEventListener('abort', () => (o.note?.('pull aborted'), done({ status: 130, stdout: '', stderr: '' })), { once: true }));
     }
     if (a === 'kill') return (box.killed = true, ok());
     if (a === 'rm' && (args.includes(box.name) || args.includes('id-browser'))) box.made = false;

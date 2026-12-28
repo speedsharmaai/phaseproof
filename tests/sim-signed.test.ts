@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { decide } from './internals/lib/decide.mjs';
-import { changedSim, simDigests, simHash } from './internals/lib/project.mjs';
-import { fingerprintOf } from './internals/lib/drift.mjs';
-import { writeProof } from './internals/lib/proof/record.mjs';
-import { useDocker } from './internals/lib/sim/docker.mjs';
+import { decide } from './gate-calls';
+import { changedSim, simDigests } from '../src/phase/io';
+import { simHash } from '../src/phase';
+import { fingerprintOf } from './gate-calls';
+import { writeProof } from '../src/proof/io/record';
+import { benchOf } from './bench';
 import { cli, cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers';
 import { HEALTH } from './sim-run-fake';
 import { MANIFEST, clone } from './sim-fake';
@@ -14,7 +15,7 @@ import { MANIFEST, clone } from './sim-fake';
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const BUILT = { app: { build: { context: '/p', dockerfile: 'Dockerfile' }, environment: { A: '1' } }, db: { image: 'mongo:7' } };
 const write = (root, rel) => decide({ root, toolName: 'Write', toolInput: { file_path: join(root, rel) } });
-const restoreDocker = useDocker((args) => {
+const bench = benchOf((args) => {
   if (args[0] === 'info') return ok(state.daemon);
   if (args[0] === 'context') return ok(state.endpoint);
   if (args[0] === 'compose' && args.includes('config')) return ok(JSON.stringify({ services: args.some((a) => a.endsWith('compose.sim.yml')) ? state.merged : BUILT }));
@@ -33,8 +34,8 @@ function proofProject(t, { line = '**Proof:** required', overlayModel, manifest 
   Object.assign(state, { daemon: 'daemon-A', endpoint: 'unix:///var/run/docker.sock', merged: overlayModel ?? { ...clone(BUILT), 'mock-payments': { image: 'wiremock/wiremock:3.13.2', volumes: [{ type: 'bind', source: `${root}/sim/mocks`, target: '/home/wiremock' }] }, app: { ...clone(BUILT).app, environment: { A: '1', PAYMENTS_URL: 'http://mock-payments:8080' } } } });
   return root;
 }
-const approved = (root) => /approved\s+(.*)/.exec(cli(root, 'status').out)[1];
-const approve = (root) => cli(root, 'approve', '01');
+const approved = (root) => /approved\s+(.*)/.exec(bench.cli(root, 'status').out)[1];
+const approve = (root) => bench.cli(root, 'approve', '01');
 
 test('before approval a proof phase may write sim/, plain files only, and nothing else about closed code changes', (t) => {
   const root = proofProject(t);
@@ -115,12 +116,12 @@ test('after approval the file tools may not write sim/, code is open, and a chan
   const file = join(root, 'sim/sim.json');
   const text = readFileSync(file, 'utf8');
   writeFileSync(file, JSON.stringify({ ...JSON.parse(text), noise: [{ scenario: 'a', capture: 'health', field: 'code', rule: 'ignore' }] }));
-  assert.match(cli(root, 'status').out, /approved\s+stale, sim\/sim\.json changed since approval/);
+  assert.match(bench.cli(root, 'status').out, /approved\s+stale, sim\/sim\.json changed since approval/);
   const closed = write(root, 'src/a.js');
   assert.equal(closed.allow, false);
   assert.match(closed.reason, /sim\/sim\.json under sim\/ changed after phase 01 was approved with proof required/);
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
-  assert.match(cli(root, 'gate').err, /sim\/sim\.json under sim\/ changed since phase 01 was approved with proof required/);
+  assert.match(bench.cli(root, 'gate').err, /sim\/sim\.json under sim\/ changed since phase 01 was approved with proof required/);
   writeFileSync(file, text);
   assert.equal(approved(root), 'yes', 'the same bytes again are the signed bytes: nothing changed');
   assert.equal(write(root, 'src/a.js').allow, true);
@@ -137,9 +138,9 @@ test('the honest twin: a real change to sim/ followed by the owner approving aga
   assert.match(approve(root).out, /Signed 4 files/);
   assert.equal(approved(root), 'yes');
   put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
-  assert.match(cli(root, 'gate').err, /there is no proof run for phase 01/);
+  assert.match(bench.cli(root, 'gate').err, /there is no proof run for phase 01/);
   passingProof(root);
-  const gate = cli(root, 'gate');
+  const gate = bench.cli(root, 'gate');
   assert.equal(gate.code, 0, gate.err);
   assert.match(gate.out, /phase 01 gate: PASS/);
 });
@@ -263,12 +264,12 @@ test('sim run uses the recorded daemon: another daemon id or endpoint is refused
   const root = proofProject(t);
   approve(root);
   state.daemon = 'daemon-B';
-  assert.match((await cliAsync(root, 'sim', 'run')).err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is unix:\/\/\/var\/run\/docker\.sock, daemon daemon-B/);
+  assert.match((await bench.cliAsync(root, 'sim', 'run')).err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is unix:\/\/\/var\/run\/docker\.sock, daemon daemon-B/);
   Object.assign(state, { daemon: 'daemon-A', endpoint: 'tcp://10.0.0.5:2375' });
-  assert.match((await cliAsync(root, 'sim', 'run')).err, /another Docker/);
+  assert.match((await bench.cliAsync(root, 'sim', 'run')).err, /another Docker/);
   Object.assign(state, { endpoint: 'unix:///var/run/docker.sock' });
   put(root, 'sim/scenarios/late.json', JSON.stringify(HEALTH));
-  assert.match((await cliAsync(root, 'sim', 'run')).err, /sim\/ differs from what the owner signed: sim\/scenarios\/late\.json/);
+  assert.match((await bench.cliAsync(root, 'sim', 'run')).err, /sim\/ differs from what the owner signed: sim\/scenarios\/late\.json/);
 });
 
 test('a recorded docker program that is not text is refused as another Docker, before anything is built', async (t) => {
@@ -278,7 +279,7 @@ test('a recorded docker program that is not text is refused as another Docker, b
   const record = JSON.parse(readFileSync(file, 'utf8'));
   for (const path of [['docker'], [['docker']], true, 5]) {
     writeFileSync(file, JSON.stringify({ ...record, proof: { ...record.proof, docker: { ...record.proof.docker, path } } }));
-    const run = await cliAsync(root, 'sim', 'run');
+    const run = await bench.cliAsync(root, 'sim', 'run');
     assert.equal(run.code, 1);
     assert.match(run.err, /approved against another Docker \(unix:\/\/\/var\/run\/docker\.sock, daemon daemon-A\); this one is /);
     assert.doesNotMatch(run.out, /building/);
@@ -286,7 +287,8 @@ test('a recorded docker program that is not text is refused as another Docker, b
 });
 
 test('a different docker first on PATH is not used for a signed phase', { skip: process.platform === 'win32' && 'a stand-in docker script cannot be run on Windows' }, async (t) => {
-  restoreDocker();
+  // With no fake: the program on PATH is what is under test.
+  const unfaked = benchOf();
   const root = gitProject(t);
   put(root, 'phases/phase-01-auth/scope.md', '# Phase 01\n\n**Goal:** g\n\n**Done when:** d\n\n**Proof:** required\n');
   put(root, 'sim/sim.json', JSON.stringify(clone(MANIFEST)));
@@ -303,11 +305,11 @@ test('a different docker first on PATH is not used for a signed phase', { skip: 
   const path = process.env.PATH;
   t.after(() => (process.env.PATH = path));
   process.env.PATH = `${real}${delimiter}${path}`;
-  const done = approve(root);
+  const done = unfaked.cli(root, 'approve', '01');
   assert.equal(done.code, 0, done.err);
   assert.ok(done.out.includes(`docker: ${join(real, 'docker')}`), done.out);
   process.env.PATH = `${other}${delimiter}${path}`;
-  await cliAsync(root, 'sim', 'run').catch(() => {});
+  await unfaked.cliAsync(root, 'sim', 'run').catch(() => {});
   const seen = (dir) => { try { return readFileSync(join(dir, 'log'), 'utf8'); } catch { return ''; } };
   assert.ok(seen(real).length > 0, 'the approved program was used');
   assert.equal(seen(other), '', 'the one first on PATH was not');

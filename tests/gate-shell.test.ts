@@ -1,13 +1,13 @@
 // The shell reader: commands as words, and the owner-only action one runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCollector, HERE } from './internals/gate/shell/collector.mjs';
-import { withoutHeredocs } from './internals/gate/shell/heredocs.mjs';
-import { lexemes } from './internals/gate/shell/lexemes.mjs';
-import { MAX_READ, ownerWord } from './internals/gate/shell/owner-word.mjs';
-import { isPhaseproof, lastPart, nestedScripts, readsStdin } from './internals/gate/shell/programs.mjs';
-import { readWords } from './internals/gate/shell/words.mjs';
-import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from './internals/gate/owner.mjs';
+import { createCollector, HERE } from '../src/gate/shell/collector';
+import { withoutHeredocs } from '../src/gate/shell/heredocs';
+import { lexemes } from '../src/gate/shell/lexemes';
+import { MAX_READ, ownerWord } from '../src/gate/shell/owner-word';
+import { isPhaseproof, lastPart, nestedScripts, readsStdin } from '../src/gate/shell/programs';
+import { readWords } from '../src/gate/shell/words';
+import { onlineSim, OWNER_WORDS, ownerAction, ownerSkill } from '../src/gate/owner';
 
 const commands = (text) => readWords(text).pipelines.flat();
 

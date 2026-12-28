@@ -5,22 +5,8 @@ import { cpSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { signedRow } from './internals/phase/index.mjs';
-import {
-  allowState,
-  changedLocked,
-  configHash,
-  currentPhase,
-  loadApproval,
-  loadConfig,
-  loadProviders,
-  loadRoles,
-  readAllowed,
-  readLedger,
-  scopeChanged,
-  scopeMatches,
-  unsignedStart,
-} from './internals/phase/io/index.mjs';
+import { signedRow } from '../src/phase';
+import { allowState, changedLocked, configHash, currentPhase, loadApproval, loadConfig, loadProviders, loadRoles, readAllowed, readLedger, scopeChanged, scopeMatches, unsignedStart } from '../src/phase/io';
 
 const RECORDS = fileURLToPath(new URL('./fixtures/records/', import.meta.url));
 

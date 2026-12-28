@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { judge } from './internals/lib/decide.mjs';
+import { judge } from '../src/hosts/io';
 import { approvedProject } from './helpers';
 
 const { reasons, rows } = JSON.parse(readFileSync(new URL('fixtures/gate/commands.json', import.meta.url), 'utf8'));

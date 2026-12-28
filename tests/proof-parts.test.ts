@@ -2,7 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { put, tempProject } from './helpers';
-import { approvalId, asJson, badge, changedBadge, clip, crc32, duration, entriesOf, evidence, field, htmlOf, isProofRecord, lines, listOf, markup, needed, parseProofArgs, plainProblem, proofOf, ReportRefusal, judgeProof, simHash, writeProof, sealedFacts, stepItem, table, textValue, USAGE, when, zip } from './internals/proof/index.mjs';
+import { approvalId, isProofRecord, proofOf, sealedFacts } from '../src/proof/record';
+import { asJson, clip, duration, plainProblem, when } from '../src/proof/page/format';
+import { badge, changedBadge, table } from '../src/proof/page/pieces';
+import { crc32, zip } from '../src/proof/zip';
+import { entriesOf, field, listOf, needed, textValue } from '../src/kernel';
+import { evidence } from '../src/proof/page/evidence';
+import { htmlOf, lines, markup } from '../src/proof/page/markup';
+import { parseProofArgs, USAGE } from '../src/proof/args';
+import { ReportRefusal } from '../src/proof/refusal';
+import { judgeProof, writeProof } from '../src/proof/io/record';
+import { simHash } from '../src/phase';
+import { stepItem } from '../src/proof/page/step';
 
 const refuses = (args, message = USAGE) => assert.throws(() => parseProofArgs(args), (e) => e instanceof ReportRefusal && e.message === message, args.join(' '));
 

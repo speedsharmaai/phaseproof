@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { decide, toProjectPath } from './internals/lib/decide.mjs';
+import { toProjectPath } from '../src/kernel/io';
+import { decide } from './gate-calls';
 import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
 
 const write = (root, file) => decide({ root, toolName: 'Write', toolInput: { file_path: file } });

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readAll, tempProject } from './helpers';
-import { REDACTED, SpecError, parseJournal, parseSpec, redact, stubsFromCalls, stubsFromSpec, writeStubs } from './internals/lib/sim/mocks.mjs';
+import { REDACTED, SpecError, parseJournal, parseSpec, redact, stubsFromCalls, stubsFromSpec } from '../src/sim';
+import { writeStubs } from '../src/sim/io';
 
 const orders = () => readFileSync(new URL('../examples/orders/openapi/payments.yaml', import.meta.url), 'utf8');
 

@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { decide } from './internals/lib/decide.mjs';
-import { measure, overBudget } from './internals/lib/budget.mjs';
-import { recordReview } from './internals/lib/drift.mjs';
-import { gateFile, readJson, runFile, scopeBudget, scopeCommands } from './internals/lib/project.mjs';
+import { decide } from './gate-calls';
+import { measure } from '../src/gate/io';
+import { overBudget } from '../src/gate';
+import { recordReview } from '../src/gate/io';
+import { gateFile, runFile, scopeCommands } from '../src/phase';
+import { readJson } from '../src/kernel/io';
+import { scopeBudget } from '../src/phase/io';
 import { cli, PASS, put, tempProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

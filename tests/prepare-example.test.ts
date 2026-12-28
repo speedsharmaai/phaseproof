@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { clean, exampleNames, inTmp, parseArgs, prepare } from './e2e/prepare-example.mjs';
-import { PREPARE_EXAMPLE } from './internals/paths.mjs';
+import { PREPARE_EXAMPLE } from './places';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const PREPARE = PREPARE_EXAMPLE;

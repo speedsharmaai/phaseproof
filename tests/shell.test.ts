@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, linkSync, lstatSync, lutimesSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeViolation, dirtyCodeFiles, ownerNotice, snapshot, storeDir, verify } from './internals/lib/shell.mjs';
-import { respond as pre } from './internals/hook.mjs';
-import { respond as post } from './internals/post.mjs';
+import { describeViolation, ownerNotice } from '../src/hosts';
+import { dirtyCodeFiles, snapshot, storeDir, verify } from '../src/gate/io';
+import { respond as pre } from '../src/cli/io/pre-tool';
+import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, put, tempProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

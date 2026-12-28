@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { COMMAND_NAMES } from './internals/phaseproof.mjs';
+import { COMMAND_NAMES } from '../src/cli/io/commands';
 import { anchors, codeText, commandsNamed, links, localTarget, skillsNamed } from './markdown';
 
 const at = (rel) => new URL(`../${rel}`, import.meta.url);

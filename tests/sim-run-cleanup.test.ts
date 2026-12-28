@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { put, tempProject } from './helpers';
-import * as sim from './internals/sim/run.mjs';
+import { registerCleanup } from '../src/sim/io/scenarios/run-cleanup';
+import { composeFile } from '../src/sim/io';
+import { openJournal } from '../src/sim/io/environment/up-record';
+import { recordFile } from '../src/sim/io/environment/records';
 
 const rig = (t) => {
   const root = tempProject(t);
@@ -26,7 +29,7 @@ const rig = (t) => {
 
 test('every thing a run makes has its step, and all are taken back together', (t) => {
   const { plan, steps, taken } = rig(t);
-  const stopGuard = sim.registerCleanup(plan, { worktree: null, faults: null });
+  const stopGuard = registerCleanup(plan, { worktree: null, faults: null });
   assert.deepEqual([...steps.keys()], ['keys', 'faults', 'stamp', 'teardown', 'worktree']);
   assert.deepEqual(taken, []);
   stopGuard();
@@ -37,17 +40,17 @@ test('the steps remove the file with the keys, undo faults, stamp the record, te
   const { root, plan, calls, steps } = rig(t);
   const done = [];
   const held = { worktree: null, faults: null };
-  sim.registerCleanup(plan, held);
+  registerCleanup(plan, held);
   // Made after the steps were registered, as a run does it.
   held.faults = { undoAll: (why) => done.push(`faults ${why}`) };
   held.worktree = { remove: () => done.push('worktree') };
-  put(root, sim.composeFile(root).slice(root.length + 1), '{}');
-  sim.openJournal(root, 'pp-x', 'mine').save({});
+  put(root, composeFile(root).slice(root.length + 1), '{}');
+  openJournal(root, 'pp-x', 'mine').save({});
   steps.get('keys')();
-  assert.equal(existsSync(sim.composeFile(root)), false);
+  assert.equal(existsSync(composeFile(root)), false);
   steps.get('faults')();
   steps.get('stamp')();
-  assert.ok(JSON.parse(readFileSync(sim.recordFile(root), 'utf8')).interrupted);
+  assert.ok(JSON.parse(readFileSync(recordFile(root), 'utf8')).interrupted);
   const left = steps.get('teardown')();
   assert.ok(calls.some((call) => call.startsWith('rm -f -v pp-x')), 'the probe');
   assert.ok(calls.filter((call) => call.includes('label=com.docker.compose.project=pp-x')).length >= 4);

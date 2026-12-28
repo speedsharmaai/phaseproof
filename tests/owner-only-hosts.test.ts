@@ -4,9 +4,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { judge } from './internals/lib/decide.mjs';
-import { ownerWord, words } from './internals/lib/words.mjs';
-import { main } from './internals/phaseproof.mjs';
+import { judge } from '../src/hosts/io';
+import { ownerWord } from '../src/gate';
+import { words } from './gate-calls';
+import { main } from '../src/cli/io/main';
+import { benchOf } from './bench';
 import { gitProject, put } from './helpers';
 
 const plugin = fileURLToPath(new URL('..', import.meta.url));
@@ -38,7 +40,7 @@ test('started by the script path, as the approve skill does, approve needs no te
 test('every owner-only action is refused by the short name without a terminal, and the others are not', (t) => {
   const root = gitProject(t);
   const said = [];
-  const code = (...argv) => main(argv, { root, out: () => {}, err: (text) => said.push(text), shortName: true, terminal: () => false });
+  const code = (...argv) => main(argv, { root, engine: benchOf().engine, out: () => {}, err: (text) => said.push(text), shortName: true, terminal: () => false });
   for (const argv of [['approve', '01'], ['allow', 'ollama'], ['install', 'codex'], ['uninstall', 'codex']]) {
     assert.equal(code(...argv), 1, argv.join(' '));
     assert.match(said.at(-1), new RegExp(`${argv[0]} belongs to the owner and needs a terminal`));
@@ -50,7 +52,7 @@ test('every owner-only action is refused by the short name without a terminal, a
 
 test('started by the short name in a terminal, approve works', (t) => {
   const root = gitProject(t);
-  assert.equal(main(['approve', '01'], { root, out: () => {}, err: () => {}, shortName: true, terminal: () => true }), 0);
+  assert.equal(main(['approve', '01'], { root, engine: benchOf().engine, out: () => {}, err: () => {}, shortName: true, terminal: () => true }), 0);
   assert.equal(approved(root), true);
 });
 
@@ -62,7 +64,7 @@ test('a terminal on one end only is not a terminal: both the keyboard and the sc
   const approve = (...ends) => {
     streams.forEach((stream, i) => setTo(stream, { value: ends[i], configurable: true, writable: true }));
     try {
-      return main(['approve', '01'], { root, out: () => {}, err: () => {}, shortName: true });
+      return main(['approve', '01'], { root, engine: benchOf().engine, out: () => {}, err: () => {}, shortName: true });
     } finally {
       streams.forEach((stream, i) => setTo(stream, saved[i]));
     }

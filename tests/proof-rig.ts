@@ -1,10 +1,8 @@
 // Test tooling for the proof report: the fake simulation of the sim tests, with browser evidence, set up for `phaseproof proof`.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { useDocker } from './internals/lib/sim/docker.mjs';
 import { browserFake, output, renameApp } from './sim-browser-fake';
 import { request, scenario, simRig } from './sim-run-fake';
-import { cliAsync } from './helpers';
 
 export const PROOF = '**Proof:** required';
 const BROWSER_FILES = {
@@ -27,16 +25,13 @@ export async function proofRig(t, { scenarios = { health: ask('/health', 'The se
     scenarios: browser ? { ...scenarios, shots: scenario([{ kind: 'browser', says: 'Look at the page.', test: 'shots.spec.mjs' }], { title: 'The page looks right' }) } : scenarios,
     ...(browser ? { files: { ...BROWSER_FILES, ...rest.files }, fakeOptions: { mutate: renameApp } } : {}),
     ...rest,
+    ...(browser ? { wrap: (base, root, signal) => browserFake(base, root, { signal, output: (box) => shotsOf(box) }).fn } : {}),
     ...(browser ? { manifest: { services: { web: { health: 'healthcheck' } }, door: { web: 3000 }, browser: { playwright: '1.65.2', app: { service: 'web', port: 3000 } }, ...rest.manifest } } : {}),
   });
-  if (browser) {
-    const made = browserFake(rig.fn, rig.root, { output: (box) => shotsOf(box) });
-    t.after(useDocker(made.fn));
-  }
   return rig;
 }
 
-export const proof = (rig, ...args) => cliAsync(rig.root, 'proof', ...args);
+export const proof = (rig, ...args) => rig.bench.cliAsync(rig.root, 'proof', ...args);
 export const folder = (root, phase = '01') => join(root, '.phaseproof/proof', `phase-${phase}`);
 export const page = (root) => readFileSync(join(folder(root), 'index.html'), 'utf8');
 export const assets = (root) => readdirSync(join(folder(root), 'assets')).sort();

@@ -1,18 +1,18 @@
 // The gate's own logic, on values.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countsForBudget, linesIn, overBudget } from './internals/gate/budget.mjs';
-import { allPassed, outputTail } from './internals/gate/checks.mjs';
-import { parseEditRecord } from './internals/gate/edit-record.mjs';
-import { nameStatus, nulList, numstat, plusPath, treeEntries } from './internals/gate/git-output.mjs';
-import { isSkipLine, isWatched } from './internals/gate/skips.mjs';
-import { allowedRemovals, isCommitId, removedTests, skippedInDiff, skippedInNewFile } from './internals/gate/tampering.mjs';
-import { isTestFile, TEST_GLOBS } from './internals/gate/test-files.mjs';
-import { isDoc, usableDocPath } from './internals/phase/documents.mjs';
-import * as gate from './internals/gate/index.mjs';
+import { countsForBudget, linesIn, overBudget } from '../src/gate/budget';
+import { allPassed, outputTail } from '../src/gate/checks';
+import { parseEditRecord } from '../src/gate/edit-record';
+import { nameStatus, nulList, numstat, plusPath, treeEntries } from '../src/gate/git-output';
+import { isSkipLine, isWatched } from '../src/gate/skips';
+import { allowedRemovals, isCommitId, removedTests, skippedInDiff, skippedInNewFile } from '../src/gate/tampering';
+import { isTestFile, TEST_GLOBS } from '../src/gate/test-files';
+import { isDoc, usableDocPath } from '../src/phase/documents';
+import * as gate from '../src/gate';
 
-import { driftSince, firstFew, foldedFingerprint, isCodeFile, isFingerprint } from './internals/gate/fingerprint.mjs';
-import { cannotRead, hiddenEntries, noBase, notCompared, readReviewRecord, withHidden } from './internals/gate/review-drift.mjs';
+import { driftSince, firstFew, foldedFingerprint, isCodeFile, isFingerprint } from '../src/gate/fingerprint';
+import { cannotRead, hiddenEntries, noBase, notCompared, readReviewRecord, withHidden } from '../src/gate/review-drift';
 import { createHash } from 'node:crypto';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');

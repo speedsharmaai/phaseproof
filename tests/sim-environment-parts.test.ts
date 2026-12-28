@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { put, tempProject } from './helpers';
-import { createDocker, createStopper, runProgram, tail } from './internals/sim/environment.mjs';
+import { createDocker, createStopper, runProgram } from '../src/sim/io';
+import { tail } from '../src/sim';
 
 const node = (code, options = {}) => runProgram(process.execPath, ['-e', code], options);
 const POSIX = process.platform === 'win32' && 'signals and process groups are POSIX';

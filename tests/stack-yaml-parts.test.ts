@@ -1,16 +1,16 @@
 // The parts of the YAML reader of the stack map.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAnchorName, newAnchors, newBudget, useAlias } from './internals/stack/yaml/anchors.mjs';
-import { stripComment } from './internals/stack/yaml/comment.mjs';
-import { readDocument } from './internals/stack/yaml/document.mjs';
-import { parseDocs, parseYaml } from './internals/stack/yaml/documents.mjs';
-import { readFlow } from './internals/stack/yaml/flow.mjs';
-import { openMap, toKey, toList } from './internals/stack/yaml/frames.mjs';
-import { bad, entry, listNode, mapNode, sizeOf, Unreadable } from './internals/stack/yaml/node.mjs';
-import { escaped, unquote } from './internals/stack/yaml/quoted.mjs';
-import { isItem, rowsOf } from './internals/stack/yaml/rows.mjs';
-import { looksLikeKey, readInline, splitKey } from './internals/stack/yaml/scalars.mjs';
+import { checkAnchorName, newAnchors, newBudget, useAlias } from '../src/stack/yaml/anchors';
+import { stripComment } from '../src/stack/yaml/comment';
+import { readDocument } from '../src/stack/yaml/document';
+import { parseDocs, parseYaml } from '../src/stack/yaml/documents';
+import { readFlow } from '../src/stack/yaml/flow';
+import { openMap, toKey, toList } from '../src/stack/yaml/frames';
+import { bad, entry, listNode, mapNode, sizeOf, Unreadable } from '../src/stack/yaml/node';
+import { escaped, unquote } from '../src/stack/yaml/quoted';
+import { isItem, rowsOf } from '../src/stack/yaml/rows';
+import { looksLikeKey, readInline, splitKey } from '../src/stack/yaml/scalars';
 
 const anchors = (named = {}) => {
   const made = newAnchors(newBudget());

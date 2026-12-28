@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson, runFile } from './internals/lib/project.mjs';
-import { respond } from './internals/stop.mjs';
+import { readJson } from '../src/kernel/io';
+import { runFile } from '../src/phase';
+import { respond } from '../src/cli/io/stop';
 import { cli, PASS, put, tempProject } from './helpers';
 
 const git = (root, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

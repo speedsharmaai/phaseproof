@@ -4,11 +4,13 @@ import { createServer } from 'node:http';
 import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkNoiseAgainst, checkScenario, formatScenarioProblems, loadScenarios, ScenarioError } from './internals/lib/sim/scenario.mjs';
-import { checkManifest } from './internals/lib/sim/manifest.mjs';
-import { fill, getPath, pick, runScenario, scrub } from './internals/lib/sim/steps.mjs';
-import { useDocker } from './internals/lib/sim/docker.mjs';
-import { sha256 } from './internals/lib/project.mjs';
+import { checkNoiseAgainst, checkScenario, formatScenarioProblems, ScenarioError } from '../src/sim';
+import { loadScenarios } from '../src/sim/io';
+import { checkManifest } from '../src/sim';
+import { fill, getPath, pick, scrub } from '../src/sim';
+import { benchOf } from './bench';
+import { playScenario } from './sim-calls';
+import { sha256 } from '../src/kernel';
 import { put, tempProject } from './helpers';
 
 const read = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));
@@ -151,8 +153,8 @@ async function rig(t, handler) {
   const root = tempProject(t);
   const calls = [];
   let docker = () => ({ status: 0, stdout: '', stderr: '' });
-  t.after(useDocker((args) => (calls.push(args), docker(args))));
-  const ctx = { root, manifest: MANIFEST, file: join(root, 'rendered.json'), door: { app: server.address().port }, secrets: [], dir: join(root, 'cache') };
+  const bench = benchOf((args) => (calls.push(args), docker(args)));
+  const ctx = { bench, root, manifest: MANIFEST, file: join(root, 'rendered.json'), door: { app: server.address().port }, secrets: [], dir: join(root, 'cache') };
   return { ctx, hits, calls, root, onDocker: (fn) => (docker = fn) };
 }
 const quick = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: ['m'], steps, ...extra });
@@ -160,21 +162,21 @@ const req = (path, extra = {}) => get(path, extra);
 
 test('request steps pass and fail on status and body fields; a failed step stops the scenario and cleanup still runs', async (t) => {
   const { ctx, hits } = await rig(t, (r) => (r.url === '/bad' ? { status: 500, body: { error: 'x' } } : { body: { ok: true, n: { deep: 2 } } }));
-  const ok = await runScenario(ctx, 'ok', quick([req('/a', { expect: { status: 200, json: { ok: true, 'n.deep': 2 } } })]));
+  const ok = await playScenario(ctx, 'ok', quick([req('/a', { expect: { status: 200, json: { ok: true, 'n.deep': 2 } } })]));
   assert.equal(ok.ok, true);
   const out = [];
-  const failing = await runScenario(ctx, 'failing', quick([req('/bad', { expect: { status: 200 } }), req('/never')], { cleanup: [req('/cleanup')] }), (l) => out.push(l));
+  const failing = await playScenario(ctx, 'failing', quick([req('/bad', { expect: { status: 200 } }), req('/never')], { cleanup: [req('/cleanup')] }), (l) => out.push(l));
   assert.deepEqual(failing.steps.map((s) => [s.ok, s.why]), [[false, 'status'], [true, undefined]]);
   assert.deepEqual(hits.map((h) => h.url), ['/a', '/bad', '/cleanup']);
   assert.match(out.join('\n'), /FAIL step 1\..*\n\s+expected status 200, got 500/);
-  const wrongField = await runScenario(ctx, 'field', quick([req('/a', { expect: { json: { ok: false } } })]));
+  const wrongField = await playScenario(ctx, 'field', quick([req('/a', { expect: { json: { ok: false } } })]));
   assert.equal(wrongField.steps[0].why, 'field');
 });
 
 test('each request opens its own connection, so one the app closed between two steps is never used again', async (t) => {
   const ports = new Set();
   const { ctx, hits } = await rig(t, (r) => void ports.add(r.socket.remotePort));
-  const result = await runScenario(ctx, 'x', quick([req('/a'), req('/b'), req('/c', { headers: { Connection: 'keep-alive' } })]), () => {});
+  const result = await playScenario(ctx, 'x', quick([req('/a'), req('/b'), req('/c', { headers: { Connection: 'keep-alive' } })]), () => {});
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual(hits.map((h) => h.headers.connection), ['close', 'close', 'keep-alive'], 'a scenario can still ask for its own');
   assert.equal(ports.size, 3);
@@ -184,7 +186,7 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
   const { ctx, hits } = await rig(t, (r) => (r.method === 'POST' ? { status: 201, body: { id: 'abc', token: 'sk-live-0123456789abcdef', note: 'swordfish99 here' } } : { body: { id: 'abc' } }));
   ctx.secrets = ['swordfish99'];
   const post = { kind: 'request', says: 'Place.', method: 'POST', path: '/orders', headers: { 'Idempotency-Key': 'k1' }, body: { a: 1 }, capture: { name: 'placed', pick: { id: 'json.id' } } };
-  const result = await runScenario(ctx, 'flow', quick([post, req('/orders/{{placed.id}}', { expect: { json: { id: '{{placed.id}}' } } })]));
+  const result = await playScenario(ctx, 'flow', quick([post, req('/orders/{{placed.id}}', { expect: { json: { id: '{{placed.id}}' } } })]));
   assert.equal(result.ok, true);
   assert.equal(hits[0].headers['idempotency-key'], 'k1');
   assert.equal(hits[0].headers['content-type'], 'application/json');
@@ -198,21 +200,21 @@ test('a capture feeds the next request, and what each step saw is kept with a ha
 
 test('an answer over the cap, an unreachable door and a path that fills in badly fail the step with a short reason', async (t) => {
   const { ctx } = await rig(t, () => ({ body: 'x'.repeat(300 * 1024) }));
-  assert.equal((await runScenario(ctx, 'big', quick([req('/big')]))).steps[0].why, 'too-large');
-  assert.equal((await runScenario({ ...ctx, door: { app: 1 } }, 'down', quick([req('/x')]))).steps[0].why, 'unreachable');
+  assert.equal((await playScenario(ctx, 'big', quick([req('/big')]))).steps[0].why, 'too-large');
+  assert.equal((await playScenario({ ...ctx, door: { app: 1 } }, 'down', quick([req('/x')]))).steps[0].why, 'unreachable');
   const bad = quick([{ ...req('/a'), capture: { name: 'c', pick: { v: 'json.v' } } }, req('/{{c.v}}')]);
   const { ctx: c2 } = await rig(t, () => ({ body: { v: '/evil.test/x' } }));
-  assert.equal((await runScenario(c2, 'path', bad)).steps[1].why, 'path');
+  assert.equal((await playScenario(c2, 'path', bad)).steps[1].why, 'path');
 });
 
 test('wait polls until the condition holds, and gives up at its limit', async (t) => {
   const { ctx, hits } = await rig(t, (r, n) => ({ body: { ready: n >= 3 } }));
   const poll = req('/ready', { says: undefined, expect: { json: { ready: true } } });
-  const ok = await runScenario(ctx, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 20, every: 1, poll }]));
+  const ok = await playScenario(ctx, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 20, every: 1, poll }]));
   assert.equal(ok.ok, true);
   assert.equal(hits.length, 3);
   const { ctx: never } = await rig(t, () => ({ body: { ready: false } }));
-  const late = await runScenario(never, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  const late = await playScenario(never, 'w', quick([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
   assert.equal(late.steps[0].why, 'timeout');
 });
 
@@ -220,13 +222,13 @@ test('run steps go to one compose exec of one named service, with the arguments 
   const { ctx, calls, onDocker } = await rig(t, () => ({}));
   onDocker(() => ({ status: 3, stdout: 'hello world', stderr: '' }));
   const step = { kind: 'run', says: 'Say.', service: 'app', argv: ['echo', '; rm -rf /', '$(id)'], expect: { exit: 3, output: { contains: 'hello' } } };
-  assert.equal((await runScenario(ctx, 'r', quick([step]))).ok, true);
+  assert.equal((await playScenario(ctx, 'r', quick([step]))).ok, true);
   const args = calls.at(-1);
   assert.deepEqual(args.slice(0, 3), ['compose', '-p', args[2]]);
   assert.deepEqual(args.slice(args.indexOf('exec')), ['exec', '-T', 'app', 'echo', '; rm -rf /', '$(id)']);
-  assert.equal((await runScenario(ctx, 'r', quick([{ ...step, expect: { exit: 0 } }]))).steps[0].why, 'exit');
+  assert.equal((await playScenario(ctx, 'r', quick([{ ...step, expect: { exit: 0 } }]))).steps[0].why, 'exit');
   onDocker(() => ({ status: 127, stdout: '', stderr: 'exec: "rabbitmqadmin": executable file not found' }));
-  const missing = await runScenario(ctx, 'r', quick([{ ...step, argv: ['rabbitmqadmin'] }]));
+  const missing = await playScenario(ctx, 'r', quick([{ ...step, argv: ['rabbitmqadmin'] }]));
   assert.equal(missing.steps[0].why, 'no-tool');
   assert.ok(calls.every((a) => a[0] === 'compose'), 'nothing ran outside docker compose');
 });
@@ -236,9 +238,9 @@ test('the called step counts the mock journal by method, path and body, and a co
   const entry = (method, url, body) => ({ request: { method, url, body: JSON.stringify(body) } });
   onDocker(() => ({ status: 0, stdout: JSON.stringify({ requests: [entry('POST', '/v1/charges', { order_id: 'a' }), entry('POST', '/v1/charges?x=1', { order_id: 'a' }), entry('POST', '/v1/charges', { order_id: 'b' }), entry('GET', '/v1/charges', {})] }), stderr: '' }));
   const step = (count, body) => ({ kind: 'called', says: 'Count.', api: 'payments', method: 'POST', path: '/v1/charges', count, ...(body ? { body } : {}) });
-  assert.equal((await runScenario(ctx, 'c', quick([step(3)]))).ok, true);
-  assert.equal((await runScenario(ctx, 'c', quick([step(2, { order_id: 'a' })]))).ok, true);
-  const wrong = await runScenario(ctx, 'c', quick([step(1, { order_id: 'a' })]));
+  assert.equal((await playScenario(ctx, 'c', quick([step(3)]))).ok, true);
+  assert.equal((await playScenario(ctx, 'c', quick([step(2, { order_id: 'a' })]))).ok, true);
+  const wrong = await playScenario(ctx, 'c', quick([step(1, { order_id: 'a' })]));
   assert.deepEqual([wrong.steps[0].why, wrong.ok], ['count', false]);
 });
 
@@ -261,7 +263,7 @@ const rcv = (extra = {}) => ({ kind: 'receive', says: 'Listen.', service: 'redpa
 test('send passes the message as one argument', async (t) => {
   const { ctx, calls } = await rig(t, () => ({}));
   const trap = '{"x":"\'; touch /tmp/pwned #"}';
-  assert.equal((await runScenario(ctx, 's', quick([{ kind: 'send', says: 'Send.', service: 'redpanda', topic: 'in', message: trap }]))).ok, true);
+  assert.equal((await playScenario(ctx, 's', quick([{ kind: 'send', says: 'Send.', service: 'redpanda', topic: 'in', message: trap }]))).ok, true);
   const sent = calls.at(-1).slice(calls.at(-1).indexOf('exec'));
   assert.equal(sent.includes(trap), true);
   assert.match(sent[sent.indexOf('-c') + 1], /^printf "%s\\n" "\$1" \| rpk topic produce/);
@@ -272,7 +274,7 @@ test('receive reads each partition from its own mark: old messages on one partit
   const topics = { out: [[{ id: 'old0' }, { id: 'old1' }], [], [{ id: 'old2' }]] };
   onDocker(broker(topics));
   const step = rcv({ within: 3, match: { id: 'new1' }, capture: { name: 'm', pick: { count: 'count', id: 'value.id' } } });
-  const first = await runScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
+  const first = await playScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
   assert.equal(first.steps[0].why, 'no-message');
   const ran = [];
   onDocker((args) => {
@@ -280,7 +282,7 @@ test('receive reads each partition from its own mark: old messages on one partit
     return broker(topics)(args);
   });
   const hook = quick([step]);
-  const pending = runScenario(ctx, 'rcv', hook);
+  const pending = playScenario(ctx, 'rcv', hook);
   await new Promise((r) => setTimeout(r, 300));
   topics.out[1].push({ id: 'new1' });
   assert.equal((await pending).ok, true);
@@ -293,12 +295,12 @@ test('a message before a partition\'s mark never counts, and a partition added l
   const topics = { out: [[{ id: 'a' }], [{ id: 'b' }]] };
   onDocker(broker(topics));
   const step = rcv({ within: 3, match: { id: 'late' } });
-  const pending = runScenario(ctx, 'rcv', quick([step]));
+  const pending = playScenario(ctx, 'rcv', quick([step]));
   await new Promise((r) => setTimeout(r, 300));
   topics.out.push([{ id: 'late' }]);
   assert.equal((await pending).ok, true);
   onDocker(broker({ out: [[{ id: 'late' }], []] }));
-  const old = await runScenario(ctx, 'rcv2', quick([rcv({ match: { id: 'late' } })]));
+  const old = await playScenario(ctx, 'rcv2', quick([rcv({ match: { id: 'late' } })]));
   assert.equal(old.steps[0].why, 'no-message', 'it was there when the scenario began');
 });
 
@@ -306,26 +308,26 @@ test('a topic missing at the start starts empty; any other broker error fails th
   const { ctx, onDocker } = await rig(t, () => ({}));
   const topics = {};
   onDocker(broker(topics));
-  const pending = runScenario(ctx, 'rcv', quick([rcv({ within: 3, match: { id: 'x' } })]));
+  const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 3, match: { id: 'x' } })]));
   await new Promise((r) => setTimeout(r, 300));
   topics.out = [[{ id: 'x' }]];
   assert.equal((await pending).ok, true);
   onDocker(broker({}, { describeFails: 'UNKNOWN_TOPIC_OR_PARTITION: no' }));
-  assert.equal((await runScenario(ctx, 'rcv', quick([rcv()]))).steps[0].why, 'no-message');
+  assert.equal((await playScenario(ctx, 'rcv', quick([rcv()]))).steps[0].why, 'no-message');
   onDocker(broker({}, { describeFails: 'connection refused' }));
-  const down = await runScenario(ctx, 'rcv', quick([rcv()]));
+  const down = await playScenario(ctx, 'rcv', quick([rcv()]));
   assert.deepEqual(down.steps.map((s) => [s.label, s.why]), [['start', 'offsets']]);
 });
 
 test('a describe row that does not parse fails the scenario at its start, and a row for another partition is ignored', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
   onDocker((args) => ({ status: 0, stdout: args.includes('describe') ? 'PARTITION  LEADER  HIGH-WATERMARK\n0  0  [0]  0  oops\n' : '', stderr: '' }));
-  const bad = await runScenario(ctx, 'rcv', quick([rcv()]));
+  const bad = await playScenario(ctx, 'rcv', quick([rcv()]));
   assert.deepEqual(bad.steps.map((s) => [s.label, s.why]), [['start', 'offsets']]);
   const topics = { out: [[], []] };
   const inner = broker(topics);
   onDocker((args) => (args.includes('consume') ? { status: 0, stdout: '0 0 {"id":"x"}\n1 0 {"id":"y"}\n', stderr: '' } : inner(args)));
-  const pending = runScenario(ctx, 'rcv', quick([rcv({ within: 2, match: { id: 'x' } })]));
+  const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 2, match: { id: 'x' } })]));
   await new Promise((r) => setTimeout(r, 300));
   topics.out[1].push({ id: 'y' });
   assert.equal((await pending).steps[0].why, 'no-message', 'a row that says partition 0 while partition 1 is read is not a message of partition 1');
@@ -334,7 +336,7 @@ test('a describe row that does not parse fails the scenario at its start, and a 
 test('the stale-message repro: a scenario that publishes nothing does not pass on what an earlier scenario left', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
   onDocker(broker({ out: [[{ orderId: 'old-1', status: 'paid' }]] }));
-  const r = await runScenario(ctx, 'stale', quick([rcv({ match: { status: 'paid' } })]));
+  const r = await playScenario(ctx, 'stale', quick([rcv({ match: { status: 'paid' } })]));
   assert.deepEqual([r.ok, r.steps[0].label, r.steps[0].why], [false, 'step-1', 'no-message']);
 });
 
@@ -349,5 +351,5 @@ test('a million repeated braces are read in linear time', () => {
 test('a command that prints too much or runs too long fails the step', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
   onDocker(() => ({ status: 1, stdout: '', stderr: '', cut: 'too-large' }));
-  assert.equal((await runScenario(ctx, 'r', quick([{ kind: 'run', says: 'Say.', service: 'app', argv: ['yes'] }]))).steps[0].why, 'too-large');
+  assert.equal((await playScenario(ctx, 'r', quick([{ kind: 'run', says: 'Say.', service: 'app', argv: ['yes'] }]))).steps[0].why, 'too-large');
 });

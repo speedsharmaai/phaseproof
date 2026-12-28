@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { SOURCE_ROOT } from './internals/paths.mjs';
+import { SOURCE_ROOT } from './places';
 
 test('the source holds no JavaScript', () => {
   const files = readdirSync(new URL(`../${SOURCE_ROOT}/`, import.meta.url), { recursive: true });

@@ -8,17 +8,19 @@ import { join } from 'node:path';
 import { cliAsync, put, tempProject } from './helpers';
 import { clone, fakeDocker } from './sim-fake';
 import { scenario, simRig } from './sim-run-fake';
-import { FaultError, createFaults } from './internals/lib/sim/faults.mjs';
-import { LIMITS, checkScenario, loadScenarios } from './internals/lib/sim/scenario.mjs';
-import { dockerRun, dockerSync, useDocker } from './internals/lib/sim/docker.mjs';
-import { doorSpec, projectName } from './internals/lib/sim/compose.mjs';
-import { composeFile, faultFile, judgeNow } from './internals/lib/sim/run.mjs';
-import { runOnce } from './internals/lib/sim/session.mjs';
-import { runScenario, scrub } from './internals/lib/sim/steps.mjs';
-import { redact } from './internals/lib/sim/mocks.mjs';
-import { keepCalls } from './internals/lib/sim/drift.mjs';
-import { on } from './internals/lib/sim/signals.mjs';
-import { CLI_CHILD, SIM_DIR } from './internals/paths.mjs';
+import { FaultError } from '../src/sim';
+import { benchOf } from './bench';
+import { createFaults, keepCalls, playScenario } from './sim-calls';
+import { LIMITS, checkScenario } from '../src/sim';
+import { loadScenarios } from '../src/sim/io';
+import { doorSpec } from '../src/sim';
+import { projectName } from '../src/sim/io';
+import { composeFile, faultFile } from '../src/sim/io';
+import { judgeNow } from '../src/sim/io';
+import { runOnce } from '../src/sim/io';
+import { scrub } from '../src/sim';
+import { redact } from '../src/sim';
+import { CLI_CHILD, SIM_DIR } from './places';
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const svc = (c) => c.Config.Labels['com.docker.compose.service'];
@@ -26,19 +28,10 @@ const MANIFEST = { services: { app: {}, mongo2: {}, mongo3: {}, redpanda: {}, 'm
 const SERVICES = ['mongo2', 'mongo3', 'redpanda', 'mock-payments'];
 
 // Docker as it answered when probed: a plain `network connect` drops the service name from the aliases, `--alias` keeps it.
-// Sits on top of whatever docker is installed (the run rig's, or a fake of its own) and passes down what it does not know.
-function withFaults(t, project, root, { below, extraNet = false, dropAlias = false } = {}) {
+// Sits on top of another fake (the run rig's, or one of its own) and passes down what it does not know.
+function withFaults(project, { below, extraNet = false, dropAlias = false }) {
   const net = `${project}_sealed`;
   const state = { calls: [], gone: new Set(), aliases: {}, mappings: new Set() };
-  let restore = useDocker((args) => fn(args));
-  const under = below ?? ((args) => {
-    restore();
-    try {
-      return dockerSync(root, args);
-    } finally {
-      restore = useDocker(fn);
-    }
-  });
   const fn = (args) => {
     const line = args.join(' ');
     state.calls.push(line);
@@ -58,7 +51,7 @@ function withFaults(t, project, root, { below, extraNet = false, dropAlias = fal
     }
     if (a === 'compose' && args.includes('exec')) return { status: args[args.indexOf('-T') + 2] === 'false' ? 1 : 0, stdout: '', stderr: '' };
     if (a === 'inspect') {
-      const shown = JSON.parse(under(args).stdout).map((c) => {
+      const shown = JSON.parse(below(args).stdout).map((c) => {
         if (svc(c) === 'door') return c;
         const mine = state.aliases[c.Id] ?? [c.Name.replace(/^\//, ''), svc(c)];
         const nets = state.gone.has(c.Id) ? {} : { [net]: { Aliases: [...mine, c.Id.slice(0, 12)] }, ...(extraNet && state.aliases[c.Id] ? { bridge: {} } : {}) };
@@ -66,13 +59,9 @@ function withFaults(t, project, root, { below, extraNet = false, dropAlias = fal
       });
       return ok(JSON.stringify(shown));
     }
-    return under(args);
+    return below(args);
   };
-  t.after(() => {
-    restore();
-    useDocker(null);
-  });
-  return state;
+  return Object.assign(state, { bench: benchOf(fn) });
 }
 
 function harness(t, options) {
@@ -89,8 +78,8 @@ function harness(t, options) {
   } });
   base.fn(['compose', 'x', 'create']);
   base.fn(['compose', 'x', 'start']);
-  const state = withFaults(t, project, root, { ...options, below: base.fn });
-  const ctx = { root, manifest: MANIFEST, door: {}, file: 'sim.compose.json', secrets: [], dir: join(root, 'cache'), online: false };
+  const state = withFaults(project, { ...options, below: base.fn });
+  const ctx = { bench: state.bench, root, manifest: MANIFEST, door: {}, file: 'sim.compose.json', secrets: [], dir: join(root, 'cache'), online: false };
   ctx.faults = createFaults(ctx);
   return { ...state, root, project, ctx, faults: ctx.faults, net: `${project}_sealed` };
 }
@@ -188,7 +177,7 @@ test('mock faults are set through the admin API as the one mapping the step name
 test('a scenario that fails after stop still issues start, and its record holds the fault with both times', async (t) => {
   const h = harness(t);
   const sc = scenario([fault('stop', { service: 'mongo2' }), { kind: 'run', says: 'Look.', service: 'app', argv: ['false'], expect: { exit: 0 } }], { cleanup: [{ kind: 'run', says: 'Check.', service: 'app', argv: ['true'] }] });
-  const result = await runScenario(h.ctx, 's', sc);
+  const result = await playScenario(h.ctx, 's', sc);
   assert.equal(result.ok, false);
   assert.ok(h.calls.includes('start id-mongo2'));
   assert.deepEqual(result.faults.map((f) => [f.action, f.target, f.endedBy]), [['stop', 'mongo2', 'cleanup']]);
@@ -200,7 +189,7 @@ test('a scenario that fails after stop still issues start, and its record holds 
 test('faults are undone before the cleanup steps run, so a whole-system check sees the system restored', async (t) => {
   const h = harness(t);
   const sc = scenario([fault('pause', { service: 'mongo3' })], { cleanup: [{ kind: 'run', says: 'Check.', service: 'app', argv: ['true'] }] });
-  await runScenario(h.ctx, 's', sc);
+  await playScenario(h.ctx, 's', sc);
   assert.ok(h.calls.findIndex((c) => c === 'unpause id-mongo3') < h.calls.findIndex((c) => /exec -T app true/.test(c)));
 });
 
@@ -212,7 +201,7 @@ test('a step that throws still undoes the fault', async (t) => {
     if (/exec -T app x/.test(line)) throw new Error('docker crashed');
     return real(line);
   };
-  await assert.rejects(() => runScenario(h.ctx, 's', sc), /docker crashed/);
+  await assert.rejects(() => playScenario(h.ctx, 's', sc), /docker crashed/);
   assert.ok(h.calls.includes('start id-mongo2'));
   assert.equal(h.faults.active().length, 0);
 });
@@ -220,7 +209,7 @@ test('a step that throws still undoes the fault', async (t) => {
 test('an interrupted run undoes the fault before it removes the containers and leaves no fault recorded', async (t) => {
   const rig = await simRig(t, { scenarios: { out: scenario([fault('stop', { service: 'app' }), { kind: 'request', says: 'Ask.', method: 'GET', path: '/health' }]) } });
   const project = projectName(rig.root);
-  const h = withFaults(t, project, rig.root);
+  const h = withFaults(project, { below: rig.fn });
   const exit = process.exit;
   let code = null;
   process.exit = (c) => {
@@ -230,7 +219,7 @@ test('an interrupted run undoes the fault before it removes the containers and l
   rig.mutate = () => {
     if (code === null) process.emit('SIGINT', 'SIGINT');
   };
-  await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  await runOnce(h.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {});
   assert.equal(code, 130);
   assert.ok(h.calls.indexOf('kill id-app') < h.calls.indexOf('start id-app'), 'the fault was started and then undone');
   assert.ok(h.calls.indexOf('start id-app') < h.calls.findIndex((c) => c.startsWith('rm -f -v')), 'undone before the containers were removed');
@@ -240,19 +229,19 @@ test('an interrupted run undoes the fault before it removes the containers and l
 test('sim status lists an active fault and sim run refuses to start with one, naming sim down', async (t) => {
   const rig = await simRig(t);
   put(rig.root, '.phaseproof/runs/sim-faults.json', JSON.stringify([{ id: 'x', action: 'pause', service: 'app', since: '2026-12-13T00:00:00Z', scenario: 'broker-restart' }]));
-  const status = await cliAsync(rig.root, 'sim', 'status');
+  const status = await rig.bench.cliAsync(rig.root, 'sim', 'status');
   assert.match(status.out, /ACTIVE FAULTS[\s\S]*pause app \(since 2026-12-13T00:00:00Z, scenario broker-restart\)/);
-  await assert.rejects(() => runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {}), /a fault is still active from an earlier run \(pause app\)\. Run phaseproof sim down/);
-  assert.equal((await cliAsync(rig.root, 'sim', 'down')).code, 0);
+  await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {}), /a fault is still active from an earlier run \(pause app\)\. Run phaseproof sim down/);
+  assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'down')).code, 0);
   assert.equal(existsSync(faultFile(rig.root)), false);
-  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /no simulation is running/);
+  assert.match((await rig.bench.cliAsync(rig.root, 'sim', 'status')).out, /no simulation is running/);
 });
 
 test('the run record keeps what happened to every service at the end, and sim status says so once the simulation is gone', async (t) => {
   const rig = await simRig(t);
-  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, () => {});
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {});
   assert.equal(record.counts, true);
-  const status = await cliAsync(rig.root, 'sim', 'status');
+  const status = await rig.bench.cliAsync(rig.root, 'sim', 'status');
   assert.match(status.out, /at the end of the last run: 2 services, all healthy; no active faults/);
 });
 
@@ -302,7 +291,7 @@ test('a wait gives each attempt only the time it has left, so a slow answer cann
   t.after(() => server.closeAllConnections() || server.close());
   const poll = { kind: 'request', method: 'GET', path: '/x', expect: { status: 200 } };
   const started = Date.now();
-  const r = await runScenario({ root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  const r = await playScenario({ bench: benchOf(), root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
   assert.equal(r.steps[0].why, 'timeout');
   assert.ok(Date.now() - started < 2500, `${Date.now() - started} ms`);
 });
@@ -321,7 +310,7 @@ test('a wait makes no further attempt when the timer of its last attempt fires a
     const passed = reads.at(-1) - reads[0];
     return reads[0] + (passed < 900 ? 0 : Math.max(980, passed - 1000));
   });
-  const r = await runScenario({ root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
+  const r = await playScenario({ bench: benchOf(), root: tempProject(t), manifest: { mocks: {} }, door: { app: server.address().port }, secrets: [], dir: tempProject(t) }, 'w', scenario([{ kind: 'wait', says: 'Wait.', within: 1, poll }]));
   assert.equal(r.steps[0].why, 'timeout');
   assert.equal(asked.length, 1);
 });
@@ -477,7 +466,11 @@ test('a message that cannot be written does not stop the cleanup, which runs bef
     process.exit = exit;
     process.stderr.write = write;
   });
-  const off = [on('keys', () => ran.push('keys')), on('teardown', () => ran.push('teardown'))];
+  const { stopper } = benchOf();
+  const off = [
+    stopper.on('keys', () => ran.push('keys')),
+    stopper.on('teardown', () => ran.push('teardown')),
+  ];
   process.emit('SIGINT', 'SIGINT');
   assert.equal(await done, 130);
   off.forEach((f) => f());
@@ -584,7 +577,7 @@ test('a docker call that times out takes its whole group with it, so a worker th
     }
   });
   const started = Date.now();
-  const r = await dockerRun(tempProject(t), ['compose', 'create'], { timeout: 3000 });
+  const r = await benchOf().docker(tempProject(t)).run(['compose', 'create'], { timeoutMs: 3000 });
   assert.equal(r.cut, 'timeout');
   assert.ok(Date.now() - started < 10000, `${Date.now() - started} ms`);
   const pid = Number(readFileSync(join(fake.dir, 'worker.pid'), 'utf8'));
@@ -595,18 +588,19 @@ test('a docker call that times out takes its whole group with it, so a worker th
 test('Docker 24 says "network X not found": a missing sealed network is "not sealed" again, and any other failure of the inspect is an error', (t) => {
   const root = tempProject(t);
   const answer = { status: 1, stdout: '', stderr: 'Error: network pp-sim-x_sealed not found' };
-  t.after(useDocker((args) => (args[0] === 'ps' ? { status: 0, stdout: '', stderr: '' } : args[0] === 'network' ? answer : { status: 0, stdout: '', stderr: '' })));
-  assert.match(judgeNow(root, 'pp-sim-x', doorSpec({ app: 3000 })).reasons[0].reason, /does not exist/);
+  const bench = benchOf((args) => (args[0] === 'network' ? answer : ok()));
+  const judged = () => judgeNow(bench.machine(root), 'pp-sim-x', doorSpec({ app: 3000 }));
+  assert.match(judged().reasons[0].reason, /does not exist/);
   Object.assign(answer, { stderr: 'Cannot connect to the Docker daemon' });
-  assert.throws(() => judgeNow(root, 'pp-sim-x', doorSpec({ app: 3000 })), /did not finish/);
+  assert.throws(judged, /did not finish/);
 });
 
 test('sim status says a compose model from an earlier run is still on disk, and sim down removes it', async (t) => {
   const rig = await simRig(t);
   put(rig.root, '.phaseproof/cache/phase-01-sim.compose.json', '{}');
-  assert.match((await cliAsync(rig.root, 'sim', 'status')).out, /a compose model from an earlier run is still on disk.*phaseproof sim down removes it/);
-  await cliAsync(rig.root, 'sim', 'down');
-  assert.doesNotMatch((await cliAsync(rig.root, 'sim', 'status')).out, /compose model/);
+  assert.match((await rig.bench.cliAsync(rig.root, 'sim', 'status')).out, /a compose model from an earlier run is still on disk.*phaseproof sim down removes it/);
+  await rig.bench.cliAsync(rig.root, 'sim', 'down');
+  assert.doesNotMatch((await rig.bench.cliAsync(rig.root, 'sim', 'status')).out, /compose model/);
 });
 
 test('the output of a call that ended on its own is read to its end, even when the last of it comes after the program exited', { skip: POSIX }, async (t) => {
@@ -619,14 +613,14 @@ test('the output of a call that ended on its own is read to its end, even when t
       else process.env[k] = v;
     }
   });
-  const r = await dockerRun(tempProject(t), ['ps']);
+  const r = await benchOf().docker(tempProject(t)).run(['ps']);
   assert.equal(r.stdout, 'part1\npart2\n');
 });
 
 // rpk answers while a topic is still being made with a row that has no numbers yet; the strict parser stays, and the receive step looks again.
-const rpk = (t, describes) => {
+const rpk = (describes) => {
   const calls = [];
-  t.after(useDocker((args) => {
+  const bench = benchOf((args) => {
     calls.push(args.join(' '));
     if (!args.includes('exec')) return ok('');
     if (args.includes('describe')) {
@@ -634,18 +628,18 @@ const rpk = (t, describes) => {
       return next === null ? { status: 1, stdout: '', stderr: 'UNKNOWN_TOPIC_OR_PARTITION' } : ok(`PARTITION LEADER EPOCH REPLICAS LOG-START-OFFSET HIGH-WATERMARK\n${next}\n`);
     }
     return ok('0 0 {"orderId":"x"}\n');
-  }));
-  return calls;
+  });
+  return { calls, bench };
 };
 const receiving = (within) => scenario([{ kind: 'receive', says: 'Wait.', service: 'redpanda', topic: 'order.placed', within, match: { orderId: 'x' } }]);
 
 test('a receive step looks again at a partition row that is not ready yet, and fails at its limit with the row it saw', async (t) => {
   const ctx = { root: tempProject(t), manifest: { mocks: {} }, file: 'f.json', door: {}, secrets: [], dir: tempProject(t) };
-  rpk(t, [null, '0 - - [] 0 -', '0 0 0 [0] 0 1']);
-  const ok1 = await runScenario(ctx, 'a', receiving(10));
+  const ready = rpk([null, '0 - - [] 0 -', '0 0 0 [0] 0 1']);
+  const ok1 = await playScenario({ ...ctx, bench: ready.bench }, 'a', receiving(10));
   assert.equal(ok1.ok, true, JSON.stringify(ok1.steps));
-  rpk(t, [null, '0 - - [] 0 -']);
-  const late = await runScenario(ctx, 'b', receiving(1));
+  const unready = rpk([null, '0 - - [] 0 -']);
+  const late = await playScenario({ ...ctx, bench: unready.bench }, 'b', receiving(1));
   assert.equal(late.ok, false);
   const text = readFileSync(join(ctx.dir, 'b', 'step-1.json'), 'utf8');
   assert.match(text, /a partition row was not in the expected form \(0 - - \[\] 0 -\)/);
@@ -653,8 +647,8 @@ test('a receive step looks again at a partition row that is not ready yet, and f
 
 test('a row that is wrong before the scenario starts still fails at once', async (t) => {
   const ctx = { root: tempProject(t), manifest: { mocks: {} }, file: 'f.json', door: {}, secrets: [], dir: tempProject(t) };
-  rpk(t, ['0 - - [] 0 -']);
-  const r = await runScenario(ctx, 'c', receiving(10));
+  const { bench } = rpk(['0 - - [] 0 -']);
+  const r = await playScenario({ ...ctx, bench }, 'c', receiving(10));
   assert.equal(r.ok, false);
   assert.equal(r.steps[0].label, 'start');
 });
@@ -662,8 +656,8 @@ test('a row that is wrong before the scenario starts still fails at once', async
 test('a body nested 100,000 deep, in a mock journal or in anything a step saw, cannot overflow the stack: it is not kept, or it is replaced', (t) => {
   const deepText = `${'['.repeat(30000)}${']'.repeat(30000)}`;
   const root = tempProject(t);
-  t.after(useDocker(() => ok(JSON.stringify({ requests: [{ request: { method: 'POST', url: '/v1/x', body: deepText, loggedDate: 1 }, response: { status: 200, body: deepText } }] }))));
-  const kept = keepCalls({ root, manifest: { mocks: { payments: { service: 'app', port: 1 } } }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
+  const bench = benchOf(() => ok(JSON.stringify({ requests: [{ request: { method: 'POST', url: '/v1/x', body: deepText, loggedDate: 1 }, response: { status: 200, body: deepText } }] })));
+  const kept = keepCalls({ bench, root, manifest: { mocks: { payments: { service: 'app', port: 1 } } }, file: 'f.json', dir: join(root, 'c'), secrets: [] }, 's');
   assert.equal(kept.payments.n, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'))[0].response, null);
   let deep = {};

@@ -7,20 +7,26 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkManifest, HSTS_NAMES } from './internals/lib/sim/manifest.mjs';
-import { checkScenario, loadScenarios } from './internals/lib/sim/scenario.mjs';
-import { runScenario } from './internals/lib/sim/steps.mjs';
-import { PINNED, browserDiagnostics, checkFiles, imageRef, referencesFor, BrowserFail } from './internals/lib/sim/browser.mjs';
-import { EvidenceError, collect, copyHashed, keepNewest, readShots } from './internals/lib/sim/evidence.mjs';
-import { compareScenario, compareScreens, describe, judge } from './internals/lib/sim/compare.mjs';
-import { judgeSeal, reasonText } from './internals/lib/sim/seal.mjs';
-import { doorSpec, projectName } from './internals/lib/sim/compose.mjs';
-import { useDocker } from './internals/lib/sim/docker.mjs';
+import { checkManifest, HSTS_NAMES } from '../src/sim';
+import { checkScenario } from '../src/sim';
+import { loadScenarios } from '../src/sim/io';
+import { benchOf } from './bench';
+import { judgeSeal, playScenario } from './sim-calls';
+import { PINNED, imageRef, BrowserFail } from '../src/sim';
+import { browserDiagnostics as diagnose, checkFiles, referencesFor as copies } from '../src/sim/io';
+import { EvidenceError } from '../src/sim';
+import { collect, copyHashed, readShots } from '../src/sim/io';
+import { keepNewest as keep } from '../src/sim/io';
+import { compareScreens, describe, judge } from '../src/sim';
+import { compareScenario } from '../src/sim/io';
+import { reasonText } from '../src/sim';
+import { doorSpec } from '../src/sim';
+import { projectName } from '../src/sim/io';
 import { cliAsync, git, tempProject } from './helpers';
 import { MANIFEST } from './sim-fake';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake';
 import { scenario, simRig } from './sim-run-fake';
-import { CLI_CHILD } from './internals/paths.mjs';
+import { CLI_CHILD } from './places';
 
 const lf = (text) => text.replace(/\r\n/g, '\n');
 
@@ -98,7 +104,7 @@ function wsServer(t, onOpen) {
   });
   return new Promise((done) => server.on('listening', () => done(server.address().port)));
 }
-const rt = (port, step) => runScenario({ root: tempProjectDir(), manifest: { mocks: {} }, door: { web: port }, secrets: [], dir: tempProjectDir() }, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: { text: 'hi' }, match: { type: 'message' }, within: 3, ...step }] });
+const rt = (port, step) => playScenario({ bench: benchOf(), root: tempProjectDir(), manifest: { mocks: {} }, door: { web: port }, secrets: [], dir: tempProjectDir() }, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: { text: 'hi' }, match: { type: 'message' }, within: 3, ...step }] });
 const dirs = [];
 function tempProjectDir() {
   const d = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-rt-')));
@@ -140,8 +146,8 @@ test('realtime: a Node without WebSocket (Node 20) fails the step with "this ste
   try {
     const dir = tempProjectDir();
     const lines = [];
-    const ctx = { root: dir, manifest: { mocks: {} }, door: { web: 1 }, secrets: [], dir };
-    const r = await runScenario(ctx, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: 'hi', match: { a: 1 }, within: 1 }] }, (l) => lines.push(l));
+    const ctx = { bench: benchOf(), root: dir, manifest: { mocks: {} }, door: { web: 1 }, secrets: [], dir };
+    const r = await playScenario(ctx, 's', { steps: [{ kind: 'realtime', says: 'x', path: '/ws', send: 'hi', match: { a: 1 }, within: 1 }] }, (l) => lines.push(l));
     assert.deepEqual([r.ok, r.steps[0].why], [false, 'node22']);
     assert.match(lines.join('\n'), /this step needs Node 22, which has WebSocket built in\. This is Node \d+/);
   } finally {
@@ -154,9 +160,9 @@ test('doctor says a scenario that uses the realtime step needs Node 22, on Node 
   mkdirSync(join(root, 'sim/scenarios'), { recursive: true });
   writeFileSync(join(root, 'sim/scenarios/chat.json'), JSON.stringify({ steps: [{ kind: 'realtime' }] }));
   writeFileSync(join(root, 'sim/scenarios/big.json'), `${' '.repeat(1e6)}"kind": "realtime"`);
-  const on20 = browserDiagnostics(root, { node: '20.11.0' });
+  const on20 = diagnostics(root, { node: '20.11.0' });
   assert.match(on20[0].text, /^chat\.json uses the realtime step, and this step needs Node 22 \(this is Node 20\.11\.0\)/);
-  assert.deepEqual(browserDiagnostics(root, { node: '22.1.0' }), []);
+  assert.deepEqual(diagnostics(root, { node: '22.1.0' }), []);
 });
 
 // --- the files, the image and the run
@@ -169,15 +175,15 @@ test('the Playwright version in the test files, the lockfile and sim.json must b
     writeFileSync(join(root, rel), text);
   };
   for (const [rel, text] of Object.entries(TESTS)) put(rel, text);
-  checkFiles(root, spec);
-  const refused = (re) => assert.throws(() => checkFiles(root, spec), (e) => e instanceof BrowserFail && re.test(e.message));
+  checkFiles(root, spec.version);
+  const refused = (re) => assert.throws(() => checkFiles(root, spec.version), (e) => e instanceof BrowserFail && re.test(e.message));
   put('sim/browser/package.json', JSON.stringify({ devDependencies: { '@playwright/test': '^1.65.2' } }));
   refused(/asks for @playwright\/test \^1\.65\.2, but sim\.json pins Playwright 1\.65\.2/);
   put('sim/browser/package.json', TESTS['sim/browser/package.json']);
   put('sim/browser/package-lock.json', JSON.stringify({ packages: { 'node_modules/@playwright/test': { version: '1.64.0' } } }));
   refused(/locks @playwright\/test 1\.64\.0, not 1\.65\.2/);
   put('sim/browser/package-lock.json', TESTS['sim/browser/package-lock.json']);
-  assert.throws(() => checkFiles(root, { version: '1.1.1' }), /knows the image for 1\.65\.2 only/);
+  assert.throws(() => checkFiles(root, '1.1.1'), /knows the image for 1\.65\.2 only/);
   mkdirSync(join(root, 'sim/browser/node_modules'));
   refused(/node_modules exists/);
   rmSync(join(root, 'sim/browser/node_modules'), { recursive: true });
@@ -188,14 +194,20 @@ test('the Playwright version in the test files, the lockfile and sim.json must b
   refused(/package-lock\.json was not found/);
 });
 
+// The check reads the version of this Node, which a test names.
+const diagnostics = (root, { node }) => diagnose(benchOf().machine(root), { node });
+
 test('the image is pinned by version and by index digest, and the pin is the one the scope names', () => {
   assert.equal(imageRef(VERSION), 'mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5');
   assert.match(PINNED[VERSION].size, /1 GB/);
 });
 
-const browserFake = (t, rig, o = {}) => {
-  const made = makeBrowserFake(rig.fn, rig.root, o);
-  t.after(useDocker(made.fn));
+// Puts the browser's docker commands in front of the rig's, for the runs made after this.
+const browserFake = (rig, o = {}) => {
+  const signal = () => bench.stopper.signal();
+  const made = makeBrowserFake(rig.fn, rig.root, { ...o, signal });
+  const bench = benchOf(made.fn);
+  Object.assign(rig, { bench });
   return made.box;
 };
 const rigOf = (t, extra = {}) => simRig(t, {
@@ -206,11 +218,11 @@ const record = (root) => {
   const dir = join(root, '.phaseproof/runs/sim');
   return readdirSync(dir).filter((n) => n.startsWith('phase-')).sort().map((n) => JSON.parse(readFileSync(join(dir, n), 'utf8')));
 };
-const run = async (rig, ...names) => cliAsync(rig.root, 'sim', 'run', ...names);
+const run = async (rig, ...names) => rig.bench.cliAsync(rig.root, 'sim', 'run', ...names);
 
 test('a browser step: the image is built before the seal from the pinned base and the lockfile, and run once on the sealed network with a read-only mount', async (t) => {
   const rig = await rigOf(t);
-  const box = browserFake(t, rig);
+  const box = browserFake(rig);
   const r = await run(rig);
   assert.equal(r.code, 0, r.err + r.out);
   const [build] = box.builds;
@@ -235,7 +247,7 @@ test('a browser step: the image is built before the seal from the pinned base an
 
 test('evidence is copied out after the container exits, hashed after the copy, and listed in the run record, not only in cache', async (t) => {
   const rig = await rigOf(t);
-  const box = browserFake(t, rig);
+  const box = browserFake(rig);
   const r = await run(rig);
   assert.equal(r.code, 0, r.err);
   assert.ok(box.order.indexOf('start') < box.order.lastIndexOf('cp'), 'copied out after start returned');
@@ -264,7 +276,7 @@ test('a container the seal check does not accept is never started, is removed, a
   for (const [what, [mutate, re]] of Object.entries(twins)) {
     await t.test(what, async (t2) => {
       const rig = await rigOf(t2);
-      const box = browserFake(t2, rig, { mutate });
+      const box = browserFake(rig, { mutate });
       const r = await run(rig);
       assert.notEqual(r.code, 0);
       assert.match(r.err + r.out, re);
@@ -277,7 +289,7 @@ test('a container the seal check does not accept is never started, is removed, a
 test('a container that changed while it ran is refused after the run, and nothing is copied out of it', async (t) => {
   const rig = await rigOf(t);
   let box = null;
-  box = browserFake(t, rig, { mutate: (c) => { if (box.started) c.Mounts[0].RW = true; } });
+  box = browserFake(rig, { mutate: (c) => { if (box.started) c.Mounts[0].RW = true; } });
   const r = await run(rig);
   assert.notEqual(r.code, 0);
   assert.match(r.err + r.out, /not sealed after the browser/);
@@ -286,7 +298,7 @@ test('a container that changed while it ran is refused after the run, and nothin
 
 test('a browser container that hangs is stopped at the limit, removed, and the step fails; the evidence so far is kept', async (t) => {
   const rig = await rigOf(t, { rig: { scenarios: { shots: scenario([{ kind: 'browser', says: 'Look at the page.', test: 'shots.spec.mjs', timeout: 1 }]) } } });
-  const box = browserFake(t, rig, { hang: true });
+  const box = browserFake(rig, { hang: true });
   const started = Date.now();
   const r = await run(rig);
   assert.notEqual(r.code, 0);
@@ -299,7 +311,7 @@ test('a browser container that hangs is stopped at the limit, removed, and the s
 test('the step limit reaches docker: 180 seconds by default, the sim.json value when set, the step\'s own when it has one', async (t) => {
   const limit = async (t2, extra) => {
     const rig = await rigOf(t2, extra);
-    const box = browserFake(t2, rig);
+    const box = browserFake(rig);
     assert.equal((await run(rig)).code, 0);
     return box.startTimeout;
   };
@@ -310,13 +322,13 @@ test('the step limit reaches docker: 180 seconds by default, the sim.json value 
 
 test('more than 4 MB of output is said to be that, and a docker cp out that fails fails the step, with the container removed', async (t) => {
   const big = await rigOf(t);
-  browserFake(t, big, { cut: 'too-large' });
+  browserFake(big, { cut: 'too-large' });
   const r = await run(big);
   assert.match(r.out, /the browser printed more than 4 MB of output and was stopped/);
   assert.doesNotMatch(r.out, /did not finish within/);
   await t.test('cp out', async (t2) => {
     const rig = await rigOf(t2);
-    const box = browserFake(t2, rig, { cpOutFails: true });
+    const box = browserFake(rig, { cpOutFails: true });
     const out = await run(rig);
     assert.notEqual(out.code, 0);
     assert.match(out.out, /docker cp did not finish \(exit 1\): no such container/);
@@ -327,7 +339,7 @@ test('more than 4 MB of output is said to be that, and a docker cp out that fail
 
 test('a failing browser test fails the step with its last lines, and its video is still kept', async (t) => {
   const rig = await rigOf(t);
-  browserFake(t, rig, { exit: 1 });
+  browserFake(rig, { exit: 1 });
   const r = await run(rig);
   assert.notEqual(r.code, 0);
   assert.match(r.out, /sim run \(after\).*FAILED: shots/);
@@ -338,7 +350,7 @@ test('a failing browser test fails the step with its last lines, and its video i
 
 test('the browser image is not on the machine: the step names it and its size, pulls nothing and builds nothing', async (t) => {
   const rig = await rigOf(t);
-  const box = browserFake(t, rig, { absent: true });
+  const box = browserFake(rig, { absent: true });
   const r = await run(rig);
   assert.notEqual(r.code, 0);
   assert.match(r.err, /the browser image mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:d25b33f3.*about 1 GB.*phaseproof sim pull-browser/);
@@ -350,26 +362,26 @@ test('sim pull-browser --check names the image and its size and pulls nothing; w
   const rig = await rigOf(t);
   let here = false;
   const pulls = [];
-  t.after(useDocker((args, options) => {
+  Object.assign(rig, { bench: benchOf((args, options) => {
     if (args[0] === 'image' && args[1] === 'inspect') return here ? ok('sha256:base') : { status: 1, stdout: '', stderr: 'no such image' };
     if (args[0] === 'pull') return (pulls.push(args.join(' ')), (here = true), ok());
     return rig.fn(args, options);
-  }));
-  let r = await cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  }) });
+  let r = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
   assert.match(r.out, /browser image: mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:.*\nsize: about 1 GB.*\nstate: not present/);
   assert.deepEqual(pulls, []);
-  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser', '--now')).code, 1);
-  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
-  assert.equal((await cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
+  assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--now')).code, 1);
+  assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
+  assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
   assert.deepEqual(pulls, [`pull ${imageRef(VERSION)}`]);
-  r = await cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  r = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
   assert.match(r.out, /state: present/);
 });
 
 test('host mode runs the command on this machine, is recorded "browser not sealed", and never counts as proof', async (t) => {
   const script = "import { mkdirSync, writeFileSync } from 'node:fs';\nconst o = process.env.PP_OUT;\nmkdirSync(`${o}/results/host-test`, { recursive: true });\nwriteFileSync(`${o}/results/host-test/video.webm`, 'v');\nwriteFileSync('host-ran.txt', `${process.env.PP_APP_URL} ${process.env.PP_MODE}`);\n";
   const rig = await rigOf(t, { manifest: { browser: { ...BROWSER, mode: 'host', command: [process.execPath, 'host.mjs'] } }, rig: { files: { ...TESTS, 'sim/browser/host.mjs': script } } });
-  const box = browserFake(t, rig);
+  const box = browserFake(rig);
   const r = await run(rig);
   assert.equal(box.created, undefined, 'no container was made for the browser');
   assert.match(r.out, /browser: NOT sealed \(it ran on this machine\)\. This run is never proof/);
@@ -384,7 +396,7 @@ test('host mode runs the command on this machine, is recorded "browser not seale
 test('host mode is "browser not sealed" for any run with a browser step, also when the step never ran', async (t) => {
   const steps = [{ kind: 'request', says: 'Ask.', method: 'GET', path: '/health', expect: { status: 500 } }, { kind: 'browser', says: 'Look.', test: 'shots.spec.mjs' }];
   const rig = await rigOf(t, { manifest: { browser: { ...BROWSER, mode: 'host', command: [process.execPath, 'host.mjs'] } }, rig: { scenarios: { shots: scenario(steps) }, files: { ...TESTS, 'sim/browser/host.mjs': '' } } });
-  browserFake(t, rig);
+  browserFake(rig);
   await run(rig);
   const [rec] = record(rig.root);
   assert.equal(rec.evidence, undefined);
@@ -469,12 +481,12 @@ test('evidence: pruning keeps the newest 3 runs of the phase by their place in t
   const gone = [];
   for (const run of ['r1', 'r2', 'r3', 'r4', 'r5']) {
     make(run);
-    gone.push(...keepNewest(root, '01', run, cache, run === 'r5' ? ['r3'] : []));
+    gone.push(...keep(root, { phase: '01', run: run, cacheDir: cache, protect: run === 'r5' ? ['r3'] : [] }));
   }
   assert.deepEqual(gone, ['r1', 'r2'].concat([]));
   assert.deepEqual(['r1', 'r2', 'r3', 'r4', 'r5'].filter((r) => existsSync(join(cache, r, 'evidence'))), ['r3', 'r4', 'r5']);
   make('o1');
-  keepNewest(root, '02', 'o1', cache);
+  keep(root, { phase: '02', run: 'o1', cacheDir: cache });
   assert.ok(existsSync(join(cache, 'o1', 'evidence')), 'another phase is not counted');
   assert.ok(!existsSync(join(cache, 'r1', 'evidence')));
   assert.ok(!existsSync(join(cache, 'cut-off')), 'a run folder with no record (cut off by a signal) is removed with the next prune, and the current run and its records are not');
@@ -485,7 +497,7 @@ test('evidence: pruning keeps the newest 3 runs of the phase by their place in t
   writeFileSync(order, JSON.stringify([{ phase: '03', run: '../outside' }, ...JSON.parse(readFileSync(order, 'utf8'))]));
   for (const run of ['p1', 'p2', 'p3', 'p4']) {
     make(run);
-    keepNewest(root, '03', run, cache);
+    keep(root, { phase: '03', run: run, cacheDir: cache });
   }
   assert.ok(existsSync(join(outside, 'evidence')), 'a run name that is not a run id never becomes a path');
 });
@@ -517,14 +529,14 @@ test('references go in only when their hash matches the run that wrote them and 
   mkdirSync(join(dir, 'evidence'));
   writeFileSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'), 'ref');
   const refs = { dir, record: { browser: { mode: 'container' }, evidence: [{ kind: 'screenshot', name: 'composer', scenario: 's', step: 'step-1', file: 's.step-1.screenshot.composer.png', sha256: sha('ref') }, { kind: 'screenshot', name: 'other', scenario: 't', step: 'step-1', file: 'none', sha256: '0' }] } };
-  assert.equal(referencesFor(refs, 'container', 's', 'step-1', join(dir, 'in')), 1);
+  assert.equal(copies(refs, { mode: 'container', scenario: 's', step: 'step-1' }, join(dir, 'in')), 1);
   assert.equal(readFileSync(join(dir, 'in/composer.png'), 'utf8'), 'ref');
-  assert.equal(referencesFor(null, 'container', 's', 'step-1', join(dir, 'x')), 0);
-  assert.throws(() => referencesFor(refs, 'host', 's', 'step-1', join(dir, 'y')), /never compared with each other/);
+  assert.equal(copies(null, { mode: 'container', scenario: 's', step: 'step-1' }, join(dir, 'x')), 0);
+  assert.throws(() => copies(refs, { mode: 'host', scenario: 's', step: 'step-1' }, join(dir, 'y')), /never compared with each other/);
   writeFileSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'), 'changed after the run');
-  assert.throws(() => referencesFor(refs, 'container', 's', 'step-1', join(dir, 'z')), /no longer matches the hash in its record/);
+  assert.throws(() => copies(refs, { mode: 'container', scenario: 's', step: 'step-1' }, join(dir, 'z')), /no longer matches the hash in its record/);
   rmSync(join(dir, 'evidence/s.step-1.screenshot.composer.png'));
-  assert.throws(() => referencesFor(refs, 'container', 's', 'step-1', join(dir, 'w')), /missing or no longer matches/);
+  assert.throws(() => copies(refs, { mode: 'container', scenario: 's', step: 'step-1' }, join(dir, 'w')), /missing or no longer matches/);
 });
 
 const shotRun = (run, shots) => ({ record: { run, role: 'x', counts: true, why: [], scenarios: [{ name: 's', ok: true, steps: [{ n: 1, ok: true }] }], evidence: shots.map(([name, verdict, diff]) => ({ kind: 'screenshot', name, scenario: 's', step: 'step-1', file: `s.${name}.png`, verdict, ...(diff ? { diff: `s.diff.${name}.png` } : {}) })) }, dir: '/x' });
@@ -563,13 +575,13 @@ test('compare: a changed screen in a scenario not listed under Changes behaviour
 
 test('compare end to end on the fake: the first before run writes the references, the second and the after run are compared with them, one screenshot changes in the after run', async (t) => {
   const rig = await rigOf(t, { scope: '**Changes behaviour:** shots\n' });
-  const box = browserFake(t, rig, { output: (b) => {
+  const box = browserFake(rig, { output: (b) => {
     const mode = /PP_MODE=(\w+)/.exec(b.args.join(' '))[1];
     const head = rig.created === 3;
     const verdict = (n) => (mode === 'write' ? 'written' : !b.refs.includes(`${n}.png`) ? 'new' : head && n === 'composer' ? 'changed' : 'same');
     return output(['composer', 'heading'].map((name) => ({ name, file: `${name}.png`, verdict: verdict(name), ...(verdict(name) === 'changed' ? { diff: `${name}.diff.png` } : {}) })));
   } });
-  const r = await cliAsync(rig.root, 'sim', 'compare');
+  const r = await rig.bench.cliAsync(rig.root, 'sim', 'compare');
   assert.equal(r.code, 0, r.err + r.out);
   assert.match(r.out, /shots \/ composer: changed  difference image: \.phaseproof\/cache\/sim\/phase-01-after-[0-9a-f]+\/evidence\/shots\.step-1\.diff\.composer\.png/);
   assert.match(r.out, /shots \/ heading: same/);
@@ -618,7 +630,7 @@ test('the shipped chat example: its scenarios pass the checker, its browser test
   assert.deepEqual(loadScenarios(root, manifest).map((s) => s.name), ['send-message-realtime', 'send-message']);
   const spec = readFileSync(join(root, 'sim/browser/send-message.spec.mjs'), 'utf8');
   assert.deepEqual([...spec.matchAll(/shot\([^,]+, '([a-z-]+)'/g)].map((m) => m[1]), ['heading', 'connected', 'composer', 'messages']);
-  checkFiles(root, { version: manifest.browser.playwright });
+  checkFiles(root, manifest.browser.playwright);
   for (const f of ['package.json', 'package-lock.json', 'playwright.config.mjs', 'shots.mjs']) assert.equal(lf(readFileSync(join(root, 'sim/browser', f), 'utf8')), lf(readFileSync(fileURLToPath(new URL(`../templates/sim-browser/${f}`, import.meta.url)), 'utf8')), `${f} is the template's`);
 });
 

@@ -3,37 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  changedLocked,
-  changedSim,
-  currentPhase,
-  findRoot,
-  gateRuns,
-  isActive,
-  loadApproval,
-  loadConfig,
-  loadState,
-  lockedDigest,
-  lockedDigests,
-  lockedTests,
-  phaseDir,
-  proofRequired,
-  roleCall,
-  scopeBudget,
-  scopeChanged,
-  scopeHash,
-  scopeMatches,
-  simDigests,
-  simZone,
-  firstClosed,
-  firstEntry,
-  hookConfigFiles,
-  hostsOther,
-  installedFiles,
-  installedHosts,
-  readHosts,
-  reviewRole,
-} from './internals/phase/io/index.mjs';
+import { changedLocked, changedSim, currentPhase, findRoot, gateRuns, isActive, loadApproval, loadConfig, loadState, lockedDigest, lockedDigests, lockedTests, phaseDir, proofRequired, roleCall, scopeBudget, scopeChanged, scopeHash, scopeMatches, simDigests, simZone, firstClosed, firstEntry, hookConfigFiles, hostsOther, installedFiles, installedHosts, readHosts, reviewRole } from '../src/phase/io';
 
 const project = (files) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'pp-phase-')));

@@ -1,25 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { approvedProject, cli, put, tempProject } from './helpers';
-import {
-  asRefusal,
-  budgetLine,
-  changedRoles,
-  COMMANDS,
-  createEngine,
-  docsLine,
-  hostsLine,
-  initArgs,
-  machineOf,
-  phaseLine,
-  printed,
-  printedAndRefused,
-  requireActive,
-  runEnvOf,
-  staleScope,
-  toRefusal,
-  USAGE,
-} from './internals/cli/index.mjs';
+import { asRefusal, toRefusal } from '../src/cli/io/refusals';
+import { budgetLine, docsLine, hostsLine, phaseLine, staleScope } from '../src/cli/status-words';
+import { changedRoles, initArgs, printed, printedAndRefused, USAGE } from '../src/cli';
+import { COMMANDS } from '../src/cli/io/commands';
+import { createEngine, machineOf, runEnvOf } from '../src/cli/io/engine';
+import { requireActive } from '../src/cli/io/context';
 
 const context = () => {
   const said = [];

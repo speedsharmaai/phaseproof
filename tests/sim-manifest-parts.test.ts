@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tempProject } from './helpers';
-import { mergedModel } from './internals/sim/environment.mjs';
+import { mergedModel } from '../src/sim/io';
 
 test('a merged model that cannot be read is an error, never a model with nothing to refuse', (t) => {
   const root = tempProject(t);

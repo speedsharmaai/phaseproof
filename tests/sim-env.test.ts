@@ -4,24 +4,29 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { approvedProject, cliAsync, put, tempProject } from './helpers';
 import { MANIFEST, clone, fakeDocker } from './sim-fake';
-import { dockerSync, useDocker } from './internals/lib/sim/docker.mjs';
-import { projectName, sealedNetwork } from './internals/lib/sim/compose.mjs';
-import { dockerDiagnostics } from './internals/lib/sim/env.mjs';
+import { benchOf } from './bench';
+import { sealedNetwork } from '../src/sim';
+import { projectName } from '../src/sim/io';
+import { dockerDiagnostics as diagnose } from '../src/sim/io';
+import type { FakeCall } from './bench';
+
+// With no fake, the docker on PATH.
+const diagnostics = (root: string, fake: FakeCall | null = null) =>
+  diagnose({ root, docker: benchOf(fake).docker(root) });
 
 function simProject(t, manifest = MANIFEST, fakeOptions = {}) {
   const root = approvedProject(t);
   put(root, 'sim/sim.json', JSON.stringify(manifest));
   put(root, 'sim/compose.sim.yml', 'services: {}\n');
   const fake = fakeDocker({ project: projectName(root), ...fakeOptions });
-  t.after(useDocker(fake.fn));
-  return { root, fake };
+  return { root, fake, bench: benchOf(fake.fn) };
 }
 
 const at = (calls, re) => calls.findIndex((c) => re.test(c));
 
 test('sim up gives compose its own project name and both compose files, then creates, inspects and starts, in that order', async (t) => {
-  const { root, fake } = simProject(t);
-  const r = await cliAsync(root, 'sim', 'up');
+  const { root, fake, bench } = simProject(t);
+  const r = await bench.cliAsync(root, 'sim', 'up');
   assert.equal(r.code, 0, r.err);
   const project = projectName(root);
   assert.match(project, /^pp-sim-[0-9a-f]{8}$/);
@@ -34,8 +39,8 @@ test('sim up gives compose its own project name and both compose files, then cre
 });
 
 test('the compose model that runs has no published ports except the door\'s', async (t) => {
-  const { root } = simProject(t);
-  await cliAsync(root, 'sim', 'up');
+  const { root, bench } = simProject(t);
+  await bench.cliAsync(root, 'sim', 'up');
   const model = JSON.parse(readFileSync(join(root, '.phaseproof/cache/phase-01-sim.compose.json'), 'utf8'));
   assert.equal(model.services.app.ports, undefined);
   assert.equal(model.services.door.ports.length, 1);
@@ -49,15 +54,15 @@ test('two projects get two compose project names, and one project always gets th
 });
 
 test('sim up says which service it is waiting on, and prints the status it ended on', async (t) => {
-  const { root } = simProject(t);
-  const r = await cliAsync(root, 'sim', 'up');
+  const { root, bench } = simProject(t);
+  const r = await bench.cliAsync(root, 'sim', 'up');
   assert.match(r.out, /waiting on app \(starting\)/);
   assert.match(r.out, /sim up: 2 containers running, 1 services healthy in \d+ s/);
 });
 
 test('a service that never becomes healthy ends the run with its last 20 log lines, and removes everything', async (t) => {
-  const { root, fake } = simProject(t, MANIFEST, { health: 'starting' });
-  const r = await cliAsync(root, 'sim', 'up');
+  const { root, fake, bench } = simProject(t, MANIFEST, { health: 'starting' });
+  const r = await bench.cliAsync(root, 'sim', 'up');
   assert.notEqual(r.code, 0);
   assert.match(r.err, /service app was still starting after 1 seconds/);
   assert.match(r.err, /last 20 log lines of app:\nlog one\nlog two/);
@@ -67,34 +72,34 @@ test('a service that never becomes healthy ends the run with its last 20 log lin
 });
 
 test('a service that exits is reported at once, with its logs', async (t) => {
-  const { root } = simProject(t, { ...clone(MANIFEST), timeoutSeconds: 60 }, { exitCode: 3 });
+  const { root, bench } = simProject(t, { ...clone(MANIFEST), timeoutSeconds: 60 }, { exitCode: 3 });
   const started = Date.now();
-  const r = await cliAsync(root, 'sim', 'up');
+  const r = await bench.cliAsync(root, 'sim', 'up');
   assert.match(r.err, /service app stopped with exit code 3/);
   assert.match(r.err, /log one/);
   assert.ok(Date.now() - started < 30000);
 });
 
 test('a service that says it has a health check but has none is reported', async (t) => {
-  const { root } = simProject(t, MANIFEST, { noHealth: true });
-  const r = await cliAsync(root, 'sim', 'up');
+  const { root, bench } = simProject(t, MANIFEST, { noHealth: true });
+  const r = await bench.cliAsync(root, 'sim', 'up');
   assert.match(r.err, /service app has no health check in its compose definition/);
 });
 
 test('a project of the same compose name that is already up is not touched', async (t) => {
-  const { root, fake } = simProject(t);
-  await cliAsync(root, 'sim', 'up');
-  const again = await cliAsync(root, 'sim', 'up');
+  const { root, fake, bench } = simProject(t);
+  await bench.cliAsync(root, 'sim', 'up');
+  const again = await bench.cliAsync(root, 'sim', 'up');
   assert.notEqual(again.code, 0);
   assert.match(again.err, /already exists .*Run phaseproof sim down first/);
   assert.equal(fake.calls.filter((c) => / create /.test(c)).length, 1);
 });
 
 test('sim down removes by project and is safe to run twice', async (t) => {
-  const { root, fake } = simProject(t);
-  await cliAsync(root, 'sim', 'up');
-  const first = await cliAsync(root, 'sim', 'down');
-  const second = await cliAsync(root, 'sim', 'down');
+  const { root, fake, bench } = simProject(t);
+  await bench.cliAsync(root, 'sim', 'up');
+  const first = await bench.cliAsync(root, 'sim', 'down');
+  const second = await bench.cliAsync(root, 'sim', 'down');
   assert.match(first.out, /sim down: removed 2 containers, 1 network and 0 volumes of pp-sim-/);
   assert.match(second.out, /removed 0 containers, 0 networks and 0 volumes/);
   const removing = fake.calls.filter((c) => /^(rm|network rm|volume rm)/.test(c));
@@ -103,14 +108,14 @@ test('sim down removes by project and is safe to run twice', async (t) => {
 });
 
 test('sim status reads the containers, the seal and the mock journal', async (t) => {
-  const { root } = simProject(t, { ...clone(MANIFEST), services: { app: { health: 'healthcheck' } }, mocks: { payments: { service: 'app', port: 8080 } } });
-  assert.match((await cliAsync(root, 'sim', 'status')).out, /no simulation is running/);
-  await cliAsync(root, 'sim', 'up');
-  const r = await cliAsync(root, 'sim', 'status');
+  const { root, bench } = simProject(t, { ...clone(MANIFEST), services: { app: { health: 'healthcheck' } }, mocks: { payments: { service: 'app', port: 8080 } } });
+  assert.match((await bench.cliAsync(root, 'sim', 'status')).out, /no simulation is running/);
+  await bench.cliAsync(root, 'sim', 'up');
+  const r = await bench.cliAsync(root, 'sim', 'status');
   assert.match(r.out, /app +running \(healthy\)/);
   assert.match(r.out, /network: sealed/);
-  assert.match((await cliAsync(root, 'sim', 'status', '--calls', 'ghost')).err, /ghost is not a mocked API/);
-  assert.notEqual((await cliAsync(root, 'sim', 'status', '--bogus')).code, 0);
+  assert.match((await bench.cliAsync(root, 'sim', 'status', '--calls', 'ghost')).err, /ghost is not a mocked API/);
+  assert.notEqual((await bench.cliAsync(root, 'sim', 'status', '--bogus')).code, 0);
 });
 
 test('without docker the message says so in words', async (t) => {
@@ -134,7 +139,7 @@ test('a docker program on PATH is run with an argument array, nothing through a 
   const saved = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${saved}`;
   t.after(() => (process.env.PATH = saved));
-  const r = dockerSync(root, ['ps', '-a', '-q', '--filter', 'label=a b;$(touch pwned)']);
+  const r = benchOf().docker(root).sync(['ps', '-a', '-q', '--filter', 'label=a b;$(touch pwned)']);
   assert.equal(r.status, 0);
   assert.equal(readFileSync(log, 'utf8'), '[ps][-a][-q][--filter][label=a b;$(touch pwned)]\n');
   assert.ok(!existsSync(join(root, 'pwned')));
@@ -142,15 +147,10 @@ test('a docker program on PATH is run with an argument array, nothing through a 
 
 test('doctor says when docker is missing, the daemon is down, compose is old, or an image is for another chip', (t) => {
   const root = approvedProject(t);
-  assert.deepEqual(dockerDiagnostics(root), [], 'a project with no sim/ is not asked about docker');
+  assert.deepEqual(diagnostics(root), [], 'a project with no sim/ is not asked about docker');
   put(root, 'sim/sim.json', JSON.stringify(MANIFEST));
   const run = (answers) => {
-    const restore = useDocker((args) => answers(args.join(' ')) ?? { status: 0, stdout: '', stderr: '' });
-    try {
-      return dockerDiagnostics(root);
-    } finally {
-      restore();
-    }
+    return diagnostics(root, (args) => answers(args.join(' ')) ?? { status: 0, stdout: '', stderr: '' });
   };
   assert.match(run((c) => (c.startsWith('version') ? { status: 1, stdout: '', stderr: 'down' } : null))[0].text, /daemon is not answering/);
   assert.match(run((c) => (c === 'compose version --short' ? { status: 0, stdout: 'v2.12.2\n', stderr: '' } : c.startsWith('version') ? { status: 0, stdout: '24.0.2' } : null)).map((d) => d.text).join('\n'), /docker compose 2\.12\.2 is older than 2\.18\.0/);
@@ -163,12 +163,7 @@ test('doctor takes the oldest compose it knows as new enough, and names a missin
   const root = approvedProject(t);
   put(root, 'sim/sim.json', '{ not json');
   const run = (compose) => {
-    const restore = useDocker((args) => (args[0] === 'compose' && args[1] === 'version' ? compose : { status: 0, stdout: '24', stderr: '' }));
-    try {
-      return dockerDiagnostics(root).map((d) => `${d.level} ${d.text}`).join('\n');
-    } finally {
-      restore();
-    }
+    return diagnostics(root, (args) => (args[0] === 'compose' && args[1] === 'version' ? compose : { status: 0, stdout: '24', stderr: '' })).map((d) => `${d.level} ${d.text}`).join('\n');
   };
   const oldest = run({ status: 0, stdout: 'v2.18.0\n', stderr: '' });
   assert.match(oldest, /^ok docker compose 2\.18\.0$/m);

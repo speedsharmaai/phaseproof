@@ -5,19 +5,16 @@ import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { ownerAction } from './internals/lib/owner.mjs';
-import { recordReview } from './internals/lib/drift.mjs';
-import { snapshot, storeDir, verify } from './internals/lib/shell.mjs';
-import { withinTime, writeText } from './internals/kernel/io/index.mjs';
-import { isSkipLine } from './internals/lib/tests-guard.mjs';
-import { planFor, writeHost } from './internals/lib/install.mjs';
-import { loadRuns } from './internals/proof/index.mjs';
-import { onlineSetup } from './internals/lib/sim/online.mjs';
-import { runProgram } from './internals/sim/environment.mjs';
-import { removeComposeFiles } from './internals/sim/run.mjs';
-import { simDrift } from './internals/lib/sim/drift.mjs';
-import { stepFound } from './internals/sim/scenarios.mjs';
-import { judge } from './internals/lib/decide.mjs';
+import { isSkipLine, ownerAction } from '../src/gate';
+import { recordReview, snapshot, storeDir, verify } from '../src/gate/io';
+import { judge } from '../src/hosts/io';
+import { planFor } from '../src/install/io/plan';
+import { writeHost } from '../src/install/io/write-host';
+import { withinTime, writeText } from '../src/kernel/io';
+import { loadRuns } from '../src/proof/io/runs';
+import { onlineSetup, runProgram, simDrift } from '../src/sim/io';
+import { removeComposeFiles } from '../src/sim/io/environment/records';
+import { stepFound } from '../src/sim/scenarios/step';
 import { cli, cliAsync, commitAll, fakeTool, gitProject, put, readAll, tempProject } from './helpers';
 
 // Installed hooks have a time limit, and one that runs out of it lets the call through. So these

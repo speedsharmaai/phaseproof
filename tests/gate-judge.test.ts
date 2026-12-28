@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { linkSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { judgeCommand } from './internals/gate/command.mjs';
-import { ALLOW, refuse } from './internals/gate/refusal.mjs';
-import { closedState } from './internals/gate/io/closed.mjs';
-import { judgeCall } from './internals/gate/io/judge.mjs';
-import { lockOn } from './internals/gate/io/locked.mjs';
-import { judgeFile } from './internals/gate/io/write.mjs';
+import { judgeCommand } from '../src/gate/command';
+import { ALLOW, refuse } from '../src/gate/refusal';
+import { closedState } from '../src/gate/io/closed';
+import { judgeCall } from '../src/gate/io/judge';
+import { lockOn } from '../src/gate/io/locked';
+import { judgeFile } from '../src/gate/io/write';
 import { approvedProject, cli, commitAll, gitProject, put, tempProject } from './helpers';
 
 const kindOf = (verdict) => (verdict.allow ? 'allow' : verdict.refusal.kind);

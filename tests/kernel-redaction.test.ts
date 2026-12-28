@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HIDDEN, makeRedactor, ordinary, variants } from './internals/kernel/index.mjs';
+import { HIDDEN, makeRedactor, ordinary, variants } from '../src/kernel';
 
 test('values that overlap are hidden as one, and each stretch is counted once', () => {
   const redactor = makeRedactor(['abcdefgh', 'efghijkl']);

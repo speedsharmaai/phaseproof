@@ -2,26 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import {
-  attempt,
-  canonicalJson,
-  deepestResolved,
-  endWithNewline,
-  foldersAbove,
-  foldName,
-  isBelow,
-  isOneOf,
-  isRecord,
-  nfc,
-  parseJson,
-  readOrDefault,
-  samePath,
-  setField,
-  sha256,
-  toForwardSlashes,
-  toLf,
-  visibleText,
-} from './internals/kernel/index.mjs';
+import { attempt, canonicalJson, deepestResolved, endWithNewline, foldersAbove, foldName, isBelow, isOneOf, isRecord, nfc, parseJson, readOrDefault, samePath, setField, sha256, toForwardSlashes, toLf, visibleText } from '../src/kernel';
 
 const fail = () => {
   throw new Error('no');

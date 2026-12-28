@@ -8,9 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, prepare } from './e2e/prepare-example.mjs';
-import { runScenario } from './internals/lib/sim/steps.mjs';
-import { checkScenario } from './internals/lib/sim/scenario.mjs';
-import { projectName } from './internals/lib/sim/compose.mjs';
+import { benchOf } from './bench';
+import { playScenario } from './sim-calls';
+import { checkScenario } from '../src/sim';
+import { projectName } from '../src/sim/io';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/phaseproof.mjs', import.meta.url));
 const skip = process.env.PHASEPROOF_DOCKER_TESTS !== '1'
@@ -35,7 +36,7 @@ test('the RabbitMQ template publishes and reads back one message in a bare Rabbi
   const scenario = JSON.parse(readFileSync(fileURLToPath(new URL('../templates/scenarios/rabbitmq-roundtrip.json', import.meta.url)), 'utf8'));
   assert.deepEqual(checkScenario(scenario, { door: {}, mocks: {}, services: { rabbitmq: {} } }), []);
   const lines = [];
-  const result = await runScenario({ root: dir, manifest: { mocks: {} }, file, door: {}, secrets: [], dir: join(dir, 'cache') }, 'rabbitmq-roundtrip', scenario, (l) => lines.push(l));
+  const result = await playScenario({ bench: benchOf(), root: dir, manifest: { mocks: {} }, file, door: {}, secrets: [], dir: join(dir, 'cache') }, 'rabbitmq-roundtrip', scenario, (l) => lines.push(l));
   assert.equal(result.ok, true, lines.join('\n'));
 });
 

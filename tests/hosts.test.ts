@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as claude from './internals/hosts/claude.mjs';
-import * as codex from './internals/hosts/codex.mjs';
-import { respond as pre } from './internals/hook.mjs';
-import { respond as post } from './internals/post.mjs';
-import { judge } from './internals/lib/decide.mjs';
+import * as claude from '../src/hosts/claude';
+import * as codex from '../src/hosts/codex';
+import { respond as pre } from '../src/cli/io/pre-tool';
+import { respond as post } from '../src/cli/io/post-tool';
+import { judge } from '../src/hosts/io';
 import { cleanEnv, pickModel, postRanForPatch, trustArgs } from './e2e/codex';
 import { cli, gitProject, put } from './helpers';
 

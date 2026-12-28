@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { PASS, put, tempProject } from './helpers';
-import { addUnionMerge, approveOptions, approvePhase, brokenFact, checkResults, DEFAULT_CONFIG, describe, gatePhase, gateWarnings, listed, noBaseForTests, openingNotes, planNotes, proofNote, Refusal, refuse, resolveRoles, roleNotes, signedCodeReviewers, staleScope, testLines, testsFailed } from './internals/closing/index.mjs';
+import { addUnionMerge, approvePhase, checkResults, gatePhase } from '../src/closing/io';
+import { approveOptions } from '../src/closing/options';
+import { brokenFact, gateWarnings, noBaseForTests, staleScope, testLines, testsFailed } from '../src/closing/gate-words';
+import { DEFAULT_CONFIG, resolveRoles } from '../src/phase';
+import { describe, listed } from '../src/closing/words';
+import { openingNotes, planNotes, roleNotes } from '../src/closing/approval-notes';
+import { proofNote } from '../src/closing/proof-note';
+import { Refusal, refuse } from '../src/closing/refusal';
+import { signedCodeReviewers } from '../src/closing/signed';
 
 const refused = (run, words) => assert.throws(run, (e) => e instanceof Refusal && words.test(e.message));
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { doctor } from './internals/lib/doctor.mjs';
+import { doctor } from '../src/install/io';
 import { cli, git, gitProject, put, tempProject } from './helpers';
 
 const said = (root, options = {}) =>

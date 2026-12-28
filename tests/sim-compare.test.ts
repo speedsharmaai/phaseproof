@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { captures, compareScenario, describe, judge, normalise } from './internals/lib/sim/compare.mjs';
-import { parseRunArgs, runOnce, simRun } from './internals/lib/sim/session.mjs';
-import { sha256 } from './internals/lib/project.mjs';
+import { captures } from '../src/sim/io';
+import { describe, judge, normalise } from '../src/sim';
+import { compareScenario } from '../src/sim/io';
+import { parseRunArgs } from '../src/sim';
+import { runOnce, simRun } from '../src/sim/io';
+import { sha256 } from '../src/kernel';
 import { cliAsync, git, tempProject } from './helpers';
 import { HEALTH, edit, request, scenario, simRig } from './sim-run-fake';
 
@@ -111,7 +114,7 @@ const out = () => {
 
 test('a head run is tied to its code and its seal, keeps what steps saw in cache/, and puts no body in the record', async (t) => {
   const rig = await simRig(t, { door: () => ({ body: { ok: true, secret: 'swordfish' } }) });
-  const { record, dir } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, out());
+  const { record, dir } = await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out());
   assert.equal(record.counts, true, record.why.join());
   assert.deepEqual([record.ref, record.role, record.seal.start.sealed, record.seal.end.sealed], ['head', 'after', true, true]);
   assert.match(record.fingerprint.before, /^[0-9a-f]{64}$/);
@@ -130,12 +133,12 @@ test('a head run is tied to its code and its seal, keeps what steps saw in cache
 test('code edited while the run is in progress is recorded as such, and cannot count', async (t) => {
   const rig = await simRig(t);
   rig.mutate = () => edit(rig.root, 'src/a.js', 'two\n');
-  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, out());
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out());
   assert.equal(record.counts, false);
   assert.deepEqual(record.why, ['code changed during the run']);
   assert.notEqual(record.fingerprint.before, record.fingerprint.after);
   edit(rig.root, 'src/a.js', 'one\n');
-  await assert.rejects(() => simRun(rig.root, [], out()), /this run cannot count as proof/);
+  await assert.rejects(() => simRun(rig.bench.env(rig.root), { args: [], out: out() }), /this run cannot count as proof/);
 });
 
 test('a seal that fails while the scenarios run is recorded, with the reason', async (t) => {
@@ -143,7 +146,7 @@ test('a seal that fails while the scenarios run is recorded, with the reason', a
   rig.mutate = () => {
     rig.fake.containers[0].NetworkSettings.Networks.extra = {};
   };
-  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, out());
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out());
   assert.deepEqual([record.counts, record.seal.start.sealed, record.seal.end.sealed], [false, true, false]);
   assert.match(record.seal.end.reasons[0], /not to the sealed network alone/);
   assert.deepEqual(record.why, ['the simulation was not sealed when the run ended']);
@@ -152,10 +155,10 @@ test('a seal that fails while the scenarios run is recorded, with the reason', a
 test('an unapproved phase runs head only, says so, and cannot count; a worktree needs an approval', async (t) => {
   const rig = await simRig(t, { approve: false });
   const o = out();
-  const { record } = await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, o);
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, o);
   assert.match(o.lines[0], /not approved yet, so this runs the code as it is \(--ref head\) and cannot count as proof/);
   assert.equal(record.counts, false);
-  await assert.rejects(() => runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out()), /no approval yet, so it has no base commit: only --ref head/);
+  await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out()), /no approval yet, so it has no base commit: only --ref head/);
 });
 
 test('--ref base builds the approved commit in a temporary worktree and removes it, the image is named before, and the working tree is untouched', async (t) => {
@@ -166,7 +169,7 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
   rig.mutate = () => {
     inside = git(rig.root, 'worktree', 'list').trim().split('\n').length;
   };
-  const { record } = await runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out());
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out());
   const context = rig.models[0].services.app.build.context;
   assert.notEqual(context, rig.root);
   assert.match(context, /phaseproof-base-.*tree$/);
@@ -184,7 +187,7 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
 test('the worktree and the containers are removed when the run fails, and when it is interrupted', async (t) => {
   const rig = await simRig(t);
   rig.failOn = /create/;
-  await assert.rejects(() => runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out()), /could not create the simulation/);
+  await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out()), /could not create the simulation/);
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')));
   rig.failOn = null;
@@ -200,7 +203,7 @@ test('the worktree and the containers are removed when the run fails, and when i
     if (code === null) process.emit('SIGINT', 'SIGINT');
   };
   rig.calls.length = 0;
-  await runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out());
+  await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out());
   assert.equal(code, 130);
   assert.equal(treesAtExit, 1, 'the interrupt removed the worktree before it left');
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')), 'the interrupt removed the containers');
@@ -210,16 +213,16 @@ test('the worktree and the containers are removed when the run fails, and when i
 test('a project that is itself a linked git worktree runs, builds its base in another worktree and leaves only itself', async (t) => {
   const rig = await simRig(t, { link: true });
   assert.match(readFileSync(join(rig.root, '.git'), 'utf8'), /^gitdir: /, 'a .git file, not a folder');
-  const { record } = await runOnce(rig.root, { ref: 'base', images: {}, names: [] }, out());
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out());
   assert.equal(record.counts, true, record.why.join());
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 2, 'the main tree and this linked one');
 });
 
 test('--before-image uses an existing image by id, refuses one that is not there or a service that is not built from the repo, and builds no worktree', async (t) => {
   const rig = await simRig(t);
-  await assert.rejects(() => runOnce(rig.root, { ref: 'base', images: { app: 'orders:before' }, names: [] }, out()), /orders:before for app is not present locally/);
+  await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'base', images: { app: 'orders:before' }, names: [] }, out()), /orders:before for app is not present locally/);
   rig.present.add('orders:before');
-  const { record } = await runOnce(rig.root, { ref: 'base', images: { app: 'orders:before' }, names: [] }, out());
+  const { record } = await runOnce(rig.bench.env(rig.root), { ref: 'base', images: { app: 'orders:before' }, names: [] }, out());
   const app = rig.models.at(-1).services.app;
   assert.deepEqual([app.image, app.pull_policy, app.build], ['sha256:supplied', 'never', undefined]);
   assert.deepEqual([record.images.app.how, record.images.app.ref], ['image supplied, not built here', 'orders:before']);
@@ -228,18 +231,18 @@ test('--before-image uses an existing image by id, refuses one that is not there
   assert.match(record.images.payments.how, /^built here from the base commit [0-9a-f]{12}$/);
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   rig.present.add('x:y');
-  await assert.rejects(() => runOnce(rig.root, { ref: 'base', images: { door: 'x:y' }, names: [] }, out()), /not built from the repo|not a service/);
+  await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'base', images: { door: 'x:y' }, names: [] }, out()), /not built from the repo|not a service/);
 });
 
 test('two runs get two records, and a refused run overwrites nothing', async (t) => {
   const rig = await simRig(t);
-  const [a, b] = [await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, out()), await runOnce(rig.root, { ref: 'head', images: {}, names: [] }, out())];
+  const [a, b] = [await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out()), await runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, out())];
   assert.notEqual(a.record.run, b.record.run);
   const dir = join(rig.root, '.phaseproof/runs/sim');
   const before = Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
   assert.equal(Object.keys(before).length, 2);
-  for (const bad of [['nope'], ['health', 'nope']]) await assert.rejects(() => runOnce(rig.root, { ref: 'head', images: {}, names: bad }, out()), /no such scenario/);
-  const refused = await cliAsync(rig.root, 'sim', 'run', '--ref', 'base', '--before-image', 'app=missing:tag');
+  for (const bad of [['nope'], ['health', 'nope']]) await assert.rejects(() => runOnce(rig.bench.env(rig.root), { ref: 'head', images: {}, names: bad }, out()), /no such scenario/);
+  const refused = await rig.bench.cliAsync(rig.root, 'sim', 'run', '--ref', 'base', '--before-image', 'app=missing:tag');
   assert.notEqual(refused.code, 0);
   assert.deepEqual(Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(join(dir, f), 'utf8')])), before);
 });
@@ -248,7 +251,7 @@ test('compare runs before twice and after once and says what changed, field by f
   const total = (req, state) => ({ body: { totalCents: state.created >= 3 ? 1002 : 1001 } });
   const sc = scenario([request('/orders', { says: 'Place.', capture: { name: 'total', pick: { amount: { path: 'json.totalCents', format: 'cents' } } } })]);
   const listed = await simRig(t, { scenarios: { 'order-total': sc, health: HEALTH }, door: total, scope: '**Changes behaviour:** order-total' });
-  const r = await cliAsync(listed.root, 'sim', 'compare');
+  const r = await listed.bench.cliAsync(listed.root, 'sim', 'compare');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /^order-total: changed {2}before 10\.01 {2}after 10\.02$/m);
   assert.match(r.out, /^health: unchanged$/m);
@@ -259,18 +262,18 @@ test('compare runs before twice and after once and says what changed, field by f
   assert.ok(readdirSync(join(listed.root, '.phaseproof/runs/sim')).some((f) => f.startsWith('compare-')));
 
   const unlisted = await simRig(t, { scenarios: { 'order-total': sc }, door: total });
-  const bad = await cliAsync(unlisted.root, 'sim', 'compare');
+  const bad = await unlisted.bench.cliAsync(unlisted.root, 'sim', 'compare');
   assert.notEqual(bad.code, 0);
   assert.match(bad.err, /order-total changed, and \*\*Changes behaviour:\*\* in the scope does not list it/);
   const stale = await simRig(t, { scope: '**Changes behaviour:** health' });
-  assert.match((await cliAsync(stale.root, 'sim', 'compare')).err, /health is listed under \*\*Changes behaviour:\*\* and did not change/);
+  assert.match((await stale.bench.cliAsync(stale.root, 'sim', 'compare')).err, /health is listed under \*\*Changes behaviour:\*\* and did not change/);
 });
 
 test('compare --before-image for one service still builds the others from the base commit, so a change only there is seen', async (t) => {
   const sc = scenario([request('/x', { capture: { name: 'c', pick: { v: 'json.v' } } })]);
   const rig = await simRig(t, { scenarios: { s: sc }, door: (req, state) => ({ body: { v: /phaseproof-base/.test(state.models.at(-1).services.payments.build?.context ?? '') ? 1 : 2 } }), scope: '**Changes behaviour:** s' });
   rig.present.add('x:y');
-  const r = await cliAsync(rig.root, 'sim', 'compare', '--before-image', 'app=x:y');
+  const r = await rig.bench.cliAsync(rig.root, 'sim', 'compare', '--before-image', 'app=x:y');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /^s: changed {2}before 1 {2}after 2$/m);
   assert.match(r.out, /^before: app is x:y \(sha256:\w+\), an image supplied, not built here; payments built here from the base commit [0-9a-f]{12}$/m);
@@ -280,17 +283,17 @@ test('compare reports a capture that moves between two runs of the same image as
   const moving = (req, state) => ({ body: { stamp: `${state.created}` } });
   const sc = scenario([request('/x', { capture: { name: 'c', pick: { stamp: 'json.stamp' } } })]);
   const rig = await simRig(t, { scenarios: { s: sc }, door: moving });
-  const r = await cliAsync(rig.root, 'sim', 'compare');
+  const r = await rig.bench.cliAsync(rig.root, 'sim', 'compare');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /^s: noisy\n {2}c\.stamp differs between two runs of the same before image: "?1"? then "?2"?/m);
   assert.match(r.err, /s is noisy, so a change in it cannot be trusted/);
   const covered = await simRig(t, { scenarios: { s: sc }, door: moving, manifest: { noise: [{ scenario: 's', capture: 'c', field: 'stamp', rule: 'ignore' }, { scenario: 's', capture: 'c', field: 'other', rule: 'any-id' }] } });
-  assert.match((await cliAsync(covered.root, 'sim', 'compare')).err, /noise\.1\.field: is not one of the fields that capture keeps/);
+  assert.match((await covered.bench.cliAsync(covered.root, 'sim', 'compare')).err, /noise\.1\.field: is not one of the fields that capture keeps/);
 });
 
 test('compare refuses a before-image it cannot find, and a project with no approval', async (t) => {
   const rig = await simRig(t);
-  assert.match((await cliAsync(rig.root, 'sim', 'compare', '--before-image', 'app=missing:tag')).err, /not present locally/);
+  assert.match((await rig.bench.cliAsync(rig.root, 'sim', 'compare', '--before-image', 'app=missing:tag')).err, /not present locally/);
   const open = await simRig(t, { approve: false });
-  assert.match((await cliAsync(open.root, 'sim', 'compare')).err, /compare needs an approved phase/);
+  assert.match((await open.bench.cliAsync(open.root, 'sim', 'compare')).err, /compare needs an approved phase/);
 });

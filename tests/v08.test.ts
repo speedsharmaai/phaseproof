@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { context, records } from './internals/session.mjs';
-import { respond as post } from './internals/post.mjs';
+import { context, records } from '../src/cli/io/session';
+import { respond as post } from '../src/cli/io/post-tool';
 import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
 
 const reapprove = (root) => {

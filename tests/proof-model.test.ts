@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { put, tempProject } from './helpers';
-import { AS_IS, caseOf, chooseModel, evidenceOf, expected, happened, hideWith, listAssets, loadRuns, namesListed, redactionNotes, shown, stepsOf, storedFingerprint } from './internals/proof/index.mjs';
+import { AS_IS } from '../src/proof/hide';
+import { caseOf, namesListed } from '../src/proof/cases';
+import { chooseModel } from '../src/proof/choose';
+import { evidenceOf, listAssets } from '../src/proof/evidence';
+import { expected, happened, shown } from '../src/proof/words';
+import { hideWith, redactionNotes } from '../src/proof/redact';
+import { loadRuns } from '../src/proof/io/runs';
+import { stepsOf } from '../src/proof/steps';
+import { storedFingerprint } from '../src/proof/stored';
 
 const marking = { text: (v) => `<${v}>`, whole: (v) => `<${v}>`, deep: (v) => v };
 
