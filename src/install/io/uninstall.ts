@@ -9,9 +9,9 @@ import { isSameAsBefore, pathTo, removeGroups } from '../merge';
 
 type Found = { readonly absolute: string; readonly now: string; readonly isUnchanged: boolean };
 
-// The record holds the old text. Anything else there is refused by the write itself, as it was.
+// The record holds the old text. Anything else there is refused before the file is touched.
 const putBack = (path: string, before: unknown): void => {
-  Reflect.apply(writeFileSync, undefined, [path, before]);
+  writeFileSync(path, textValue(before));
 };
 
 const includes = (added: unknown, key: string): boolean => {

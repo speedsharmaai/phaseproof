@@ -15432,7 +15432,7 @@ var addedKeys = (before, spec) => {
 var withoutGroups = (events, groups) => {
   const entries2 = Object.entries(Object(events ?? {}));
   const kept2 = entries2.map(([event, list]) => {
-    const ours = groups === null || groups === void 0 ? void 0 : Object(groups)[event];
+    const ours = groups === null || groups === void 0 ? void 0 : field(groups, event);
     const isOurs2 = (held2) => ours !== void 0 && isSame2(held2, ours);
     return [event, Array.isArray(list) ? list.filter((held2) => !isOurs2(held2)) : list];
   });
@@ -15455,7 +15455,7 @@ var withoutEmpty = (value2, at4) => {
 var isSameAsBefore = (before, now2, at4) => {
   const same = attempt(() => {
     const path = pathTo(at4);
-    const was = withoutEmpty(Reflect.apply(parseJson, void 0, [before]), path);
+    const was = withoutEmpty(parseJson(`${before}`), path);
     return isSame2(was, withoutEmpty(now2, path));
   });
   return same.ok && same.value;
@@ -15859,7 +15859,7 @@ var installHost = (root2, host, out) => {
 import { rmdirSync as rmdirSync3, rmSync as rmSync17, writeFileSync as writeFileSync13 } from "node:fs";
 import { join as join66 } from "node:path";
 var putBack = (path, before) => {
-  Reflect.apply(writeFileSync13, void 0, [path, before]);
+  writeFileSync13(path, textValue(before));
 };
 var includes = (added, key) => {
   if (typeof added === "string") return added.includes(key);

@@ -1,6 +1,6 @@
 // Putting phaseproof's entries into another tool's JSON settings, and taking them out again.
 // A record comes from a file, so its shapes are not trusted.
-import { attempt, canonicalJson, isRecord, needed, parseJson } from '../kernel';
+import { attempt, canonicalJson, field, isRecord, needed, parseJson } from '../kernel';
 
 type Held = Readonly<Record<string, unknown>>;
 
@@ -112,7 +112,7 @@ type Removal = { readonly groups: unknown; readonly at: readonly string[] };
 const withoutGroups = (events: unknown, groups: unknown): Held => {
   const entries = Object.entries(Object(events ?? {}));
   const kept = entries.map(([event, list]) => {
-    const ours = groups === null || groups === undefined ? undefined : Object(groups)[event];
+    const ours = groups === null || groups === undefined ? undefined : field(groups, event);
     const isOurs = (held: unknown): boolean => ours !== undefined && isSame(held, ours);
     return [event, Array.isArray(list) ? list.filter((held) => !isOurs(held)) : list] as const;
   });
@@ -140,7 +140,7 @@ const withoutEmpty = (value: unknown, at: readonly string[]): unknown => {
 export const isSameAsBefore = (before: unknown, now: Held, at: unknown): boolean => {
   const same = attempt(() => {
     const path = pathTo(at);
-    const was = withoutEmpty(Reflect.apply(parseJson, undefined, [before]), path);
+    const was = withoutEmpty(parseJson(`${before}`), path);
     return isSame(was, withoutEmpty(now, path));
   });
   return same.ok && same.value;
