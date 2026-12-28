@@ -20,7 +20,7 @@ import { staleStack } from '../src/stack/io';
 import { Unreadable, parseDocs, parseYaml, entry, value, scalar, items } from '../src/stack';
 import * as stack from '../src/stack';
 import { readEnv } from '../src/stack';
-import { reading, scanStack } from './stack-calls';
+import { reading, scanStack, scanStats } from './stack-calls';
 
 const readCompose = reading(stack.readCompose);
 const readComposer = reading(stack.readComposer);
@@ -1323,10 +1323,9 @@ test('twenty thousand small files are read one at a time', (t) => {
   for (const i of range(20000))
     put(root, `pkg/m${String(i).padStart(5, '0')}.py`, `value_${i} = ${i}\n`);
   put(root, 'pkg/zz_last.py', 'import redis\n');
-  const stats = {};
-  const r = scanStack(root, { stats });
-  assert.equal(stats.filesRead, 20001);
-  assert.equal(stats.peakHeld, 1);
+  const { stack: r, filesRead, peakHeld } = scanStats(root);
+  assert.equal(filesRead, 20001);
+  assert.equal(peakHeld, 1);
   assert.deepEqual(names(r), ['cache: redis']);
   assert.ok(JSON.stringify(r).length < 5000);
 });

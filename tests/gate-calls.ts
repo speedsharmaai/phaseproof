@@ -18,19 +18,24 @@ export const decide = ({ root, toolName, toolInput }: Use): Judged => {
   return call.tool === 'write' ? judge({ root, write: call.paths }) : ALLOWED;
 };
 
-export const fingerprintOf = (root: string, phase: string, kind: string, base?: unknown) =>
-  fingerprint(root, phase, { kind, base });
+export const fingerprintOf = (
+  root: string,
+  phase: string,
+  kind: string,
+  base?: unknown,
+): ReturnType<typeof fingerprint> => fingerprint(root, phase, { kind, base });
 
-export const reviewDrift = (root: string, phase: string, approval: unknown, reviewText: string) =>
-  drift(root, phase, { approval, reviewText });
+export const reviewDrift = (
+  root: string,
+  phase: string,
+  approval: unknown,
+  reviewText: string,
+): ReturnType<typeof drift> => drift(root, phase, { approval, reviewText });
 
 type Segment = { readonly words: readonly string[]; readonly pipeline: number };
 
-// The commands the reader saw, and whether it gave up on the nesting.
-export const words = (text: unknown): Segment[] & { readonly overflow: boolean } => {
-  const { pipelines, hasOverflowed } = readWords(String(text ?? ''));
-  const segments = pipelines.flatMap((commands, pipeline) =>
+// The commands the reader saw, each with the pipeline it stands in.
+export const words = (text: unknown): Segment[] =>
+  readWords(String(text ?? '')).pipelines.flatMap((commands, pipeline) =>
     commands.map((each) => ({ words: each, pipeline })),
   );
-  return Object.assign(segments, { overflow: hasOverflowed });
-};

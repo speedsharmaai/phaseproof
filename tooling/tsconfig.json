@@ -17,5 +17,23 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["../src/**/*.ts", "./*.ts"]
+  "include": [
+    "../src/**/*.ts",
+    "./*.ts",
+    "../tests/bench.ts",
+    "../tests/e2e/project-name.ts",
+    "../tests/gate-calls.ts",
+    "../tests/helpers-wait.test.ts",
+    "../tests/helpers.ts",
+    "../tests/hosts-table.test.ts",
+    "../tests/kernel-redaction.test.ts",
+    "../tests/places.ts",
+    "../tests/planted.test.ts",
+    "../tests/plugin-files.test.ts",
+    "../tests/proof-calls.ts",
+    "../tests/stack-calls.ts",
+    "../tests/stdin.test.ts",
+    "../tests/verdict-lines.test.ts",
+    "../tests/verdict.test.ts"
+  ]
 }

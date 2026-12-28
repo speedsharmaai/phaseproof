@@ -3,14 +3,15 @@ import { Unreadable } from '../src/stack';
 import type { Read } from '../src/stack/readers/read';
 import { surveyStack } from '../src/stack/io';
 
-export type ScanStats = { readonly filesRead?: number; readonly peakHeld?: number };
+type Found = ReturnType<typeof surveyStack>;
 
-export const scanStack = (root: string, { stats = {} }: { readonly stats?: ScanStats } = {}) => {
-  const { stack, filesRead } = surveyStack(root);
+export const scanStats = (root: string): Found & { readonly peakHeld: number } => {
+  const survey = surveyStack(root);
   // One source file at a time is held.
-  Object.assign(stats, { filesRead, peakHeld: filesRead ? 1 : 0 });
-  return stack;
+  return { ...survey, peakHeld: survey.filesRead ? 1 : 0 };
 };
+
+export const scanStack = (root: string): Found['stack'] => surveyStack(root).stack;
 
 // What was found comes back; problems go into the list given, or the first of them is thrown
 // when there is none.

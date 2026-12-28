@@ -22,7 +22,8 @@ export const buildModel = (
   phase: Run['phase'],
   record: Run['record'],
   { hide, fresh }: { readonly hide?: Hide; readonly fresh?: Run['fresh'] } = {},
-) => build(root, { phase, record, ...(fresh === undefined ? {} : { fresh }) }, hide);
+): ReturnType<typeof build> =>
+  build(root, { phase, record, ...(fresh === undefined ? {} : { fresh }) }, hide);
 
 export const checkOut = (
   root: string,
@@ -31,7 +32,7 @@ export const checkOut = (
   cwd?: string,
 ): string => check(root, { wanted, cwd }, files);
 
-export const renameRetry = (from: string, to: string, rename?: Rename) =>
+export const renameRetry = (from: string, to: string, rename?: Rename): ReturnType<typeof retry> =>
   retry(from, to, { rename });
 
 export const writeReport = (
