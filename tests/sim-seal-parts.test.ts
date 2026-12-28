@@ -45,9 +45,9 @@ test('the probe reads only its own lines and runs in a container named for the p
   assert.match(probeProblems(probe).join(), /proves nothing/);
 });
 test('a docker call that does not finish is tried once more and then is an error', (t) => {
-  let calls = 0;
+  const asked: number[] = [];
   const once = machine(tempProject(t), () =>
-    calls++ ? ok('x') : { status: 1, stdout: '', stderr: 'slow' },
+    asked.push(1) > 1 ? ok('x') : { status: 1, stdout: '', stderr: 'slow' },
   );
   assert.equal(must(once, ['ps', '-a']).stdout, 'x');
   const never = machine(tempProject(t), () => ({ status: 1, stdout: '', stderr: 'slow' }));

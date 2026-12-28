@@ -308,9 +308,9 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
   const rig = await simRig(t);
   edit(rig.root, 'src/a.js', 'newer\n');
   const before = git(rig.root, 'status', '--porcelain', '--', 'src', 'sim', 'phases');
-  let inside = null;
+  const inside: number[] = [];
   rig.mutate = () => {
-    inside = git(rig.root, 'worktree', 'list').trim().split('\n').length;
+    inside[inside.length] = git(rig.root, 'worktree', 'list').trim().split('\n').length;
   };
   const { record } = await runOnce(
     rig.bench.env(rig.root),
@@ -324,7 +324,7 @@ test('--ref base builds the approved commit in a temporary worktree and removes 
   assert.match(record.images.app.how, /^built here from the base commit [0-9a-f]{12}$/);
   assert.equal(record.role, 'before');
   assert.match(record.note, /old code with the current compose files and the current sim\//);
-  assert.equal(inside, 2, 'the worktree existed while the run ran');
+  assert.equal(inside.at(-1), 2, 'the worktree existed while the run ran');
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.equal(git(rig.root, 'status', '--porcelain', '--', 'src', 'sim', 'phases'), before);
   assert.equal(existsSync(context), false);
@@ -341,21 +341,17 @@ test('the worktree and the containers are removed when the run fails, and when i
   assert.equal(git(rig.root, 'worktree', 'list').trim().split('\n').length, 1);
   assert.ok(rig.calls.some((c) => c.startsWith('rm -f -v')));
   rig.failOn = null;
-  const exit = process.exit;
-  let code = null;
-  let treesAtExit = 0;
-  process.exit = (c) => {
-    code = c;
-    treesAtExit = git(rig.root, 'worktree', 'list').trim().split('\n').length;
-  };
-  t.after(() => (process.exit = exit));
+  const treesAtExit: number[] = [];
+  const exit = t.mock.method(process, 'exit', () => {
+    treesAtExit.push(git(rig.root, 'worktree', 'list').trim().split('\n').length);
+  });
   rig.mutate = () => {
-    if (code === null) process.emit('SIGINT', 'SIGINT');
+    if (exit.mock.callCount() === 0) process.emit('SIGINT', 'SIGINT');
   };
   rig.calls.length = 0;
   await runOnce(rig.bench.env(rig.root), { ref: 'base', images: {}, names: [] }, out());
-  assert.equal(code, 130);
-  assert.equal(treesAtExit, 1, 'the interrupt removed the worktree before it left');
+  assert.equal(exit.mock.calls[0]?.arguments[0], 130);
+  assert.equal(treesAtExit.at(-1), 1, 'the interrupt removed the worktree before it left');
   assert.ok(
     rig.calls.some((c) => c.startsWith('rm -f -v')),
     'the interrupt removed the containers',

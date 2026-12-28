@@ -1,3 +1,4 @@
+import { waitFor } from './helpers';
 // Real Docker, opt-in like sim-docker.test.ts: PHASEPROOF_DOCKER_TESTS=1. The Ubuntu CI job runs the RabbitMQ template against a bare
 // container and `sim run order-placed` on the orders example. The full compare (three stacks) is local-only: tests/e2e/compare-timing.ts.
 import { test } from 'node:test';
@@ -56,9 +57,7 @@ test(
       docker('compose', '-p', project, '--project-directory', dir, '-f', file, 'up', '-d').status,
       0,
     );
-    for (
-      let i = 0;
-      i < 60 &&
+    const answers = () =>
       docker(
         'compose',
         '-p',
@@ -71,10 +70,8 @@ test(
         'rabbitmq-diagnostics',
         '-q',
         'ping',
-      ).status !== 0;
-      i++
-    )
-      await new Promise((r) => setTimeout(r, 2000));
+      ).status === 0;
+    await waitFor(answers, 120_000, 'rabbitmq answering');
     const scenario = JSON.parse(
       readFileSync(
         fileURLToPath(new URL('../templates/scenarios/rabbitmq-roundtrip.json', import.meta.url)),

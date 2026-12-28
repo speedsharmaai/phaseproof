@@ -104,17 +104,17 @@ test('a review saved without the Write tool, or replaced since it was recorded, 
   const root = project(t);
   cli(root, 'approve');
   put(root, REVIEW, PASS);
-  let r = cli(root, 'gate');
-  assert.equal(r.code, 0, r.err);
+  const unrecorded = cli(root, 'gate');
+  assert.equal(unrecorded.code, 0, unrecorded.err);
   assert.match(
-    r.out,
+    unrecorded.out,
     /code changes made after the code review were not compared: there is no record of the code it saw/,
   );
   rmSync(gateFile(root, '01'));
   saveReview(root);
   put(root, 'src/app.js', 'changed after\n');
   put(root, REVIEW, `${PASS}\n- [minor] README.md:1 another\n`);
-  r = cli(root, 'gate');
+  const r = cli(root, 'gate');
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /the review file is not the one that was recorded/);
 });

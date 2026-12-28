@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -32,6 +33,7 @@ import {
   readAll,
   replyServer,
   tempProject,
+  range,
 } from './helpers';
 
 const posix = process.platform === 'win32' ? { skip: 'uses a shell script as the tool' } : {};
@@ -43,8 +45,9 @@ const roles = (required, model = 'llama3.1:8b') => ({
 });
 const reviewPath = (root, name = 'phase-01-code.ollama.md') =>
   join(root, '.phaseproof/reviews', name);
-let edits = 0;
-const edit = (root) => put(root, 'src/app.js', `export const a = ${++edits};\n`);
+// Every call writes text the file has not held before.
+const edits: string[] = [];
+const edit = (root) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
 const setConfig = (root, patch) =>
   writeJson(ppPath(root, 'config.json'), {
     ...readJson(ppPath(root, 'config.json'), {}),
@@ -146,7 +149,7 @@ test('a second call with unchanged code is refused and the server sees one reque
 
 test('a fourth call in one phase is refused, and works again after the owner allows the provider again', async (t) => {
   const { root, server } = await built(t);
-  for (let round = 1; round <= 3; round++) {
+  for (const round of range(4, 1)) {
     assert.equal((await review(root, 'code')).code, 0);
     edit(root);
   }
@@ -520,7 +523,7 @@ test('two reviews in the same millisecond are told apart by position, not by tim
 test('a third failed round from a required reviewer lets block stop the phase even when the Claude review passed', async (t) => {
   const { root, server } = await built(t);
   assert.match(cli(root, 'block', '01').err, /block is for a failed code review/);
-  for (let i = 0; i < 3; i++) {
+  for (const i of range(3)) {
     server.replies.push({ status: 200, body: { choices: [{ message: { content: FAIL } }] } });
     await review(root, 'code');
     edit(root);
@@ -556,9 +559,9 @@ test('doctor says what is missing for each configured provider', async (t) => {
   assert.match(cli(root, 'doctor').out, /warn ollama is set as a reviewer but is not allowed/);
   cli(root, 'allow', 'ollama');
   assert.match(cli(root, 'doctor').out, /ok\s+ollama is allowed and answering on 127\.0\.0\.1/);
-  server.server.close();
+  const closed = new Promise((done) => server.server.close(done));
   server.server.closeAllConnections();
-  await new Promise((done) => setTimeout(done, 100));
+  await closed;
   assert.match(
     cli(root, 'doctor').out,
     /warn ollama is allowed but nothing answers on 127\.0\.0\.1/,
@@ -570,10 +573,11 @@ test('two reviews started at once: the second is refused and the server sees one
   const slow = server.server.listeners('request')[0];
   server.server.removeAllListeners('request');
   server.server.on('request', (req, res) => setTimeout(() => slow(req, res), 400));
+  const asked = once(server.server, 'request');
   const [a, b] = await Promise.all([
     review(root, 'code'),
     (async () => {
-      await new Promise((done) => setTimeout(done, 100));
+      await asked;
       return review(root, 'code');
     })(),
   ]);
@@ -582,11 +586,12 @@ test('two reviews started at once: the second is refused and the server sees one
   assert.equal(server.requests.length, 1);
   assert.equal(existsSync(ppPath(root, 'runs/outside-reviews.lock')), false);
   edit(root);
+  const again = once(server.server, 'request');
   const held = (
     await Promise.all([
       review(root, 'code'),
       (async () => {
-        await new Promise((done) => setTimeout(done, 100));
+        await again;
         return cli(root, 'allow', 'ollama');
       })(),
     ])
@@ -596,14 +601,8 @@ test('two reviews started at once: the second is refused and the server sees one
 });
 
 test('with no provider allowed, no request is made by anything phaseproof does', async (t) => {
-  const real = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = () => {
-    calls++;
+  const fetched = t.mock.method(globalThis, 'fetch', () => {
     throw new Error('network used');
-  };
-  t.after(() => {
-    globalThis.fetch = real;
   });
   const plain = gitProject(t);
   for (const cmd of [
@@ -623,7 +622,7 @@ test('with no provider allowed, no request is made by anything phaseproof does',
   assert.equal((await review(configured, 'code')).code, 1);
   assert.equal((await review(configured, 'docs')).code, 0);
   cli(configured, 'doctor');
-  assert.equal(calls, 0);
+  assert.equal(fetched.mock.callCount(), 0);
 });
 
 test('review refuses an unknown kind, an unknown provider and a phase that has no outside reviewer', async (t) => {
@@ -719,7 +718,7 @@ test('after the owner changes a provider and allows it again, the phase does not
 test('rewinding .phaseproof with git does not give the reviewer its rounds back; allowing again does', async (t) => {
   const { root, server } = await built(t);
   commitAll(root);
-  for (let i = 0; i < 3; i++) {
+  for (const i of range(3)) {
     edit(root);
     assert.equal((await review(root, 'code')).code, 0);
   }
@@ -757,7 +756,7 @@ test('without git the in-tree record still counts rounds', async (t) => {
   });
   put(root, 'phases/phase-01-x/scope.md', '# one\n');
   cli(root, 'allow', 'ollama');
-  for (let i = 0; i < 3; i++) {
+  for (const i of range(3)) {
     put(root, 'phases/phase-01-x/scope.md', `# edit ${i}\n`);
     assert.equal((await review(root, 'docs')).code, 0);
   }
@@ -812,7 +811,7 @@ test('a count file that cannot be written is refused before anything is sent, wi
   const count = join(root, '.git', 'phaseproof', 'outside-rounds.json');
   rmSync(count, { force: true });
   mkdirSync(count, { recursive: true });
-  for (let i = 0; i < 3; i++) {
+  for (const i of range(3)) {
     const r = await review(root, 'code');
     assert.equal(r.code, 1);
     assert.match(
@@ -832,7 +831,7 @@ test('a count file that cannot be written is refused before anything is sent, wi
 test('a linked worktree shares the count of the main checkout', async (t) => {
   const { root, server } = await built(t);
   commitAll(root);
-  for (let i = 0; i < 3; i++) {
+  for (const i of range(3)) {
     edit(root);
     assert.equal((await review(root, 'code')).code, 0);
   }
@@ -867,7 +866,7 @@ test(
     const dir = join(root, '.phaseproof/reviews');
     chmodSync(dir, 0o555);
     try {
-      for (let i = 0; i < 6; i++) {
+      for (const i of range(6)) {
         const r = await review(root, 'code');
         assert.equal(r.code, 1);
         assert.match(
@@ -899,12 +898,7 @@ test(
     const runs = ppPath(root, 'runs');
     const lock = join(runs, 'outside-reviews.lock');
     chmodSync(runs, 0o555);
-    let r;
-    try {
-      r = await review(root, 'code');
-    } finally {
-      chmodSync(runs, 0o755);
-    }
+    const r = await review(root, 'code').finally(() => chmodSync(runs, 0o755));
     assert.match(r.err, /read-only for this user, so nothing was sent/);
     assert.ok(!/EACCES/.test(r.err));
     assert.equal(existsSync(lock), false);
@@ -924,12 +918,7 @@ test(
       chmodSync(dir, 0o555);
       slow(req, res);
     });
-    let r;
-    try {
-      r = await review(root, 'code');
-    } finally {
-      chmodSync(dir, 0o755);
-    }
+    const r = await review(root, 'code').finally(() => chmodSync(dir, 0o755));
     assert.equal(r.code, 1);
     assert.match(
       r.err,
@@ -998,12 +987,7 @@ test(
       chmodSync(ledgerFile(root), 0o444);
       slow(req, res);
     });
-    let r;
-    try {
-      r = await review(root, 'code');
-    } finally {
-      chmodSync(ledgerFile(root), 0o644);
-    }
+    const r = await review(root, 'code').finally(() => chmodSync(ledgerFile(root), 0o644));
     assert.equal(r.code, 1);
     assert.match(
       r.err,
@@ -1020,15 +1004,12 @@ test(
 test(
   'allow on a read-only runs folder is a plain refusal, and providers lines up its columns',
   canChmod,
-  (t) => {
+  async (t) => {
     const root = gitProject(t);
     chmodSync(ppPath(root, 'runs'), 0o555);
-    let r;
-    try {
-      r = cli(root, 'allow', 'ollama');
-    } finally {
-      chmodSync(ppPath(root, 'runs'), 0o755);
-    }
+    const r = await Promise.resolve()
+      .then(() => cli(root, 'allow', 'ollama'))
+      .finally(() => chmodSync(ppPath(root, 'runs'), 0o755));
     assert.equal(r.code, 1);
     assert.match(r.err, /is read-only for this user, so nothing was sent/);
     assert.ok(!/EACCES/.test(r.err));

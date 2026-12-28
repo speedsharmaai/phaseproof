@@ -112,8 +112,8 @@ async function built(t, { required = true, more = {}, isAllowed = true } = {}) {
   const approved = cli(root, 'approve', '01');
   if (isAllowed || !required) assert.equal(approved.code, 0, approved.err);
   else put(root, '.phaseproof/approvals/phase-01.json', JSON.stringify({ base: 'HEAD' }));
-  let edits = 0;
-  const edit = () => put(root, 'src/app.js', `export const a = ${++edits};\n`);
+  const edits: string[] = [];
+  const edit = () => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
   edit();
   const lines = [];
   const ask = (wanted = {}) =>

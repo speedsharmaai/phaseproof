@@ -16,7 +16,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../is-main.mjs';
-import { cleanEnv, codexRun, pickModel } from './codex.ts';
+import { cleanEnv, codexRun, jsonOrNull, pickModel } from './codex.ts';
 import { fences } from '../markdown.ts';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
@@ -426,10 +426,7 @@ export async function walkCodex({ readme, source, temp, say }) {
   const review = script('review', 'docs');
   clock.step(`review docs: ${out(review).split('\n').filter(Boolean).at(-1).slice(0, 160)}`);
 
-  let cache = null;
-  try {
-    cache = JSON.parse(readFileSync(join(env.CODEX_HOME, 'models_cache.json'), 'utf8'));
-  } catch {}
+  const cache = jsonOrNull(join(env.CODEX_HOME, 'models_cache.json'));
   const model = pickModel(cache, env);
   const prompt = WRITE.replace('your file writing tool', 'your file editing tool (apply_patch)');
   const one = out(await codexRun(dir, prompt, model, owner));
@@ -468,18 +465,28 @@ export function skipReason(tool, exec = run) {
   }
 }
 
+const flagsOf = (args, options) => {
+  if (!args.length) return options;
+  const [arg, value, ...rest] = args;
+  const flag = arg.slice(2);
+  if (flag === 'keep') return flagsOf(args.slice(1), { ...options, keep: true });
+  if (!['source', 'only', 'readme'].includes(flag) || !value)
+    throw new Error(`unknown or incomplete argument: ${arg}`);
+  return flagsOf(rest, { ...options, [flag]: value });
+};
+
 export function parseArgs(args) {
-  const options = { source: null, only: null, readme: join(REPO, 'README.md'), keep: false };
-  for (let i = 0; i < args.length; i++) {
-    const flag = args[i].slice(2);
-    if (flag === 'keep') options.keep = true;
-    else if (['source', 'only', 'readme'].includes(flag) && args[i + 1]) options[flag] = args[++i];
-    else throw new Error(`unknown or incomplete argument: ${args[i]}`);
-  }
+  const options = flagsOf(args, {
+    source: null,
+    only: null,
+    readme: join(REPO, 'README.md'),
+    keep: false,
+  });
   if (options.only && !['claude', 'codex'].includes(options.only))
     throw new Error('--only takes claude or codex');
-  if (options.source && existsSync(options.source)) options.source = resolve(options.source);
-  return options;
+  return options.source && existsSync(options.source)
+    ? { ...options, source: resolve(options.source) }
+    : options;
 }
 
 if (isMain(import.meta.url)) {

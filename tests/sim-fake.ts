@@ -38,9 +38,11 @@ export function fakeDocker({
   containers.forEach((c) => (c.Id = `id-${service(c)}`));
   const calls = [];
   const gone = new Set();
-  let made = false;
-  let warming = 0;
-  const live = () => (made ? containers.filter((c) => !gone.has(c.Id)) : []);
+  const created: string[] = [];
+  // A start, then the look that first showed what it started.
+  const warm: ('started' | 'seen')[] = [];
+  const made = () => created.length > 0;
+  const live = () => (made() ? containers.filter((c) => !gone.has(c.Id)) : []);
   const fn = (args) => {
     const line = args.join(' ');
     calls.push(line);
@@ -60,7 +62,7 @@ export function fakeDocker({
     if (args[0] === 'logs') return ok('log one\nlog two');
     if (args[0] === 'network' && args[1] === 'inspect') return ok(JSON.stringify([network]));
     if (args[0] === 'network' && args[1] === 'ls')
-      return ok(made && !gone.has('net') ? 'net\n' : '');
+      return ok(made() && !gone.has('net') ? 'net\n' : '');
     if (args[0] === 'network' && args[1] === 'rm') return (gone.add('net'), ok());
     if (args[0] === 'volume') return ok(args[1] === 'inspect' ? '[]' : '');
     if (args[0] === 'ps')
@@ -72,15 +74,15 @@ export function fakeDocker({
     if (args[0] === 'rm') return (args.forEach((a) => gone.add(a)), ok());
     if (args[0] === 'inspect') {
       const found = live().filter((c) => args.includes(c.Id));
-      const shown =
-        warming > 0
-          ? clone(found).map((c) =>
-              service(c) === 'app' && c.State?.Health
-                ? { ...c, State: { ...c.State, Health: { Status: 'starting' } } }
-                : c,
-            )
-          : found;
-      if (warming > 0 && found.some((c) => c.State?.Status)) warming--;
+      const warming = warm.at(-1) === 'started';
+      const shown = warming
+        ? clone(found).map((c) =>
+            service(c) === 'app' && c.State?.Health
+              ? { ...c, State: { ...c.State, Health: { Status: 'starting' } } }
+              : c,
+          )
+        : found;
+      if (warming && found.some((c) => c.State?.Status)) warm.push('seen');
       return ok(JSON.stringify(shown));
     }
     if (args[0] === 'compose' && args.includes('config'))
@@ -92,7 +94,7 @@ export function fakeDocker({
           },
         }),
       );
-    if (args[0] === 'compose' && args.includes('create')) return ((made = true), ok());
+    if (args[0] === 'compose' && args.includes('create')) return (created.push(line), ok());
     if (args[0] === 'compose' && args.includes('start')) {
       for (const c of containers) {
         c.State = {
@@ -107,7 +109,7 @@ export function fakeDocker({
         if (service(c) === 'door')
           c.NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: '34567' }] };
       }
-      warming = 1;
+      warm.push('started');
       afterStart?.({ containers, network });
       return ok();
     }

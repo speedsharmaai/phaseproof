@@ -19,7 +19,7 @@ import { describeViolation, ownerNotice } from '../src/hosts';
 import { dirtyCodeFiles, snapshot, storeDir, verify } from '../src/gate/io';
 import { respond as pre } from '../src/cli/io/pre-tool';
 import { respond as post } from '../src/cli/io/post-tool';
-import { approvedProject, cli, put, tempProject } from './helpers';
+import { approvedProject, cli, put, tempProject, range } from './helpers';
 
 const git = (root, ...args) =>
   spawnSync(
@@ -222,7 +222,7 @@ test('a nested repo does not switch the guard off', (t) => {
 
 test('many dirty files fall back to size and mtime', (t) => {
   const root = closedRepo(t);
-  for (let i = 0; i < 2100; i++) put(root, `gen/f${i}.js`, `${i}\n`);
+  for (const i of range(2100)) put(root, `gen/f${i}.js`, `${i}\n`);
   const started = Date.now();
   const r = changedBy(root, 'p1', () => put(root, 'gen/f7.js', 'changed and longer\n'));
   assert.deepEqual(r.changed, ['gen/f7.js']);
@@ -524,10 +524,10 @@ test('a forced checkout over owner work reports it wiped, unless the target bran
 
 test('mass wipes are checked against HEAD in one pass', (t) => {
   const root = closedRepo(t);
-  for (let i = 0; i < 600; i++) put(root, `src/g${i}.js`, `${i}\n`);
+  for (const i of range(600)) put(root, `src/g${i}.js`, `${i}\n`);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'many');
-  for (let i = 0; i < 600; i++) put(root, `src/g${i}.js`, `owner ${i}\n`);
+  for (const i of range(600)) put(root, `src/g${i}.js`, `owner ${i}\n`);
   const started = Date.now();
   const r = changedBy(root, 'mw1', () => git(root, 'reset', '-q', '--hard'));
   assert.equal(r.discarded.length, 600);

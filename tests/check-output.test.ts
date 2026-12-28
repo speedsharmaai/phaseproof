@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runChecks } from '../src/gate/io';
-import { approvedProject, cli, isGone, tempProject } from './helpers';
+import { approvedProject, cli, isGone, tempProject, waitFor } from './helpers';
 
 test('a failing check prints its output, not only its name', (t) => {
   const root = approvedProject(t, [
@@ -56,8 +56,7 @@ test(
       },
     );
     const pidFile = join(root, 'pid');
-    for (let i = 0; i < 300 && !existsSync(pidFile); i++)
-      await new Promise((r) => setTimeout(r, 100));
+    await waitFor(() => existsSync(pidFile), 30_000, 'the check writing its pid');
     const pid = Number(readFileSync(pidFile, 'utf8'));
     process.kill(-cliProc.pid, 'SIGINT');
     const running = () => {
@@ -72,11 +71,6 @@ test(
       }
       return ps.status === 0 && !ps.stdout.trim().startsWith('Z');
     };
-    let alive = true;
-    for (let i = 0; i < 150 && alive; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      alive = running();
-    }
-    assert.equal(alive, false);
+    await waitFor(() => !running(), 15_000, 'the check being stopped');
   },
 );

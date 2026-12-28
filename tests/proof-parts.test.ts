@@ -1,6 +1,6 @@
+import { unzip } from './leaks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inflateRawSync } from 'node:zlib';
 import { put, tempProject } from './helpers';
 import { approvalId, isProofRecord, proofOf, sealedFacts } from '../src/proof/record';
 import { asJson, clip, duration, plainProblem, when } from '../src/proof/page/format';
@@ -21,6 +21,15 @@ const refuses = (args, message = USAGE) =>
     (e) => e instanceof ReportRefusal && e.message === message,
     args.join(' '),
   );
+
+// Read back from the zip's directory, with each entry's check sum compared.
+const zipEntries = (bytes) => {
+  assert.equal(bytes.readUInt32LE(bytes.length - 22), 0x06054b50);
+  return unzip(bytes).map(({ name, data, crc, method }) => {
+    assert.equal(crc32(data), crc);
+    return [name, data.toString('utf8'), method];
+  });
+};
 
 test('the words of proof are read in any order, and what is not one of them is refused', () => {
   assert.deepEqual(parseProofArgs([]), {
@@ -69,29 +78,6 @@ test('the words of proof are read in any order, and what is not one of them is r
   refuses(['--no-run', '--before-image', 'a=1', '--out', 'a', '--out', 'b']);
 });
 
-// Reads a zip back from its directory, the way an unzipper does.
-const unzip = (bytes) => {
-  const end = bytes.length - 22;
-  assert.equal(bytes.readUInt32LE(end), 0x06054b50);
-  const names = [];
-  for (let at = bytes.readUInt32LE(end + 16), i = 0; i < bytes.readUInt16LE(end + 10); i++) {
-    const length = bytes.readUInt16LE(at + 28);
-    const offset = bytes.readUInt32LE(at + 42);
-    const size = bytes.readUInt32LE(at + 20);
-    const start = offset + 30 + bytes.readUInt16LE(offset + 26);
-    const held = bytes.subarray(start, start + size);
-    const data = bytes.readUInt16LE(at + 10) === 8 ? inflateRawSync(held) : held;
-    assert.equal(crc32(data), bytes.readUInt32LE(at + 16));
-    names.push([
-      bytes.toString('utf8', at + 46, at + 46 + length),
-      data.toString('utf8'),
-      bytes.readUInt16LE(at + 10),
-    ]);
-    at += 46 + length;
-  }
-  return names;
-};
-
 test('a zip holds each file packed or as it is, whichever is smaller, and can be read back', () => {
   const long = 'again '.repeat(200);
   const made = zip([
@@ -99,12 +85,12 @@ test('a zip holds each file packed or as it is, whichever is smaller, and can be
     { name: 'é', data: Buffer.from('x') },
     { name: 'empty', data: Buffer.alloc(0) },
   ]);
-  assert.deepEqual(unzip(made), [
+  assert.deepEqual(zipEntries(made), [
     ['a/b.txt', long, 8],
     ['é', 'x', 0],
     ['empty', '', 0],
   ]);
-  assert.deepEqual(unzip(zip([])), []);
+  assert.deepEqual(zipEntries(zip([])), []);
   assert.throws(
     () => zip([{ name: 'a', data: Buffer.alloc(10) }], { maxBytes: 20 }),
     /too large for a zip/,

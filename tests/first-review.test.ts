@@ -29,6 +29,7 @@ import {
   PASS,
   put,
   tempProject,
+  range,
 } from './helpers';
 
 const HAND = 'VERDICT: PASS\n\n## Findings\n- nothing\n';
@@ -39,8 +40,9 @@ const setConfig = (root, patch) =>
   });
 const review = (root, ...args) => cliAsync(root, 'review', ...args);
 const codeFile = (root) => join(root, '.phaseproof/reviews/phase-01-code.md');
-let edits = 0;
-const edit = (root) => put(root, 'src/app.js', `export const a = ${++edits};\n`);
+// Every call writes text the file has not held before.
+const edits: string[] = [];
+const edit = (root) => put(root, 'src/app.js', `export const a = ${edits.push(root)};\n`);
 const sessionSave = (root, text, kind = 'code') => {
   const file = put(root, `.phaseproof/reviews/phase-01-${kind}.md`, text);
   post(JSON.stringify({ cwd: root, tool_name: 'Write', tool_input: { file_path: file } }), root);
@@ -293,7 +295,7 @@ test('rounds, block and the history treat a fetched first review like any first 
   assert.match(b.out, /phase 01 blocked: verdict is FAIL/);
   const same = await review(root, 'code');
   assert.match(same.err, /nothing changed since its last review/);
-  for (let i = 0; i < 2; i++) {
+  for (const i of range(2)) {
     edit(root);
     assert.equal((await review(root, 'code')).code, 0);
   }

@@ -100,12 +100,12 @@ test('sim init while the phase is not approved exits non-zero, writes nothing an
 
 test('sim init refuses without a stack map, and never overwrites an existing sim/', async (t) => {
   const root = approvedProject(t);
-  let r = await cliAsync(root, 'sim', 'init');
-  assert.notEqual(r.code, 0);
-  assert.match(r.err, /Run phaseproof stack first/);
+  const early = await cliAsync(root, 'sim', 'init');
+  assert.notEqual(early.code, 0);
+  assert.match(early.err, /Run phaseproof stack first/);
   put(root, '.phaseproof/stack.json', JSON.stringify({ entries: [] }));
   put(root, 'sim/sim.json', 'mine');
-  r = await cliAsync(root, 'sim', 'init');
+  const r = await cliAsync(root, 'sim', 'init');
   assert.notEqual(r.code, 0);
   assert.match(r.err, /sim\/ already exists, so nothing was written/);
   assert.equal(readFileSync(join(root, 'sim/sim.json'), 'utf8'), 'mine');

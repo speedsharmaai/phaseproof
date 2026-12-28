@@ -41,13 +41,13 @@ const more =
       : base.fn;
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
 const build = { context: root, dockerfile: 'Dockerfile' };
-let sent = false;
+const sent: string[] = [];
 const bench = benchOf((args, options) => {
   const line = args.join(' ');
   log(line);
   // Ctrl-C landing while the end-of-run cleanup runs without yielding: the signal is queued until the main path next yields.
-  if (process.env.SELF_SIGINT_ON_RM && !sent && line.startsWith('rm -f -v id-')) {
-    sent = true;
+  if (process.env.SELF_SIGINT_ON_RM && !sent.length && line.startsWith('rm -f -v id-')) {
+    sent.push(line);
     process.kill(process.pid, 'SIGINT');
   }
   if (args[0] === 'compose' && args.includes('config'))

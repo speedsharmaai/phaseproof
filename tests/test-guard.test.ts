@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { approvalFile, gateFile, scopeField, scopeList } from '../src/phase';
 import { readJson } from '../src/kernel/io';
 import { isSkipLine, isTestFile, TEST_GLOBS } from '../src/gate';
-import { cli, PASS, put, tempProject } from './helpers';
+import { cli, PASS, put, tempProject, range } from './helpers';
 
 const git = (root, ...args) =>
   spawnSync(
@@ -388,7 +388,7 @@ test(
 
 test('a big codemod across many test files neither crashes nor falsely refuses', (t) => {
   const root = project(t);
-  for (let i = 0; i < 1500; i++)
+  for (const i of range(1500))
     put(
       root,
       `tests/very/long/directory/name/for/argv/limits/case_${i}.test.js`,
@@ -397,7 +397,7 @@ test('a big codemod across many test files neither crashes nor falsely refuses',
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'many');
   const head = git(root, 'rev-parse', 'HEAD').stdout.trim();
-  for (let i = 0; i < 1500; i++)
+  for (const i of range(1500))
     put(
       root,
       `tests/very/long/directory/name/for/argv/limits/case_${i}.test.js`,
@@ -482,12 +482,12 @@ test('an added line that looks like a diff header does not hide a skip', (t) => 
 
 test('more than 50 test warnings are capped', (t) => {
   const root = project(t);
-  for (let i = 0; i < 60; i++)
+  for (const i of range(60))
     put(root, `tests/t${i}.test.js`, `test("${i}", () => { expect(${i}).toBe(${i}); });\n`);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'many');
   cli(root, 'approve', '--quick', '--new-base');
-  for (let i = 0; i < 60; i++) rmSync(join(root, `tests/t${i}.test.js`));
+  for (const i of range(60)) rmSync(join(root, `tests/t${i}.test.js`));
   passCode(root);
   const out = cli(root, 'gate').out;
   assert.match(out, /and 10 more/);

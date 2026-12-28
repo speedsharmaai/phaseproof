@@ -43,6 +43,14 @@ export const postRanForPatch = (out) => {
   return patch !== -1 && /hook: (\w+)/.exec(out.slice(patch))?.[1] === 'PostToolUse';
 };
 
+export const jsonOrNull = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
 const text = (r) => `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
 
 function listHooks(dir, project, env) {
@@ -51,15 +59,15 @@ function listHooks(dir, project, env) {
       stdio: ['pipe', 'pipe', 'ignore'],
       env,
     });
-    let buf = '';
+    const chunks: string[] = [];
     const timer = setTimeout(() => {
       rpc.kill();
       fail(new Error('the Codex app server did not answer hooks/list within 30 seconds'));
     }, 30000);
     rpc.on('error', fail);
     rpc.stdout.on('data', (d) => {
-      buf += d;
-      for (const line of buf.split('\n')) {
+      chunks.push(String(d));
+      for (const line of chunks.join('').split('\n')) {
         try {
           const m = JSON.parse(line);
           if (m.id === 1) {
@@ -275,30 +283,21 @@ if (isMain(import.meta.url)) {
     { mode: 0o755 },
   );
   const env = { ...cleanEnv(process.env), PATH: `${shims}${delimiter}${process.env.PATH}` };
-  let cache = null;
-  try {
-    cache = JSON.parse(
-      readFileSync(
-        join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'),
-        'utf8',
-      ),
-    );
-  } catch {}
+  const cache = jsonOrNull(
+    join(env.CODEX_HOME || join(env.HOME ?? '', '.codex'), 'models_cache.json'),
+  );
   const model = pickModel(cache, env);
   const at = process.argv.indexOf('--attempts');
   const attempts = at === -1 ? 3 : Number(process.argv[at + 1]);
   console.log(
     `codex ${found.stdout.trim()}, model ${model ?? 'default'}, ${attempts} attempt${attempts === 1 ? '' : 's'} in a row`,
   );
-  for (let n = 1; n <= attempts; n++) {
-    let result;
-    try {
-      result = await attempt(n, { env, model });
-    } catch (e) {
+  for (const n of Array.from({ length: attempts }, (_, i) => i + 1)) {
+    const result = await attempt(n, { env, model }).catch((e) => {
       console.log(`attempt ${n}: ${e.message}`);
       if (/hook trust|app server/.test(e.message)) skip(e.message);
       process.exit(1);
-    }
+    });
     console.log(`attempt ${n}: ${result.ok ? 'PASS' : 'FAIL'}\n${result.log.join('\n')}`);
     if (!result.ok) process.exit(1);
   }

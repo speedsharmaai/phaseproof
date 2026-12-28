@@ -8,7 +8,7 @@ import { judgeProof, proofFile } from '../src/proof/io/record';
 import { fingerprintOf } from './gate-calls';
 import { simHash } from '../src/phase';
 import { sha256 } from '../src/kernel';
-import { PASS, approvedProject, cli, commitAll, git, gitProject, put } from './helpers';
+import { PASS, approvedProject, cli, commitAll, git, gitProject, put, waitFor } from './helpers';
 import { PROOF, ask, proof, proofRig } from './proof-rig';
 import { CLI_CHILD } from './places';
 
@@ -212,12 +212,8 @@ test(
     });
     const done = new Promise((resolve) => run.on('exit', (code) => resolve(code)));
     t.after(() => run.kill('SIGKILL'));
-    for (
-      let i = 0;
-      i < 600 && !(existsSync(log) && readFileSync(log, 'utf8').includes('DOOR'));
-      i++
-    )
-      await new Promise((r) => setTimeout(r, 100));
+    const atDoor = () => existsSync(log) && readFileSync(log, 'utf8').includes('DOOR');
+    await waitFor(atDoor, 60_000, 'the run reaching the door');
     run.kill('SIGINT');
     assert.equal(await done, 130);
     assert.ok(!existsSync(proofFile(rig.root, '01')));

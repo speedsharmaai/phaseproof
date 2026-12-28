@@ -32,7 +32,7 @@ const readPom = reading(stack.readPom);
 const readPyproject = reading(stack.readPyproject);
 const readRequirements = reading(stack.readRequirements);
 const readSpec = reading(stack.readSpec);
-import { cli, gitProject, put, readAll, tempProject } from './helpers';
+import { cli, gitProject, put, readAll, tempProject, range, slowest } from './helpers';
 import { SOURCE_DIRS } from './places';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/stacks/', import.meta.url));
@@ -70,8 +70,10 @@ function stackOf(root) {
   return { ...r, json: JSON.parse(readFileSync(join(root, '.phaseproof/stack.json'), 'utf8')) };
 }
 
-let found = 0;
-let planted = 0;
+// What each fixture planted and how much of it was found, filled by the test of that fixture.
+const found: number[] = [];
+const planted: number[] = [];
+const sum = (counts) => counts.reduce((total, count) => total + count, 0);
 
 for (const name of NAMES) {
   test(`${name}: every planted entry is found, nothing else is a dependency, the decoy is listed apart`, (t) => {
@@ -84,12 +86,13 @@ for (const name of NAMES) {
       name: c.name,
       evidence: [`${c.file}:${c.line}`, ...(c.use ? [`${c.use.file}:${c.use.line}`] : [])].sort(),
     }));
-    planted += exp.length + want.candidates.length;
-    found +=
+    planted.push(exp.length + want.candidates.length);
+    found.push(
       exp.filter((p) => got.includes(p)).length +
-      want.candidates.filter((c) =>
-        gotCandidates.some((g) => JSON.stringify(g) === JSON.stringify(c)),
-      ).length;
+        want.candidates.filter((c) =>
+          gotCandidates.some((g) => JSON.stringify(g) === JSON.stringify(c)),
+        ).length,
+    );
     assert.deepEqual(got, exp);
     for (const e of want.entries)
       assert.deepEqual(
@@ -164,9 +167,9 @@ test('21 of 21 planted things are found across the three fixtures: 19 entries an
     19,
   );
   assert.equal(total, 21);
-  assert.equal(planted, 21);
-  assert.equal(found, 21);
-  console.log(`${found} of ${planted} planted entries and candidates found`);
+  assert.equal(sum(planted), 21);
+  assert.equal(sum(found), 21);
+  console.log(`${sum(found)} of ${sum(planted)} planted entries and candidates found`);
 });
 
 test('env.fixture is never read as an env file, a real .env is', (t) => {
@@ -566,20 +569,20 @@ for (const [lang, manifest, manifestText, source, sourceText, want] of LANG_CASE
     );
     put(root, 'vendor/x/' + source.split('/').pop(), sourceText);
     put(root, 'node_modules/x/' + source.split('/').pop(), sourceText);
-    let r = scanStack(root);
+    const r = scanStack(root);
     assert.deepEqual(r.entries, [], 'only a test and vendored folders import it');
     assert.equal(r.unused.length, 1);
     put(root, source, sourceText);
-    r = scanStack(root);
-    assert.deepEqual(r.entries.map(pair), [want]);
-    const imp = r.entries[0].evidence.find((x) => x.type === 'import');
+    const r2 = scanStack(root);
+    assert.deepEqual(r2.entries.map(pair), [want]);
+    const imp = r2.entries[0].evidence.find((x) => x.type === 'import');
     assert.equal(imp.file, source);
     assert.equal(
       readFileSync(join(root, imp.file), 'utf8').split('\n')[imp.line - 1].trim().length > 0,
       true,
     );
-    assert.equal(r.entries[0].strength, 'weak', 'a package and its import alone are one source');
-    assert.equal(r.unused.length, 0);
+    assert.equal(r2.entries[0].strength, 'weak', 'a package and its import alone are one source');
+    assert.equal(r2.unused.length, 0);
   });
 }
 
@@ -1317,7 +1320,7 @@ test('doctor: a damaged map, a deleted input and a project with another tool ins
 test('twenty thousand small files are read one at a time', (t) => {
   const root = tempProject(t);
   put(root, 'requirements.txt', 'redis\n');
-  for (let i = 0; i < 20000; i++)
+  for (const i of range(20000))
     put(root, `pkg/m${String(i).padStart(5, '0')}.py`, `value_${i} = ${i}\n`);
   put(root, 'pkg/zz_last.py', 'import redis\n');
   const stats = {};
@@ -1381,12 +1384,12 @@ test('any requirements file with a dev word in its name is not runtime', (t) => 
   ];
   for (const f of files) put(root, f, 'redis\nelasticsearch\n');
   put(root, 'app.py', 'import redis, elasticsearch\n');
-  let r = scanStack(root);
+  const r = scanStack(root);
   assert.deepEqual([r.entries, r.unused, r.unread], [[], [], []]);
   put(root, 'requirements-prod.txt', 'redis\n');
   put(root, 'requirements_base.txt', 'elasticsearch\n');
-  r = scanStack(root);
-  assert.deepEqual(names(r).sort(), ['cache: redis', 'database: elasticsearch']);
+  const r2 = scanStack(root);
+  assert.deepEqual(names(r2).sort(), ['cache: redis', 'database: elasticsearch']);
 });
 
 test('a gem is runtime only when it is plainly in the default group', () => {
@@ -1431,7 +1434,7 @@ test("evidence stays in the entry's own folder: a root env file and another serv
   put(root, 'services/a/src/x.js', 'new Redis(process.env.REDIS_URL);\n');
   put(root, '.env', 'REDIS_URL=x\n');
   put(root, 'docker-compose.yml', 'services:\n  cache:\n    image: redis:7\n');
-  let r = scanStack(root);
+  const r = scanStack(root);
   assert.deepEqual(
     r.entries.map((e) => [e.folder, e.evidence.map((x) => x.file).sort()]),
     [
@@ -1445,17 +1448,17 @@ test("evidence stays in the entry's own folder: a root env file and another serv
   );
   put(root, 'services/b/.env', 'REDIS_URL=x\n');
   put(root, 'services/b/src/y.js', 'const u = process.env.REDIS_URL;\n');
-  r = scanStack(root);
+  const r2 = scanStack(root);
   assert.deepEqual(
-    r.entries[1].evidence.map((x) => x.file).filter((f) => /env|y\.js/.test(f)),
+    r2.entries[1].evidence.map((x) => x.file).filter((f) => /env|y\.js/.test(f)),
     ['services/b/.env', 'services/b/src/y.js'],
   );
-  assert.ok(r.entries[0].evidence.every((x) => !/env|y\.js/.test(x.file)));
+  assert.ok(r2.entries[0].evidence.every((x) => !/env|y\.js/.test(x.file)));
   put(root, 'services/b/api.yaml', 'openapi: 3.0.0\ninfo:\n  title: Redis API\npaths: {}\n');
   put(root, 'api.yaml', 'openapi: 3.0.0\ninfo:\n  title: Redis API\npaths: {}\n');
-  r = scanStack(root);
-  assert.ok(r.entries[0].evidence.every((x) => x.type !== 'spec'));
-  assert.equal(r.entries[1].evidence.filter((x) => x.type === 'spec').length, 1);
+  const r3 = scanStack(root);
+  assert.ok(r3.entries[0].evidence.every((x) => x.type !== 'spec'));
+  assert.equal(r3.entries[1].evidence.filter((x) => x.type === 'spec').length, 1);
 });
 
 test('a source file over 1 MB is named, and what only it could import is "not checked", not "unused"', (t) => {
@@ -1699,7 +1702,7 @@ test('an include is read once, stays inside the project, follows no link and goe
     'requirements.txt',
     '-r requirements-base.txt\n-r ../outside.txt\n-r /etc/hosts.txt\n-r missing.txt\n-r a1.txt\n',
   );
-  for (let i = 1; i <= 6; i++) put(root, `a${i}.txt`, `-r a${i + 1}.txt\n`);
+  for (const i of range(7, 1)) put(root, `a${i}.txt`, `-r a${i + 1}.txt\n`);
   put(root, 'a7.txt', 'pika\n');
   put(root, 'app.py', 'import redis, pika\n');
   const r = scanStack(root);
@@ -1807,7 +1810,7 @@ test('pip includes belong to the root file that walks them, so folders can share
   put(root, 'api/requirements.txt', '-r ../common/base.txt\n');
   put(root, 'worker/requirements.txt', '-r ../common/base.txt\n');
   put(root, 'worker/w.py', 'import redis\n');
-  let r = scanStack(root);
+  const r = scanStack(root);
   assert.deepEqual(
     r.entries.map((e) => [
       pair(e),
@@ -1825,16 +1828,16 @@ test('pip includes belong to the root file that walks them, so folders can share
   put(other, 'requirements.txt', 'redis\n');
   put(other, 'api/requirements.txt', '-r ../requirements.txt\n');
   put(other, 'worker.py', 'import redis\n');
-  r = scanStack(other);
+  const r2 = scanStack(other);
   assert.deepEqual(
-    r.entries.map((e) => [
+    r2.entries.map((e) => [
       pair(e),
       e.folder,
       e.evidence.map((x) => `${x.type} ${x.file}:${x.line}`),
     ]),
     [['cache: redis', '.', ['package requirements.txt:1', 'import worker.py:1']]],
   );
-  assert.deepEqual(r.unused, []);
+  assert.deepEqual(r2.unused, []);
 });
 
 test('requirements with a URL: a #egg= or name @ gives the name only, anything else is a note, and no URL text is printed', (t) => {
@@ -1897,16 +1900,16 @@ test('a Python string continued with a backslash, or a triple-quoted one, hides 
 test('twenty thousand env keys against four hundred thousand source lines, and a big compose file, stay fast', (t) => {
   const root = tempProject(t);
   const keys = [];
-  for (let i = 0; i < 20000; i++) keys.push(`SVC${i}_URL=x`);
+  for (const i of range(20000)) keys.push(`SVC${i}_URL=x`);
   put(root, '.env', `${keys.join('\n')}\n`);
-  for (let f = 0; f < 40; f++) {
+  for (const f of range(40)) {
     const lines = [];
-    for (let i = 0; i < 10000; i++) lines.push(`const v${i} = compute(${i}, 'text');`);
+    for (const i of range(10000)) lines.push(`const v${i} = compute(${i}, 'text');`);
     if (f === 39) lines.push('const u = process.env.SVC19999_URL;');
     put(root, `src/f${String(f).padStart(2, '0')}.js`, lines.join('\n') + '\n');
   }
   const services = ['services:'];
-  for (let i = 0; i < 20000; i++) services.push(`  s${i}:`, `    image: redis:7`);
+  for (const i of range(20000)) services.push(`  s${i}:`, `    image: redis:7`);
   put(root, 'docker-compose.yml', `${services.join('\n')}\n`);
   const started = Date.now();
   const r = scanStack(root);
@@ -2045,11 +2048,13 @@ test('hostile 1 MB inputs finish the whole run in seconds: a million braces, and
 
 const LIMIT = 1_000_000;
 const fill = (head, one, tail = '', join = '') => {
+  // No piece is shorter than one byte, so this many pieces always reach the limit.
   const parts = [];
-  let size = head.length + tail.length;
-  for (let i = 0; size < LIMIT - 200; i++) {
+  const sizes = [head.length + tail.length];
+  for (const i of range(LIMIT)) {
+    if (sizes.at(-1) >= LIMIT - 200) break;
     const piece = one(i);
-    size += piece.length + join.length;
+    sizes.push(sizes.at(-1) + piece.length + join.length);
     parts.push(piece);
   }
   return `${head}${parts.join(join)}${tail}`;
@@ -2145,7 +2150,7 @@ const HOSTILE = {
 };
 
 test('every reader, handed a file near 1 MB with as many entries as fit, finishes the run in seconds', (t) => {
-  let slowest = ['', 0];
+  const times: [string, number][] = [['', 0]];
   for (const [name, make] of Object.entries(HOSTILE)) {
     const root = tempProject(t);
     for (const [file, text] of Object.entries(make())) {
@@ -2155,13 +2160,13 @@ test('every reader, handed a file near 1 MB with as many entries as fit, finishe
     const started = Date.now();
     const r = cli(root, 'stack');
     const took = Date.now() - started;
-    if (took > slowest[1]) slowest = [name, took];
+    times.push([name, took]);
     assert.equal(r.code, 0, `${name}: ${r.err}`);
     assert.ok(took < 5000, `${name} took ${took} ms`);
     assert.ok(r.out.split('\n').length < 200, `${name} printed ${r.out.split('\n').length} lines`);
     assert.ok(!/stack scan failed|cannot read the project/.test(`${r.out}${r.err}`), name);
   }
-  console.log(`slowest reader: ${slowest[0]}, ${slowest[1]} ms`);
+  console.log(`slowest reader: ${slowest(times).join(', ')} ms`);
 });
 
 test('an include of .ENV in any case is noted and not opened, and a missing folder is called what it is', (t) => {
@@ -2242,14 +2247,14 @@ const POM_SHAPES = {
 };
 
 test('long runs of spaces, of identifier characters and closers before openers cannot slow any reader', (t) => {
-  let slowest = ['', 0];
+  const times: [string, number][] = [['', 0]];
   const run = (name, files) => {
     const root = tempProject(t);
     for (const [file, text] of Object.entries(files)) put(root, file, text);
     const started = Date.now();
     const r = cli(root, 'stack');
     const took = Date.now() - started;
-    if (took > slowest[1]) slowest = [name, took];
+    times.push([name, took]);
     assert.equal(r.code, 0, `${name}: ${r.err}`);
     assert.ok(took < 5000, `${name} took ${took} ms`);
     assert.ok(r.out.split('\n').length < 200, `${name} printed ${r.out.split('\n').length} lines`);
@@ -2272,7 +2277,7 @@ test('long runs of spaces, of identifier characters and closers before openers c
     run(`pom ${shape}`, { 'pom.xml': body.length > 990_000 ? body.slice(0, 990_000) : body });
     run(`pom ${shape}, in short lines`, { 'pom.xml': make(990_000).replace(/(.{3900})/g, '$1\n') });
   }
-  console.log(`slowest hostile case: ${slowest[0]}, ${slowest[1]} ms`);
+  console.log(`slowest hostile case: ${slowest(times).join(', ')} ms`);
 });
 
 test('a line of 4,096 characters is read and one of 4,097 is not, with one note per file', (t) => {
@@ -2318,7 +2323,7 @@ test('the pom reader walks tags once: out-of-order closers are a note, and value
 test('a requirements file follows at most 50 includes and says the rest were not followed', (t) => {
   const root = tempProject(t);
   const lines = [];
-  for (let i = 0; i < 60; i++) {
+  for (const i of range(60)) {
     put(root, `r/f${i}.txt`, `pkg${i}\n`);
     lines.push(`-r r/f${i}.txt`);
   }

@@ -88,10 +88,14 @@ export function replyServer(t, port = 0) {
     reply: (text) => ({ status: 200, body: { choices: [{ message: { content: text } }] } }),
   };
   const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (d) => (body += d));
+    const parts: string[] = [];
+    req.on('data', (d) => parts.push(String(d)));
     req.on('end', () => {
-      state.requests.push({ url: req.url, headers: req.headers, body });
+      state.requests.push({
+        url: req.url,
+        headers: req.headers,
+        body: parts.join(''),
+      });
       const next = state.replies.shift() ?? {
         status: 200,
         body: { choices: [{ message: { content: PASS } }] },
@@ -172,3 +176,24 @@ export async function isGone(pid, withinMs = 5000) {
   while (isAlive(pid) && Date.now() < deadline) await sleep(20);
   return !isAlive(pid);
 }
+
+// The whole numbers from `from` up to and not including `end`.
+export const range = (end: number, from = 0): number[] =>
+  Array.from({ length: Math.max(0, end - from) }, (_, index) => from + index);
+
+// Waits for something another process or a server does, and fails at the limit.
+export const waitFor = async (
+  isDone: () => boolean,
+  withinMs: number,
+  what: string,
+): Promise<void> => {
+  const deadline = Date.now() + withinMs;
+  while (!isDone()) {
+    if (Date.now() > deadline) throw new Error(`${what} did not happen in ${withinMs} ms`);
+    await sleep(20);
+  }
+};
+
+// The case that took longest, of the names and times gathered so far.
+export const slowest = (times: readonly (readonly [string, number])[]): readonly [string, number] =>
+  times.reduce((most, each) => (each[1] > most[1] ? each : most));

@@ -9,7 +9,7 @@ import { readCompose as compose } from '../src/stack';
 import { reading } from './stack-calls';
 
 const readCompose = reading(compose);
-import { cli, put, readAll, tempProject } from './helpers';
+import { cli, put, readAll, tempProject, range, slowest } from './helpers';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const unreadable = (text, re) =>
@@ -286,7 +286,7 @@ test('examples/orders: both files are read, mongodb, redis and kafka agree with 
 
 test('a billion-laughs file is stopped with a note, in well under a second', () => {
   const levels = ['a: &a0 [x, x, x, x, x, x, x, x, x]'];
-  for (let i = 1; i < 12; i++)
+  for (const i of range(12, 1))
     levels.push(
       `a${i}: &a${i} [${Array(9)
         .fill(`*a${i - 1}`)
@@ -296,7 +296,7 @@ test('a billion-laughs file is stopped with a note, in well under a second', () 
   const started = Date.now();
   unreadable(bomb, /^line \d+: too many aliases$/);
   const merges = ['m0: &m0 { a: 1, b: 2, c: 3 }'];
-  for (let i = 1; i < 12; i++)
+  for (const i of range(12, 1))
     merges.push(
       `m${i}: &m${i}\n  <<: [${Array(9)
         .fill(`*m${i - 1}`)
@@ -306,7 +306,7 @@ test('a billion-laughs file is stopped with a note, in well under a second', () 
     );
   unreadable(`${merges.join('\n')}\n`, /too many aliases/);
   const blocks = ['l0: &l0\n  - x\n  - x'];
-  for (let i = 1; i < 14; i++)
+  for (const i of range(14, 1))
     blocks.push(`l${i}: &l${i}\n  - *l${i - 1}\n  - *l${i - 1}\n  - *l${i - 1}`);
   unreadable(`${blocks.join('\n')}\n`, /too many aliases/);
   assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
@@ -398,11 +398,13 @@ test('carriage returns do not change what is read or the line numbers', () => {
 
 const LIMIT = 1_000_000;
 const fill = (head, one, tail = '', join = '') => {
+  // No piece is shorter than one byte, so this many pieces always reach the limit.
   const parts = [];
-  let size = head.length + tail.length;
-  for (let i = 0; size < LIMIT - 200; i++) {
+  const sizes = [head.length + tail.length];
+  for (const i of range(LIMIT)) {
+    if (sizes.at(-1) >= LIMIT - 200) break;
     const piece = one(i);
-    size += piece.length + join.length;
+    sizes.push(sizes.at(-1) + piece.length + join.length);
     parts.push(piece);
   }
   return `${head}${parts.join(join)}${tail}`;
@@ -491,7 +493,7 @@ const SHAPES = {
 };
 
 test('every new YAML shape, handed a file near 1 MB, finishes a whole `phaseproof stack` in under 5 seconds', (t) => {
-  let slowest = ['', 0];
+  const times: [string, number][] = [['', 0]];
   for (const [name, make] of Object.entries(SHAPES)) {
     const root = tempProject(t);
     for (const [file, text] of Object.entries(make())) {
@@ -501,13 +503,13 @@ test('every new YAML shape, handed a file near 1 MB, finishes a whole `phaseproo
     const started = Date.now();
     const r = cli(root, 'stack');
     const took = Date.now() - started;
-    if (took > slowest[1]) slowest = [name, took];
+    times.push([name, took]);
     assert.equal(r.code, 0, `${name}: ${r.err}`);
     assert.ok(took < 5000, `${name} took ${took} ms`);
     assert.ok(r.out.split('\n').length < 200, `${name} printed ${r.out.split('\n').length} lines`);
     assert.ok(!/stack scan failed|cannot read the project/.test(`${r.out}${r.err}`), name);
   }
-  console.log(`slowest yaml shape: ${slowest[0]}, ${slowest[1]} ms`);
+  console.log(`slowest yaml shape: ${slowest(times).join(', ')} ms`);
 });
 
 test('the example files are the ones in the repository, so the test above reads the real ones', () => {

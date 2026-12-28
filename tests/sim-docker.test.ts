@@ -33,7 +33,6 @@ test(
   { skip, timeout: 1500000 },
   async (t) => {
     const dir = prepare('orders');
-    let project = null;
     t.after(() => {
       pp(dir, 'sim', 'down');
       clean(dir);
@@ -46,9 +45,9 @@ test(
     const seconds = (Date.now() - started) / 1000;
     assert.match(up.stdout, /network: sealed/);
     const port = /door: app http:\/\/127\.0\.0\.1:(\d+)/.exec(up.stdout)[1];
-    project = JSON.parse(
+    const { project } = JSON.parse(
       readFileSync(join(dir, '.phaseproof/runs/phase-01-sim.json'), 'utf8'),
-    ).project;
+    );
     console.log(
       `# sim up took ${seconds} s (images already pulled); ${up.stdout.split('\n').filter((l) => /^sim up/.test(l))[0]}`,
     );

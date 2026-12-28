@@ -150,22 +150,18 @@ test('a journal that could not be cleared is said, since the warm-up is in it', 
 
 test('Ctrl-C during the warm-up stops asking and cleans up', async (t) => {
   const rig = await rigWith(t);
-  const exit = process.exit;
-  let code = null;
-  let asked = 0;
   // Here the run goes on once exit has returned, so the requests are counted at that moment.
-  process.exit = (c) => {
-    code = c;
-    asked = seen.filter((s) => s.startsWith('warm')).length;
-  };
-  t.after(() => (process.exit = exit));
+  const asked: number[] = [];
+  const exit = t.mock.method(process, 'exit', () => {
+    asked.push(seen.filter((s) => s.startsWith('warm')).length);
+  });
   const { seen, bench } = watch(rig, () => {
-    if (code === null && seen.length === 2) process.emit('SIGINT', 'SIGINT');
+    if (exit.mock.callCount() === 0 && seen.length === 2) process.emit('SIGINT', 'SIGINT');
     return reply('0.900000');
   });
   await run(rig, bench);
-  assert.equal(code, 130);
-  assert.equal(asked, 2, 'no request after the signal');
+  assert.equal(exit.mock.calls[0]?.arguments[0], 130);
+  assert.equal(asked.at(-1), 2, 'no request after the signal');
 });
 
 test('a simulation with no mocks asks nothing', async (t) => {

@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -12,7 +13,7 @@ import {
 import { join } from 'node:path';
 import { context, records } from '../src/cli/io/session';
 import { respond as post } from '../src/cli/io/post-tool';
-import { approvedProject, cli, FAIL, PASS, put, tempProject } from './helpers';
+import { approvedProject, cli, FAIL, PASS, put, tempProject, waitFor } from './helpers';
 
 const reapprove = (root) => {
   put(root, '.phaseproof/reviews/phase-01-docs.md', `${PASS}\nre-reviewed with tasks.md\n`);
@@ -50,6 +51,14 @@ const saveWith = (root, rel, text) =>
     }),
     root,
   );
+
+// Returns once a file written now is stamped later than one written before the call, which is what
+// the records are compared by.
+const nextStamp = async (root) => {
+  const stamp = () => statSync(put(root, '.phaseproof/cache/stamp', 'x')).mtimeMs;
+  const before = stamp();
+  await waitFor(() => stamp() > before, 5000, 'a later file time');
+};
 
 test('after a compact the session gets the open blockers, the failing check and the task in progress', (t) => {
   const root = approvedProject(t, [
@@ -110,15 +119,14 @@ test('long records are clipped so the context stays small', (t) => {
 test('blockers and a failing run say so when code was edited after them, without calling git', async (t) => {
   const root = gitProject(t);
   saveWith(root, 'src/a.js', '2\n');
-  await new Promise((r) => setTimeout(r, 20));
+  await nextStamp(root);
   cli(root, 'check');
   saveWith(root, '.phaseproof/reviews/phase-01-code.md', FAIL);
-  let c = context(root);
-  assert.doesNotMatch(c, /edited after/);
-  await new Promise((r) => setTimeout(r, 20));
+  assert.doesNotMatch(context(root), /edited after/);
+  await nextStamp(root);
   saveWith(root, 'src/a.js', '3\n');
   saveWith(root, 'docs/notes.md', '# n\n');
-  c = context(root);
+  const c = context(root);
   assert.match(c, /code was edited after this review/);
   assert.match(c, /code was edited after this run/);
   assert.match(readFileSync(join(root, '.phaseproof/.gitignore'), 'utf8'), /^cache\/$/m);

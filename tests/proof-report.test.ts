@@ -25,7 +25,7 @@ import { checkOut, writeReport, writeSingle } from './proof-calls';
 import { crc32, zip } from '../src/proof/zip';
 import { parseProofArgs } from '../src/proof/args';
 import { proofFile } from '../src/proof/io/record';
-import { cli, commitAll, put, readAll, tempProject } from './helpers';
+import { cli, commitAll, put, readAll, tempProject, range } from './helpers';
 import { PROOF, ask, assets, folder, page, proof, proofRig } from './proof-rig';
 
 const count = (text, part) => text.split(part).length - 1;
@@ -47,7 +47,7 @@ test('a recorded run of 9 cases: 9 case blocks with their titles, text shown as 
   assert.equal(r.code, 0, r.err + r.out);
   const html = page(rig.root);
   assert.equal(count(html, '<section class="case"'), 9);
-  for (let i = 1; i < 8; i++)
+  for (const i of range(8, 1))
     assert.ok(html.includes(`<h3>Case number ${i} answers.</h3>`), `title ${i}`);
   assert.ok(html.includes('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'));
   assert.equal(count(html, '<script>'), 1, "only the page's own script");

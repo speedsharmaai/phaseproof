@@ -607,25 +607,20 @@ for (const [signal, expected] of [
       },
       manifest: { mocks: MOCKS },
     });
-    const exit = process.exit;
-    let code = null;
-    process.exit = (c) => {
-      code = c;
-    };
-    t.after(() => (process.exit = exit));
-    let leftBehind = null;
+    const exit = t.mock.method(process, 'exit', () => {});
+    const leftBehind: boolean[] = [];
     rig.mutate = () => {
-      if (code !== null) return;
+      if (exit.mock.callCount()) return;
       process.emit(signal, signal);
-      leftBehind = existsSync(compose(rig));
+      leftBehind.push(existsSync(compose(rig)));
     };
     await runOnce(
       rig.bench.env(rig.root),
       { ref: 'head', images: {}, names: [], online: await online(rig) },
       () => {},
     );
-    assert.equal(code, expected);
-    assert.equal(leftBehind, false);
+    assert.equal(exit.mock.calls[0]?.arguments[0], expected);
+    assert.equal(leftBehind.at(-1), false);
     assert.match(
       (await rig.bench.cliAsync(rig.root, 'sim', 'status')).out,
       /last run: interrupted at \d{4}-/,

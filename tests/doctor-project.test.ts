@@ -29,18 +29,18 @@ test('doctor passes a healthy project and names what is missing', (t) => {
   const root = project(t);
   const plugin = tempProject(t);
   put(plugin, 'hooks/hooks.json', '{}');
-  let found = doctor(root, { node: '22.1.0', pluginRoot: plugin });
+  const found = doctor(root, { node: '22.1.0', pluginRoot: plugin });
   assert.equal(found.filter((f) => f.level === 'FAIL').length, 0, levels(found));
   assert.match(levels(found), /ok plugin hooks file found/);
   assert.match(levels(found), /ok gate runs 1 command/);
-  found = doctor(root, { node: '18.19.0', pluginRoot: tempProject(t) });
-  assert.match(levels(found), /FAIL Node 18\.19\.0 is too old/);
-  assert.match(levels(found), /FAIL no hooks\/hooks\.json/);
+  const old = doctor(root, { node: '18.19.0', pluginRoot: tempProject(t) });
+  assert.match(levels(old), /FAIL Node 18\.19\.0 is too old/);
+  assert.match(levels(old), /FAIL no hooks\/hooks\.json/);
   put(root, '.phaseproof/config.json', '{"checks": "npm test", "docPaths": 3}');
-  found = levels(doctor(root, { node: '22.1.0' }));
-  assert.match(found, /warn "checks" in \.phaseproof\/config\.json is not a list/);
-  assert.match(found, /warn "docPaths" .* defaults are used/);
-  assert.match(found, /FAIL no checks configured/);
+  const broken = levels(doctor(root, { node: '22.1.0' }));
+  assert.match(broken, /warn "checks" in \.phaseproof\/config\.json is not a list/);
+  assert.match(broken, /warn "docPaths" .* defaults are used/);
+  assert.match(broken, /FAIL no checks configured/);
   const r = cli(root, 'doctor');
   assert.equal(r.code, 1);
   assert.match(r.err, /problems? to fix/);
@@ -48,16 +48,16 @@ test('doctor passes a healthy project and names what is missing', (t) => {
 
 test('doctor flags scope gaps, bad locked tests, stale approvals and an ignored .phaseproof', (t) => {
   const root = project(t, '# Phase 01\n\n**Locked tests:** tests/missing.test.js\n');
-  let found = levels(doctor(root, { node: '22.1.0' }));
-  assert.match(found, /warn scope\.md of phase 01 has no \*\*Goal:\*\* line/);
-  assert.match(found, /FAIL locked test tests\/missing\.test\.js does not exist yet/);
+  const unapproved = levels(doctor(root, { node: '22.1.0' }));
+  assert.match(unapproved, /warn scope\.md of phase 01 has no \*\*Goal:\*\* line/);
+  assert.match(unapproved, /FAIL locked test tests\/missing\.test\.js does not exist yet/);
   put(root, 'phases/phase-01-auth/scope.md', SCOPE);
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   cli(root, 'approve');
   put(root, 'phases/phase-01-auth/scope.md', `${SCOPE}\nmore\n`);
   put(root, '.gitignore', '.phaseproof/\n');
   mkdirSync(join(root, 'phases/phase-01-extra'));
-  found = levels(doctor(root, { node: '22.1.0' }));
+  const found = levels(doctor(root, { node: '22.1.0' }));
   assert.match(found, /warn phase 01 changed since approval/);
   assert.match(found, /warn \.phaseproof\/ is gitignored/);
   assert.match(found, /FAIL phase 01 has 2 folders/);
@@ -86,11 +86,11 @@ test('doctor outside git, untracked, and with a lost base', (t) => {
 
 test('doctor accepts a Done when list, checks its own hooks file, and names a broken config', (t) => {
   const root = project(t, '# Phase 01\n\n**Goal:** g\n\n**Done when:**\n1. a\n2. b\n');
-  let found = levels(doctor(root, { node: '22.1.0' }));
-  assert.doesNotMatch(found, /no \*\*Done when:\*\* line/);
-  assert.match(found, /ok plugin hooks file found/);
+  const fine = levels(doctor(root, { node: '22.1.0' }));
+  assert.doesNotMatch(fine, /no \*\*Done when:\*\* line/);
+  assert.match(fine, /ok plugin hooks file found/);
   put(root, '.phaseproof/config.json', '{"checks": ["npm test"],}');
-  found = levels(doctor(root, { node: '22.1.0' }));
+  const found = levels(doctor(root, { node: '22.1.0' }));
   assert.match(found, /FAIL \.phaseproof\/config\.json cannot be read as JSON/);
   const r = cli(project(t), 'doctor');
   assert.equal(r.code, 0, r.err);

@@ -24,21 +24,21 @@ import {
   weakReviewerNote,
 } from '../src/phase';
 import { appliedFor, loadRoles, roleCall } from '../src/phase/io';
-import { approvedProject, cli, PASS, put, tempProject } from './helpers';
+import { approvedProject, cli, PASS, put, tempProject, range } from './helpers';
 
 const HOOK = fileURLToPath(new URL('../scripts/hook.mjs', import.meta.url));
 const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url));
 const setRoles = (root, roles) =>
   writeJson(ppPath(root, 'config.json'), { ...readJson(ppPath(root, 'config.json'), {}), roles });
 
-let reviewCount = 0;
+const redone: string[] = [];
 function redoDocs(root) {
   respond(agentStart(root, 'phaseproof:doc-reviewer'), '');
   const file = join(root, '.phaseproof/reviews/phase-01-docs.md');
   put(
     root,
     '.phaseproof/reviews/phase-01-docs.md',
-    `VERDICT: PASS\n\n## Findings\n- [minor] pass ${++reviewCount}\n`,
+    `VERDICT: PASS\n\n## Findings\n- [minor] pass ${redone.push(root)}\n`,
   );
   recordHistory(root, file);
 }
@@ -1132,7 +1132,7 @@ test('a record truncated, then three bad lines, is refused', (t) => {
   const file = ppPath(root, 'runs', 'roles-applied.jsonl');
   assert.ok(readFileSync(file, 'utf8').split('\n').filter(Boolean).length >= 1);
   put(root, '.phaseproof/runs/roles-applied.jsonl', '');
-  for (let i = 0; i < 3; i++)
+  for (const i of range(3))
     addLine(root, {
       at: new Date().toISOString(),
       phase: '01',

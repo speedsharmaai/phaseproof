@@ -7,8 +7,8 @@ import * as codex from '../src/hosts/codex';
 import { respond as pre } from '../src/cli/io/pre-tool';
 import { respond as post } from '../src/cli/io/post-tool';
 import { judge } from '../src/hosts/io';
-import { cleanEnv, pickModel, postRanForPatch, trustArgs } from './e2e/codex';
-import { cli, gitProject, put } from './helpers';
+import { cleanEnv, jsonOrNull, pickModel, postRanForPatch, trustArgs } from './e2e/codex';
+import { cli, gitProject, put, tempProject } from './helpers';
 
 const fixtures = JSON.parse(
   readFileSync(new URL('./fixtures/hosts/codex/messages.json', import.meta.url), 'utf8'),
@@ -604,4 +604,11 @@ test('the Unicode spaces Rust trims are trimmed before a header, NEL included', 
     codex.patchPaths('\u0085*** Begin Patch\n\u0085*** Add File: a.js\n*** End Patch'),
     ['a.js'],
   );
+});
+
+test('a JSON file that is missing or damaged reads as null', (t) => {
+  const root = tempProject(t);
+  assert.deepEqual(jsonOrNull(put(root, 'ok.json', '{"a":1}')), { a: 1 });
+  assert.equal(jsonOrNull(put(root, 'bad.json', '{')), null);
+  assert.equal(jsonOrNull(join(root, 'none.json')), null);
 });

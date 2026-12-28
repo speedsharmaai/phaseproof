@@ -30,26 +30,41 @@ export const composeSecrets = (text) => [
   ]),
 ];
 
+// Where each entry of the central directory begins: each is as long as its own header says.
+const entryStarts = (buffer, end) =>
+  Array.from({ length: buffer.readUInt16LE(end + 10) })
+    .reduce(
+      (starts) => {
+        const at = starts.at(-1);
+        const names = [28, 30, 32].map((offset) => buffer.readUInt16LE(at + offset));
+        starts.push(names.reduce((sum, length) => sum + length, at + 46));
+        return starts;
+      },
+      [buffer.readUInt32LE(end + 16)],
+    )
+    .slice(0, -1);
+
 // The entries of a zip file, read from its central directory.
 export function unzip(buffer) {
-  let end = buffer.length - 22;
-  while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end--;
+  const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]), buffer.length - 22);
   if (end < 0) throw new Error('not a zip file');
-  let at = buffer.readUInt32LE(end + 16);
-  return Array.from({ length: buffer.readUInt16LE(end + 10) }, () => {
-    const [method, packed, nameLength, extra, comment, local] = [
+  return entryStarts(buffer, end).map((at) => {
+    const crc = buffer.readUInt32LE(at + 16);
+    const [method, packed, nameLength, local] = [
       buffer.readUInt16LE(at + 10),
       buffer.readUInt32LE(at + 20),
       buffer.readUInt16LE(at + 28),
-      buffer.readUInt16LE(at + 30),
-      buffer.readUInt16LE(at + 32),
       buffer.readUInt32LE(at + 42),
     ];
     const name = buffer.toString('utf8', at + 46, at + 46 + nameLength);
     const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
     const bytes = buffer.subarray(start, start + packed);
-    at += 46 + nameLength + extra + comment;
-    return { name, data: method === 8 ? inflateRawSync(bytes) : bytes };
+    return {
+      name,
+      data: method === 8 ? inflateRawSync(bytes) : bytes,
+      crc,
+      method,
+    };
   });
 }
 

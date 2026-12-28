@@ -46,25 +46,24 @@ export async function simRig(
   } = {},
 ) {
   const main = gitProject(t);
-  let root = main;
-  put(root, 'src/a.js', 'one\n');
+  const root = link ? join(tempProject(t), 'linked') : main;
+  put(main, 'src/a.js', 'one\n');
   put(
-    root,
+    main,
     'phases/phase-01-auth/scope.md',
     `# Phase 01\n\n**Goal:** log in\n\n**Done when:** a user can log in\n\n${scope}\n`,
   );
   put(
-    root,
+    main,
     'sim/sim.json',
     JSON.stringify({ ...clone(MANIFEST), timeoutSeconds: 30, ...manifest }),
   );
-  put(root, 'sim/compose.sim.yml', 'services: {}\n');
+  put(main, 'sim/compose.sim.yml', 'services: {}\n');
   for (const [name, sc] of Object.entries(scenarios))
-    put(root, `sim/scenarios/${name}.json`, JSON.stringify(sc));
-  for (const [rel, text] of Object.entries(files)) put(root, rel, text);
-  commitAll(root);
+    put(main, `sim/scenarios/${name}.json`, JSON.stringify(sc));
+  for (const [rel, text] of Object.entries(files)) put(main, rel, text);
+  commitAll(main);
   if (link) {
-    root = join(tempProject(t), 'linked');
     git(main, 'worktree', 'add', '--detach', root);
     cpSync(join(main, '.phaseproof'), join(root, '.phaseproof'), { recursive: true });
   }
@@ -100,8 +99,8 @@ export async function simRig(
         };
       },
     });
-  let fake = make();
-  Object.assign(state, { fake, root });
+  const fakes = [make()];
+  Object.assign(state, { fake: fakes[0], root });
   const fn = (args) => {
     const line = args.join(' ');
     state.calls.push(line);
@@ -121,8 +120,8 @@ export async function simRig(
       );
     if (args[0] === 'compose' && args.includes('create')) {
       state.created++;
-      fake = make();
-      state.fake = fake;
+      fakes.push(make());
+      state.fake = fakes.at(-1);
       state.models.push(
         JSON.parse(
           readFileSync(args[args.indexOf('-f', args.indexOf('--project-directory')) + 1], 'utf8'),
@@ -134,7 +133,7 @@ export async function simRig(
       return state.present.has(args[4])
         ? ok('sha256:supplied')
         : { status: 1, stdout: '', stderr: 'no such image' };
-    return fake.fn(args);
+    return fakes.at(-1).fn(args);
   };
   state.fn = fn;
   const bench = benchOf(wrap ? wrap(fn, root, () => bench.stopper.signal()) : fn);

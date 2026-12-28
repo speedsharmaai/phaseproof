@@ -22,7 +22,6 @@ import { judgeSeal } from './sim-calls';
 
 const door = doorSpec({ app: 3000 });
 const PROJECT = 'pp-sim-0281ab21';
-let folder = null;
 const judge = (mutate, extra = {}) => {
   const r = recorded();
   mutate?.(r);
@@ -38,6 +37,7 @@ const judge = (mutate, extra = {}) => {
 };
 const app = (r) =>
   r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'app');
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-seal-')));
 const doorBox = (r) =>
   r.containers.find((c) => c.Config.Labels['com.docker.compose.service'] === 'door');
 const texts = (r) => r.reasons.map(reasonText).join('\n');
@@ -47,7 +47,6 @@ const refused = (r, re) => {
 };
 
 test.before(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'phaseproof-seal-')));
   mkdirSync(join(folder, 'sim/mocks'), { recursive: true });
 });
 test.after(() => rmSync(folder, { recursive: true, force: true }));

@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { cliAsync, put, tempProject } from './helpers';
+import { cliAsync, put, tempProject, range, waitFor } from './helpers';
 import { clone, fakeDocker } from './sim-fake';
 import { scenario, simRig } from './sim-run-fake';
 import { FaultError } from '../src/sim';
@@ -345,17 +345,12 @@ test('an interrupted run undoes the fault before it removes the containers and l
   });
   const project = projectName(rig.root);
   const h = withFaults(project, { below: rig.fn });
-  const exit = process.exit;
-  let code = null;
-  process.exit = (c) => {
-    code = c;
-  };
-  t.after(() => (process.exit = exit));
+  const exit = t.mock.method(process, 'exit', () => {});
   rig.mutate = () => {
-    if (code === null) process.emit('SIGINT', 'SIGINT');
+    if (exit.mock.callCount() === 0) process.emit('SIGINT', 'SIGINT');
   };
   await runOnce(h.bench.env(rig.root), { ref: 'head', images: {}, names: [] }, () => {});
-  assert.equal(code, 130);
+  assert.equal(exit.mock.calls[0]?.arguments[0], 130);
   assert.ok(
     h.calls.indexOf('kill id-app') < h.calls.indexOf('start id-app'),
     'the fault was started and then undone',
@@ -621,13 +616,12 @@ const POSIX =
   process.platform === 'win32'
     ? 'POSIX signals: closing a terminal sends SIGHUP, which Windows has not'
     : false;
-const waitFor = async (file, pattern) => {
-  for (let i = 0; i < 400; i++) {
-    if (existsSync(file) && pattern.test(readFileSync(file, 'utf8'))) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error(`${pattern} never appeared in ${file}`);
-};
+const appears = (file, pattern) =>
+  waitFor(
+    () => existsSync(file) && pattern.test(readFileSync(file, 'utf8')),
+    20000,
+    `${pattern} in ${file}`,
+  );
 
 async function cut(t, { argv, marker, signal }) {
   const rig = await simRig(t, {
@@ -643,18 +637,19 @@ async function cut(t, { argv, marker, signal }) {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => proc.kill('SIGKILL'));
-  const seen = { out: '', err: '' };
-  proc.stdout.on('data', (d) => (seen.out += d));
-  proc.stderr.on('data', (d) => (seen.err += d));
-  const exited = new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig })));
-  await waitFor(logFile, marker);
+  const heard = { out: [] as string[], err: [] as string[] };
+  proc.stdout.on('data', (d) => heard.out.push(String(d)));
+  proc.stderr.on('data', (d) => heard.err.push(String(d)));
+  const said = () => ({ out: heard.out.join(''), err: heard.err.join('') });
+  const exited = new Promise((done) => proc.on('close', (code, sig) => done({ code, sig })));
+  await appears(logFile, marker);
   await new Promise((r) => setTimeout(r, 300));
-  const before = { ...seen };
+  const before = said();
   proc.kill(signal);
   await new Promise((r) => setTimeout(r, 150));
   proc.kill(signal);
   const { code, sig } = await exited;
-  return { rig, code, sig, before, seen, log: readFileSync(logFile, 'utf8').split('\n') };
+  return { rig, code, sig, before, seen: said(), log: readFileSync(logFile, 'utf8').split('\n') };
 }
 
 const CASES = [
@@ -759,10 +754,10 @@ for (const [signal, code, program, called] of [
         { cwd: rig.root, env: fake.env, stdio: ['ignore', 'pipe', 'pipe'] },
       );
       t.after(() => proc.kill('SIGKILL'));
-      let err = '';
-      proc.stderr.on('data', (d) => (err += d));
+      const err: string[] = [];
+      proc.stderr.on('data', (d) => err.push(String(d)));
       const exited = new Promise((done) => proc.on('exit', (c, sig) => done({ code: c, sig })));
-      await waitFor(join(fake.dir, 'calls.log'), /create started/);
+      await appears(join(fake.dir, 'calls.log'), /create started/);
       proc.kill(signal);
       assert.deepEqual(await exited, { code, sig: null });
       const calls = readFileSync(join(fake.dir, 'calls.log'), 'utf8').split('\n');
@@ -777,7 +772,7 @@ for (const [signal, code, program, called] of [
           calls.indexOf('CONTAINER CREATED'),
       );
       assert.equal(
-        err,
+        err.join(''),
         signal === 'SIGHUP' ? '' : 'interrupted: what was started has been removed\n',
       );
     },
@@ -800,17 +795,16 @@ for (const signal of ['SIGINT', 'SIGHUP']) {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       t.after(() => proc.kill('SIGKILL'));
-      let out = '';
-      proc.stdout.on('data', (d) => (out += d));
+      const out: string[] = [];
+      proc.stdout.on('data', (d) => out.push(String(d)));
       proc.stderr.resume();
-      const exited = new Promise((done) => proc.on('exit', (c) => done(c)));
-      await waitFor(logFile, / exec -T app slow/);
+      const exited = new Promise((done) => proc.on('close', (c) => done(c)));
+      await appears(logFile, / exec -T app slow/);
       await new Promise((r) => setTimeout(r, 300));
-      const before = out;
+      const before = out.join('');
       proc.kill(signal);
       await exited;
-      await new Promise((r) => setTimeout(r, 100));
-      assert.equal(out, before, 'nothing printed after the signal');
+      assert.equal(out.join(''), before, 'nothing printed after the signal');
       assert.doesNotMatch(readFileSync(logFile, 'utf8'), / exec -T app next/);
     },
   );
@@ -884,7 +878,7 @@ test(
       FAKE_CREATE_MS: '400',
       FAKE_PS_MS: '500',
     });
-    await waitFor(join(fake.dir, 'calls.log'), /CONTAINER CREATED/);
+    await appears(join(fake.dir, 'calls.log'), /CONTAINER CREATED/);
     await new Promise((r) => setTimeout(r, 100));
     run.ctrlC();
     assert.deepEqual(await run.exited, { code: 130, sig: null });
@@ -912,9 +906,9 @@ test(
     const rig = await simRig(t);
     const fake = withFakeDocker(t);
     const run = spawnGroup(t, rig.root, [CLI, 'sim', 'up'], { ...fake.env, FAKE_PS_MS: '500' });
-    await waitFor(join(fake.dir, 'calls.log'), /create started/);
+    await appears(join(fake.dir, 'calls.log'), /create started/);
     run.ctrlC();
-    for (let i = 0; i < 24; i++) {
+    for (const i of range(24)) {
       await new Promise((r) => setTimeout(r, 150));
       try {
         run.ctrlC();
@@ -960,10 +954,11 @@ const alive = (pid) => {
     return false;
   }
 };
-const gone = async (pid) => {
-  for (let i = 0; i < 60 && alive(pid); i++) await new Promise((r) => setTimeout(r, 100));
-  return !alive(pid);
-};
+const gone = (pid) =>
+  waitFor(() => !alive(pid), 6000, `the end of process ${pid}`).then(
+    () => true,
+    () => false,
+  );
 
 test(
   'an interrupt leaves no process of the docker group behind, even one that ignores TERM and holds the pipes',
@@ -976,7 +971,7 @@ test(
       FAKE_GRANDCHILD: '1',
       FAKE_CREATE_MS: '30000',
     });
-    await waitFor(join(fake.dir, 'worker.pid'), /\d/);
+    await appears(join(fake.dir, 'worker.pid'), /\d/);
     const pid = Number(readFileSync(join(fake.dir, 'worker.pid'), 'utf8'));
     t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
     assert.ok(alive(pid));
@@ -1170,8 +1165,7 @@ test('a body nested 100,000 deep, in a mock journal or in anything a step saw, c
     JSON.parse(readFileSync(join(root, 'c', 's', 'calls-payments.json'), 'utf8'))[0].response,
     null,
   );
-  let deep = {};
-  for (let i = 0; i < 100000; i++) deep = { a: deep };
+  const deep = range(100000).reduce((inner) => ({ a: inner }), {});
   assert.match(JSON.stringify(scrub(deep)), /too deep/);
   assert.match(JSON.stringify(redact({ list: [deep] })), /too deep/);
 });

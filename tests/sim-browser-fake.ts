@@ -35,7 +35,6 @@ export const renameApp = ({ containers }) => {
 export function browserFake(base, root, o = {}) {
   const project = projectName(root);
   const box = { made: false, name: null, args: null, refs: [], order: [], builds: [] };
-  let built = false;
   const fn = (args, options) => {
     box.order.push(
       args[0] === 'compose'
@@ -56,9 +55,10 @@ export function browserFake(base, root, o = {}) {
       args[2] === '--format' &&
       args[4].endsWith('-browser:1.65.2')
     )
-      return built ? ok('sha256:browserimg') : { status: 1, stdout: '', stderr: 'no such image' };
+      return box.builds.length
+        ? ok('sha256:browserimg')
+        : { status: 1, stdout: '', stderr: 'no such image' };
     if (a === 'build') {
-      built = true;
       const dir = args.at(-1);
       box.builds.push({
         args,

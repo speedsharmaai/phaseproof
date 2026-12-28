@@ -16,7 +16,7 @@ import { fill, getPath, pick, scrub } from '../src/sim';
 import { benchOf } from './bench';
 import { playScenario } from './sim-calls';
 import { sha256 } from '../src/kernel';
-import { put, tempProject } from './helpers';
+import { put, tempProject, waitFor } from './helpers';
 
 const read = (rel) =>
   JSON.parse(readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8'));
@@ -160,6 +160,20 @@ const BAD = [
 for (const [label, mutate, expected] of BAD) {
   test(`refused: ${label}`, () => assert.match(problems(make(mutate)), expected));
 }
+
+// The fake docker of a rig, keeping every command it was given.
+const listen = (onDocker, answer) => {
+  const asked: string[][] = [];
+  onDocker((args) => (asked.push(args), answer(args)));
+  return asked;
+};
+// The mark at the start of a scenario is one look at the broker; the next one is the step waiting.
+const looked = (asked: string[][]) =>
+  waitFor(
+    () => asked.filter((args) => args.includes('describe')).length > 1,
+    10000,
+    'a second look at the broker',
+  );
 
 test('a topic name that starts with "-" or is not a plain Kafka name is refused, naming the step', () => {
   for (const topic of ['-x', '--help', '.', '..', 'a b', '', 'x'.repeat(250), 'a;b'])
@@ -372,9 +386,10 @@ test('scrub replaces credential-looking keys and values and any known secret, wh
 async function rig(t, handler) {
   const hits = [];
   const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (d) => (body += d));
+    const parts: string[] = [];
+    req.on('data', (d) => parts.push(String(d)));
     req.on('end', () => {
+      const body = parts.join('');
       hits.push({ method: req.method, url: req.url, body, headers: req.headers });
       const r = handler(req, hits.length) ?? { status: 200, body: {} };
       res
@@ -386,8 +401,9 @@ async function rig(t, handler) {
   t.after(() => server.close());
   const root = tempProject(t);
   const calls = [];
-  let docker = () => ({ status: 0, stdout: '', stderr: '' });
-  const bench = benchOf((args) => (calls.push(args), docker(args)));
+  // The fake a test hands over last answers.
+  const fakes = [() => ({ status: 0, stdout: '', stderr: '' })];
+  const bench = benchOf((args) => (calls.push(args), fakes.at(-1)(args)));
   const ctx = {
     bench,
     root,
@@ -397,7 +413,7 @@ async function rig(t, handler) {
     secrets: [],
     dir: join(root, 'cache'),
   };
-  return { ctx, hits, calls, root, onDocker: (fn) => (docker = fn) };
+  return { ctx, hits, calls, root, onDocker: (fn) => fakes.push(fn) };
 }
 const quick = (steps, extra = {}) => ({ title: 'T', why: 'W', manual: ['m'], steps, ...extra });
 const req = (path, extra = {}) => get(path, extra);
@@ -662,14 +678,16 @@ test('receive reads each partition from its own mark: old messages on one partit
   const first = await playScenario(ctx, 'rcv', quick([{ ...step, within: 1 }]));
   assert.equal(first.steps[0].why, 'no-message');
   const ran = [];
+  const asked: string[][] = [];
   onDocker((args) => {
+    asked.push(args);
     if (args.includes('consume') && args.includes('-p'))
       ran.push(args[args.lastIndexOf('-p') + 1] + '@' + args[args.indexOf('--offset') + 1]);
     return broker(topics)(args);
   });
   const hook = quick([step]);
   const pending = playScenario(ctx, 'rcv', hook);
-  await new Promise((r) => setTimeout(r, 300));
+  await looked(asked);
   topics.out[1].push({ id: 'new1' });
   assert.equal((await pending).ok, true);
   assert.deepEqual(ran, ['1@0:end']);
@@ -682,10 +700,10 @@ test('receive reads each partition from its own mark: old messages on one partit
 test("a message before a partition's mark never counts, and a partition added later reads from 0", async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
   const topics = { out: [[{ id: 'a' }], [{ id: 'b' }]] };
-  onDocker(broker(topics));
+  const asked = listen(onDocker, broker(topics));
   const step = rcv({ within: 3, match: { id: 'late' } });
   const pending = playScenario(ctx, 'rcv', quick([step]));
-  await new Promise((r) => setTimeout(r, 300));
+  await looked(asked);
   topics.out.push([{ id: 'late' }]);
   assert.equal((await pending).ok, true);
   onDocker(broker({ out: [[{ id: 'late' }], []] }));
@@ -696,9 +714,9 @@ test("a message before a partition's mark never counts, and a partition added la
 test('a topic missing at the start starts empty; any other broker error fails the scenario at its start', async (t) => {
   const { ctx, onDocker } = await rig(t, () => ({}));
   const topics = {};
-  onDocker(broker(topics));
+  const asked = listen(onDocker, broker(topics));
   const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 3, match: { id: 'x' } })]));
-  await new Promise((r) => setTimeout(r, 300));
+  await looked(asked);
   topics.out = [[{ id: 'x' }]];
   assert.equal((await pending).ok, true);
   onDocker(broker({}, { describeFails: 'UNKNOWN_TOPIC_OR_PARTITION: no' }));
@@ -727,13 +745,13 @@ test('a describe row that does not parse fails the scenario at its start, and a 
   );
   const topics = { out: [[], []] };
   const inner = broker(topics);
-  onDocker((args) =>
+  const asked = listen(onDocker, (args) =>
     args.includes('consume')
       ? { status: 0, stdout: '0 0 {"id":"x"}\n1 0 {"id":"y"}\n', stderr: '' }
       : inner(args),
   );
   const pending = playScenario(ctx, 'rcv', quick([rcv({ within: 2, match: { id: 'x' } })]));
-  await new Promise((r) => setTimeout(r, 300));
+  await looked(asked);
   topics.out[1].push({ id: 'y' });
   assert.equal(
     (await pending).steps[0].why,

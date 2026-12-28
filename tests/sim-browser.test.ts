@@ -34,7 +34,7 @@ import { compareScenario } from '../src/sim/io';
 import { reasonText } from '../src/sim';
 import { doorSpec } from '../src/sim';
 import { projectName } from '../src/sim/io';
-import { cliAsync, git, tempProject } from './helpers';
+import { cliAsync, git, tempProject, range, waitFor } from './helpers';
 import { MANIFEST } from './sim-fake';
 import { browserFake as makeBrowserFake, output, renameApp } from './sim-browser-fake';
 import { scenario, simRig } from './sim-run-fake';
@@ -256,7 +256,7 @@ test(
     assert.deepEqual([none.ok, none.steps[0].why], [false, 'no-message']);
     assert.ok(Date.now() - started < 5000);
     const flood = await wsServer(t, (send) => {
-      for (let i = 0; i < 700; i++) send(JSON.stringify({ type: 'tick', i }));
+      for (const i of range(700)) send(JSON.stringify({ type: 'tick', i }));
     });
     assert.equal((await rt(flood, { within: 3 })).steps[0].why, 'too-many');
     const closing = await wsServer(t, (_send, socket) => socket.end());
@@ -513,8 +513,7 @@ test('a container the seal check does not accept is never started, is removed, a
 
 test('a container that changed while it ran is refused after the run, and nothing is copied out of it', async (t) => {
   const rig = await rigOf(t);
-  let box = null;
-  box = browserFake(rig, {
+  const box = browserFake(rig, {
     mutate: (c) => {
       if (box.started) c.Mounts[0].RW = true;
     },
@@ -621,19 +620,20 @@ test('the browser image is not on the machine: the step names it and its size, p
 
 test('sim pull-browser --check names the image and its size and pulls nothing; without --check it pulls once, and not when the image is there', async (t) => {
   const rig = await rigOf(t);
-  let here = false;
   const pulls = [];
   Object.assign(rig, {
     bench: benchOf((args, options) => {
       if (args[0] === 'image' && args[1] === 'inspect')
-        return here ? ok('sha256:base') : { status: 1, stdout: '', stderr: 'no such image' };
-      if (args[0] === 'pull') return (pulls.push(args.join(' ')), (here = true), ok());
+        return pulls.length
+          ? ok('sha256:base')
+          : { status: 1, stdout: '', stderr: 'no such image' };
+      if (args[0] === 'pull') return (pulls.push(args.join(' ')), ok());
       return rig.fn(args, options);
     }),
   });
-  let r = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  const absent = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
   assert.match(
-    r.out,
+    absent.out,
     /browser image: mcr\.microsoft\.com\/playwright:v1\.65\.2-noble@sha256:.*\nsize: about 1 GB.*\nstate: not present/,
   );
   assert.deepEqual(pulls, []);
@@ -641,7 +641,7 @@ test('sim pull-browser --check names the image and its size and pulls nothing; w
   assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
   assert.equal((await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser')).code, 0);
   assert.deepEqual(pulls, [`pull ${imageRef(VERSION)}`]);
-  r = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
+  const r = await rig.bench.cliAsync(rig.root, 'sim', 'pull-browser', '--check');
   assert.match(r.out, /state: present/);
 });
 
@@ -1192,9 +1192,17 @@ async function signalled(t, rig, env, command = ['sim', 'run']) {
       // gone
     }
   });
-  const seen = { out: '', err: '' };
-  proc.stdout.on('data', (d) => (seen.out += d));
-  proc.stderr.on('data', (d) => (seen.err += d));
+  const heard = { out: [] as string[], err: [] as string[] };
+  proc.stdout.on('data', (d) => heard.out.push(String(d)));
+  proc.stderr.on('data', (d) => heard.err.push(String(d)));
+  const seen = {
+    get out() {
+      return heard.out.join('');
+    },
+    get err() {
+      return heard.err.join('');
+    },
+  };
   const exited = new Promise((done) => proc.on('exit', (code, sig) => done({ code, sig })));
   return {
     proc,
@@ -1207,8 +1215,9 @@ async function signalled(t, rig, env, command = ['sim', 'run']) {
   };
 }
 const until = async (fn, child) => {
-  for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(fn(), `timed out waiting: ${JSON.stringify(child?.seen)}`);
+  await waitFor(fn, 10000, 'the step').catch(() =>
+    assert.fail(`timed out waiting: ${JSON.stringify(child?.seen)}`),
+  );
 };
 
 test(

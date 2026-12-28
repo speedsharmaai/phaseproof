@@ -31,7 +31,7 @@ import { runOnce } from '../src/sim/io';
 import { onlineSetup } from '../src/sim/io';
 import { benchOf } from './bench';
 import { sha256 } from '../src/kernel';
-import { PASS, cli, cliAsync, put, readAll, tempProject } from './helpers';
+import { PASS, cli, cliAsync, put, readAll, tempProject, range } from './helpers';
 import { ask, folder, page, proof, proofRig } from './proof-rig';
 import { scenario } from './sim-run-fake';
 
@@ -189,7 +189,7 @@ test('an invalid sim.json is refused with its own error and no page is written',
 
 test('the redact list is never cut by a limit, and skipped env files and values are said on the page and in the output', async (t) => {
   const many = tempProject(t);
-  for (let i = 0; i < MAX_ENV_FILES + 3; i++)
+  for (const i of range(MAX_ENV_FILES + 3))
     put(many, `svc${String(i).padStart(3, '0')}/.env`, `K=secret-value-${i}\n`);
   put(many, 'a/b/c/d/e/f/.env', 'K=deep-secret-1');
   put(many, 'dist/.env', 'K=dist-secret-1');
@@ -744,7 +744,7 @@ test('the note about a value that is not read carries no part of it', async (t) 
   assert.equal(r.code, 0, r.err);
   for (const text of [r.out, page(rig.root)]) {
     assert.match(text, /before\/\.env: the value of ZDIR is written/);
-    for (let n = 0; n < 5; n++) assert.ok(!text.includes(last(n)), last(n));
+    for (const n of range(5)) assert.ok(!text.includes(last(n)), last(n));
   }
 });
 
@@ -912,11 +912,11 @@ test('500 generated env files never leave their secret in the page model', () =>
   ];
   const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const started = Date.now();
-  for (let seed = 1; seed <= 500; seed++) {
-    let state = seed * 2654435761;
+  for (const seed of range(501, 1)) {
+    const states = [seed * 2654435761];
     const next = (n) => {
-      state = (state * 48271) % 2147483647;
-      return state % n;
+      states.push((states.at(-1) * 48271) % 2147483647);
+      return states.at(-1) % n;
     };
     const chars = Array.from({ length: 12 + next(20) }, () => `${LETTERS}0123456789`[next(62)]);
     const at = next(chars.length - 1);
@@ -1258,24 +1258,28 @@ test('.phaseproof/proof is closed to the shell, a file whose name only starts wi
 
 test('a rename Windows refuses for a moment is tried again, another error is not', (t) => {
   const dir = tempProject(t);
-  let calls = 0;
-  const flaky = (code, times) => (from, to) => {
-    if (++calls <= times) throw Object.assign(new Error(code), { code });
-    renameSync(from, to);
+  // A rename that fails its first `times` calls, and the calls made to it.
+  const flaky = (code, times) => {
+    const calls: string[] = [];
+    const rename = (from, to) => {
+      if (calls.push(from) <= times) throw Object.assign(new Error(code), { code });
+      renameSync(from, to);
+    };
+    return { calls, rename };
   };
   for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
-    calls = 0;
     put(dir, `${code}.a`, 'x');
-    renameRetry(join(dir, `${code}.a`), join(dir, `${code}.b`), flaky(code, 2));
-    assert.equal(calls, 3);
+    const refused = flaky(code, 2);
+    renameRetry(join(dir, `${code}.a`), join(dir, `${code}.b`), refused.rename);
+    assert.equal(refused.calls.length, 3);
     assert.ok(existsSync(join(dir, `${code}.b`)));
   }
-  calls = 0;
-  assert.throws(() => renameRetry('a', 'b', flaky('ENOENT', 9)), /ENOENT/);
-  assert.equal(calls, 1);
-  calls = 0;
-  assert.throws(() => renameRetry('a', 'b', flaky('EBUSY', 99)), /EBUSY/);
-  assert.equal(calls, 6);
+  const missing = flaky('ENOENT', 9);
+  assert.throws(() => renameRetry('a', 'b', missing.rename), /ENOENT/);
+  assert.equal(missing.calls.length, 1);
+  const busy = flaky('EBUSY', 99);
+  assert.throws(() => renameRetry('a', 'b', busy.rename), /EBUSY/);
+  assert.equal(busy.calls.length, 6);
 });
 
 test("the heading is the phase's own title, or the folder name when scope.md has none", async (t) => {
@@ -1315,11 +1319,11 @@ test('a run not sealed at its end is not sealed; one that cannot count fails; co
 });
 
 test('a proof run whose seal fails at the end is reported NOT SEALED and does not pass the gate', async (t) => {
-  let box = null;
+  const opened: object[] = [];
   const rig = await proofRig(t, {
     door: (_q, state) => {
-      if (state.created === 3) box = state.fake.containers[0].NetworkSettings.Networks;
-      if (box) box.outside = {};
+      if (state.created === 3) opened.push(state.fake.containers[0].NetworkSettings.Networks);
+      for (const networks of opened) Object.assign(networks, { outside: {} });
       return { body: {} };
     },
   });
@@ -1355,18 +1359,18 @@ test('proof takes no --online, and the record of an online run is not sealed', a
 });
 
 test('a phase approved again while the proof runs gets no record', async (t) => {
-  let done = false;
+  const approvals: string[] = [];
   const rig = await proofRig(t, {
     door: (_q, state) => {
-      if (state.created === 3 && !done) {
-        done = true;
+      if (state.created === 3 && approvals.length === 0) {
+        approvals.push(state.root);
         state.bench.cli(state.root, 'approve', '01');
       }
       return { body: {} };
     },
   });
   const r = await proof(rig);
-  assert.ok(done);
+  assert.ok(approvals.length);
   assert.match(r.err, /approved again while this ran/);
   assert.ok(!recorded(rig));
 });
@@ -1541,8 +1545,12 @@ test('nothing the project wrote reaches the model unhidden, in any step kind, fa
     made.model.cases.map((c) => c.status === 'failed'),
     [false, true],
   );
-  let bare = JSON.stringify(made.model);
-  for (let last = null; last !== bare;) [last, bare] = [bare, bare.replace(/⟦[^⟦⟧]*⟧/g, '')];
+  // Marks can sit inside marks, so take out the innermost until none are left.
+  const unmarked = (text) => {
+    const less = text.replace(/⟦[^⟦⟧]*⟧/g, '');
+    return less === text ? text : unmarked(less);
+  };
+  const bare = unmarked(JSON.stringify(made.model));
   const at = bare.indexOf(P);
   assert.equal(at, -1, bare.slice(Math.max(0, at - 200), at + 60));
 });

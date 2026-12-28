@@ -41,7 +41,7 @@ try {
   console.log(
     `prepared ${dir}; removed ${gone.length} built images of ${project}; ${images().length} left`,
   );
-  for (let i = 1; i <= runs; i++) {
+  for (const i of Array.from({ length: runs }, (_, run) => run + 1)) {
     const t0 = Date.now();
     const r = spawnSync(process.execPath, [SCRIPT, 'sim', 'compare'], {
       cwd: dir,
