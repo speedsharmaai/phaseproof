@@ -156,10 +156,11 @@ The review compared every assertion before and after, 5,887 and 5,943 of them, a
 
 ## Section 11: finish
 
-- `tests/code-rules.test.ts` reads `docs/code-rules.md`. For each rule marked "Lint" it hands the linter code that breaks the rule, and the linter has to refuse it by the rule meant for it.
+- `tests/code-rules.test.ts` reads `docs/code-rules.md`. For each rule marked "Lint" it hands the linter code that breaks the rule, and the linter has to refuse it by the rule meant for it. It does not look the other way: a lint rule that the document leaves out is not noticed.
 - The steps in CONTRIBUTING.md were followed in a fresh clone.
 - A project approved with 1.0.3 was taken to 1.0.5 by Claude Code's own plugin update. The approval was not touched, the locked test stayed closed, and `gate` passed.
 - The numbers from the start of the phase are measured again in `docs/learnings.md`.
+- Left for later, because they are not new: `approve` accepts a config that cannot be read, so the gate then runs without the checks in it (`doctor` says FAIL). `status` says approved for an approval whose list of outside reviewers is damaged, which `gate` refuses.
 - Three alerts about `glob` and `minimatch` in `tooling/` stay open. They come in through the coverage tool and the linter, are never shipped, and only read patterns we write.
 
 ## Old bugs, fixed before the release

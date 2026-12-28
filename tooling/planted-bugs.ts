@@ -46,9 +46,12 @@ const buildAndTest = (copy: string, tests: readonly string[]): Ran => {
   ]);
 };
 
-// By name, because a run can also fail without any test failing: a crash, or a signal.
+// By name, because a run can also fail without any test failing. A file that crashed or was ended is
+// listed under its own name.
 const failedIn = (output: string): readonly string[] =>
-  [...output.matchAll(/^ *not ok \d+ - (.*)$/gm)].map(([, name = '']) => name);
+  [...output.matchAll(/^ *not ok \d+ - (.*)$/gm)].flatMap(([, name = '']) =>
+    name.endsWith('.test.mjs') ? [] : [name],
+  );
 
 const noticedBy = (copy: string, { file, now, planted, tests }: Bug): readonly string[] => {
   const path = join(copy, file);
