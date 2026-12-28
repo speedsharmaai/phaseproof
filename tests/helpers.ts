@@ -196,6 +196,15 @@ export async function isGone(pid: number, withinMs = 5000): Promise<boolean> {
   return !isAlive(pid);
 }
 
+// What a JSON text holds, once `isKind` has looked at it.
+export const parsed = <T>(text: string, isKind: (value: unknown) => value is T): T => {
+  const value: unknown = JSON.parse(text);
+  if (!isKind(value)) throw new Error(`not what the test expects: ${text.slice(0, 200)}`);
+  return value;
+};
+
+export const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
 // The whole numbers from `from` up to and not including `end`.
 export const range = (end: number, from = 0): number[] =>
   Array.from({ length: Math.max(0, end - from) }, (_, index) => from + index);

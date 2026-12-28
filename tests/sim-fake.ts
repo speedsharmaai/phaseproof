@@ -2,13 +2,53 @@
 // `docker compose create` of examples/orders (trimmed to the fields the seal reads).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DOOR_DIGEST } from '../src/sim';
+import { isRecord, setField } from '../src/kernel';
+import { DOOR_DIGEST, type DockerResult } from '../src/sim';
+import { isList, parsed } from './helpers';
 
-const RECORDED = JSON.parse(
-  readFileSync(fileURLToPath(new URL('./fixtures/sim-inspect.json', import.meta.url)), 'utf8'),
+type State = { Status: string; ExitCode?: number; Health?: { Status: string } };
+
+type PublishedPort = { HostIp: string; HostPort: string };
+
+// The fields of `docker inspect` the tests read or change. They are open to change on purpose.
+export type Container = {
+  Id: string;
+  Name: string;
+  Image: string;
+  Config: { Labels: Record<string, string>; Env: string[]; [field: string]: unknown };
+  HostConfig: Record<string, unknown>;
+  Mounts: Record<string, unknown>[];
+  NetworkSettings: { Networks: Record<string, object>; Ports?: Record<string, PublishedPort[]> };
+  State?: State;
+};
+
+export type Network = Record<string, unknown>;
+
+export type Stack = { containers: Container[]; network: Network };
+
+export const isContainer = (value: unknown): value is Container =>
+  isRecord(value) &&
+  [value['Id'], value['Name'], value['Image']].every((field) => typeof field === 'string') &&
+  isRecord(value['Config']) &&
+  isRecord(value['Config']['Labels']) &&
+  isList(value['Config']['Env']) &&
+  isRecord(value['HostConfig']) &&
+  isList(value['Mounts']) &&
+  isRecord(value['NetworkSettings']) &&
+  isRecord(value['NetworkSettings']['Networks']);
+
+const isStack = (value: unknown): value is Stack =>
+  isRecord(value) &&
+  isRecord(value['network']) &&
+  isList(value['containers']) &&
+  value['containers'].every(isContainer);
+
+const RECORDED = readFileSync(
+  fileURLToPath(new URL('./fixtures/sim-inspect.json', import.meta.url)),
+  'utf8',
 );
-export const clone = (v) => JSON.parse(JSON.stringify(v));
-export const recorded = () => clone(RECORDED);
+export const clone = <T>(value: T): T => structuredClone(value);
+export const recorded = (): Stack => parsed(RECORDED, isStack);
 export const MANIFEST = {
   version: 1,
   name: 'orders',
@@ -17,8 +57,26 @@ export const MANIFEST = {
   door: { app: 3000 },
   timeoutSeconds: 1,
 };
-const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
-const service = (c) => c.Config.Labels['com.docker.compose.service'];
+const ok = (stdout = ''): DockerResult => ({ status: 0, stdout, stderr: '' });
+const service = (c: Container): string | undefined => c.Config.Labels['com.docker.compose.service'];
+
+export type FakeOptions = {
+  readonly project?: string;
+  readonly mutate?: ((stack: Stack) => unknown) | undefined;
+  readonly afterStart?: (stack: Stack) => unknown;
+  readonly health?: string;
+  readonly exitCode?: number | null;
+  readonly noHealth?: boolean;
+  readonly doorDigest?: string;
+  readonly doorBuild?: boolean;
+  readonly probe?: string;
+};
+
+export type Fake = Stack & {
+  readonly fn: (args: readonly string[]) => DockerResult;
+  readonly calls: string[];
+  readonly started: () => boolean;
+};
 
 export function fakeDocker({
   project,
@@ -30,20 +88,26 @@ export function fakeDocker({
   doorDigest = DOOR_DIGEST,
   doorBuild = false,
   probe = 'https=blocked\ndns=blocked\nhost=blocked\ndoor=blocked\ncontrol=open\n',
-} = {}) {
+}: FakeOptions = {}): Fake {
   const { containers, network } = project
-    ? JSON.parse(JSON.stringify(RECORDED).replaceAll('pp-sim-0281ab21', project))
+    ? parsed(RECORDED.replaceAll('pp-sim-0281ab21', project), isStack)
     : recorded();
   if (mutate) mutate({ containers, network });
-  containers.forEach((c) => (c.Id = `id-${service(c)}`));
-  const calls = [];
-  const gone = new Set();
+  containers.forEach((c) => setField(c, 'Id', `id-${service(c)}`));
+  const calls: string[] = [];
+  const gone = new Set<string>();
   const created: string[] = [];
   // A start, then the look that first showed what it started.
   const warm: ('started' | 'seen')[] = [];
   const made = () => created.length > 0;
   const live = () => (made() ? containers.filter((c) => !gone.has(c.Id)) : []);
-  const fn = (args) => {
+  const stateOf = (c: Container): State => {
+    if (service(c) !== 'app')
+      return { Status: 'running', ExitCode: 0, Health: { Status: 'healthy' } };
+    if (exitCode !== null) return { Status: 'exited', ExitCode: exitCode };
+    return { Status: 'running', ExitCode: 0, ...(noHealth ? {} : { Health: { Status: health } }) };
+  };
+  const fn = (args: readonly string[]): DockerResult => {
     const line = args.join(' ');
     calls.push(line);
     if (args[0] === 'version') return ok('24.0.2');
@@ -97,17 +161,11 @@ export function fakeDocker({
     if (args[0] === 'compose' && args.includes('create')) return (created.push(line), ok());
     if (args[0] === 'compose' && args.includes('start')) {
       for (const c of containers) {
-        c.State = {
-          Status: 'running',
-          ExitCode: 0,
-          ...(noHealth && service(c) === 'app'
-            ? {}
-            : { Health: { Status: service(c) === 'app' ? health : 'healthy' } }),
-        };
-        if (service(c) === 'app' && exitCode !== null)
-          c.State = { Status: 'exited', ExitCode: exitCode };
+        setField(c, 'State', stateOf(c));
         if (service(c) === 'door')
-          c.NetworkSettings.Ports = { '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: '34567' }] };
+          setField(c.NetworkSettings, 'Ports', {
+            '3000/tcp': [{ HostIp: '127.0.0.1', HostPort: '34567' }],
+          });
       }
       warm.push('started');
       afterStart?.({ containers, network });

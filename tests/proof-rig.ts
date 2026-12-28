@@ -1,8 +1,10 @@
 // Test tooling for the proof report: the fake simulation of the sim tests, with browser evidence, set up for `phaseproof proof`.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { browserFake, output, renameApp } from './sim-browser-fake';
-import { request, scenario, simRig } from './sim-run-fake';
+import type { TestContext } from 'node:test';
+import { browserFake, output, renameApp, type Box, type Output } from './sim-browser-fake';
+import { request, scenario, simRig, type Rig, type RigOptions } from './sim-run-fake';
+import type { Told } from './bench';
 
 export const PROOF = '**Proof:** required';
 const BROWSER_FILES = {
@@ -13,7 +15,7 @@ const BROWSER_FILES = {
   'sim/browser/shots.spec.mjs': '// the test\n',
 };
 
-export const ask = (path, says, extra = {}) =>
+export const ask = (path: string, says: string, extra: object = {}): ReturnType<typeof scenario> =>
   scenario([request(path, { says, expect: { status: 200 }, ...extra })], {
     title: says,
     why: `${says} matters.`,
@@ -21,9 +23,9 @@ export const ask = (path, says, extra = {}) =>
   });
 
 // The after run (the third browser container) shows one screenshot that changed, with its difference image.
-const shotsOf = (box) =>
+const shotsOf = (box: Box): Output =>
   output(
-    box.created < 2
+    (box.created ?? 0) < 2
       ? undefined
       : [
           {
@@ -36,16 +38,18 @@ const shotsOf = (box) =>
         ],
   );
 
+type ProofRigOptions = RigOptions & { readonly browser?: boolean };
+
 export async function proofRig(
-  t,
+  t: Pick<TestContext, 'after'>,
   {
     scenarios = { health: ask('/health', 'The service answers.') },
     scope = PROOF,
     browser = false,
     ...rest
-  } = {},
-) {
-  const rig = await simRig(t, {
+  }: ProofRigOptions = {},
+): Promise<Rig> {
+  return simRig(t, {
     scope,
     scenarios: browser
       ? {
@@ -77,10 +81,12 @@ export async function proofRig(
         }
       : {}),
   });
-  return rig;
 }
 
-export const proof = (rig, ...args) => rig.bench.cliAsync(rig.root, 'proof', ...args);
-export const folder = (root, phase = '01') => join(root, '.phaseproof/proof', `phase-${phase}`);
-export const page = (root) => readFileSync(join(folder(root), 'index.html'), 'utf8');
-export const assets = (root) => readdirSync(join(folder(root), 'assets')).sort();
+export const proof = (rig: Rig, ...args: string[]): Promise<Told> =>
+  rig.bench.cliAsync(rig.root, 'proof', ...args);
+export const folder = (root: string, phase = '01'): string =>
+  join(root, '.phaseproof/proof', `phase-${phase}`);
+export const page = (root: string): string =>
+  readFileSync(join(folder(root), 'index.html'), 'utf8');
+export const assets = (root: string): string[] => readdirSync(join(folder(root), 'assets')).sort();

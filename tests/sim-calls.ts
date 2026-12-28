@@ -1,12 +1,13 @@
 // Calls into the simulation as a test makes them: from a folder and a few values, with what the
 // function needs built around them. The fake docker comes in with the bench.
-import { cutTo as cut, type Inspected, judgeSeal as judge, type Manifest } from '../src/sim';
+import { type Inspected, judgeSeal as judge, type Manifest } from '../src/sim';
 import {
   createFaults as create,
   isCleanBind,
   keepCalls as keep,
   runScenario,
   type FaultContext,
+  type Played,
   type Scenario,
   type StepContext,
 } from '../src/sim/io';
@@ -45,6 +46,20 @@ export const createFaults = (context: Context): ReturnType<typeof create> => {
   return create(aimed);
 };
 
+type Create = ReturnType<typeof create>;
+
+const isFaultStep = (step: object): step is Parameters<Create['apply']>[0] =>
+  'action' in step && typeof step.action === 'string';
+
+// A scenario hands its steps over as the file holds them, so the action is looked at first.
+const faultsFor = (faults: Create): StepContext['faults'] => ({
+  ...faults,
+  apply: (step) => {
+    if (!isFaultStep(step)) throw new TypeError('the fault step names no action');
+    return faults.apply(step);
+  },
+});
+
 const stepContext = (context: Context): StepContext => ({
   machine: context.bench.machine(context.root),
   manifest: manifestOf(context.manifest),
@@ -53,7 +68,7 @@ const stepContext = (context: Context): StepContext => ({
   secrets: context.secrets ?? [],
   dir: context.dir,
   ...(context.hide === undefined ? {} : { hide: context.hide }),
-  faults: context.faults ?? createFaults(context),
+  faults: faultsFor(context.faults ?? createFaults(context)),
   browser: () => Promise.reject(new Error('this scenario has no browser')),
 });
 
@@ -62,9 +77,9 @@ export const playScenario = (
   name: string,
   scenario: Scenario,
   out: (line: string) => void = () => {},
-) => runScenario(stepContext(context), { name, scenario }, out);
+): Promise<Played> => runScenario(stepContext(context), { name, scenario }, out);
 
-export const keepCalls = (context: Context, scenario: string) =>
+export const keepCalls = (context: Context, scenario: string): ReturnType<typeof keep> =>
   keep(
     {
       machine: context.bench.machine(context.root),
@@ -82,7 +97,9 @@ export const judgeSeal = ({
   volumes = {},
   ...inspected
 }: Omit<Inspected, 'images' | 'volumes' | 'isCleanBind'> &
-  Partial<Pick<Inspected, 'images' | 'volumes'>> & { readonly root?: string }) =>
+  Partial<Pick<Inspected, 'images' | 'volumes'>> & { readonly root?: string }): ReturnType<
+  typeof judge
+> =>
   judge({
     ...inspected,
     images,
@@ -95,7 +112,7 @@ export const initSim = (
   root: string,
   args: readonly string[],
   out: (line: string) => void,
-) => init({ root, docker: bench.docker(root) }, args, out);
+): ReturnType<typeof init> => init({ root, docker: bench.docker(root) }, args, out);
 
 // The refusal in words, as the command prints it.
 export const simInit = (
