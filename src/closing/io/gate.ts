@@ -3,9 +3,16 @@ import { field, sha256 } from '../../kernel';
 import { allPassed, type CheckResult } from '../../gate';
 import { gitHead, readJson, writeJson } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile, padPhase } from '../../phase';
-import { changedLocked, changedSim, configChanged, configWhat, scopeChanged } from '../../phase/io';
+import {
+  changedLocked,
+  changedSim,
+  configChanged,
+  configWhat,
+  loadApproval,
+  scopeChanged,
+} from '../../phase/io';
 import { brokenRulings, type Judged } from '../../reviews';
-import { brokenFact, staleScope } from '../gate-words';
+import { brokenFact, damagedApproval, staleScope } from '../gate-words';
 import { refuse } from '../refusal';
 import { describe } from '../words';
 import { checkResults } from './checks';
@@ -30,6 +37,7 @@ const unchanged = (root: string, phase: string): void => {
 const openToGate = (root: string, phase: string, tools: Tools): Gated => {
   hostsInPlace(root, tools.hostProblems);
   if (!existsSync(approvalFile(root, phase))) refuse(`phase ${phase} was never approved`);
+  if (!loadApproval(root, phase)) refuse(damagedApproval(phase));
   oneFolder(root, phase);
   if (existsSync(blockFile(root, phase))) {
     refuse(`phase ${phase} is blocked. The owner has to approve it again first`);

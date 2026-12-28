@@ -46,7 +46,10 @@ const htmlForm = (secret: string): string =>
     .replaceAll('"', '&quot;');
 
 const urlSafe = (base64: string): string =>
-  base64.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  base64
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/(?<!=)=+$/, '');
 
 // The value starting `offset` bytes into what is encoded: in "user:secret" the secret does not
 // start on a base64 boundary.

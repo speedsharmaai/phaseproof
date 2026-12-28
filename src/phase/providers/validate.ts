@@ -78,17 +78,17 @@ const kindFindings = (entry: Entry): readonly Finding[] => {
 };
 
 const fieldFindings = (entry: Entry): readonly Finding[] => {
-  // Looked up as written, so a kind that only names a built in property fails as it always has.
-  const fields = PROVIDER_FIELDS[String(entry['kind'])];
+  const { kind } = entry;
+  const isKind = typeof kind === 'string' && Object.hasOwn(PROVIDER_FIELDS, kind);
+  const fields = isKind ? PROVIDER_FIELDS[kind] : undefined;
   if (!fields) {
-    const kind = JSON.stringify(entry['kind']);
-    return [['kind', `${kind} is not a kind. Use "http" or "command"`]];
+    return [['kind', `${JSON.stringify(kind)} is not a kind. Use "http" or "command"`]];
   }
   const unknown = Object.keys(entry)
     .filter((field) => !fields.includes(field))
     .map((field): Finding => {
       const known = fields.join(', ');
-      return [field, `is not a setting of a ${entry['kind']} provider. Use ${known}`];
+      return [field, `is not a setting of a ${kind} provider. Use ${known}`];
     });
   return [...unknown, ...limitFindings(entry), ...kindFindings(entry)];
 };

@@ -26,15 +26,10 @@ const KINDS: ReadonlyMap<string, Wanted> = new Map(Object.entries(STEP_KINDS));
 // What the kind of a step needs, or the reason there is no such kind.
 const wantedOf = ({ kind }: Step, isPoll: boolean): Wanted | readonly Broken[] => {
   if (SLEEPS.includes(kind)) return [['kind', NO_SLEEP]];
-  const name = String(kind);
-  if (!(name in STEP_KINDS) || (isPoll && !POLLABLE.includes(kind))) {
-    const kinds = isPoll ? POLLABLE : Object.keys(STEP_KINDS);
-    return [['kind', `must be one of ${kinds.join(', ')}`]];
-  }
-  const wanted = KINDS.get(name);
-  // A name that every object has ("constructor") is not a kind: the file cannot be read.
-  if (!wanted) throw new TypeError('not a kind of step');
-  return wanted;
+  const wanted = typeof kind === 'string' ? KINDS.get(kind) : undefined;
+  if (wanted && (!isPoll || POLLABLE.includes(kind))) return wanted;
+  const kinds = isPoll ? POLLABLE : Object.keys(STEP_KINDS);
+  return [['kind', `must be one of ${kinds.join(', ')}`]];
 };
 
 const keyBroken = (step: Step, { need, may }: Wanted, isPoll: boolean): readonly Broken[] => {

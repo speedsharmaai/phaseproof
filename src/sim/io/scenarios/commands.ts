@@ -22,7 +22,7 @@ const checkRun = (context: Playing, ran: Executed, { want, captures }: Expected)
   throw new StepFail('output', 'the output does not hold the expected text');
 };
 
-// Spread as it is, as 1.0.4 did with a step whose kind skipped the check of its arguments.
+// The check of the scenario has asked for a list already.
 const argumentsOf = (value: unknown): readonly unknown[] => {
   if (value === null || value === undefined) {
     throw new TypeError('the step has no list of arguments');

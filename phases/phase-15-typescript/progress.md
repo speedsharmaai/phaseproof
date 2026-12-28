@@ -139,3 +139,28 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 
 - The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
 - Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
+
+## Old bugs, fixed before the release
+
+A pull request of its own, `fix/damaged-input`, because the sections above change no behaviour. Everything in it was in 1.0.4 too. The list is in the pull request, and `tests/damaged-input.test.ts` has a test for each.
+
+Fixed from the notes above: the word `undefined` after a lone backslash, a folder with a one-letter name, and a `facts.json` that holds a single value.
+
+Found by the reviews of that pull request and fixed there too:
+
+- Patterns that start over from every space, bracket or `@` of a long line. Every pattern in `src/` was timed on 40,000 repeated characters, and those the hook can reach take one pass now.
+- There will always be some input that takes too long, so judging a call has a limit of seven seconds, and a call that reaches it is refused. `node:vm` ends the work; it adds less than a millisecond to a hook.
+- Only a plain file is opened. A pipe put where `config.json` was made every later hook wait for ever.
+- An approval that is there and cannot be read closes the code, stops `gate`, and is named by `status` and `doctor`. A merge conflict in it was enough to pass the gate. The tests named in the scope stay locked meanwhile, and approving again says what is no longer compared.
+- A `scope.md` of 250 MB ran the hook out of memory, which no time limit catches. A planning document over 10 MB and a locked test over 16 MB are not read: code closes, and `approve` refuses them.
+- Telling whether code is open has a limit of three seconds where a command is only recorded. A command that ran while that took too long is recorded too.
+
+Left as they are:
+
+- A locked test over 16 MB that was approved with 1.0.4 closes the code, and the message says that it changed. `approve` and `doctor` give the real reason.
+- Where telling whether code is open takes more than three seconds, the report of a shell command says that code was closed, also when it was open. A write is refused there anyway.
+- The same kind of pattern in `src/stack/readers/` and `src/sim/scenarios/spec.ts`, which cut a comment off a line. Only commands read those files, and a command has no time limit.
+- A `<<<` with nothing after it still marks a later word. The effect is that the command is read more strictly, so it does no harm.
+- An uninstall stopped half way by a full disk leaves what it had not reached. Running it again finishes the job.
+- A Codex patch that names thousands of files takes about 40% longer than in 1.0.3. At that size both are far from an ordinary patch.
+- `sim drift` reads the files named in its run records without checking the names. It prints nothing of a file whose hash does not match.

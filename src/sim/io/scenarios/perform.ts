@@ -26,7 +26,6 @@ const KINDS: ReadonlyMap<string, Run> = new Map(
   Object.entries({ request, run, send, receive, called, fault, realtime, browser }),
 );
 
-// A kind written as a list of one name runs as that name, as it did in 1.0.4.
 export const perform: Run = (context, step, captures) => {
   const kind = KINDS.get(String(step['kind']));
   if (!kind) throw new TypeError(`${String(step['kind'])} is not a kind of step`);

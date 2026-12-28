@@ -67,15 +67,11 @@ export const judgeFacts = (
 // Notes at which gate each of these facts was last found to hold.
 export const confirmFacts = (root: string, phase: string, facts: readonly Fact[]): number => {
   if (!facts.length) return 0;
-  const record = recorded(root) ?? {};
-  // A record that is a single value cannot take an entry, and the gate stops on it.
-  if (typeof record !== 'object') throw new TypeError(`${recordFile(root)} holds no record`);
+  const held = recorded(root);
+  // A damaged record is started again: it only says when a fact was last looked at.
+  const record = isRecord(held) ? held : {};
   const at = new Date().toISOString();
   const entries = facts.map(({ id, source, line }) => [id, { phase, at, source, line }] as const);
-  // A list is written back as it was: an entry put on it would not be saved.
-  writeJson(
-    recordFile(root),
-    Array.isArray(record) ? record : { ...record, ...Object.fromEntries(entries) },
-  );
+  writeJson(recordFile(root), { ...record, ...Object.fromEntries(entries) });
   return facts.length;
 };

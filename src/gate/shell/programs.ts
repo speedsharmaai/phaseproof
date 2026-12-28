@@ -3,16 +3,14 @@ import { HERE } from './collector';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const PREFIXES = new Set(['sudo', 'doas', 'env', 'command', 'exec', 'nohup', 'time', 'nice']);
-const DASH_C = /^-[a-z]*c[a-z]*$/i;
+const DASH_C = /^-(?=[a-z]*$)[a-z]*c/i;
+
+// Everything from the first "#" of the last line. One try per line, however many "#" it has.
+const MARK = /(?<!.)([^#\n\r\u2028\u2029]*)#.*$/;
 
 const nameOf = (word: string): string =>
-  (
-    word
-      .replace(/#.*$/, '')
-      .replace(/@[^/]*$/, '')
-      .split('/')
-      .pop() ?? ''
-  )
+  (word.replace(MARK, '$1').split('/').pop() ?? '')
+    .replace(/@[\s\S]*$/, '')
     .replace(/\.(mjs|js|cmd|exe|git)$/i, '')
     .toLowerCase();
 

@@ -40,7 +40,6 @@ const onlineRefusal = (sub: string): string =>
   );
 
 const finish = (outcome: Outcome, { out, err }: Printers): number => {
-  // Only a name that every object has can bring back something that is not an outcome.
   if (outcome.out !== undefined) out(outcome.out);
   if (outcome.err !== undefined) err(outcome.err);
   return outcome.code ?? 0;
@@ -105,7 +104,8 @@ export const main = (argv: readonly string[], options: MainOptions): number | Pr
   const { root = process.cwd(), out, err, engine, shortName = false } = options;
   const [name, ...args] = argv;
   const printers = printersFor(shortName || hostsOther(root), { out, err });
-  const cmd = name === undefined ? undefined : COMMANDS[name];
+  const isKnown = name !== undefined && Object.hasOwn(COMMANDS, name);
+  const cmd = isKnown ? COMMANDS[name] : undefined;
   if (!cmd) return usage(name, printers);
   const isOnline = onlineSim(`${name}`, args);
   const why = barred({ name: `${name}`, args, isOnline }, options);

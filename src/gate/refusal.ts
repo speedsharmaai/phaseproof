@@ -6,6 +6,7 @@ type None = Readonly<Record<never, never>>;
 export type ClosedFacts = {
   readonly 'no-phase': None;
   readonly 'not-approved': Phase;
+  readonly 'approval-damaged': Phase;
   readonly blocked: Phase;
   readonly 'scope-changed': Phase & {
     readonly isQuick: boolean;
@@ -21,6 +22,7 @@ export type RefusalFacts = ClosedFacts & {
   readonly 'reviews-command': None;
   readonly 'online-command': { readonly typed: string };
   readonly 'owner-command': { readonly action: string };
+  readonly 'too-long': None;
   readonly unreadable: { readonly tool: unknown };
   readonly 'record-file': ProjectPath;
   readonly 'hook-config': ProjectPath;

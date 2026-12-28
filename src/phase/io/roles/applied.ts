@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { attempt } from '../../../kernel';
-import { readJson, readText } from '../../../kernel/io';
+import { readSettings, readText } from '../../../kernel/io';
 import { approvalFile, ppPath } from '../../files';
 import { padPhase } from '../../names';
 import { digestOfLines, lastStartOf, unsignedStartIn } from '../../roles/applied';
@@ -15,7 +15,7 @@ export const appliedFile = (root: string): string => ppPath(root, 'runs', 'roles
 // Not loadApproval: that reads a file holding a list, or anything else that is not an approval, as no
 // approval, and the config would then apply. Here such a file leaves the call as it came.
 export const readApproval = (root: string, phase: string | null): unknown =>
-  phase ? readJson(approvalFile(root, phase), null) : null;
+  phase ? readSettings(approvalFile(root, phase), null) : null;
 
 const configured = (root: string, role: string): Choice | null => {
   const section = readRolesSection(root);

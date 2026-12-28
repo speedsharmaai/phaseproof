@@ -9,7 +9,7 @@ import type { Manifest } from '../../environment/manifest-types';
 import { SimRefusal } from '../../environment/refusal';
 import { at, fieldsOf } from '../../environment/seal-fields';
 import { propertyOf } from '../../scenarios/property';
-import { loadManifest } from '../environment/manifest';
+import { loadOrRefuse } from '../environment/load';
 import { cacheDir, runsDir } from '../scenarios/run-env';
 
 type RunRecord = {
@@ -132,7 +132,7 @@ const otherCode = (sealed: unknown, online: unknown): string | null => {
 };
 
 const bothRuns = (root: string): Both => {
-  const manifest = loadManifest(root);
+  const manifest = loadOrRefuse(root);
   const sealed = lastRun(root, false);
   const online = lastRun(root, true);
   if (!sealed) {

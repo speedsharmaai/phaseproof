@@ -8,6 +8,7 @@ import {
   configHash,
   gateRuns,
   installedHosts,
+  loadApproval,
   loadConfig,
   lockedDigests,
   scopeBudget,
@@ -42,11 +43,12 @@ const rolesSigned = (root: string, phase: string, { roles }: Ready): object => {
   return { roles: table, ...appliedState(root) };
 };
 
-type Stamp = ApproveOptions & { readonly previous: unknown };
+type Stamp = ApproveOptions & { readonly previous: unknown; readonly isLost: boolean };
 
 // Read before anything is written, so a read that fails leaves the project as it was.
 const standing = (root: string, { phase, newBase, previous }: Stamp) => {
-  const scopeHashNow = scopeHash(root, phase);
+  const scopeHashNow =
+    scopeHash(root, phase) ?? refuse(`the documents of phase ${phase} could not be read`);
   const head = gitHead(root);
   const base = newBase ? head : (field(previous, 'base') ?? field(previous, 'head') ?? head);
   return { scope: scopeHashNow, head, base };
@@ -94,12 +96,13 @@ const gitNote = (root: string): string | null => {
 
 const opening = (
   root: string,
-  { phase, quick, previous }: Stamp,
+  { phase, quick, previous, isLost }: Stamp,
   { docs, locked }: Ready,
 ): Opening => {
   const before = field(previous, 'locked');
   return {
     noGit: gitNote(root),
+    isLost,
     quick,
     existingDocs: docs.existing,
     allowance: removalAllowance(root, phase),
@@ -140,7 +143,8 @@ export const approvePhase = (
   const options = approveOptions(args, current);
   const { phase } = options;
   const previous = readJson(approvalFile(root, phase), null);
-  const stamp = { ...options, previous };
+  const isLost = existsSync(approvalFile(root, phase)) && !loadApproval(root, phase);
+  const stamp = { ...options, previous, isLost };
   const ready = signable({ root, ...options }, tools);
   changedWithoutReview(root, options, { previous, docs: ready.docs.hash });
   const before = { stamp, ...standing(root, stamp) };

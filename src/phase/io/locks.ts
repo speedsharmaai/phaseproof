@@ -1,14 +1,20 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readOrDefault, sha256, toLf } from '../../kernel';
-import { toProjectPath } from '../../kernel/io';
+import { isOver, readFile, toProjectPath } from '../../kernel/io';
 import { lockedOf } from '../parsers';
 import { loadApproval } from './records';
+
+// Hashing takes about thirty times the file's size in memory.
+const MAX_LOCKED_BYTES = 16 * 1024 * 1024;
+
+export const isTooLongToLock = (root: string, path: string): boolean =>
+  isOver(join(root, path), MAX_LOCKED_BYTES);
 
 export const lockedDigest = (root: string, path: string): string => {
   const relativePath = toProjectPath(root, path);
   if (!relativePath) return 'outside';
-  const read = (): string => sha256(toLf(readFileSync(join(root, relativePath), 'utf8')));
+  if (isTooLongToLock(root, relativePath)) return 'too-large';
+  const read = (): string => sha256(toLf(readFile(join(root, relativePath))));
   return readOrDefault(read, 'missing');
 };
 

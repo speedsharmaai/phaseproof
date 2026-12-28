@@ -6,7 +6,7 @@ import { refuse } from '../../environment/refusal';
 import { containerIds, lines, must } from './inspect';
 import type { Machine } from './machine';
 import { projectName } from './project';
-import { composeFile, faultFile } from './records';
+import { faultFile, removeComposeFiles } from './records';
 
 export type Removed = {
   readonly containers: number;
@@ -26,7 +26,7 @@ const removeAll = (machine: Machine, project: string, { list, remove }: Kind): n
 export const teardown = (machine: Machine, project: string): Removed => {
   machine.docker.sync(['rm', '-f', '-v', probeName(project)]);
   rmSync(faultFile(machine.root), { force: true });
-  rmSync(composeFile(machine.root), { force: true });
+  removeComposeFiles(machine.root);
   const each = (kind: Kind): number => removeAll(machine, project, kind);
   const containers = each({ list: ['ps', '-a'], remove: ['rm', '-f', '-v'] });
   const networks = each({ list: ['network', 'ls'], remove: ['network', 'rm'] });

@@ -6,6 +6,7 @@ import { listed } from './words';
 
 export type Opening = {
   readonly noGit: string | null;
+  readonly isLost: boolean;
   readonly quick: boolean;
   readonly existingDocs: string | null;
   readonly allowance: string;
@@ -32,11 +33,15 @@ const quickNote = (existingDocs: string | null): string =>
     ? 'Approved as quick even though its docs review failed.'
     : 'Approved as quick: no docs review.';
 
+const LOST =
+  'The earlier approval could not be read, so what changed in the scope since then was not checked, and tests and budget are compared from this approval on.';
+
 export const openingNotes = (opening: Opening): readonly string[] => {
-  const { noGit, quick, existingDocs, allowance, locked, wasLocked } = opening;
+  const { noGit, isLost, quick, existingDocs, allowance, locked, wasLocked } = opening;
   const dropped = wasLocked.filter((path) => !locked.includes(path));
   return [
     ...(noGit ? [noGit] : []),
+    ...(isLost ? [LOST] : []),
     ...(quick ? [quickNote(existingDocs)] : []),
     ...(allowance ? [`The scope allows removing tests: ${allowance}.`] : []),
     ...(locked.length ? [`Locked tests, closed to edits until the gate: ${listed(locked)}.`] : []),

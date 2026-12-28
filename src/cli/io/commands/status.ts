@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { listed } from '../../../closing';
 import { measure } from '../../../gate/io';
 import { hostProblems } from '../../../install/io';
-import { field, needed } from '../../../kernel';
+import { field } from '../../../kernel';
 import { readJson, readText } from '../../../kernel/io';
 import {
   approvalFile,
@@ -19,6 +19,7 @@ import {
   configChanged,
   configWhat,
   installedHosts,
+  loadApproval,
   loadRoles,
   lockedTests,
   phaseDir,
@@ -35,6 +36,7 @@ import { requireActive } from '../context';
 
 const approvalState = (root: string, phase: string, isApproved: boolean): string => {
   if (!isApproved) return 'no';
+  if (!loadApproval(root, phase)) return 'damaged, the file cannot be read';
   if (scopeChanged(root, phase)) return staleScope(changedSim(root, phase));
   if (configChanged(root, phase)) return `stale, ${configWhat(root)} changed since approval`;
   return 'yes';
@@ -43,14 +45,11 @@ const approvalState = (root: string, phase: string, isApproved: boolean): string
 const verdictOf = (root: string, phase: string, kind: 'docs' | 'code') =>
   parseVerdict(readText(reviewFile(root, phase, kind)));
 
-// As 1.0.4 read them: what has no length has not passed, and what cannot be asked throws.
-const hasPassed = (results: unknown): boolean => {
-  if (Array.isArray(results)) {
-    return results.length > 0 && results.every((result) => needed(result, 'code') === 0);
-  }
-  if (Number(needed(results, 'length')) > 0) throw new TypeError('results.every is not a function');
-  return false;
-};
+// A damaged record of the checks has not passed.
+const hasPassed = (results: unknown): boolean =>
+  Array.isArray(results) &&
+  results.length > 0 &&
+  results.every((result) => field(result, 'code') === 0);
 
 const standingLines = (root: string, phase: string): string[] => {
   const folder = phaseDir(root, phase);

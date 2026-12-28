@@ -2,13 +2,15 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { attempt, samePath } from '../../kernel';
-import { linkedPath, readJson, toProjectPath } from '../../kernel/io';
-import { approvalFile } from '../../phase';
-import { currentPhase, lockedTests } from '../../phase/io';
+import { linkedPath, toProjectPath } from '../../kernel/io';
+import { approvalFile, lockedOf } from '../../phase';
+import { currentPhase, loadApproval, lockedTests } from '../../phase/io';
 import { isTestFile } from '../test-files';
 import { spawnGit } from './git';
 
-const GIT_WAIT_MS = 10_000;
+// Up to three calls, in a hook that has seconds. A git that does not answer counts as one
+// that has the file, unless the file is not on disk either.
+const GIT_WAIT_MS = 2000;
 
 // 'writable': a locked test that does not exist yet, which the build writes first.
 export type Lock =
@@ -47,12 +49,12 @@ const isCommitted = (root: string, path: string): boolean => {
   return git(root, ['rev-parse', '-q', '--verify', 'HEAD']).status === 0;
 };
 
-// The files the approval signed, or null without an approval.
+// The files the approval signed, or null without an approval. One that cannot be read may have
+// signed any test the scope names.
 const signedTests = (root: string, phase: string): string[] | null => {
-  const approval = readJson(approvalFile(root, phase), null);
-  if (!approval) return null;
-  const locked = typeof approval === 'object' && 'locked' in approval ? approval.locked : null;
-  return locked && typeof locked === 'object' ? Object.keys(locked) : [];
+  if (!existsSync(approvalFile(root, phase))) return null;
+  const approval = loadApproval(root, phase);
+  return approval ? Object.keys(lockedOf(approval) ?? {}) : lockedTests(root, phase);
 };
 
 const beforeApproval = (root: string, phase: string, path: string): Lock => {

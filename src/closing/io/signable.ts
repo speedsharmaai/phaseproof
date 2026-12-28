@@ -1,11 +1,18 @@
 // What has to be true of a phase before its approval can be written.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { sha256 } from '../../kernel';
 import { readText } from '../../kernel/io';
 import { lockIssues } from '../../gate/io';
 import { reviewFile, SCOPE_LINES, scopeField, type Outside, type Roles } from '../../phase';
-import { allowState, loadProviders, lockedTests, scopeHash, scopeText } from '../../phase/io';
+import {
+  allowState,
+  loadProviders,
+  lockedTests,
+  longDocument,
+  scopeHash,
+  scopeText,
+} from '../../phase/io';
 import { judgeOutside } from '../../reviews/io';
 import { ProofRefusal } from '../../sim';
 import type { Signature } from '../../sim/io';
@@ -18,6 +25,8 @@ const phaseFolder = (root: string, phase: string): string => {
   if (!dir || !existsSync(join(dir, 'scope.md'))) {
     return refuse(`write phases/phase-${phase}-<name>/scope.md first`);
   }
+  const long = longDocument(dir);
+  if (long !== null) refuse(`${basename(dir)}/${long} is over 10 MB. Cut it down first`);
   return dir;
 };
 

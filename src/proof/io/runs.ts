@@ -14,8 +14,21 @@ const isRunRecord = (value: unknown): value is RunRecord =>
   isRecord(value) &&
   Boolean(value['seal']) &&
   Array.isArray(value['scenarios']) &&
+  value['scenarios'].every(isScenario) &&
   Boolean(value['fingerprint']) &&
   Boolean(value['sim']);
+
+// Both become file names, so neither may name another folder.
+const isFileName = (value: unknown): boolean => !/[\\/\0]|^\.\.?$/.test(String(value));
+
+const isScenario = (value: unknown): boolean => {
+  const steps = field(value, 'steps');
+  return (
+    isFileName(field(value, 'name')) &&
+    Array.isArray(steps) &&
+    steps.every((step) => isFileName(field(step, 'label')))
+  );
+};
 
 const isRunId = (value: unknown): value is string =>
   typeof value === 'string' && RUN_ID.test(value);

@@ -23,7 +23,7 @@ export const ownerFolders = (manifests: readonly ManifestFile[]) => {
     manifests
       .map((manifest) => manifest.folder)
       .filter((own) => own === '.' || folder === own || folder.startsWith(`${own}/`))
-      .reduce((best, own) => (own.length > best.length ? own : best), '.');
+      .reduce((best, own) => (best === '.' || own.length > best.length ? own : best), '.');
   return (folder: string): string => {
     const found = known.get(folder) ?? search(folder);
     known.set(folder, found);

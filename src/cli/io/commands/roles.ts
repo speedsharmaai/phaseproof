@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { refuse } from '../../../closing';
 import { isRecord } from '../../../kernel';
-import { readJson, writeJson } from '../../../kernel/io';
+import { readSettings, writeJson } from '../../../kernel/io';
 import { formatRoles, ppPath } from '../../../phase';
 import { configChanged, loadRoles } from '../../../phase/io';
 import { DONE, printed, type Outcome } from '../../outcome';
@@ -9,7 +9,7 @@ import { changedRoles } from '../../roles-change';
 import { requireActive, type Context } from '../context';
 
 const readConfig = (file: string): Readonly<Record<string, unknown>> => {
-  const raw = existsSync(file) ? readJson(file, undefined) : {};
+  const raw = existsSync(file) ? readSettings(file, undefined) : {};
   if (!isRecord(raw)) {
     refuse(
       '.phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor',

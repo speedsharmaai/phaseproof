@@ -14,11 +14,12 @@ const LANGUAGES = [
 
 type Language = (typeof LANGUAGES)[number][1];
 
+// A line can be a megabyte long, so no pattern may start over from every bracket or "@Test(".
 const SKIPS: Readonly<Record<Language, readonly RegExp[]>> = {
   js: [
     /\b(it|test|describe|context|suite|bench)(\.concurrent)?\.(skip|only|todo|fixme|skipIf|runIf)\b/,
     /(?<![\w.$])(xit|xdescribe|xtest|xcontext|fit|fdescribe|fcontext)\s*\(/,
-    /\{\s*[^}]*\b(skip|only|todo)\s*:\s*(true|['"`])/,
+    /\{[^{}]*\b(skip|only|todo)\s*:\s*(true|['"`])/,
     /\b(t|this|ctx|context)\.skip\s*\(/,
   ],
   py: [
@@ -36,9 +37,9 @@ const SKIPS: Readonly<Record<Language, readonly RegExp[]>> = {
     /(^|[\s,(]):focus\b/,
   ],
   rs: [/#\[ignore\b/],
-  jvm: [/@(Disabled\w*|Ignore)\b/, /@Test\s*\([^)]*enabled\s*=\s*false/],
+  jvm: [/@(Disabled\w*|Ignore)\b/, /@Test\s*\([^)@]*(?:@(?!Test\s*\()[^)@]*)*enabled\s*=\s*false/],
   cs: [/\[\s*(Ignore|Explicit)\b/, /\bSkip\s*=\s*"/],
-  swift: [/\bXCTSkip\w*\s*\(/, /@Test\s*\([^)]*\.disabled/],
+  swift: [/\bXCTSkip\w*\s*\(/, /@Test\s*\([^)@]*(?:@(?!Test\s*\()[^)@]*)*\.disabled/],
 };
 
 const languageOf = (path: string): Language | null =>

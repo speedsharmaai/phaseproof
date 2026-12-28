@@ -106,6 +106,22 @@ test('a build context that is not text is not taken for a folder of the project'
   }
 });
 
+test('for the before run, every folder of the project a build reads comes from the base commit', (t) => {
+  const root = tempProject(t);
+  const plan = { machine: { root }, options: { images: {} }, project: 'p', tag: 't', base: 'b'.repeat(40) };
+  const tree = join(root, 'cache/base');
+  const kept = { image: 'docker-image://alpine', site: 'https://example.com/a.git', outside: join(root, '../other') };
+  const additional_contexts = { shared: join(root, 'libs/shared'), all: root, ...kept };
+  const build = { context: join(root, 'app'), additional_contexts };
+  const { model } = sim.rewriteModel(plan, { supplied: {}, tree }, { services: { app: { build } } });
+  assert.deepEqual(model.services.app.build, {
+    context: join(tree, 'app'),
+    additional_contexts: { shared: join(tree, 'libs/shared'), all: tree, ...kept },
+  });
+  const asIs = sim.rewriteModel(plan, { supplied: {}, tree: null }, { services: { app: { build } } });
+  assert.deepEqual(asIs.model.services.app.build, build);
+});
+
 test('a kind written as a list runs as its name, and any other name is no step', async (t) => {
   const made = context(t, [{ stdout: 'o' }]);
   const step = { kind: ['run'], service: 'app', argv: 'ab' };

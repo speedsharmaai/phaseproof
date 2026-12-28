@@ -1,14 +1,13 @@
 // config.json: whether it can be read, and what it says about the roles.
-import { readFileSync } from 'node:fs';
-import { attempt, field, parseJson } from '../../kernel';
-import { readJson } from '../../kernel/io';
+import { attempt, field } from '../../kernel';
+import { loadSettings, readSettings } from '../../kernel/io';
 import { describeRole, differsFromDefaults, ppPath, weakReviewerNote } from '../../phase';
 import { loadRoles } from '../../phase/io';
 import { fail, ok, warn, type Finding, type Tracked } from '../finding';
 
 // A file that is not there is fine.
 const parses = (file: string): boolean => {
-  const read = attempt(() => parseJson(readFileSync(file, 'utf8')));
+  const read = attempt(() => loadSettings(file));
   return read.ok || field(read.error, 'code') === 'ENOENT';
 };
 
@@ -21,10 +20,10 @@ export const configCheck = ({ root }: Tracked): Finding[] => {
     ? []
     : [
         fail(
-          '.phaseproof/config.json cannot be read as JSON (a trailing comma, or not a file), so its checks and doc paths are ignored',
+          '.phaseproof/config.json cannot be read as JSON (a trailing comma, nested too deep, too long, or not a file), so its checks and doc paths are ignored',
         ),
       ];
-  const raw = readJson(file, {}) ?? {};
+  const raw = readSettings(file, {}) ?? {};
   const oddList = (key: string, rest: string): Finding[] => {
     const value = field(raw, key);
     if (value === undefined || isStrings(value)) return [];

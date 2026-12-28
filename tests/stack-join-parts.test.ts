@@ -88,7 +88,8 @@ test('a manifest owns the folders below it', () => {
   assert.equal(owner('services/api/k8s'), 'services/api');
   assert.equal(owner('services'), 'services');
   assert.equal(owner('web'), '.');
-  assert.equal(owner('a'), '.', 'as before: a folder name of one letter does not beat the root');
+  assert.equal(owner('a'), 'a');
+  assert.equal(owner('a/b'), 'a');
 });
 
 test('what is run makes entries: infrastructure by image, the rest only if it is ours', () => {

@@ -46,6 +46,16 @@ const fromSupplied = (plan: Plan, { name, service }: Named, id: string): Changed
 
 type Build = { readonly name: string; readonly build: object; readonly tree: string };
 
+// The other folders a build reads. An image, an address or a folder outside the project is no part
+// of the code that is compared, so it stays.
+const movedExtras = (root: string, tree: string, extras: unknown): object => {
+  const entries = Object.entries(Object(extras)).map(([name, from]) => {
+    const rel = typeof from === 'string' && isAbsolute(from) ? within(root, from) : null;
+    return [name, rel === null ? from : join(tree, rel)] as const;
+  });
+  return Object.fromEntries(entries);
+};
+
 const movedBuild = (plan: Plan, { name, build, tree }: Build): object => {
   const context = propertyOf(build, 'context');
   // Turned into text it would name a folder, under wherever phaseproof was started.
@@ -57,7 +67,12 @@ const movedBuild = (plan: Plan, { name, build, tree }: Build): object => {
         'the base commit',
     );
   }
-  return { ...build, context: join(tree, String(rel)) };
+  const extras = propertyOf(build, 'additional_contexts');
+  return {
+    ...build,
+    context: join(tree, String(rel)),
+    ...(extras ? { additional_contexts: movedExtras(plan.machine.root, tree, extras) } : {}),
+  };
 };
 
 const builtHere = (plan: Plan, { name, service }: Named, tree: string | null): Changed => {

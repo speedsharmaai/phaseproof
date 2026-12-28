@@ -35,6 +35,6 @@ export const padPhase = (id: unknown): string => {
 export const inStateDir = (relativePath: string): boolean => {
   const [segment = ''] = relativePath.split('/');
   const [stem = ''] = foldName(segment).split(':');
-  const name = stem.replace(/[. ]+$/, '');
+  const name = stem.replace(/(?<![. ])[. ]+$/, '');
   return name === DIR || /^phasep~\d+$/.test(name);
 };

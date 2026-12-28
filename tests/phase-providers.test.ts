@@ -178,12 +178,12 @@ test('a name that every object has cannot be allowed, and writes nothing', () =>
     const root = folder();
     mkdirSync(join(root, '.phaseproof'));
     writeFileSync(join(root, '.phaseproof/state.json'), '{"phase":"01"}');
-    assert.throws(() => allowProvider(root, name, {}), /not the settings of a provider/);
+    assert.throws(() => allowProvider(root, name, {}), /is not a provider\. Known: /);
     assert.deepEqual(readdirSync(join(root, '.phaseproof')), ['state.json']);
     // A damaged record of reviews is not set aside for it either.
     mkdirSync(dirname(ledgerFile(root)), { recursive: true });
     writeFileSync(ledgerFile(root), 'x\n');
-    assert.throws(() => allowProvider(root, name, {}), /not the settings of a provider/);
+    assert.throws(() => allowProvider(root, name, {}), /is not a provider\. Known: /);
     assert.equal(existsSync(ledgerFile(root)), true);
   }
 });

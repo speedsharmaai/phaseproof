@@ -4,13 +4,15 @@ import type { Settings } from './settings';
 // What `allow` signs: any change to the settings needs the owner again.
 export const settingsHash = (settings: Settings): string => {
   const written = canonicalJson(settings);
-  // A name such as "constructor" finds a function and not settings. Nothing may be signed for it.
+  // Only a value JSON cannot write gives nothing, and nothing may be signed for it.
   if (written === undefined) throw new TypeError('these are not the settings of a provider');
   return sha256(written);
 };
 
 export const where = (settings: Settings): string =>
-  settings.kind === 'http' ? settings.baseUrl.replace(/\/+$/, '') : settings.command.join(' ');
+  settings.kind === 'http'
+    ? settings.baseUrl.replace(/(?<!\/)\/+$/, '')
+    : settings.command.join(' ');
 
 export const hostOf = (settings: Settings): string | undefined =>
   settings.kind === 'http' ? new URL(settings.baseUrl).host : settings.command[0];

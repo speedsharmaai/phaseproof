@@ -4,7 +4,16 @@ import { join } from 'node:path';
 import { attempt, field, needed, parseJson, readOrDefault } from '../../kernel';
 import { readJson, readText } from '../../kernel/io';
 import { approvalFile, blockFile, gateFile, reviewFile, runFile, SCOPE_LINES } from '../../phase';
-import { findRoot, isActive, loadState, lockedTests, phaseDir, scopeText } from '../../phase/io';
+import {
+  documentText,
+  findRoot,
+  isActive,
+  loadApproval,
+  loadState,
+  lockedTests,
+  phaseDir,
+  scopeText,
+} from '../../phase/io';
 import { closedReason } from '../../hosts/io';
 import { lastEdit } from '../../gate/io';
 import { parseVerdict } from '../../reviews';
@@ -40,7 +49,7 @@ const recordLines = (root: string, phase: string): string[] => {
   const failing = failingResults(run);
   const ranAt = failing.length ? Date.parse(String(field(run, 'ranAt'))) : null;
   const folder = phaseDir(root, phase);
-  const task = taskInProgress((folder && readText(join(folder, 'tasks.md'))) ?? '');
+  const task = taskInProgress(folder ? documentText(join(folder, 'tasks.md')) : '');
   return [
     ...blockerLines(verdict, phase, isAfter(edited.mtime, reviewed)),
     ...failedRunLines(failing, isAfter(edited.at, ranAt)),
@@ -62,7 +71,9 @@ const stateOf = (root: string, phase: string): string => {
     return 'blocked after two failed code reviews, waiting on the owner';
   }
   if (existsSync(gateFile(root, phase))) return 'gate passed, the next phase needs planning';
-  if (existsSync(approvalFile(root, phase))) return 'approved, building';
+  if (loadApproval(root, phase)) return 'approved, building';
+  if (existsSync(approvalFile(root, phase)))
+    return 'the approval cannot be read, waiting on the owner';
   return 'not approved yet, planning';
 };
 
