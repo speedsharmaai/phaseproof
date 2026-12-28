@@ -134,3 +134,8 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 - `sim up --online` and `sim run --online` without a readable manifest print the cause of the crash too, as `sim drift` does.
 - The review sent it back for two calls that hid a value of unknown type from the compiler, one of them on the line that puts a person's settings file back. Both are checked now.
 - The review planted 71 bugs, and 21 that change what phaseproof does went unnoticed, most of them in `uninstall` and `doctor`. `tests/uninstall.test.mjs`, `tests/doctor.test.mjs` and `tests/entries.test.mjs` cover them now, with one more test on the owner's terminal and one on interrupting the short command. All 21 were planted again and noticed.
+
+## Section 10: the tests
+
+- The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
+- Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
