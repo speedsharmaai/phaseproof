@@ -20,7 +20,7 @@ const BASE_IMAGES = [
 // Loaded by address, because the types are checked before anything is built.
 const built: unknown = await import(
   new URL('../../.build/tests/e2e/project-name.mjs', import.meta.url).href
-);
+).catch((): null => null);
 const projectName = (root: string): string => {
   const isBuilt = typeof built === 'object' && built !== null && 'projectName' in built;
   if (!isBuilt || typeof built.projectName !== 'function') {

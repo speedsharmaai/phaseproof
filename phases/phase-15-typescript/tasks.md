@@ -117,10 +117,10 @@ The sections are done in order. Sections 1 to 3 are one pull request each, and e
 
 ## 11 · Finish
 
-- [ ] CONTRIBUTING.md: set up, change, build, test, in under a page, tried in a fresh clone
-- [ ] A test reads `docs/code-rules.md` and the lint config, and fails when a rule marked "Lint" in one is missing in the other
-- [ ] `phases/README.md`, ADR 0010 and `docs/learnings.md` are up to date
-- [ ] Changelog: "No change for users. The source is now TypeScript." Release 1.0.5
+- [x] CONTRIBUTING.md: set up, change, build, test, in under a page, tried in a fresh clone
+- [x] A test reads `docs/code-rules.md` and the lint config, and fails when a rule marked "Lint" in one is missing in the other
+- [x] `phases/README.md`, ADR 0010 and `docs/learnings.md` are up to date
+- [x] Changelog: "No change for users. The source is now TypeScript." Release 1.0.5
 
 **Check:** The commands behind scope.md's "Done when" are run on `main` after the last merge, and their output is in the release notes' pull request. A project approved with 1.0.3 is upgraded through Claude Code's own plugin update and passes `gate` without a new approval.
 

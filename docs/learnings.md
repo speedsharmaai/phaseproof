@@ -56,11 +56,22 @@ Measured on 2026-12-23 on the code of 1.0.3, before anything moved. Apple M1 Pro
 | Coverage, without the golden test and the Docker tests | 97.83% of lines, 91.75% of branches, 98.29% of functions |
 | Hook start-up, median of 25 runs | 50 to 53 ms for a write, 50 to 51 ms for a shell command. An empty `node -e 0` takes 30 to 31 ms |
 
+The same on 2026-12-28, before the release of 1.0.5.
+
+| What | At 1.0.5 |
+|---|---|
+| Files in `src/` | 473 `.ts` files with 29,559 lines, and 2 data files. Longer than before: formatting, types, imports, and the fixes of #85 |
+| Longest file, longest function | 195 lines, 37 lines |
+| `let`, `var`, `enum`, `any`, type assertions, lint exceptions | 0 each |
+| Tests | 1,880 in 124 files, without the golden test |
+| Coverage, without the golden test and the Docker tests | 98.82% of lines, 94.2% of branches. c8 counts these, and Node counted the ones above, so the two are not quite the same measure |
+| Hook start-up for a write, median of 60 runs turn by turn, twice | 45.5 and 44.4 ms. In the same runs 1.0.3 took 49.4 and 47.3, 1.0.4 took 43.5 and 42.6, and an empty `node -e 0` took 29.4 and 28.6 |
+
 How to measure again:
 
-- Source: parse every `.mjs` under `scripts/` and `bin/`. Count lines, variable declarations that are not `const`, `catch` clauses whose body does not use the error, and the line span of each function.
-- Coverage: `node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-include='bin/**'` with every `tests/*.test.ts` except `shipped.test.mjs`. One test with a time limit ("hostile 1 MB inputs") can fail under coverage on a busy machine; the numbers stand.
-- Hook start-up: on a quiet machine (load under 10), make the stored project of `tests/fixtures/shipped/project/` in a temporary folder, with code open. Start `node scripts/hook.mjs` once to warm up, then 25 times, each with a `Write` message for `src/a.js` on standard input and `CLAUDE_PROJECT_DIR` set, and take the median of the wall times. Time `node -e 0` the same way, so that the two can be compared on another machine.
+- Source: parse every `.ts` under `src/`; for 1.0.3 it was every `.mjs` under `scripts/` and `bin/`, which are built files now. Count lines, variable declarations that are not `const`, `catch` clauses whose body does not use the error, and the line span of each function.
+- Coverage: `npm run coverage`. The numbers of 1.0.3 came from Node's own coverage (`node --test --experimental-test-coverage`, with `scripts/` and `bin/` included and the golden test left out), which was possible while the source was plain JavaScript. One test with a time limit ("hostile 1 MB inputs") can fail under coverage on a busy machine; the numbers stand.
+- Hook start-up: on a quiet machine (load under 10), make the stored project of `tests/fixtures/shipped/project/` in a temporary folder, with code open. Start `node scripts/hook.mjs` once to warm up, then 25 times or more, each with a `Write` message for `src/a.js` on standard input and `CLAUDE_PROJECT_DIR` set, and take the median of the wall times. Time `node -e 0` the same way, so that the two can be compared on another machine.
 
 What the golden test taught:
 
