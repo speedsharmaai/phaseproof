@@ -138,8 +138,15 @@ One branch, `refactor/cli`, on top of section 8. No `.mjs` or `.js` file is left
 ## Section 10: the tests
 
 - The first pull request only renames: 118 files under `tests/` end in `.ts`, with their import lines and the few places that name a test file. The number of tests is the same.
-- Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript. `tests/internals/` keeps it as well, because it goes in the next step.
+- Four files keep `.mjs`: the locked golden test, and `run.mjs`, `is-main.mjs` and `e2e/prepare-example.mjs`, which are started from their source on Node 20 too, where Node cannot read TypeScript.
 - `tooling/planted-bugs.ts` breaks a copy of the source in twelve places and runs the tests nearest to each. The first run noticed 11: no test hid a field named as secret in `sim.json` when its case differs. `tests/sim-mocks.test.ts` has that test now, and all 12 are noticed. CI runs it on Mondays and by hand.
+- `tests/internals/` and the test that guarded it are gone. A test imports the file it tests or a folder's `index.ts`, and a fake Docker is handed over as a value (`tests/bench.ts`). Three tests went with the guard; no other test was dropped.
+- The three end-to-end scripts (`e2e/codex.ts`, `e2e/readme-walkthrough.ts`, `e2e/compare-timing.ts`) are started from their source, so they need a Node that reads TypeScript.
+- Files named after a version are named after what they test.
+- There is no `let` left in the tests. Most waits now look for the thing they wait for, with an upper limit (`waitFor` in `tests/helpers.ts`). Still fixed: the waits before and between signals in `sim-faults.test.ts`, where nothing tells the test that a signal was handled; the waits that show something did not happen; and the simulated slow replies.
+- Types are only started. `tooling/tsconfig.json` lists the test files that pass the compiler, and lint reads the same list. The other test files are formatted but not type-checked or linted, so that box stays open.
+- Stryker was not tried. It brings many dependencies, and a download is read in full before it runs, which does not fit in two hours. The planted bugs do the job.
+- After these steps: 1,838 tests, 1,832 pass and 6 are skipped; 12 of 12 planted bugs noticed; coverage 98.79% of lines and 94.16% of branches.
 
 ## Old bugs, fixed before the release
 
