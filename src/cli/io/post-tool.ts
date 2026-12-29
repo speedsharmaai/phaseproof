@@ -1,7 +1,13 @@
 // The hook after a tool ran: record a saved review or an edit, and report a shell command that
 // wrote closed code.
 import { field, readOrDefault } from '../../kernel';
-import { describeViolation, ownerNotice, type Adapter, type HostCall } from '../../hosts';
+import {
+  colourNotice,
+  describeViolation,
+  ownerNotice,
+  type Adapter,
+  type HostCall,
+} from '../../hosts';
 import { closedReason } from '../../hosts/io';
 import { recordDocsReview, recordEdit, recordReview, verify } from '../../gate/io';
 import { findRoot, hostsOther, isActive } from '../../phase/io';
@@ -29,7 +35,7 @@ const report = (adapter: Adapter, { call, host, root }: Ran): string => {
   const answer = adapter.answer({
     kind: 'report',
     message: describeViolation(reason, result, what),
-    notice: ownerNotice(result, what),
+    notice: colourNotice(ownerNotice(result, what), host, process.env),
     failure: call.event === 'PostToolUseFailure',
   });
   return answer.text;

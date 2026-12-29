@@ -3,6 +3,7 @@ name: researcher
 description: Looks things up on the web (docs, changelogs, prices, competitors) and returns a short sourced summary. Use for read-only research during kickoff or phase planning.
 model: haiku
 effort: medium
+color: yellow
 tools: WebSearch, WebFetch, Read, Grep, Glob
 ---
 

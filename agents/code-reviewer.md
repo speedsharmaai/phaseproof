@@ -3,6 +3,7 @@ name: code-reviewer
 description: Independent reviewer for a phase's code. Reads the diff against the phase's scope.md and tasks.md, runs the checks, and returns PASS or FAIL with file:line evidence. Use before a phase gate.
 model: opus
 effort: high
+color: purple
 tools: Read, Grep, Glob, Bash
 ---
 

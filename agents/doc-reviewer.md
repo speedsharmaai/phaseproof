@@ -3,6 +3,7 @@ name: doc-reviewer
 description: Independent reviewer for a phase's planning docs (scope.md, tasks.md, ADRs). Returns PASS or FAIL with evidence. Use before a phase is sent to the owner for approval.
 model: opus
 effort: high
+color: cyan
 tools: Read, Grep, Glob
 ---
 

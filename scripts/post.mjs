@@ -1713,6 +1713,19 @@ var read5 = (raw2) => {
 };
 var answer5 = (decision) => decision?.kind === "deny" ? say2("", 2, phrase(decision.reason)) : say2("");
 
+// src/hosts/notice-colour.ts
+var showsColour = (host, env) => host === "claude" && env["CLAUDE_CODE_ENTRYPOINT"] === "cli" && !env["NO_COLOR"] && env["TERM"] !== "dumb";
+var NAME2 = "phaseproof:";
+var REST = ". phaseproof did not touch any file.";
+var brand = (text2) => `\x1B[1;32m${text2}\x1B[22;39m`;
+var warning = (text2) => `\x1B[33m${text2}\x1B[39m`;
+var coloured = (notice) => {
+  const end = notice.lastIndexOf(REST);
+  if (!notice.startsWith(NAME2) || end === -1) return notice;
+  return `${brand(NAME2)}${warning(notice.slice(NAME2.length, end))}${notice.slice(end)}`;
+};
+var colourNotice = (notice, host, env) => showsColour(host, env) ? coloured(notice) : notice;
+
 // src/hosts/report-words.ts
 var SHOWN = 10;
 var list = (files) => firstFew(files, SHOWN);
@@ -1839,7 +1852,7 @@ var report2 = (adapter, { call, host, root }) => {
   const answer6 = adapter.answer({
     kind: "report",
     message: describeViolation(reason, result, what),
-    notice: ownerNotice(result, what),
+    notice: colourNotice(ownerNotice(result, what), host, process.env),
     failure: call.event === "PostToolUseFailure"
   });
   return answer6.text;

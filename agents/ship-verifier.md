@@ -3,6 +3,7 @@ name: ship-verifier
 description: Verifies a release before and after it goes out - dry-run diff, the new build booted on a spare port, health checks, the live URL. Returns PASS or FAIL with the command output. Use in /phaseproof:ship.
 model: sonnet
 effort: medium
+color: orange
 tools: Read, Grep, Glob, Bash, WebFetch
 ---
 
