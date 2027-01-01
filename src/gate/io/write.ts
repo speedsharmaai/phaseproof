@@ -14,6 +14,7 @@ import {
 import { ALLOW, refuse, type Verdict } from '../refusal';
 import { closedState } from './closed';
 import { lockOn } from './locked';
+import { touchesVerdict } from './touches';
 
 const OUTSIDE_REVIEW = /^phase-\d+-[a-z]+\.[^.]*\./i;
 const WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
@@ -68,7 +69,13 @@ const whileClosed = (root: string): Verdict => {
   return closed ? refuse(closed) : ALLOW;
 };
 
-const codeVerdict = ({ root, name, path, isHardLinked: isLinked }: Inside): Verdict => {
+const openCodeVerdict = (write: Inside): Verdict => {
+  const closed = whileClosed(write.root);
+  return closed.allow ? touchesVerdict(write.root, write) : closed;
+};
+
+const codeVerdict = (write: Inside): Verdict => {
+  const { root, name, path, isHardLinked: isLinked } = write;
   const phase = currentPhase(root);
   const zone = simZone(root, path, phase);
   if (zone === 'signed') {
@@ -76,7 +83,7 @@ const codeVerdict = ({ root, name, path, isHardLinked: isLinked }: Inside): Verd
   }
   if (zone === 'open' && name === path && !isLinked && !linkedPath(root, path)) return ALLOW;
   if (isDoc(path, docPathsNow(root, phase)) && !isLinked) return ALLOW;
-  return whileClosed(root);
+  return openCodeVerdict(write);
 };
 
 const projectVerdict = (write: Inside): Verdict => {

@@ -20,7 +20,15 @@ const ownerCommand = ({ action }: RefusalFacts['owner-command'], host: string): 
   return `${action} belongs to the owner. Ask them to run ${how}.`;
 };
 
+const outsideTouches = ({ path, phase, isQuick }: RefusalFacts['outside-touches']): string => {
+  const next = isQuick
+    ? `runs /phaseproof:approve ${phase} --quick again`
+    : `gets the docs reviewed again, then runs /phaseproof:approve ${phase}`;
+  return `${path} is not covered by the **Touches:** line in the scope of phase ${phase}, so it is not changed. If this file depends on the change, or the change cannot work without it, stop and tell the owner, who adds it to scope.md and ${next}.`;
+};
+
 const CALL_WORDS: Words<CallFacts> = {
+  'outside-touches': outsideTouches,
   'record-command': () =>
     'gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.',
   'reviews-command': () =>

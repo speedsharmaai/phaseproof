@@ -17,6 +17,14 @@ function withTest(box) {
 
 const unfinished = (box) => planned(box, { config: { checks: [] } });
 
+const caller = (box) => {
+  gitRepo(box);
+  box.put('src/store.js', 'export const saveMessage = (messageId) => messageId;\n');
+  box.put('src/reader.js', "import { saveMessage } from './store.js';\nexport const read = () => saveMessage(1);\n");
+  box.commit('caller');
+};
+const changedStore = write('src/store.js', 'export const saveMessage = (messageId) => [messageId];\n');
+
 const basics = [
   one('no command prints the help', empty, [cli()]),
   one('an unknown command', empty, [cli('explode')]),
@@ -34,6 +42,8 @@ const basics = [
   one('check refused without any command', unfinished, [cli('check')]),
   one('facts', approved, [cli('facts'), cli('facts', 'src/login.js', 'src/server.js'), cli('facts', '--since'), cli('facts', '--since', 'HEAD~2')]),
   one('facts refused', approved, [cli('facts', 'src/login.js', '--since'), cli('facts', '--since', 'nowhere')]),
+  one('affected', caller, [cli('affected', 'HEAD'), changedStore, cli('affected', 'HEAD')]),
+  one('affected refused', gitRepo, [cli('affected', 'nowhere'), cli('affected', '--stat')]),
   one('roles', approved, [cli('roles'), cli('roles', 'set', 'builder', 'opus', '--effort', 'max')]),
   one('roles preset', planned, [cli('roles', 'preset', 'lean'), cli('roles')]),
   one('roles refused', planned, [cli('roles', 'set', 'builder', 'gpt'), cli('roles', 'set', 'pilot', 'opus'), cli('roles', 'preset', 'huge'), cli('roles', 'bogus')]),

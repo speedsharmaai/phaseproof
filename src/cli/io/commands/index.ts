@@ -1,4 +1,5 @@
 import type { Command } from '../context';
+import { affected } from './affected';
 import { allow } from './allow';
 import { approve } from './approve';
 import { block } from './block';
@@ -27,6 +28,7 @@ export const COMMANDS: Readonly<Record<string, Command>> = {
   check,
   gate,
   facts,
+  affected,
   roles,
   block,
   allow,

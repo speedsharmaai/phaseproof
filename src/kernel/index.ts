@@ -18,4 +18,4 @@ export type { Redactor } from './redaction/redactor';
 export { MIN_LENGTH, variants } from './redaction/variants';
 export { attempt, readOrDefault, type Result } from './results';
 export { entriesOf, field, listOf, needed, textValue } from './stored';
-export { endWithNewline, toLf } from './text';
+export { endWithNewline, printable, toLf } from './text';

@@ -11,6 +11,8 @@ export type Context = {
   readonly say: (text: string) => void;
   // Who is at the other end, for what only the owner may do.
   readonly io: OnlineIo;
+  // Where the command was started, which may be below the project.
+  readonly folder?: string | undefined;
 };
 
 export type Command = (

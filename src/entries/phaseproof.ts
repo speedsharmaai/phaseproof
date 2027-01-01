@@ -8,4 +8,5 @@ process.exitCode = await main(process.argv.slice(2), {
   err: console.error,
   engine: createEngine((code) => process.exit(code)),
   root,
+  folder: start,
 });

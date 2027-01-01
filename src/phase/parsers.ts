@@ -40,7 +40,35 @@ export type Approval = {
   readonly [key: string]: unknown;
 };
 
-export const parseApproval = (raw: unknown): Approval | null => (isRecord(raw) ? raw : null);
+// The files a phase may change. `any` is no limit.
+export type Touches = readonly string[] | 'any';
+
+export type Reader = { readonly path: string; readonly reason: string | null };
+
+const isPath = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+const isTouches = (value: unknown): value is Touches =>
+  value === 'any' || (Array.isArray(value) && value.length > 0 && value.every(isPath));
+
+const isReader = (value: unknown): boolean =>
+  isRecord(value) &&
+  isPath(value['path']) &&
+  (value['reason'] === null || typeof value['reason'] === 'string');
+
+// Each may be left out. One that is there in another shape says nothing about what was approved.
+const hasBadLines = (approval: Readonly<Record<string, unknown>>): boolean => {
+  const { touches, usedBy } = approval;
+  if (Object.hasOwn(approval, 'touches') && !isTouches(touches)) return true;
+  return Object.hasOwn(approval, 'usedBy') && !(Array.isArray(usedBy) && usedBy.every(isReader));
+};
+
+export const parseApproval = (raw: unknown): Approval | null =>
+  isRecord(raw) && !hasBadLines(raw) ? raw : null;
+
+export const touchesOf = (approval: Approval | null): Touches | null => {
+  const touches = approval?.['touches'];
+  return isTouches(touches) ? touches : null;
+};
 
 // A list counts as keyed too, as it did before there were parsers.
 const asKeyed = (value: unknown): Readonly<Record<string, unknown>> | null =>

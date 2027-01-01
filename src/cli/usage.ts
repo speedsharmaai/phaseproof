@@ -14,6 +14,8 @@ export const USAGE = `usage: phaseproof <command>
   facts [path]... | --since [base]
                               facts in docs/learnings.md and ADRs bound to these files,
                               or to the code changed since the approval's base
+  affected [base] [--all]     the files that use what you changed and that you did not change,
+                              found by name; works in any git repository, without init
   allow <provider> | allow --remove <provider>
                               owner only: let a reviewer from another AI see the phase
   providers                   the outside reviewers phaseproof knows, and which are allowed
