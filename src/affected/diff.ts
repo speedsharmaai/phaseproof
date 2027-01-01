@@ -67,7 +67,7 @@ const pathIn = (header: readonly string[]): string | null => {
 // A patch made with `--src-prefix=b/ --dst-prefix=b/`, so that both of its names read alike.
 export const linesByPath = (patch: string): ReadonlyMap<string, Lines> => {
   const files = new Map<string, Lines>();
-  for (const section of patch.split(/^diff --git /m)) {
+  for (const section of `\n${patch}`.split('\ndiff --git ')) {
     const lines = section.split('\n');
     const hunk = lines.findIndex((line) => line.startsWith('@@'));
     const path = hunk < 0 ? null : pathIn(lines.slice(0, hunk));

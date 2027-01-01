@@ -3,7 +3,7 @@ import { attempt } from '../../kernel';
 import { loadConfig } from '../../phase/io';
 import { judgeFile, type Rules } from '../left-out';
 import { allNames, type Change } from '../names';
-import { rank, type Entry, type Scan } from '../rank';
+import { commonNames, rank, type Entry, type Scan } from '../rank';
 import { firstLines } from '../words';
 import { findBase, isBelowTop, lastCommitAt, rootOf } from './base';
 import type { Found, GitFailed, Unfound } from './base';
@@ -18,6 +18,8 @@ export type Listed = {
   readonly changes: readonly Change[];
   // All of them, in order.
   readonly entries: readonly Entry[];
+  // Names from the change that too many files use to list them.
+  readonly common: readonly string[];
   // The project is a folder below the top of the repository.
   readonly isBelowTop: boolean;
   readonly lastCommit: ReturnType<typeof lastCommitAt>;
@@ -51,9 +53,11 @@ const listFrom = (cwd: string, base: Found): Listed => {
   const changes = readChanges(root, base.commit, docPaths);
   const names = allNames(changes);
   const changed = new Set(changes.map(({ path }) => path));
-  const entries = rank(scanFiles(root, { docPaths, names, changed }), names);
+  const scans = scanFiles(root, { docPaths, names, changed });
+  const entries = rank(scans, names);
+  const common = commonNames(scans, names);
   const place = { isBelowTop: isBelowTop(root), lastCommit: lastCommitAt(root) };
-  return { ok: true, root, base, changes, entries, ...place };
+  return { ok: true, root, base, changes, entries, common, ...place };
 };
 
 export const listSince = <Missing extends Unfound>(

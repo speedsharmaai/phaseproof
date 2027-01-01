@@ -48,11 +48,17 @@ const fromLines = (edit: Edit, content: Content, rules: Rules): readonly string[
   ];
 };
 
+// An index file is imported by the name of its folder.
+const importName = (path: string): string => {
+  const { name, dir } = posix.parse(path);
+  return wordsIn(name).some(isName) ? name : posix.basename(dir);
+};
+
 // What other files may still import it by.
 const fromOldName = (edit: Edit, content: Content, rules: Rules): readonly string[] => {
   if (edit.kind !== 'moved' && edit.kind !== 'deleted') return [];
   const old = edit.from ?? edit.path;
-  return judgeFile(old, content, rules).kept ? wordsIn(posix.parse(old).name) : [];
+  return judgeFile(old, content, rules).kept ? wordsIn(importName(old)) : [];
 };
 
 // `current` is the file as it is now, and null when there is none to read.

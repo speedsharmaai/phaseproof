@@ -183,6 +183,9 @@ test('the gate warns about what has no ruling, and names every broken file it as
   assert.deepEqual(judged.broken, [READ, 'src/billing.js']);
   assert.match(brokenDependent(judged.broken), /src\/read\.js, src\/billing\.js.*broken/);
   assert.equal(judged.warnings.filter((each) => /not compared/.test(each)).length, 1);
+  const [unlisted = ''] = judged.warnings.filter((each) => /not on the list now/.test(each));
+  assert.ok(unlisted.endsWith(`: ${unasked.join(', ')}`), unlisted);
+  assert.doesNotMatch(none.warnings.join(), /not on the list now/);
 });
 
 test('a long warning list is cut, and a broken one never is', () => {
@@ -198,13 +201,18 @@ test('a long warning list is cut, and a broken one never is', () => {
   assert.equal(judgeDependents({ dependents: many, why: null, rulings: all }).broken.length, 60);
 });
 
-const report = (changed: number, listed = dependents, all = false): string =>
+const report = (
+  changed: number,
+  listed = dependents,
+  { all = false, common = [] }: { all?: boolean; common?: readonly string[] } = {},
+): string =>
   dependentsReport({
     phased: {
       state: 'compared',
       since: { from: 'approval', commit: 'a'.repeat(40) },
       changed,
       isBelowTop: false,
+      common,
       dependents: listed,
     },
     asked: { base: null, all },
@@ -218,10 +226,13 @@ test('the report has three groups with ids, and --all adds the rest without', ()
   assert.ok(short.includes(`- [${idOf('src/billing.js')}] src/billing.js  changed`), short);
   assert.match(short, /1 more\. Add --all/);
   assert.match(short, /leads, found by name/);
-  assert.match(report(1, dependents, true), /^- src\/o10\.js:2 {2}messageId$/m);
+  assert.match(report(1, dependents, { all: true }), /^- src\/o10\.js:2 {2}messageId$/m);
   const empty = dependentsOf({ usedBy: [], entries: [], outside: [] });
   assert.match(report(0, empty), /^Nothing changed since .*\nNo file to check/);
   assert.match(report(2, empty), /^No file to check since the commit this phase started on\.$/);
+  const common = ['getUserById'];
+  assert.match(report(2, empty, { common }), /^No file to check.*\nNot listed.*: getUserById\./);
+  assert.doesNotMatch(report(2, dependents, { common }), /Not listed/);
 });
 
 const project = (root: string): string => {

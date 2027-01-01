@@ -62,6 +62,7 @@ export type Listing = {
   readonly asked: Asked;
   readonly changed: number;
   readonly entries: readonly Entry[];
+  readonly common: readonly string[];
   // The top the paths start at, when the command was run from a folder below it.
   readonly startsAt: string | null;
   readonly isBelowTop: boolean;
@@ -95,15 +96,28 @@ const LAST_COMMIT = {
   only: 'There is no HEAD~1 yet, because this is the first commit. Make your change, then run this again.',
 } as const;
 
+const SHOWN_COMMON = 5;
+
+// Without this, the change that reaches the most files would get the calmest answer.
+export const commonWords = (common: readonly string[]): readonly string[] => {
+  if (common.length === 0) return [];
+  const more = common.length - SHOWN_COMMON;
+  const names = common.slice(0, SHOWN_COMMON).join(', ');
+  return [
+    `Not listed, because more than 30 unchanged files use them: ${names}${more > 0 ? ` and ${more} more` : ''}. If you changed what one of them does, search the code for it.`,
+  ];
+};
+
 export const affectedReport = (listing: Listing): string => {
-  const { since, asked, changed, entries, startsAt, isBelowTop, lastCommit } = listing;
+  const { since, asked, changed, entries, common, startsAt, isBelowTop, lastCommit } = listing;
   const compared = sinceWords(since, asked.base);
   if (changed === 0) {
     return `${nothingChanged(isBelowTop, compared)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
   }
   if (entries.length === 0) {
     return [
-      `No unchanged file uses a name from what changed since ${compared}.`,
+      `No unchanged file uses a ${common.length ? 'rare ' : ''}name from what changed since ${compared}.`,
+      ...commonWords(common),
       'That does not prove nothing depends on it, because files are found by name only. If you changed an id, a format or a field, search the code for what reads it.',
     ].join('\n');
   }

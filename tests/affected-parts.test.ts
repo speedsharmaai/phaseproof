@@ -1,6 +1,14 @@
 // Phase 17, part by part.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test, type TestContext } from 'node:test';
@@ -14,7 +22,7 @@ import { readChangedFiles } from '../src/affected/io/changes';
 import { listAffected } from '../src/affected/io/list';
 import { judgeFile, MAX_BYTES, MAX_LINE, type Content, type Rules } from '../src/affected/left-out';
 import { allNames, nameChange, type Edit } from '../src/affected/names';
-import { rank, type Scan } from '../src/affected/rank';
+import { commonNames, rank, type Scan } from '../src/affected/rank';
 import { firstLines, isName, wordsIn } from '../src/affected/words';
 import { isTestFile, isTestOrBesideTests } from '../src/gate';
 import { isRecord, printable, setField } from '../src/kernel';
@@ -208,6 +216,17 @@ test('a name in 30 unchanged files counts, and one in 31 does not', () => {
   const users = (count: number) => range(count).map((at) => scan(`f${at}.js`, ['shared']));
   assert.equal(rank(users(30), new Set(['shared'])).length, 30);
   assert.deepEqual(rank(users(31), new Set(['shared'])), []);
+  assert.deepEqual(commonNames(users(30), new Set(['shared'])), []);
+  assert.deepEqual(commonNames(users(31), new Set(['shared'])), ['shared']);
+});
+
+test('a change whose names are everywhere is not called unused', (t) => {
+  const users = range(31).map((at) => [`src/f${at}.js`, 'getUserById();\n'] as const);
+  const root = repository(t, { 'src/user.js': 'x\n', ...Object.fromEntries(users) });
+  put(root, 'src/user.js', 'getUserById(tenant);\n');
+  const { out } = cli(root, 'affected');
+  assert.match(out, /^No unchanged file uses a rare name from /);
+  assert.match(out, /^Not listed, because more than 30 unchanged files use them: getUserById\. /m);
 });
 
 test('the rarest names first, equal scores by path, and names by worth then alphabet', () => {
@@ -307,6 +326,12 @@ test('the added and removed lines of a patch, a removed comment that looks like 
   assert.equal(found.size, 2);
 });
 
+test('a line separator inside a changed line does not start another file', () => {
+  const line = 'first\u2028diff --git b/q b/q; second\rdiff --git third';
+  const patch = `diff --git b/a.js b/a.js\n--- b/a.js\n+++ b/a.js\n@@ -0,0 +1 @@\n+${line}\n+last\n`;
+  assert.deepEqual([...linesByPath(patch)], [['a.js', { added: [line, 'last'], removed: [] }]]);
+});
+
 test('generated is set or true, and nothing else', () => {
   const output = ['a', 'b', 'c', 'd', 'e']
     .map((path, at) => {
@@ -370,6 +395,9 @@ test('a moved or deleted file gives its old base name, split as the text is', ()
   const deleted = namesOf({ kind: 'deleted', path: 'x/mark-as-seen.svelte' }, null);
   assert.deepEqual(deleted, ['mark', 'seen']);
   assert.deepEqual(namesOf({ kind: 'deleted', path: 'src/index.js' }, null), []);
+  assert.deepEqual(namesOf({ kind: 'deleted', path: 'lib/vendor-kit/index.js' }, null), ['vendor']);
+  const package_ = { kind: 'moved', path: 'b/__init__.py', from: 'billing/__init__.py' } as const;
+  assert.deepEqual(namesOf(package_), ['billing']);
 });
 
 test('a file that is left out gives no names, moved or deleted or not', () => {
@@ -528,7 +556,8 @@ test('without a project the whole repository is listed, from any folder in it', 
   const root = repository(t, { 'src/use.js': 'startEngine();\n', 'app/engine.js': 'x\n' });
   put(root, 'app/engine.js', 'startEngine();\n');
   const found = listOf(join(root, 'app'));
-  assert.equal(found.root, root);
+  // Git on Windows has its own way to write a path.
+  assert.equal(realpathSync.native(found.root), realpathSync.native(root));
   assert.deepEqual(
     found.entries.map(({ path }) => path),
     ['src/use.js'],
@@ -772,6 +801,28 @@ test('a bare repository and a missing git are not called "not a repository"', (t
   }
 });
 
+test('a git directory that came with a clone does not start its program', (t) => {
+  const source = repository(t, { 'src/a.js': 'a\n' });
+  const planted = join(source, 'planted');
+  git(source, 'init', '-q', '--bare', 'planted');
+  write(planted, { 'wt/a.js': 'a\n', 'refs/keep': '', 'objects/keep': '' });
+  git(planted, 'config', 'core.bare', 'false');
+  git(planted, 'config', 'core.worktree', 'wt');
+  git(planted, 'add', 'a.js');
+  git(planted, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'x');
+  git(planted, 'config', 'core.fsmonitor', 'echo started >> "$PWD/started"; false');
+  commitAll(source);
+  const copy = join(tempProject(t), 'copy');
+  git(source, 'clone', '-q', pathToFileURL(source).href, copy);
+  const { code, err } = cli(join(copy, 'planted'), 'affected');
+  assert.equal(code, 1);
+  assert.match(err, /no checked-out files here/);
+  assert.equal(existsSync(join(copy, 'planted/wt/started')), false);
+  // The same folder does start it for a git that is not told.
+  git(join(copy, 'planted'), 'status');
+  assert.equal(existsSync(join(copy, 'planted/wt/started')), true);
+});
+
 test('HEAD~1 is suggested only where there is one', (t) => {
   const root = repository(t, { a: 'a\n' });
   const first = cli(root, 'affected').out;
@@ -800,6 +851,7 @@ test('a path with an escape in it is printed safely', () => {
     since: { from: 'head', commit: 'a'.repeat(40) },
     asked: { base: null, all: false },
     changed: 1,
+    common: [],
     entries: [{ path: 'src/\u001b]0;x\u0007.js', line: 3, names: ['uuid'] }],
     startsAt: null,
     isBelowTop: false,

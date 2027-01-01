@@ -28,6 +28,13 @@ const brokenNames = ({ dependents, rulings }: Asked): readonly string[] => {
     .map(({ path }) => printable(path));
 };
 
+// An id can leave the list while no code changes, for example through an attribute of git.
+const brokenUnasked = ({ dependents, rulings }: Asked): readonly string[] => {
+  const { named, found, outside } = dependents;
+  const asked = new Set([...named, ...found, ...outside].map(({ id }) => id));
+  return [...rulings].flatMap(([id, said]) => (said === 'broken' && !asked.has(id) ? [id] : []));
+};
+
 export const judgeDependents = (asked: Asked): JudgedDependents => {
   const { dependents, why, rulings } = asked;
   const unruled = (
@@ -48,6 +55,10 @@ export const judgeDependents = (asked: Asked): JudgedDependents => {
       ...warning(
         'changed outside **Touches:** with no ruling from the code review',
         unruled(dependents.outside),
+      ),
+      ...warning(
+        'the code review says broken for an entry that is not on the list now, so read its line under Dependents',
+        brokenUnasked(asked),
       ),
     ],
   };

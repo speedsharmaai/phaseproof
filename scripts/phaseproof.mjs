@@ -2120,9 +2120,10 @@ var isCommitId = (base2) => typeof base2 === "string" && /^[0-9a-f]{7,64}$/.test
 
 // src/gate/io/git.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
+var NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"];
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 var GIT_TIMEOUT_MS2 = 2e4;
-var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS2, env } = {}) => spawnSync2("git", ["--no-optional-locks", ...args], {
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS2, env } = {}) => spawnSync2("git", ["--no-optional-locks", ...NO_PLANTED_REPOSITORY, ...args], {
   cwd,
   input,
   env,
@@ -3765,6 +3766,7 @@ var answer2 = (cwd, args) => {
 var isNotInstalled = (error) => error !== void 0 && "code" in error && error.code === "ENOENT";
 var noTreeAt = (cwd, said) => {
   const isSo = (question) => answer2(cwd, ["rev-parse", question]) === "true";
+  if (said.includes("bare repository")) return "no-work-tree";
   if (isSo("--is-inside-git-dir") || isSo("--is-bare-repository")) return "no-work-tree";
   if (said.includes("not a git repository")) return "no-repository";
   throw new Error(`git failed: ${said}`);
@@ -3781,7 +3783,6 @@ var commitQuery = (name) => [
   "rev-parse",
   "--verify",
   "--quiet",
-  "--end-of-options",
   `${name}^{commit}`
 ];
 var commitOf = (cwd, name) => answer2(cwd, commitQuery(name));
@@ -3896,7 +3897,8 @@ var pathIn = (header) => {
 };
 var linesByPath = (patch) => {
   const files = /* @__PURE__ */ new Map();
-  for (const section of patch.split(/^diff --git /m)) {
+  for (const section of `
+${patch}`.split("\ndiff --git ")) {
     const lines3 = section.split("\n");
     const hunk = lines3.findIndex((line) => line.startsWith("@@"));
     const path = hunk < 0 ? null : pathIn(lines3.slice(0, hunk));
@@ -4087,10 +4089,14 @@ var fromLines = (edit, content, rules) => {
     ...wordsOfLines(removedLines(edit), edit.from ?? edit.path)
   ];
 };
+var importName = (path) => {
+  const { name, dir } = posix.parse(path);
+  return wordsIn(name).some(isName) ? name : posix.basename(dir);
+};
 var fromOldName = (edit, content, rules) => {
   if (edit.kind !== "moved" && edit.kind !== "deleted") return [];
   const old = edit.from ?? edit.path;
-  return judgeFile(old, content, rules).kept ? wordsIn(posix.parse(old).name) : [];
+  return judgeFile(old, content, rules).kept ? wordsIn(importName(old)) : [];
 };
 var nameChange = (edit, current, rules) => {
   const { kind, path, from } = edit;
@@ -4247,10 +4253,10 @@ var phaseDependents = ({ root: root2, approval }, listing2) => {
   }
   const outside3 = attempt(() => outsideIn(listing2, approval));
   if (!outside3.ok) return { state: "failed", error: outside3.error };
-  const { base: since, changes: changes2, entries: entries2, isBelowTop: isBelowTop2 } = listing2;
+  const { base: since, changes: changes2, entries: entries2, common, isBelowTop: isBelowTop2 } = listing2;
   const dependents = dependentsOf({ usedBy: usedBy2, entries: entries2, outside: outside3.value, gone });
   const changed3 = changes2.length;
-  return { state: "compared", since, changed: changed3, isBelowTop: isBelowTop2, dependents };
+  return { state: "compared", since, changed: changed3, isBelowTop: isBelowTop2, common, dependents };
 };
 
 // src/affected/rank.ts
@@ -4271,6 +4277,7 @@ var usersOf = (scans, names2) => {
   }
   return users;
 };
+var commonNames = (scans, names2) => [...usersOf(scans, names2)].filter(([, users]) => users > MAX_USERS).sort(([first2, few], [second, many]) => few - many || byCodeUnit(first2, second)).map(([name]) => name);
 var scored = ({ path, lines: lines3 }, users) => {
   const used = [...lines3].flatMap(([name, line]) => {
     const count3 = users.get(name);
@@ -4310,9 +4317,11 @@ var listFrom = (cwd, base2) => {
   const changes2 = readChanges(root2, base2.commit, docPaths);
   const names2 = allNames(changes2);
   const changed3 = new Set(changes2.map(({ path }) => path));
-  const entries2 = rank(scanFiles(root2, { docPaths, names: names2, changed: changed3 }), names2);
+  const scans = scanFiles(root2, { docPaths, names: names2, changed: changed3 });
+  const entries2 = rank(scans, names2);
+  const common = commonNames(scans, names2);
   const place = { isBelowTop: isBelowTop(root2), lastCommit: lastCommitAt(root2) };
-  return { ok: true, root: root2, base: base2, changes: changes2, entries: entries2, ...place };
+  return { ok: true, root: root2, base: base2, changes: changes2, entries: entries2, common, ...place };
 };
 var listSince = (cwd, found2) => {
   if (!found2.ok) return found2;
@@ -7635,6 +7644,11 @@ var brokenNames = ({ dependents, rulings: rulings2 }) => {
   const { named: named3, found: found2, outside: outside3 } = dependents;
   return [...named3, ...found2, ...outside3].filter(({ id }) => rulings2.get(id) === "broken").map(({ path }) => printable(path));
 };
+var brokenUnasked = ({ dependents, rulings: rulings2 }) => {
+  const { named: named3, found: found2, outside: outside3 } = dependents;
+  const asked2 = new Set([...named3, ...found2, ...outside3].map(({ id }) => id));
+  return [...rulings2].flatMap(([id, said]) => said === "broken" && !asked2.has(id) ? [id] : []);
+};
 var judgeDependents = (asked2) => {
   const { dependents, why, rulings: rulings2 } = asked2;
   const unruled = (entries2) => entries2.filter(({ id }) => !rulings2.has(id)).map(({ path }) => path);
@@ -7651,6 +7665,10 @@ var judgeDependents = (asked2) => {
       ...warning(
         "changed outside **Touches:** with no ruling from the code review",
         unruled(dependents.outside)
+      ),
+      ...warning(
+        "the code review says broken for an entry that is not on the list now, so read its line under Dependents",
+        brokenUnasked(asked2)
       )
     ]
   };
@@ -17950,15 +17968,25 @@ var LAST_COMMIT = {
   shallow: 'This is a shallow clone, which does not hold the commit before the last one. To check your last commit, run "git fetch --deepen=1", then run this again with HEAD~1 at the end.',
   only: "There is no HEAD~1 yet, because this is the first commit. Make your change, then run this again."
 };
+var SHOWN_COMMON = 5;
+var commonWords = (common) => {
+  if (common.length === 0) return [];
+  const more = common.length - SHOWN_COMMON;
+  const names2 = common.slice(0, SHOWN_COMMON).join(", ");
+  return [
+    `Not listed, because more than 30 unchanged files use them: ${names2}${more > 0 ? ` and ${more} more` : ""}. If you changed what one of them does, search the code for it.`
+  ];
+};
 var affectedReport = (listing2) => {
-  const { since, asked: asked2, changed: changed3, entries: entries2, startsAt, isBelowTop: isBelowTop2, lastCommit } = listing2;
+  const { since, asked: asked2, changed: changed3, entries: entries2, common, startsAt, isBelowTop: isBelowTop2, lastCommit } = listing2;
   const compared3 = sinceWords(since, asked2.base);
   if (changed3 === 0) {
     return `${nothingChanged(isBelowTop2, compared3)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
   }
   if (entries2.length === 0) {
     return [
-      `No unchanged file uses a name from what changed since ${compared3}.`,
+      `No unchanged file uses a ${common.length ? "rare " : ""}name from what changed since ${compared3}.`,
+      ...commonWords(common),
       "That does not prove nothing depends on it, because files are found by name only. If you changed an id, a format or a field, search the code for what reads it."
     ].join("\n");
   }
@@ -18000,13 +18028,14 @@ var namedReport = ({ why, dependents }) => {
   return [first2, ...lines3.length ? lines3 : ["**Used by:** names no file to check."]].join("\n");
 };
 var comparedReport = (compared3, asked2) => {
-  const { since, changed: changed3, isBelowTop: isBelowTop2, dependents } = compared3;
+  const { since, changed: changed3, isBelowTop: isBelowTop2, common, dependents } = compared3;
   const words = sinceWords(since, asked2.base);
   const lines3 = groupLines(dependents, words, asked2.all);
   const nothing2 = changed3 === 0 ? [`${nothingChanged(isBelowTop2, words)}.`] : [];
-  if (lines3.length) return [...nothing2, ...lines3].join("\n");
+  const unlisted = dependents.found.length ? [] : commonWords(common);
+  if (lines3.length) return [...nothing2, ...lines3, ...unlisted].join("\n");
   const where3 = isBelowTop2 ? " in this project" : "";
-  return [...nothing2, `No file to check${where3} since ${words}.`].join("\n");
+  return [...nothing2, `No file to check${where3} since ${words}.`, ...unlisted].join("\n");
 };
 var dependentsReport = ({ phased, asked: asked2, startsAt }) => {
   const report5 = phased.state === "compared" ? comparedReport(phased, asked2) : namedReport(phased);
@@ -18030,9 +18059,9 @@ var affected = (root2, args, { folder = root2 }) => {
   const approval = approvalWithLines(folder);
   if (approval) return inPhase(approval, { folder, asked: asked2, found: found2 });
   if (!found2.ok) return refuse(affectedRefusal(found2, asked2.base));
-  const { root: top2, base: base2, changes: changes2, entries: entries2, isBelowTop: isBelowTop2, lastCommit } = found2;
+  const { root: top2, base: base2, changes: changes2, entries: entries2, common, isBelowTop: isBelowTop2, lastCommit } = found2;
   const startsAt = startOf(top2, folder);
-  const listing2 = { since: base2, asked: asked2, changed: changes2.length, entries: entries2, startsAt };
+  const listing2 = { since: base2, asked: asked2, changed: changes2.length, entries: entries2, common, startsAt };
   return printed(affectedReport({ ...listing2, isBelowTop: isBelowTop2, lastCommit }));
 };
 

@@ -2,7 +2,7 @@
 import { notCompared, type Dependents, type Listed } from '../affected';
 import type { Outsider, Uncompared } from '../affected';
 import { printable } from '../kernel';
-import { entryLine, LEADS, moreWords, nothingChanged } from './affected-words';
+import { commonWords, entryLine, LEADS, moreWords, nothingChanged } from './affected-words';
 import { sinceWords, startWords } from './affected-words';
 import type { Asked, Since } from './affected-words';
 
@@ -43,6 +43,7 @@ type Compared = {
   readonly since: Since;
   readonly changed: number;
   readonly isBelowTop: boolean;
+  readonly common: readonly string[];
   readonly dependents: Dependents;
 };
 
@@ -65,13 +66,14 @@ const namedReport = ({ why, dependents }: NamedOnly): string => {
 };
 
 const comparedReport = (compared: Compared, asked: Asked): string => {
-  const { since, changed, isBelowTop, dependents } = compared;
+  const { since, changed, isBelowTop, common, dependents } = compared;
   const words = sinceWords(since, asked.base);
   const lines = groupLines(dependents, words, asked.all);
   const nothing = changed === 0 ? [`${nothingChanged(isBelowTop, words)}.`] : [];
-  if (lines.length) return [...nothing, ...lines].join('\n');
+  const unlisted = dependents.found.length ? [] : commonWords(common);
+  if (lines.length) return [...nothing, ...lines, ...unlisted].join('\n');
   const where = isBelowTop ? ' in this project' : '';
-  return [...nothing, `No file to check${where} since ${words}.`].join('\n');
+  return [...nothing, `No file to check${where} since ${words}.`, ...unlisted].join('\n');
 };
 
 export const dependentsReport = ({ phased, asked, startsAt }: PhaseListing): string => {

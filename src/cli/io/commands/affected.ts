@@ -41,8 +41,8 @@ export const affected: Command = (root, args, { folder = root }) => {
   const approval = approvalWithLines(folder);
   if (approval) return inPhase(approval, { folder, asked, found });
   if (!found.ok) return refuse(affectedRefusal(found, asked.base));
-  const { root: top, base, changes, entries, isBelowTop, lastCommit } = found;
+  const { root: top, base, changes, entries, common, isBelowTop, lastCommit } = found;
   const startsAt = startOf(top, folder);
-  const listing = { since: base, asked, changed: changes.length, entries, startsAt };
+  const listing = { since: base, asked, changed: changes.length, entries, common, startsAt };
   return printed(affectedReport({ ...listing, isBelowTop, lastCommit }));
 };

@@ -38,6 +38,16 @@ const usersOf = (
   return users;
 };
 
+// The names that count for nothing because too many files use them, the least used first.
+export const commonNames = (
+  scans: readonly Scan[],
+  names: ReadonlySet<string>,
+): readonly string[] =>
+  [...usersOf(scans, names)]
+    .filter(([, users]) => users > MAX_USERS)
+    .sort(([first, few], [second, many]) => few - many || byCodeUnit(first, second))
+    .map(([name]) => name);
+
 const scored = (
   { path, lines }: Scan,
   users: ReadonlyMap<string, number>,

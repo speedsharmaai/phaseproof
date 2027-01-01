@@ -18,6 +18,7 @@ export type Phased =
       readonly since: Found;
       readonly changed: number;
       readonly isBelowTop: boolean;
+      readonly common: readonly string[];
       readonly dependents: Dependents;
     }
   // Nothing was compared, so only the files the scope names are there.
@@ -52,8 +53,8 @@ export const phaseDependents = ({ root, approval }: Project, listing: Compared):
   }
   const outside = attempt(() => outsideIn(listing, approval));
   if (!outside.ok) return { state: 'failed', error: outside.error };
-  const { base: since, changes, entries, isBelowTop } = listing;
+  const { base: since, changes, entries, common, isBelowTop } = listing;
   const dependents = dependentsOf({ usedBy, entries, outside: outside.value, gone });
   const changed = changes.length;
-  return { state: 'compared', since, changed, isBelowTop, dependents };
+  return { state: 'compared', since, changed, isBelowTop, common, dependents };
 };

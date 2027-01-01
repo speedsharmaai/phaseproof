@@ -49,6 +49,7 @@ const isNotInstalled = (error: Error | undefined): boolean =>
 // Why git says there is no working tree here. Anything but a plain "there is none" is thrown.
 const noTreeAt = (cwd: string, said: string): NoGit => {
   const isSo = (question: string): boolean => answer(cwd, ['rev-parse', question]) === 'true';
+  if (said.includes('bare repository')) return 'no-work-tree';
   if (isSo('--is-inside-git-dir') || isSo('--is-bare-repository')) return 'no-work-tree';
   if (said.includes('not a git repository')) return 'no-repository';
   throw new Error(`git failed: ${said}`);
@@ -66,11 +67,12 @@ const noGitAt = (cwd: string): NoGit | null => {
 export const isBelowTop = (cwd: string): boolean =>
   Boolean(answer(cwd, ['rev-parse', '--show-prefix']));
 
+// No caller passes a name that starts with "-". `--end-of-options` would say so to git as well, but
+// before 2.30 it makes every name one that is not there.
 const commitQuery = (name: string): readonly string[] => [
   'rev-parse',
   '--verify',
   '--quiet',
-  '--end-of-options',
   `${name}^{commit}`,
 ];
 
