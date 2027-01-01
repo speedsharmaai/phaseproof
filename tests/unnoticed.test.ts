@@ -7,6 +7,7 @@ import { setField } from '../src/kernel';
 import { cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers';
 
 const TEST_COMMAND = 'node test/all.test.js';
+const RUNNER_COMMAND = 'node --test test/all.test.js';
 const PACKAGE = `${JSON.stringify({ name: 'shop', type: 'module', scripts: { test: TEST_COMMAND } })}\n`;
 
 const PRICE = `export const total = (price, count) => {
@@ -116,11 +117,104 @@ test('undoing something another file imports is inconclusive, never noticed', as
       'test/all.test.js': testOf(25),
     },
   );
+  for (const command of [TEST_COMMAND, RUNNER_COMMAND]) {
+    const { code, out, err } = await unnoticed(root, '--test', command);
+    assert.equal(code, 0, err);
+    assert.match(under('INCONCLUSIVE', out), /src\/rate\.js:2\b/);
+    assert.doesNotMatch(under('UNNOTICED', out), /src\/rate\.js/);
+    assert.match(counts(out), /\b[1-9]\d* inconclusive\b/);
+  }
+});
+
+test('a caller put back without the function it calls is inconclusive, never noticed', async (t) => {
+  const source = (name: string, sum: string): string => `const ${name} = (price, count) => ${sum};
+
+export const total = (price, count) => {
+  return ${name}(price, count);
+};
+
+export const label = (name) => name;
+`;
+  const root = plainProject(
+    t,
+    { ...BEFORE, 'src/price.js': source('net', 'price * count') },
+    { 'src/price.js': source('gross', 'price * count + 5'), 'test/all.test.js': testOf(25) },
+  );
   const { code, out, err } = await unnoticed(root);
   assert.equal(code, 0, err);
-  assert.match(under('INCONCLUSIVE', out), /src\/rate\.js:2\b/);
-  assert.doesNotMatch(under('UNNOTICED', out), /src\/rate\.js/);
-  assert.match(counts(out), /\b[1-9]\d* inconclusive\b/);
+  assert.match(under('INCONCLUSIVE', out), /src\/price\.js:1\b/);
+  assert.match(under('INCONCLUSIVE', out), /src\/price\.js:4\b/);
+  assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
+});
+
+// In CommonJS a missing export is `undefined`, so the test fails on a wrong number and not on loading.
+const commonTest = (expected: number): string => `const assert = require('node:assert/strict');
+const { total } = require('../src/price.cjs');
+assert.equal(total(10, 2), ${expected});
+`;
+const commonPrice = (sum: string): string => `const rates = require('./rate.cjs');
+
+exports.total = (price, count) => {
+  return ${sum};
+};
+`;
+const COMMON = ['--test', 'node test/all.test.cjs'];
+
+// How `rate.cjs` exports the fee, what it was before, and the line that undoing takes away.
+const EXPORTS: readonly (readonly [form: string, before: string, after: string, line: number])[] = [
+  ['rates.FEE', 'exports.START = 1;\n', 'exports.START = 1;\nexports.FEE = 5;\n', 2],
+  ['rates', "'use strict';\n", "'use strict';\nmodule.exports = 5;\n", 2],
+  [
+    'rates.FEE',
+    'module.exports = Object.freeze({\n  START: 1,\n});\n',
+    'module.exports = Object.freeze({\n  START: 1,\n  FEE: 5,\n});\n',
+    3,
+  ],
+];
+
+test('CommonJS: undoing an export that another file uses is inconclusive', async (t) => {
+  for (const [form, before, after, line] of EXPORTS) {
+    const root = plainProject(
+      t,
+      {
+        'package.json': PACKAGE,
+        'src/rate.cjs': before,
+        'src/price.cjs': commonPrice('price * count'),
+        'test/all.test.cjs': commonTest(20),
+      },
+      {
+        'src/rate.cjs': after,
+        'src/price.cjs': commonPrice(`price * count + ${form}`),
+        'test/all.test.cjs': commonTest(25),
+      },
+    );
+    const { code, out, err } = await unnoticed(root, ...COMMON);
+    assert.equal(code, 0, err);
+    assert.match(under('INCONCLUSIVE', out), new RegExp(`src/rate\\.cjs:${line}\\b`), after);
+    assert.match(counts(out), /^1 noticed, 0 unnoticed\b/, after);
+  }
+});
+
+test('CommonJS: putting back the use of an export that is gone is inconclusive', async (t) => {
+  const root = plainProject(
+    t,
+    {
+      'package.json': PACKAGE,
+      'src/rate.cjs': 'exports.EXTRA = 0;\n',
+      'src/price.cjs': commonPrice('price * count + rates.EXTRA'),
+      'test/all.test.cjs': commonTest(20),
+    },
+    {
+      'src/rate.cjs': 'exports.FEE = 5;\n',
+      'src/price.cjs': commonPrice('price * count + rates.FEE'),
+      'test/all.test.cjs': commonTest(25),
+    },
+  );
+  const { code, out, err } = await unnoticed(root, ...COMMON);
+  assert.equal(code, 0, err);
+  assert.match(under('INCONCLUSIVE', out), /src\/rate\.cjs:1\b/);
+  assert.match(under('INCONCLUSIVE', out), /src\/price\.cjs:4\b/);
+  assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
 });
 
 test('a file the tests never read is not loaded, not unnoticed', async (t) => {
@@ -155,7 +249,7 @@ test('when only some changed files are read, the first line speaks for those alo
 // This test is itself started by `node --test`, which tells a second one inside it to skip everything.
 test('with the test runner of Node, the change a test checks is still noticed', async (t) => {
   const root = plainProject(t, BEFORE, AFTER);
-  const { code, out, err } = await unnoticed(root, '--test', 'node --test test/all.test.js');
+  const { code, out, err } = await unnoticed(root, '--test', RUNNER_COMMAND);
   assert.equal(code, 0, err);
   assert.match(under('UNNOTICED', out), /src\/price\.js:6\b/);
   assert.match(counts(out), /^1 noticed, 1 unnoticed\b/);
