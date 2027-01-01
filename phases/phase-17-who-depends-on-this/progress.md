@@ -1,6 +1,40 @@
 # Phase 17 progress
 
-**Status:** in progress
+**Status:** complete · gate passed on 2027-01-02
+
+## Definition of done
+
+- [x] In any git repository, with no setup, the command lists unchanged files with file, line and name, and leaves the repository as it was. Run with `npx` from this branch in fresh clones of hono and axum
+- [x] In the vendor example, the unchanged file that checks the old format is among the first three
+- [x] With a `**Touches:**` line, an edit outside it is refused with a message that says to ask the owner
+- [x] The gate refuses when the code review says that a dependent file is broken
+
+## Verification transcript
+
+```
+$ npx --yes github:speedsharmaai/phaseproof#feat/who-depends-on-this affected HEAD~1
+Files you did not change that use names from what changed since HEAD~1:
+- src/helper/ssg/utils.ts:4  removeParamRegExp, findTargetHandler, isMiddleware
+- benchmarks/http-server/benchmark.ts:250  targetPath
+- src/helper/dev/index.ts:9  findTargetHandler, isMiddleware
+- src/utils/handler.ts:8  findTargetHandler, isMiddleware
+- adapters/aws-lambda/src/handler.ts:3  BasePath, Schema
+- adapters/service-worker/src/handler.ts:7  BasePath, Schema
+- adapters/service-worker/src/index.ts:6  BasePath, Schema
+- src/hono-base.ts:26  BasePath, Schema
+- src/hono.ts:6  BasePath, Schema
+- src/preset/quick.ts:11  BasePath, Schema
+7 more. Add --all to see them all.
+These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.
+
+$ phaseproof gate 17
+  ok   npm test (167478 ms)
+  ok   node tooling/build.ts --tests (3871 ms)
+  ok   node --test .build/tests/affected.test.mjs (8655 ms)
+phase 17 gate: PASS
+```
+
+The list is from hono at commit 8776300. The gate was run twice. The first time `npm test` had 1 failure of 2,011, on a laptop with a load average of 29. The gate keeps the last 20 lines of a check, so which test it was is not known. The same code passed in full before and after it, and in all nine CI jobs that run the suite.
 
 ## How the list is measured
 
@@ -421,7 +455,7 @@ Before the formal code review, the branch was read three times: a bug hunt by a 
 
 - **Who read the ten lists.** The owner gave this to the agent, as noted above.
 - **The budget.** The scope guessed about 600 lines of source and 1,300 of tests. It became about 2,100 lines of source in 55 files and 2,300 of tests, and the built files hold the source again. phaseproof counts 71 files and about 9,000 lines, against 50 and 3,300. Reading the two scope lines safely (links, patterns, letter case, lists that are cut off) and saying why git could not answer took the most that was not planned.
-- **The template** has a placeholder on both lines and names `any` and `none` in it, instead of having them filled in. A template that says `none` would claim a search nobody did, and `approve` refuses the placeholder.
+- **The template** has a placeholder on both lines and names `any` and `none` in it, instead of having them filled in. A template that says `none` would claim a search nobody did. `approve` refuses the placeholder on the second line; on the first it signs it as files that do not exist, and says so, and then every code edit is refused.
 - **A git that fails** refuses the gate. The scope names only the cases where there is no git, no commit or no base, and those stay warnings.
 
 ## Notes for later phases
@@ -432,6 +466,11 @@ Before the formal code review, the branch was read three times: a bug hunt by a 
 - `*.e2e-spec.ts` is not a test file to phaseproof.
 - `Touches: src/` without the bold marks is not read, and `approve` does not say so.
 - An unchanged file that cannot be read is left out without a word.
+- `approve` could refuse `<...>` under `**Touches:**` as it does under `**Used by:**`.
+- No test covers the check for hard links in `src/gate/io/touches.ts`. The reviewer took it out and the tests still passed.
+- A ruling in another form, such as `[id] is broken` or a heading `## Dependent files`, counts as no ruling, which the gate warns about.
+- A check that fails at the gate shows its last 20 lines only. With `npm test` that is rarely the test that failed.
+- The gate warned that it had no record of the code the review saw, although the review was saved with the Write tool, twice. The session had been started in a folder above the project, which may be why. The code did not change after the review: the same commit, with nothing uncommitted.
 
 ## Points the docs review left open
 

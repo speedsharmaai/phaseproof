@@ -118,7 +118,7 @@ Much of what is on the list is nothing, so the list alone never refuses the gate
 
 Only reviews made inside the session get the list. Where the script fetches the code review, as on Codex, there are no rulings, and the gate warns about every file by name instead of refusing.
 
-`**Touches:**` holds the file tools. A shell command can still write outside it. The list then shows that file, and the gate warns until the reviewer has said why it belongs.
+`**Touches:**` holds the file tools. A shell command can still write outside it, and so can a write to a hard link inside it that leads to a file outside. The list then shows that file, and the gate warns until the reviewer has said why it belongs.
 
 ## Warnings about tests and size
 
