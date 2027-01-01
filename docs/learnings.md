@@ -81,3 +81,10 @@ What the golden test taught:
 - A hidden hash is named after the form and the file it was made from. A plain number would let a hash of the wrong file pass. (applies to: tests/fixtures/shipped/lib/mask.mjs)
 - On Windows only the backslashes after a hidden folder are turned into `/`. Inside JSON a path has two or four of them, so a single one there is an escape such as a new line. (applies to: tests/fixtures/shipped/lib/mask.mjs)
 - A test that gives a process only git and Node on `PATH` must add `System32` on Windows, because a timed out check is stopped with `taskkill`, which Node finds only through `PATH`. (applies to: src/entries/run-check.ts, tests/fixtures/shipped/lib/sandbox.mjs)
+
+## Phase 17 - who depends on this
+
+- In a project below the top of its repository, git prints some paths from the top and takes others from the project folder. One list stopped there, and the gate read the missing list as "nothing to ask". -> a git call that fails refuses the gate, and the tests have a project below the top with a changed binary file in it. (applies to: src/affected/, src/closing/io/dependents.ts)
+- A test for a planted git directory passed on the code it was meant to catch, because the planted one had no commit and git stopped earlier. -> a test for something that must not happen also shows that it does happen without the guard. (applies to: tests/affected-parts.test.ts, src/gate/io/git.ts)
+- `git rev-parse --verify --end-of-options <name>` says that every name is missing on git before 2.30. -> refuse names that start with "-" before they reach git. (applies to: src/affected/io/base.ts)
+- git on Windows writes a folder as `C:/Users/runneradmin/...` where Node has `C:\Users\RUNNER~1\...`. -> compare `realpathSync.native` of both in a test. (applies to: tests/)

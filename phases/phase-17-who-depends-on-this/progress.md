@@ -33,13 +33,13 @@ Written on 2027-01-01, before the first run. Nothing in this part, and no word l
 
 ## What was measured
 
-One run on 2027-01-01, with the code of commit 9a75997. Nothing was changed after it.
+The first run was on 2027-01-01, with the code of commit 9a75997. Later reviews found faults in that code, and after fixing them everything was run again on 2027-01-02, with commit 693d8b6. All 927 tries gave the same place and the 10 lists are the same text, so the tables below hold for both. Only the times moved.
 
 | The line | Needed | Measured |
 |---|---|---|
 | The hidden file is among the first ten | at least 50%, and three times luck | 609 of 927 tries, 65.7%. By luck 1.4% |
 | Lists by an agent's commit with a file worth opening | at least 3 of 10 | 6 of 10 |
-| Median run | at most 5 s | 0.3 s over 40 runs. The slowest took 1.6 s. Load average 3.8 to 5.7 |
+| Median run | at most 5 s | 0.3 s over 40 runs, both times. The slowest took 1.6 s and then 1.7 s. Load average 3.8 to 5.7, then 3.0 to 4.1 |
 
 All three hold, so the whole scope is built.
 
@@ -277,6 +277,37 @@ What this does not show: the example has seven source files, so finding the read
 ~~~
 
 </details>
+
+## What the checks caught
+
+Before the formal code review, the branch was read three times: a bug hunt by a reviewer that had not built it, a security review and a code review of the pull request.
+
+| Found | Done |
+|---|---|
+| In a project below the top of its repository, a changed binary file stopped the list, and the gate passed although the review said `broken` | The path is right now, and the gate refuses whenever git itself fails |
+| Two more major and ten minor points of the bug hunt, such as `apps/*/` in `**Touches:**` that covered no file below it | All fixed, except those listed under "Notes for later phases" |
+| A cloned repository can hold a folder that is a git directory with its own settings. Run inside it, `affected` started a program those settings name | `affected` refuses such a folder before it runs anything in it |
+| With every changed name in more than 30 files, `affected` said that no file uses them | It says that they are too common to list, and names them |
+| On git before 2.30, every repository looked as if it had no commit | The option that caused it is gone. Not run on a git that old |
+| Moving a folder with an `index` file did not list the files that import the old folder | The name of the folder counts then |
+| A `broken` ruling on a file that had left the list was dropped without a word | The gate warns. It does not refuse, because the scope lets only entries on the list refuse it |
+| A rare line separator inside a changed line hid the names after it | Only a real line end splits the patch |
+| On Windows one test compared two spellings of the same path | The test compares the real path |
+
+## Differences from the scope
+
+- **Who read the ten lists.** The owner gave this to the agent, as noted above.
+- **The budget.** The scope guessed about 600 lines of source and 1,300 of tests. It became about 2,100 lines of source in 55 files and 2,300 of tests, and the built files hold the source again. phaseproof counts 71 files and about 9,000 lines, against 50 and 3,300. Reading the two scope lines safely (links, patterns, letter case, lists that are cut off) and saying why git could not answer took the most that was not planned.
+- **A git that fails** refuses the gate. The scope names only the cases where there is no git, no commit or no base, and those stay warnings.
+
+## Notes for later phases
+
+- In languages with `/* */` comments a line that starts with `* ` is taken for a comment, so a wrapped multiplication gives no names. Telling them apart needs the whole file. The limits page says so.
+- A hard link inside `**Touches:**` to a file outside it can be written.
+- `src/gate/io/tampering.ts` hands git paths from the project folder where git expects them from the top of the repository, in a project below that top. It did so before this phase.
+- `*.e2e-spec.ts` is not a test file to phaseproof.
+- `Touches: src/` without the bold marks is not read, and `approve` does not say so.
+- An unchanged file that cannot be read is left out without a word.
 
 ## Points the docs review left open
 

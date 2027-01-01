@@ -110,8 +110,9 @@ A review report is model output like any other.
 
 - a reader in another repository. Write it under "Decisions" in the scope
 - code that depends on a format nobody gave a name, such as "the id is always 36 characters"
-- code whose only shared name is everywhere. A name more than 30 files use counts for nothing
+- code whose only shared name is everywhere. A name more than 30 files use counts for nothing. When that leaves the list empty, the command prints those names
 - code that is reached through a name made up at run time
+- a name that is only on a line starting with `* `, such as the second line of a long multiplication. In languages with `/* */` comments such a line is read as part of a comment
 
 Much of what is on the list is nothing, so the list alone never refuses the gate. What refuses it is the code reviewer calling a file broken, and a reviewer can be wrong both ways. That is why the plan asks "who reads this?" as well, under `**Used by:**`, before any code is written.
 
