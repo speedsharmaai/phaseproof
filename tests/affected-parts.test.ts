@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { codeLines } from '../src/affected/comments';
+import { idOf } from '../src/affected/dependents';
 import { generatedIn, linesByPath, summaryOf } from '../src/affected/diff';
 import { findBase } from '../src/affected/io/base';
 import { affectedArgs, affectedRefusal, affectedReport } from '../src/cli/affected-words';
@@ -26,6 +27,7 @@ import { commonNames, rank, type Scan } from '../src/affected/rank';
 import { firstLines, isName, wordsIn } from '../src/affected/words';
 import { isTestFile, isTestOrBesideTests } from '../src/gate';
 import { isRecord, printable, setField } from '../src/kernel';
+import { dependentRulings } from '../src/reviews/rulings';
 import {
   cli,
   cliAsync,
@@ -1365,5 +1367,15 @@ test('a Touches or Used by line that is not read is refused, not passed over', (
   ]) {
     const done = answerTo(t, lines);
     assert.equal(done.code, 0, `${lines}\n${done.err}`);
+  }
+});
+
+test('real reviews of the vendor example are read as they were written', () => {
+  for (const at of [1, 2, 3]) {
+    const review = readFileSync(`tests/fixtures/affected/review-${at}.md`, 'utf8');
+    const said = dependentRulings(review);
+    assert.equal(said.size, 7, `review ${at}`);
+    const broken = [...said].filter(([, word]) => word === 'broken').map(([id]) => id);
+    assert.deepEqual(broken, [idOf('src/messages/mark-as-read.js')], `review ${at}`);
   }
 });

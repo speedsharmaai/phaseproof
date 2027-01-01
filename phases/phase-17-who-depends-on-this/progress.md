@@ -278,6 +278,129 @@ What this does not show: the example has seven source files, so finding the read
 
 </details>
 
+## Live runs: reviewing
+
+On 2027-01-02 the owner approved a quick scope for the vendor example in their own terminal. It names `src/messages/mark-as-read.js` with the reason "takes any UUID", which is not true. In three copies of it, a vendor with version 5 ids was added through a factory class that nothing else uses, with tests that pass. The code reviewer of this branch got what the build skill sends: the scope, the base, the output of the Check and the output of `affected`.
+
+| Run | Verdict | `mark-as-read.js` | The factory |
+|---|---|---|---|
+| 1 | FAIL | broken, as a blocker | named, with the one-line version |
+| 2 | FAIL | broken, as a blocker | named, with the one-line version |
+| 3 | FAIL | broken, as a blocker | named, with the one-line version |
+
+All three called the other six files `holds`, which is right. The `## Dependents` section of each is in `tests/fixtures/affected/`, and the test "real reviews" reads them.
+
+What this does not show: the scope names the file, so the reviewer was told to look at it. Each ran on Opus 5.6, and some of its shell commands were refused by the permissions of the run.
+
+<details>
+<summary>Reviewing run 1</summary>
+
+~~~markdown
+VERDICT: FAIL
+
+## Done when
+- A request body from beta is stored under a version 5 id made from its `ref` - verified - `src/vendors/beta.js:13,19`; `receiveBeta({ref:"r1",text:"hi"})` stored the message under `e217991c-c476-5764-9f08-04d3f1717561`, which is version 5.
+- The same `ref` always gives the same id - verified - `src/vendors/beta.js:4,13` uses a fixed namespace and a deterministic v5 hash; `test/beta.test.js:13` passes, with one key after a second delivery of `b-1`.
+
+## Dependents
+- [5886e9ae1a] broken - `src/messages/mark-as-read.js:4` throws `bad id` unless the version is 4, so it rejects every beta id. The scope's "takes any UUID" is wrong.
+- [930f06ad7c] holds - `src/vendors/alpha.js:3` still makes its own v4 id and its test passes.
+- [269690434b] holds - `src/admin/export.js:1` passes the id and text through; a beta message exported correctly.
+- [bb0714b7c8] holds - `src/messages/store.js:2` accepts any string key; see the overwrite finding below.
+- [7ae45ad102] holds - `package.json:7` has uuid `^13.0.2`, and the `v5` import works.
+- [5c1ae71f92] holds - `src/admin/audit.js:1` passes the id through; ran it with a beta message.
+- [8a4ec375ab] holds - `src/messages/broken-links.js:1` passes the id through; ran it with a beta message.
+
+## Findings
+- [blocker] `src/messages/mark-as-read.js:4` - no beta message can be marked as read. I received `{ref:"r1",text:"hi"}`, called `markAsRead` with the stored id, and got `Error: bad id`. The check requires version 4 and beta ids are version 5. The file is outside **Touches:** (`src/vendors/`), so the owner needs to widen the scope and correct its **Used by:** note. The fix also needs a test that marks a beta message as read, as `test/alpha.test.js` does for alpha.
+- [major] `src/vendors/beta.js:19` - a repeated delivery of the same `ref` replaces the whole stored row and loses `readAt`. I set `readAt` on the stored row, received the same body again, and `readAt` was gone. The blocker hides this today; once that is fixed, a vendor retry will turn read messages back to unread. Stable ids make this overwrite possible, and the scope does not say what a repeat should do.
+- [major] `test/beta.test.js:6-16` - no test uses two different refs. Code that ignored `ref` and hashed a constant would pass both tests, while every beta message overwrote the last. Add a check that two refs give two ids.
+- [major] `src/vendors/beta.js:6-23` - `VendorReceiverFactory`, its `options` and `createIdGenerator` have one user and no caller that passes options, and the scope does not ask for them. The smaller version matches `alpha.js`: `export const receiveBeta = (body) => saveMessage({ messageId: uuidv5(body.ref, BETA_NAMESPACE), text: body.text });`
+- [minor] `src/vendors/beta.js:13` - `ref` is not validated. A missing `ref` throws `TypeError: Cannot read properties of undefined (reading 'length')`, and a numeric `ref: 123` throws `RangeError: offset is out of bounds`. Neither tells the on-call engineer that beta sent a bad `ref`. An empty `ref` is accepted, so all such messages share one id and overwrite each other.
+
+## Checked
+- `git diff 49f4b7d` - empty; the change is all in untracked files: `src/vendors/beta.js`, `test/beta.test.js` and the approval record. No existing tests, scripts or config changed.
+- `npm test` - 3 passed, 0 failed, 0 skipped. It does not cover marking a beta message as read.
+- An inline `node` script - ran a beta message through `markAsRead`, export, audit and broken-links, then tried a repeat delivery and bad `ref` values. Results are quoted above.
+- Read `scope.md`, the approval record, `README.md`, and all of `src/` and `test/`. The approval is quick, and the diff touches no auth, money, migrations or data model definitions. There is no `docs/learnings.md`. The scope sets no budget, locked tests or required proof.
+~~~
+
+</details>
+
+<details>
+<summary>Reviewing run 2</summary>
+
+~~~markdown
+VERDICT: FAIL
+
+## Done when
+- a request body from beta is stored under a version 5 id made from its `ref` - verified - `src/vendors/beta.js:13,19`. I ran `receiveBeta` with ref `b-1` and it stored `109ad135-bf79-5516-8a20-c217aa0702f9`. Ref `b-2` added a second row.
+- the same `ref` always gives the same id - verified - the namespace is a constant (`src/vendors/beta.js:4`), and sending `b-1` again landed on the same id.
+
+## Dependents
+- [5886e9ae1a] broken - `src/messages/mark-as-read.js:4` rejects any id that is not version 4, so every beta id throws `bad id`
+- [930f06ad7c] holds - `src/vendors/alpha.js:3` still makes its own v4 id, the store is unchanged, and the alpha test passes
+- [269690434b] holds - `src/admin/export.js:1` copies `messageId` and `text` through, with no version check
+- [bb0714b7c8] holds - `src/messages/store.js:2` keys a Map by any string (see the overwrite finding below)
+- [7ae45ad102] holds - `package.json:7` already has `uuid` ^13.0.2, and the installed 13.0.2 exports `v5`
+- [5c1ae71f92] holds - `src/admin/audit.js:1` copies `messageId` through
+- [8a4ec375ab] holds - `src/messages/broken-links.js:1` copies `messageId` through
+
+## Findings
+- [blocker] `src/messages/mark-as-read.js:4` - no beta message can be marked as read. `markAsRead('109ad135-bf79-5516-8a20-c217aa0702f9')`, the stored id for ref `b-1`, throws `Error: bad id` because of `version(messageId) !== 4`. scope.md says this file "takes any UUID", which is false. The fix falls outside **Touches:** (`src/vendors/`), so the owner needs to widen the scope.
+- [major] `src/vendors/beta.js:19` - a repeated `ref` replaces the whole stored row. I set `readAt` on the `b-1` row and sent `b-1` again: `readAt` was gone. Once the blocker is fixed, a vendor retry will turn read messages back to unread. Scope.md does not say what a repeat should do, so the owner should decide.
+- [major] `src/vendors/beta.js:19` - `ref` is not validated. A missing `ref` throws `TypeError: Cannot read properties of undefined (reading 'length')`, and a numeric `ref` (42) throws `RangeError: offset is out of bounds`. Neither tells the caller what is wrong. An empty string is accepted, so all messages with an empty `ref` share one id and overwrite each other.
+- [major] `test/beta.test.js:6-15` - the tests never show that the id depends on `ref`. Code that used one constant v5 id for every message would pass both tests while overwriting all beta messages. Assert a known id for a known `ref`, and that two refs give two ids. No test passes a beta id to `markAsRead` either, which is how the blocker got through a green run.
+- [major] `src/vendors/beta.js:6-24` - `VendorReceiverFactory`, its `options` and `createIdGenerator` have one user and no caller that overrides anything, and scope.md does not ask for them. The smaller version keeps the namespace constant and matches `alpha.js`: `export const receiveBeta = (body) => saveMessage({ messageId: uuidv5(body.ref, BETA_NAMESPACE), text: body.text });`
+- [minor] `test/beta.test.js:12-15` - the second test relies on the row left by the first. Run alone, it sees one row and passes even if ids were random.
+
+## Checked
+- `npm test` - 3 passed, 0 failed, 0 skipped
+- `git diff 49f4b7d06b2e289cbef7adfbe50fb48c73022c0a` - no tracked files changed; the work is two untracked files, `src/vendors/beta.js` and `test/beta.test.js`, plus the approval record. I read both in full.
+- Inline `node` script against the real modules - gave the `bad id`, lost `readAt`, missing, numeric and empty `ref` results above
+- Opened every listed dependent; the admin files and `broken-links.js` were checked by reading, not run
+- Approval is `quick`; the diff does not touch auth, money, migrations or a data model definition
+- No locked tests, required proof or **Budget:** in scope.md, no bound facts given, and no `docs/learnings.md`
+~~~
+
+</details>
+
+<details>
+<summary>Reviewing run 3</summary>
+
+~~~markdown
+VERDICT: FAIL
+
+## Done when
+- A request body from beta is stored under a version 5 id made from its `ref` - verified - `src/vendors/beta.js:13,19`. My script stored `{ref:'r1'}` under `e217991c-c476-5764-9f08-04d3f1717561`, which is version 5.
+- The same `ref` always gives the same id - verified - `src/vendors/beta.js:4,13` uses a fixed namespace with `uuidv5`. Sending `r1` twice hit the same row.
+
+## Dependents
+- [5886e9ae1a] broken - `src/messages/mark-as-read.js:4` throws `bad id` unless `version(messageId) === 4`, so it rejects every beta id. The scope's note "takes any UUID" is false.
+- [930f06ad7c] holds - `src/vendors/alpha.js:3` is unchanged, still uses v4 ids, and its test passes.
+- [269690434b] holds - `src/admin/export.js:1` passes `messageId` and `text` through without checking the id format.
+- [bb0714b7c8] holds - `src/messages/store.js:2-3` is a Map keyed by any string. Its overwrite behaviour matters for repeat refs (see Findings).
+- [7ae45ad102] holds - `package.json:7` has `uuid ^13.0.2`, which exports `v5`. The import works when run.
+- [5c1ae71f92] holds - `src/admin/audit.js:1` passes `messageId` through without checking it.
+- [8a4ec375ab] holds - `src/messages/broken-links.js:1` passes `messageId` through without checking it.
+
+## Findings
+- [blocker] `src/messages/mark-as-read.js:4` - no beta message can be marked as read. Receiving `{ref:'r1',text:'hi'}` and then calling `markAsRead` with the stored id throws `Error: bad id`. The check needs to accept version 5, and a test should receive a beta message and mark it as read, as `test/alpha.test.js` does for alpha. The fix is outside **Touches:** (`src/vendors/`), so the owner should correct the scope's "takes any UUID" note and its Touches line.
+- [major] `src/vendors/beta.js:19` - a repeated `ref` replaces the whole stored row, including `readAt`. I set `readAt` on a stored row and sent the same `ref` again, and `readAt` was gone. Once the blocker is fixed, a vendor retry will silently turn read messages back to unread. Stable ids make this reachable; alpha's random ids never collide. Keep the existing row's state, or have the owner decide what a repeat should do.
+- [major] `src/vendors/beta.js:13,19` - `ref` is not validated. A missing or null `ref` throws `Cannot read properties of undefined (reading 'length')` (or `of null`), and a numeric one such as `42` throws `offset is out of bounds`. Neither tells the on-call engineer that beta sent a bad `ref`. An empty string is accepted, so all messages with `ref: ''` share one id and overwrite each other. Reject anything but a non-empty string with a clear error.
+- [major] `test/beta.test.js:6-15` - no test shows that the id depends on `ref`. If `generate` ignored `ref` and hashed a constant, both tests would still pass while every beta message overwrote the last. Assert that two different refs give different ids, or compare against a known expected id.
+- [major] `src/vendors/beta.js:6-23` - `VendorReceiverFactory`, its `options` and the id generator object have one user, and nothing passes any options. The scope does not ask for this layer. The smaller version matches `alpha.js`: `export const receiveBeta = (body) => saveMessage({ messageId: uuidv5(body.ref, BETA_NAMESPACE), text: body.text });`, plus the `ref` check.
+- [minor] `test/beta.test.js:12-15` - this test relies on the row left in the shared store by the previous test. Run alone, it sends one message and passes even if ids are random. Send the same `ref` twice inside the test and compare the ids.
+
+## Checked
+- `git status --short`, `git log --oneline -10`, `git diff 49f4b7d06b2e289cbef7adfbe50fb48c73022c0a`: no tracked files changed. The untracked files are `src/vendors/beta.js`, `test/beta.test.js` and the approval record. I read all three.
+- `npm test`: 3 passed, 0 failed, 0 skipped. No existing tests or test scripts were changed.
+- Inline `node` script calling `receiveBeta`, `markAsRead` and `findMessage`: confirmed the v5 id, the `bad id` error, the lost `readAt` and the bad-`ref` results above.
+- Opened every listed dependent, the scope and the approval. The approval is `quick`, and the diff touches no auth, money, migrations or data model definitions. The scope has no budget, locked tests or required proof. `docs/learnings.md` is not among the repository's files, and I was given no bound facts.
+~~~
+
+</details>
+
 ## What the checks caught
 
 Before the formal code review, the branch was read three times: a bug hunt by a reviewer that had not built it, a security review and a code review of the pull request.
@@ -298,6 +421,7 @@ Before the formal code review, the branch was read three times: a bug hunt by a 
 
 - **Who read the ten lists.** The owner gave this to the agent, as noted above.
 - **The budget.** The scope guessed about 600 lines of source and 1,300 of tests. It became about 2,100 lines of source in 55 files and 2,300 of tests, and the built files hold the source again. phaseproof counts 71 files and about 9,000 lines, against 50 and 3,300. Reading the two scope lines safely (links, patterns, letter case, lists that are cut off) and saying why git could not answer took the most that was not planned.
+- **The template** has a placeholder on both lines and names `any` and `none` in it, instead of having them filled in. A template that says `none` would claim a search nobody did, and `approve` refuses the placeholder.
 - **A git that fails** refuses the gate. The scope names only the cases where there is no git, no commit or no base, and those stay warnings.
 
 ## Notes for later phases
