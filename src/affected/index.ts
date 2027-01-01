@@ -1,0 +1,6 @@
+export { codeLines } from './comments';
+export { generatedIn, linesByPath, summaryOf, type Lines, type Summary } from './diff';
+export { judgeFile, type Content, type Judged, type LeftOut, type Rules } from './left-out';
+export { allNames, nameChange, type Change, type Edit, type Kind } from './names';
+export { rank, type Entry, type Scan } from './rank';
+export { firstLines, isName, wordsIn } from './words';

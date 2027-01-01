@@ -83,6 +83,7 @@ src/
   install/   setting phaseproof up in other tools, and doctor
   proof/     the report
   sim/       environment, scenarios, compare, browser, and finding the project's secrets
+  affected/  the unchanged files that use what was changed
   reviews/   briefs, verdicts, outside reviewers, history
   stack/     the stack map
   gate/      may this write happen, and what changed since approval

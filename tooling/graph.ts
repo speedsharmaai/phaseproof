@@ -9,6 +9,7 @@ export const LAYERS: readonly string[] = [
   'gate',
   'stack',
   'reviews',
+  'affected',
   'sim',
   'proof',
   'install',

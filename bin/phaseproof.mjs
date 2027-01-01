@@ -2037,9 +2037,10 @@ var isCommitId = (base2) => typeof base2 === "string" && /^[0-9a-f]{7,64}$/.test
 import { spawnSync as spawnSync2 } from "node:child_process";
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 var GIT_TIMEOUT_MS2 = 2e4;
-var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS2 } = {}) => spawnSync2("git", ["--no-optional-locks", ...args], {
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS2, env } = {}) => spawnSync2("git", ["--no-optional-locks", ...args], {
   cwd,
   input,
+  env,
   encoding: "utf8",
   maxBuffer: MAX_OUTPUT_BYTES,
   timeout: timeoutMs

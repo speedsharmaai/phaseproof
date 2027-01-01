@@ -36,3 +36,10 @@ export const TEST_GLOBS: readonly string[] = [
 
 export const isTestFile = (path: string): boolean =>
   !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
+
+const BESIDE_TESTS =
+  /(^|\/)(test|tests|__tests__|fixtures|fixture|__fixtures__|__snapshots__|testdata|__mocks__)\//;
+
+// A test file, or what tests keep beside them. The checks on loosened tests use the narrower one.
+export const isTestOrBesideTests = (path: string): boolean =>
+  isTestFile(path) || BESIDE_TESTS.test(path);

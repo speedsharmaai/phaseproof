@@ -1164,9 +1164,10 @@ var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => p
 import { spawnSync } from "node:child_process";
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 var GIT_TIMEOUT_MS = 2e4;
-var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS, env } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
   cwd,
   input,
+  env,
   encoding: "utf8",
   maxBuffer: MAX_OUTPUT_BYTES,
   timeout: timeoutMs
