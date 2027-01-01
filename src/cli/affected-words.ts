@@ -1,5 +1,5 @@
 // What `affected` says, for people who have never heard of phaseproof.
-import type { Entry } from '../affected';
+import { whatFailed, type Entry, type NoGit } from '../affected';
 import { printable } from '../kernel';
 
 export const AFFECTED_USAGE = 'usage: phaseproof affected [base] [--all]';
@@ -29,21 +29,26 @@ export const sinceWords = ({ from, commit }: Since, given: string | null): strin
   })[from];
 
 export type Failure =
-  | { readonly reason: 'no-git' | 'no-commit' | 'no-base' | 'approval-base' }
+  | { readonly reason: 'no-git'; readonly cause: NoGit }
+  | { readonly reason: 'no-commit' | 'no-base' | 'approval-base' }
   | { readonly reason: 'git-failed'; readonly error: unknown };
 
-const gitSaid = (error: unknown): string => {
-  const [first = ''] = (error instanceof Error ? error.message : String(error)).trim().split('\n');
-  return printable(first);
+const NO_GIT: Readonly<Record<NoGit, string>> = {
+  'no-repository':
+    'this folder is not a git repository, so there is nothing to compare your changes with. Run this inside a git repository, or make one with "git init" and commit once.',
+  'no-work-tree':
+    'there are no checked-out files here (this is a bare repository, or the inside of .git), so there is nothing to compare. Run this in a folder where the files are checked out.',
+  'no-program':
+    'git is not installed, or is not on PATH, so nothing can be compared. Install git and run this again.',
 };
 
 export const affectedRefusal = (failure: Failure, given: string | null): string => {
   if (failure.reason === 'git-failed') {
-    return `nothing was listed, because git could not read this repository (${gitSaid(failure.error)}). Run "git status" here to see what is wrong, then run this again.`;
+    const { why, fix } = whatFailed(failure.error);
+    return `nothing was listed, because ${why}. ${fix}, then run this again.`;
   }
+  if (failure.reason === 'no-git') return NO_GIT[failure.cause];
   return {
-    'no-git':
-      'this folder is not a git repository, so there is nothing to compare your changes with. Run this inside a git repository, or make one with "git init" and commit once.',
     'no-commit':
       'there is no commit yet, so there is nothing to compare your changes with. Commit once, make your change, and run this again.',
     'no-base': `git has no commit called "${printable(given ?? '')}". Run "git log --oneline" to see the ones there are, or leave it out.`,
@@ -59,9 +64,11 @@ export type Listing = {
   readonly entries: readonly Entry[];
   // The top the paths start at, when the command was run from a folder below it.
   readonly startsAt: string | null;
+  readonly isBelowTop: boolean;
+  readonly lastCommit: 'there' | 'shallow' | 'only';
 };
 
-const entryLine = ({ path, line, names }: Entry): string =>
+export const entryLine = ({ path, line, names }: Entry): string =>
   `- ${printable(path)}:${line}  ${names.join(', ')}`;
 
 export const moreWords = (count: number): string => `${count} more. Add --all to see them all.`;
@@ -78,10 +85,21 @@ const listLines = (entries: readonly Entry[], all: boolean): readonly string[] =
   return [...shown.map(entryLine), ...(more ? [moreWords(more)] : [])];
 };
 
-export const affectedReport = ({ since, asked, changed, entries, startsAt }: Listing): string => {
+export const nothingChanged = (isBelowTop: boolean, since: string): string =>
+  `Nothing ${isBelowTop ? 'in this project ' : ''}changed since ${since}`;
+
+const LAST_COMMIT = {
+  there: 'To check your last commit, run this again with HEAD~1 at the end.',
+  shallow:
+    'This is a shallow clone, which does not hold the commit before the last one. To check your last commit, run "git fetch --deepen=1", then run this again with HEAD~1 at the end.',
+  only: 'There is no HEAD~1 yet, because this is the first commit. Make your change, then run this again.',
+} as const;
+
+export const affectedReport = (listing: Listing): string => {
+  const { since, asked, changed, entries, startsAt, isBelowTop, lastCommit } = listing;
   const compared = sinceWords(since, asked.base);
   if (changed === 0) {
-    return `Nothing changed since ${compared}, so there is nothing to check. To check your last commit, run this again with HEAD~1 at the end.`;
+    return `${nothingChanged(isBelowTop, compared)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
   }
   if (entries.length === 0) {
     return [

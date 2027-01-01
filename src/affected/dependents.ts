@@ -14,6 +14,8 @@ export type Listed = {
   readonly path: string;
   readonly line: number | null;
   readonly names: readonly string[];
+  // Named in **Used by:** and moved or deleted since.
+  readonly isGone: boolean;
 };
 
 type Changed = { readonly path: string; readonly kind: Kind };
@@ -55,15 +57,18 @@ export type Sources = {
   // Everything found by name, in order.
   readonly entries: readonly Entry[];
   readonly outside: readonly Changed[];
+  // Files of `usedBy` that are not there to open.
+  readonly gone?: ReadonlySet<string>;
 };
 
-export const dependentsOf = ({ usedBy, entries, outside }: Sources): Dependents => {
+export const dependentsOf = (sources: Sources): Dependents => {
+  const { usedBy, entries, outside, gone = new Set<string>() } = sources;
   const named = new Set(usedBy.map(({ path }) => path));
   const changed = new Set(outside.map(({ path }) => path));
   const byPath = new Map(entries.map((entry) => [entry.path, entry]));
   const asListed = (path: string): Listed => {
     const { line = null, names = [] } = byPath.get(path) ?? {};
-    return { id: idOf(path), path, line, names };
+    return { id: idOf(path), path, line, names, isGone: gone.has(path) };
   };
   const others = entries.filter(({ path }) => !named.has(path));
   return {

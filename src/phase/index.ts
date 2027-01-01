@@ -19,7 +19,7 @@ export {
   type Touches,
 } from './parsers';
 export { budgetOf, scopeCommands, scopeField, scopeList, type Budget } from './scope';
-export { cleanPath, readerOf, scopeLine, type ScopeLine } from './scope';
+export { cleanPath, isLineNotRead, readerOf, scopeLine, type ScopeLine } from './scope';
 export { hostOf, isLocalHost, sees, settingsHash, where } from './providers/describe';
 export {
   lastAsked,

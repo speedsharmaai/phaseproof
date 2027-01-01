@@ -47,7 +47,7 @@ Stability: stable in 1.x.
 
 ### The files a phase may change
 
-`**Touches:**` takes paths, folders ending in `/`, and patterns with `*` and `**`, the same as [facts bound to files](bound-facts.md). Docs stay open, and so do tests with what they keep beside them: everything under `test/`, `tests/` or `__tests__/`, and every `fixtures/`, `fixture/`, `__fixtures__/`, `__snapshots__/`, `testdata/` and `__mocks__/` folder. `package.json` is not open, because a new dependency is a decision. When an edit is refused, the message says what to do:
+`**Touches:**` takes paths, folders ending in `/`, and patterns with `*` and `**`, the same as [facts bound to files](bound-facts.md). `approve` prints what it signs. A pattern that ends in `/` is signed as every file below it: `packages/*/src/` becomes `packages/*/src/**`. A link, or a path through one, is signed as the path a write really reaches, and a name is spelled as the disk has it. A path outside the project is refused. Docs stay open, and so do tests with what they keep beside them: everything under `test/`, `tests/` or `__tests__/`, and every `fixtures/`, `fixture/`, `__fixtures__/`, `__snapshots__/`, `testdata/` and `__mocks__/` folder. `package.json` is not open, because a new dependency is a decision. When an edit is refused, the message says what to do:
 
 ```
 phaseproof: src/app.js is not covered by the **Touches:** line in the scope of
@@ -66,7 +66,7 @@ the docs reviewed again, then runs /phaseproof:approve 01.
 - src/admin/export.js (only prints the id, whatever it is)
 ```
 
-With more than one file, give each its own bullet, one line each and with no blank line between them. `approve` refuses a list it could not read to the end, an empty line, a file that does not exist, and a file that is neither covered nor has a reason. It prints both lists, and they become part of what you approve.
+On both lines, with more than one path give each its own bullet, one line each and with no blank line between them, or separate them with commas after the heading. Both lines start at the start of their own line: `approve` refuses `- **Touches:** src/` or `**Touches**: src/` when no line of that name is read. `approve` refuses a list it could not read to the end, an empty line, a file that does not exist, and a file that is neither covered nor has a reason. It prints both lists, and they become part of what you approve.
 
 `approve` does not check that a reason is true. The reviewers are told to.
 

@@ -51,7 +51,7 @@ What the hooks write is small:
 | `approve`, for a file under `**Used by:**` that is gone | `cat-file -t` |
 | The script | `rev-parse HEAD`, to record the commit |
 
-None of them writes to your repository. The exception is `sim`, described below. `session.mjs` runs no git, and `post.mjs` runs none unless a code review was saved or code is closed. `doctor` only reads: `.phaseproof/`, `phases/` and the plugin's own `hooks/hooks.json`.
+None of them writes to your repository. The exception is `sim`, described below. In a partial clone, git itself fetches the objects it is missing from your own remote. `session.mjs` runs no git, and `post.mjs` runs none unless a code review was saved or code is closed. `doctor` only reads: `.phaseproof/`, `phases/` and the plugin's own `hooks/hooks.json`.
 
 ## Your checks
 

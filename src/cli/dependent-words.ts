@@ -1,17 +1,15 @@
 // What `affected` says in a phase whose scope has **Touches:** or **Used by:**.
-import type { Dependents, Listed, Outsider } from '../affected';
+import { notCompared, type Dependents, type Listed } from '../affected';
+import type { Outsider, Uncompared } from '../affected';
 import { printable } from '../kernel';
-import { LEADS, moreWords, sinceWords, startWords } from './affected-words';
+import { entryLine, LEADS, moreWords, nothingChanged } from './affected-words';
+import { sinceWords, startWords } from './affected-words';
 import type { Asked, Since } from './affected-words';
 
-const NOT_COMPARED = {
-  'no-git': 'this folder is not a git repository',
-  'no-commit': 'there is no commit yet',
-  'approval-base': 'the commit this phase started on is not there to compare with',
-} as const;
-
-const useOf = ({ line, names }: Listed): string =>
-  line === null ? '' : `:${line}  ${names.join(', ')}`;
+const useOf = ({ line, names, isGone }: Listed): string => {
+  if (isGone) return '  no longer there';
+  return line === null ? '' : `:${line}  ${names.join(', ')}`;
+};
 
 const listedLine = (entry: Listed): string =>
   `- [${entry.id}] ${printable(entry.path)}${useOf(entry)}`;
@@ -24,7 +22,7 @@ const group = (title: string, lines: readonly string[]): readonly string[] =>
 
 const restLines = ({ more }: Dependents, all: boolean): readonly string[] => {
   if (!all) return more.length ? [moreWords(more.length)] : [];
-  return more.map(({ path, line, names }) => `- ${printable(path)}:${line}  ${names.join(', ')}`);
+  return more.map(entryLine);
 };
 
 const groupLines = (dependents: Dependents, since: string, all: boolean): readonly string[] => {
@@ -44,13 +42,13 @@ type Compared = {
   readonly state: 'compared';
   readonly since: Since;
   readonly changed: number;
+  readonly isBelowTop: boolean;
   readonly dependents: Dependents;
 };
 
-// Nothing compared. A git that failed is refused before it gets here.
 type NamedOnly = {
   readonly state: 'named';
-  readonly why: { readonly reason: string };
+  readonly why: Uncompared;
   readonly dependents: Dependents;
 };
 
@@ -60,25 +58,23 @@ export type PhaseListing = {
   readonly startsAt: string | null;
 };
 
-const namedReport = (dependents: Dependents, reason: keyof typeof NOT_COMPARED): string => {
-  const why = `The changed files were not compared, because ${NOT_COMPARED[reason]}.`;
+const namedReport = ({ why, dependents }: NamedOnly): string => {
+  const first = `The changed files were not compared, because ${notCompared(why)}.`;
   const lines = groupLines(dependents, '', false);
-  return [why, ...(lines.length ? lines : ['**Used by:** names no file to check.'])].join('\n');
+  return [first, ...(lines.length ? lines : ['**Used by:** names no file to check.'])].join('\n');
 };
 
-const comparedReport = ({ since, changed, dependents }: Compared, asked: Asked): string => {
-  const compared = sinceWords(since, asked.base);
-  const lines = groupLines(dependents, compared, asked.all);
-  const nothing = changed === 0 ? [`Nothing changed since ${compared}.`] : [];
+const comparedReport = (compared: Compared, asked: Asked): string => {
+  const { since, changed, isBelowTop, dependents } = compared;
+  const words = sinceWords(since, asked.base);
+  const lines = groupLines(dependents, words, asked.all);
+  const nothing = changed === 0 ? [`${nothingChanged(isBelowTop, words)}.`] : [];
   if (lines.length) return [...nothing, ...lines].join('\n');
-  return [...nothing, `No file to check since ${compared}.`].join('\n');
+  const where = isBelowTop ? ' in this project' : '';
+  return [...nothing, `No file to check${where} since ${words}.`].join('\n');
 };
 
 export const dependentsReport = ({ phased, asked, startsAt }: PhaseListing): string => {
-  if (phased.state === 'compared') {
-    return [...startWords(startsAt), comparedReport(phased, asked)].join('\n');
-  }
-  const { reason } = phased.why;
-  const known = reason === 'no-git' || reason === 'no-commit' ? reason : 'approval-base';
-  return [...startWords(startsAt), namedReport(phased.dependents, known)].join('\n');
+  const report = phased.state === 'compared' ? comparedReport(phased, asked) : namedReport(phased);
+  return [...startWords(startsAt), report].join('\n');
 };

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { codeLines } from '../src/affected/comments';
 import { generatedIn, linesByPath, summaryOf } from '../src/affected/diff';
@@ -333,6 +334,27 @@ const namesOf = (parts: Partial<Edit>, current: string | null = 'x'): readonly s
 test('a changed file gives the names of its added and removed lines, without comments', () => {
   const found = namesOf({ added: ['addedName();', '// commented'], removed: ['removedName();'] });
   assert.deepEqual(found, ['addedName', 'removedName']);
+});
+
+test('a removed side with a long line or over 1 MB of lines gives no names', () => {
+  const added = ['addedName();'];
+  const long = ['removedName();', 'x'.repeat(MAX_LINE + 1)];
+  assert.deepEqual(namesOf({ added, removed: long }), ['addedName']);
+  const large = range(300).map(() => `removedName(); ${' '.repeat(4000)}`);
+  assert.deepEqual(namesOf({ added, removed: large }), ['addedName']);
+  const moved = { kind: 'moved', from: 'src/oldEngine.js', added, removed: long } as const;
+  assert.deepEqual(namesOf(moved), ['addedName', 'oldEngine']);
+  const within = ['removedName();', 'x '.repeat(MAX_LINE / 2)];
+  assert.deepEqual(namesOf({ added, removed: within }), ['addedName', 'removedName']);
+});
+
+test('a replaced line of 480,000 combining marks does not hold the list up', (t) => {
+  const marks = `a${'\u0301\u0316'.repeat(240_000)}\n`;
+  const root = repository(t, { 'src/a.js': marks, 'src/use.js': 'startEngine();\n' });
+  put(root, 'src/a.js', 'startEngine();\n');
+  const started = performance.now();
+  assert.deepEqual(paths(root), ['src/use.js']);
+  assert.ok(performance.now() - started < 5000);
 });
 
 test('a new file gives the names of all its lines', () => {
@@ -670,14 +692,16 @@ test('hostile files of 1 MB are read in linear time', () => {
     '1'.repeat(MAX_LINE),
     '*'.repeat(MAX_LINE),
     'abc '.repeat(MAX_LINE / 4),
+    `a${'\u0301\u0316'.repeat(MAX_LINE / 2 - 1)}`,
   ];
-  const hostile = lines.join('\n').repeat(Math.ceil(MAX_BYTES / (6 * MAX_LINE)));
+  const hostile = lines.join('\n').repeat(Math.ceil(MAX_BYTES / (7 * MAX_LINE)));
   const many = range(100_000)
     .map((at) => `name${at}x${'q'.repeat(3)}`)
     .join('\n');
   for (const source of [hostile, many]) {
     judgeFile('a.js', text(source.slice(0, MAX_BYTES)), RULES);
     nameChange(edit({ added: source.split('\n') }), text('x'), RULES);
+    nameChange(edit({ removed: source.split('\n') }), text('x'), RULES);
     rank([{ path: 'a.js', lines: firstLines(source, isName) }], new Set(wordsIn(source)));
     linesByPath(`diff --git b/a b/a\n+++ b/a\n@@ -0,0 +1 @@\n+${source}`);
   }
@@ -706,9 +730,16 @@ test('a wrong option is refused with the usage line, also outside git', (t) => {
 });
 
 test('each reason for not listing has its own sentence, and what is typed is printed safely', () => {
-  const reasons = ['no-git', 'no-commit', 'no-base', 'approval-base'] as const;
-  const said = reasons.map((reason) => affectedRefusal({ reason }, 'x\u001b'));
-  assert.equal(new Set(said).size, reasons.length);
+  const failures = [
+    { reason: 'no-git', cause: 'no-repository' },
+    { reason: 'no-git', cause: 'no-work-tree' },
+    { reason: 'no-git', cause: 'no-program' },
+    { reason: 'no-commit' },
+    { reason: 'no-base' },
+    { reason: 'approval-base' },
+  ] as const;
+  const said = failures.map((failure) => affectedRefusal(failure, 'x\u001b'));
+  assert.equal(new Set(said).size, failures.length);
   assert.equal(said.join('').includes('\u001b'), false);
   const failed = affectedRefusal(
     { reason: 'git-failed', error: new Error('git failed: bad \u001b object\nsecond line') },
@@ -718,6 +749,52 @@ test('each reason for not listing has its own sentence, and what is typed is pri
   assert.equal(failed.includes('second line'), false);
 });
 
+test('a bare repository and a missing git are not called "not a repository"', (t) => {
+  const bare = tempProject(t);
+  git(bare, 'init', '-q', '--bare');
+  const refused = cli(bare, 'affected');
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /bare repository/);
+  assert.doesNotMatch(refused.err, /git init|not a git repository/);
+
+  const linked = tempProject(t);
+  git(linked, 'init', '-q', '--bare', 'store');
+  put(linked, 'work/.git', 'gitdir: ../store\n');
+  assert.match(cli(join(linked, 'work'), 'affected').err, /bare repository/);
+
+  const root = repository(t, { a: 'a\n' });
+  const { PATH = '' } = process.env;
+  setField(process.env, 'PATH', join(root, 'nothing-here'));
+  try {
+    assert.match(cli(root, 'affected').err, /git is not installed/);
+  } finally {
+    setField(process.env, 'PATH', PATH);
+  }
+});
+
+test('HEAD~1 is suggested only where there is one', (t) => {
+  const root = repository(t, { a: 'a\n' });
+  const first = cli(root, 'affected').out;
+  assert.match(first, /There is no HEAD~1 yet, because this is the first commit/);
+  assert.doesNotMatch(first, /with HEAD~1/);
+  commitNext(root, 'b');
+  assert.match(cli(root, 'affected').out, /run this again with HEAD~1 at the end/);
+
+  const copy = join(tempProject(t), 'copy');
+  git(root, 'clone', '-q', '--depth', '1', pathToFileURL(root).href, copy);
+  const shallow = cli(copy, 'affected').out;
+  assert.match(shallow, /shallow clone.*git fetch --deepen=1/);
+  git(copy, 'fetch', '-q', '--deepen=1');
+  assert.doesNotMatch(cli(copy, 'affected').out, /shallow/);
+});
+
+test('a project below the top says that it looked at this project only', (t) => {
+  const root = repository(t, { 'app/.phaseproof/state.json': '{}', 'app/a.js': 'a\n' });
+  put(root, 'sibling.js', 'siblingName\n');
+  const { out } = cli(join(root, 'app'), 'affected');
+  assert.match(out, /^Nothing in this project changed since /);
+});
+
 test('a path with an escape in it is printed safely', () => {
   const report = affectedReport({
     since: { from: 'head', commit: 'a'.repeat(40) },
@@ -725,6 +802,8 @@ test('a path with an escape in it is printed safely', () => {
     changed: 1,
     entries: [{ path: 'src/\u001b]0;x\u0007.js', line: 3, names: ['uuid'] }],
     startsAt: null,
+    isBelowTop: false,
+    lastCommit: 'there',
   });
   assert.equal(report.includes('\u001b'), false);
   assert.match(report, /- src\/\\u001b\]0;x\\u0007\.js:3 {2}uuid/);
@@ -924,10 +1003,14 @@ test('approve refuses what would not mean what it says', (t) => {
     ['**Touches:**', /empty or says none/],
     ['**Touches:** none', /empty or says none/],
     ['**Touches:** src/, any', /mixes/],
-    ['**Touches:** .', /mixes/],
+    ['**Touches:** .', /the whole project/],
+    ['**Touches:** src/..', /the whole project/],
+    ['**Touches:** src/, .', /mixes/],
+    ['**Used by:** src/read.js (x', /bracket that is not closed/],
+    ['**Used by:**\n- src/read.js (x', /bracket is not closed/],
     ['**Used by:**', /is empty/],
     ['**Used by:** src/gone.js (old)', /src\/gone\.js.*not a file/],
-    ['**Used by:** ../outside.js (x)', /not a file/],
+    ['**Used by:** ../outside.js (x)', /outside this project/],
     ['**Used by:** src/vendors (x)', /is a folder/],
     ['**Used by:** src/vendors/ (x)', /is a folder/],
     ['**Used by:** src/*.js (x)', /is a pattern/],
@@ -959,6 +1042,7 @@ test('approve takes the honest twin of each', (t) => {
     '**Used by:**\n- src/read.js\n\n**Goal:** ids\n\n**Used by:**\n- src/vendors/alpha.js',
     '**Used by:** none\n\n- left for later',
     '**Used by:** src/read.js\n**Goal:** ids',
+    '**Used by:**\n- src/read.js (used for 1) ids 2) names)',
   ]) {
     const done = answerTo(t, lines);
     assert.equal(done.code, 0, `${lines}\n${done.err}`);
@@ -1035,7 +1119,7 @@ test('a file outside a project below the top of the repository is not a dependen
   put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
   put(root, SCOPE, '**Used by:** ../other/x.js (x)\n');
   commitAll(top);
-  assert.match(cli(root, 'approve', '01').err, /not a file of this project/);
+  assert.match(cli(root, 'approve', '01').err, /outside this project/);
   put(root, SCOPE, '**Used by:** src/read.js\n');
   assert.equal(cli(root, 'approve', '01').code, 0);
   renameSync(join(root, 'src/read.js'), join(root, 'src/reader.js'));
@@ -1061,4 +1145,173 @@ test('approving over a damaged record starts the comparison again, as it says', 
   assert.equal(again.code, 0, again.err);
   assert.match(again.out, /earlier approval could not be read/);
   assert.equal(approvalOf(root)['base'], git(root, 'rev-parse', 'HEAD').trim());
+});
+
+const NESTED = {
+  'app/.phaseproof/state.json': '{}',
+  'app/src/store.js': 'export const saveMessage = 1;\n',
+  'app/src/reader.js': 'export const read = saveMessage;\n',
+  'app/assets/a.bin': 'a\0b',
+};
+
+const appChanges = (root: string) =>
+  readChangedFiles(join(root, 'app'), 'HEAD').map(({ kind, path }) => `${kind} ${path}`);
+
+test('in a project below the top, a changed binary does not stop the list', (t) => {
+  const root = repository(t, NESTED);
+  put(root, 'app/assets/a.bin', 'x\0yz');
+  put(root, 'app/src/store.js', 'export const saveMessage = 2;\n');
+  assert.deepEqual(appChanges(root), ['changed assets/a.bin', 'changed src/store.js']);
+  assert.deepEqual(
+    listOf(join(root, 'app')).entries.map(({ path }) => path),
+    ['src/reader.js'],
+  );
+});
+
+test('the file at the same path from the top never stands in for one of the project', (t) => {
+  const root = repository(t, { ...NESTED, 'assets/a.bin': 'a\0b' });
+  put(root, 'app/assets/a.bin', 'x\0yz');
+  assert.deepEqual(appChanges(root), ['changed assets/a.bin']);
+});
+
+test('a touched file with an odd name is hashed, not refused', NOT_ON_WINDOWS, (t) => {
+  const odd = ['"q".bin', 'a\\b.bin', 'n\nl.bin', 'r\r', ' space.bin'];
+  const root = repository(t, Object.fromEntries(odd.map((name) => [name, `a\0${name}`])));
+  const later = new Date(Date.now() + 60_000);
+  for (const name of odd) utimesSync(join(root, name), later, later);
+  assert.deepEqual(readChangedFiles(root, 'HEAD'), []);
+  put(root, '"q".bin', 'changed\0');
+  assert.deepEqual(
+    readChangedFiles(root, 'HEAD').map(({ path }) => path),
+    ['"q".bin'],
+  );
+});
+
+test('a touched file below the top is compared with the attributes of its own folder', (t) => {
+  const big = `${'line\r\n'.repeat(3)}`;
+  const root = repository(t, { 'app/.phaseproof/state.json': '{}' });
+  write(root, { '.gitattributes': 'app/**/*.bin text eol=crlf\n', 'app/d/x.bin': big });
+  commitAll(root);
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(join(root, 'app/d/x.bin'), later, later);
+  assert.deepEqual(appChanges(root), []);
+});
+
+const edits = (root: string, files: readonly string[]): readonly boolean[] =>
+  files.map((file) => isRefused(claudeWrite(root, file)));
+
+test('a pattern that ends in a slash is signed as every file below it', (t) => {
+  const root = planned(t, '**Touches:** packages/*/src/, apps/*/', { 'apps/a/x.js': 'x\n' });
+  const done = cli(root, 'approve', '01');
+  assert.equal(done.code, 0, done.err);
+  assert.deepEqual(approvalOf(root)['touches'], ['packages/*/src/**', 'apps/*/**/*']);
+  assert.match(done.out, /packages\/\*\/src\/\*\*/);
+  const inside = ['packages/x/src/a.js', 'packages/x/src/b/c/d.js', 'apps/a/new.js'];
+  assert.deepEqual(edits(root, inside), [false, false, false]);
+  assert.deepEqual(edits(root, ['packages/x/a.js', 'apps/loose.js']), [true, true]);
+});
+
+test('one bullet with several paths is refused, and a name with a comma is not split', (t) => {
+  const two = [
+    '**Touches:**\n- src/, lib/',
+    '**Touches:**\n- src/*.js, lib/',
+    '**Used by:**\n- src/read.js, src/vendors/alpha.js',
+    '**Used by:**\n- src/read.js (old), src/vendors/alpha.js (new)',
+    '**Used by:**\n- src/read.js (old), src/vendors/alpha.js',
+  ];
+  for (const lines of two) {
+    const done = answerTo(t, lines);
+    assert.equal(done.code, 1, lines);
+    assert.match(done.err, /give each its own bullet/, lines);
+  }
+  const files = { 'src/a, b.js': 'x\n', 'lib, old/x.js': 'x\n' };
+  const root = approved(
+    t,
+    '**Touches:**\n- src/a, b.js\n- lib, old/\n\n**Used by:**\n- src/a, b.js',
+    files,
+  );
+  assert.deepEqual(approvalOf(root)['touches'], ['src/a, b.js', 'lib, old/']);
+});
+
+test('a path is signed normalised, and one outside the project is refused', (t) => {
+  const root = approved(t, '**Touches:** src//new/, ./src/./read.js, src//*.sql');
+  assert.deepEqual(approvalOf(root)['touches'], ['src/new/', 'src/read.js', 'src/*.sql']);
+  for (const written of ['../x/', '/', '/etc/hosts', '../*/x', '/etc/*.conf', 'src/*/../../x']) {
+    const done = answerTo(t, `**Touches:** ${written}`);
+    assert.equal(done.code, 1, written);
+    assert.match(done.err, /outside this project/, written);
+  }
+});
+
+test('a link is signed as the path a write reaches, on both lines', NOT_ON_WINDOWS, (t) => {
+  const root = planned(t, '**Goal:** x', { 'real/a.js': 'a\n' });
+  symlinkSync('real', join(root, 'link'));
+  symlinkSync('../real/a.js', join(root, 'src/one.js'));
+  put(
+    root,
+    SCOPE,
+    '**Touches:** link/, link/new/, link/*.ts, src/one.js\n\n**Used by:** src/one.js, real/a.js',
+  );
+  commitAll(root);
+  const done = cli(root, 'approve', '01');
+  assert.equal(done.code, 0, done.err);
+  const signed = ['real/', 'real/new/', 'real/*.ts', 'real/a.js'];
+  assert.deepEqual(approvalOf(root)['touches'], signed);
+  assert.deepEqual(approvalOf(root)['usedBy'], [
+    { path: 'real/a.js', reason: null },
+    { path: 'real/a.js', reason: null },
+  ]);
+  assert.equal(cli(root, 'affected').out.split('] real/a.js').length, 2, 'listed once');
+  assert.deepEqual(edits(root, ['link/a.js']), [false]);
+
+  const far = tempProject(t);
+  symlinkSync(far, join(root, 'away'));
+  for (const line of ['**Touches:** away/', '**Used by:** away (x)']) {
+    put(root, SCOPE, line);
+    assert.match(cli(root, 'approve', '01', '--quick').err, /outside this project/, line);
+  }
+});
+
+test('a file written in another letter case or Unicode form is signed as it is called', (t) => {
+  const root = planned(t, '**Goal:** x', { 'src/Reader.js': 'r\n', 'src/caf\u00e9.js': 'c\n' });
+  const isCaseBlind = existsSync(join(root, 'src/READER.js'));
+  const isFormBlind = existsSync(join(root, 'src/cafe\u0301.js'));
+  if (!isCaseBlind || !isFormBlind) return t.skip('this file system tells the spellings apart');
+  put(
+    root,
+    SCOPE,
+    '**Touches:** SRC/reader.js\n\n**Used by:** src/reader.js, src/cafe\u0301.js (x)',
+  );
+  commitAll(root);
+  assert.equal(cli(root, 'approve', '01').code, 0);
+  assert.deepEqual(approvalOf(root)['touches'], ['src/Reader.js']);
+  put(root, 'src/Reader.js', 'changed\n');
+  put(root, 'src/caf\u00e9.js', 'changed\n');
+  const { out } = cli(root, 'affected');
+  assert.equal(out.match(/reader\.js/gi)?.length, 1, out);
+  assert.equal(out.match(/caf.{1,2}\.js/g)?.length, 1, out);
+});
+
+test('a Touches or Used by line that is not read is refused, not passed over', (t) => {
+  for (const lines of [
+    '- **Touches:** src/',
+    '**Touches**: src/',
+    '  **Touches:** src/',
+    '1. **touches:** src/',
+    '## **Used by:** src/read.js',
+    '**Used by** : src/read.js',
+    `${VENDORS}\n\n- **Used by:** src/read.js`,
+  ]) {
+    const done = answerTo(t, lines);
+    assert.equal(done.code, 1, lines);
+    assert.match(done.err, /at the start of its own line as \*\*(Touches|Used by):\*\*/, lines);
+  }
+  for (const lines of [
+    `${VENDORS}\n\n## Decisions\n\n- **Touches:** is the limit`,
+    '<!-- - **Touches:** src/ -->\n```\n- **Used by:** x\n```',
+    '| **Touches:** | the limit |\n\nThe **Used by:** line, and - `**Touches:**` too.',
+  ]) {
+    const done = answerTo(t, lines);
+    assert.equal(done.code, 0, `${lines}\n${done.err}`);
+  }
 });

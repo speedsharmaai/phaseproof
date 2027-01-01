@@ -211,7 +211,7 @@ It takes the words on the lines you added and removed, and looks for them in the
 
 It compares with the commit you name, or with the one where your branch left the default branch. Changes you have not committed count. To check your last commit, run `phaseproof affected HEAD~1`.
 
-Left out are docs, tests and what they keep beside them, lockfiles, binary files, files over 1 MB or with a line over 4,096 characters, files git marks as `linguist-generated`, and files that look like secrets.
+Left out are docs, tests and what they keep beside them, lockfiles, binary files, files over 1 MB or with a line over 4,096 characters, files git marks as `linguist-generated`, and files that look like secrets. Removed lines give no names when one of them is over 4,096 characters. A file that was over 1 MB before the change counts as binary, so it gives none at all.
 
 Exit code 0 means it ran, whatever it found. 1 means it could not, and it says why.
 
@@ -223,11 +223,11 @@ What it cannot find is on the [limits page](../guide/what-the-gate-cannot-stop.m
 
 ### Inside a phase
 
-When the approved scope has a `**Touches:**` or a `**Used by:**` line, it compares with the commit the phase started on, and prints up to three groups: the files `**Used by:**` names, the first ten others found by name, and the files changed outside `**Touches:**`. Each has an id:
+When the approved scope has a `**Touches:**` or a `**Used by:**` line, it compares with the commit the phase started on, and prints up to three groups: the files `**Used by:**` names, the first ten others found by name, and the files changed outside `**Touches:**`. Each has an id. A file of `**Used by:**` that was moved or deleted since has `no longer there` after its path:
 
 ```
 Files that **Used by:** names:
 - [5886e9ae1a] src/messages/mark-as-read.js:1  store, uuid, messageId
 ```
 
-The code reviewer gets this list and rules on every entry under `## Dependents`: `holds` or `broken`. A broken one refuses the gate. One without a ruling is a warning that names the file. See [the files a phase may change](scope-lines.md#the-files-a-phase-may-change).
+The code reviewer gets this list and rules on every entry under `## Dependents`: `holds` or `broken`. A broken one refuses the gate. One without a ruling is a warning that names the file. Without git, without a commit, or when the commit the phase started on is gone, only the files of `**Used by:**` are asked about, and the gate warns that nothing was compared. When git is there and fails, for example on a file it may not read, the command and the gate refuse and show what git said. See [the files a phase may change](scope-lines.md#the-files-a-phase-may-change).

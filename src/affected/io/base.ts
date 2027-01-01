@@ -2,10 +2,12 @@
 // else where the branch left the default branch.
 import { existsSync } from 'node:fs';
 import { baseOf, spawnGit } from '../../gate/io';
+import { attempt } from '../../kernel';
 import { approvalFile, gateFile } from '../../phase';
 import { currentPhase, findRoot, isActive, loadApproval } from '../../phase/io';
 import type { Approval } from '../../phase';
 import { hasScopeLines } from '../dependents';
+import type { NoGit, Uncompared } from '../why';
 import { gitEnv } from './git-env';
 
 const DEFAULT_BRANCHES = [
@@ -16,25 +18,72 @@ const DEFAULT_BRANCHES = [
   'refs/heads/master',
 ];
 
-export type Base =
-  | {
-      readonly ok: true;
-      readonly commit: string;
-      readonly from: 'given' | 'approval' | 'branch' | 'head';
-    }
-  | {
-      readonly ok: false;
-      // `no-base` is the one the caller named, `approval-base` the approved phase's.
-      readonly reason: 'no-git' | 'no-commit' | 'no-base' | 'approval-base';
-    };
+export type Found = {
+  readonly ok: true;
+  readonly commit: string;
+  readonly from: 'given' | 'approval' | 'branch' | 'head';
+};
+
+export type GitFailed = {
+  readonly ok: false;
+  readonly reason: 'git-failed';
+  readonly error: unknown;
+};
+
+// `no-base` is the one the caller named, `approval-base` the approved phase's.
+export type Unfound = Uncompared | GitFailed | { readonly ok: false; readonly reason: 'no-base' };
+
+export type Base = Found | Unfound;
+
+// The base of one approval. Nobody named it, so it is never `no-base`.
+export type PhaseBase = Found | Uncompared | GitFailed;
 
 const answer = (cwd: string, args: readonly string[]): string | null => {
   const result = spawnGit(cwd, args, { env: gitEnv() });
   return result.status === 0 ? result.stdout.trim() : null;
 };
 
-const commitOf = (cwd: string, name: string): string | null =>
-  answer(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`]);
+const isNotInstalled = (error: Error | undefined): boolean =>
+  error !== undefined && 'code' in error && error.code === 'ENOENT';
+
+// Why git says there is no working tree here. Anything but a plain "there is none" is thrown.
+const noTreeAt = (cwd: string, said: string): NoGit => {
+  const isSo = (question: string): boolean => answer(cwd, ['rev-parse', question]) === 'true';
+  if (isSo('--is-inside-git-dir') || isSo('--is-bare-repository')) return 'no-work-tree';
+  if (said.includes('not a git repository')) return 'no-repository';
+  throw new Error(`git failed: ${said}`);
+};
+
+// Null where git has files to compare.
+const noGitAt = (cwd: string): NoGit | null => {
+  const env = { ...gitEnv(), LC_ALL: 'C' };
+  const result = spawnGit(cwd, ['rev-parse', '--show-toplevel'], { env });
+  if (isNotInstalled(result.error)) return 'no-program';
+  if (result.error || result.signal) throw result.error ?? new Error(`git: ${result.signal}`);
+  return result.status === 0 ? null : noTreeAt(cwd, result.stderr);
+};
+
+export const isBelowTop = (cwd: string): boolean =>
+  Boolean(answer(cwd, ['rev-parse', '--show-prefix']));
+
+const commitQuery = (name: string): readonly string[] => [
+  'rev-parse',
+  '--verify',
+  '--quiet',
+  '--end-of-options',
+  `${name}^{commit}`,
+];
+
+const commitOf = (cwd: string, name: string): string | null => answer(cwd, commitQuery(name));
+
+// Null only where git says there is no such commit, which it does with exit 1. A commit it cannot
+// read is thrown, or it would pass for one that is gone.
+const commitThere = (cwd: string, name: string): string | null => {
+  const result = spawnGit(cwd, commitQuery(name), { env: gitEnv() });
+  if (result.status === 0) return result.stdout.trim();
+  if (result.status === 1) return null;
+  throw result.error ?? new Error(`git failed: ${result.stderr || result.signal}`);
+};
 
 const topOf = (cwd: string): string | null => answer(cwd, ['rev-parse', '--show-toplevel']);
 
@@ -56,9 +105,15 @@ const openApproval = (root: string): Approval | null => {
   return loadApproval(root, phase);
 };
 
-const approvedAt = (cwd: string, approval: unknown): Base => {
+// Whether HEAD~1 can be compared with, and why not.
+export const lastCommitAt = (cwd: string): 'there' | 'shallow' | 'only' => {
+  if (commitOf(cwd, 'HEAD~1')) return 'there';
+  return answer(cwd, ['rev-parse', '--is-shallow-repository']) === 'true' ? 'shallow' : 'only';
+};
+
+const approvedAt = (cwd: string, approval: unknown): PhaseBase => {
   const base = baseOf(approval);
-  const commit = typeof base === 'string' && !base.startsWith('-') ? commitOf(cwd, base) : null;
+  const commit = typeof base === 'string' && !base.startsWith('-') ? commitThere(cwd, base) : null;
   return commit ? { ok: true, commit, from: 'approval' } : { ok: false, reason: 'approval-base' };
 };
 
@@ -80,21 +135,28 @@ const namedBy = (cwd: string, given: string): Base => {
   return commit ? { ok: true, commit, from: 'given' } : { ok: false, reason: 'no-base' };
 };
 
-type Head = { readonly head: string } | Extract<Base, { ok: false }>;
+type Head = { readonly head: string } | Uncompared;
 
 const headOf = (cwd: string): Head => {
-  if (topOf(cwd) === null) return { ok: false, reason: 'no-git' };
-  const head = commitOf(cwd, 'HEAD');
+  const cause = noGitAt(cwd);
+  if (cause !== null) return { ok: false, reason: 'no-git', cause };
+  const head = commitThere(cwd, 'HEAD');
   return head === null ? { ok: false, reason: 'no-commit' } : { head };
 };
 
-// The base of one approval, whether or not its phase has passed its gate.
-export const findPhaseBase = (cwd: string, approval: Approval): Base => {
-  const found = headOf(cwd);
-  return 'head' in found ? approvedAt(cwd, approval) : found;
+const orFailed = <Read>(find: () => Read): Read | GitFailed => {
+  const found = attempt(find);
+  return found.ok ? found.value : { ok: false, reason: 'git-failed', error: found.error };
 };
 
-export const findBase = (cwd: string, given: string | null): Base => {
+// The base of one approval, whether or not its phase has passed its gate.
+export const findPhaseBase = (cwd: string, approval: Approval): PhaseBase =>
+  orFailed(() => {
+    const found = headOf(cwd);
+    return 'head' in found ? approvedAt(cwd, approval) : found;
+  });
+
+const baseFrom = (cwd: string, given: string | null): Base => {
   const found = headOf(cwd);
   if (!('head' in found)) return found;
   const { head } = found;
@@ -102,3 +164,6 @@ export const findBase = (cwd: string, given: string | null): Base => {
   const approval = openApproval(rootOf(cwd));
   return approval ? approvedAt(cwd, approval) : leftAt(cwd, head);
 };
+
+export const findBase = (cwd: string, given: string | null): Base =>
+  orFailed(() => baseFrom(cwd, given));

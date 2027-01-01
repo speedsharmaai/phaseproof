@@ -1,7 +1,8 @@
 // What differs between the base and the working tree, without writing anything.
 import { linesByPath, summaryOf, type RawRecord, type Summary } from '../diff';
-import { MAX_BYTES, type Rules } from '../left-out';
+import { MAX_BYTES, type Content, type Rules } from '../left-out';
 import { nameChange, type Change, type Edit, type Kind } from '../names';
+import { UnreadableFile } from '../why';
 import { contentAt, generatedFiles, gitOutput, untrackedFiles } from './files';
 
 // Git prints a file above this size as binary, so no patch is ever longer than memory.
@@ -27,15 +28,19 @@ const diffOf = (root: string, { base, renames }: Query, output: readonly string[
   return gitOutput(root, [...DIFF, ...AS_IT_IS, found, ...output, base, '--']);
 };
 
+// `--stdin-paths` reads from the top of the repository, and unquotes a line that starts with `"`.
+const quoted = (path: string): string =>
+  `"${path.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"\n`;
+
 // A file that was only touched has no line counts, and one that is binary has none to give, so
 // for those the content itself is asked.
 const untouched = (root: string, { records, counts }: Summary): ReadonlySet<string> => {
   const suspects = records.filter(
-    ({ isSameFile, path }) =>
-      isSameFile && !path.includes('\n') && (counts.get(path)?.isBinary ?? true),
+    ({ isSameFile, path }) => isSameFile && (counts.get(path)?.isBinary ?? true),
   );
   if (suspects.length === 0) return new Set();
-  const input = suspects.map(({ path }) => `${path}\n`).join('');
+  const prefix = gitOutput(root, ['rev-parse', '--show-prefix']).replace(/\n$/, '');
+  const input = suspects.map(({ path }) => quoted(`${prefix}${path}`)).join('');
   const ids = gitOutput(root, ['hash-object', '--stdin-paths'], { input }).split('\n');
   return new Set(suspects.filter(({ oldId }, at) => ids[at] === oldId).map(({ path }) => path));
 };
@@ -66,6 +71,19 @@ const filesOf = (root: string, summary: Summary): readonly ChangedFile[] => {
 export const readChangedFiles = (root: string, base: string): readonly ChangedFile[] =>
   filesOf(root, summaryAt(root, { base, renames: false }));
 
+// A changed file that cannot be read would give no names, and the files that use them would go
+// unasked about.
+const changedContent = (root: string, path: string): Content | null => {
+  const content = contentAt(root, path);
+  if (content === null) return null;
+  const read = (): string => {
+    const text = content.read();
+    if (text === null) throw new UnreadableFile(path);
+    return text;
+  };
+  return { size: content.size, read };
+};
+
 export const readChanges = (
   root: string,
   base: string,
@@ -86,6 +104,6 @@ export const readChanges = (
       added: lines.get(file.path)?.added ?? [],
       removed: lines.get(file.path)?.removed ?? [],
     };
-    return nameChange(edit, contentAt(root, file.path), rules);
+    return nameChange(edit, changedContent(root, file.path), rules);
   });
 };

@@ -1,19 +1,29 @@
 // The two scope lines against the files on disk and the commit the phase is compared with.
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
+import { realpathSync, statSync } from 'node:fs';
+import { relative } from 'node:path';
 import { gitEnv } from '../../affected/io';
 import { spawnGit } from '../../gate/io';
-import { attempt, toForwardSlashes } from '../../kernel';
-import { toProjectPath } from '../../kernel/io';
-import { SCOPE_LINES, scopeLine } from '../../phase';
+import { attempt, nfc, readOrDefault, toForwardSlashes } from '../../kernel';
+import { toProjectPath, writeTarget } from '../../kernel/io';
+import { isLineNotRead, SCOPE_LINES, scopeLine } from '../../phase';
 import { scopeText } from '../../phase/io';
 import { refuse } from '../refusal';
-import { planLines, type Disk, type Found, type PlanLines } from '../scope-lines';
+import type { Disk, Found } from '../scope-entry';
+import { planLines, type PlanLines } from '../scope-lines';
 
+const diskPath = (path: string): string => readOrDefault(() => realpathSync.native(path), path);
+
+// Where a write to this name would land, spelled as the disk has it, which is what git lists.
 const nowAt = (root: string, written: string): Found => {
-  const path = toProjectPath(root, written);
-  if (path === null) return { path: toForwardSlashes(written), kind: 'missing' };
-  const found = attempt(() => statSync(join(root, path)));
+  const target = diskPath(writeTarget(root, written));
+  const inside = toProjectPath(root, target);
+  if (inside === null) {
+    const kind = relative(diskPath(root), target) === '' ? 'root' : 'outside';
+    return { path: toForwardSlashes(written), kind };
+  }
+  // Git on macOS lists a name composed, however the disk holds it.
+  const path = process.platform === 'darwin' ? nfc(inside) : inside;
+  const found = attempt(() => statSync(target));
   if (!found.ok) return { path, kind: 'missing' };
   return { path, kind: found.value.isDirectory() ? 'folder' : 'file' };
 };
@@ -33,6 +43,14 @@ type Phase = { readonly phase: string; readonly base: unknown };
 
 export const signedLines = (root: string, { phase, base }: Phase): PlanLines & { ok: true } => {
   const scope = scopeText(root, phase);
+  const stray = [SCOPE_LINES.touches, SCOPE_LINES.usedBy].find((name) =>
+    isLineNotRead(scope, name),
+  );
+  if (stray) {
+    refuse(
+      `scope.md has a ${stray} line in a shape that is not read, so approving would leave it out. Write it at the start of its own line as **${stray}:** ..., without a bullet or a space before it`,
+    );
+  }
   const disk: Disk = {
     now: (written) => nowAt(root, written),
     before: (path) => beforeAt(root, base, path),

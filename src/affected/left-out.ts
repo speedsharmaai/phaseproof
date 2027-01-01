@@ -56,7 +56,7 @@ const PATH_RULES: readonly (readonly [LeftOut, (path: string, rules: Rules) => b
   ['generated', (path, { isGenerated }) => isGenerated(path)],
 ];
 
-const hasLongLine = (text: string): boolean =>
+export const hasLongLine = (text: string): boolean =>
   text.split('\n').some((line) => line.length - (line.endsWith('\r') ? 1 : 0) > MAX_LINE);
 
 // A file its path rules out is never opened, and one that is too large is never read.

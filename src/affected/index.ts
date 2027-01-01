@@ -13,3 +13,4 @@ export { judgeFile, type Content, type Judged, type LeftOut, type Rules } from '
 export { allNames, nameChange, type Change, type Edit, type Kind } from './names';
 export { rank, type Entry, type Scan } from './rank';
 export { firstLines, isName, wordsIn } from './words';
+export { notCompared, UnreadableFile, whatFailed, type NoGit, type Uncompared } from './why';

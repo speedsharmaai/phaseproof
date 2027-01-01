@@ -1,5 +1,4 @@
 import type { Command } from '../context';
-import { affected } from './affected';
 import { allow } from './allow';
 import { approve } from './approve';
 import { block } from './block';
@@ -20,6 +19,8 @@ import { sim } from './sim';
 import { stack } from './stack';
 import { status } from './status';
 import { uninstall } from './uninstall';
+// Last, so that the built files keep the order of the modules that were there before it.
+import { affected } from './affected';
 
 export const COMMANDS: Readonly<Record<string, Command>> = {
   init,

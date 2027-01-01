@@ -1,25 +1,15 @@
 // What the gate says about the files that depend on a change, and about edits outside Touches.
-import type { Dependents } from '../affected';
+import { notCompared, type Dependents, type Uncompared } from '../affected';
 import { printable } from '../kernel';
 import type { DependentRuling } from '../reviews';
 import { listed } from './words';
 
 const NAMED_IN_A_WARNING = 50;
 
-export type Why = 'no-git' | 'no-commit' | 'no-base' | 'approval-base' | 'git-failed';
-
-const NOT_COMPARED: Readonly<Record<Why, string>> = {
-  'no-git': 'this folder is not a git repository',
-  'no-commit': 'there is no commit yet',
-  'no-base': 'the commit this phase started on is gone',
-  'approval-base': 'the commit this phase started on is not there to compare with',
-  'git-failed': 'git could not read this repository',
-};
-
 export type Asked = {
   readonly dependents: Dependents;
   // Why the changed files were not compared, or null when they were.
-  readonly why: Why | null;
+  readonly why: Uncompared | null;
   readonly rulings: ReadonlyMap<string, DependentRuling>;
 };
 
@@ -49,7 +39,7 @@ export const judgeDependents = (asked: Asked): JudgedDependents => {
       ...(why === null
         ? []
         : [
-            `the changed files were not compared for dependents, because ${NOT_COMPARED[why]}. Only the files under **Used by:** were asked about`,
+            `the changed files were not compared for dependents, because ${notCompared(why)}. Only the files under **Used by:** were asked about`,
           ]),
       ...warning('the code review did not rule on these dependent files, so open each one', [
         ...unruled(dependents.named),

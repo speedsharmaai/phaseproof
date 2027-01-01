@@ -150,3 +150,16 @@ export const scopeLine = (text: string | null | undefined, name: string): ScopeL
     isDropping: found.some(isDropping),
   };
 };
+
+// Bold, but not where `heading` looks: behind a bullet or a space, or with the colon outside.
+const attemptAt = (name: string): string =>
+  `^[ \\t]*(?:(?:[-*+>]|#{1,6}|\\d+[.)])[ \\t]+)*\\*\\*[ \\t]*${name}[ \\t]*(?::[ \\t]*\\*\\*|\\*\\*[ \\t]*:)`;
+
+// Someone wrote this line, and none of that name is read.
+export const isLineNotRead = (text: string | null | undefined, name: string): boolean => {
+  if (entries(text, name).length > 0) return false;
+  const attempted = new RegExp(attemptAt(name), 'i');
+  return visibleText(text ?? '')
+    .split('\n')
+    .some((line) => attempted.test(line));
+};

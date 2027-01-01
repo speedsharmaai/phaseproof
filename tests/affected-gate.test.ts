@@ -1,6 +1,6 @@
 // Phase 17, the review and the gate: the entries with ids, the rulings and what the gate says.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { dependentsOf, idOf, outsideTouches } from '../src/affected/dependents';
@@ -9,7 +9,7 @@ import { dependentsReport } from '../src/cli/dependent-words';
 import { brokenDependent, judgeDependents } from '../src/closing/dependent-words';
 import { dependentsJudged } from '../src/closing/io/dependents';
 import { dependentRulings, rulings } from '../src/reviews/rulings';
-import { isRecord } from '../src/kernel';
+import { isRecord, setField } from '../src/kernel';
 import { cli, commitAll, git, gitProject, PASS, put, range, tempProject } from './helpers';
 
 for (const key of Object.keys(process.env).filter((name) => name.startsWith('GIT_'))) {
@@ -175,7 +175,11 @@ test('the gate warns about what has no ruling, and names every broken file it as
   const unasked = [idOf('src/o10.js'), 'ffffffffff'];
   const ids = [idOf(READ), idOf('src/billing.js'), ...unasked];
   const rulingsHeld = new Map(ids.map((id) => [id, 'broken' as const]));
-  const judged = judgeDependents({ dependents, why: 'no-git', rulings: rulingsHeld });
+  const judged = judgeDependents({
+    dependents,
+    why: { ok: false, reason: 'no-git', cause: 'no-repository' },
+    rulings: rulingsHeld,
+  });
   assert.deepEqual(judged.broken, [READ, 'src/billing.js']);
   assert.match(brokenDependent(judged.broken), /src\/read\.js, src\/billing\.js.*broken/);
   assert.equal(judged.warnings.filter((each) => /not compared/.test(each)).length, 1);
@@ -200,6 +204,7 @@ const report = (changed: number, listed = dependents, all = false): string =>
       state: 'compared',
       since: { from: 'approval', commit: 'a'.repeat(40) },
       changed,
+      isBelowTop: false,
       dependents: listed,
     },
     asked: { base: null, all },
@@ -327,24 +332,119 @@ test('with the base gone or null, only the named files; a base that is typed has
   }
 });
 
-test('a git that cannot answer is refused by the command and said once by the gate', (t) => {
+const refusedByGate = (root: string, why: RegExp): void => {
+  const gate = cli(root, 'gate', '01');
+  assert.equal(gate.code, 1, gate.out);
+  assert.match(gate.err, why);
+  assert.match(gate.err, /git status.*gate again/);
+  assert.equal(existsSync(join(root, '.phaseproof/gates/phase-01.json')), false);
+};
+
+test('a git that cannot answer is refused by the command and by the gate', (t) => {
   const root = withGit(t);
+  put(root, REVIEW, ruled([READ, 'holds'], [LINKS, 'holds']));
   writeFileSync(join(root, '.git/index'), 'not an index');
   const { code, err } = cli(root, 'affected');
   assert.equal(code, 1);
   assert.match(err, /git could not read this repository/);
-  const { warnings } = asked(root);
-  assert.equal(warnings.filter((each) => /git could not read/.test(each)).length, 1);
-  assert.match(warnings.join('\n'), /src\/read\.js/);
+  assert.throws(() => asked(root), /git could not read this repository/);
+  refusedByGate(root, /git could not read this repository/);
 });
 
-test('a gate whose git cannot answer says that nothing was compared', (t) => {
+// Root reads a file whatever its mode says.
+const NEEDS_MODES = { skip: process.platform === 'win32' || process.getuid?.() === 0 };
+
+test('an unreadable changed file is named, and closes the gate', NEEDS_MODES, (t) => {
+  for (const [file, before, after] of [
+    ['assets/a.bin', 'a\0b', 'x\0yz'],
+    ['src/billing.js', 'export const bill = 1;\n', 'export const bill = 22;\n'],
+  ] as const) {
+    const root = project(gitProject(t));
+    put(root, file, before);
+    commitAll(root);
+    approve(root);
+    put(root, file, after);
+    put(root, REVIEW, ruled([READ, 'holds'], [LINKS, 'holds']));
+    chmodSync(join(root, file), 0);
+    t.after(() => existsSync(join(root, file)) && chmodSync(join(root, file), 0o644));
+    assert.match(cli(root, 'affected').err, new RegExp(file));
+    refusedByGate(root, new RegExp(file));
+    chmodSync(join(root, file), 0o644);
+    const passed = cli(root, 'gate', '01');
+    assert.equal(passed.code, 0, passed.err);
+  }
+});
+
+test('in a project below the top, a broken ruling is refused though a binary changed', (t) => {
+  const top = tempProject(t);
+  const root = join(top, 'app');
+  git(top, 'init', '-q', '-b', 'main');
+  git(top, 'config', 'user.email', 't@example.com');
+  git(top, 'config', 'user.name', 't');
+  git(top, 'config', 'commit.gpgsign', 'false');
+  put(root, 'assets/a.bin', 'a\0b');
+  cli(root, 'init', '--check', 'node -e "process.exit(0)"');
+  project(root);
+  // Not under **Used by:**, so it is asked about only when the changed files were compared.
+  put(root, 'src/extra.js', 'export const extra = (messageId) => messageId;\n');
+  put(root, '.phaseproof/reviews/phase-01-docs.md', PASS);
+  commitAll(top);
+  approve(root);
+  put(root, 'src/vendors/alpha.js', 'export const alpha = (messageId) => messageId;\n');
+  put(root, 'assets/a.bin', 'x\0yz');
+  put(root, REVIEW, ruled([READ, 'holds'], [LINKS, 'holds'], ['src/extra.js', 'broken']));
+  const refused = cli(root, 'gate', '01');
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.err, /src\/extra\.js is broken/);
+});
+
+test('an unreadable new file is named, and closes the gate', NEEDS_MODES, (t) => {
+  const root = withGit(t);
+  const file = 'src/vendors/beta.js';
+  put(root, file, 'export const beta = (messageId) => messageId;\n');
+  put(root, REVIEW, ruled([READ, 'holds'], [LINKS, 'holds']));
+  chmodSync(join(root, file), 0);
+  t.after(() => existsSync(join(root, file)) && chmodSync(join(root, file), 0o644));
+  const { code, err } = cli(root, 'affected');
+  assert.equal(code, 1);
+  assert.match(err, /src\/vendors\/beta\.js could not be read/);
+  assert.throws(() => asked(root), /src\/vendors\/beta\.js could not be read/);
+  const gate = cli(root, 'gate', '01');
+  assert.equal(gate.code, 1, gate.out);
+  assert.match(gate.err, /beta\.js/);
+  chmodSync(join(root, file), 0o644);
+  assert.equal(cli(root, 'gate', '01').code, 0);
+});
+
+test(
+  'a base commit that cannot be read closes the gate, as one that is gone does not',
+  NEEDS_MODES,
+  (t) => {
+    const root = withGit(t);
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    put(root, 'src/billing.js', 'export const bill = 2;\n');
+    commitAll(root);
+    const object = join(root, '.git/objects', base.slice(0, 2), base.slice(2));
+    chmodSync(object, 0);
+    t.after(() => existsSync(object) && chmodSync(object, 0o444));
+    assert.match(cli(root, 'affected').err, /git could not read this repository/);
+    assert.throws(() => asked(root), /git could not read this repository/);
+  },
+);
+
+test('a git that refuses the owner of the folder is a git that failed', (t) => {
   const root = withGit(t);
   put(root, REVIEW, ruled([READ, 'holds'], [LINKS, 'holds']));
-  writeFileSync(join(root, '.git/index'), 'not an index');
-  const gate = cli(root, 'gate', '01');
-  assert.equal(gate.code, 0, gate.err);
-  assert.match(gate.out, /not compared for dependents, because git could not read/);
+  const before = ['GIT_TEST_ASSUME_DIFFERENT_OWNER', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'];
+  setField(process.env, 'GIT_TEST_ASSUME_DIFFERENT_OWNER', '1');
+  setField(process.env, 'GIT_CONFIG_GLOBAL', join(root, 'no-config'));
+  setField(process.env, 'GIT_CONFIG_NOSYSTEM', '1');
+  try {
+    assert.match(cli(root, 'affected').err, /dubious ownership/);
+    assert.throws(() => asked(root), /dubious ownership/);
+  } finally {
+    for (const name of before) delete process.env[name];
+  }
 });
 
 test('the gate compares with the approval, whatever was committed or typed since', (t) => {
@@ -398,4 +498,17 @@ test('with Touches alone the names still find the others, and without either not
   put(root, APPROVAL, JSON.stringify(without(touchesOnly, 'touches')));
   assert.doesNotMatch(cli(root, 'affected').out, /\[[0-9a-f]{10}\]/);
   assert.deepEqual(asked(root), { broken: [], warnings: [] });
+});
+
+test('a named file that is not there any more is printed as such, under the same id', (t) => {
+  const root = withGit(t);
+  const approval = approvalOf(root);
+  put(root, APPROVAL, JSON.stringify(without(approval, 'touches')));
+  renameSync(join(root, READ), join(root, 'src/reader.js'));
+  const gone = `- [${idOf(READ)}] ${READ}  no longer there`;
+  assert.ok(cli(root, 'affected').out.split('\n').includes(gone));
+  put(root, APPROVAL, JSON.stringify({ ...without(approval, 'touches'), base: null, head: null }));
+  const named = cli(root, 'affected').out.split('\n');
+  assert.ok(named.includes(gone), named.join('\n'));
+  assert.ok(named.includes(`- [${idOf(LINKS)}] ${LINKS}`), named.join('\n'));
 });

@@ -1,11 +1,27 @@
 // Built from src/entries/phaseproof.ts by `node tooling/build.ts`. Change the source, not this file.
 
-// src/affected/io/base.ts
-import { existsSync as existsSync6 } from "node:fs";
+// src/closing/refusal.ts
+var Refusal = class extends Error {
+};
+var refuse = (message3) => {
+  throw new Refusal(message3);
+};
 
-// src/gate/io/budget.ts
-import { lstatSync as lstatSync4, readFileSync as readFileSync3 } from "node:fs";
-import { join as join10 } from "node:path";
+// src/closing/words.ts
+var listed = (paths2, max = 10) => {
+  const more = paths2.length > max ? ` and ${paths2.length - max} more` : "";
+  return `${paths2.slice(0, max).join(", ")}${more}`;
+};
+var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
+var checkLine = ({ code, cmd, ms, tail: tail3 }) => {
+  const failed3 = code !== 0 && tail3 ? `
+${indent(tail3)}` : "";
+  return `  ${code === 0 ? "ok  " : "FAIL"} ${cmd} (${ms} ms)${failed3}`;
+};
+var describe = (results) => results.map(checkLine).join("\n");
+
+// src/closing/io/approve.ts
+import { existsSync as existsSync13, rmSync as rmSync4 } from "node:fs";
 
 // src/kernel/fields.ts
 var setField = (target, key, value2) => {
@@ -358,9 +374,6 @@ var endWithNewline = (text) => text && !text.endsWith("\n") ? `${text}
 var UNSAFE = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu;
 var printable = (text) => text.replace(UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-// src/phase/io/host-record.ts
-import { existsSync } from "node:fs";
-
 // src/kernel/io/files.ts
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -485,6 +498,45 @@ var resolveProgram = (root2, name, env = process.env) => {
   return null;
 };
 
+// src/phase/documents.ts
+var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
+var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
+
+// src/phase/glob.ts
+var partMatches = (pattern2, part2) => {
+  const [first2 = "", ...rest2] = pattern2.split("*");
+  const last = rest2.at(-1);
+  if (last === void 0) return part2 === first2;
+  const end = part2.length - last.length;
+  if (!part2.startsWith(first2) || !part2.endsWith(last) || end < first2.length) return false;
+  const between2 = part2.slice(0, end);
+  const reached = rest2.slice(0, -1).reduce((from, piece) => {
+    const at4 = from < 0 ? -1 : between2.indexOf(piece, from);
+    return at4 < 0 ? -1 : at4 + piece.length;
+  }, first2.length);
+  return reached >= 0;
+};
+var step = (parts, reached, pattern2) => {
+  if (pattern2 !== "**") {
+    return reached.map((_, count3) => {
+      const part2 = parts[count3 - 1];
+      return Boolean(reached[count3 - 1]) && part2 !== void 0 && partMatches(pattern2, part2);
+    });
+  }
+  const first2 = reached.indexOf(true);
+  return reached.map((_, count3) => first2 >= 0 && count3 >= first2);
+};
+var globMatches = (pattern2, path) => {
+  const wanted = foldName(pattern2);
+  const found2 = foldName(path);
+  if (wanted.endsWith("/")) return found2.startsWith(wanted);
+  if (!wanted.includes("*")) return found2 === wanted;
+  const parts = found2.split("/");
+  const nothing2 = [true, ...parts.map(() => false)];
+  const reached = wanted.split("/").map((part2) => /^\*{2,}$/.test(part2) ? "**" : part2.replace(/\*+/g, "*")).reduce((before, part2) => step(parts, before, part2), nothing2);
+  return reached[parts.length] === true;
+};
+
 // src/phase/files.ts
 import { join as join3 } from "node:path";
 
@@ -533,29 +585,38 @@ var reviewFile = (root2, phase, kind) => ppPath(root2, "reviews", `phase-${phase
 var runFile = (root2, phase) => ppPath(root2, "runs", `phase-${phase}-checks.json`);
 var blockFile = (root2, phase) => ppPath(root2, "blocks", `phase-${phase}.json`);
 
-// src/phase/io/host-record.ts
-var hostsFile = (root2) => ppPath(root2, "approvals", "hosts.json");
-var readHosts = (root2) => {
-  if (readText(hostsFile(root2)) === null) {
-    return { hosts: {}, damaged: existsSync(hostsFile(root2)) };
-  }
-  const raw = readSettings(hostsFile(root2), null);
-  const hosts2 = isRecord(raw) ? raw["hosts"] : null;
-  return isRecord(hosts2) ? { hosts: hosts2, damaged: false } : { hosts: {}, damaged: true };
+// src/phase/hashes.ts
+var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
+var hashOf = (signed, normalize) => {
+  const parts = [
+    ...signed.docs.map(({ name, text }) => `${name}
+${normalize(name, text)}`),
+    ...signed.locked.map(({ path, digest }) => `locked ${path}
+${digest}`),
+    ...signed.sim ? [`sim
+${JSON.stringify(Object.entries(signed.sim))}`] : []
+  ];
+  return sha256(parts.join("\n---\n"));
 };
-var installedHosts = (root2) => Object.keys(readHosts(root2).hosts);
-var hostsOther = (root2) => {
-  const { hosts: hosts2, damaged } = readHosts(root2);
-  return damaged || Object.keys(hosts2).length > 0;
-};
-var isInstalledFile = (file) => isRecord(file) && typeof file["path"] === "string";
-var installedFiles = (record3) => {
-  const files = isRecord(record3) ? record3["files"] : null;
-  return Array.isArray(files) ? files.filter(isInstalledFile) : [];
-};
+var scopeHashesOf = (signed) => ({
+  folded: hashOf(signed, (name, text) => name === "tasks.md" ? unticked(text) : toLf(text)),
+  raw: hashOf(signed, (_name, text) => text)
+});
+var simHash = (files) => sha256(JSON.stringify(Object.entries(files).sort(([a], [b]) => a < b ? -1 : 1)));
 
-// src/phase/io/locks.ts
-import { join as join4 } from "node:path";
+// src/phase/hosts.ts
+var HOST_NAMES = ["codex", "copilot", "gemini", "antigravity"];
+var HOST_PLACES = {
+  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
+  copilot: {
+    path: ".github/hooks/phaseproof.json",
+    at: ["hooks"],
+    base: { version: 1 },
+    event: "preToolUse"
+  },
+  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
+  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
+};
 
 // src/phase/parsers.ts
 var DEFAULT_CONFIG = {
@@ -598,76 +659,6 @@ var signedSimOf = (approval) => {
   const proof2 = asKeyed(approval?.proof);
   return asKeyed(proof2?.["files"]);
 };
-
-// src/phase/io/records.ts
-import { existsSync as existsSync2 } from "node:fs";
-import { resolve as resolve3 } from "node:path";
-var loadConfig = (root2) => parseConfig(readSettings(ppPath(root2, "config.json"), {}));
-var loadState = (root2) => readSettings(ppPath(root2, "state.json"), null);
-var currentPhase = (root2) => phaseOfState(loadState(root2));
-var loadApproval = (root2, phase) => parseApproval(readSettings(approvalFile(root2, phase), null));
-var isActive = (root2) => root2 ? existsSync2(ppPath(root2, "state.json")) : false;
-var findRoot = (start4) => {
-  if (!start4) return start4;
-  const full = resolve3(start4);
-  return [...foldersAbove(full), full].findLast(isActive) ?? start4;
-};
-
-// src/phase/io/locks.ts
-var MAX_LOCKED_BYTES = 16 * 1024 * 1024;
-var isTooLongToLock = (root2, path) => isOver(join4(root2, path), MAX_LOCKED_BYTES);
-var lockedDigest = (root2, path) => {
-  const relativePath = toProjectPath(root2, path);
-  if (!relativePath) return "outside";
-  if (isTooLongToLock(root2, relativePath)) return "too-large";
-  const read3 = () => sha256(toLf(readFile(join4(root2, relativePath))));
-  return readOrDefault(read3, "missing");
-};
-var changedLocked = (root2, phase) => {
-  const locked = lockedOf(loadApproval(root2, phase));
-  if (!locked) return [];
-  return Object.keys(locked).filter((path) => locked[path] !== lockedDigest(root2, path)).sort();
-};
-
-// src/phase/io/plugin-files.ts
-import { existsSync as existsSync3 } from "node:fs";
-import { dirname as dirname3, join as join5, sep as sep2 } from "node:path";
-import { fileURLToPath } from "node:url";
-var PLUGIN_MARK = ".claude-plugin";
-var foldersUp = (dir) => {
-  const parent = dirname3(dir);
-  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
-};
-var findPluginRoot = (file) => {
-  const up2 = foldersUp(dirname3(file));
-  const marked2 = up2.find((dir) => existsSync3(join5(dir, PLUGIN_MARK)));
-  return join5(marked2 ?? up2[1] ?? dirname3(file), sep2);
-};
-var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
-var pluginFile = (...parts) => join5(PLUGIN_ROOT, ...parts);
-
-// src/phase/io/scope.ts
-import { readdirSync as readdirSync3 } from "node:fs";
-import { join as join8 } from "node:path";
-
-// src/phase/hashes.ts
-var unticked = (text) => toLf(text).replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[xX]\]/gm, "$1[ ]");
-var hashOf = (signed, normalize) => {
-  const parts = [
-    ...signed.docs.map(({ name, text }) => `${name}
-${normalize(name, text)}`),
-    ...signed.locked.map(({ path, digest }) => `locked ${path}
-${digest}`),
-    ...signed.sim ? [`sim
-${JSON.stringify(Object.entries(signed.sim))}`] : []
-  ];
-  return sha256(parts.join("\n---\n"));
-};
-var scopeHashesOf = (signed) => ({
-  folded: hashOf(signed, (name, text) => name === "tasks.md" ? unticked(text) : toLf(text)),
-  raw: hashOf(signed, (_name, text) => text)
-});
-var simHash = (files) => sha256(JSON.stringify(Object.entries(files).sort(([a], [b]) => a < b ? -1 : 1)));
 
 // src/phase/scope.ts
 var BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
@@ -718,8 +709,8 @@ var scopeField = (text, name) => {
   return match ? (match[1] ?? "").trim() : null;
 };
 var amount = (value2, unit) => {
-  const pattern = `(\\d[\\d,_]*(?:\\.\\d+)?)\\s*(k)?\\s*(?:${unit})\\b`;
-  const match = new RegExp(pattern, "i").exec(value2);
+  const pattern2 = `(\\d[\\d,_]*(?:\\.\\d+)?)\\s*(k)?\\s*(?:${unit})\\b`;
+  const match = new RegExp(pattern2, "i").exec(value2);
   if (!match) return null;
   const number = Number((match[1] ?? "").replace(/[,_]/g, "")) * (match[2] ? 1e3 : 1);
   return Number.isFinite(number) ? Math.round(number) : null;
@@ -758,103 +749,12 @@ var scopeLine = (text, name) => {
     isDropping: found2.some(isDropping)
   };
 };
-
-// src/phase/io/documents.ts
-import { join as join6 } from "node:path";
-var MAX_DOCUMENT_BYTES = 1e7;
-var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "" : readText(file) ?? "";
-var longDocument = (folder) => SCOPE_FILES.find((name) => isOver(join6(folder, name), MAX_DOCUMENT_BYTES)) ?? null;
-
-// src/phase/io/sim.ts
-import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
-import { join as join7 } from "node:path";
-var MAX_FILES = 1e3;
-var MAX_BYTES = 16 * 1024 * 1024;
-var FOLDER = null;
-var contentDigest = (file, found2) => {
-  const bytes = readFileSync2(file);
-  const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
-  return `${found2.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
+var attemptAt = (name) => `^[ \\t]*(?:(?:[-*+>]|#{1,6}|\\d+[.)])[ \\t]+)*\\*\\*[ \\t]*${name}[ \\t]*(?::[ \\t]*\\*\\*|\\*\\*[ \\t]*:)`;
+var isLineNotRead = (text, name) => {
+  if (entries(text, name).length > 0) return false;
+  const attempted2 = new RegExp(attemptAt(name), "i");
+  return visibleText(text ?? "").split("\n").some((line) => attempted2.test(line));
 };
-var entryDigest = (file) => {
-  const found2 = lstatSync3(file);
-  if (found2.isSymbolicLink()) return `link:${sha256(readlinkSync2(file))}`;
-  if (found2.isDirectory()) return FOLDER;
-  if (!found2.isFile()) return "not-a-file";
-  return found2.size > MAX_BYTES ? `too-large:${found2.size}` : contentDigest(file, found2);
-};
-var walk = (state, folder) => {
-  const names2 = readOrDefault(() => readdirSync2(join7(state.root, folder)).sort(), []);
-  for (const name of names2) {
-    const path = `${folder}/${name}`;
-    state.seen.push(path);
-    if (state.seen.length > MAX_FILES) {
-      state.digests.set(`${SIM_DIR}/...`, "too-many");
-      return;
-    }
-    const digest = readOrDefault(() => entryDigest(join7(state.root, path)), "unreadable");
-    if (digest === FOLDER) walk(state, path);
-    else state.digests.set(path, digest);
-  }
-};
-var simDigests = (root2) => {
-  const state = { root: root2, digests: /* @__PURE__ */ new Map(), seen: [] };
-  const isLink = readOrDefault(() => lstatSync3(join7(root2, SIM_DIR)).isSymbolicLink(), null);
-  if (isLink) state.digests.set(SIM_DIR, "link");
-  if (isLink === false) walk(state, SIM_DIR);
-  return Object.fromEntries(state.digests);
-};
-var changedSim = (root2, phase) => {
-  const signed = signedSimOf(loadApproval(root2, phase));
-  if (!signed) return [];
-  const now2 = simDigests(root2);
-  return [.../* @__PURE__ */ new Set([...Object.keys(signed), ...Object.keys(now2)])].filter((path) => signed[path] !== now2[path]).sort();
-};
-
-// src/phase/io/scope.ts
-var phaseDirs = (root2, phase) => {
-  const base2 = join8(root2, "phases");
-  if (!isDirectory(base2)) return [];
-  return readdirSync3(base2).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join8(base2, name)).filter(isDirectory);
-};
-var phaseDir = (root2, phase) => phaseDirs(root2, phase)[0] ?? null;
-var scopeText = (root2, phase) => {
-  const folder = phaseDir(root2, phase);
-  return folder ? documentText(join8(folder, "scope.md")) : "";
-};
-var gateRuns = (root2, phase) => scopeCommands(scopeText(root2, phase), SCOPE_LINES.gateRuns);
-var scopeBudget = (root2, phase) => budgetOf(scopeField(scopeText(root2, phase), SCOPE_LINES.budget) ?? "");
-var lockedTests = (root2, phase) => [...new Set(scopeList(scopeText(root2, phase), SCOPE_LINES.lockedTests))].sort();
-var lockedDigests = (root2, phase) => Object.fromEntries(lockedTests(root2, phase).map((path) => [path, lockedDigest(root2, path)]));
-var proofRequired = (root2, phase) => {
-  const value2 = scopeField(scopeText(root2, phase), SCOPE_LINES.proof) ?? "";
-  return value2.toLowerCase() === "required";
-};
-var signedParts = (root2, phase) => {
-  const folder = phaseDir(root2, phase);
-  if (!folder || longDocument(folder) !== null) return null;
-  return {
-    docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join8(folder, name)) })),
-    locked: lockedTests(root2, phase).map((path) => ({ path, digest: lockedDigest(root2, path) })),
-    sim: proofRequired(root2, phase) ? simDigests(root2) : null
-  };
-};
-var scopeHashes = (root2, phase) => {
-  const signed = signedParts(root2, phase);
-  return signed && scopeHashesOf(signed);
-};
-var scopeHash = (root2, phase) => scopeHashes(root2, phase)?.folded ?? null;
-var scopeMatches = (root2, phase, hash2) => {
-  const now2 = scopeHashes(root2, phase);
-  return hash2 === now2?.folded || hash2 === now2?.raw;
-};
-var scopeChanged = (root2, phase) => {
-  const signed = loadApproval(root2, phase)?.scopeHash;
-  return Boolean(signed) && !scopeMatches(root2, phase, signed);
-};
-
-// src/phase/io/providers/allow.ts
-import { existsSync as existsSync4, renameSync } from "node:fs";
 
 // src/phase/providers/describe.ts
 var settingsHash = (settings) => {
@@ -873,30 +773,6 @@ var sees = (settings) => {
   const here = isLocalHost(settings) ? " (this computer)" : "";
   return `It will receive the phase docs and the diff, without files that look like secrets, at ${hostOf(settings)}${here}.`;
 };
-
-// src/phase/io/providers/files.ts
-var allowFile = (root2) => ppPath(root2, "approvals", "providers.json");
-var ledgerFile = (root2) => ppPath(root2, "runs", "outside-reviews.jsonl");
-var lockFile = (root2) => ppPath(root2, "runs", "outside-reviews.lock");
-
-// src/phase/io/providers/allowed.ts
-var isAllowed = (raw) => isRecord(raw) && isRecord(raw["providers"]);
-var readAllowed = (root2) => {
-  const raw = readSettings(allowFile(root2), null);
-  return isAllowed(raw) ? raw : { providers: {} };
-};
-var writeAllowed = (root2, record3) => writeJson(allowFile(root2), record3);
-var allowState = (root2, settings, name = settings.name) => {
-  const { providers: providers2 } = readAllowed(root2);
-  const key = String(name);
-  const record3 = Object.hasOwn(providers2, key) ? providers2[key] : void 0;
-  if (!record3) return "not allowed";
-  const hash2 = isRecord(record3) ? record3["hash"] : void 0;
-  return hash2 === settingsHash(settings) ? "allowed" : "changed since allowed";
-};
-
-// src/phase/io/providers/counts.ts
-import { join as join9, resolve as resolve4 } from "node:path";
 
 // src/phase/providers/ledger.ts
 var broken = (why, head) => ({
@@ -941,62 +817,6 @@ var sinceReset = (entries2, { phase, kind, provider }) => {
 };
 var lastAsked = (entries2, key, settings) => sinceReset(entries2, key).filter((entry2) => entry2["settings"] === settings).at(-1);
 var roundsUsed = (entries2, key) => sinceReset(entries2, key).length;
-
-// src/phase/io/providers/counts.ts
-var countsFile = (root2) => {
-  const folder = readGit(root2, ["rev-parse", "--git-common-dir"]);
-  return folder ? join9(resolve4(root2, folder), "phaseproof", "outside-rounds.json") : null;
-};
-var countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
-var askedKey = (key, { fingerprint, settings }) => `${countKey(key)}|${fingerprint}|${settings}`;
-var readCounts = (root2) => {
-  const file = countsFile(root2);
-  const raw = file ? readJson(file, {}) : {};
-  return { file, counts: isRecord(raw) ? raw : {} };
-};
-var askedIn = (counts) => isRecord(counts["asked"]) ? counts["asked"] : {};
-var gitCount = (root2, key) => Number(readCounts(root2).counts[countKey(key)]) || 0;
-var gitAsked = (root2, key, asked2) => Boolean(askedIn(readCounts(root2).counts)[askedKey(key, asked2)]);
-var bumpCount = (root2, key, asked2 = null) => {
-  const { file, counts } = readCounts(root2);
-  if (!file) return true;
-  return attempt(() => {
-    const count3 = (Number(counts[countKey(key)]) || 0) + 1;
-    const next2 = { ...counts, [countKey(key)]: count3 };
-    const known = asked2 && { asked: { ...askedIn(counts), [askedKey(key, asked2)]: true } };
-    writeJson(file, { ...next2, ...known });
-  }).ok;
-};
-var resetCounts = (root2, { phase, provider }) => {
-  const { file, counts } = readCounts(root2);
-  if (!file) return;
-  const isKept = (key) => {
-    if (!key.startsWith(`${phase}|`)) return true;
-    const asker = providerAsked(key.split("|")[2] ?? "");
-    return !(key.endsWith(`|${provider}`) || asker === provider);
-  };
-  const kept2 = (from) => Object.fromEntries(Object.entries(from).filter(([key]) => isKept(key)));
-  const rounds = Object.entries(kept2(counts)).filter(([key]) => key !== "asked");
-  writeJson(file, { ...Object.fromEntries(rounds), asked: kept2(askedIn(counts)) });
-};
-
-// src/phase/io/providers/ledger.ts
-import { appendFileSync, mkdirSync as mkdirSync2 } from "node:fs";
-import { dirname as dirname4 } from "node:path";
-var readLedger = (root2) => {
-  const lines3 = (readText(ledgerFile(root2)) ?? "").split("\n").filter(Boolean);
-  return readChain(lines3, readAllowed(root2)["ledger"] ?? { count: 0, head: "" });
-};
-var appendLedger = (root2, entry2) => {
-  const ledger = readLedger(root2);
-  if (!ledger.ok) throw new Error(ledger.why);
-  const line = JSON.stringify({ ...entry2, prev: ledger.head });
-  mkdirSync2(dirname4(ledgerFile(root2)), { recursive: true });
-  appendFileSync(ledgerFile(root2), `${line}
-`);
-  const anchor = { count: ledger.entries.length + 1, head: sha256(line) };
-  writeAllowed(root2, { ...readAllowed(root2), ledger: anchor });
-};
 
 // src/phase/providers/settings.ts
 var HTTP_TIMEOUT_MS = 3e5;
@@ -1170,154 +990,6 @@ var resolveProviders = (raw) => {
   };
 };
 
-// src/phase/io/providers/load.ts
-var loadProviders = (root2) => {
-  const raw = readSettings(ppPath(root2, "config.json"), {});
-  return resolveProviders(isRecord(raw) ? raw[CONFIG_KEYS.providers] : void 0);
-};
-var missing = (root2, provider, env) => {
-  if (provider.kind === "command") {
-    const program2 = provider.command[0] ?? "";
-    return resolveProgram(root2, program2, env) ? null : `${program2} not on PATH`;
-  }
-  return provider.keyEnv && !env[provider.keyEnv] ? `${provider.keyEnv} is not set` : null;
-};
-var providerRows = (root2, env = process.env) => Object.entries(loadProviders(root2).providers).map(([name, provider]) => {
-  const lack = missing(root2, provider, env);
-  return {
-    name,
-    kind: provider.kind,
-    where: where(provider),
-    state: allowState(root2, provider, name),
-    ready: lack ? `not ready: ${lack}` : "ready"
-  };
-});
-
-// src/phase/io/providers/writable.ts
-import { accessSync as accessSync2, constants as constants2, statSync as statSync3 } from "node:fs";
-import { dirname as dirname5 } from "node:path";
-var REASONS = {
-  EACCES: "is read-only for this user",
-  EPERM: "is read-only for this user",
-  EROFS: "is on a read-only disk",
-  EISDIR: "is a folder where a file should be",
-  ENOTDIR: "has a file where a folder should be"
-};
-var codeOf = (error) => isRecord(error) ? error["code"] : void 0;
-var reasonOf = (error) => {
-  const code = codeOf(error);
-  const message3 = isRecord(error) ? error["message"] : void 0;
-  return REASONS[String(code)] ?? `cannot be used (${code ?? message3})`;
-};
-var creatable = (folder) => {
-  const found2 = attempt(() => {
-    if (!statSync3(folder).isDirectory()) return "cannot be created: a file is in the way";
-    accessSync2(folder, constants2.W_OK | constants2.X_OK);
-    return null;
-  });
-  if (found2.ok) return found2.value;
-  const isLast = codeOf(found2.error) !== "ENOENT" || dirname5(folder) === folder;
-  return isLast ? reasonOf(found2.error) : creatable(dirname5(folder));
-};
-var unwritable = (file) => {
-  const found2 = attempt(() => {
-    if (statSync3(file).isDirectory()) return "is a folder where a file should be";
-    accessSync2(file, constants2.W_OK);
-    return null;
-  });
-  if (found2.ok) return found2.value;
-  return codeOf(found2.error) === "ENOENT" ? creatable(dirname5(file)) : reasonOf(found2.error);
-};
-var assertWritable = (root2, extra = []) => {
-  const files = [ledgerFile(root2), allowFile(root2), countsFile(root2), lockFile(root2), ...extra];
-  for (const file of files) {
-    if (!file) continue;
-    const why = unwritable(file);
-    if (why) throw new Error(`${file} ${why}, so nothing was sent. Fix that path, then try again`);
-  }
-};
-
-// src/phase/io/providers/allow.ts
-var chosen = (root2, name) => {
-  const { providers: providers2, problems } = loadProviders(root2);
-  const [own2] = problems.filter(
-    ({ key }) => key === `providers.${name}` || key.startsWith(`providers.${name}.`)
-  );
-  if (own2) throw new Error(`${own2.key} ${own2.message} (.phaseproof/config.json)`);
-  const provider = Object.hasOwn(providers2, name) ? providers2[name] : void 0;
-  if (provider) return provider;
-  const known = Object.keys(providers2).join(", ");
-  throw new Error(`${name} is not a provider. Known: ${known}`);
-};
-var programOf = (root2, name, asked2) => {
-  const { provider, env } = asked2;
-  if (provider.kind !== "command") return null;
-  const program2 = provider.command[0] ?? "";
-  const path = resolveProgram(root2, program2, env);
-  if (!path) throw new Error(`${program2} was not found on PATH, so ${name} cannot be allowed`);
-  if (/\.(cmd|bat)$/i.test(path)) {
-    throw new Error(
-      `${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`
-    );
-  }
-  return { path, resolved: realOf(path) };
-};
-var repairLedger = (root2) => {
-  if (readLedger(root2).ok) return;
-  if (existsSync4(ledgerFile(root2))) {
-    renameSync(ledgerFile(root2), `${ledgerFile(root2)}.damaged-${Date.now()}`);
-  }
-  writeAllowed(root2, { ...readAllowed(root2), ledger: { count: 0, head: "" } });
-};
-var keyLine = (provider) => {
-  if (provider.kind !== "http") return "Key: none; the tool uses its own sign-in.";
-  return provider.keyEnv ? `Key: read from the environment variable ${provider.keyEnv}, never written to a file.` : "Key: none needed.";
-};
-var warnings = (provider) => {
-  const isPlain2 = provider.kind === "http" && new URL(provider.baseUrl).protocol === "http:" && !isLocalHost(provider);
-  return isPlain2 ? ["Warning: this address is not encrypted, so the phase travels in clear text."] : [];
-};
-var report = (name, { provider, program: program2, phase }) => {
-  const runs = program2 && provider.kind === "command" ? `${program2.path} ${provider.command.slice(1).join(" ")}` : where(provider);
-  return [
-    ...warnings(provider),
-    `${name} allowed (${provider.kind}): ${runs}`,
-    keyLine(provider),
-    sees(provider),
-    `Its round count for phase ${phase} starts again. Undo with: phaseproof allow --remove ${name}`
-  ];
-};
-var record = (root2, name, granted) => {
-  const { provider, hash: hash2, program: program2, phase } = granted;
-  const allowed2 = readAllowed(root2);
-  const entry2 = {
-    settings: provider,
-    hash: hash2,
-    ...program2,
-    allowedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  writeAllowed(root2, { ...allowed2, providers: { ...allowed2.providers, [name]: entry2 } });
-  appendLedger(root2, { type: "reset", provider: name, phase });
-  resetCounts(root2, { phase, provider: name });
-};
-var allowProvider = (root2, name, env = process.env) => {
-  assertWritable(root2);
-  const provider = chosen(root2, name);
-  const program2 = programOf(root2, name, { provider, env });
-  const hash2 = settingsHash(provider);
-  const granted = { provider, hash: hash2, program: program2, phase: padPhase(currentPhase(root2)) };
-  repairLedger(root2);
-  record(root2, name, granted);
-  return report(name, granted);
-};
-var removeProvider = (root2, name) => {
-  const allowed2 = readAllowed(root2);
-  if (!Object.hasOwn(allowed2.providers, name)) throw new Error(`${name} is not allowed`);
-  const rest2 = Object.entries(allowed2.providers).filter(([other]) => other !== name);
-  writeAllowed(root2, { ...allowed2, providers: Object.fromEntries(rest2) });
-  return `${name} is no longer allowed`;
-};
-
 // src/phase/roles/table.ts
 var ROLES = [
   "researcher",
@@ -1364,22 +1036,46 @@ var PRESETS = {
   }
 };
 
-// src/phase/roles/signed.ts
-var signedRoles = (table2) => table2.map(({ role: role2, model, effort, outside: outside2, first: first2 }) => {
-  const others = outside2?.length ? [outside2.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
-  const row2 = [role2, model, effort, ...others];
-  if (!first2) return row2;
-  const reviewer = [first2.provider, first2.model, first2.settings];
-  return [...others.length > 0 ? row2 : [...row2, []], reviewer];
-});
-var isChoice = (row2) => isRecord(row2) && isOneOf(MODELS, row2["model"]) && isOneOf(EFFORTS, row2["effort"]);
-var signedRow = (approval, role2) => {
-  const rows3 = isRecord(approval) ? approval["roles"] : null;
-  if (!Array.isArray(rows3)) return null;
-  const row2 = rows3.find((entry2) => isRecord(entry2) && entry2["role"] === role2);
-  return isChoice(row2) ? row2 : null;
+// src/phase/roles/describe.ts
+var differsFromDefaults = (table2) => table2.filter(
+  (row2) => row2.model !== DEFAULTS[row2.role].model || row2.effort !== DEFAULTS[row2.role].effort
+);
+var describeRole = (row2) => `${row2.role} ${row2.model}/${row2.effort}`;
+var tier = (model) => MODELS.indexOf(model ?? "");
+var builderIn = (table2) => table2.find((row2) => row2.role === "builder");
+var weakReviewers = (table2) => {
+  const builder = tier(builderIn(table2)?.model);
+  return table2.filter(
+    (row2) => REVIEWERS.includes(row2.role) && !row2.first && tier(row2.model) < builder
+  );
 };
-var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
+var weakReviewerNote = (table2) => {
+  const weak = weakReviewers(table2);
+  if (weak.length === 0) return null;
+  const named3 = weak.map((row2) => `${row2.role} (${row2.model})`).join(", ");
+  return `${named3} ${weak.length === 1 ? "is" : "are"} on a lower tier than the builder (${builderIn(table2)?.model}). Allowed, but the reviewer then knows less than the model it checks.`;
+};
+var shown = (row2) => row2.first ? { ...row2, model: `${row2.first.provider} ${row2.first.model}`, effort: "fetched" } : row2;
+var formatRoles = (table2) => {
+  const header = { role: "role", model: "model", effort: "effort", source: "source" };
+  const rows3 = [header, ...table2.map(shown)];
+  const width = (key) => Math.max(...rows3.map((row2) => row2[key].length));
+  const widths = { role: width("role"), model: width("model"), effort: width("effort") };
+  const linesOf2 = (row2) => {
+    const cells = [
+      row2.role.padEnd(widths.role),
+      row2.model.padEnd(widths.model),
+      row2.effort.padEnd(widths.effort),
+      row2.source
+    ];
+    const others = (row2.outside ?? []).map((other) => {
+      const need = other.required ? "required" : "advisory";
+      return `${" ".repeat(widths.role)}  + ${other.provider} ${other.model}, ${need}`;
+    });
+    return [cells.join("  "), ...others];
+  };
+  return rows3.flatMap(linesOf2).join("\n");
+};
 
 // src/phase/roles/outside.ts
 var OUTSIDE_MODEL = /^[\w.:/@+-]{1,100}$/;
@@ -1538,33 +1234,449 @@ var resolveRoles = (raw, known) => {
   };
 };
 
+// src/phase/roles/signed.ts
+var signedRoles = (table2) => table2.map(({ role: role2, model, effort, outside: outside3, first: first2 }) => {
+  const others = outside3?.length ? [outside3.map((o) => [o.provider, o.model, o.required, o.settings])] : [];
+  const row2 = [role2, model, effort, ...others];
+  if (!first2) return row2;
+  const reviewer = [first2.provider, first2.model, first2.settings];
+  return [...others.length > 0 ? row2 : [...row2, []], reviewer];
+});
+var isChoice = (row2) => isRecord(row2) && isOneOf(MODELS, row2["model"]) && isOneOf(EFFORTS, row2["effort"]);
+var signedRow = (approval, role2) => {
+  const rows3 = isRecord(approval) ? approval["roles"] : null;
+  if (!Array.isArray(rows3)) return null;
+  const row2 = rows3.find((entry2) => isRecord(entry2) && entry2["role"] === role2);
+  return isChoice(row2) ? row2 : null;
+};
+var BEFORE_SIGNATURE = ["doc-reviewer", "design-reviewer"];
+
+// src/phase/io/host-record.ts
+import { existsSync } from "node:fs";
+var hostsFile = (root2) => ppPath(root2, "approvals", "hosts.json");
+var readHosts = (root2) => {
+  if (readText(hostsFile(root2)) === null) {
+    return { hosts: {}, damaged: existsSync(hostsFile(root2)) };
+  }
+  const raw = readSettings(hostsFile(root2), null);
+  const hosts2 = isRecord(raw) ? raw["hosts"] : null;
+  return isRecord(hosts2) ? { hosts: hosts2, damaged: false } : { hosts: {}, damaged: true };
+};
+var installedHosts = (root2) => Object.keys(readHosts(root2).hosts);
+var hostsOther = (root2) => {
+  const { hosts: hosts2, damaged } = readHosts(root2);
+  return damaged || Object.keys(hosts2).length > 0;
+};
+var isInstalledFile = (file) => isRecord(file) && typeof file["path"] === "string";
+var installedFiles = (record3) => {
+  const files = isRecord(record3) ? record3["files"] : null;
+  return Array.isArray(files) ? files.filter(isInstalledFile) : [];
+};
+
+// src/phase/io/locks.ts
+import { join as join4 } from "node:path";
+
+// src/phase/io/records.ts
+import { existsSync as existsSync2 } from "node:fs";
+import { resolve as resolve3 } from "node:path";
+var loadConfig = (root2) => parseConfig(readSettings(ppPath(root2, "config.json"), {}));
+var loadState = (root2) => readSettings(ppPath(root2, "state.json"), null);
+var currentPhase = (root2) => phaseOfState(loadState(root2));
+var loadApproval = (root2, phase) => parseApproval(readSettings(approvalFile(root2, phase), null));
+var isActive = (root2) => root2 ? existsSync2(ppPath(root2, "state.json")) : false;
+var findRoot = (start4) => {
+  if (!start4) return start4;
+  const full = resolve3(start4);
+  return [...foldersAbove(full), full].findLast(isActive) ?? start4;
+};
+
+// src/phase/io/locks.ts
+var MAX_LOCKED_BYTES = 16 * 1024 * 1024;
+var isTooLongToLock = (root2, path) => isOver(join4(root2, path), MAX_LOCKED_BYTES);
+var lockedDigest = (root2, path) => {
+  const relativePath = toProjectPath(root2, path);
+  if (!relativePath) return "outside";
+  if (isTooLongToLock(root2, relativePath)) return "too-large";
+  const read3 = () => sha256(toLf(readFile(join4(root2, relativePath))));
+  return readOrDefault(read3, "missing");
+};
+var changedLocked = (root2, phase) => {
+  const locked = lockedOf(loadApproval(root2, phase));
+  if (!locked) return [];
+  return Object.keys(locked).filter((path) => locked[path] !== lockedDigest(root2, path)).sort();
+};
+
+// src/phase/io/plugin-files.ts
+import { existsSync as existsSync3 } from "node:fs";
+import { dirname as dirname3, join as join5, sep as sep2 } from "node:path";
+import { fileURLToPath } from "node:url";
+var PLUGIN_MARK = ".claude-plugin";
+var foldersUp = (dir) => {
+  const parent = dirname3(dir);
+  return parent === dir ? [dir] : [dir, ...foldersUp(parent)];
+};
+var findPluginRoot = (file) => {
+  const up2 = foldersUp(dirname3(file));
+  const marked2 = up2.find((dir) => existsSync3(join5(dir, PLUGIN_MARK)));
+  return join5(marked2 ?? up2[1] ?? dirname3(file), sep2);
+};
+var PLUGIN_ROOT = findPluginRoot(fileURLToPath(import.meta.url));
+var pluginFile = (...parts) => join5(PLUGIN_ROOT, ...parts);
+
+// src/phase/io/scope.ts
+import { readdirSync as readdirSync3 } from "node:fs";
+import { join as join8 } from "node:path";
+
+// src/phase/io/documents.ts
+import { join as join6 } from "node:path";
+var MAX_DOCUMENT_BYTES = 1e7;
+var documentText = (file) => isOver(file, MAX_DOCUMENT_BYTES) ? "" : readText(file) ?? "";
+var longDocument = (folder) => SCOPE_FILES.find((name) => isOver(join6(folder, name), MAX_DOCUMENT_BYTES)) ?? null;
+
+// src/phase/io/sim.ts
+import { lstatSync as lstatSync3, readdirSync as readdirSync2, readFileSync as readFileSync2, readlinkSync as readlinkSync2 } from "node:fs";
+import { join as join7 } from "node:path";
+var MAX_FILES = 1e3;
+var MAX_BYTES = 16 * 1024 * 1024;
+var FOLDER = null;
+var contentDigest = (file, found2) => {
+  const bytes = readFileSync2(file);
+  const content = bytes.includes(0) ? bytes : toLf(bytes.toString("utf8"));
+  return `${found2.nlink > 1 ? "hardlink:" : ""}${sha256(content)}`;
+};
+var entryDigest = (file) => {
+  const found2 = lstatSync3(file);
+  if (found2.isSymbolicLink()) return `link:${sha256(readlinkSync2(file))}`;
+  if (found2.isDirectory()) return FOLDER;
+  if (!found2.isFile()) return "not-a-file";
+  return found2.size > MAX_BYTES ? `too-large:${found2.size}` : contentDigest(file, found2);
+};
+var walk = (state, folder) => {
+  const names2 = readOrDefault(() => readdirSync2(join7(state.root, folder)).sort(), []);
+  for (const name of names2) {
+    const path = `${folder}/${name}`;
+    state.seen.push(path);
+    if (state.seen.length > MAX_FILES) {
+      state.digests.set(`${SIM_DIR}/...`, "too-many");
+      return;
+    }
+    const digest = readOrDefault(() => entryDigest(join7(state.root, path)), "unreadable");
+    if (digest === FOLDER) walk(state, path);
+    else state.digests.set(path, digest);
+  }
+};
+var simDigests = (root2) => {
+  const state = { root: root2, digests: /* @__PURE__ */ new Map(), seen: [] };
+  const isLink = readOrDefault(() => lstatSync3(join7(root2, SIM_DIR)).isSymbolicLink(), null);
+  if (isLink) state.digests.set(SIM_DIR, "link");
+  if (isLink === false) walk(state, SIM_DIR);
+  return Object.fromEntries(state.digests);
+};
+var changedSim = (root2, phase) => {
+  const signed = signedSimOf(loadApproval(root2, phase));
+  if (!signed) return [];
+  const now2 = simDigests(root2);
+  return [.../* @__PURE__ */ new Set([...Object.keys(signed), ...Object.keys(now2)])].filter((path) => signed[path] !== now2[path]).sort();
+};
+
+// src/phase/io/scope.ts
+var phaseDirs = (root2, phase) => {
+  const base2 = join8(root2, "phases");
+  if (!isDirectory(base2)) return [];
+  return readdirSync3(base2).sort().filter((name) => name === `phase-${phase}` || name.startsWith(`phase-${phase}-`)).map((name) => join8(base2, name)).filter(isDirectory);
+};
+var phaseDir = (root2, phase) => phaseDirs(root2, phase)[0] ?? null;
+var scopeText = (root2, phase) => {
+  const folder = phaseDir(root2, phase);
+  return folder ? documentText(join8(folder, "scope.md")) : "";
+};
+var gateRuns = (root2, phase) => scopeCommands(scopeText(root2, phase), SCOPE_LINES.gateRuns);
+var scopeBudget = (root2, phase) => budgetOf(scopeField(scopeText(root2, phase), SCOPE_LINES.budget) ?? "");
+var lockedTests = (root2, phase) => [...new Set(scopeList(scopeText(root2, phase), SCOPE_LINES.lockedTests))].sort();
+var lockedDigests = (root2, phase) => Object.fromEntries(lockedTests(root2, phase).map((path) => [path, lockedDigest(root2, path)]));
+var proofRequired = (root2, phase) => {
+  const value2 = scopeField(scopeText(root2, phase), SCOPE_LINES.proof) ?? "";
+  return value2.toLowerCase() === "required";
+};
+var signedParts = (root2, phase) => {
+  const folder = phaseDir(root2, phase);
+  if (!folder || longDocument(folder) !== null) return null;
+  return {
+    docs: SCOPE_FILES.map((name) => ({ name, text: documentText(join8(folder, name)) })),
+    locked: lockedTests(root2, phase).map((path) => ({ path, digest: lockedDigest(root2, path) })),
+    sim: proofRequired(root2, phase) ? simDigests(root2) : null
+  };
+};
+var scopeHashes = (root2, phase) => {
+  const signed = signedParts(root2, phase);
+  return signed && scopeHashesOf(signed);
+};
+var scopeHash = (root2, phase) => scopeHashes(root2, phase)?.folded ?? null;
+var scopeMatches = (root2, phase, hash2) => {
+  const now2 = scopeHashes(root2, phase);
+  return hash2 === now2?.folded || hash2 === now2?.raw;
+};
+var scopeChanged = (root2, phase) => {
+  const signed = loadApproval(root2, phase)?.scopeHash;
+  return Boolean(signed) && !scopeMatches(root2, phase, signed);
+};
+
+// src/phase/io/providers/allow.ts
+import { existsSync as existsSync4, renameSync } from "node:fs";
+
+// src/phase/io/providers/files.ts
+var allowFile = (root2) => ppPath(root2, "approvals", "providers.json");
+var ledgerFile = (root2) => ppPath(root2, "runs", "outside-reviews.jsonl");
+var lockFile = (root2) => ppPath(root2, "runs", "outside-reviews.lock");
+
+// src/phase/io/providers/allowed.ts
+var isAllowed = (raw) => isRecord(raw) && isRecord(raw["providers"]);
+var readAllowed = (root2) => {
+  const raw = readSettings(allowFile(root2), null);
+  return isAllowed(raw) ? raw : { providers: {} };
+};
+var writeAllowed = (root2, record3) => writeJson(allowFile(root2), record3);
+var allowState = (root2, settings, name = settings.name) => {
+  const { providers: providers2 } = readAllowed(root2);
+  const key = String(name);
+  const record3 = Object.hasOwn(providers2, key) ? providers2[key] : void 0;
+  if (!record3) return "not allowed";
+  const hash2 = isRecord(record3) ? record3["hash"] : void 0;
+  return hash2 === settingsHash(settings) ? "allowed" : "changed since allowed";
+};
+
+// src/phase/io/providers/counts.ts
+import { join as join9, resolve as resolve4 } from "node:path";
+var countsFile = (root2) => {
+  const folder = readGit(root2, ["rev-parse", "--git-common-dir"]);
+  return folder ? join9(resolve4(root2, folder), "phaseproof", "outside-rounds.json") : null;
+};
+var countKey = ({ phase, kind, provider }) => `${phase}|${kind}|${provider}`;
+var askedKey = (key, { fingerprint, settings }) => `${countKey(key)}|${fingerprint}|${settings}`;
+var readCounts = (root2) => {
+  const file = countsFile(root2);
+  const raw = file ? readJson(file, {}) : {};
+  return { file, counts: isRecord(raw) ? raw : {} };
+};
+var askedIn = (counts) => isRecord(counts["asked"]) ? counts["asked"] : {};
+var gitCount = (root2, key) => Number(readCounts(root2).counts[countKey(key)]) || 0;
+var gitAsked = (root2, key, asked2) => Boolean(askedIn(readCounts(root2).counts)[askedKey(key, asked2)]);
+var bumpCount = (root2, key, asked2 = null) => {
+  const { file, counts } = readCounts(root2);
+  if (!file) return true;
+  return attempt(() => {
+    const count3 = (Number(counts[countKey(key)]) || 0) + 1;
+    const next2 = { ...counts, [countKey(key)]: count3 };
+    const known = asked2 && { asked: { ...askedIn(counts), [askedKey(key, asked2)]: true } };
+    writeJson(file, { ...next2, ...known });
+  }).ok;
+};
+var resetCounts = (root2, { phase, provider }) => {
+  const { file, counts } = readCounts(root2);
+  if (!file) return;
+  const isKept = (key) => {
+    if (!key.startsWith(`${phase}|`)) return true;
+    const asker = providerAsked(key.split("|")[2] ?? "");
+    return !(key.endsWith(`|${provider}`) || asker === provider);
+  };
+  const kept2 = (from) => Object.fromEntries(Object.entries(from).filter(([key]) => isKept(key)));
+  const rounds = Object.entries(kept2(counts)).filter(([key]) => key !== "asked");
+  writeJson(file, { ...Object.fromEntries(rounds), asked: kept2(askedIn(counts)) });
+};
+
+// src/phase/io/providers/ledger.ts
+import { appendFileSync, mkdirSync as mkdirSync2 } from "node:fs";
+import { dirname as dirname4 } from "node:path";
+var readLedger = (root2) => {
+  const lines3 = (readText(ledgerFile(root2)) ?? "").split("\n").filter(Boolean);
+  return readChain(lines3, readAllowed(root2)["ledger"] ?? { count: 0, head: "" });
+};
+var appendLedger = (root2, entry2) => {
+  const ledger = readLedger(root2);
+  if (!ledger.ok) throw new Error(ledger.why);
+  const line = JSON.stringify({ ...entry2, prev: ledger.head });
+  mkdirSync2(dirname4(ledgerFile(root2)), { recursive: true });
+  appendFileSync(ledgerFile(root2), `${line}
+`);
+  const anchor = { count: ledger.entries.length + 1, head: sha256(line) };
+  writeAllowed(root2, { ...readAllowed(root2), ledger: anchor });
+};
+
+// src/phase/io/providers/load.ts
+var loadProviders = (root2) => {
+  const raw = readSettings(ppPath(root2, "config.json"), {});
+  return resolveProviders(isRecord(raw) ? raw[CONFIG_KEYS.providers] : void 0);
+};
+var missing = (root2, provider, env) => {
+  if (provider.kind === "command") {
+    const program2 = provider.command[0] ?? "";
+    return resolveProgram(root2, program2, env) ? null : `${program2} not on PATH`;
+  }
+  return provider.keyEnv && !env[provider.keyEnv] ? `${provider.keyEnv} is not set` : null;
+};
+var providerRows = (root2, env = process.env) => Object.entries(loadProviders(root2).providers).map(([name, provider]) => {
+  const lack = missing(root2, provider, env);
+  return {
+    name,
+    kind: provider.kind,
+    where: where(provider),
+    state: allowState(root2, provider, name),
+    ready: lack ? `not ready: ${lack}` : "ready"
+  };
+});
+
+// src/phase/io/providers/writable.ts
+import { accessSync as accessSync2, constants as constants2, statSync as statSync3 } from "node:fs";
+import { dirname as dirname5 } from "node:path";
+var REASONS = {
+  EACCES: "is read-only for this user",
+  EPERM: "is read-only for this user",
+  EROFS: "is on a read-only disk",
+  EISDIR: "is a folder where a file should be",
+  ENOTDIR: "has a file where a folder should be"
+};
+var codeOf = (error) => isRecord(error) ? error["code"] : void 0;
+var reasonOf = (error) => {
+  const code = codeOf(error);
+  const message3 = isRecord(error) ? error["message"] : void 0;
+  return REASONS[String(code)] ?? `cannot be used (${code ?? message3})`;
+};
+var creatable = (folder) => {
+  const found2 = attempt(() => {
+    if (!statSync3(folder).isDirectory()) return "cannot be created: a file is in the way";
+    accessSync2(folder, constants2.W_OK | constants2.X_OK);
+    return null;
+  });
+  if (found2.ok) return found2.value;
+  const isLast = codeOf(found2.error) !== "ENOENT" || dirname5(folder) === folder;
+  return isLast ? reasonOf(found2.error) : creatable(dirname5(folder));
+};
+var unwritable = (file) => {
+  const found2 = attempt(() => {
+    if (statSync3(file).isDirectory()) return "is a folder where a file should be";
+    accessSync2(file, constants2.W_OK);
+    return null;
+  });
+  if (found2.ok) return found2.value;
+  return codeOf(found2.error) === "ENOENT" ? creatable(dirname5(file)) : reasonOf(found2.error);
+};
+var assertWritable = (root2, extra = []) => {
+  const files = [ledgerFile(root2), allowFile(root2), countsFile(root2), lockFile(root2), ...extra];
+  for (const file of files) {
+    if (!file) continue;
+    const why = unwritable(file);
+    if (why) throw new Error(`${file} ${why}, so nothing was sent. Fix that path, then try again`);
+  }
+};
+
+// src/phase/io/providers/allow.ts
+var chosen = (root2, name) => {
+  const { providers: providers2, problems } = loadProviders(root2);
+  const [own2] = problems.filter(
+    ({ key }) => key === `providers.${name}` || key.startsWith(`providers.${name}.`)
+  );
+  if (own2) throw new Error(`${own2.key} ${own2.message} (.phaseproof/config.json)`);
+  const provider = Object.hasOwn(providers2, name) ? providers2[name] : void 0;
+  if (provider) return provider;
+  const known = Object.keys(providers2).join(", ");
+  throw new Error(`${name} is not a provider. Known: ${known}`);
+};
+var programOf = (root2, name, asked2) => {
+  const { provider, env } = asked2;
+  if (provider.kind !== "command") return null;
+  const program2 = provider.command[0] ?? "";
+  const path = resolveProgram(root2, program2, env);
+  if (!path) throw new Error(`${program2} was not found on PATH, so ${name} cannot be allowed`);
+  if (/\.(cmd|bat)$/i.test(path)) {
+    throw new Error(
+      `${path} is a .cmd or .bat file, which phaseproof does not run. Point the provider's command at the .exe, or at node and the script`
+    );
+  }
+  return { path, resolved: realOf(path) };
+};
+var repairLedger = (root2) => {
+  if (readLedger(root2).ok) return;
+  if (existsSync4(ledgerFile(root2))) {
+    renameSync(ledgerFile(root2), `${ledgerFile(root2)}.damaged-${Date.now()}`);
+  }
+  writeAllowed(root2, { ...readAllowed(root2), ledger: { count: 0, head: "" } });
+};
+var keyLine = (provider) => {
+  if (provider.kind !== "http") return "Key: none; the tool uses its own sign-in.";
+  return provider.keyEnv ? `Key: read from the environment variable ${provider.keyEnv}, never written to a file.` : "Key: none needed.";
+};
+var warnings = (provider) => {
+  const isPlain2 = provider.kind === "http" && new URL(provider.baseUrl).protocol === "http:" && !isLocalHost(provider);
+  return isPlain2 ? ["Warning: this address is not encrypted, so the phase travels in clear text."] : [];
+};
+var report = (name, { provider, program: program2, phase }) => {
+  const runs = program2 && provider.kind === "command" ? `${program2.path} ${provider.command.slice(1).join(" ")}` : where(provider);
+  return [
+    ...warnings(provider),
+    `${name} allowed (${provider.kind}): ${runs}`,
+    keyLine(provider),
+    sees(provider),
+    `Its round count for phase ${phase} starts again. Undo with: phaseproof allow --remove ${name}`
+  ];
+};
+var record = (root2, name, granted) => {
+  const { provider, hash: hash2, program: program2, phase } = granted;
+  const allowed2 = readAllowed(root2);
+  const entry2 = {
+    settings: provider,
+    hash: hash2,
+    ...program2,
+    allowedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  writeAllowed(root2, { ...allowed2, providers: { ...allowed2.providers, [name]: entry2 } });
+  appendLedger(root2, { type: "reset", provider: name, phase });
+  resetCounts(root2, { phase, provider: name });
+};
+var allowProvider = (root2, name, env = process.env) => {
+  assertWritable(root2);
+  const provider = chosen(root2, name);
+  const program2 = programOf(root2, name, { provider, env });
+  const hash2 = settingsHash(provider);
+  const granted = { provider, hash: hash2, program: program2, phase: padPhase(currentPhase(root2)) };
+  repairLedger(root2);
+  record(root2, name, granted);
+  return report(name, granted);
+};
+var removeProvider = (root2, name) => {
+  const allowed2 = readAllowed(root2);
+  if (!Object.hasOwn(allowed2.providers, name)) throw new Error(`${name} is not allowed`);
+  const rest2 = Object.entries(allowed2.providers).filter(([other]) => other !== name);
+  writeAllowed(root2, { ...allowed2, providers: Object.fromEntries(rest2) });
+  return `${name} is no longer allowed`;
+};
+
 // src/phase/roles/assemble.ts
 var hashFor = (providers2, name) => {
   const provider = providers2[name];
   return provider ? settingsHash(provider) : null;
 };
 var signedIn = (row2, providers2, all) => {
-  const outside2 = all.filter((other) => other.role === row2.role);
+  const outside3 = all.filter((other) => other.role === row2.role);
   const first2 = row2.first && {
     ...row2.first,
     settings: hashFor(providers2, row2.first.provider)
   };
-  return { ...row2, ...first2 ? { first: first2 } : {}, ...outside2.length ? { outside: outside2 } : {} };
+  return { ...row2, ...first2 ? { first: first2 } : {}, ...outside3.length ? { outside: outside3 } : {} };
 };
 var assembleRoles = (section, loaded) => {
   const { providers: providers2 } = loaded;
   const raw = section.present ? section.raw : void 0;
   const resolved = resolveRoles(raw, Object.keys(providers2));
-  const outside2 = resolved.outside.map((other) => ({
+  const outside3 = resolved.outside.map((other) => ({
     ...other,
     settings: hashFor(providers2, other.provider)
   }));
-  const table2 = resolved.table.map((row2) => signedIn(row2, providers2, outside2));
-  const usesProviders = outside2.length > 0 || table2.some((row2) => row2.first);
+  const table2 = resolved.table.map((row2) => signedIn(row2, providers2, outside3));
+  const usesProviders = outside3.length > 0 || table2.some((row2) => row2.first);
   return {
     present: section.present,
     table: table2,
-    outside: outside2,
+    outside: outside3,
     problems: [...resolved.problems, ...usesProviders ? loaded.problems : []]
   };
 };
@@ -1660,99 +1772,174 @@ var reviewRole = (root2, kind) => {
 };
 var firstEntry = (root2, kind) => reviewRole(root2, kind)?.first ?? null;
 
-// src/phase/documents.ts
-var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
-var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
+// src/reviews/io/facts.ts
+import { readdirSync as readdirSync4, statSync as statSync4 } from "node:fs";
+import { join as join10 } from "node:path";
 
-// src/phase/glob.ts
-var partMatches = (pattern, part2) => {
-  const [first2 = "", ...rest2] = pattern.split("*");
-  const last = rest2.at(-1);
-  if (last === void 0) return part2 === first2;
-  const end = part2.length - last.length;
-  if (!part2.startsWith(first2) || !part2.endsWith(last) || end < first2.length) return false;
-  const between2 = part2.slice(0, end);
-  const reached = rest2.slice(0, -1).reduce((from, piece) => {
-    const at4 = from < 0 ? -1 : between2.indexOf(piece, from);
-    return at4 < 0 ? -1 : at4 + piece.length;
-  }, first2.length);
-  return reached >= 0;
-};
-var step = (parts, reached, pattern) => {
-  if (pattern !== "**") {
-    return reached.map((_, count3) => {
-      const part2 = parts[count3 - 1];
-      return Boolean(reached[count3 - 1]) && part2 !== void 0 && partMatches(pattern, part2);
-    });
-  }
-  const first2 = reached.indexOf(true);
-  return reached.map((_, count3) => first2 >= 0 && count3 >= first2);
-};
-var globMatches = (pattern, path) => {
-  const wanted = foldName(pattern);
-  const found2 = foldName(path);
-  if (wanted.endsWith("/")) return found2.startsWith(wanted);
-  if (!wanted.includes("*")) return found2 === wanted;
-  const parts = found2.split("/");
-  const nothing2 = [true, ...parts.map(() => false)];
-  const reached = wanted.split("/").map((part2) => /^\*{2,}$/.test(part2) ? "**" : part2.replace(/\*+/g, "*")).reduce((before, part2) => step(parts, before, part2), nothing2);
-  return reached[parts.length] === true;
-};
-
-// src/phase/hosts.ts
-var HOST_NAMES = ["codex", "copilot", "gemini", "antigravity"];
-var HOST_PLACES = {
-  codex: { path: ".codex/hooks.json", at: ["hooks"], event: "PreToolUse" },
-  copilot: {
-    path: ".github/hooks/phaseproof.json",
-    at: ["hooks"],
-    base: { version: 1 },
-    event: "preToolUse"
-  },
-  gemini: { path: ".gemini/settings.json", at: ["hooks"], event: "BeforeTool" },
-  antigravity: { path: ".agents/hooks.json", at: ["phaseproof"], event: "PreToolUse" }
-};
-
-// src/phase/roles/describe.ts
-var differsFromDefaults = (table2) => table2.filter(
-  (row2) => row2.model !== DEFAULTS[row2.role].model || row2.effort !== DEFAULTS[row2.role].effort
+// src/reviews/facts.ts
+var LEARNINGS = "docs/learnings.md";
+var ADR_LINE = "Applies to";
+var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
+var BULLET2 = /^\s*(?:[-*+]|\d+[.)])\s+/;
+var APPLIES = "(applies to:";
+var MAX_PATTERN = 200;
+var TEXT_MAX = 250;
+var clip = (text, max) => text.length > max ? `${text.slice(0, max - 3)}...` : text;
+var patternsOf = (list) => list.split(",").map((pattern2) => pattern2.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter(
+  (pattern2) => pattern2 && pattern2.length <= MAX_PATTERN && pattern2.toLowerCase() !== "none"
 );
-var describeRole = (row2) => `${row2.role} ${row2.model}/${row2.effort}`;
-var tier = (model) => MODELS.indexOf(model ?? "");
-var builderIn = (table2) => table2.find((row2) => row2.role === "builder");
-var weakReviewers = (table2) => {
-  const builder = tier(builderIn(table2)?.model);
-  return table2.filter(
-    (row2) => REVIEWERS.includes(row2.role) && !row2.first && tier(row2.model) < builder
-  );
+var learning = (line) => {
+  const end = line.trimEnd();
+  if (!end.endsWith(")")) return null;
+  const at4 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
+  if (at4 === void 0) return null;
+  const head = BULLET2.exec(end.slice(0, at4));
+  if (!head) return null;
+  const text = end.slice(head[0].length, at4).trim();
+  return text ? { text, list: end.slice(at4 + APPLIES.length, -1) } : null;
 };
-var weakReviewerNote = (table2) => {
-  const weak = weakReviewers(table2);
-  if (weak.length === 0) return null;
-  const named3 = weak.map((row2) => `${row2.role} (${row2.model})`).join(", ");
-  return `${named3} ${weak.length === 1 ? "is" : "are"} on a lower tier than the builder (${builderIn(table2)?.model}). Allowed, but the reviewer then knows less than the model it checks.`;
+var withId = (fact, body = fact.text) => {
+  const whole = `${fact.source}
+${body}
+${fact.patterns.join(",")}`;
+  return { ...fact, id: sha256(whole).slice(0, 10) };
 };
-var shown = (row2) => row2.first ? { ...row2, model: `${row2.first.provider} ${row2.first.model}`, effort: "fetched" } : row2;
-var formatRoles = (table2) => {
-  const header = { role: "role", model: "model", effort: "effort", source: "source" };
-  const rows3 = [header, ...table2.map(shown)];
-  const width = (key) => Math.max(...rows3.map((row2) => row2[key].length));
-  const widths = { role: width("role"), model: width("model"), effort: width("effort") };
-  const linesOf2 = (row2) => {
-    const cells = [
-      row2.role.padEnd(widths.role),
-      row2.model.padEnd(widths.model),
-      row2.effort.padEnd(widths.effort),
-      row2.source
-    ];
-    const others = (row2.outside ?? []).map((other) => {
-      const need = other.required ? "required" : "advisory";
-      return `${" ".repeat(widths.role)}  + ${other.provider} ${other.model}, ${need}`;
-    });
-    return [cells.join("  "), ...others];
+var learned = (source, lines3) => lines3.flatMap((line, index) => {
+  const found2 = learning(line);
+  const patterns = found2 ? patternsOf(found2.list) : [];
+  if (!found2 || !patterns.length) return [];
+  return [withId({ source, line: index + 1, text: found2.text, patterns })];
+});
+var decided = (source, lines3) => {
+  const at4 = lines3.findIndex((line) => ADR_APPLIES.test(line));
+  const patterns = patternsOf(ADR_APPLIES.exec(lines3[at4] ?? "")?.[1] ?? "");
+  if (!patterns.length) return [];
+  const heading3 = lines3.find((line) => /^#\s+\S/.test(line)) ?? source;
+  const text = `decision: ${heading3.replace(/^#\s+/, "")}. Read it before changing this file`;
+  return [withId({ source, line: at4 + 1, text, patterns }, lines3.join("\n"))];
+};
+var factsIn = (source, text) => {
+  const lines3 = text.replace(/\r/g, "").split("\n");
+  return source === LEARNINGS ? learned(source, lines3) : decided(source, lines3);
+};
+var isAbout = (fact, path) => fact.patterns.some((pattern2) => globMatches(pattern2, path));
+var specificity = (fact, path) => fact.patterns.filter((pattern2) => globMatches(pattern2, path)).map((pattern2) => (pattern2.split("*")[0] ?? "").length).reduce((longest, length) => Math.max(longest, length), 0);
+var about = (facts4, path) => facts4.filter((fact) => isAbout(fact, path)).sort((first2, second) => specificity(second, path) - specificity(first2, path));
+var covering = (facts4, paths2) => facts4.filter((fact) => paths2.some((path) => isAbout(fact, path)));
+var describe2 = (fact, checked3) => `- [${fact.id}] ${fact.source}:${fact.line} ${clip(fact.text, TEXT_MAX)} (${checked3})`;
+
+// src/reviews/rulings.ts
+var RULING = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[^\s:]+:\d+[ \t]*[-–—:]+[ \t]*|(?:[-–—:][ \t]*)*)(holds|broken|outdated)\b(?![ \t]*\|)/i;
+var ANY_ID = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\]/i;
+var DEPENDENT = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[-–—:][ \t]*)*(holds|broken)(?=$|[\s–—(]|[-.,:;!](?:\s|$))(?![ \t]*[|/][ \t]*(?:holds|broken)\b)/i;
+var TITLES = {
+  facts: /^(?:#{1,6}\s+)?facts\b[^a-z]*$/i,
+  dependents: /^(?:#{1,6}\s+)?dependents\b[^a-z]*$/i
+};
+var GIVEN = /\((?:not checked by a gate yet|checked at the phase \d+ gate)\)\s*$/i;
+var TEMPLATE = /\b(?:holds|broken|outdated)\s*[|/]\s*(?:holds|broken|outdated)\b/i;
+var WORDS = ["broken", "outdated", "holds"];
+var isClosed = (level, hashes) => hashes !== void 0 && level !== null && (level === 0 || hashes <= level);
+var levelAfter = (title, level, line) => {
+  const hashes = /^(#{1,6})\s/.exec(line)?.[1]?.length;
+  const other = title === "facts" ? "dependents" : "facts";
+  if (TITLES[title].test(line.trim())) return hashes ?? 0;
+  return TITLES[other].test(line.trim()) || isClosed(level, hashes) ? null : level;
+};
+var sectionLines = (review2, title) => {
+  const before = { level: null, lines: [] };
+  const text = String(review2 ?? "").replace(/\r/g, "");
+  return text.split("\n").reduce(({ level, lines: lines3 }, raw) => {
+    const line = raw.replace(/\*\*|`/g, "");
+    const next2 = levelAfter(title, level, line);
+    if (next2 !== null) lines3.push(line);
+    return { level: next2, lines: lines3 };
+  }, before).lines;
+};
+var saidOn = (line, rest2) => {
+  if (TEMPLATE.test(rest2)) return void 0;
+  if (/\bbroken\b/i.test(rest2)) return "broken";
+  const word = RULING.exec(line)?.[2]?.toLowerCase();
+  return WORDS.find((known) => known === word);
+};
+var rulingOn = (line) => {
+  const found2 = ANY_ID.exec(line);
+  if (!found2 || GIVEN.test(line)) return [];
+  const said = saidOn(line, line.slice(found2[0].length));
+  return said ? [[(found2[1] ?? "").toLowerCase(), said]] : [];
+};
+var rulings = (review2) => {
+  const worst = /* @__PURE__ */ new Map();
+  for (const [id, said] of sectionLines(review2, "facts").flatMap(rulingOn)) {
+    const before = worst.get(id);
+    if (!before || WORDS.indexOf(said) < WORDS.indexOf(before)) worst.set(id, said);
+  }
+  return worst;
+};
+var brokenRulings = (review2) => [...rulings(review2)].filter(([, said]) => said === "broken").map(([id]) => id);
+var dependentRulings = (review2) => {
+  const worst = /* @__PURE__ */ new Map();
+  for (const line of sectionLines(review2, "dependents")) {
+    const [, id, word] = DEPENDENT.exec(line) ?? [];
+    if (!id || !word) continue;
+    const said = word.toLowerCase() === "broken" ? "broken" : "holds";
+    if (said === "broken" || !worst.has(id.toLowerCase())) worst.set(id.toLowerCase(), said);
+  }
+  return worst;
+};
+var judge = (facts4, bound, review2) => {
+  const said = rulings(review2);
+  return {
+    holds: bound.filter((fact) => said.get(fact.id) === "holds"),
+    broken: facts4.filter((fact) => said.get(fact.id) === "broken"),
+    outdated: bound.filter((fact) => said.get(fact.id) === "outdated"),
+    unruled: bound.filter((fact) => !said.has(fact.id))
   };
-  return rows3.flatMap(linesOf2).join("\n");
 };
+
+// src/reviews/io/facts.ts
+var MAX_SOURCE = 256 * 1024;
+var recordFile = (root2) => ppPath(root2, "runs", "facts.json");
+var readSource = (root2, path) => {
+  const file = join10(root2, path);
+  const isSmall = readOrDefault(() => statSync4(file).size <= MAX_SOURCE, false);
+  return isSmall ? readText(file) : null;
+};
+var decisions = (root2) => readOrDefault(
+  () => readdirSync4(join10(root2, "docs", "decisions")).filter((name) => name.toLowerCase().endsWith(".md")).sort().map((name) => `docs/decisions/${name}`),
+  []
+);
+var loadFacts = (root2) => [LEARNINGS, ...decisions(root2)].flatMap((source) => {
+  const text = readSource(root2, source);
+  return text ? factsIn(source, text) : [];
+});
+var factsFor = (root2, path, facts4 = loadFacts(root2)) => about(facts4, path);
+var factsCovering = (root2, paths2, facts4 = loadFacts(root2)) => covering(facts4, paths2);
+var recorded = (root2) => readJson(recordFile(root2), {});
+var checkedAt = (root2, fact) => {
+  const record3 = recorded(root2);
+  const entry2 = isRecord(record3) ? record3[fact.id] : void 0;
+  const phase = isRecord(entry2) ? entry2["phase"] : void 0;
+  return typeof phase === "string" ? `checked at the phase ${phase} gate` : "not checked by a gate yet";
+};
+var describeFact = (root2, fact) => describe2(fact, checkedAt(root2, fact));
+var judgeFacts = (root2, paths2, review2) => {
+  const facts4 = loadFacts(root2);
+  return judge(facts4, covering(facts4, paths2), review2);
+};
+var confirmFacts = (root2, phase, facts4) => {
+  if (!facts4.length) return 0;
+  const held2 = recorded(root2);
+  const record3 = isRecord(held2) ? held2 : {};
+  const at4 = (/* @__PURE__ */ new Date()).toISOString();
+  const entries2 = facts4.map(({ id, source, line }) => [id, { phase, at: at4, source, line }]);
+  writeJson(recordFile(root2), { ...record3, ...Object.fromEntries(entries2) });
+  return facts4.length;
+};
+
+// src/gate/io/budget.ts
+import { lstatSync as lstatSync4, readFileSync as readFileSync3 } from "node:fs";
+import { join as join11 } from "node:path";
 
 // src/gate/budget.ts
 var countsForBudget = (relativePath, docPaths) => relativePath !== ".phaseproof" && !relativePath.startsWith(".phaseproof/") && !isDoc(relativePath, docPaths);
@@ -1840,7 +2027,7 @@ var TEST_GLOBS = [
   "**/*IT.*",
   "**/*.rs"
 ];
-var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
+var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern2) => pattern2.test(path));
 var BESIDE_TESTS = /(^|\/)(test|tests|__tests__|fixtures|fixture|__fixtures__|__snapshots__|testdata|__mocks__)\//;
 var isTestOrBesideTests = (path) => isTestFile(path) || BESIDE_TESTS.test(path);
 
@@ -1881,10 +2068,10 @@ var SKIPS = {
   cs: [/\[\s*(Ignore|Explicit)\b/, /\bSkip\s*=\s*"/],
   swift: [/\bXCTSkip\w*\s*\(/, /@Test\s*\([^)@]*(?:@(?!Test\s*\()[^)@]*)*\.disabled/]
 };
-var languageOf = (path) => LANGUAGES.find(([pattern]) => pattern.test(path))?.[1] ?? null;
+var languageOf = (path) => LANGUAGES.find(([pattern2]) => pattern2.test(path))?.[1] ?? null;
 var isSkipLine = (path, line) => {
   const language = languageOf(path);
-  return language !== null && SKIPS[language].some((pattern) => pattern.test(line));
+  return language !== null && SKIPS[language].some((pattern2) => pattern2.test(line));
 };
 var isWatched = (path) => isTestFile(path) || languageOf(path) === "rs";
 
@@ -1969,7 +2156,7 @@ var measure = (root2, base2) => {
   const tracked = found2.tracked.filter(({ path }) => isCounted(path));
   const files = new Set(tracked.map(({ path }) => path));
   const untracked = found2.untracked.filter((path) => isCounted(path) && !files.has(path));
-  const newLines = untracked.reduce((sum, path) => sum + lineCount(join10(root2, path)), 0);
+  const newLines = untracked.reduce((sum, path) => sum + lineCount(join11(root2, path)), 0);
   return {
     lines: tracked.reduce((sum, entry2) => sum + entry2.changedLines, newLines),
     files: (/* @__PURE__ */ new Set([...files, ...untracked])).size
@@ -2012,7 +2199,7 @@ var runChecks = (root2, commands, timeoutMs = CHECK_TIMEOUT_MS) => commands.map(
 
 // src/gate/io/fingerprint.ts
 import { lstatSync as lstatSync5, readlinkSync as readlinkSync3 } from "node:fs";
-import { join as join11 } from "node:path";
+import { join as join12 } from "node:path";
 
 // src/gate/fingerprint.ts
 var isCodeFile = (relativePath, docPaths) => !inStateDir(relativePath) && !isDoc(relativePath, docPaths);
@@ -2053,7 +2240,7 @@ var standIn = (file) => readOrDefault(() => {
 var objectIds = (root2, paths2) => {
   if (!paths2.length) return { hashes: {}, hasTimedOut: false };
   if (paths2.some((path) => path.includes("\n"))) return { hashes: null, hasTimedOut: false };
-  const input = `${paths2.map((path) => join11(root2, path)).join("\n")}
+  const input = `${paths2.map((path) => join12(root2, path)).join("\n")}
 `;
   const result = git(root2, ["hash-object", "--no-filters", "--stdin-paths"], input);
   const oids = result.status === 0 ? result.stdout.trim().split("\n") : [];
@@ -2061,7 +2248,7 @@ var objectIds = (root2, paths2) => {
   return { hashes, hasTimedOut: hasTimedOut(result) };
 };
 var contentHashes = (root2, paths2) => {
-  const looked = paths2.map((path) => [path, standIn(join11(root2, path))]);
+  const looked = paths2.map((path) => [path, standIn(join12(root2, path))]);
   const others = looked.flatMap(
     ([path, found2]) => found2 === null ? [] : [[path, found2]]
   );
@@ -2105,12 +2292,12 @@ var fingerprintOf = (root2, phase, { kind, base: base2 }) => {
 
 // src/gate/io/locks.ts
 import { lstatSync as lstatSync6 } from "node:fs";
-import { isAbsolute as isAbsolute3, join as join12 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join13 } from "node:path";
 var isRegularFile = (path) => readOrDefault(() => lstatSync6(path).isFile(), false);
 var FILE_FAULTS = [
   [linkedPath, "is or sits under a symlink. Lock the real file."],
   [
-    (root2, path) => !isRegularFile(join12(root2, path)),
+    (root2, path) => !isRegularFile(join13(root2, path)),
     "does not exist yet, or is not a file. Write it before approval, or take it off **Locked tests:**."
   ],
   [
@@ -2181,9 +2368,9 @@ var baseOf = (approval) => {
   if (!isRecord(approval)) return null;
   return approval["base"] ?? approval["head"] ?? null;
 };
-var savedReview = (root2, file, pattern) => {
+var savedReview = (root2, file, pattern2) => {
   const path = toProjectPath(root2, String(file ?? ""));
-  const phase = path ? pattern.exec(path)?.[1] : void 0;
+  const phase = path ? pattern2.exec(path)?.[1] : void 0;
   return phase !== void 0 && isActive(root2) ? phase : null;
 };
 var shortened = (base2) => {
@@ -2227,7 +2414,7 @@ var reviewDrift = (root2, phase, { approval, reviewText }) => {
 
 // src/gate/io/tampering.ts
 import { accessSync as accessSync3, constants as constants3, readFileSync as readFileSync4 } from "node:fs";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 var SETTINGS = ["diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.renameLimit=0"];
 var CONFIG = ["core.quotePath=false", ...SETTINGS].flatMap((setting) => ["-c", setting]);
 var git2 = (root2, args, input) => spawnGit(root2, ["--literal-pathspecs", ...CONFIG, ...args], input === void 0 ? {} : { input });
@@ -2238,11 +2425,11 @@ var testDiff = (root2, flags) => {
   const args = ["diff", ...plain3, ...prefixes, ...flags, "--", ...TEST_GLOBS];
   return spawnGit(root2, ["--glob-pathspecs", ...CONFIG, ...args]);
 };
-var listed = (root2, args) => {
+var listed2 = (root2, args) => {
   const result = git2(root2, args);
   return result.status === 0 ? nulList(result.stdout) : null;
 };
-var untrackedFiles = (root2) => listed(root2, ["ls-files", "--others", "--exclude-standard", "-z"]);
+var untrackedFiles = (root2) => listed2(root2, ["ls-files", "--others", "--exclude-standard", "-z"]);
 var treeTests = (root2, commit) => {
   const result = git2(root2, ["ls-tree", "-r", "-z", commit, "--", "."]);
   if (result.status !== 0) return null;
@@ -2257,7 +2444,7 @@ var statusSince = (root2, range) => {
 };
 var isReadable = (file) => attempt(() => accessSync3(file, constants3.R_OK)).ok;
 var hashFiles = (root2, all) => {
-  const paths2 = all.filter((path) => isReadable(join13(root2, path)));
+  const paths2 = all.filter((path) => isReadable(join14(root2, path)));
   if (!paths2.length) return /* @__PURE__ */ new Map();
   const args = ["hash-object", "--no-filters", "--stdin-paths"];
   const result = git2(root2, args, `${paths2.join("\n")}
@@ -2269,12 +2456,12 @@ var hashFiles = (root2, all) => {
 var removedSince = (root2, base2) => {
   const head = treeTests(root2, "HEAD");
   const untracked = untrackedFiles(root2);
-  const tracked = listed(root2, ["ls-files", "-z"]);
+  const tracked = listed2(root2, ["ls-files", "-z"]);
   if (!head || !untracked || !tracked) return null;
   const committed = statusSince(root2, [base2, "HEAD"]);
   const staged = statusSince(root2, ["--cached", "HEAD"]);
   if (!committed || !staged) return null;
-  const isFile = (path) => isRegularFile(join13(root2, path));
+  const isFile = (path) => isRegularFile(join14(root2, path));
   const hashes = hashFiles(root2, untracked.filter(isTestFile).filter(isFile));
   if (!hashes) return null;
   const movedTo = new Set(hashes.values());
@@ -2290,7 +2477,7 @@ var skippedInUntracked = (root2, untracked) => {
   const committed = new Set((treeTests(root2, "HEAD") ?? /* @__PURE__ */ new Map()).values());
   const hashes = hashFiles(root2, fresh) ?? /* @__PURE__ */ new Map();
   return fresh.filter((path) => !committed.has(hashes.get(path))).flatMap((path) => {
-    const text = readOrDefault(() => readFileSync4(join13(root2, path), "utf8"), null);
+    const text = readOrDefault(() => readFileSync4(join14(root2, path), "utf8"), null);
     return text === null ? [] : skippedInNewFile(path, text);
   });
 };
@@ -2304,8 +2491,8 @@ var NO_BASE = "the approval has no valid base commit; /phaseproof:approve NN --n
 var NO_GIT = "git is not available here, or this folder is no longer a git repository";
 var whyNot = (root2, base2) => {
   if (git2(root2, ["rev-parse", "--git-dir"]).status !== 0) return { unchecked: NO_GIT };
-  const isThere = git2(root2, ["cat-file", "-e", `${base2}^{commit}`]).status === 0;
-  return isThere ? null : { unverifiable: base2 };
+  const isThere2 = git2(root2, ["cat-file", "-e", `${base2}^{commit}`]).status === 0;
+  return isThere2 ? null : { unverifiable: base2 };
 };
 var compared = (root2, base2, allowList) => {
   const gone = removedSince(root2, base2);
@@ -2369,934 +2556,6 @@ var OWNER_WORDS = [
 var onlineSim = (name, args) => name === "sim" && ONLINE_ONLY.some((entry2) => entry2.sub === args[0]) && args.includes("--online");
 var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
 
-// src/affected/dependents.ts
-var FOUND_BY_NAME = 10;
-var idOf = (path) => sha256(path).slice(0, 10);
-var hasScopeLines = (approval) => touchesOf(approval) !== null || usedByOf(approval) !== null;
-var outsideTouches = (files, touches, docPaths) => {
-  if (touches === null || touches === "any") return [];
-  return files.filter(
-    ({ path }) => !touches.some((pattern) => globMatches(pattern, path)) && !isDoc(path, docPaths) && !isTestOrBesideTests(path) && !path.split("/").some(inStateDir)
-  );
-};
-var dependentsOf = ({ usedBy: usedBy2, entries: entries2, outside: outside2 }) => {
-  const named3 = new Set(usedBy2.map(({ path }) => path));
-  const changed3 = new Set(outside2.map(({ path }) => path));
-  const byPath2 = new Map(entries2.map((entry2) => [entry2.path, entry2]));
-  const asListed2 = (path) => {
-    const { line = null, names: names2 = [] } = byPath2.get(path) ?? {};
-    return { id: idOf(path), path, line, names: names2 };
-  };
-  const others = entries2.filter(({ path }) => !named3.has(path));
-  return {
-    named: [...named3].filter((path) => !changed3.has(path)).map(asListed2),
-    found: others.slice(0, FOUND_BY_NAME).map(({ path }) => asListed2(path)),
-    more: others.slice(FOUND_BY_NAME),
-    outside: outside2.map(({ path, kind }) => ({ id: idOf(path), path, kind }))
-  };
-};
-
-// src/affected/io/git-env.ts
-var ELSEWHERE = /* @__PURE__ */ new Set([
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_NAMESPACE",
-  "GIT_PREFIX"
-]);
-var gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.has(name)));
-
-// src/affected/io/base.ts
-var DEFAULT_BRANCHES = [
-  "refs/remotes/origin/HEAD",
-  "refs/remotes/origin/main",
-  "refs/remotes/origin/master",
-  "refs/heads/main",
-  "refs/heads/master"
-];
-var answer = (cwd, args) => {
-  const result = spawnGit(cwd, args, { env: gitEnv() });
-  return result.status === 0 ? result.stdout.trim() : null;
-};
-var commitOf = (cwd, name) => answer(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`]);
-var topOf = (cwd) => answer(cwd, ["rev-parse", "--show-toplevel"]);
-var rootOf = (cwd) => {
-  const project = findRoot(cwd);
-  const top2 = topOf(cwd);
-  if (top2 === null) return isActive(project) ? project : cwd;
-  return isActive(project) && topOf(project) === top2 ? project : top2;
-};
-var openApproval = (root2) => {
-  const phase = currentPhase(root2);
-  if (!phase || existsSync6(gateFile(root2, phase)) || !existsSync6(approvalFile(root2, phase))) {
-    return null;
-  }
-  return loadApproval(root2, phase);
-};
-var approvedAt = (cwd, approval) => {
-  const base2 = baseOf(approval);
-  const commit = typeof base2 === "string" && !base2.startsWith("-") ? commitOf(cwd, base2) : null;
-  return commit ? { ok: true, commit, from: "approval" } : { ok: false, reason: "approval-base" };
-};
-var approvalWithLines = (cwd) => {
-  const approval = openApproval(rootOf(cwd));
-  return approval && hasScopeLines(approval) ? approval : null;
-};
-var leftAt = (cwd, head) => {
-  const branch = DEFAULT_BRANCHES.map((ref2) => commitOf(cwd, ref2)).find((commit2) => commit2);
-  const commit = branch ? answer(cwd, ["merge-base", branch, head]) : null;
-  return commit ? { ok: true, commit, from: "branch" } : { ok: true, commit: head, from: "head" };
-};
-var namedBy = (cwd, given) => {
-  const commit = given.startsWith("-") ? null : commitOf(cwd, given);
-  return commit ? { ok: true, commit, from: "given" } : { ok: false, reason: "no-base" };
-};
-var headOf2 = (cwd) => {
-  if (topOf(cwd) === null) return { ok: false, reason: "no-git" };
-  const head = commitOf(cwd, "HEAD");
-  return head === null ? { ok: false, reason: "no-commit" } : { head };
-};
-var findPhaseBase = (cwd, approval) => {
-  const found2 = headOf2(cwd);
-  return "head" in found2 ? approvedAt(cwd, approval) : found2;
-};
-var findBase = (cwd, given) => {
-  const found2 = headOf2(cwd);
-  if (!("head" in found2)) return found2;
-  const { head } = found2;
-  if (given !== null) return namedBy(cwd, given);
-  const approval = openApproval(rootOf(cwd));
-  return approval ? approvedAt(cwd, approval) : leftAt(cwd, head);
-};
-
-// src/affected/diff.ts
-var NUMSTAT = /^(\d+|-)\t(\d+|-)\t/;
-var recordOf = (header, next2) => {
-  const [oldMode = "", newMode, oldId = "", , code = ""] = header.slice(1).split(" ");
-  const status3 = code.slice(0, 1);
-  const first2 = next2();
-  const isPair2 = status3 === "R";
-  return {
-    status: status3,
-    path: isPair2 ? next2() : first2,
-    from: isPair2 ? first2 : null,
-    oldId,
-    isSameFile: status3 === "M" && oldMode === newMode && oldMode.startsWith("100")
-  };
-};
-var countOf = (token, next2) => {
-  const [counted2 = "", added] = NUMSTAT.exec(token) ?? [];
-  const inline2 = token.slice(counted2.length);
-  if (!inline2) next2();
-  return [inline2 || next2(), { isBinary: added === "-" }];
-};
-var summaryOf = (output2) => {
-  const tokens = output2.split("\0").values();
-  const next2 = () => tokens.next().value ?? "";
-  const records = [];
-  const counts = /* @__PURE__ */ new Map();
-  for (const token of tokens) {
-    if (token.startsWith(":")) records.push(recordOf(token, next2));
-    else if (NUMSTAT.test(token)) counts.set(...countOf(token, next2));
-  }
-  return { records, counts };
-};
-var pathIn = (header) => {
-  const pathAfter = (mark2) => {
-    const line = header.find((each) => each.startsWith(mark2));
-    return line ? plusPath(line) : null;
-  };
-  return pathAfter("+++ ") ?? pathAfter("--- ");
-};
-var linesByPath = (patch) => {
-  const files = /* @__PURE__ */ new Map();
-  for (const section of patch.split(/^diff --git /m)) {
-    const lines3 = section.split("\n");
-    const hunk = lines3.findIndex((line) => line.startsWith("@@"));
-    const path = hunk < 0 ? null : pathIn(lines3.slice(0, hunk));
-    if (path === null) continue;
-    const found2 = files.get(path) ?? { added: [], removed: [] };
-    files.set(path, found2);
-    for (const line of lines3.slice(hunk)) {
-      if (line.startsWith("+")) found2.added.push(line.slice(1));
-      else if (line.startsWith("-")) found2.removed.push(line.slice(1));
-    }
-  }
-  return files;
-};
-var generatedIn = (output2) => {
-  const fields3 = output2.split("\0");
-  return new Set(
-    fields3.filter((_, at4) => at4 % 3 === 0 && ["set", "true"].includes(fields3[at4 + 2] ?? ""))
-  );
-};
-
-// src/affected/left-out.ts
-import { basename as basename3 } from "node:path";
-
-// src/reviews/brief.ts
-import { basename as basename2 } from "node:path";
-var SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|credentials(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
-var looksSecret = (path) => SECRET.test(basename2(path)) || path.split(/[\\/]/).includes(".aws");
-var AGENT_OF = {
-  code: "code-reviewer",
-  docs: "doc-reviewer"
-};
-var changedIn = (numstat2) => numstat2.split("\0").filter(Boolean).map((record3) => {
-  const [added, , ...rest2] = record3.split("	");
-  return { path: rest2.join("	"), isBinary: added === "-" };
-});
-var preface = (kind) => kind === "http" ? "You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more." : "You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.";
-var instructionsOf = (agent) => agent.replace(/^---[\s\S]*?\n---\n/, "").trim();
-var count = (value2) => value2.toLocaleString("en-US");
-var assemble = ({ providerKind, title, sections, left }) => {
-  const headed3 = sections.map(
-    ({ path, text: text2, isDiff }) => `===== ${isDiff ? `diff: ${path}` : path} =====
-${text2}`
-  );
-  const kept2 = left.map(({ path, why }) => `${path} (${why})`).join("\n");
-  const text = [
-    preface(providerKind),
-    title,
-    ...headed3,
-    left.length ? `===== left out of this brief (${left.length}) =====
-${kept2}` : "",
-    "Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it."
-  ].filter(Boolean).join("\n\n");
-  const largest = [...sections].sort((first2, second) => second.text.length - first2.text.length).slice(0, 3).map((section) => `${section.path} (${count(section.text.length)})`);
-  return { text, left, largest };
-};
-var checkSize = (brief, limit, name) => {
-  if (brief.text.length <= limit) return;
-  throw new Error(
-    `the brief is ${count(brief.text.length)} characters and ${name} accepts at most ${count(limit)}. Largest parts: ${brief.largest.join(", ")}. Nothing was sent. Split the phase, or raise maxChars for ${name} if its model takes more`
-  );
-};
-
-// src/reviews/facts.ts
-var LEARNINGS = "docs/learnings.md";
-var ADR_LINE = "Applies to";
-var ADR_APPLIES = new RegExp(`^\\*\\*${ADR_LINE}:\\*\\*\\s*(.*)$`, "i");
-var BULLET2 = /^\s*(?:[-*+]|\d+[.)])\s+/;
-var APPLIES = "(applies to:";
-var MAX_PATTERN = 200;
-var TEXT_MAX = 250;
-var clip = (text, max) => text.length > max ? `${text.slice(0, max - 3)}...` : text;
-var patternsOf = (list) => list.split(",").map((pattern) => pattern.trim().replace(/^`|`$/g, "").replace(/^\.\//, "").trim()).filter(
-  (pattern) => pattern && pattern.length <= MAX_PATTERN && pattern.toLowerCase() !== "none"
-);
-var learning = (line) => {
-  const end = line.trimEnd();
-  if (!end.endsWith(")")) return null;
-  const at4 = [...end.matchAll(/\(applies to:/gi)].at(-1)?.index;
-  if (at4 === void 0) return null;
-  const head = BULLET2.exec(end.slice(0, at4));
-  if (!head) return null;
-  const text = end.slice(head[0].length, at4).trim();
-  return text ? { text, list: end.slice(at4 + APPLIES.length, -1) } : null;
-};
-var withId = (fact, body = fact.text) => {
-  const whole = `${fact.source}
-${body}
-${fact.patterns.join(",")}`;
-  return { ...fact, id: sha256(whole).slice(0, 10) };
-};
-var learned = (source, lines3) => lines3.flatMap((line, index) => {
-  const found2 = learning(line);
-  const patterns = found2 ? patternsOf(found2.list) : [];
-  if (!found2 || !patterns.length) return [];
-  return [withId({ source, line: index + 1, text: found2.text, patterns })];
-});
-var decided = (source, lines3) => {
-  const at4 = lines3.findIndex((line) => ADR_APPLIES.test(line));
-  const patterns = patternsOf(ADR_APPLIES.exec(lines3[at4] ?? "")?.[1] ?? "");
-  if (!patterns.length) return [];
-  const heading3 = lines3.find((line) => /^#\s+\S/.test(line)) ?? source;
-  const text = `decision: ${heading3.replace(/^#\s+/, "")}. Read it before changing this file`;
-  return [withId({ source, line: at4 + 1, text, patterns }, lines3.join("\n"))];
-};
-var factsIn = (source, text) => {
-  const lines3 = text.replace(/\r/g, "").split("\n");
-  return source === LEARNINGS ? learned(source, lines3) : decided(source, lines3);
-};
-var isAbout = (fact, path) => fact.patterns.some((pattern) => globMatches(pattern, path));
-var specificity = (fact, path) => fact.patterns.filter((pattern) => globMatches(pattern, path)).map((pattern) => (pattern.split("*")[0] ?? "").length).reduce((longest, length) => Math.max(longest, length), 0);
-var about = (facts4, path) => facts4.filter((fact) => isAbout(fact, path)).sort((first2, second) => specificity(second, path) - specificity(first2, path));
-var covering = (facts4, paths2) => facts4.filter((fact) => paths2.some((path) => isAbout(fact, path)));
-var describe = (fact, checked3) => `- [${fact.id}] ${fact.source}:${fact.line} ${clip(fact.text, TEXT_MAX)} (${checked3})`;
-
-// src/reviews/rulings.ts
-var RULING = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[^\s:]+:\d+[ \t]*[-–—:]+[ \t]*|(?:[-–—:][ \t]*)*)(holds|broken|outdated)\b(?![ \t]*\|)/i;
-var ANY_ID = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\]/i;
-var DEPENDENT = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[-–—:][ \t]*)*(holds|broken)(?=$|[\s–—(]|[-.,:;!](?:\s|$))(?![ \t]*[|/][ \t]*(?:holds|broken)\b)/i;
-var TITLES = {
-  facts: /^(?:#{1,6}\s+)?facts\b[^a-z]*$/i,
-  dependents: /^(?:#{1,6}\s+)?dependents\b[^a-z]*$/i
-};
-var GIVEN = /\((?:not checked by a gate yet|checked at the phase \d+ gate)\)\s*$/i;
-var TEMPLATE = /\b(?:holds|broken|outdated)\s*[|/]\s*(?:holds|broken|outdated)\b/i;
-var WORDS = ["broken", "outdated", "holds"];
-var isClosed = (level, hashes) => hashes !== void 0 && level !== null && (level === 0 || hashes <= level);
-var levelAfter = (title, level, line) => {
-  const hashes = /^(#{1,6})\s/.exec(line)?.[1]?.length;
-  const other = title === "facts" ? "dependents" : "facts";
-  if (TITLES[title].test(line.trim())) return hashes ?? 0;
-  return TITLES[other].test(line.trim()) || isClosed(level, hashes) ? null : level;
-};
-var sectionLines = (review2, title) => {
-  const before = { level: null, lines: [] };
-  const text = String(review2 ?? "").replace(/\r/g, "");
-  return text.split("\n").reduce(({ level, lines: lines3 }, raw) => {
-    const line = raw.replace(/\*\*|`/g, "");
-    const next2 = levelAfter(title, level, line);
-    if (next2 !== null) lines3.push(line);
-    return { level: next2, lines: lines3 };
-  }, before).lines;
-};
-var saidOn = (line, rest2) => {
-  if (TEMPLATE.test(rest2)) return void 0;
-  if (/\bbroken\b/i.test(rest2)) return "broken";
-  const word = RULING.exec(line)?.[2]?.toLowerCase();
-  return WORDS.find((known) => known === word);
-};
-var rulingOn = (line) => {
-  const found2 = ANY_ID.exec(line);
-  if (!found2 || GIVEN.test(line)) return [];
-  const said = saidOn(line, line.slice(found2[0].length));
-  return said ? [[(found2[1] ?? "").toLowerCase(), said]] : [];
-};
-var rulings = (review2) => {
-  const worst = /* @__PURE__ */ new Map();
-  for (const [id, said] of sectionLines(review2, "facts").flatMap(rulingOn)) {
-    const before = worst.get(id);
-    if (!before || WORDS.indexOf(said) < WORDS.indexOf(before)) worst.set(id, said);
-  }
-  return worst;
-};
-var brokenRulings = (review2) => [...rulings(review2)].filter(([, said]) => said === "broken").map(([id]) => id);
-var dependentRulings = (review2) => {
-  const worst = /* @__PURE__ */ new Map();
-  for (const line of sectionLines(review2, "dependents")) {
-    const [, id, word] = DEPENDENT.exec(line) ?? [];
-    if (!id || !word) continue;
-    const said = word.toLowerCase() === "broken" ? "broken" : "holds";
-    if (said === "broken" || !worst.has(id.toLowerCase())) worst.set(id.toLowerCase(), said);
-  }
-  return worst;
-};
-var judge = (facts4, bound, review2) => {
-  const said = rulings(review2);
-  return {
-    holds: bound.filter((fact) => said.get(fact.id) === "holds"),
-    broken: facts4.filter((fact) => said.get(fact.id) === "broken"),
-    outdated: bound.filter((fact) => said.get(fact.id) === "outdated"),
-    unruled: bound.filter((fact) => !said.has(fact.id))
-  };
-};
-
-// src/reviews/verdict.ts
-var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
-var TEMPLATE2 = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
-var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
-var plain = (line) => line.replace(/\*\*|__|`/g, "");
-var reasonOf2 = (verdicts, blockers) => {
-  if (!verdicts.length) return "no VERDICT line";
-  if (verdicts.includes("FAIL")) return "verdict is FAIL";
-  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
-};
-var parseVerdict = (text) => {
-  if (typeof text !== "string" || !text.trim()) {
-    return { pass: false, reason: "no review report", blockers: [] };
-  }
-  const lines3 = text.split(/\r?\n/);
-  const blockers = lines3.filter((line) => BLOCKER.test(plain(line)));
-  const verdicts = lines3.map(plain).filter((line) => !TEMPLATE2.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
-  const reason2 = reasonOf2(verdicts, blockers.length);
-  return { pass: reason2 === "pass", reason: reason2, blockers };
-};
-var outcomeOf = ({ pass, reason: reason2 }) => {
-  if (pass) return "PASS";
-  return /^no (VERDICT line|review report)/.test(reason2) ? "NONE" : "FAIL";
-};
-var verdictOf = (file) => {
-  const reply2 = typeof file === "string" ? file.slice(file.indexOf("\n") + 1) : "";
-  const verdict = parseVerdict(reply2);
-  return { ...verdict, verdict: outcomeOf(verdict) };
-};
-
-// src/affected/left-out.ts
-var MAX_BYTES2 = 1024 * 1024;
-var MAX_LINE = 4096;
-var LOCKFILES = /* @__PURE__ */ new Set([
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-  "pnpm-lock.yaml",
-  "bun.lockb",
-  "go.sum",
-  "go.work.sum",
-  "packages.lock.json",
-  "Package.resolved",
-  ".terraform.lock.hcl",
-  "conda-lock.yml"
-]);
-var isLockfile = (path) => {
-  const name = basename3(path);
-  return LOCKFILES.has(name) || name.endsWith(".lock") || name.endsWith(".lockfile");
-};
-var PATH_RULES = [
-  ["state", (path) => path.split("/").some(inStateDir)],
-  ["secret", (path) => looksSecret(path)],
-  ["docs", (path, { docPaths }) => isDoc(path, docPaths)],
-  ["test", (path) => isTestOrBesideTests(path)],
-  ["lockfile", (path) => isLockfile(path)],
-  ["generated", (path, { isGenerated }) => isGenerated(path)]
-];
-var hasLongLine = (text) => text.split("\n").some((line) => line.length - (line.endsWith("\r") ? 1 : 0) > MAX_LINE);
-var judgeFile = (path, content, rules) => {
-  const ruled = PATH_RULES.find(([, holds]) => holds(path, rules));
-  if (ruled) return { kept: false, why: ruled[0] };
-  if (content.size > MAX_BYTES2) return { kept: false, why: "large" };
-  const text = content.read();
-  if (text === null) return { kept: false, why: "unreadable" };
-  if (text.includes("\0")) return { kept: false, why: "binary" };
-  return hasLongLine(text) ? { kept: false, why: "long-line" } : { kept: true, text };
-};
-
-// src/affected/names.ts
-import { posix } from "node:path";
-
-// src/affected/comments.ts
-import { extname } from "node:path";
-var SLASHES = ["//", "/*"];
-var STAR = /^\*(?:[ /]|\r?$)/;
-var STYLES = [
-  {
-    endings: "js mjs cjs jsx ts mts cts tsx vue svelte java kt kts scala groovy go rs swift dart c h cc cpp hpp cs m mm php proto",
-    marks: SLASHES,
-    hasStar: true
-  },
-  { endings: "css scss less", marks: SLASHES },
-  { endings: "py rb sh bash zsh pl r ex exs yml yaml toml tf", marks: ["#"] },
-  { endings: "sql lua hs", marks: ["--"] },
-  { endings: "html xml svg vue svelte", marks: ["<!--"] }
-];
-var stylesOf = (path) => {
-  const ending2 = extname(path).slice(1).toLowerCase();
-  return STYLES.filter(({ endings }) => endings.split(" ").includes(ending2));
-};
-var codeLines = (lines3, path) => {
-  const styles = stylesOf(path);
-  const marks2 = styles.flatMap((style) => style.marks);
-  const hasStar = styles.some((style) => style.hasStar);
-  return lines3.filter((line) => {
-    const start4 = line.trimStart();
-    return !(marks2.some((mark2) => start4.startsWith(mark2)) || hasStar && STAR.test(start4));
-  });
-};
-
-// src/affected/language-words.ts
-var WORDS2 = `
-abstract accessor actual alias align alignas alignof allowed alter annotation anyopaque argc
-argv arguments array assert associatedtype asserts async auto await become begin between bigint
-bool boolean break byte bytes case cast catch chan char charset class clone cobegin column
-commit companion concept const consteval constexpr constinit constraint constructor contextual
-continue contract copy covariant crate create crossinline cursor database debugger declare
-decltype default defer define deinit delegate delete deriving descending distinct double dynamic
-each echo elif else elseif elsif encoding endif enum ensure esac eval event except exception
-exec exit expect explicit export extends extension extern external fallthrough false fileprivate
-final finally fixed float fold foreach foreign friend from func function generated global goto
-grant group guard having hiding identifier immutable impl implements implicit import include
-index indirect infer infix init inline inner inout insert instance instanceof int8 integer
-interface internal into intrinsic join keyof lambda lateinit lazy left lemma limit local lock
-long loop macro match method mixin module mutable mutating namespace native never next noexcept
-noinline nonisolated nonlocal nonmutating none null nullptr number numeric object offset only
-opaque open operator optional order outer override package packed params pass perform precedence
-precision primary print private procedure prop property protected protocol public pure qualified
-raise range readonly record recur redo reference references register reified reinterpret repeat
-require required requires rescue restrict retry return returning right rollback root satisfies
-sealed select self sender setof short signed sizeof some source stackalloc static strictfp
-string struct subscript super suspend switch symbol synchronized table tailrec template then
-this thread throw throws trait transaction transient trigger true truncate type typealias
-typedef typeid typename typeof typeset undefined uint union unique unit unknown unless unsafe
-unsigned until update using vararg varchar virtual void volatile weak when where while with
-without yield
-
-Array ArrayBuffer AssertionError AttributeError BaseException BigDecimal BigInt Boolean Buffer
-Byte Callable Char Character Class Collection Comparable Console DataView Date DateTime Decimal
-Dictionary Double Enum Error EvalError Exception False FileNotFoundError Float Float32Array
-Float64Array Function Generator Hash HashMap HashSet ImportError IndexError Infinity Int16Array
-Int32Array Int8Array Integer Intl IOError Iterable Iterator JSON KeyError LinkedList List Long
-Match Math Module NameError None NotImplementedError Nothing Null Number Object Option Optional
-OSError Pair Partial Path Pick Promise Proxy RangeError Readonly ReadonlyArray Record Reflect
-RegExp Result RuntimeError Self Sequence Short Some StopIteration String StringBuilder Symbol
-SyntaxError System Thread Throwable Time True Tuple Type TypeError Uint16Array Uint32Array
-Uint8Array Union Unit URIError ValueError Vector Void WeakMap WeakSet
-
-append apply bind call ceil charAt charCodeAt chomp clear close concat console contains count
-dict each_with_index endsWith entries enumerate equals every extend fetch fill filter find
-findIndex first flat flatMap floor format freeze fromEntries fromkeys getattr get_class getClass
-getOrDefault getOrElse hasattr hash hashCode hasOwnProperty includes indexOf input inspect
-isArray isEmpty isinstance issubclass items iter keys last lastIndexOf length listOf lower
-lowercase main make mapOf merge mutableListOf mutableMapOf mutableSetOf name ones panic parse
-parseFloat parseInt preventDefault printf println process prototype push puts pytest read
-readline reduce reject remove repr require_once require_relative resolve reverse round setattr
-setInterval setOf setTimeout shift size slice sort sorted sourced split sprintf startsWith
-stderr stdin stdout strconv strlen strings strip substr substring test toList toLowerCase
-toString toUpperCase trim trimEnd trimStart tuple unshift upper uppercase value valueOf values
-vector window document write attr attr_accessor attr_reader attr_writer each_pair elements empty
-exists describe assertEquals assertEqual assertTrue assertFalse raises self__ __init__ __main__
-__name__ __str__ __repr__ __proto__ __dirname __filename __file__ __class__ __dict__ __all__
-
-usize isize uint8 uint16 uint32 uint64 int16 int32 int64 float32 float64 size_t ssize_t uint8_t
-uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t wchar_t nullptr_t
-
-error errors args kwargs rune iota recover complex complex64 complex128 uintptr imag real
-staticmethod classmethod dataclass frozenset bytearray memoryview globals locals reversed
-callable Override Nullable Deprecated Throws unwrap isset unset endforeach endwhile include_once
-exports localStorage HTMLElement malloc calloc memcpy memset ifdef ifndef pragma NULL proc
-`;
-var LANGUAGE_WORDS = new Set(WORDS2.split(/\s+/).filter(Boolean));
-
-// src/affected/words.ts
-var RUN = /[\p{L}\p{M}\p{N}_$\u200C\u200D]{4,}/gu;
-var LETTER = new RegExp("\\p{L}", "gu");
-var MIN_LETTERS = 4;
-var runsIn = (line) => line.match(RUN) ?? [];
-var isName = (word) => !LANGUAGE_WORDS.has(word) && (word.match(LETTER)?.length ?? 0) >= MIN_LETTERS;
-var wordsIn = (text) => runsIn(nfc(text));
-var firstLines = (text, isWanted2) => {
-  const found2 = /* @__PURE__ */ new Map();
-  for (const [at4, line] of nfc(text).split("\n").entries()) {
-    for (const word of runsIn(line)) {
-      if (!found2.has(word) && isWanted2(word)) found2.set(word, at4 + 1);
-    }
-  }
-  return found2;
-};
-
-// src/affected/names.ts
-var contentOf = (lines3) => {
-  const text = lines3.join("\n");
-  return { size: Buffer.byteLength(text), read: () => text };
-};
-var wordsOfLines = (lines3, path) => codeLines(lines3, path).flatMap(wordsIn);
-var fromLines = (edit, content, rules) => {
-  const now2 = judgeFile(edit.path, content, rules);
-  if (!now2.kept) return [];
-  if (edit.kind === "new") return wordsOfLines(now2.text.split("\n"), edit.path);
-  return [
-    ...wordsOfLines(edit.added, edit.path),
-    ...wordsOfLines(edit.removed, edit.from ?? edit.path)
-  ];
-};
-var fromOldName = (edit, content, rules) => {
-  if (edit.kind !== "moved" && edit.kind !== "deleted") return [];
-  const old = edit.from ?? edit.path;
-  return judgeFile(old, content, rules).kept ? wordsIn(posix.parse(old).name) : [];
-};
-var nameChange = (edit, current, rules) => {
-  const { kind, path, from } = edit;
-  const content = kind === "deleted" ? contentOf(edit.removed) : current;
-  const isReadable2 = content !== null && !edit.isBinary;
-  const words = isReadable2 ? [...fromLines(edit, content, rules), ...fromOldName(edit, content, rules)] : [];
-  return { kind, path, from, names: new Set(words.filter(isName)) };
-};
-var allNames = (changes2) => new Set(changes2.flatMap((change2) => [...change2.names]));
-
-// src/affected/io/files.ts
-import { lstatSync as lstatSync7, readFileSync as readFileSync5 } from "node:fs";
-import { join as join14 } from "node:path";
-var gitOutput = (root2, args, call3) => {
-  const result = spawnGit(root2, ["-c", "core.quotePath=false", ...args], {
-    ...call3,
-    env: gitEnv()
-  });
-  if (result.status !== 0) {
-    throw new Error(`git failed: ${result.stderr || result.error?.message}`);
-  }
-  return result.stdout;
-};
-var untrackedFiles2 = (root2) => nulList(gitOutput(root2, ["ls-files", "-z", "--others", "--exclude-standard"]));
-var trackedFiles = (root2) => nulList(gitOutput(root2, ["ls-files", "-z", "--cached"]));
-var generatedFiles = (root2, paths2) => {
-  if (paths2.length === 0) return /* @__PURE__ */ new Set();
-  const input = paths2.map((path) => `${path}\0`).join("");
-  const args = ["check-attr", "-z", "--stdin", "linguist-generated"];
-  return generatedIn(gitOutput(root2, args, { input }));
-};
-var contentAt = (root2, path) => {
-  const file = join14(root2, path);
-  const found2 = attempt(() => lstatSync7(file));
-  if (!found2.ok || !found2.value.isFile()) return null;
-  return {
-    size: found2.value.size,
-    read: () => readOrDefault(() => readFileSync5(file, "utf8"), null)
-  };
-};
-
-// src/affected/io/changes.ts
-var DIFF = ["-c", `core.bigFileThreshold=${MAX_BYTES2 + 1}`, "diff-index", "--relative"];
-var AS_IT_IS = ["--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty"];
-var KINDS = {
-  A: "new",
-  D: "deleted",
-  R: "moved"
-};
-var diffOf = (root2, { base: base2, renames }, output2) => {
-  const found2 = renames ? "--find-renames" : "--no-renames";
-  return gitOutput(root2, [...DIFF, ...AS_IT_IS, found2, ...output2, base2, "--"]);
-};
-var untouched = (root2, { records, counts }) => {
-  const suspects = records.filter(
-    ({ isSameFile, path }) => isSameFile && !path.includes("\n") && (counts.get(path)?.isBinary ?? true)
-  );
-  if (suspects.length === 0) return /* @__PURE__ */ new Set();
-  const input = suspects.map(({ path }) => `${path}
-`).join("");
-  const ids = gitOutput(root2, ["hash-object", "--stdin-paths"], { input }).split("\n");
-  return new Set(suspects.filter(({ oldId }, at4) => ids[at4] === oldId).map(({ path }) => path));
-};
-var summaryAt = (root2, query) => {
-  const summary2 = summaryOf(diffOf(root2, query, ["--raw", "--numstat", "-z", "--abbrev=64"]));
-  const same = untouched(root2, summary2);
-  return { ...summary2, records: summary2.records.filter(({ path }) => !same.has(path)) };
-};
-var fileOf = ({ status: status3, path, from }) => ({
-  kind: KINDS[status3] ?? "changed",
-  path,
-  from
-});
-var filesOf = (root2, summary2) => {
-  const untracked = untrackedFiles2(root2);
-  const added = new Set(untracked);
-  return [
-    ...summary2.records.map(fileOf).filter(({ path }) => !added.has(path)),
-    ...untracked.map((path) => ({ kind: "new", path, from: null }))
-  ];
-};
-var readChangedFiles = (root2, base2) => filesOf(root2, summaryAt(root2, { base: base2, renames: false }));
-var readChanges = (root2, base2, docPaths) => {
-  const query = { base: base2, renames: true };
-  const summary2 = summaryAt(root2, query);
-  const files = filesOf(root2, summary2);
-  const patch = ["--patch", "--unified=0", "--inter-hunk-context=0"];
-  const lines3 = linesByPath(diffOf(root2, query, [...patch, "--src-prefix=b/", "--dst-prefix=b/"]));
-  const paths2 = files.flatMap(({ path, from }) => from === null ? [path] : [path, from]);
-  const generated = generatedFiles(root2, paths2);
-  const rules = { docPaths, isGenerated: (path) => generated.has(path) };
-  return files.map((file) => {
-    const edit = {
-      ...file,
-      isBinary: summary2.counts.get(file.path)?.isBinary === true,
-      added: lines3.get(file.path)?.added ?? [],
-      removed: lines3.get(file.path)?.removed ?? []
-    };
-    return nameChange(edit, contentAt(root2, file.path), rules);
-  });
-};
-
-// src/affected/io/dependents.ts
-var outsideIn = ({ root: root2, base: base2 }, approval) => {
-  const touches = touchesOf(approval);
-  if (touches === null || touches === "any") return [];
-  const files = readChangedFiles(root2, base2.commit);
-  return outsideTouches(files, touches, loadConfig(root2).docPaths);
-};
-var phaseDependents = (approval, listing2) => {
-  const usedBy2 = usedByOf(approval) ?? [];
-  const namedOnly = (why) => ({
-    state: "named",
-    why,
-    dependents: dependentsOf({ usedBy: usedBy2, entries: [], outside: [] })
-  });
-  if (!listing2.ok) return namedOnly(listing2);
-  const outside2 = attempt(() => outsideIn(listing2, approval));
-  if (!outside2.ok) return namedOnly({ ok: false, reason: "git-failed", error: outside2.error });
-  const { root: root2, base: since, changes: changes2, entries: entries2 } = listing2;
-  const dependents = dependentsOf({ usedBy: usedBy2, entries: entries2, outside: outside2.value });
-  return {
-    state: "compared",
-    root: root2,
-    since,
-    changed: changes2.length,
-    dependents
-  };
-};
-
-// src/affected/rank.ts
-var MAX_USERS = 30;
-var SHOWN_NAMES = 5;
-var divisorOf = (first2, second) => second === 0 ? first2 : divisorOf(second, first2 % second);
-var UNIT = Array.from({ length: MAX_USERS }, (_, at4) => at4 + 1).reduce(
-  (multiple, count3) => multiple / divisorOf(multiple, count3) * count3,
-  1
-);
-var byCodeUnit = (first2, second) => first2 < second ? -1 : Number(first2 > second);
-var usersOf = (scans, names2) => {
-  const users = /* @__PURE__ */ new Map();
-  for (const { lines: lines3 } of scans) {
-    for (const name of lines3.keys()) {
-      if (names2.has(name)) users.set(name, (users.get(name) ?? 0) + 1);
-    }
-  }
-  return users;
-};
-var scored = ({ path, lines: lines3 }, users) => {
-  const used = [...lines3].flatMap(([name, line]) => {
-    const count3 = users.get(name);
-    return count3 === void 0 || count3 > MAX_USERS ? [] : [{ name, line, users: count3 }];
-  });
-  if (used.length === 0) return null;
-  used.sort((first2, second) => first2.users - second.users || byCodeUnit(first2.name, second.name));
-  return {
-    path,
-    line: used.reduce((least, { line }) => Math.min(least, line), Infinity),
-    names: used.slice(0, SHOWN_NAMES).map(({ name }) => name),
-    score: used.reduce((sum, each) => sum + UNIT / each.users, 0)
-  };
-};
-var rank = (scans, names2) => {
-  const users = usersOf(scans, names2);
-  return scans.flatMap((scan) => scored(scan, users) ?? []).sort((first2, second) => second.score - first2.score || byCodeUnit(first2.path, second.path)).map(({ path, line, names: shown4 }) => ({ path, line, names: shown4 }));
-};
-
-// src/affected/io/list.ts
-var scanFiles = (root2, { docPaths, names: names2, changed: changed3 }) => {
-  if (names2.size === 0) return [];
-  const all = /* @__PURE__ */ new Set([...trackedFiles(root2), ...untrackedFiles2(root2)]);
-  const paths2 = [...all].filter((path) => !changed3.has(path));
-  const generated = generatedFiles(root2, paths2);
-  const rules = { docPaths, isGenerated: (path) => generated.has(path) };
-  return paths2.flatMap((path) => {
-    const content = contentAt(root2, path);
-    const judged3 = content && judgeFile(path, content, rules);
-    if (!judged3?.kept) return [];
-    return [{ path, lines: firstLines(judged3.text, (word) => names2.has(word)) }];
-  });
-};
-var listFrom = (cwd, base2) => {
-  const root2 = rootOf(cwd);
-  const { docPaths } = loadConfig(root2);
-  const changes2 = readChanges(root2, base2.commit, docPaths);
-  const names2 = allNames(changes2);
-  const changed3 = new Set(changes2.map(({ path }) => path));
-  const entries2 = rank(scanFiles(root2, { docPaths, names: names2, changed: changed3 }), names2);
-  return { ok: true, root: root2, base: base2, changes: changes2, entries: entries2 };
-};
-var listSince = (cwd, found2) => {
-  if (!found2.ok) return found2;
-  const listed9 = attempt(() => listFrom(cwd, found2));
-  return listed9.ok ? listed9.value : { ok: false, reason: "git-failed", error: listed9.error };
-};
-var listAffected = (cwd, base2) => listSince(cwd, findBase(cwd, base2));
-
-// src/closing/refusal.ts
-var Refusal = class extends Error {
-};
-var refuse = (message3) => {
-  throw new Refusal(message3);
-};
-
-// src/closing/words.ts
-var listed2 = (paths2, max = 10) => {
-  const more = paths2.length > max ? ` and ${paths2.length - max} more` : "";
-  return `${paths2.slice(0, max).join(", ")}${more}`;
-};
-var indent = (text) => text.split("\n").map((line) => `      ${line}`).join("\n");
-var checkLine = ({ code, cmd, ms, tail: tail3 }) => {
-  const failed3 = code !== 0 && tail3 ? `
-${indent(tail3)}` : "";
-  return `  ${code === 0 ? "ok  " : "FAIL"} ${cmd} (${ms} ms)${failed3}`;
-};
-var describe2 = (results) => results.map(checkLine).join("\n");
-
-// src/cli/affected-words.ts
-var AFFECTED_USAGE = "usage: phaseproof affected [base] [--all]";
-var SHOWN3 = 10;
-var affectedArgs = (args) => {
-  const bases = args.filter((arg) => arg !== "--all");
-  if (bases.length > 1 || bases.some((arg) => arg.startsWith("-"))) return null;
-  return { base: bases[0] ?? null, all: args.includes("--all") };
-};
-var sinceWords = ({ from, commit }, given) => ({
-  given: printable(given ?? ""),
-  approval: "the commit this phase started on",
-  branch: `commit ${commit.slice(0, 12)}, the last one shared with the default branch`,
-  head: "the last commit"
-})[from];
-var gitSaid = (error) => {
-  const [first2 = ""] = (error instanceof Error ? error.message : String(error)).trim().split("\n");
-  return printable(first2);
-};
-var affectedRefusal = (failure2, given) => {
-  if (failure2.reason === "git-failed") {
-    return `nothing was listed, because git could not read this repository (${gitSaid(failure2.error)}). Run "git status" here to see what is wrong, then run this again.`;
-  }
-  return {
-    "no-git": 'this folder is not a git repository, so there is nothing to compare your changes with. Run this inside a git repository, or make one with "git init" and commit once.',
-    "no-commit": "there is no commit yet, so there is nothing to compare your changes with. Commit once, make your change, and run this again.",
-    "no-base": `git has no commit called "${printable(given ?? "")}". Run "git log --oneline" to see the ones there are, or leave it out.`,
-    "approval-base": 'the commit this phase started on is not in this repository. Name another one at the end of the command; "git log --oneline" shows the ones there are.'
-  }[failure2.reason];
-};
-var entryLine = ({ path, line, names: names2 }) => `- ${printable(path)}:${line}  ${names2.join(", ")}`;
-var moreWords = (count3) => `${count3} more. Add --all to see them all.`;
-var startWords = (startsAt) => startsAt === null ? [] : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`];
-var LEADS = "These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.";
-var listLines = (entries2, all) => {
-  const shown4 = all ? entries2 : entries2.slice(0, SHOWN3);
-  const more = entries2.length - shown4.length;
-  return [...shown4.map(entryLine), ...more ? [moreWords(more)] : []];
-};
-var affectedReport = ({ since, asked: asked2, changed: changed3, entries: entries2, startsAt }) => {
-  const compared3 = sinceWords(since, asked2.base);
-  if (changed3 === 0) {
-    return `Nothing changed since ${compared3}, so there is nothing to check. To check your last commit, run this again with HEAD~1 at the end.`;
-  }
-  if (entries2.length === 0) {
-    return [
-      `No unchanged file uses a name from what changed since ${compared3}.`,
-      "That does not prove nothing depends on it, because files are found by name only. If you changed an id, a format or a field, search the code for what reads it."
-    ].join("\n");
-  }
-  return [
-    ...startWords(startsAt),
-    `Files you did not change that use names from what changed since ${compared3}:`,
-    ...listLines(entries2, asked2.all),
-    LEADS
-  ].join("\n");
-};
-
-// src/cli/dependent-words.ts
-var NOT_COMPARED = {
-  "no-git": "this folder is not a git repository",
-  "no-commit": "there is no commit yet",
-  "approval-base": "the commit this phase started on is not there to compare with"
-};
-var useOf = ({ line, names: names2 }) => line === null ? "" : `:${line}  ${names2.join(", ")}`;
-var listedLine = (entry2) => `- [${entry2.id}] ${printable(entry2.path)}${useOf(entry2)}`;
-var outsideLine = ({ id, path, kind }) => `- [${id}] ${printable(path)}  ${kind}`;
-var group = (title, lines3) => lines3.length ? [title, ...lines3] : [];
-var restLines = ({ more }, all) => {
-  if (!all) return more.length ? [moreWords(more.length)] : [];
-  return more.map(({ path, line, names: names2 }) => `- ${printable(path)}:${line}  ${names2.join(", ")}`);
-};
-var groupLines = (dependents, since, all) => {
-  const { named: named3, found: found2, outside: outside2 } = dependents;
-  return [
-    ...group("Files that **Used by:** names:", named3.map(listedLine)),
-    ...group(`Other files you did not change that use names from what changed since ${since}:`, [
-      ...found2.map(listedLine),
-      ...restLines(dependents, all)
-    ]),
-    ...group(`Files changed outside **Touches:** since ${since}:`, outside2.map(outsideLine)),
-    ...found2.length ? [LEADS] : []
-  ];
-};
-var namedReport = (dependents, reason2) => {
-  const why = `The changed files were not compared, because ${NOT_COMPARED[reason2]}.`;
-  const lines3 = groupLines(dependents, "", false);
-  return [why, ...lines3.length ? lines3 : ["**Used by:** names no file to check."]].join("\n");
-};
-var comparedReport = ({ since, changed: changed3, dependents }, asked2) => {
-  const compared3 = sinceWords(since, asked2.base);
-  const lines3 = groupLines(dependents, compared3, asked2.all);
-  const nothing2 = changed3 === 0 ? [`Nothing changed since ${compared3}.`] : [];
-  if (lines3.length) return [...nothing2, ...lines3].join("\n");
-  return [...nothing2, `No file to check since ${compared3}.`].join("\n");
-};
-var dependentsReport = ({ phased, asked: asked2, startsAt }) => {
-  if (phased.state === "compared") {
-    return [...startWords(startsAt), comparedReport(phased, asked2)].join("\n");
-  }
-  const { reason: reason2 } = phased.why;
-  const known = reason2 === "no-git" || reason2 === "no-commit" ? reason2 : "approval-base";
-  return [...startWords(startsAt), namedReport(phased.dependents, known)].join("\n");
-};
-
-// src/cli/outcome.ts
-var DONE = { code: 0 };
-var printed = (out) => ({ out, code: 0 });
-var message = (reason2) => `phaseproof: ${reason2}`;
-var printedAndRefused = (out, reason2) => ({
-  out,
-  err: message(reason2),
-  code: 1
-});
-
-// src/cli/io/commands/affected.ts
-var startOf = (top2, folder) => toProjectPath(top2, folder) === null ? null : top2;
-var inPhase = (approval, { folder, asked: asked2, found: found2 }) => {
-  const phased = phaseDependents(approval, found2);
-  if (phased.state === "named") {
-    const { why } = phased;
-    if (why.reason === "no-base" || why.reason === "git-failed") {
-      return refuse(affectedRefusal(why, asked2.base));
-    }
-  }
-  const top2 = phased.state === "compared" ? phased.root : rootOf(folder);
-  return printed(dependentsReport({ phased, asked: asked2, startsAt: startOf(top2, folder) }));
-};
-var affected = (root2, args, { folder = root2 }) => {
-  const asked2 = affectedArgs(args) ?? refuse(AFFECTED_USAGE);
-  const found2 = listAffected(folder, asked2.base);
-  const approval = approvalWithLines(folder);
-  if (approval) return inPhase(approval, { folder, asked: asked2, found: found2 });
-  if (!found2.ok) return refuse(affectedRefusal(found2, asked2.base));
-  const { root: top2, base: base2, changes: changes2, entries: entries2 } = found2;
-  const startsAt = startOf(top2, folder);
-  const listing2 = { since: base2, asked: asked2, changed: changes2.length, entries: entries2, startsAt };
-  return printed(affectedReport(listing2));
-};
-
-// src/closing/io/approve.ts
-import { existsSync as existsSync12, rmSync as rmSync4 } from "node:fs";
-
-// src/reviews/io/facts.ts
-import { readdirSync as readdirSync4, statSync as statSync4 } from "node:fs";
-import { join as join15 } from "node:path";
-var MAX_SOURCE = 256 * 1024;
-var recordFile = (root2) => ppPath(root2, "runs", "facts.json");
-var readSource = (root2, path) => {
-  const file = join15(root2, path);
-  const isSmall = readOrDefault(() => statSync4(file).size <= MAX_SOURCE, false);
-  return isSmall ? readText(file) : null;
-};
-var decisions = (root2) => readOrDefault(
-  () => readdirSync4(join15(root2, "docs", "decisions")).filter((name) => name.toLowerCase().endsWith(".md")).sort().map((name) => `docs/decisions/${name}`),
-  []
-);
-var loadFacts = (root2) => [LEARNINGS, ...decisions(root2)].flatMap((source) => {
-  const text = readSource(root2, source);
-  return text ? factsIn(source, text) : [];
-});
-var factsFor = (root2, path, facts4 = loadFacts(root2)) => about(facts4, path);
-var factsCovering = (root2, paths2, facts4 = loadFacts(root2)) => covering(facts4, paths2);
-var recorded = (root2) => readJson(recordFile(root2), {});
-var checkedAt = (root2, fact) => {
-  const record3 = recorded(root2);
-  const entry2 = isRecord(record3) ? record3[fact.id] : void 0;
-  const phase = isRecord(entry2) ? entry2["phase"] : void 0;
-  return typeof phase === "string" ? `checked at the phase ${phase} gate` : "not checked by a gate yet";
-};
-var describeFact = (root2, fact) => describe(fact, checkedAt(root2, fact));
-var judgeFacts = (root2, paths2, review2) => {
-  const facts4 = loadFacts(root2);
-  return judge(facts4, covering(facts4, paths2), review2);
-};
-var confirmFacts = (root2, phase, facts4) => {
-  if (!facts4.length) return 0;
-  const held2 = recorded(root2);
-  const record3 = isRecord(held2) ? held2 : {};
-  const at4 = (/* @__PURE__ */ new Date()).toISOString();
-  const entries2 = facts4.map(({ id, source, line }) => [id, { phase, at: at4, source, line }]);
-  writeJson(recordFile(root2), { ...record3, ...Object.fromEntries(entries2) });
-  return facts4.length;
-};
-
 // src/reviews/first.ts
 var stale = (kind) => kind === "docs" ? "the docs changed after the docs review. Run: phaseproof review docs" : "code changed after the code review was saved. Run: phaseproof review code";
 var fetchedEntry = (entries2, { phase, kind, review: review2 }) => entries2.filter(
@@ -3347,22 +2606,52 @@ import { appendFileSync as appendFileSync2, mkdirSync as mkdirSync3 } from "node
 import { dirname as dirname6 } from "node:path";
 
 // src/reviews/history.ts
-var KINDS2 = ["docs", "code", "design"];
+var KINDS = ["docs", "code", "design"];
 var REVIEWER_OF = {
   docs: "doc-reviewer",
   code: "code-reviewer",
   design: "design-reviewer"
 };
-var countOf2 = (blockers) => typeof blockers === "number" && Number.isInteger(blockers) && blockers >= 0 ? blockers : 0;
+var countOf = (blockers) => typeof blockers === "number" && Number.isInteger(blockers) && blockers >= 0 ? blockers : 0;
 var entryIn = (line) => {
   const entry2 = readOrDefault(() => parseJson(line), null);
   if (!isRecord(entry2)) return null;
   const { phase, kind, verdict, blockers } = entry2;
-  if (typeof phase !== "string" || !isOneOf(KINDS2, kind)) return null;
+  if (typeof phase !== "string" || !isOneOf(KINDS, kind)) return null;
   if (verdict !== "PASS" && verdict !== "FAIL") return null;
-  return { ...entry2, phase, kind, verdict, blockers: countOf2(blockers) };
+  return { ...entry2, phase, kind, verdict, blockers: countOf(blockers) };
 };
 var entriesIn = (text) => text.split("\n").flatMap((line) => entryIn(line) ?? []);
+
+// src/reviews/verdict.ts
+var VERDICT = /^\s*VERDICT:\s*(PASS|FAIL)\w*/i;
+var TEMPLATE2 = /^\s*VERDICT:\s*PASS\s*\|\s*FAIL\s*$/i;
+var BLOCKER = /^\s*(?:[-*+]|\d+[.)])\s*\[blocker\]/i;
+var plain = (line) => line.replace(/\*\*|__|`/g, "");
+var reasonOf2 = (verdicts, blockers) => {
+  if (!verdicts.length) return "no VERDICT line";
+  if (verdicts.includes("FAIL")) return "verdict is FAIL";
+  return blockers ? `PASS with ${blockers} open blocker(s)` : "pass";
+};
+var parseVerdict = (text) => {
+  if (typeof text !== "string" || !text.trim()) {
+    return { pass: false, reason: "no review report", blockers: [] };
+  }
+  const lines3 = text.split(/\r?\n/);
+  const blockers = lines3.filter((line) => BLOCKER.test(plain(line)));
+  const verdicts = lines3.map(plain).filter((line) => !TEMPLATE2.test(line)).flatMap((line) => VERDICT.exec(line)?.[1]?.toUpperCase() ?? []);
+  const reason2 = reasonOf2(verdicts, blockers.length);
+  return { pass: reason2 === "pass", reason: reason2, blockers };
+};
+var outcomeOf = ({ pass, reason: reason2 }) => {
+  if (pass) return "PASS";
+  return /^no (VERDICT line|review report)/.test(reason2) ? "NONE" : "FAIL";
+};
+var verdictOf = (file) => {
+  const reply2 = typeof file === "string" ? file.slice(file.indexOf("\n") + 1) : "";
+  const verdict = parseVerdict(reply2);
+  return { ...verdict, verdict: outcomeOf(verdict) };
+};
 
 // src/reviews/io/history.ts
 var REVIEW = /^\.phaseproof\/reviews\/phase-(\d{1,3})-(docs|code|design)\.md$/;
@@ -3373,7 +2662,7 @@ var savedReview2 = (root2, file) => {
   const found2 = path ? REVIEW.exec(path) : null;
   if (!found2 || !isActive(root2)) return null;
   const [, phase = "", kind] = found2;
-  return padPhase(phase) === phase && isOneOf(KINDS2, kind) ? { phase, kind } : null;
+  return padPhase(phase) === phase && isOneOf(KINDS, kind) ? { phase, kind } : null;
 };
 var append = (root2, entry2) => {
   mkdirSync3(dirname6(historyFile(root2)), { recursive: true });
@@ -3400,8 +2689,8 @@ var recordHistory = (root2, file) => {
 };
 
 // src/reviews/io/report.ts
-import { existsSync as existsSync7, readdirSync as readdirSync5, statSync as statSync5 } from "node:fs";
-import { join as join16 } from "node:path";
+import { existsSync as existsSync6, readdirSync as readdirSync5, statSync as statSync5 } from "node:fs";
+import { join as join15 } from "node:path";
 
 // src/reviews/outside.ts
 var MAX_ROUNDS = 3;
@@ -3455,19 +2744,19 @@ var isFolder = (path) => readOrDefault(() => statSync5(path).isDirectory(), fals
 var phaseFolder = (root2, folder) => {
   const [, number = "", name = ""] = /^phase-(\d{2,3})(?:-(.*))?$/.exec(folder) ?? [];
   if (!number || padPhase(number) !== number) return null;
-  return isFolder(join16(root2, "phases", folder)) ? { number, name } : null;
+  return isFolder(join15(root2, "phases", folder)) ? { number, name } : null;
 };
 var folders = (root2) => {
   const found2 = /* @__PURE__ */ new Map();
-  const names2 = readOrDefault(() => readdirSync5(join16(root2, "phases")).sort(), []);
+  const names2 = readOrDefault(() => readdirSync5(join15(root2, "phases")).sort(), []);
   for (const folder of names2.flatMap((each) => phaseFolder(root2, each) ?? [])) {
     if (!found2.has(folder.number)) found2.set(folder.number, folder.name);
   }
   return found2;
 };
 var statusOf = (root2, phase, current) => {
-  if (existsSync7(blockFile(root2, phase))) return "blocked";
-  if (existsSync7(approvalFile(root2, phase))) return "building";
+  if (existsSync6(blockFile(root2, phase))) return "blocked";
+  if (existsSync6(approvalFile(root2, phase))) return "building";
   return phase === current ? "planning" : "not started";
 };
 var warningsIn = (gate2) => {
@@ -3493,7 +2782,7 @@ var report2 = (root2) => {
 
 // src/reviews/io/diagnostics.ts
 import { spawnSync as spawnSync4 } from "node:child_process";
-import { existsSync as existsSync8 } from "node:fs";
+import { existsSync as existsSync7 } from "node:fs";
 
 // src/reviews/recorded.ts
 var recordedPath = (record3) => {
@@ -3521,7 +2810,7 @@ var updatedSince = (path, record3) => {
 var program = (root2, name) => {
   const record3 = readAllowed(root2).providers[name];
   const recorded2 = recordedPath(record3);
-  return recorded2.kind === "path" && existsSync8(recorded2.path) ? ok(`${name} is allowed, program found${updatedSince(recorded2.path, record3)}`) : warn(
+  return recorded2.kind === "path" && existsSync7(recorded2.path) ? ok(`${name} is allowed, program found${updatedSince(recorded2.path, record3)}`) : warn(
     `${name}: the program recorded by allow is gone. The owner runs /phaseproof:allow ${name}`
   );
 };
@@ -3540,9 +2829,9 @@ var diagnose = (root2, { name, provider }, env) => {
 };
 var providerDiagnostics = (root2, env = process.env) => {
   const { providers: providers2 } = loadProviders(root2);
-  const { outside: outside2, table: table2 } = loadRoles(root2);
+  const { outside: outside3, table: table2 } = loadRoles(root2);
   const names2 = /* @__PURE__ */ new Set([
-    ...outside2.map((reviewer) => reviewer.provider),
+    ...outside3.map((reviewer) => reviewer.provider),
     ...table2.flatMap((row2) => row2.first?.provider ?? [])
   ]);
   return [...names2].flatMap((name) => {
@@ -3676,10 +2965,49 @@ var takeLock = (root2) => {
   };
 };
 
+// src/reviews/brief.ts
+import { basename as basename2 } from "node:path";
+var SECRET = /^(\.env(\..*)?|\.npmrc|\.netrc|credentials(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx))$/i;
+var looksSecret = (path) => SECRET.test(basename2(path)) || path.split(/[\\/]/).includes(".aws");
+var AGENT_OF = {
+  code: "code-reviewer",
+  docs: "doc-reviewer"
+};
+var changedIn = (numstat2) => numstat2.split("\0").filter(Boolean).map((record3) => {
+  const [added, , ...rest2] = record3.split("	");
+  return { path: rest2.join("	"), isBinary: added === "-" };
+});
+var preface = (kind) => kind === "http" ? "You are reviewing from text only. You cannot run commands or open other files; the gate runs the tests. Judge what is here, and say so when you would need more." : "You run in the project folder in read-only mode. You can read files and run the tests and the commands in the Check lines, as the instructions say.";
+var instructionsOf = (agent) => agent.replace(/^---[\s\S]*?\n---\n/, "").trim();
+var count = (value2) => value2.toLocaleString("en-US");
+var assemble = ({ providerKind, title, sections, left }) => {
+  const headed3 = sections.map(
+    ({ path, text: text2, isDiff }) => `===== ${isDiff ? `diff: ${path}` : path} =====
+${text2}`
+  );
+  const kept2 = left.map(({ path, why }) => `${path} (${why})`).join("\n");
+  const text = [
+    preface(providerKind),
+    title,
+    ...headed3,
+    left.length ? `===== left out of this brief (${left.length}) =====
+${kept2}` : "",
+    "Reply in the shape the instructions give. Your first line must be exactly `VERDICT: PASS` or `VERDICT: FAIL`, with nothing before it."
+  ].filter(Boolean).join("\n\n");
+  const largest = [...sections].sort((first2, second) => second.text.length - first2.text.length).slice(0, 3).map((section) => `${section.path} (${count(section.text.length)})`);
+  return { text, left, largest };
+};
+var checkSize = (brief, limit, name) => {
+  if (brief.text.length <= limit) return;
+  throw new Error(
+    `the brief is ${count(brief.text.length)} characters and ${name} accepts at most ${count(limit)}. Largest parts: ${brief.largest.join(", ")}. Nothing was sent. Split the phase, or raise maxChars for ${name} if its model takes more`
+  );
+};
+
 // src/reviews/io/brief.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { closeSync as closeSync2, lstatSync as lstatSync8, openSync as openSync2, readFileSync as readFileSync6, readSync } from "node:fs";
-import { join as join17 } from "node:path";
+import { closeSync as closeSync2, lstatSync as lstatSync7, openSync as openSync2, readFileSync as readFileSync5, readSync } from "node:fs";
+import { join as join16 } from "node:path";
 var MAX_NEW_FILE = 8 * 1024 * 1024;
 var git3 = (root2, args) => spawnSync5(
   "git",
@@ -3696,15 +3024,15 @@ var hasNul = (file) => {
     closeSync2(descriptor);
   }
 };
-var DIFF2 = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative"];
+var DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative"];
 var trackedPart = (root2, base2, path) => {
-  const result = git3(root2, [...DIFF2, base2, "--", path]);
+  const result = git3(root2, [...DIFF, base2, "--", path]);
   if (result.status !== 0) throw new Error(`git could not diff ${path}`);
   return { path, text: result.stdout, isDiff: true };
 };
 var newPart = (root2, path) => {
-  const file = join17(root2, path);
-  const found2 = lstatSync8(file);
+  const file = join16(root2, path);
+  const found2 = lstatSync7(file);
   if (!found2.isFile()) return { path, why: "not a regular file" };
   if (found2.size > MAX_NEW_FILE) {
     throw new Error(
@@ -3713,11 +3041,11 @@ var newPart = (root2, path) => {
   }
   if (hasNul(file)) return { path, why: "binary" };
   return { path, text: `new file ${path}
-${readFileSync6(file, "utf8")}`, isDiff: true };
+${readFileSync5(file, "utf8")}`, isDiff: true };
 };
 var SECRET2 = "looks like a secret";
 var codeParts = (root2, base2) => {
-  const numstat2 = git3(root2, [...DIFF2, "--numstat", "-z", base2, "--", "."]);
+  const numstat2 = git3(root2, [...DIFF, "--numstat", "-z", base2, "--", "."]);
   const others = listed3(git3(root2, ["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
   if (numstat2.status !== 0 || !others) {
     throw new Error(`git could not list the changes since ${base2.slice(0, 12)}`);
@@ -3733,7 +3061,7 @@ var codeParts = (root2, base2) => {
   return [...diffs, ...added];
 };
 var learned2 = (root2) => {
-  const text = readText(join17(root2, "docs/learnings.md"));
+  const text = readText(join16(root2, "docs/learnings.md"));
   return { sections: text ? [{ path: "docs/learnings.md", text }] : [], left: [] };
 };
 var changed = (root2, base2) => {
@@ -3757,9 +3085,9 @@ var documents = (root2, { kind, phase }) => {
     );
   }
   const folder = phaseDir(root2, phase);
-  const scope = folder ? readText(join17(folder, "scope.md")) : null;
+  const scope = folder ? readText(join16(folder, "scope.md")) : null;
   if (!folder || !scope) throw new Error(`phase ${phase} has no scope.md to review`);
-  const tasks = readText(join17(folder, "tasks.md"));
+  const tasks = readText(join16(folder, "tasks.md"));
   return [
     { path: "reviewer instructions", text: instructionsOf(agent) },
     { path: "scope.md", text: scope },
@@ -3776,9 +3104,9 @@ var buildBrief = (root2, reviewing) => {
 
 // src/reviews/io/command.ts
 import { spawnSync as spawnSync7 } from "node:child_process";
-import { existsSync as existsSync9, mkdtempSync, readFileSync as readFileSync7, rmSync as rmSync3 } from "node:fs";
+import { existsSync as existsSync8, mkdtempSync, readFileSync as readFileSync6, rmSync as rmSync3 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join18 } from "node:path";
+import { join as join17 } from "node:path";
 
 // src/reviews/io/process.ts
 import { spawn, spawnSync as spawnSync6 } from "node:child_process";
@@ -3851,7 +3179,7 @@ var failure = ({ name, provider }, { isLate, code, stderr }) => {
   const last = stderr.trim().split("\n").slice(-3).join(" | ").slice(0, 300);
   return `${name} exited with code ${code}: ${last}`;
 };
-var answer2 = async (program2, question, { root: root2, out }) => {
+var answer = async (program2, question, { root: root2, out }) => {
   const { provider, path, name } = program2;
   const { model, brief, env } = question;
   const args = provider.command.slice(1).map(
@@ -3862,19 +3190,19 @@ var answer2 = async (program2, question, { root: root2, out }) => {
   const finished2 = await run({ path, args, cwd: root2, env, input, timeoutMs });
   const failed3 = failure(program2, finished2);
   if (failed3) throw new Error(failed3);
-  const reply2 = existsSync9(out) ? readFileSync7(out, "utf8") : finished2.stdout;
+  const reply2 = existsSync8(out) ? readFileSync6(out, "utf8") : finished2.stdout;
   if (!reply2.trim()) throw new Error(`${name} finished without any text`);
   return reply2;
 };
 var askCommand = async (root2, program2, question) => {
   const { name, path } = program2;
-  if (!existsSync9(path)) {
+  if (!existsSync8(path)) {
     throw new Error(programGone(path, name));
   }
-  const folder = mkdtempSync(join18(tmpdir(), "phaseproof-out-"));
+  const folder = mkdtempSync(join17(tmpdir(), "phaseproof-out-"));
   const before = status(root2);
   try {
-    const reply2 = await answer2(program2, question, { root: root2, out: join18(folder, "reply.md") });
+    const reply2 = await answer(program2, question, { root: root2, out: join17(folder, "reply.md") });
     const after = status(root2);
     return { reply: reply2, changed: before !== null && after !== null && before !== after };
   } finally {
@@ -4193,7 +3521,7 @@ var runReviews = async (root2, wanted) => {
 };
 
 // src/reviews/io/status.ts
-import { existsSync as existsSync10 } from "node:fs";
+import { existsSync as existsSync9 } from "node:fs";
 var lastOf = (ledger, phase, { role: role2, provider }) => {
   if (!ledger.ok) return "record damaged";
   const kind = role2 === "code-reviewer" ? "code" : "docs";
@@ -4235,7 +3563,7 @@ var describeOutside = (root2, reviewer) => {
   const note2 = state === "allowed" ? "" : `, ${state.toUpperCase()}`;
   return `${role2} + ${name} (${model}) at ${address()}, ${need}${note2}`;
 };
-var outsideInUse = (root2) => existsSync10(allowFile(root2)) || loadRoles(root2).outside.length > 0;
+var outsideInUse = (root2) => existsSync9(allowFile(root2)) || loadRoles(root2).outside.length > 0;
 
 // src/closing/approval-notes.ts
 var quickNote = (existingDocs) => existingDocs && !parseVerdict(existingDocs).pass ? "Approved as quick even though its docs review failed." : "Approved as quick: no docs review.";
@@ -4248,8 +3576,8 @@ var openingNotes = (opening3) => {
     ...isLost ? [LOST] : [],
     ...quick ? [quickNote(existingDocs)] : [],
     ...allowance ? [`The scope allows removing tests: ${allowance}.`] : [],
-    ...locked.length ? [`Locked tests, closed to edits until the gate: ${listed2(locked)}.`] : [],
-    ...dropped.length ? [`No longer locked: ${listed2(dropped)}.`] : []
+    ...locked.length ? [`Locked tests, closed to edits until the gate: ${listed(locked)}.`] : [],
+    ...dropped.length ? [`No longer locked: ${listed(dropped)}.`] : []
   ];
 };
 var signedNote = (table2) => {
@@ -4328,11 +3656,11 @@ var proofNote = (proof2) => {
 };
 
 // src/closing/io/require.ts
-import { basename as basename4 } from "node:path";
+import { basename as basename3 } from "node:path";
 var oneFolder = (root2, phase) => {
   const dirs = phaseDirs(root2, phase);
   if (dirs.length > 1) {
-    const names2 = dirs.map((dir) => basename4(dir)).join(", ");
+    const names2 = dirs.map((dir) => basename3(dir)).join(", ");
     refuse(
       `phase ${phase} has ${dirs.length} folders (${names2}). Keep one; a quick fix waits for the current phase or goes into its scope.`
     );
@@ -4375,55 +3703,743 @@ var rolesInOrder = (root2) => {
 };
 
 // src/closing/io/scope-lines.ts
-import { statSync as statSync6 } from "node:fs";
+import { realpathSync as realpathSync3, statSync as statSync6 } from "node:fs";
+import { relative as relative2 } from "node:path";
+
+// src/affected/io/base.ts
+import { existsSync as existsSync10 } from "node:fs";
+
+// src/affected/dependents.ts
+var FOUND_BY_NAME = 10;
+var idOf = (path) => sha256(path).slice(0, 10);
+var hasScopeLines = (approval) => touchesOf(approval) !== null || usedByOf(approval) !== null;
+var outsideTouches = (files, touches, docPaths) => {
+  if (touches === null || touches === "any") return [];
+  return files.filter(
+    ({ path }) => !touches.some((pattern2) => globMatches(pattern2, path)) && !isDoc(path, docPaths) && !isTestOrBesideTests(path) && !path.split("/").some(inStateDir)
+  );
+};
+var dependentsOf = (sources) => {
+  const { usedBy: usedBy2, entries: entries2, outside: outside3, gone = /* @__PURE__ */ new Set() } = sources;
+  const named3 = new Set(usedBy2.map(({ path }) => path));
+  const changed3 = new Set(outside3.map(({ path }) => path));
+  const byPath2 = new Map(entries2.map((entry2) => [entry2.path, entry2]));
+  const asListed2 = (path) => {
+    const { line = null, names: names2 = [] } = byPath2.get(path) ?? {};
+    return { id: idOf(path), path, line, names: names2, isGone: gone.has(path) };
+  };
+  const others = entries2.filter(({ path }) => !named3.has(path));
+  return {
+    named: [...named3].filter((path) => !changed3.has(path)).map(asListed2),
+    found: others.slice(0, FOUND_BY_NAME).map(({ path }) => asListed2(path)),
+    more: others.slice(FOUND_BY_NAME),
+    outside: outside3.map(({ path, kind }) => ({ id: idOf(path), path, kind }))
+  };
+};
+
+// src/affected/io/git-env.ts
+var ELSEWHERE = /* @__PURE__ */ new Set([
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_NAMESPACE",
+  "GIT_PREFIX"
+]);
+var gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.has(name)));
+
+// src/affected/io/base.ts
+var DEFAULT_BRANCHES = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+  "refs/heads/main",
+  "refs/heads/master"
+];
+var answer2 = (cwd, args) => {
+  const result = spawnGit(cwd, args, { env: gitEnv() });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+var isNotInstalled = (error) => error !== void 0 && "code" in error && error.code === "ENOENT";
+var noTreeAt = (cwd, said) => {
+  const isSo = (question) => answer2(cwd, ["rev-parse", question]) === "true";
+  if (isSo("--is-inside-git-dir") || isSo("--is-bare-repository")) return "no-work-tree";
+  if (said.includes("not a git repository")) return "no-repository";
+  throw new Error(`git failed: ${said}`);
+};
+var noGitAt = (cwd) => {
+  const env = { ...gitEnv(), LC_ALL: "C" };
+  const result = spawnGit(cwd, ["rev-parse", "--show-toplevel"], { env });
+  if (isNotInstalled(result.error)) return "no-program";
+  if (result.error || result.signal) throw result.error ?? new Error(`git: ${result.signal}`);
+  return result.status === 0 ? null : noTreeAt(cwd, result.stderr);
+};
+var isBelowTop = (cwd) => Boolean(answer2(cwd, ["rev-parse", "--show-prefix"]));
+var commitQuery = (name) => [
+  "rev-parse",
+  "--verify",
+  "--quiet",
+  "--end-of-options",
+  `${name}^{commit}`
+];
+var commitOf = (cwd, name) => answer2(cwd, commitQuery(name));
+var commitThere = (cwd, name) => {
+  const result = spawnGit(cwd, commitQuery(name), { env: gitEnv() });
+  if (result.status === 0) return result.stdout.trim();
+  if (result.status === 1) return null;
+  throw result.error ?? new Error(`git failed: ${result.stderr || result.signal}`);
+};
+var topOf = (cwd) => answer2(cwd, ["rev-parse", "--show-toplevel"]);
+var rootOf = (cwd) => {
+  const project = findRoot(cwd);
+  const top2 = topOf(cwd);
+  if (top2 === null) return isActive(project) ? project : cwd;
+  return isActive(project) && topOf(project) === top2 ? project : top2;
+};
+var openApproval = (root2) => {
+  const phase = currentPhase(root2);
+  if (!phase || existsSync10(gateFile(root2, phase)) || !existsSync10(approvalFile(root2, phase))) {
+    return null;
+  }
+  return loadApproval(root2, phase);
+};
+var lastCommitAt = (cwd) => {
+  if (commitOf(cwd, "HEAD~1")) return "there";
+  return answer2(cwd, ["rev-parse", "--is-shallow-repository"]) === "true" ? "shallow" : "only";
+};
+var approvedAt = (cwd, approval) => {
+  const base2 = baseOf(approval);
+  const commit = typeof base2 === "string" && !base2.startsWith("-") ? commitThere(cwd, base2) : null;
+  return commit ? { ok: true, commit, from: "approval" } : { ok: false, reason: "approval-base" };
+};
+var approvalWithLines = (cwd) => {
+  const approval = openApproval(rootOf(cwd));
+  return approval && hasScopeLines(approval) ? approval : null;
+};
+var leftAt = (cwd, head) => {
+  const branch = DEFAULT_BRANCHES.map((ref2) => commitOf(cwd, ref2)).find((commit2) => commit2);
+  const commit = branch ? answer2(cwd, ["merge-base", branch, head]) : null;
+  return commit ? { ok: true, commit, from: "branch" } : { ok: true, commit: head, from: "head" };
+};
+var namedBy = (cwd, given) => {
+  const commit = given.startsWith("-") ? null : commitOf(cwd, given);
+  return commit ? { ok: true, commit, from: "given" } : { ok: false, reason: "no-base" };
+};
+var headOf2 = (cwd) => {
+  const cause = noGitAt(cwd);
+  if (cause !== null) return { ok: false, reason: "no-git", cause };
+  const head = commitThere(cwd, "HEAD");
+  return head === null ? { ok: false, reason: "no-commit" } : { head };
+};
+var orFailed = (find) => {
+  const found2 = attempt(find);
+  return found2.ok ? found2.value : { ok: false, reason: "git-failed", error: found2.error };
+};
+var findPhaseBase = (cwd, approval) => orFailed(() => {
+  const found2 = headOf2(cwd);
+  return "head" in found2 ? approvedAt(cwd, approval) : found2;
+});
+var baseFrom = (cwd, given) => {
+  const found2 = headOf2(cwd);
+  if (!("head" in found2)) return found2;
+  const { head } = found2;
+  if (given !== null) return namedBy(cwd, given);
+  const approval = openApproval(rootOf(cwd));
+  return approval ? approvedAt(cwd, approval) : leftAt(cwd, head);
+};
+var findBase = (cwd, given) => orFailed(() => baseFrom(cwd, given));
+
+// src/affected/io/dependents.ts
+import { existsSync as existsSync11 } from "node:fs";
 import { join as join19 } from "node:path";
 
-// src/closing/scope-lines.ts
+// src/affected/diff.ts
+var NUMSTAT = /^(\d+|-)\t(\d+|-)\t/;
+var recordOf = (header, next2) => {
+  const [oldMode = "", newMode, oldId = "", , code = ""] = header.slice(1).split(" ");
+  const status3 = code.slice(0, 1);
+  const first2 = next2();
+  const isPair2 = status3 === "R";
+  return {
+    status: status3,
+    path: isPair2 ? next2() : first2,
+    from: isPair2 ? first2 : null,
+    oldId,
+    isSameFile: status3 === "M" && oldMode === newMode && oldMode.startsWith("100")
+  };
+};
+var countOf2 = (token, next2) => {
+  const [counted2 = "", added] = NUMSTAT.exec(token) ?? [];
+  const inline2 = token.slice(counted2.length);
+  if (!inline2) next2();
+  return [inline2 || next2(), { isBinary: added === "-" }];
+};
+var summaryOf = (output2) => {
+  const tokens = output2.split("\0").values();
+  const next2 = () => tokens.next().value ?? "";
+  const records = [];
+  const counts = /* @__PURE__ */ new Map();
+  for (const token of tokens) {
+    if (token.startsWith(":")) records.push(recordOf(token, next2));
+    else if (NUMSTAT.test(token)) counts.set(...countOf2(token, next2));
+  }
+  return { records, counts };
+};
+var pathIn = (header) => {
+  const pathAfter = (mark2) => {
+    const line = header.find((each) => each.startsWith(mark2));
+    return line ? plusPath(line) : null;
+  };
+  return pathAfter("+++ ") ?? pathAfter("--- ");
+};
+var linesByPath = (patch) => {
+  const files = /* @__PURE__ */ new Map();
+  for (const section of patch.split(/^diff --git /m)) {
+    const lines3 = section.split("\n");
+    const hunk = lines3.findIndex((line) => line.startsWith("@@"));
+    const path = hunk < 0 ? null : pathIn(lines3.slice(0, hunk));
+    if (path === null) continue;
+    const found2 = files.get(path) ?? { added: [], removed: [] };
+    files.set(path, found2);
+    for (const line of lines3.slice(hunk)) {
+      if (line.startsWith("+")) found2.added.push(line.slice(1));
+      else if (line.startsWith("-")) found2.removed.push(line.slice(1));
+    }
+  }
+  return files;
+};
+var generatedIn = (output2) => {
+  const fields3 = output2.split("\0");
+  return new Set(
+    fields3.filter((_, at4) => at4 % 3 === 0 && ["set", "true"].includes(fields3[at4 + 2] ?? ""))
+  );
+};
+
+// src/affected/left-out.ts
+import { basename as basename4 } from "node:path";
+var MAX_BYTES2 = 1024 * 1024;
+var MAX_LINE = 4096;
+var LOCKFILES = /* @__PURE__ */ new Set([
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "pnpm-lock.yaml",
+  "bun.lockb",
+  "go.sum",
+  "go.work.sum",
+  "packages.lock.json",
+  "Package.resolved",
+  ".terraform.lock.hcl",
+  "conda-lock.yml"
+]);
+var isLockfile = (path) => {
+  const name = basename4(path);
+  return LOCKFILES.has(name) || name.endsWith(".lock") || name.endsWith(".lockfile");
+};
+var PATH_RULES = [
+  ["state", (path) => path.split("/").some(inStateDir)],
+  ["secret", (path) => looksSecret(path)],
+  ["docs", (path, { docPaths }) => isDoc(path, docPaths)],
+  ["test", (path) => isTestOrBesideTests(path)],
+  ["lockfile", (path) => isLockfile(path)],
+  ["generated", (path, { isGenerated }) => isGenerated(path)]
+];
+var hasLongLine = (text) => text.split("\n").some((line) => line.length - (line.endsWith("\r") ? 1 : 0) > MAX_LINE);
+var judgeFile = (path, content, rules) => {
+  const ruled = PATH_RULES.find(([, holds]) => holds(path, rules));
+  if (ruled) return { kept: false, why: ruled[0] };
+  if (content.size > MAX_BYTES2) return { kept: false, why: "large" };
+  const text = content.read();
+  if (text === null) return { kept: false, why: "unreadable" };
+  if (text.includes("\0")) return { kept: false, why: "binary" };
+  return hasLongLine(text) ? { kept: false, why: "long-line" } : { kept: true, text };
+};
+
+// src/affected/names.ts
+import { posix } from "node:path";
+
+// src/affected/comments.ts
+import { extname } from "node:path";
+var SLASHES = ["//", "/*"];
+var STAR = /^\*(?:[ /]|\r?$)/;
+var STYLES = [
+  {
+    endings: "js mjs cjs jsx ts mts cts tsx vue svelte java kt kts scala groovy go rs swift dart c h cc cpp hpp cs m mm php proto",
+    marks: SLASHES,
+    hasStar: true
+  },
+  { endings: "css scss less", marks: SLASHES },
+  { endings: "py rb sh bash zsh pl r ex exs yml yaml toml tf", marks: ["#"] },
+  { endings: "sql lua hs", marks: ["--"] },
+  { endings: "html xml svg vue svelte", marks: ["<!--"] }
+];
+var stylesOf = (path) => {
+  const ending2 = extname(path).slice(1).toLowerCase();
+  return STYLES.filter(({ endings }) => endings.split(" ").includes(ending2));
+};
+var codeLines = (lines3, path) => {
+  const styles = stylesOf(path);
+  const marks2 = styles.flatMap((style) => style.marks);
+  const hasStar = styles.some((style) => style.hasStar);
+  return lines3.filter((line) => {
+    const start4 = line.trimStart();
+    return !(marks2.some((mark2) => start4.startsWith(mark2)) || hasStar && STAR.test(start4));
+  });
+};
+
+// src/affected/language-words.ts
+var WORDS2 = `
+abstract accessor actual alias align alignas alignof allowed alter annotation anyopaque argc
+argv arguments array assert associatedtype asserts async auto await become begin between bigint
+bool boolean break byte bytes case cast catch chan char charset class clone cobegin column
+commit companion concept const consteval constexpr constinit constraint constructor contextual
+continue contract copy covariant crate create crossinline cursor database debugger declare
+decltype default defer define deinit delegate delete deriving descending distinct double dynamic
+each echo elif else elseif elsif encoding endif enum ensure esac eval event except exception
+exec exit expect explicit export extends extension extern external fallthrough false fileprivate
+final finally fixed float fold foreach foreign friend from func function generated global goto
+grant group guard having hiding identifier immutable impl implements implicit import include
+index indirect infer infix init inline inner inout insert instance instanceof int8 integer
+interface internal into intrinsic join keyof lambda lateinit lazy left lemma limit local lock
+long loop macro match method mixin module mutable mutating namespace native never next noexcept
+noinline nonisolated nonlocal nonmutating none null nullptr number numeric object offset only
+opaque open operator optional order outer override package packed params pass perform precedence
+precision primary print private procedure prop property protected protocol public pure qualified
+raise range readonly record recur redo reference references register reified reinterpret repeat
+require required requires rescue restrict retry return returning right rollback root satisfies
+sealed select self sender setof short signed sizeof some source stackalloc static strictfp
+string struct subscript super suspend switch symbol synchronized table tailrec template then
+this thread throw throws trait transaction transient trigger true truncate type typealias
+typedef typeid typename typeof typeset undefined uint union unique unit unknown unless unsafe
+unsigned until update using vararg varchar virtual void volatile weak when where while with
+without yield
+
+Array ArrayBuffer AssertionError AttributeError BaseException BigDecimal BigInt Boolean Buffer
+Byte Callable Char Character Class Collection Comparable Console DataView Date DateTime Decimal
+Dictionary Double Enum Error EvalError Exception False FileNotFoundError Float Float32Array
+Float64Array Function Generator Hash HashMap HashSet ImportError IndexError Infinity Int16Array
+Int32Array Int8Array Integer Intl IOError Iterable Iterator JSON KeyError LinkedList List Long
+Match Math Module NameError None NotImplementedError Nothing Null Number Object Option Optional
+OSError Pair Partial Path Pick Promise Proxy RangeError Readonly ReadonlyArray Record Reflect
+RegExp Result RuntimeError Self Sequence Short Some StopIteration String StringBuilder Symbol
+SyntaxError System Thread Throwable Time True Tuple Type TypeError Uint16Array Uint32Array
+Uint8Array Union Unit URIError ValueError Vector Void WeakMap WeakSet
+
+append apply bind call ceil charAt charCodeAt chomp clear close concat console contains count
+dict each_with_index endsWith entries enumerate equals every extend fetch fill filter find
+findIndex first flat flatMap floor format freeze fromEntries fromkeys getattr get_class getClass
+getOrDefault getOrElse hasattr hash hashCode hasOwnProperty includes indexOf input inspect
+isArray isEmpty isinstance issubclass items iter keys last lastIndexOf length listOf lower
+lowercase main make mapOf merge mutableListOf mutableMapOf mutableSetOf name ones panic parse
+parseFloat parseInt preventDefault printf println process prototype push puts pytest read
+readline reduce reject remove repr require_once require_relative resolve reverse round setattr
+setInterval setOf setTimeout shift size slice sort sorted sourced split sprintf startsWith
+stderr stdin stdout strconv strlen strings strip substr substring test toList toLowerCase
+toString toUpperCase trim trimEnd trimStart tuple unshift upper uppercase value valueOf values
+vector window document write attr attr_accessor attr_reader attr_writer each_pair elements empty
+exists describe assertEquals assertEqual assertTrue assertFalse raises self__ __init__ __main__
+__name__ __str__ __repr__ __proto__ __dirname __filename __file__ __class__ __dict__ __all__
+
+usize isize uint8 uint16 uint32 uint64 int16 int32 int64 float32 float64 size_t ssize_t uint8_t
+uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t wchar_t nullptr_t
+
+error errors args kwargs rune iota recover complex complex64 complex128 uintptr imag real
+staticmethod classmethod dataclass frozenset bytearray memoryview globals locals reversed
+callable Override Nullable Deprecated Throws unwrap isset unset endforeach endwhile include_once
+exports localStorage HTMLElement malloc calloc memcpy memset ifdef ifndef pragma NULL proc
+`;
+var LANGUAGE_WORDS = new Set(WORDS2.split(/\s+/).filter(Boolean));
+
+// src/affected/words.ts
+var RUN = /[\p{L}\p{M}\p{N}_$\u200C\u200D]{4,}/gu;
+var LETTER = new RegExp("\\p{L}", "gu");
+var MIN_LETTERS = 4;
+var runsIn = (line) => line.match(RUN) ?? [];
+var isName = (word) => !LANGUAGE_WORDS.has(word) && (word.match(LETTER)?.length ?? 0) >= MIN_LETTERS;
+var wordsIn = (text) => runsIn(nfc(text));
+var firstLines = (text, isWanted2) => {
+  const found2 = /* @__PURE__ */ new Map();
+  for (const [at4, line] of nfc(text).split("\n").entries()) {
+    for (const word of runsIn(line)) {
+      if (!found2.has(word) && isWanted2(word)) found2.set(word, at4 + 1);
+    }
+  }
+  return found2;
+};
+
+// src/affected/names.ts
+var contentOf = (lines3) => {
+  const text = lines3.join("\n");
+  return { size: Buffer.byteLength(text), read: () => text };
+};
+var wordsOfLines = (lines3, path) => codeLines(lines3, path).flatMap(wordsIn);
+var removedLines = (edit) => {
+  const { size, read: read3 } = contentOf(edit.removed);
+  return size > MAX_BYTES2 || hasLongLine(read3() ?? "") ? [] : edit.removed;
+};
+var fromLines = (edit, content, rules) => {
+  const now2 = judgeFile(edit.path, content, rules);
+  if (!now2.kept) return [];
+  if (edit.kind === "new") return wordsOfLines(now2.text.split("\n"), edit.path);
+  return [
+    ...wordsOfLines(edit.added, edit.path),
+    ...wordsOfLines(removedLines(edit), edit.from ?? edit.path)
+  ];
+};
+var fromOldName = (edit, content, rules) => {
+  if (edit.kind !== "moved" && edit.kind !== "deleted") return [];
+  const old = edit.from ?? edit.path;
+  return judgeFile(old, content, rules).kept ? wordsIn(posix.parse(old).name) : [];
+};
+var nameChange = (edit, current, rules) => {
+  const { kind, path, from } = edit;
+  const content = kind === "deleted" ? contentOf(edit.removed) : current;
+  const isReadable2 = content !== null && !edit.isBinary;
+  const words = isReadable2 ? [...fromLines(edit, content, rules), ...fromOldName(edit, content, rules)] : [];
+  return { kind, path, from, names: new Set(words.filter(isName)) };
+};
+var allNames = (changes2) => new Set(changes2.flatMap((change2) => [...change2.names]));
+
+// src/affected/why.ts
+var NO_GIT2 = {
+  "no-repository": "this folder is not a git repository",
+  "no-work-tree": "there are no checked-out files here (this is a bare repository, or the inside of .git)",
+  "no-program": "git is not installed, or is not on PATH"
+};
+var notCompared2 = (why) => {
+  if (why.reason === "no-git") return NO_GIT2[why.cause];
+  return why.reason === "no-commit" ? "there is no commit yet" : "the commit this phase started on is not there to compare with";
+};
+var gitSaid = (error) => {
+  const [first2 = ""] = (error instanceof Error ? error.message : String(error)).trim().split("\n");
+  return printable(first2);
+};
+var UnreadableFile = class extends Error {
+};
+var whatFailed = (error) => error instanceof UnreadableFile ? {
+  why: `${printable(error.message)} could not be read`,
+  fix: "Give yourself permission to read it"
+} : {
+  why: `git could not read this repository (${gitSaid(error)})`,
+  fix: 'Run "git status" here to see what is wrong'
+};
+
+// src/affected/io/files.ts
+import { lstatSync as lstatSync8, readFileSync as readFileSync7 } from "node:fs";
+import { join as join18 } from "node:path";
+var gitOutput = (root2, args, call3) => {
+  const result = spawnGit(root2, ["-c", "core.quotePath=false", ...args], {
+    ...call3,
+    env: gitEnv()
+  });
+  if (result.status !== 0) {
+    throw new Error(`git failed: ${result.stderr || result.error?.message}`);
+  }
+  return result.stdout;
+};
+var untrackedFiles2 = (root2) => nulList(gitOutput(root2, ["ls-files", "-z", "--others", "--exclude-standard"]));
+var trackedFiles = (root2) => nulList(gitOutput(root2, ["ls-files", "-z", "--cached"]));
+var generatedFiles = (root2, paths2) => {
+  if (paths2.length === 0) return /* @__PURE__ */ new Set();
+  const input = paths2.map((path) => `${path}\0`).join("");
+  const args = ["check-attr", "-z", "--stdin", "linguist-generated"];
+  return generatedIn(gitOutput(root2, args, { input }));
+};
+var contentAt = (root2, path) => {
+  const file = join18(root2, path);
+  const found2 = attempt(() => lstatSync8(file));
+  if (!found2.ok || !found2.value.isFile()) return null;
+  return {
+    size: found2.value.size,
+    read: () => readOrDefault(() => readFileSync7(file, "utf8"), null)
+  };
+};
+
+// src/affected/io/changes.ts
+var DIFF2 = ["-c", `core.bigFileThreshold=${MAX_BYTES2 + 1}`, "diff-index", "--relative"];
+var AS_IT_IS = ["--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty"];
+var KINDS2 = {
+  A: "new",
+  D: "deleted",
+  R: "moved"
+};
+var diffOf = (root2, { base: base2, renames }, output2) => {
+  const found2 = renames ? "--find-renames" : "--no-renames";
+  return gitOutput(root2, [...DIFF2, ...AS_IT_IS, found2, ...output2, base2, "--"]);
+};
+var quoted = (path) => `"${path.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\n")}"
+`;
+var untouched = (root2, { records, counts }) => {
+  const suspects = records.filter(
+    ({ isSameFile, path }) => isSameFile && (counts.get(path)?.isBinary ?? true)
+  );
+  if (suspects.length === 0) return /* @__PURE__ */ new Set();
+  const prefix = gitOutput(root2, ["rev-parse", "--show-prefix"]).replace(/\n$/, "");
+  const input = suspects.map(({ path }) => quoted(`${prefix}${path}`)).join("");
+  const ids = gitOutput(root2, ["hash-object", "--stdin-paths"], { input }).split("\n");
+  return new Set(suspects.filter(({ oldId }, at4) => ids[at4] === oldId).map(({ path }) => path));
+};
+var summaryAt = (root2, query) => {
+  const summary2 = summaryOf(diffOf(root2, query, ["--raw", "--numstat", "-z", "--abbrev=64"]));
+  const same = untouched(root2, summary2);
+  return { ...summary2, records: summary2.records.filter(({ path }) => !same.has(path)) };
+};
+var fileOf = ({ status: status3, path, from }) => ({
+  kind: KINDS2[status3] ?? "changed",
+  path,
+  from
+});
+var filesOf = (root2, summary2) => {
+  const untracked = untrackedFiles2(root2);
+  const added = new Set(untracked);
+  return [
+    ...summary2.records.map(fileOf).filter(({ path }) => !added.has(path)),
+    ...untracked.map((path) => ({ kind: "new", path, from: null }))
+  ];
+};
+var readChangedFiles = (root2, base2) => filesOf(root2, summaryAt(root2, { base: base2, renames: false }));
+var changedContent = (root2, path) => {
+  const content = contentAt(root2, path);
+  if (content === null) return null;
+  const read3 = () => {
+    const text = content.read();
+    if (text === null) throw new UnreadableFile(path);
+    return text;
+  };
+  return { size: content.size, read: read3 };
+};
+var readChanges = (root2, base2, docPaths) => {
+  const query = { base: base2, renames: true };
+  const summary2 = summaryAt(root2, query);
+  const files = filesOf(root2, summary2);
+  const patch = ["--patch", "--unified=0", "--inter-hunk-context=0"];
+  const lines3 = linesByPath(diffOf(root2, query, [...patch, "--src-prefix=b/", "--dst-prefix=b/"]));
+  const paths2 = files.flatMap(({ path, from }) => from === null ? [path] : [path, from]);
+  const generated = generatedFiles(root2, paths2);
+  const rules = { docPaths, isGenerated: (path) => generated.has(path) };
+  return files.map((file) => {
+    const edit = {
+      ...file,
+      isBinary: summary2.counts.get(file.path)?.isBinary === true,
+      added: lines3.get(file.path)?.added ?? [],
+      removed: lines3.get(file.path)?.removed ?? []
+    };
+    return nameChange(edit, changedContent(root2, file.path), rules);
+  });
+};
+
+// src/affected/io/dependents.ts
+var outsideIn = ({ root: root2, base: base2 }, approval) => {
+  const touches = touchesOf(approval);
+  if (touches === null || touches === "any") return [];
+  const files = readChangedFiles(root2, base2.commit);
+  return outsideTouches(files, touches, loadConfig(root2).docPaths);
+};
+var goneOf = (root2, usedBy2) => new Set(usedBy2.map(({ path }) => path).filter((path) => !existsSync11(join19(root2, path))));
+var phaseDependents = ({ root: root2, approval }, listing2) => {
+  const usedBy2 = usedByOf(approval) ?? [];
+  const gone = goneOf(root2, usedBy2);
+  if (!listing2.ok) {
+    if (listing2.reason === "git-failed") return { state: "failed", error: listing2.error };
+    const dependents2 = dependentsOf({ usedBy: usedBy2, entries: [], outside: [], gone });
+    return { state: "named", why: listing2, dependents: dependents2 };
+  }
+  const outside3 = attempt(() => outsideIn(listing2, approval));
+  if (!outside3.ok) return { state: "failed", error: outside3.error };
+  const { base: since, changes: changes2, entries: entries2, isBelowTop: isBelowTop2 } = listing2;
+  const dependents = dependentsOf({ usedBy: usedBy2, entries: entries2, outside: outside3.value, gone });
+  const changed3 = changes2.length;
+  return { state: "compared", since, changed: changed3, isBelowTop: isBelowTop2, dependents };
+};
+
+// src/affected/rank.ts
+var MAX_USERS = 30;
+var SHOWN_NAMES = 5;
+var divisorOf = (first2, second) => second === 0 ? first2 : divisorOf(second, first2 % second);
+var UNIT = Array.from({ length: MAX_USERS }, (_, at4) => at4 + 1).reduce(
+  (multiple, count3) => multiple / divisorOf(multiple, count3) * count3,
+  1
+);
+var byCodeUnit = (first2, second) => first2 < second ? -1 : Number(first2 > second);
+var usersOf = (scans, names2) => {
+  const users = /* @__PURE__ */ new Map();
+  for (const { lines: lines3 } of scans) {
+    for (const name of lines3.keys()) {
+      if (names2.has(name)) users.set(name, (users.get(name) ?? 0) + 1);
+    }
+  }
+  return users;
+};
+var scored = ({ path, lines: lines3 }, users) => {
+  const used = [...lines3].flatMap(([name, line]) => {
+    const count3 = users.get(name);
+    return count3 === void 0 || count3 > MAX_USERS ? [] : [{ name, line, users: count3 }];
+  });
+  if (used.length === 0) return null;
+  used.sort((first2, second) => first2.users - second.users || byCodeUnit(first2.name, second.name));
+  return {
+    path,
+    line: used.reduce((least, { line }) => Math.min(least, line), Infinity),
+    names: used.slice(0, SHOWN_NAMES).map(({ name }) => name),
+    score: used.reduce((sum, each) => sum + UNIT / each.users, 0)
+  };
+};
+var rank = (scans, names2) => {
+  const users = usersOf(scans, names2);
+  return scans.flatMap((scan) => scored(scan, users) ?? []).sort((first2, second) => second.score - first2.score || byCodeUnit(first2.path, second.path)).map(({ path, line, names: shown4 }) => ({ path, line, names: shown4 }));
+};
+
+// src/affected/io/list.ts
+var scanFiles = (root2, { docPaths, names: names2, changed: changed3 }) => {
+  if (names2.size === 0) return [];
+  const all = /* @__PURE__ */ new Set([...trackedFiles(root2), ...untrackedFiles2(root2)]);
+  const paths2 = [...all].filter((path) => !changed3.has(path));
+  const generated = generatedFiles(root2, paths2);
+  const rules = { docPaths, isGenerated: (path) => generated.has(path) };
+  return paths2.flatMap((path) => {
+    const content = contentAt(root2, path);
+    const judged3 = content && judgeFile(path, content, rules);
+    if (!judged3?.kept) return [];
+    return [{ path, lines: firstLines(judged3.text, (word) => names2.has(word)) }];
+  });
+};
+var listFrom = (cwd, base2) => {
+  const root2 = rootOf(cwd);
+  const { docPaths } = loadConfig(root2);
+  const changes2 = readChanges(root2, base2.commit, docPaths);
+  const names2 = allNames(changes2);
+  const changed3 = new Set(changes2.map(({ path }) => path));
+  const entries2 = rank(scanFiles(root2, { docPaths, names: names2, changed: changed3 }), names2);
+  const place = { isBelowTop: isBelowTop(root2), lastCommit: lastCommitAt(root2) };
+  return { ok: true, root: root2, base: base2, changes: changes2, entries: entries2, ...place };
+};
+var listSince = (cwd, found2) => {
+  if (!found2.ok) return found2;
+  const listed9 = attempt(() => listFrom(cwd, found2));
+  return listed9.ok ? listed9.value : { ok: false, reason: "git-failed", error: listed9.error };
+};
+var listAffected = (cwd, base2) => listSince(cwd, findBase(cwd, base2));
+
+// src/closing/touches-lines.ts
+import { isAbsolute as isAbsolute4 } from "node:path";
+
+// src/closing/scope-entry.ts
 var refused2 = (reason2) => ({ ok: false, reason: reason2 });
+var outside = (name, written3) => refused2(
+  `**${name}:** in scope.md names "${printable(written3)}", which is outside this project. A phase can only name files of its own project`
+);
+var openBrackets = (text) => text.split("(").length - text.split(")").length;
 var unread = (name, line) => {
   if (line.isDropping) {
     return `part of the **${name}:** list in scope.md would not be read, because a blank line or a wrapped line cuts it off. Keep the bullets together, one line each, under a heading line with nothing after it`;
   }
-  const isCut = (item) => item.split("(").length !== item.split(")").length;
-  return line.isInline && line.items.some(isCut) ? `**${name}:** in scope.md has a comma inside brackets on one line, which splits it there. Put each file in its own bullet, where a comma is safe` : null;
+  if (!line.isInline || line.items.every((item) => openBrackets(item) === 0)) return null;
+  return openBrackets(line.items.join()) === 0 ? `**${name}:** in scope.md has a comma inside brackets on one line, which splits it there. Put each file in its own bullet, where a comma is safe` : `**${name}:** in scope.md has a bracket that is not closed. Close it, or take it out`;
 };
+var isRunTogether = (reason2) => [...reason2.matchAll(/\(|\)(\s*,)?/g)].reduce(
+  (state, [bracket, comma]) => {
+    if (bracket === "(") return { ...state, depth: state.depth + 1 };
+    if (state.depth > 0) return { ...state, depth: state.depth - 1 };
+    return { ...state, isTwo: state.isTwo || comma !== void 0 };
+  },
+  { depth: 0, isTwo: false }
+).isTwo;
+var isThere = (disk, path) => {
+  const now2 = disk.now(path);
+  const kind = now2.kind === "missing" ? disk.before(now2.path) : now2.kind;
+  return kind === "file" || kind === "folder";
+};
+var joined = (name, items2, disk) => {
+  const found2 = items2.find((item) => {
+    const { path, reason: reason2 } = readerOf(item);
+    if (reason2 !== null && isRunTogether(reason2)) return true;
+    return path.includes(",") && !isThere(disk, path);
+  });
+  return found2 === void 0 ? null : refused2(
+    `**${name}:** in scope.md has several paths in one bullet, "${printable(found2)}". To name each one, give each its own bullet`
+  );
+};
+
+// src/closing/touches-lines.ts
 var NOT_A_LIMIT = "Name the files and folders this phase may change, write any, or take the line out";
+var WHOLE_PROJECT = '**Touches:** in scope.md is ".", the whole project. Write any if this phase may change every file, or name the files and folders it may change';
+var headOf3 = (written3, before, disk) => {
+  const literal = before.join("/") || (isAbsolute4(written3) ? "/" : "");
+  const found2 = literal ? disk.now(literal) : null;
+  if (found2?.kind === "outside") return null;
+  return found2 === null || found2.kind === "root" ? [] : [found2.path];
+};
+var below = (signed, last) => `${signed}/${last !== "**" && last.includes("*") ? "**/*" : "**"}`;
+var pattern = (written3, disk) => {
+  const parts = toForwardSlashes(written3).split("/");
+  const first2 = parts.findIndex((part2) => part2.includes("*"));
+  const head = headOf3(written3, parts.slice(0, first2), disk);
+  if (head === null || parts.slice(first2).includes("..")) {
+    return outside(SCOPE_LINES.touches, written3);
+  }
+  const rest2 = parts.slice(first2).filter((part2) => part2 !== "" && part2 !== ".");
+  const signed = [...head, ...rest2].join("/");
+  const value2 = parts.at(-1) === "" ? below(signed, rest2.at(-1) ?? "") : signed;
+  return { ok: true, value: value2, note: null };
+};
 var touched = (written3, disk) => {
-  if (written3.includes("*")) return { value: written3, note: null };
+  if (written3.includes("*")) return pattern(written3, disk);
   const { path, kind } = disk.now(written3);
-  const hasSlash = written3.endsWith("/");
+  if (kind === "outside") return outside(SCOPE_LINES.touches, written3);
+  if (kind === "root") return refused2(WHOLE_PROJECT);
+  const hasSlash = toForwardSlashes(written3).endsWith("/");
   if (kind !== "missing") {
-    return { value: kind === "folder" ? `${path}/` : path, note: null };
+    return { ok: true, value: kind === "folder" ? `${path}/` : path, note: null };
   }
   const note2 = hasSlash ? null : `${printable(written3)} does not exist yet, so it is read as one file. End it with a slash if it is a folder.`;
-  return { value: written3, note: note2 };
+  return { ok: true, value: hasSlash ? `${path}/` : path, note: note2 };
+};
+var everything = (written3) => {
+  if (!written3.some((path) => path === "." || path.toLowerCase() === "any")) return null;
+  if (written3.length > 1) {
+    return refused2(
+      `**Touches:** in scope.md mixes "any" or "." with other entries. ${NOT_A_LIMIT}`
+    );
+  }
+  return written3[0] === "." ? refused2(WHOLE_PROJECT) : { ok: true, touches: "any", notes: [] };
 };
 var touchesFrom = (line, disk) => {
   const why = unread(SCOPE_LINES.touches, line);
   if (why !== null) return refused2(why);
+  const together = joined(SCOPE_LINES.touches, line.items, disk);
+  if (together) return together;
   const written3 = line.items.map(cleanPath).filter((path) => path && path.toLowerCase() !== "none");
   if (written3.length === 0) {
     return refused2(
       `**Touches:** in scope.md is empty or says none, which would leave no file to change. ${NOT_A_LIMIT}`
     );
   }
-  if (written3.some((path) => path === "." || path.toLowerCase() === "any")) {
-    return written3.length === 1 && written3[0] !== "." ? { ok: true, touches: "any", notes: [] } : refused2(`**Touches:** in scope.md mixes "any" or "." with other entries. ${NOT_A_LIMIT}`);
-  }
+  const whole = everything(written3);
+  if (whole) return whole;
   const entries2 = written3.map((path) => touched(path, disk));
-  const notes = entries2.flatMap(({ note: note2 }) => note2 ?? []);
-  return { ok: true, touches: entries2.map(({ value: value2 }) => value2), notes };
+  const bad2 = entries2.find((entry2) => !entry2.ok);
+  if (bad2) return bad2;
+  const signed = entries2.flatMap((entry2) => entry2.ok ? [entry2] : []);
+  const notes = signed.flatMap(({ note: note2 }) => note2 ?? []);
+  return { ok: true, touches: signed.map(({ value: value2 }) => value2), notes };
 };
-var covers = (touches, path) => touches === null || touches === "any" || touches.some((pattern) => globMatches(pattern, path));
+
+// src/closing/used-by-lines.ts
+var covers = (touches, path) => touches === null || touches === "any" || touches.some((pattern2) => globMatches(pattern2, path));
 var EACH = 'Name each file on its own, as "path" or "path (the reason it can stay)"';
 var notAFile = (written3, kind) => {
-  if (kind === "folder" || written3.endsWith("/")) return `which is a folder. ${EACH}`;
-  return kind === "missing" ? `which is not a file of this project, now or in the commit this phase is compared with. ${EACH}` : null;
+  if (kind === "folder" || kind === "root" || written3.endsWith("/")) {
+    return `which is a folder. ${EACH}`;
+  }
+  if (kind !== "missing") return null;
+  return openBrackets(written3) === 0 ? `which is not a file of this project, now or in the commit this phase is compared with. ${EACH}` : "where a bracket is not closed. Close it, or take it out";
 };
 var readerFrom = ({ path: written3, reason: reason2 }, { touches, disk }) => {
   const named3 = `**Used by:** in scope.md names "${printable(written3)}"`;
   if (written3.includes("*")) return refused2(`${named3}, which is a pattern. ${EACH}`);
   const now2 = disk.now(written3);
+  if (now2.kind === "outside") return outside(SCOPE_LINES.usedBy, written3);
   const why = notAFile(written3, now2.kind === "missing" ? disk.before(now2.path) : now2.kind);
   if (why !== null) return refused2(`${named3}, ${why}`);
   if (reason2 === null && !covers(touches, now2.path)) {
@@ -4436,6 +4452,8 @@ var readerFrom = ({ path: written3, reason: reason2 }, { touches, disk }) => {
 var readersFrom = (line, named3) => {
   const why = unread(SCOPE_LINES.usedBy, line);
   if (why !== null) return refused2(why);
+  const together = joined(SCOPE_LINES.usedBy, line.items, named3.disk);
+  if (together) return together;
   const written3 = line.items.map(readerOf).filter(({ path }) => path);
   if (written3.length === 0) {
     return refused2(
@@ -4447,6 +4465,8 @@ var readersFrom = (line, named3) => {
   if (bad2) return bad2;
   return { ok: true, usedBy: read3.flatMap((each) => each.ok ? [each.reader] : []) };
 };
+
+// src/closing/scope-lines.ts
 var readerWords = ({ path, reason: reason2 }) => reason2 === null ? printable(path) : `${printable(path)} (${printable(reason2)})`;
 var touchesNote = (touches) => touches === "any" ? "Touches: any file may change." : `Touches, the only code that may change besides tests: ${touches.map(printable).join(", ")}.`;
 var usedByNote = (usedBy2) => usedBy2.length ? `Used by, the files that depend on what changes: ${usedBy2.map(readerWords).join(", ")}.` : "Used by: none, no file was found to depend on what changes.";
@@ -4475,10 +4495,16 @@ var planLines = ({ touches, usedBy: usedBy2 }, disk) => {
 };
 
 // src/closing/io/scope-lines.ts
+var diskPath = (path) => readOrDefault(() => realpathSync3.native(path), path);
 var nowAt = (root2, written3) => {
-  const path = toProjectPath(root2, written3);
-  if (path === null) return { path: toForwardSlashes(written3), kind: "missing" };
-  const found2 = attempt(() => statSync6(join19(root2, path)));
+  const target = diskPath(writeTarget(root2, written3));
+  const inside2 = toProjectPath(root2, target);
+  if (inside2 === null) {
+    const kind = relative2(diskPath(root2), target) === "" ? "root" : "outside";
+    return { path: toForwardSlashes(written3), kind };
+  }
+  const path = process.platform === "darwin" ? nfc(inside2) : inside2;
+  const found2 = attempt(() => statSync6(target));
   if (!found2.ok) return { path, kind: "missing" };
   return { path, kind: found2.value.isDirectory() ? "folder" : "file" };
 };
@@ -4492,6 +4518,14 @@ var beforeAt = (root2, base2, path) => {
 };
 var signedLines = (root2, { phase, base: base2 }) => {
   const scope = scopeText(root2, phase);
+  const stray = [SCOPE_LINES.touches, SCOPE_LINES.usedBy].find(
+    (name) => isLineNotRead(scope, name)
+  );
+  if (stray) {
+    refuse(
+      `scope.md has a ${stray} line in a shape that is not read, so approving would leave it out. Write it at the start of its own line as **${stray}:** ..., without a bullet or a space before it`
+    );
+  }
   const disk = {
     now: (written3) => nowAt(root2, written3),
     before: (path) => beforeAt(root2, base2, path)
@@ -4505,7 +4539,7 @@ var signedLines = (root2, { phase, base: base2 }) => {
 };
 
 // src/closing/io/signable.ts
-import { existsSync as existsSync11 } from "node:fs";
+import { existsSync as existsSync12 } from "node:fs";
 import { basename as basename5, join as join21 } from "node:path";
 
 // src/sim/environment/compose.ts
@@ -4719,10 +4753,10 @@ var noiseProblems = (noise) => {
 };
 
 // src/sim/environment/manifest-parts.ts
-import { isAbsolute as isAbsolute4 } from "node:path";
+import { isAbsolute as isAbsolute5 } from "node:path";
 var HEALTH = ["healthcheck", "exit0"];
 var ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
-var isPath2 = (value2) => typeof value2 === "string" && value2 !== "" && !isAbsolute4(value2) && !/^[A-Za-z]:/.test(value2) && !value2.split(/[\\/]/).includes("..");
+var isPath2 = (value2) => typeof value2 === "string" && value2 !== "" && !isAbsolute5(value2) && !/^[A-Za-z]:/.test(value2) && !value2.split(/[\\/]/).includes("..");
 var unless = (isFine, key, message3) => isFine ? [] : [problem(key, message3)];
 var headProblems = (manifest) => {
   const { version, name, compose, overlay, timeoutSeconds } = manifest;
@@ -5382,16 +5416,16 @@ var MAX_DEPTH = 64;
 var entryOf = (name, value2, place) => {
   if (SECRET_KEY.test(name) || place.named.has(name.toLowerCase())) return [name, REDACTED];
   if (place.isHeaders) return [name, name.toLowerCase() === "content-type" ? value2 : REDACTED];
-  const below = { ...place, isHeaders: /^headers$/i.test(name), depth: place.depth + 1 };
-  return [name, walk2(value2, below)];
+  const below2 = { ...place, isHeaders: /^headers$/i.test(name), depth: place.depth + 1 };
+  return [name, walk2(value2, below2)];
 };
 var walk2 = (value2, place) => {
   if (typeof value2 === "string") return SECRET_VALUE.test(value2.trim()) ? REDACTED : value2;
   if (value2 === null || typeof value2 !== "object") return value2;
   if (place.depth > MAX_DEPTH) return "<too deep>";
   if (Array.isArray(value2)) {
-    const below = { ...place, depth: place.depth + 1 };
-    return value2.map((item) => walk2(item, below));
+    const below2 = { ...place, depth: place.depth + 1 };
+    return value2.map((item) => walk2(item, below2));
   }
   return Object.fromEntries(
     Object.entries(value2).map(([name, held2]) => entryOf(name, held2, place))
@@ -5405,7 +5439,7 @@ var redact = (value2, names2 = []) => {
 // src/sim/scenarios/spec-value.ts
 var SpecError = class extends Error {
 };
-var quoted = (text) => {
+var quoted2 = (text) => {
   if (text.length < 2 || !text.endsWith(text.charAt(0))) {
     throw new SpecError(`a quote that is never closed: ${text}`);
   }
@@ -5421,7 +5455,7 @@ var WORDS3 = /* @__PURE__ */ new Map([
 ]);
 var scalar = (raw) => {
   const text = raw.trim();
-  if (/^["']/.test(text)) return quoted(text);
+  if (/^["']/.test(text)) return quoted2(text);
   if (/^[|>&*!%@`]/.test(text)) {
     throw new SpecError("block text, anchors and tags are not read; give the spec as JSON");
   }
@@ -6407,7 +6441,7 @@ var lookup = (captures2, token) => {
   }
   return found2;
 };
-var joined = (text, spans, captures2) => {
+var joined2 = (text, spans, captures2) => {
   const parts = spans.map(
     ({ start: start4, token }, i) => text.slice(spans[i - 1]?.stop ?? 0, start4) + String(lookup(captures2, token))
   );
@@ -6417,7 +6451,7 @@ var fillText = (text, captures2) => {
   const spans = spansIn(text);
   const [only] = spans;
   if (only && only.start === 0 && only.stop === text.length) return lookup(captures2, only.token);
-  return joined(text, spans, captures2);
+  return joined2(text, spans, captures2);
 };
 var fill = (value2, captures2) => {
   if (typeof value2 === "string") return fillText(value2, captures2);
@@ -6555,7 +6589,7 @@ var listOf4 = (calls) => {
   if (Array.isArray(calls)) return calls;
   throw new TypeError("the kept calls are not a list");
 };
-var group2 = (calls) => {
+var group = (calls) => {
   const by = /* @__PURE__ */ new Map();
   for (const call3 of listOf4(calls)) {
     const key = keyOf3(call3);
@@ -6587,7 +6621,7 @@ var driftLines = ({ scenario, api, sealed, online }, noise) => {
   const rules = new Map(
     noise.filter((rule) => rule.scenario === scenario && rule.capture === api).map((rule) => [rule.field, rule])
   );
-  const [a, b] = [group2(sealed), group2(online)];
+  const [a, b] = [group(sealed), group(online)];
   return [.../* @__PURE__ */ new Set([...a.keys(), ...b.keys()])].flatMap((key) => {
     const [mine, theirs] = [a.get(key) ?? [], b.get(key) ?? []];
     const label = `${scenario}  ${api}  ${key}`;
@@ -7007,7 +7041,7 @@ var opening = ({ text, char, index }, shell) => {
   if (index && !/\s/.test(text.charAt(index - 1))) return true;
   return char;
 };
-var outside = (at4, { end, shell }) => {
+var outside2 = (at4, { end, shell }) => {
   const { text, char, index } = at4;
   if (isOver2(at4, end)) return false;
   if (isSubstitution(at4) || char === "$" && text[index + 1] === "'") return true;
@@ -7018,7 +7052,7 @@ var unclear = (text, end = text.length, shell = true) => {
   const marks2 = text.matchAll(MARKS);
   for (const mark2 of marks2) {
     for (const at4 of charsOf(text, mark2)) {
-      const found2 = outside(at4, { end, shell });
+      const found2 = outside2(at4, { end, shell });
       const verdict = typeof found2 === "string" ? inQuote(marks2, text, found2) : found2;
       if (verdict !== null) return verdict;
     }
@@ -7067,9 +7101,9 @@ var isUnclear = (position, found2) => {
   const { sign, rest: rest2, from, until } = found2;
   const plain3 = rest2.trim();
   if (sign === "+=" || plain3.startsWith("(") || continued(line.text)) return true;
-  const joined3 = /^\s*["']/.test(rest2) ? [plain3, ...following].join("\n") : plain3;
-  const stop = until === void 0 ? joined3.length : until - from - (rest2.length - rest2.trimStart().length);
-  return unclear(joined3, stop, settings.shell);
+  const joined4 = /^\s*["']/.test(rest2) ? [plain3, ...following].join("\n") : plain3;
+  const stop = until === void 0 ? joined4.length : until - from - (rest2.length - rest2.trimStart().length);
+  return unclear(joined4, stop, settings.shell);
 };
 var openedBy = ({ i, inside: inside2, following }, plain3, open2) => {
   const quote = plain3.charAt(0);
@@ -7140,7 +7174,7 @@ var parseEnv = (text, {
   shell = false,
   crowded = () => {
   },
-  unread: unread3 = () => {
+  unread: unread4 = () => {
   },
   written: written3 = () => {
   },
@@ -7149,7 +7183,7 @@ var parseEnv = (text, {
 } = {}) => {
   const file = {
     lines: text.replace(/\r\n/g, "\n").split("\n"),
-    settings: { shell, crowded, unread: unread3, written: written3, assigned: assigned2 }
+    settings: { shell, crowded, unread: unread4, written: written3, assigned: assigned2 }
   };
   const found2 = [];
   [...file.lines.keys()].reduce(
@@ -7309,16 +7343,16 @@ var assignments = () => {
   };
   return { names: names2, known, given, note: note2 };
 };
-var referred = ({ known, services, crowded }, [name, value2], unread3) => {
+var referred = ({ known, services, crowded }, [name, value2], unread4) => {
   const text = fillReferences(value2, known);
   const isNew = text !== value2;
   const whole = isNew && !ordinary(name, text, services) ? [text] : [];
   const parts = isNew ? secretParts(text, crowded) : [];
-  if (loose({ name, filled: text, services })) unread3(name);
+  if (loose({ name, filled: text, services })) unread4(name);
   return [...whole, ...parts];
 };
 var readEnv = (text, { shell = false, services = [], crowded = () => {
-}, unread: unread3 = () => {
+}, unread: unread4 = () => {
 } } = {}) => {
   const gathering = { services, crowded };
   const { names: names2, known, given, note: note2 } = assignments();
@@ -7326,13 +7360,13 @@ var readEnv = (text, { shell = false, services = [], crowded = () => {
   const values = parseEnv(text, {
     shell,
     crowded,
-    unread: unread3,
+    unread: unread4,
     written: (line, name) => {
       for (const piece of piecesOf(gathering, line, name)) pieces2.push(piece);
     },
     assigned: note2
   }).filter(([name, value2]) => !ordinary(name, value2, services)).map(([, value2]) => value2);
-  const filledIn = given.flatMap((one) => referred({ ...gathering, known }, one, unread3));
+  const filledIn = given.flatMap((one) => referred({ ...gathering, known }, one, unread4));
   const kept2 = pieces2.filter((piece) => !(names2.has(piece) && VARIABLE_STYLE.test(piece)));
   return [...values, ...filledIn, ...kept2];
 };
@@ -7390,7 +7424,7 @@ var headerValues = (value2, depth = 0) => {
 // src/closing/io/signable.ts
 var phaseFolder2 = (root2, phase) => {
   const dir = oneFolder(root2, phase);
-  if (!dir || !existsSync11(join21(dir, "scope.md"))) {
+  if (!dir || !existsSync12(join21(dir, "scope.md"))) {
     return refuse(`write phases/phase-${phase}-<name>/scope.md first`);
   }
   const long = longDocument(dir);
@@ -7423,8 +7457,8 @@ var isAllowed2 = (root2, name) => {
   const provider = loadProviders(root2).providers[name];
   return provider !== void 0 && allowState(root2, provider, name) === "allowed";
 };
-var allowed = (root2, outside2) => {
-  const refused3 = outside2.find((o) => o.required && !isAllowed2(root2, o.provider));
+var allowed = (root2, outside3) => {
+  const refused3 = outside3.find((o) => o.required && !isAllowed2(root2, o.provider));
   if (refused3) {
     refuse(
       `required outside reviewer ${refused3.provider} is not allowed. The owner runs /phaseproof:allow ${refused3.provider} first`
@@ -7441,7 +7475,7 @@ var signable = ({ root: root2, phase, quick }, tools) => {
   const dir = phaseFolder2(root2, phase);
   hostsInPlace(root2, tools.hostProblems);
   const docs = docsOf(root2, phase, quick);
-  if (existsSync11(join21(dir, "screens.md"))) passedReview(root2, { phase, kind: "design" });
+  if (existsSync12(join21(dir, "screens.md"))) passedReview(root2, { phase, kind: "design" });
   const locked = lockable(root2, phase);
   const proof2 = proofFor(root2, phase, tools.signProof);
   const roles2 = rolesInOrder(root2);
@@ -7508,7 +7542,7 @@ var approvalRecord = (root2, { stamp, lines: lines3, ...at4 }, ready2) => {
   };
 };
 var unblock = (root2, phase) => {
-  const isBlocked = existsSync12(blockFile(root2, phase));
+  const isBlocked = existsSync13(blockFile(root2, phase));
   if (isBlocked) rmSync4(blockFile(root2, phase));
   return isBlocked;
 };
@@ -7555,7 +7589,7 @@ var told = (root2, stamp, ready2) => [
 var approvePhase = ({ root: root2, current }, args, tools) => {
   const options = approveOptions(args, current);
   const { phase } = options;
-  const isLost = existsSync12(approvalFile(root2, phase)) && !loadApproval(root2, phase);
+  const isLost = existsSync13(approvalFile(root2, phase)) && !loadApproval(root2, phase);
   const previous = isLost ? null : readJson(approvalFile(root2, phase), null);
   const stamp = { ...options, previous, isLost };
   const ready2 = signable({ root: root2, ...options }, tools);
@@ -7592,21 +7626,14 @@ var checkResults = (root2, phase) => {
 };
 
 // src/closing/io/gate.ts
-import { existsSync as existsSync22 } from "node:fs";
+import { existsSync as existsSync23 } from "node:fs";
 
 // src/closing/dependent-words.ts
 var NAMED_IN_A_WARNING = 50;
-var NOT_COMPARED2 = {
-  "no-git": "this folder is not a git repository",
-  "no-commit": "there is no commit yet",
-  "no-base": "the commit this phase started on is gone",
-  "approval-base": "the commit this phase started on is not there to compare with",
-  "git-failed": "git could not read this repository"
-};
-var warning = (says, paths2) => paths2.length ? [`${says}: ${listed2(paths2.map(printable), NAMED_IN_A_WARNING)}`] : [];
+var warning = (says, paths2) => paths2.length ? [`${says}: ${listed(paths2.map(printable), NAMED_IN_A_WARNING)}`] : [];
 var brokenNames = ({ dependents, rulings: rulings2 }) => {
-  const { named: named3, found: found2, outside: outside2 } = dependents;
-  return [...named3, ...found2, ...outside2].filter(({ id }) => rulings2.get(id) === "broken").map(({ path }) => printable(path));
+  const { named: named3, found: found2, outside: outside3 } = dependents;
+  return [...named3, ...found2, ...outside3].filter(({ id }) => rulings2.get(id) === "broken").map(({ path }) => printable(path));
 };
 var judgeDependents = (asked2) => {
   const { dependents, why, rulings: rulings2 } = asked2;
@@ -7615,7 +7642,7 @@ var judgeDependents = (asked2) => {
     broken: brokenNames(asked2),
     warnings: [
       ...why === null ? [] : [
-        `the changed files were not compared for dependents, because ${NOT_COMPARED2[why]}. Only the files under **Used by:** were asked about`
+        `the changed files were not compared for dependents, because ${notCompared2(why)}. Only the files under **Used by:** were asked about`
       ],
       ...warning("the code review did not rule on these dependent files, so open each one", [
         ...unruled(dependents.named),
@@ -7634,11 +7661,11 @@ var brokenDependent = (names2) => `the code review says ${names2.join(", ")} is 
 var damagedApproval = (phase) => `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again and has only later changes compared`;
 var staleScope2 = (phase, { locked, sim: sim2 }) => {
   if (locked.length) {
-    return `locked test ${listed2(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again`;
+    return `locked test ${listed(locked)} changed since phase ${phase} was approved. The owner restores it, or approves again`;
   }
-  return sim2.length ? `${listed2(sim2)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`;
+  return sim2.length ? `${listed(sim2)} under sim/ changed since phase ${phase} was approved with proof required. The owner looks at the change and approves again` : `phase ${phase} scope changed since approval (scope.md, tasks.md, screens.md or the list of locked tests). Review it and approve again`;
 };
-var facts = (found2) => listed2(found2.map((fact) => `${fact.source}:${fact.line}`));
+var facts = (found2) => listed(found2.map((fact) => `${fact.source}:${fact.line}`));
 var brokenFact = (broken2, judged3) => {
   const named3 = judged3?.broken.length ? facts(judged3.broken) : broken2.map((id) => `[${id}]`).join(", ");
   return `the code review says bound fact ${named3} is broken. Fix the code, or, if the scope meant to change that rule, update the fact; then get a new code review`;
@@ -7684,13 +7711,13 @@ var factLines = (judged3) => [
   ] : []
 ];
 var gateWarnings = (found2) => {
-  const { phase, changed: changed3, drift, outside: outside2, over, judged: judged3, dependents = [], tests } = found2;
+  const { phase, changed: changed3, drift, outside: outside3, over, judged: judged3, dependents = [], tests } = found2;
   return [
     ...changed3.length ? [
-      `scenarios changed as listed under **Changes behaviour:** (${listed2(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`
+      `scenarios changed as listed under **Changes behaviour:** (${listed(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`
     ] : [],
     ...drift.warning ? [drift.warning] : [],
-    ...outside2,
+    ...outside3,
     ...freshLines(drift.fresh),
     ...over ? [
       `this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`
@@ -7703,14 +7730,22 @@ var gateWarnings = (found2) => {
 
 // src/closing/io/dependents.ts
 var NOTHING2 = { broken: [], warnings: [] };
+var unread2 = (error) => {
+  const { why, fix } = whatFailed(error);
+  return `the files that depend on this change could not be worked out, because ${why}. ${fix}, then run the gate again`;
+};
 var dependentsJudged = ({ root: root2, approval }, { code, first: first2 }) => {
   const signed = parseApproval(approval);
   if (!signed || !hasScopeLines(signed)) return NOTHING2;
-  const phased = phaseDependents(signed, listSince(root2, findPhaseBase(root2, signed)));
+  const phased = phaseDependents(
+    { root: root2, approval: signed },
+    listSince(root2, findPhaseBase(root2, signed))
+  );
+  if (phased.state === "failed") refuse(unread2(phased.error));
   const isFetched = first2?.ok === true && first2.via === "fetched";
   return judgeDependents({
     dependents: phased.dependents,
-    why: phased.state === "named" ? phased.why.reason : null,
+    why: phased.state === "named" ? phased.why : null,
     rulings: dependentRulings(isFetched ? null : code)
   });
 };
@@ -7719,7 +7754,7 @@ var dependentsJudged = ({ root: root2, approval }, { code, first: first2 }) => {
 import { join as join61 } from "node:path";
 
 // src/sim/io/environment/diagnostics.ts
-import { existsSync as existsSync13, statfsSync } from "node:fs";
+import { existsSync as existsSync14, statfsSync } from "node:fs";
 import { join as join23 } from "node:path";
 
 // src/sim/io/environment/manifest.ts
@@ -7744,8 +7779,8 @@ var loadManifest = (root2) => {
 };
 
 // src/sim/io/environment/project.ts
-import { realpathSync as realpathSync3 } from "node:fs";
-var projectName = (root2) => `pp-sim-${sha256(realpathSync3(root2)).slice(0, 8)}`;
+import { realpathSync as realpathSync4 } from "node:fs";
+var projectName = (root2) => `pp-sim-${sha256(realpathSync4(root2)).slice(0, 8)}`;
 
 // src/sim/io/environment/diagnostics.ts
 var MIN_DISK = 5 * 1024 ** 3;
@@ -7803,7 +7838,7 @@ var look = (looking, found2) => {
   found2.push(...archIssues(docker, images).map(warn2));
 };
 var dockerDiagnostics = (looking) => {
-  if (!existsSync13(join23(looking.root, MANIFEST))) return [];
+  if (!existsSync14(join23(looking.root, MANIFEST))) return [];
   const found2 = [];
   try {
     look(looking, found2);
@@ -8096,8 +8131,8 @@ var createStopper = (exit) => {
 };
 
 // src/sim/io/environment/inspect.ts
-import { lstatSync as lstatSync9, realpathSync as realpathSync4 } from "node:fs";
-import { isAbsolute as isAbsolute5, join as join25, relative as relative2, sep as sep3 } from "node:path";
+import { lstatSync as lstatSync9, realpathSync as realpathSync5 } from "node:fs";
+import { isAbsolute as isAbsolute6, join as join25, relative as relative3, sep as sep3 } from "node:path";
 var must = ({ docker }, args) => {
   const first2 = docker.sync(args);
   if (first2.status === 0) return first2;
@@ -8125,10 +8160,10 @@ var networkOf = (machine2, project) => {
 var hasLink = (base2, parts) => parts.some((_, index) => lstatSync9(join25(base2, ...parts.slice(0, index + 1))).isSymbolicLink());
 var isCleanBind = (root2, source) => {
   const looked = attempt(() => {
-    for (const base2 of [root2, realpathSync4(root2)]) {
-      const inside2 = relative2(base2, String(source));
+    for (const base2 of [root2, realpathSync5(root2)]) {
+      const inside2 = relative3(base2, String(source));
       const parts = inside2.split(sep3);
-      if (inside2.startsWith("..") || isAbsolute5(inside2) || parts[0] !== "sim") continue;
+      if (inside2.startsWith("..") || isAbsolute6(inside2) || parts[0] !== "sim") continue;
       return !hasLink(base2, parts);
     }
     return false;
@@ -8219,7 +8254,7 @@ var noteAfter = (machine2, project) => {
 };
 
 // src/sim/io/environment/status.ts
-import { existsSync as existsSync14 } from "node:fs";
+import { existsSync as existsSync15 } from "node:fs";
 
 // src/sim/environment/status.ts
 var faultText = (fault3) => {
@@ -8284,7 +8319,7 @@ var callsAsked = (args) => {
 };
 var stoppedStatus = (status3, calls) => {
   const { machine: machine2, out, project, saved: saved2 } = status3;
-  if (existsSync14(composeFile(machine2.root))) {
+  if (existsSync15(composeFile(machine2.root))) {
     out(
       "a compose model from an earlier run is still on disk (for an online run it holds the keys your environment gave the app); phaseproof sim down removes it"
     );
@@ -8765,7 +8800,7 @@ var simUp = async (machine2, out, options = {}) => {
 };
 
 // src/sim/io/environment/init.ts
-import { existsSync as existsSync15, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync16, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync5 } from "node:fs";
 import { basename as basename6, dirname as dirname8, join as join28 } from "node:path";
 
 // src/sim/environment/init-mocks.ts
@@ -8977,7 +9012,7 @@ var composeModel = ({ root: root2, docker }, file) => {
 };
 var stubsOf = (root2, { api, spec }) => {
   const file = join28(root2, spec);
-  if (!existsSync15(file) || spec.split(/[\\/]/).includes("..")) {
+  if (!existsSync16(file) || spec.split(/[\\/]/).includes("..")) {
     refuseInit(`the spec ${spec} for ${api} is not a file inside the project`);
   }
   try {
@@ -9003,7 +9038,7 @@ var asServices = (overlay) => Object.fromEntries(
 );
 var draw = (setup, stack2, mocks) => {
   const { root: root2 } = setup;
-  const file = COMPOSE_FILES.find((name) => existsSync15(join28(root2, name)));
+  const file = COMPOSE_FILES.find((name) => existsSync16(join28(root2, name)));
   const drafted = file ? fromCompose(composeModel(setup, file), file) : fromStack(stack2.entries);
   const first2 = {
     services: Object.fromEntries(drafted.services),
@@ -9037,7 +9072,7 @@ sim up refuses until these are fixed.`);
 var initSim = (setup, args, out) => {
   const closed2 = closedState(setup.root);
   if (closed2) return closed2;
-  if (existsSync15(join28(setup.root, "sim"))) {
+  if (existsSync16(join28(setup.root, "sim"))) {
     refuseInit(
       "sim/ already exists, so nothing was written. Init never overwrites it; remove the folder first if you want a fresh start"
     );
@@ -9311,7 +9346,7 @@ var collect = (raw, evidence2, where3) => {
 };
 
 // src/sim/io/browser/keep.ts
-import { existsSync as existsSync16, lstatSync as lstatSync13, readdirSync as readdirSync9, rmSync as rmSync9 } from "node:fs";
+import { existsSync as existsSync17, lstatSync as lstatSync13, readdirSync as readdirSync9, rmSync as rmSync9 } from "node:fs";
 import { join as join32 } from "node:path";
 
 // src/sim/browser/retention.ts
@@ -9336,7 +9371,7 @@ var removeCutOff = (root2, { run: run3, cacheDir: cacheDir2, protect = [] }) => 
   const read3 = attempt(() => lstatSync13(cacheDir2).isSymbolicLink() ? [] : readdirSync9(cacheDir2));
   for (const name of read3.ok ? read3.value : []) {
     const isKnown = name === run3 || protect.includes(name);
-    if (!isKnown && !existsSync16(ppPath(root2, "runs", "sim", `${name}.json`))) {
+    if (!isKnown && !existsSync17(ppPath(root2, "runs", "sim", `${name}.json`))) {
       remove(join32(cacheDir2, name));
     }
   }
@@ -9818,7 +9853,7 @@ var referencesFor = (references, wanted, into) => {
 };
 
 // src/sim/io/browser/step.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync17, mkdirSync as mkdirSync11, readdirSync as readdirSync11, rmSync as rmSync11 } from "node:fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync18, mkdirSync as mkdirSync11, readdirSync as readdirSync11, rmSync as rmSync11 } from "node:fs";
 import { join as join37 } from "node:path";
 
 // src/sim/io/browser/container.ts
@@ -10013,7 +10048,7 @@ var shownBy = (found2) => ({
 });
 var runBrowser = async (context, step7) => {
   const { machine: machine2, spec, listed: listed9, keep: keep3 } = context;
-  if (!existsSync17(join37(machine2.root, BROWSER_DIR, step7.test))) {
+  if (!existsSync18(join37(machine2.root, BROWSER_DIR, step7.test))) {
     throw new BrowserFail("test", `${BROWSER_DIR}/${step7.test} was not found`);
   }
   const seconds2 = step7.timeout ?? spec.seconds;
@@ -10028,7 +10063,7 @@ var runBrowser = async (context, step7) => {
 };
 
 // src/sim/io/browser/test-files.ts
-import { existsSync as existsSync18, lstatSync as lstatSync15, readFileSync as readFileSync13 } from "node:fs";
+import { existsSync as existsSync19, lstatSync as lstatSync15, readFileSync as readFileSync13 } from "node:fs";
 import { join as join38 } from "node:path";
 var MAX_JSON = 1024 * 1024;
 var readText2 = (path, what) => {
@@ -10053,7 +10088,7 @@ var askedBy2 = (manifest) => propertyOf(propertyOf(manifest, "devDependencies"),
 var lockedBy = (lock) => propertyOf(propertyOf(propertyOf(lock, "packages"), "node_modules/@playwright/test"), "version");
 var checkFiles = (root2, version) => {
   if (!isPinned2(version)) throw new BrowserFail("version", unknownVersion(version));
-  if (existsSync18(join38(root2, BROWSER_DIR, "node_modules"))) {
+  if (existsSync19(join38(root2, BROWSER_DIR, "node_modules"))) {
     throw new BrowserFail(
       "files",
       `${BROWSER_DIR}/node_modules exists. The browser image installs its own packages from the lockfile, and a folder from this machine would hide them: remove it`
@@ -10921,7 +10956,7 @@ var dockerIdentity = (docker) => {
 };
 
 // src/sim/io/environment/sign.ts
-import { existsSync as existsSync19 } from "node:fs";
+import { existsSync as existsSync20 } from "node:fs";
 import { join as join42 } from "node:path";
 var PLAIN = /^(?:hardlink:)?[0-9a-f]{64}$/;
 var refuse4 = (message3) => {
@@ -11000,25 +11035,25 @@ var signProof = (machine2) => {
   const files = plainFiles(root2);
   const overlay = signedPlaces(manifest);
   const docker = dockerIdentity(machine2.docker);
-  const isThere = existsSync19(join42(root2, overlay));
-  if (isThere && !docker.daemonId) {
+  const isThere2 = existsSync20(join42(root2, overlay));
+  if (isThere2 && !docker.daemonId) {
     refuse4(
       "proof is required: approve reads the merged compose configuration to check the overlay, and Docker is not answering. Start Docker, then approve again"
     );
   }
-  const lines3 = isThere ? summaryOf2(machine2, manifest, overlay) : [];
+  const lines3 = isThere2 ? summaryOf2(machine2, manifest, overlay) : [];
   return { files, docker: docker.daemonId ? docker : null, lines: lines3 };
 };
 
 // src/sim/io/scenarios/run-worktree.ts
 import { spawnSync as spawnSync9 } from "node:child_process";
-import { mkdtempSync as mkdtempSync3, realpathSync as realpathSync5, rmSync as rmSync12 } from "node:fs";
+import { mkdtempSync as mkdtempSync3, realpathSync as realpathSync6, rmSync as rmSync12 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
 import { join as join43 } from "node:path";
 var GIT_TIMEOUT_MS3 = 12e4;
 var addWorktree = (root2, base2) => {
   if (typeof base2 !== "string") throw new TypeError("the approval's base commit is not text");
-  const dir = realpathSync5(mkdtempSync3(join43(tmpdir2(), "phaseproof-base-")));
+  const dir = realpathSync6(mkdtempSync3(join43(tmpdir2(), "phaseproof-base-")));
   const tree = join43(dir, "tree");
   const git6 = (...args) => spawnSync9("git", ["-c", `core.hooksPath=${join43(dir, "no-hooks")}`, ...args], {
     cwd: root2,
@@ -11047,7 +11082,7 @@ var ready = (found2) => {
   if (!isReady(found2)) throw new TypeError(`${found2.file} lists no steps`);
   return found2;
 };
-var everything = (root2) => {
+var everything2 = (root2) => {
   try {
     const manifest = loadManifest(root2);
     const scenarios = loadScenarios(root2, manifest);
@@ -11060,7 +11095,7 @@ var everything = (root2) => {
   }
 };
 var loadRun = (root2, names2 = []) => {
-  const { manifest, scenarios } = everything(root2);
+  const { manifest, scenarios } = everything2(root2);
   if (!scenarios.length) {
     refuse2(
       "sim/scenarios/ has no scenario. Write one, or copy a template from templates/scenarios/"
@@ -11474,12 +11509,12 @@ var playAll = async (plan, playing, out) => {
 };
 
 // src/sim/io/scenarios/run-model.ts
-import { isAbsolute as isAbsolute6, join as join47, relative as relative3, resolve as resolve5 } from "node:path";
-import { realpathSync as realpathSync6 } from "node:fs";
+import { isAbsolute as isAbsolute7, join as join47, relative as relative4, resolve as resolve5 } from "node:path";
+import { realpathSync as realpathSync7 } from "node:fs";
 var within = (root2, path) => {
-  for (const base2 of /* @__PURE__ */ new Set([resolve5(root2), realpathSync6(root2)])) {
-    const rel = relative3(base2, resolve5(path));
-    if (!rel.startsWith("..") && !isAbsolute6(rel)) return rel;
+  for (const base2 of /* @__PURE__ */ new Set([resolve5(root2), realpathSync7(root2)])) {
+    const rel = relative4(base2, resolve5(path));
+    if (!rel.startsWith("..") && !isAbsolute7(rel)) return rel;
   }
   return null;
 };
@@ -11496,7 +11531,7 @@ var fromSupplied = (plan, { name, service }, id) => {
 };
 var movedExtras = (root2, tree, extras2) => {
   const entries2 = Object.entries(Object(extras2)).map(([name, from]) => {
-    const rel = typeof from === "string" && isAbsolute6(from) ? within(root2, from) : null;
+    const rel = typeof from === "string" && isAbsolute7(from) ? within(root2, from) : null;
     return [name, rel === null ? from : join47(tree, rel)];
   });
   return Object.fromEntries(entries2);
@@ -12416,14 +12451,14 @@ var proofOf = (compared3, { approval, at: at4 }) => {
 };
 
 // src/proof/io/out.ts
-import { copyFileSync as copyFileSync4, existsSync as existsSync20, lstatSync as lstatSync17, mkdirSync as mkdirSync16, readFileSync as readFileSync17 } from "node:fs";
-import { readdirSync as readdirSync14, realpathSync as realpathSync7, rmdirSync, rmSync as rmSync13, statSync as statSync8, writeFileSync as writeFileSync10 } from "node:fs";
+import { copyFileSync as copyFileSync4, existsSync as existsSync21, lstatSync as lstatSync17, mkdirSync as mkdirSync16, readFileSync as readFileSync17 } from "node:fs";
+import { readdirSync as readdirSync14, realpathSync as realpathSync8, rmdirSync, rmSync as rmSync13, statSync as statSync8, writeFileSync as writeFileSync10 } from "node:fs";
 import { spawnSync as spawnSync10 } from "node:child_process";
-import { dirname as dirname9, isAbsolute as isAbsolute7, join as join52, relative as relative4, resolve as resolve6, sep as sep4 } from "node:path";
+import { dirname as dirname9, isAbsolute as isAbsolute8, join as join52, relative as relative5, resolve as resolve6, sep as sep4 } from "node:path";
 var MARKER = ".phaseproof-report.json";
 var OURS = /^(index\.html|assets\/[0-9a-f]{16,64}\.(png|webm))$/;
 var GIT_TIMEOUT_MS4 = 2e4;
-var inside = (path) => path !== "" && path !== ".." && !path.startsWith(`..${sep4}`) && !isAbsolute7(path);
+var inside = (path) => path !== "" && path !== ".." && !path.startsWith(`..${sep4}`) && !isAbsolute8(path);
 var isOurs = (value2) => typeof value2 === "string" && OURS.test(value2);
 var marked = (dir) => readOrDefault(() => {
   const file = join52(dir, MARKER);
@@ -12432,7 +12467,7 @@ var marked = (dir) => readOrDefault(() => {
   return Array.isArray(files) && files.every(isOurs) ? files : null;
 }, null);
 var checkIgnored = ({ home, dir, files }, no) => {
-  const fromHome = relative4(home, dir);
+  const fromHome = relative5(home, dir);
   if (!inside(fromHome)) return;
   if (foldName(fromHome.split(sep4)[0] ?? "") === foldName(".phaseproof")) {
     no(".phaseproof/ is phaseproof's own. The report is already in .phaseproof/proof/");
@@ -12468,7 +12503,7 @@ var checkOwn = ({ dir, files }, no) => {
   if (names2.includes("assets") && !lstatSync17(join52(dir, "assets")).isDirectory()) {
     no("its assets entry is not a plain folder");
   }
-  const foreign = files.find((file) => !before?.includes(file) && existsSync20(join52(dir, file)));
+  const foreign = files.find((file) => !before?.includes(file) && existsSync21(join52(dir, file)));
   if (foreign !== void 0) {
     no(`${foreign} there is not from an earlier report, so it is not overwritten`);
   }
@@ -12478,13 +12513,13 @@ var checkOut = (root2, { wanted, cwd = process.cwd() }, files) => {
     throw new ReportRefusal(`--out ${wanted}: ${why}`);
   };
   const dir = writeTarget(root2, resolve6(cwd, wanted));
-  const home = realpathSync7.native(root2);
-  if (dir === home || inside(relative4(dir, home))) {
+  const home = realpathSync8.native(root2);
+  if (dir === home || inside(relative5(dir, home))) {
     no("that folder holds the project. Give a folder of its own for the report");
   }
   const place = { home, dir, files };
   checkIgnored(place, no);
-  if (existsSync20(dir)) checkOwn(place, no);
+  if (existsSync21(dir)) checkOwn(place, no);
   return dir;
 };
 var dropIfEmpty = (folder) => {
@@ -12764,7 +12799,7 @@ var command2 = (step7, hide) => {
   const prints = output2 ? ` and prints ${val(field(output2, "contains"), hide)}` : "";
   return `The command ends with code ${field(expect, "exit") ?? 0}${prints}.`;
 };
-var message2 = (step7, hide) => {
+var message = (step7, hide) => {
   const match = field(step7, "match");
   const where3 = match ? ` where ${listed6({ of: match }, hide)}` : "";
   const topic = hide.text(field(step7, "topic"));
@@ -12787,7 +12822,7 @@ var WORDS4 = /* @__PURE__ */ new Map([
   ["request", answer4],
   ["run", command2],
   ["send", (step7, hide) => `The message is put on ${hide.text(field(step7, "topic"))}.`],
-  ["receive", message2],
+  ["receive", message],
   ["called", call2],
   ["fault", fault2],
   ["realtime", reply],
@@ -13073,7 +13108,7 @@ var verdictOf4 = ({ runs }, problems, notRun2) => {
     ]
   };
 };
-var headOf3 = ({ phase, scope, folder }, hide) => {
+var headOf4 = ({ phase, scope, folder }, hide) => {
   const title = phaseTitle(scope, folder?.split(/[\\/]/).pop() ?? `phase-${phase}`);
   return { name: hide.text(title), goal: hide.text(scopeField(scope, SCOPE_LINES.goal) ?? "") };
 };
@@ -13085,7 +13120,7 @@ var modelOf2 = ({ read: read3, cases, hide }) => {
   const listed9 = namesListed(field(record3, "listed") ?? []);
   return {
     phase,
-    ...headOf3(read3, hide),
+    ...headOf4(read3, hide),
     ...verdictOf4(read3, problems.length, notRun2.length),
     commit: after.commit ?? "",
     date: after.at ?? "",
@@ -13117,7 +13152,7 @@ var some = (names2, shown4) => `${names2.slice(0, shown4).join(", ")}${names2.le
 var SHARE = "so values from there may show on this page. Read it through before you share it.";
 var fileNotes = (found2, { maxEnvFiles, hide }) => {
   const named3 = (files) => hide(some(files, 10));
-  const { unread: unread3, skipped, crowded, unsearched } = found2;
+  const { unread: unread4, skipped, crowded, unsearched } = found2;
   const unclear2 = found2.unclear.map(
     ({ file, names: names2 }) => (
       // The whole sentence goes through the redactor: a name can hold what a value does.
@@ -13127,7 +13162,7 @@ var fileNotes = (found2, { maxEnvFiles, hide }) => {
     )
   );
   return [
-    ...unread3.length ? [`${plural4(unread3.length, "env file")} could not be read (${named3(unread3)}), ${SHARE}`] : [],
+    ...unread4.length ? [`${plural4(unread4.length, "env file")} could not be read (${named3(unread4)}), ${SHARE}`] : [],
     ...unclear2,
     ...skipped.length ? [
       `${plural4(skipped.length, "env file")} skipped, over the limit of ${maxEnvFiles} (${named3(skipped)}), ${SHARE}`
@@ -13679,9 +13714,9 @@ var join54 = (joining) => {
 
 // src/stack/join/tidy.ts
 var MAX_PER_FILE = 20;
-var tidy = (unread3) => {
+var tidy = (unread4) => {
   const reasons = /* @__PURE__ */ new Map();
-  const listed9 = unread3.filter((each) => {
+  const listed9 = unread4.filter((each) => {
     const { file } = each;
     const reason2 = "reason" in each ? each.reason : "";
     const seen = reasons.get(file) ?? /* @__PURE__ */ new Set();
@@ -13731,9 +13766,9 @@ var wantedOf2 = ({ ecosystem, deps }) => {
     const key = packageKey(ecosystem, dep.pkg);
     if (!key || dep.dev || named3.has(dep.pkg)) return [];
     named3.add(dep.pkg);
-    const pattern = importPattern(ecosystem, dep.pkg);
+    const pattern2 = importPattern(ecosystem, dep.pkg);
     const module = ecosystem === "pip" ? pipModule(dep.pkg) : null;
-    return [{ dep, key, pattern, module }];
+    return [{ dep, key, pattern: pattern2, module }];
   });
 };
 var declaring = (manifests) => manifests.map((manifest) => ({ manifest, wanted: wantedOf2(manifest) }));
@@ -13858,9 +13893,9 @@ var pythonImports = (lines3) => {
 // src/stack/sources/search.ts
 var importLines = (lines3, wanted, ecosystem) => {
   const python = ecosystem === "pip" ? new Map(pythonImports(lines3).map(({ top: top2, line }) => [top2, line])) : null;
-  const lineOf2 = ({ module, pattern }) => {
+  const lineOf2 = ({ module, pattern: pattern2 }) => {
     if (python) return python.get(module ?? "") ?? 0;
-    return lines3.findIndex((text) => pattern?.test(text)) + 1;
+    return lines3.findIndex((text) => pattern2?.test(text)) + 1;
   };
   return new Map(
     wanted.flatMap((each) => {
@@ -14017,7 +14052,7 @@ var MANIFESTS = [
   [/^pyproject\.toml$/, MANIFEST2.pyproject],
   [REQUIREMENTS, MANIFEST2.requirements]
 ];
-var manifestKind = (name) => MANIFESTS.find(([pattern]) => pattern.test(name))?.[1];
+var manifestKind = (name) => MANIFESTS.find(([pattern2]) => pattern2.test(name))?.[1];
 var ECOSYSTEM_OF = {
   npm: "npm",
   composer: "composer",
@@ -14054,7 +14089,7 @@ var SOURCES = [
   [/\.php$/, "composer"],
   [/\.rb$/, "gem"]
 ];
-var sourceEcosystem = (name) => SOURCES.find(([pattern]) => pattern.test(name))?.[1];
+var sourceEcosystem = (name) => SOURCES.find(([pattern2]) => pattern2.test(name))?.[1];
 var isTestPath = (path) => /(?:^|\/)(?:tests?|__tests__|spec|e2e|__mocks__|testdata)\/|\.(?:test|spec)\.[^./]+$|(?:^|\/)test_[^/]*\.py$|_test\.(?:go|py)$|Tests?\.java$|(?:^|\/)conftest\.py$/.test(
   path
 );
@@ -14688,8 +14723,8 @@ var readGemfile = (text) => {
 
 // src/stack/readers/go-mod.ts
 var requirement = (found2, { text, line }, isListed2) => {
-  const pattern = isListed2 ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/;
-  const pkg = pattern.exec(text)?.[1];
+  const pattern2 = isListed2 ? /^(\S+)\s+v\S+/ : /^require\s+(\S+)\s+v\S+/;
+  const pkg = pattern2.exec(text)?.[1];
   if (pkg !== void 0) {
     if (!/\/\/\s*indirect/.test(text)) found2.deps.push({ pkg, line });
   } else if (isListed2 && text && !text.startsWith("//")) {
@@ -14805,7 +14840,7 @@ var TOKEN = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|[{}[\]:]|[^\s"{}[\]:]+/g;
 var tokensOf = (text) => text.split("\n").flatMap(
   (line, index) => (line.match(TOKEN) ?? []).map((token) => ({ text: token, line: index + 1 }))
 );
-var unescaped2 = (quoted2) => (quoted2 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
+var unescaped2 = (quoted3) => (quoted3 ?? "").slice(1, -1).replace(/\\([\s\S])/g, "$1");
 var noteKey = (sections, path, key) => {
   const name = unescaped2(key.text);
   const [, above] = path;
@@ -14967,20 +15002,20 @@ var pipName = (text) => REQUIREMENT.exec(text)?.[1] ?? null;
 
 // src/stack/readers/toml.ts
 var STRING2 = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^']*'|["']/g;
-var contentOf2 = (quoted2) => {
-  const inner = quoted2.slice(1, -1);
-  const isEscaped = quoted2.startsWith('"') && inner.includes("\\");
+var contentOf2 = (quoted3) => {
+  const inner = quoted3.slice(1, -1);
+  const isEscaped = quoted3.startsWith('"') && inner.includes("\\");
   return isEscaped ? inner.replace(/\\([\s\S])/g, "$1") : inner;
 };
 var quotedStrings = (line) => {
   const found2 = [];
-  for (const [quoted2] of line.matchAll(STRING2)) {
-    if (quoted2.length === 1) break;
-    found2.push(contentOf2(quoted2));
+  for (const [quoted3] of line.matchAll(STRING2)) {
+    if (quoted3.length === 1) break;
+    found2.push(contentOf2(quoted3));
   }
   return found2;
 };
-var lengthOf2 = (pattern, line) => pattern.exec(line)?.[0].length ?? 0;
+var lengthOf2 = (pattern2, line) => pattern2.exec(line)?.[0].length ?? 0;
 var tableHead = (line) => {
   const open2 = lengthOf2(/^\[*/, line);
   const close3 = line.length - lengthOf2(/(?<!\])\]+$/, line);
@@ -15269,8 +15304,8 @@ import { lstatSync as lstatSync18 } from "node:fs";
 import { join as join55, posix as posix3 } from "node:path";
 var MAX_INCLUDES = 50;
 var MAX_DEPTH3 = 5;
-var nothing = (unread3 = []) => ({ deps: [], unread: unread3, inputs: [] });
-var joined2 = (parts) => ({
+var nothing = (unread4 = []) => ({ deps: [], unread: unread4, inputs: [] });
+var joined3 = (parts) => ({
   deps: parts.flatMap((part2) => part2.deps),
   unread: parts.flatMap((part2) => part2.unread),
   inputs: parts.flatMap((part2) => part2.inputs)
@@ -15313,7 +15348,7 @@ var followIncludes = (root2, first2, includes2) => {
       ],
       inputs: [rel]
     };
-    return joined2([own2, follow(rel, value2.includes, depth + 1)]);
+    return joined3([own2, follow(rel, value2.includes, depth + 1)]);
   };
   const one = (from, include, depth) => {
     const rel = posix3.normalize(posix3.join(folderOf(from), include.path));
@@ -15325,13 +15360,13 @@ var followIncludes = (root2, first2, includes2) => {
     const taken = list.slice(0, MAX_INCLUDES);
     const reason2 = `more than ${MAX_INCLUDES} includes, the rest not followed`;
     const note2 = list.length > MAX_INCLUDES ? [{ file: from, reason: reason2 }] : [];
-    return joined2([nothing(note2), ...taken.map((include) => one(from, include, depth))]);
+    return joined3([nothing(note2), ...taken.map((include) => one(from, include, depth))]);
   };
   return follow(first2, includes2, 1);
 };
 
 // src/stack/io/config-files.ts
-var unread2 = (file, reason2) => [
+var unread3 = (file, reason2) => [
   { kind: "config", finding: { unread: [{ file, reason: reason2 }], inputs: [] } }
 ];
 var withIncluded = (root2, rel, finding) => {
@@ -15356,9 +15391,9 @@ var sortFile = (root2, file) => {
   if (isDevRequirements(name)) return [];
   if (isUnrecognised(name)) return [{ kind: "unrecognised", file: rel }];
   if (!isConfig(name)) return sourceOf(file);
-  if (isJsonSpec(name)) return unread2(rel, "JSON specs are not read, only YAML ones");
+  if (isJsonSpec(name)) return unread3(rel, "JSON specs are not read, only YAML ones");
   const got = readFileText(abs);
-  if (!got.ok) return unread2(rel, got.reason);
+  if (!got.ok) return unread3(rel, got.reason);
   return [{ kind: "config", finding: withIncluded(root2, rel, configFinding(rel, got.text)) }];
 };
 
@@ -15458,8 +15493,8 @@ var surveyStack = (root2) => {
   const wanted = { declaring: declaring(manifests), keys: envKeys(envs, names2) };
   const { sources, unrecognised } = sorted2;
   const code = readCode({ ...wanted, sources, bigSources: walked.bigSources });
-  const joined3 = join54({ ...wanted, ...held2, appNames: names2, seen: code.seen });
-  const unread3 = [
+  const joined4 = join54({ ...wanted, ...held2, appNames: names2, seen: code.seen });
+  const unread4 = [
     ...oversized(walked),
     ...sorted2.configs.flatMap((config) => config.unread),
     ...code.unread
@@ -15467,13 +15502,13 @@ var surveyStack = (root2) => {
   const stack2 = {
     version: 1,
     note: MAP_NOTE,
-    entries: joined3.entries,
-    candidates: joined3.candidates,
-    unused: joined3.unused,
-    notChecked: joined3.notChecked,
-    built: joined3.built,
-    specs: joined3.specs,
-    unread: tidy(unread3),
+    entries: joined4.entries,
+    candidates: joined4.candidates,
+    unused: joined4.unused,
+    notChecked: joined4.notChecked,
+    built: joined4.built,
+    specs: joined4.specs,
+    unread: tidy(unread4),
     links: walked.links,
     skipped: [...walked.skipped].sort(),
     unrecognised,
@@ -15879,8 +15914,8 @@ var proofCommand = async (env, argv, out) => {
 
 // src/closing/signed.ts
 var signedOutside = (approval) => {
-  const outside2 = field(approval, "outside") ?? [];
-  if (Array.isArray(outside2) && outside2.every(isRecord)) return outside2;
+  const outside3 = field(approval, "outside") ?? [];
+  if (Array.isArray(outside3) && outside3.every(isRecord)) return outside3;
   return refuse(
     "the approval of this phase is damaged: its list of outside reviewers cannot be read. The owner approves the phase again"
   );
@@ -15916,7 +15951,7 @@ var compared2 = ({ root: root2, phase, approval }, reviewText) => {
   if (drift.unknown) refuse(`code could not be compared with the code review: ${drift.unknown}`);
   return drift;
 };
-var notCompared2 = (root2, phase) => {
+var notCompared3 = (root2, phase) => {
   const provider = firstReviewer2(root2, "code")?.provider ?? "<provider>";
   return refuse(
     `code review for phase ${phase}: the record of what the fetched review saw is missing or damaged, so the code cannot be compared with it. The owner allows the provider again (phaseproof allow ${provider}), and then the review is run again: phaseproof review code`
@@ -15925,14 +15960,14 @@ var notCompared2 = (root2, phase) => {
 var stillStands = (gated, first2, drift) => {
   if (!first2?.ok) return;
   if (first2.stale && !drift.changed.length && !drift.fresh.length) refuse(first2.stale);
-  if (first2.via === "fetched" && drift.skipped) notCompared2(gated.root, gated.phase);
+  if (first2.via === "fetched" && drift.skipped) notCompared3(gated.root, gated.phase);
 };
 var codeAsReviewed = (gated, { code, first: first2 }) => {
   const drift = compared2(gated, code);
   stillStands(gated, first2, drift);
   if (drift.changed.length) {
     refuse(
-      `code changed after the code review was saved: ${listed2(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`
+      `code changed after the code review was saved: ${listed(drift.changed)}. Review the current code again. If a check, formatter or build wrote these files, commit or gitignore that output before the review`
     );
   }
   return drift;
@@ -15957,7 +15992,7 @@ var judgedAgain = (gated, { code, signed }) => {
   const later = compared2(gated, code);
   if (later.changed.length) {
     refuse(
-      `code changed after the code review was saved: ${listed2(later.changed)}. ${WROTE}, then review again`
+      `code changed after the code review was saved: ${listed(later.changed)}. ${WROTE}, then review again`
     );
   }
   if (!signed.length) return;
@@ -15967,13 +16002,13 @@ ${WROTE}, then review again`);
 };
 
 // src/closing/io/warnings.ts
-import { existsSync as existsSync21 } from "node:fs";
+import { existsSync as existsSync22 } from "node:fs";
 import { join as join62 } from "node:path";
 var testWarnings = ({ root: root2, phase, approval }) => {
   try {
     const base2 = baseOf(approval);
     if (base2 === null) {
-      return [noBaseForTests(gitHead(root2) !== null || existsSync21(join62(root2, ".git")))];
+      return [noBaseForTests(gitHead(root2) !== null || existsSync22(join62(root2, ".git")))];
     }
     return testLines(testTampering(root2, base2, removalAllowance(root2, phase)), phase);
   } catch (error) {
@@ -16009,10 +16044,10 @@ var unchanged = (root2, phase) => {
 };
 var openToGate = (root2, phase, tools) => {
   hostsInPlace(root2, tools.hostProblems);
-  if (!existsSync22(approvalFile(root2, phase))) refuse(`phase ${phase} was never approved`);
+  if (!existsSync23(approvalFile(root2, phase))) refuse(`phase ${phase} was never approved`);
   if (!loadApproval(root2, phase)) refuse(damagedApproval(phase));
   oneFolder(root2, phase);
-  if (existsSync22(blockFile(root2, phase))) {
+  if (existsSync23(blockFile(root2, phase))) {
     refuse(`phase ${phase} is blocked. The owner has to approve it again first`);
   }
   unchanged(root2, phase);
@@ -16028,19 +16063,19 @@ var judgeAll = (gated) => {
   const reviews = reviewsOnFile(gated);
   const proven = proofNow(gated);
   const drift = codeAsReviewed(gated, reviews);
-  const outside2 = outsideAgreed(gated);
+  const outside3 = outsideAgreed(gated);
   const judged3 = factsJudged(gated, reviews.code);
   rulingsHeld(reviews.code, judged3);
   const dependents = dependentsJudged(gated, reviews);
   if (dependents.broken.length) refuse(brokenDependent(dependents.broken));
   const changed3 = proven?.record?.changed ?? [];
-  const found2 = { changed: changed3, drift, outside: outside2.warnings, judged: judged3 };
+  const found2 = { changed: changed3, drift, outside: outside3.warnings, judged: judged3 };
   const seen = { ...found2, dependents: dependents.warnings };
-  return { ...reviews, proven, signed: outside2.signed, judged: judged3, ...warningsFor(gated, seen) };
+  return { ...reviews, proven, signed: outside3.signed, judged: judged3, ...warningsFor(gated, seen) };
 };
 var checked = (root2, phase, { out, warnings: warnings2 }) => {
   const results = checkResults(root2, phase);
-  out(describe2(results));
+  out(describe(results));
   if (warnings2.length) {
     out(
       `check before trusting this gate (warnings, the gate does not block on them):
@@ -16070,6 +16105,16 @@ var gatePhase = ({ root: root2, current }, args, tools) => {
   if (count3) tools.out(`${count3} bound fact${count3 === 1 ? "" : "s"} checked at this gate`);
   tools.out(`phase ${phase} gate: PASS`);
 };
+
+// src/cli/outcome.ts
+var DONE = { code: 0 };
+var printed = (out) => ({ out, code: 0 });
+var message2 = (reason2) => `phaseproof: ${reason2}`;
+var printedAndRefused = (out, reason2) => ({
+  out,
+  err: message2(reason2),
+  code: 1
+});
 
 // src/cli/io/context.ts
 var requireActive = (root2) => {
@@ -16130,7 +16175,7 @@ var warn3 = (text) => ({ level: "warn", text });
 var fail2 = (text) => ({ level: "FAIL", text });
 
 // src/install/io/doctor-phase.ts
-import { existsSync as existsSync23 } from "node:fs";
+import { existsSync as existsSync24 } from "node:fs";
 
 // src/install/io/git.ts
 import { spawnSync as spawnSync11 } from "node:child_process";
@@ -16204,7 +16249,7 @@ var stale2 = (tracked) => {
 };
 var approvalCheck = (tracked) => {
   const { root: root2, phase } = tracked;
-  const approved = existsSync23(approvalFile(root2, phase));
+  const approved = existsSync24(approvalFile(root2, phase));
   const locks = lockIssues(root2, phase).map(approved ? warn3 : fail2);
   if (approved && !loadApproval(root2, phase)) {
     const file = `.phaseproof/approvals/phase-${phase}.json`;
@@ -16219,7 +16264,7 @@ var approvalCheck = (tracked) => {
 };
 
 // src/install/io/doctor-repo.ts
-import { existsSync as existsSync24, readdirSync as readdirSync16, statSync as statSync11 } from "node:fs";
+import { existsSync as existsSync25, readdirSync as readdirSync16, statSync as statSync11 } from "node:fs";
 import { join as join63 } from "node:path";
 var MANY_UNTRACKED = 500;
 var named2 = (files) => `${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ""}`;
@@ -16235,7 +16280,7 @@ var stackCheck = ({ root: root2 }) => {
     ...stale3.changed.length ? [warn3(older)] : []
   ];
 };
-var blockCheck = ({ root: root2, phase }) => existsSync24(blockFile(root2, phase)) ? [warn3(`phase ${phase} is blocked after two failed code reviews and waits on the owner`)] : [];
+var blockCheck = ({ root: root2, phase }) => existsSync25(blockFile(root2, phase)) ? [warn3(`phase ${phase} is blocked after two failed code reviews and waits on the owner`)] : [];
 var untrackedCheck = ({ root: root2, inGit }) => {
   if (!inGit) return [];
   const probe2 = ".phaseproof/approvals/phase-00.json";
@@ -16256,14 +16301,14 @@ var phasesFolderCheck = ({ root: root2 }) => {
 };
 
 // src/install/io/doctor-setup.ts
-import { existsSync as existsSync25 } from "node:fs";
+import { existsSync as existsSync26 } from "node:fs";
 import { join as join64 } from "node:path";
 var nodeCheck = ({ node }) => {
   const major = Number(`${node}`.split(".")[0]);
   if (major >= 20) return [ok3(`Node ${node}`)];
   return [fail2(`Node ${node} is too old. phaseproof needs Node 20 or later on PATH`)];
 };
-var pluginCheck = ({ pluginRoot }) => existsSync25(join64(pluginRoot, "hooks", "hooks.json")) ? [ok3("plugin hooks file found")] : [fail2(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`)];
+var pluginCheck = ({ pluginRoot }) => existsSync26(join64(pluginRoot, "hooks", "hooks.json")) ? [ok3("plugin hooks file found")] : [fail2(`no hooks/hooks.json under ${pluginRoot}. Reinstall the plugin`)];
 var isForced = (env) => {
   const forced = env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"];
   return Boolean(forced) && forced !== "0" && forced?.toLowerCase() !== "false";
@@ -16607,7 +16652,7 @@ ${NOTE2}${reword(body, templates)}`;
 };
 
 // src/install/io/paths.ts
-import { accessSync as accessSync4, constants as constants5, existsSync as existsSync26, lstatSync as lstatSync21, statSync as statSync12 } from "node:fs";
+import { accessSync as accessSync4, constants as constants5, existsSync as existsSync27, lstatSync as lstatSync21, statSync as statSync12 } from "node:fs";
 import { dirname as dirname10, join as join66 } from "node:path";
 var REASONS2 = {
   EACCES: "is read-only for this user",
@@ -16657,7 +16702,7 @@ var problemWith = (root2, rel) => {
 };
 var missingDirs = (root2, rel) => {
   const parts = rel.split("/").slice(0, -1);
-  return parts.map((_, index) => parts.slice(0, index + 1).join("/")).filter((folder) => !existsSync26(join66(root2, folder)));
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/")).filter((folder) => !existsSync27(join66(root2, folder)));
 };
 
 // src/install/io/plan.ts
@@ -16743,7 +16788,7 @@ var refuseStaleEntry = (root2, host) => {
 
 // src/install/io/write-host.ts
 import { mkdirSync as mkdirSync18, rmdirSync as rmdirSync2, rmSync as rmSync16, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join69, relative as relative5, sep as sep5 } from "node:path";
+import { join as join69, relative as relative6, sep as sep5 } from "node:path";
 
 // src/install/host-config.ts
 import { join as join68 } from "node:path";
@@ -16830,7 +16875,7 @@ var contentOf3 = (file, before, wanted) => {
   if (file.kind === "skill") return { text: file.text, entry: { kind: "skill", existed: false } };
   return sectionContent(before);
 };
-var inProject = (root2, file) => relative5(root2, file).split(sep5).join("/");
+var inProject = (root2, file) => relative6(root2, file).split(sep5).join("/");
 var createJournal = (root2, write2) => {
   const written3 = [];
   const dirs = [];
@@ -17073,7 +17118,7 @@ var block = (root2, args) => {
 var check = (root2, args) => {
   const { phase: current } = requireActive(root2);
   const results = checkResults(root2, padPhase(args[0] ?? current));
-  const shown4 = describe2(results);
+  const shown4 = describe(results);
   return allPassed(results) ? printed(shown4) : printedAndRefused(shown4, "checks failing");
 };
 
@@ -17429,10 +17474,10 @@ var install = (root2, args, { say: say2 }) => {
 };
 
 // src/cli/io/commands/next.ts
-import { existsSync as existsSync27 } from "node:fs";
+import { existsSync as existsSync28 } from "node:fs";
 var next = (root2) => {
   const state = requireActive(root2);
-  if (!existsSync27(gateFile(root2, state.phase))) {
+  if (!existsSync28(gateFile(root2, state.phase))) {
     refuse(`phase ${state.phase} has not passed its gate`);
   }
   const phase = padPhase(Number(state.phase) + 1);
@@ -17499,7 +17544,7 @@ var review = (root2, args, { say: say2 }) => {
 };
 
 // src/cli/io/commands/roles.ts
-import { existsSync as existsSync28 } from "node:fs";
+import { existsSync as existsSync29 } from "node:fs";
 
 // src/cli/roles-change.ts
 var USAGE7 = "usage: phaseproof roles set <role> <model> [--effort <level>]";
@@ -17552,7 +17597,7 @@ var changedRoles = (section, action, args) => {
 
 // src/cli/io/commands/roles.ts
 var readConfig2 = (file) => {
-  const raw = existsSync28(file) ? readSettings(file, void 0) : {};
+  const raw = existsSync29(file) ? readSettings(file, void 0) : {};
   if (!isRecord(raw)) {
     refuse(
       ".phaseproof/config.json cannot be read as a JSON object, so roles were not changed. Run: phaseproof doctor"
@@ -17706,7 +17751,7 @@ var entriesOfKind = (all, kind) => {
   });
 };
 var packageRow = ({ package: name, kind, name: key, folder, file, line }) => `  ${name}  ${kind}: ${key}  ${folder}  ${file}:${line}`;
-var problem2 = (unread3) => "more" in unread3 && unread3.more ? `and ${unread3.more} more problems in ${unread3.file}` : `could not read ${unread3.file}: ${"reason" in unread3 ? unread3.reason : void 0}`;
+var problem2 = (unread4) => "more" in unread4 && unread4.more ? `and ${unread4.more} more problems in ${unread4.file}` : `could not read ${unread4.file}: ${"reason" in unread4 ? unread4.reason : void 0}`;
 var listsOf = (map) => [
   ...headed2(
     "possible, from env key names only (not dependencies until something else agrees)",
@@ -17764,7 +17809,7 @@ var stack = (root2, args, { say: say2 }) => {
 };
 
 // src/cli/io/commands/status.ts
-import { existsSync as existsSync29 } from "node:fs";
+import { existsSync as existsSync30 } from "node:fs";
 
 // src/cli/status-words.ts
 var phaseLine = (phase, folder, size) => {
@@ -17775,7 +17820,7 @@ var docsLine = (docs, size) => {
   const skipped = `skipped, the owner approved it as quick (${docs.reason})`;
   return `  docs review  ${docs.pass ? "pass" : size === "quick" ? skipped : docs.reason}`;
 };
-var staleScope3 = (changedSim2) => changedSim2.length ? `stale, ${listed2(changedSim2, 3)} changed since approval` : "stale, scope changed since approval";
+var staleScope3 = (changedSim2) => changedSim2.length ? `stale, ${listed(changedSim2, 3)} changed since approval` : "stale, scope changed since approval";
 var part = (used, limit, unit) => limit === null ? `${used} ${unit}` : `${used}/${limit} ${unit}`;
 var budgetLine = (budget, used) => {
   const over = overBudget(budget, used) ? ", OVER" : "";
@@ -17803,7 +17848,7 @@ var standingLines = (root2, phase) => {
   const docs = verdictOf5(root2, phase, "docs");
   const code = verdictOf5(root2, phase, "code");
   const run3 = readJson(runFile(root2, phase), null);
-  const isApproved = existsSync29(approvalFile(root2, phase));
+  const isApproved = existsSync30(approvalFile(root2, phase));
   const size = field(readJson(approvalFile(root2, phase), {}), "size");
   const checks = run3 ? hasPassed(field(run3, "results")) ? "pass" : "failing" : "not run";
   return [
@@ -17813,7 +17858,7 @@ var standingLines = (root2, phase) => {
     `  checks       ${checks}`,
     `  code review  ${code.pass ? "pass" : code.reason}`,
     ...proofRequired(root2, phase) ? [`  proof        ${judgeProof(root2, phase).state}`] : [],
-    `  gate         ${existsSync29(gateFile(root2, phase)) ? "passed" : "open"}`
+    `  gate         ${existsSync30(gateFile(root2, phase)) ? "passed" : "open"}`
   ];
 };
 var budgetLines = (root2, phase) => {
@@ -17841,7 +17886,7 @@ var status2 = (root2) => {
   return printed(
     [
       ...standing2,
-      ...locked.length ? [`  locked tests ${listed2(locked, 5)}`] : [],
+      ...locked.length ? [`  locked tests ${listed(locked, 5)}`] : [],
       ...budgetLines(root2, phase),
       ...rolesLines(root2),
       ...outsideLines(root2, padPhase(phase)),
@@ -17857,6 +17902,138 @@ var uninstall = (root2, args, { say: say2 }) => {
   const host = hostNamed(args, "uninstall");
   asRefusal(() => uninstallHost(root2, host, say2));
   return DONE;
+};
+
+// src/cli/affected-words.ts
+var AFFECTED_USAGE = "usage: phaseproof affected [base] [--all]";
+var SHOWN3 = 10;
+var affectedArgs = (args) => {
+  const bases = args.filter((arg) => arg !== "--all");
+  if (bases.length > 1 || bases.some((arg) => arg.startsWith("-"))) return null;
+  return { base: bases[0] ?? null, all: args.includes("--all") };
+};
+var sinceWords = ({ from, commit }, given) => ({
+  given: printable(given ?? ""),
+  approval: "the commit this phase started on",
+  branch: `commit ${commit.slice(0, 12)}, the last one shared with the default branch`,
+  head: "the last commit"
+})[from];
+var NO_GIT3 = {
+  "no-repository": 'this folder is not a git repository, so there is nothing to compare your changes with. Run this inside a git repository, or make one with "git init" and commit once.',
+  "no-work-tree": "there are no checked-out files here (this is a bare repository, or the inside of .git), so there is nothing to compare. Run this in a folder where the files are checked out.",
+  "no-program": "git is not installed, or is not on PATH, so nothing can be compared. Install git and run this again."
+};
+var affectedRefusal = (failure2, given) => {
+  if (failure2.reason === "git-failed") {
+    const { why, fix } = whatFailed(failure2.error);
+    return `nothing was listed, because ${why}. ${fix}, then run this again.`;
+  }
+  if (failure2.reason === "no-git") return NO_GIT3[failure2.cause];
+  return {
+    "no-commit": "there is no commit yet, so there is nothing to compare your changes with. Commit once, make your change, and run this again.",
+    "no-base": `git has no commit called "${printable(given ?? "")}". Run "git log --oneline" to see the ones there are, or leave it out.`,
+    "approval-base": 'the commit this phase started on is not in this repository. Name another one at the end of the command; "git log --oneline" shows the ones there are.'
+  }[failure2.reason];
+};
+var entryLine = ({ path, line, names: names2 }) => `- ${printable(path)}:${line}  ${names2.join(", ")}`;
+var moreWords = (count3) => `${count3} more. Add --all to see them all.`;
+var startWords = (startsAt) => startsAt === null ? [] : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`];
+var LEADS = "These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.";
+var listLines = (entries2, all) => {
+  const shown4 = all ? entries2 : entries2.slice(0, SHOWN3);
+  const more = entries2.length - shown4.length;
+  return [...shown4.map(entryLine), ...more ? [moreWords(more)] : []];
+};
+var nothingChanged = (isBelowTop2, since) => `Nothing ${isBelowTop2 ? "in this project " : ""}changed since ${since}`;
+var LAST_COMMIT = {
+  there: "To check your last commit, run this again with HEAD~1 at the end.",
+  shallow: 'This is a shallow clone, which does not hold the commit before the last one. To check your last commit, run "git fetch --deepen=1", then run this again with HEAD~1 at the end.',
+  only: "There is no HEAD~1 yet, because this is the first commit. Make your change, then run this again."
+};
+var affectedReport = (listing2) => {
+  const { since, asked: asked2, changed: changed3, entries: entries2, startsAt, isBelowTop: isBelowTop2, lastCommit } = listing2;
+  const compared3 = sinceWords(since, asked2.base);
+  if (changed3 === 0) {
+    return `${nothingChanged(isBelowTop2, compared3)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
+  }
+  if (entries2.length === 0) {
+    return [
+      `No unchanged file uses a name from what changed since ${compared3}.`,
+      "That does not prove nothing depends on it, because files are found by name only. If you changed an id, a format or a field, search the code for what reads it."
+    ].join("\n");
+  }
+  return [
+    ...startWords(startsAt),
+    `Files you did not change that use names from what changed since ${compared3}:`,
+    ...listLines(entries2, asked2.all),
+    LEADS
+  ].join("\n");
+};
+
+// src/cli/dependent-words.ts
+var useOf = ({ line, names: names2, isGone }) => {
+  if (isGone) return "  no longer there";
+  return line === null ? "" : `:${line}  ${names2.join(", ")}`;
+};
+var listedLine = (entry2) => `- [${entry2.id}] ${printable(entry2.path)}${useOf(entry2)}`;
+var outsideLine = ({ id, path, kind }) => `- [${id}] ${printable(path)}  ${kind}`;
+var group2 = (title, lines3) => lines3.length ? [title, ...lines3] : [];
+var restLines = ({ more }, all) => {
+  if (!all) return more.length ? [moreWords(more.length)] : [];
+  return more.map(entryLine);
+};
+var groupLines = (dependents, since, all) => {
+  const { named: named3, found: found2, outside: outside3 } = dependents;
+  return [
+    ...group2("Files that **Used by:** names:", named3.map(listedLine)),
+    ...group2(`Other files you did not change that use names from what changed since ${since}:`, [
+      ...found2.map(listedLine),
+      ...restLines(dependents, all)
+    ]),
+    ...group2(`Files changed outside **Touches:** since ${since}:`, outside3.map(outsideLine)),
+    ...found2.length ? [LEADS] : []
+  ];
+};
+var namedReport = ({ why, dependents }) => {
+  const first2 = `The changed files were not compared, because ${notCompared2(why)}.`;
+  const lines3 = groupLines(dependents, "", false);
+  return [first2, ...lines3.length ? lines3 : ["**Used by:** names no file to check."]].join("\n");
+};
+var comparedReport = (compared3, asked2) => {
+  const { since, changed: changed3, isBelowTop: isBelowTop2, dependents } = compared3;
+  const words = sinceWords(since, asked2.base);
+  const lines3 = groupLines(dependents, words, asked2.all);
+  const nothing2 = changed3 === 0 ? [`${nothingChanged(isBelowTop2, words)}.`] : [];
+  if (lines3.length) return [...nothing2, ...lines3].join("\n");
+  const where3 = isBelowTop2 ? " in this project" : "";
+  return [...nothing2, `No file to check${where3} since ${words}.`].join("\n");
+};
+var dependentsReport = ({ phased, asked: asked2, startsAt }) => {
+  const report5 = phased.state === "compared" ? comparedReport(phased, asked2) : namedReport(phased);
+  return [...startWords(startsAt), report5].join("\n");
+};
+
+// src/cli/io/commands/affected.ts
+var startOf = (top2, folder) => toProjectPath(top2, folder) === null ? null : top2;
+var inPhase = (approval, { folder, asked: asked2, found: found2 }) => {
+  const phased = phaseDependents({ root: rootOf(folder), approval }, found2);
+  if (phased.state === "failed") {
+    return refuse(affectedRefusal({ reason: "git-failed", error: phased.error }, asked2.base));
+  }
+  const startsAt = startOf(rootOf(folder), folder);
+  return printed(dependentsReport({ phased, asked: asked2, startsAt }));
+};
+var affected = (root2, args, { folder = root2 }) => {
+  const asked2 = affectedArgs(args) ?? refuse(AFFECTED_USAGE);
+  const found2 = listAffected(folder, asked2.base);
+  if (!found2.ok && found2.reason === "no-base") return refuse(affectedRefusal(found2, asked2.base));
+  const approval = approvalWithLines(folder);
+  if (approval) return inPhase(approval, { folder, asked: asked2, found: found2 });
+  if (!found2.ok) return refuse(affectedRefusal(found2, asked2.base));
+  const { root: top2, base: base2, changes: changes2, entries: entries2, isBelowTop: isBelowTop2, lastCommit } = found2;
+  const startsAt = startOf(top2, folder);
+  const listing2 = { since: base2, asked: asked2, changed: changes2.length, entries: entries2, startsAt };
+  return printed(affectedReport({ ...listing2, isBelowTop: isBelowTop2, lastCommit }));
 };
 
 // src/cli/io/commands/index.ts
@@ -17937,10 +18114,10 @@ var USAGE9 = `usage: phaseproof <command>
 var OWNER_COMMANDS = /* @__PURE__ */ new Set(["approve", "allow", "install", "uninstall"]);
 var hasTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 var printersFor = (isShort3, { out, err }) => isShort3 ? { out: (text) => out(phrase(text)), err: (text) => err(phrase(text)) } : { out, err };
-var ownerOnly = (what) => message(
+var ownerOnly = (what) => message2(
   `${what} belongs to the owner and needs a terminal. Type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`
 );
-var onlineRefusal = (sub) => message(
+var onlineRefusal = (sub) => message2(
   `sim ${sub} --online belongs to the owner and needs a terminal. It sends real requests with real keys: type it yourself in a terminal window; it does not run from a script, a pipe or an agent's shell.`
 );
 var finish2 = (outcome2, { out, err }) => {
@@ -17951,7 +18128,7 @@ var finish2 = (outcome2, { out, err }) => {
 var failed2 = (error, { err }) => {
   const isPhaseNumber = error instanceof Error && error.message.startsWith("not a phase number");
   if (!(error instanceof Refusal) && !isPhaseNumber) throw error;
-  err(message(error instanceof Error ? error.message : ""));
+  err(message2(error instanceof Error ? error.message : ""));
   return 1;
 };
 var runCommand = (cmd, args, { root: root2, context, printers }) => {
