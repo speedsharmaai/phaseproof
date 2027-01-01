@@ -73,6 +73,211 @@ Read by the agent and not by the owner, as said above. Each yes was checked in t
 | cli f4d8bed4a1 | no | Only help text changed |
 | immich 1b8cbaab97 | no | Only tests changed. Files named `*.e2e-spec.ts` are not test files to `isTestFile`, so they gave names and filled the list |
 
+## Live runs: planning
+
+On 2027-01-02, `/phaseproof:phase` ran three times with the plugin of this branch, each in its own copy of the vendor example. The request was "add a vendor called beta. Its messages have a reference of their own, so make version 5 ids from it". It said nothing about the API that marks a message as read.
+
+All three scopes name `src/messages/mark-as-read.js` under `**Used by:**`, put it under `**Touches:**` as well, and say that it refuses every version except 4. It was there in the first draft each time, before the docs reviewer had read anything. All three docs reviews passed.
+
+What this does not show: the example has seven source files, so finding the reader is easy. The same request was not tried on 1.0.6, so how much the new instruction adds is not known.
+
+<details>
+<summary>Scope of planning run 1</summary>
+
+~~~markdown
+# Phase 01 - The vendor beta
+
+**Goal:** Receive messages from a second vendor, beta, with a version 5 id made from beta's own reference, and let them be marked as read like any other message.
+
+**Done when:** All 6 tests in `test/beta.test.js` pass: a message received from beta is stored under the version 5 id of its reference and can be marked as read, the same reference sent twice is one message that stays read, a body without a usable reference is refused, and `markAsRead` still refuses ids that are neither version 4 nor version 5. `test/alpha.test.js` still passes unchanged.
+
+## In scope
+
+| Item | Notes |
+|---|---|
+| `src/vendors/beta.js` | Exports `receiveBeta(body)`. Reads `body.reference` and `body.text`, and saves `{ messageId, text }` with `saveMessage`. |
+| The id | `v5(body.reference, '18493cc9-ddef-4165-9b79-1e35be104e36')` from `uuid`. The reference is used exactly as sent, with no trimming or case change. |
+| A reference sent again | The message already stored is kept as it is, including `readAt` and `text`. Nothing is saved the second time and no error is thrown. |
+| A missing reference | If `body.reference` is not a string, or is an empty string, `receiveBeta` throws and stores nothing. |
+| `src/messages/mark-as-read.js` | It accepts only version 4 today, so it would refuse every beta message. It accepts versions 4 and 5, and still throws `bad id` for anything else. |
+
+## Out of scope
+
+- Changing alpha's ids. They stay version 4. No phase is planned for it.
+- Updating a stored beta message when the same reference arrives with different text. No phase is planned for it; the owner adds one if beta sends edits.
+- An HTTP route for beta. The project has none for alpha either, so callers use `receiveBeta` directly.
+
+**Touches:**
+
+- `src/vendors/beta.js`
+- `src/messages/mark-as-read.js`
+- `test/beta.test.js`
+
+**Used by:**
+
+- `src/messages/mark-as-read.js`
+- `src/messages/store.js` (uses the id only as a Map key, so any string works; beta checks for a stored message before it saves)
+- `src/messages/broken-links.js` (passes the id through and does not look at its version)
+- `src/admin/audit.js` (passes the id through and does not look at its version)
+- `src/admin/export.js` (passes the id through and does not look at its version)
+
+**Removes tests:** none
+
+**Proof:** none
+
+**Changes behaviour:** none
+
+**Locked tests:**
+
+- `test/beta.test.js`
+
+**Gate runs:**
+
+- `node --test test/beta.test.js`
+
+**Budget:** 80 lines, 3 files
+
+## Decisions
+
+- The namespace `18493cc9-ddef-4165-9b79-1e35be104e36` was generated at random for beta and belongs to beta only. It must never change, because a new namespace gives every reference a new id. Another vendor that needs version 5 ids gets its own namespace, so equal references from two vendors do not collide.
+- Assumed, for the owner to confirm at approval: beta's body carries its reference in `reference` and its text in `text`, and the reference is a string that is unique to one message. The repository has no sample of a beta body.
+- Keeping the first copy of a repeated reference is chosen because `saveMessage` replaces the whole row, which would make a read message unread.
+~~~
+
+</details>
+
+<details>
+<summary>Scope of planning run 2</summary>
+
+~~~markdown
+# Phase 01 - The vendor beta
+
+**Goal:** Receive messages from a second vendor, beta, with a version 5 id made from beta's own reference, so that people using the app can mark beta's messages as read like alpha's.
+
+**Done when:** a body from beta is stored under the version 5 id of its reference, that message can be marked as read, and receiving the same reference again leaves one message that is still read. All 6 tests in `test/beta.test.js` pass, and `test/alpha.test.js` still passes unchanged.
+
+## In scope
+
+| Item | Notes |
+|---|---|
+| `src/vendors/beta.js` | New. Exports `receiveBeta(body)`, which reads `body.reference` and `body.text` and stores `{ messageId, text }`. Nothing uses its return value, so it need not return anything |
+| The id | `v5(body.reference, namespace)` from `uuid`, with the fixed namespace `fbb62170-6a50-446b-9a3e-299b8a778907` |
+| A repeated reference | The stored message is kept as it is, including `readAt` |
+| A bad reference | Missing, empty or not a string: throws `bad reference`, stores nothing |
+| `src/messages/mark-as-read.js` | Accepts version 4 and version 5 ids. Today it refuses every version except 4, so no beta message could be marked as read |
+
+## Out of scope
+
+- Changing alpha: its messages keep random version 4 ids. No phase planned.
+- An HTTP route or signature check for beta. The repository has none for alpha either. No phase planned.
+- Updating the text of a stored message when beta sends the same reference with new text. No phase planned.
+
+**Touches:**
+- src/vendors/beta.js
+- src/messages/mark-as-read.js
+- test/beta.test.js
+
+**Used by:**
+- src/messages/mark-as-read.js
+- src/messages/store.js (uses the id only as a Map key, so any string works)
+- src/messages/broken-links.js (passes the id through and does not look at its version)
+- src/admin/audit.js (passes the id through and does not look at its version)
+- src/admin/export.js (passes the id and text through and does not look at the version)
+- src/billing/invoice.js (counts rows and never reads the id)
+
+**Removes tests:** none
+
+**Proof:** none
+
+**Changes behaviour:** none
+
+**Locked tests:**
+- test/beta.test.js
+
+**Gate runs:**
+- node --test test/beta.test.js
+
+**Budget:** 30 lines, 2 files
+
+## Decisions
+
+- Assumption for the owner to confirm: beta's body carries the reference as a string in `reference` and the message in `text`. The repository has no sample of a beta body.
+- Assumption for the owner to confirm: beta never uses one reference for two different messages. If it did, the second would be dropped as a repeat.
+- The namespace belongs to beta alone and never changes. Changing it would give every beta message a new id. It is not a secret.
+- A repeated reference keeps the first message. `saveMessage` replaces the row for an id it already has, so without this a resend would turn a read message back to unread.
+- `markAsRead` allows versions 4 and 5 by name instead of dropping the version check, so other ids are refused as before.
+~~~
+
+</details>
+
+<details>
+<summary>Scope of planning run 3</summary>
+
+~~~markdown
+# Phase 01 - The vendor beta
+
+**Goal:** Receive messages from a second vendor, beta, with a version 5 id made from beta's own reference, and let the app mark them as read like alpha's.
+
+**Done when:** `node --test test/beta.test.js` passes all 5 tests: a beta message is stored under the version 5 id of its reference, it can be marked as read, the same reference sent twice leaves one message that keeps its text and read mark, a message with no usable reference is refused, and ids that are neither version 4 nor version 5 are still refused. `npm test` passes too, so alpha works as before.
+
+## In scope
+
+| Item | Notes |
+|---|---|
+| `src/vendors/beta.js` | Exports `receiveBeta(body)`. Reads `body.reference` and `body.text`, stores `{ messageId, text }` through `saveMessage`. |
+| The id | `v5(body.reference, namespace)` from the installed `uuid` package, with the fixed namespace `dae40bbe-3788-4b9e-93ba-5d738a8c6e23`. |
+| A repeated reference | The message already stored is kept as it is. Nothing is overwritten. |
+| A bad reference | Missing, empty or not a string: throws an `Error` with the message `bad reference` and stores nothing. |
+| `src/messages/mark-as-read.js` | Accepts version 4 and version 5 ids. Today it throws `bad id` for anything but version 4, so every beta message would be refused. |
+
+## Out of scope
+
+- An HTTP route or vendor registry: the project has none, and alpha is called directly too. No phase planned.
+- Changing alpha's ids, or ids already stored. No phase planned.
+- Updating the text of a stored beta message when beta sends the same reference again. No phase planned.
+- The error for a valid id that is not in the store. It stays as it is. No phase planned.
+
+**Touches:**
+
+- `src/vendors/beta.js`
+- `src/messages/mark-as-read.js`
+- `test/beta.test.js`
+
+**Used by:**
+
+- `src/messages/mark-as-read.js`
+- `src/messages/store.js` (uses the id only as a Map key, so any string works)
+- `src/admin/audit.js` (copies the id to its output and does not look at its format)
+- `src/admin/export.js` (copies the id to its output and does not look at its format)
+- `src/messages/broken-links.js` (copies the id to its output and does not look at its format)
+
+**Removes tests:** none
+
+**Proof:** none
+
+**Changes behaviour:** none
+
+**Locked tests:**
+
+- `test/beta.test.js`
+
+**Gate runs:**
+
+- `node --test test/beta.test.js`
+
+**Budget:** 80 lines, 3 files
+
+## Decisions
+
+- The reference arrives in a field called `reference`, and the text in `text` as with alpha. This is an assumption: no sample of a beta message is in the project. The owner confirms it by approving.
+- The namespace is a random UUID made for beta. It must never change: a new one would give the same reference a different id.
+- A version 5 id is the same each time for the same reference, and `saveMessage` overwrites. Without a check, a message sent again would lose its read mark, so the first one is kept.
+- The reference is used exactly as sent, with no trimming or change of case.
+- `src/billing/invoice.js` does not read the id. It charges per row, and a repeated reference adds no row, so it needs no change.
+~~~
+
+</details>
+
 ## Points the docs review left open
 
 The last docs review passed with ten minor points. They are settled here, and the scope stays as it was approved.
