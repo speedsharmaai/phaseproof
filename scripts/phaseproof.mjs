@@ -197,12 +197,12 @@ var indexValues = (values) => {
   const byHead = /* @__PURE__ */ new Map();
   for (const value2 of values) {
     const head = value2.slice(0, MIN_LENGTH);
-    const group2 = byHead.get(head) ?? [];
-    group2.push(value2);
-    byHead.set(head, group2);
+    const group3 = byHead.get(head) ?? [];
+    group3.push(value2);
+    byHead.set(head, group3);
   }
   return {
-    byHead: new Map([...byHead].map(([head, group2]) => [head, sizesOf(group2)])),
+    byHead: new Map([...byHead].map(([head, group3]) => [head, sizesOf(group3)])),
     starts: startsOf([...byHead.keys()])
   };
 };
@@ -584,6 +584,14 @@ var hasBadLines = (approval) => {
   return Object.hasOwn(approval, "usedBy") && !(Array.isArray(usedBy2) && usedBy2.every(isReader));
 };
 var parseApproval = (raw) => isRecord(raw) && !hasBadLines(raw) ? raw : null;
+var touchesOf = (approval) => {
+  const touches = approval?.["touches"];
+  return isTouches(touches) ? touches : null;
+};
+var usedByOf = (approval) => {
+  const usedBy2 = approval?.["usedBy"];
+  return Array.isArray(usedBy2) && usedBy2.every(isReader) ? usedBy2 : null;
+};
 var asKeyed = (value2) => value2 && typeof value2 === "object" ? Object.fromEntries(Object.entries(value2)) : null;
 var lockedOf = (approval) => asKeyed(approval?.locked);
 var signedSimOf = (approval) => {
@@ -2361,6 +2369,33 @@ var OWNER_WORDS = [
 var onlineSim = (name, args) => name === "sim" && ONLINE_ONLY.some((entry2) => entry2.sub === args[0]) && args.includes("--online");
 var ownerSkill = (action) => `/phaseproof:${action.split(" ")[0]}`;
 
+// src/affected/dependents.ts
+var FOUND_BY_NAME = 10;
+var idOf = (path) => sha256(path).slice(0, 10);
+var hasScopeLines = (approval) => touchesOf(approval) !== null || usedByOf(approval) !== null;
+var outsideTouches = (files, touches, docPaths) => {
+  if (touches === null || touches === "any") return [];
+  return files.filter(
+    ({ path }) => !touches.some((pattern) => globMatches(pattern, path)) && !isDoc(path, docPaths) && !isTestOrBesideTests(path) && !path.split("/").some(inStateDir)
+  );
+};
+var dependentsOf = ({ usedBy: usedBy2, entries: entries2, outside: outside2 }) => {
+  const named3 = new Set(usedBy2.map(({ path }) => path));
+  const changed3 = new Set(outside2.map(({ path }) => path));
+  const byPath2 = new Map(entries2.map((entry2) => [entry2.path, entry2]));
+  const asListed2 = (path) => {
+    const { line = null, names: names2 = [] } = byPath2.get(path) ?? {};
+    return { id: idOf(path), path, line, names: names2 };
+  };
+  const others = entries2.filter(({ path }) => !named3.has(path));
+  return {
+    named: [...named3].filter((path) => !changed3.has(path)).map(asListed2),
+    found: others.slice(0, FOUND_BY_NAME).map(({ path }) => asListed2(path)),
+    more: others.slice(FOUND_BY_NAME),
+    outside: outside2.map(({ path, kind }) => ({ id: idOf(path), path, kind }))
+  };
+};
+
 // src/affected/io/git-env.ts
 var ELSEWHERE = /* @__PURE__ */ new Set([
   "GIT_DIR",
@@ -2390,7 +2425,8 @@ var commitOf = (cwd, name) => answer(cwd, ["rev-parse", "--verify", "--quiet", "
 var topOf = (cwd) => answer(cwd, ["rev-parse", "--show-toplevel"]);
 var rootOf = (cwd) => {
   const project = findRoot(cwd);
-  const top2 = topOf(cwd) ?? cwd;
+  const top2 = topOf(cwd);
+  if (top2 === null) return isActive(project) ? project : cwd;
   return isActive(project) && topOf(project) === top2 ? project : top2;
 };
 var openApproval = (root2) => {
@@ -2405,6 +2441,10 @@ var approvedAt = (cwd, approval) => {
   const commit = typeof base2 === "string" && !base2.startsWith("-") ? commitOf(cwd, base2) : null;
   return commit ? { ok: true, commit, from: "approval" } : { ok: false, reason: "approval-base" };
 };
+var approvalWithLines = (cwd) => {
+  const approval = openApproval(rootOf(cwd));
+  return approval && hasScopeLines(approval) ? approval : null;
+};
 var leftAt = (cwd, head) => {
   const branch = DEFAULT_BRANCHES.map((ref2) => commitOf(cwd, ref2)).find((commit2) => commit2);
   const commit = branch ? answer(cwd, ["merge-base", branch, head]) : null;
@@ -2414,10 +2454,19 @@ var namedBy = (cwd, given) => {
   const commit = given.startsWith("-") ? null : commitOf(cwd, given);
   return commit ? { ok: true, commit, from: "given" } : { ok: false, reason: "no-base" };
 };
-var findBase = (cwd, given) => {
+var headOf2 = (cwd) => {
   if (topOf(cwd) === null) return { ok: false, reason: "no-git" };
   const head = commitOf(cwd, "HEAD");
-  if (head === null) return { ok: false, reason: "no-commit" };
+  return head === null ? { ok: false, reason: "no-commit" } : { head };
+};
+var findPhaseBase = (cwd, approval) => {
+  const found2 = headOf2(cwd);
+  return "head" in found2 ? approvedAt(cwd, approval) : found2;
+};
+var findBase = (cwd, given) => {
+  const found2 = headOf2(cwd);
+  if (!("head" in found2)) return found2;
+  const { head } = found2;
   if (given !== null) return namedBy(cwd, given);
   const approval = openApproval(rootOf(cwd));
   return approval ? approvedAt(cwd, approval) : leftAt(cwd, head);
@@ -2582,20 +2631,27 @@ var describe = (fact, checked3) => `- [${fact.id}] ${fact.source}:${fact.line} $
 // src/reviews/rulings.ts
 var RULING = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[^\s:]+:\d+[ \t]*[-–—:]+[ \t]*|(?:[-–—:][ \t]*)*)(holds|broken|outdated)\b(?![ \t]*\|)/i;
 var ANY_ID = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\]/i;
+var DEPENDENT = /^\s*(?:[-*+]|\d+[.)])\s*\[([0-9a-f]{10})\][ \t]*(?:[-–—:][ \t]*)*(holds|broken)(?=$|[\s–—(]|[-.,:;!](?:\s|$))(?![ \t]*[|/][ \t]*(?:holds|broken)\b)/i;
+var TITLES = {
+  facts: /^(?:#{1,6}\s+)?facts\b[^a-z]*$/i,
+  dependents: /^(?:#{1,6}\s+)?dependents\b[^a-z]*$/i
+};
 var GIVEN = /\((?:not checked by a gate yet|checked at the phase \d+ gate)\)\s*$/i;
 var TEMPLATE = /\b(?:holds|broken|outdated)\s*[|/]\s*(?:holds|broken|outdated)\b/i;
 var WORDS = ["broken", "outdated", "holds"];
 var isClosed = (level, hashes) => hashes !== void 0 && level !== null && (level === 0 || hashes <= level);
-var levelAfter = (level, line) => {
+var levelAfter = (title, level, line) => {
   const hashes = /^(#{1,6})\s/.exec(line)?.[1]?.length;
-  if (/^(?:#{1,6}\s+)?facts\b[^a-z]*$/i.test(line.trim())) return hashes ?? 0;
-  return isClosed(level, hashes) ? null : level;
+  const other = title === "facts" ? "dependents" : "facts";
+  if (TITLES[title].test(line.trim())) return hashes ?? 0;
+  return TITLES[other].test(line.trim()) || isClosed(level, hashes) ? null : level;
 };
-var factLines = (text) => {
+var sectionLines = (review2, title) => {
   const before = { level: null, lines: [] };
+  const text = String(review2 ?? "").replace(/\r/g, "");
   return text.split("\n").reduce(({ level, lines: lines3 }, raw) => {
     const line = raw.replace(/\*\*|`/g, "");
-    const next2 = levelAfter(level, line);
+    const next2 = levelAfter(title, level, line);
     if (next2 !== null) lines3.push(line);
     return { level: next2, lines: lines3 };
   }, before).lines;
@@ -2614,13 +2670,23 @@ var rulingOn = (line) => {
 };
 var rulings = (review2) => {
   const worst = /* @__PURE__ */ new Map();
-  for (const [id, said] of factLines(String(review2 ?? "").replace(/\r/g, "")).flatMap(rulingOn)) {
+  for (const [id, said] of sectionLines(review2, "facts").flatMap(rulingOn)) {
     const before = worst.get(id);
     if (!before || WORDS.indexOf(said) < WORDS.indexOf(before)) worst.set(id, said);
   }
   return worst;
 };
 var brokenRulings = (review2) => [...rulings(review2)].filter(([, said]) => said === "broken").map(([id]) => id);
+var dependentRulings = (review2) => {
+  const worst = /* @__PURE__ */ new Map();
+  for (const line of sectionLines(review2, "dependents")) {
+    const [, id, word] = DEPENDENT.exec(line) ?? [];
+    if (!id || !word) continue;
+    const said = word.toLowerCase() === "broken" ? "broken" : "holds";
+    if (said === "broken" || !worst.has(id.toLowerCase())) worst.set(id.toLowerCase(), said);
+  }
+  return worst;
+};
 var judge = (facts4, bound, review2) => {
   const said = rulings(review2);
   return {
@@ -2911,6 +2977,7 @@ var filesOf = (root2, summary2) => {
     ...untracked.map((path) => ({ kind: "new", path, from: null }))
   ];
 };
+var readChangedFiles = (root2, base2) => filesOf(root2, summaryAt(root2, { base: base2, renames: false }));
 var readChanges = (root2, base2, docPaths) => {
   const query = { base: base2, renames: true };
   const summary2 = summaryAt(root2, query);
@@ -2929,6 +2996,34 @@ var readChanges = (root2, base2, docPaths) => {
     };
     return nameChange(edit, contentAt(root2, file.path), rules);
   });
+};
+
+// src/affected/io/dependents.ts
+var outsideIn = ({ root: root2, base: base2 }, approval) => {
+  const touches = touchesOf(approval);
+  if (touches === null || touches === "any") return [];
+  const files = readChangedFiles(root2, base2.commit);
+  return outsideTouches(files, touches, loadConfig(root2).docPaths);
+};
+var phaseDependents = (approval, listing2) => {
+  const usedBy2 = usedByOf(approval) ?? [];
+  const namedOnly = (why) => ({
+    state: "named",
+    why,
+    dependents: dependentsOf({ usedBy: usedBy2, entries: [], outside: [] })
+  });
+  if (!listing2.ok) return namedOnly(listing2);
+  const outside2 = attempt(() => outsideIn(listing2, approval));
+  if (!outside2.ok) return namedOnly({ ok: false, reason: "git-failed", error: outside2.error });
+  const { root: root2, base: since, changes: changes2, entries: entries2 } = listing2;
+  const dependents = dependentsOf({ usedBy: usedBy2, entries: entries2, outside: outside2.value });
+  return {
+    state: "compared",
+    root: root2,
+    since,
+    changed: changes2.length,
+    dependents
+  };
 };
 
 // src/affected/rank.ts
@@ -2991,12 +3086,12 @@ var listFrom = (cwd, base2) => {
   const entries2 = rank(scanFiles(root2, { docPaths, names: names2, changed: changed3 }), names2);
   return { ok: true, root: root2, base: base2, changes: changes2, entries: entries2 };
 };
-var listAffected = (cwd, base2) => {
-  const found2 = findBase(cwd, base2);
+var listSince = (cwd, found2) => {
   if (!found2.ok) return found2;
   const listed9 = attempt(() => listFrom(cwd, found2));
   return listed9.ok ? listed9.value : { ok: false, reason: "git-failed", error: listed9.error };
 };
+var listAffected = (cwd, base2) => listSince(cwd, findBase(cwd, base2));
 
 // src/closing/refusal.ts
 var Refusal = class extends Error {
@@ -3048,10 +3143,13 @@ var affectedRefusal = (failure2, given) => {
   }[failure2.reason];
 };
 var entryLine = ({ path, line, names: names2 }) => `- ${printable(path)}:${line}  ${names2.join(", ")}`;
+var moreWords = (count3) => `${count3} more. Add --all to see them all.`;
+var startWords = (startsAt) => startsAt === null ? [] : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`];
+var LEADS = "These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.";
 var listLines = (entries2, all) => {
   const shown4 = all ? entries2 : entries2.slice(0, SHOWN3);
   const more = entries2.length - shown4.length;
-  return [...shown4.map(entryLine), ...more ? [`${more} more. Add --all to see them all.`] : []];
+  return [...shown4.map(entryLine), ...more ? [moreWords(more)] : []];
 };
 var affectedReport = ({ since, asked: asked2, changed: changed3, entries: entries2, startsAt }) => {
   const compared3 = sinceWords(since, asked2.base);
@@ -3065,11 +3163,58 @@ var affectedReport = ({ since, asked: asked2, changed: changed3, entries: entrie
     ].join("\n");
   }
   return [
-    ...startsAt === null ? [] : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`],
+    ...startWords(startsAt),
     `Files you did not change that use names from what changed since ${compared3}:`,
     ...listLines(entries2, asked2.all),
-    "These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here."
+    LEADS
   ].join("\n");
+};
+
+// src/cli/dependent-words.ts
+var NOT_COMPARED = {
+  "no-git": "this folder is not a git repository",
+  "no-commit": "there is no commit yet",
+  "approval-base": "the commit this phase started on is not there to compare with"
+};
+var useOf = ({ line, names: names2 }) => line === null ? "" : `:${line}  ${names2.join(", ")}`;
+var listedLine = (entry2) => `- [${entry2.id}] ${printable(entry2.path)}${useOf(entry2)}`;
+var outsideLine = ({ id, path, kind }) => `- [${id}] ${printable(path)}  ${kind}`;
+var group = (title, lines3) => lines3.length ? [title, ...lines3] : [];
+var restLines = ({ more }, all) => {
+  if (!all) return more.length ? [moreWords(more.length)] : [];
+  return more.map(({ path, line, names: names2 }) => `- ${printable(path)}:${line}  ${names2.join(", ")}`);
+};
+var groupLines = (dependents, since, all) => {
+  const { named: named3, found: found2, outside: outside2 } = dependents;
+  return [
+    ...group("Files that **Used by:** names:", named3.map(listedLine)),
+    ...group(`Other files you did not change that use names from what changed since ${since}:`, [
+      ...found2.map(listedLine),
+      ...restLines(dependents, all)
+    ]),
+    ...group(`Files changed outside **Touches:** since ${since}:`, outside2.map(outsideLine)),
+    ...found2.length ? [LEADS] : []
+  ];
+};
+var namedReport = (dependents, reason2) => {
+  const why = `The changed files were not compared, because ${NOT_COMPARED[reason2]}.`;
+  const lines3 = groupLines(dependents, "", false);
+  return [why, ...lines3.length ? lines3 : ["**Used by:** names no file to check."]].join("\n");
+};
+var comparedReport = ({ since, changed: changed3, dependents }, asked2) => {
+  const compared3 = sinceWords(since, asked2.base);
+  const lines3 = groupLines(dependents, compared3, asked2.all);
+  const nothing2 = changed3 === 0 ? [`Nothing changed since ${compared3}.`] : [];
+  if (lines3.length) return [...nothing2, ...lines3].join("\n");
+  return [...nothing2, `No file to check since ${compared3}.`].join("\n");
+};
+var dependentsReport = ({ phased, asked: asked2, startsAt }) => {
+  if (phased.state === "compared") {
+    return [...startWords(startsAt), comparedReport(phased, asked2)].join("\n");
+  }
+  const { reason: reason2 } = phased.why;
+  const known = reason2 === "no-git" || reason2 === "no-commit" ? reason2 : "approval-base";
+  return [...startWords(startsAt), namedReport(phased.dependents, known)].join("\n");
 };
 
 // src/cli/outcome.ts
@@ -3083,12 +3228,26 @@ var printedAndRefused = (out, reason2) => ({
 });
 
 // src/cli/io/commands/affected.ts
+var startOf = (top2, folder) => toProjectPath(top2, folder) === null ? null : top2;
+var inPhase = (approval, { folder, asked: asked2, found: found2 }) => {
+  const phased = phaseDependents(approval, found2);
+  if (phased.state === "named") {
+    const { why } = phased;
+    if (why.reason === "no-base" || why.reason === "git-failed") {
+      return refuse(affectedRefusal(why, asked2.base));
+    }
+  }
+  const top2 = phased.state === "compared" ? phased.root : rootOf(folder);
+  return printed(dependentsReport({ phased, asked: asked2, startsAt: startOf(top2, folder) }));
+};
 var affected = (root2, args, { folder = root2 }) => {
   const asked2 = affectedArgs(args) ?? refuse(AFFECTED_USAGE);
   const found2 = listAffected(folder, asked2.base);
+  const approval = approvalWithLines(folder);
+  if (approval) return inPhase(approval, { folder, asked: asked2, found: found2 });
   if (!found2.ok) return refuse(affectedRefusal(found2, asked2.base));
   const { root: top2, base: base2, changes: changes2, entries: entries2 } = found2;
-  const startsAt = toProjectPath(top2, folder) === null ? null : top2;
+  const startsAt = startOf(top2, folder);
   const listing2 = { since: base2, asked: asked2, changed: changes2.length, entries: entries2, startsAt };
   return printed(affectedReport(listing2));
 };
@@ -3425,8 +3584,8 @@ var saidNo = (reviewer, text) => {
   const shown4 = blockers.slice(0, 3).map((blocker) => blocker.trim());
   const said = verdict === "NONE" ? "nothing usable" : "FAIL";
   const list = shown4.length ? `: ${shown4.join(" ; ")}` : "";
-  const warning = reviewer.required ? null : `${nameOf(reviewer)} says ${said}${list}`;
-  return { why, warning };
+  const warning2 = reviewer.required ? null : `${nameOf(reviewer)} says ${said}${list}`;
+  return { why, warning: warning2 };
 };
 var savedFinding = ({
   reviewer,
@@ -3471,7 +3630,7 @@ var judgeOutside = (root2, judging, reviewers) => {
     failures: found2.flatMap(
       ({ reviewer, why }) => reviewer.required && why ? [`${nameOf(reviewer)}: ${why}`] : []
     ),
-    warnings: found2.flatMap(({ warning }) => warning ?? [])
+    warnings: found2.flatMap(({ warning: warning2 }) => warning2 ?? [])
   };
 };
 var thirdRoundFailure = (root2, phase, reviewers) => {
@@ -4056,9 +4215,9 @@ var outsideReport = (root2) => {
   const groups = /* @__PURE__ */ new Map();
   for (const entry2 of reviewsOf(ledger.entries, {})) {
     const key = `${entry2["phase"]} ${entry2["kind"]} ${entry2["provider"]}`;
-    const group2 = groups.get(key) ?? [];
-    group2.push(entry2);
-    groups.set(key, group2);
+    const group3 = groups.get(key) ?? [];
+    group3.push(entry2);
+    groups.set(key, group3);
   }
   return [...groups].map(
     ([key, list]) => `outside: phase ${key}: ${plural(list.length, "review")}, last ${list.at(-1)?.["verdict"]}`
@@ -6396,7 +6555,7 @@ var listOf4 = (calls) => {
   if (Array.isArray(calls)) return calls;
   throw new TypeError("the kept calls are not a list");
 };
-var group = (calls) => {
+var group2 = (calls) => {
   const by = /* @__PURE__ */ new Map();
   for (const call3 of listOf4(calls)) {
     const key = keyOf3(call3);
@@ -6428,7 +6587,7 @@ var driftLines = ({ scenario, api, sealed, online }, noise) => {
   const rules = new Map(
     noise.filter((rule) => rule.scenario === scenario && rule.capture === api).map((rule) => [rule.field, rule])
   );
-  const [a, b] = [group(sealed), group(online)];
+  const [a, b] = [group2(sealed), group2(online)];
   return [.../* @__PURE__ */ new Set([...a.keys(), ...b.keys()])].flatMap((key) => {
     const [mine, theirs] = [a.get(key) ?? [], b.get(key) ?? []];
     const label = `${scenario}  ${api}  ${key}`;
@@ -7435,6 +7594,42 @@ var checkResults = (root2, phase) => {
 // src/closing/io/gate.ts
 import { existsSync as existsSync22 } from "node:fs";
 
+// src/closing/dependent-words.ts
+var NAMED_IN_A_WARNING = 50;
+var NOT_COMPARED2 = {
+  "no-git": "this folder is not a git repository",
+  "no-commit": "there is no commit yet",
+  "no-base": "the commit this phase started on is gone",
+  "approval-base": "the commit this phase started on is not there to compare with",
+  "git-failed": "git could not read this repository"
+};
+var warning = (says, paths2) => paths2.length ? [`${says}: ${listed2(paths2.map(printable), NAMED_IN_A_WARNING)}`] : [];
+var brokenNames = ({ dependents, rulings: rulings2 }) => {
+  const { named: named3, found: found2, outside: outside2 } = dependents;
+  return [...named3, ...found2, ...outside2].filter(({ id }) => rulings2.get(id) === "broken").map(({ path }) => printable(path));
+};
+var judgeDependents = (asked2) => {
+  const { dependents, why, rulings: rulings2 } = asked2;
+  const unruled = (entries2) => entries2.filter(({ id }) => !rulings2.has(id)).map(({ path }) => path);
+  return {
+    broken: brokenNames(asked2),
+    warnings: [
+      ...why === null ? [] : [
+        `the changed files were not compared for dependents, because ${NOT_COMPARED2[why]}. Only the files under **Used by:** were asked about`
+      ],
+      ...warning("the code review did not rule on these dependent files, so open each one", [
+        ...unruled(dependents.named),
+        ...unruled(dependents.found)
+      ]),
+      ...warning(
+        "changed outside **Touches:** with no ruling from the code review",
+        unruled(dependents.outside)
+      )
+    ]
+  };
+};
+var brokenDependent = (names2) => `the code review says ${names2.join(", ")} is broken. Fix it, and if **Touches:** does not cover it, the owner adds it to scope.md and approves again; then get a new code review`;
+
 // src/closing/gate-words.ts
 var damagedApproval = (phase) => `.phaseproof/approvals/phase-${phase}.json cannot be read. The owner puts it back as it was, or approves again and has only later changes compared`;
 var staleScope2 = (phase, { locked, sim: sim2 }) => {
@@ -7480,7 +7675,7 @@ var freshLines = (fresh) => {
   const shown4 = fresh.slice(0, SHOWN_FRESH).map((file) => `untracked file that appeared after the code review: ${file}`);
   return more > 0 ? [...shown4, `and ${more} more untracked files that appeared after the code review`] : shown4;
 };
-var factLines2 = (judged3) => [
+var factLines = (judged3) => [
   ...judged3?.outdated.length ? [
     `the code review says bound fact ${facts(judged3.outdated)} is outdated. Update it in its file`
   ] : [],
@@ -7489,7 +7684,7 @@ var factLines2 = (judged3) => [
   ] : []
 ];
 var gateWarnings = (found2) => {
-  const { phase, changed: changed3, drift, outside: outside2, over, judged: judged3, tests } = found2;
+  const { phase, changed: changed3, drift, outside: outside2, over, judged: judged3, dependents = [], tests } = found2;
   return [
     ...changed3.length ? [
       `scenarios changed as listed under **Changes behaviour:** (${listed2(changed3)}). Read the proof report before trusting this gate: .phaseproof/proof/phase-${phase}/index.html`
@@ -7500,9 +7695,24 @@ var gateWarnings = (found2) => {
     ...over ? [
       `this phase changed ${over}. Split the rest into the next phase, or the owner raises the budget and approves again`
     ] : [],
-    ...factLines2(judged3),
+    ...factLines(judged3),
+    ...dependents,
     ...tests
   ];
+};
+
+// src/closing/io/dependents.ts
+var NOTHING2 = { broken: [], warnings: [] };
+var dependentsJudged = ({ root: root2, approval }, { code, first: first2 }) => {
+  const signed = parseApproval(approval);
+  if (!signed || !hasScopeLines(signed)) return NOTHING2;
+  const phased = phaseDependents(signed, listSince(root2, findPhaseBase(root2, signed)));
+  const isFetched = first2?.ok === true && first2.via === "fetched";
+  return judgeDependents({
+    dependents: phased.dependents,
+    why: phased.state === "named" ? phased.why.reason : null,
+    rulings: dependentRulings(isFetched ? null : code)
+  });
 };
 
 // src/proof/io/command.ts
@@ -12130,8 +12340,8 @@ ${rest(model)}
 </footer>
 </main>`;
 };
-var TITLES = { PASSED: "Passed", INCOMPLETE: "Not complete", FAILED: "FAILED" };
-var titleOf = ({ verdict, sealed, phase }) => markup`<title>${TITLES[verdict]}${sealed ? "" : ", NOT SEALED"}: phase ${phase} proof report</title>`;
+var TITLES2 = { PASSED: "Passed", INCOMPLETE: "Not complete", FAILED: "FAILED" };
+var titleOf = ({ verdict, sealed, phase }) => markup`<title>${TITLES2[verdict]}${sealed ? "" : ", NOT SEALED"}: phase ${phase} proof report</title>`;
 var hash = (text) => `'sha256-${createHash3("sha256").update(text).digest("base64")}'`;
 var render = (model, page) => {
   const style = `
@@ -12863,7 +13073,7 @@ var verdictOf4 = ({ runs }, problems, notRun2) => {
     ]
   };
 };
-var headOf2 = ({ phase, scope, folder }, hide) => {
+var headOf3 = ({ phase, scope, folder }, hide) => {
   const title = phaseTitle(scope, folder?.split(/[\\/]/).pop() ?? `phase-${phase}`);
   return { name: hide.text(title), goal: hide.text(scopeField(scope, SCOPE_LINES.goal) ?? "") };
 };
@@ -12875,7 +13085,7 @@ var modelOf2 = ({ read: read3, cases, hide }) => {
   const listed9 = namesListed(field(record3, "listed") ?? []);
   return {
     phase,
-    ...headOf2(read3, hide),
+    ...headOf3(read3, hide),
     ...verdictOf4(read3, problems.length, notRun2.length),
     commit: after.commit ?? "",
     date: after.at ?? "",
@@ -13491,8 +13701,8 @@ var escaped2 = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 var npm = (pkg) => `(?:from\\s*|require\\s*\\(\\s*|import\\s*(?:\\(\\s*)?)['"]${escaped2(pkg)}(?:/[^'"]*)?['"]`;
 var go2 = (pkg) => `^\\s*(?:import\\s+)?(?:[\\w.]+\\s+)?"${escaped2(pkg)}(?:/[^"]*)?"\\s*$`;
 var maven = (pkg) => {
-  const [group2 = ""] = pkg.split(":");
-  const imported2 = importedAs("maven", pkg) ?? importedAs("maven", group2) ?? group2;
+  const [group3 = ""] = pkg.split(":");
+  const imported2 = importedAs("maven", pkg) ?? importedAs("maven", group3) ?? group3;
   return `^\\s*import\\s+(?:static\\s+)?${escaped2(imported2)}\\b`;
 };
 var composer = (pkg) => {
@@ -14226,7 +14436,7 @@ var readInline = (text, line, anchors) => {
 
 // src/stack/yaml/values.ts
 var BLOCK_HEADER = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/;
-var NOTHING2 = { skipBelow: null };
+var NOTHING3 = { skipBelow: null };
 var takeAnchor = (rest2, line) => {
   if (!rest2.startsWith("&")) return { anchor: null, rest: rest2 };
   const gap = rest2.search(/\s/);
@@ -14252,12 +14462,12 @@ var read = (reading, value2) => {
   const { rest: rest2, row: row2, next: next2, isQuiet, handOver } = value2;
   if (!rest2 && next2 && isBelow2(value2, next2)) {
     reading.frames.push(openBlock(next2, isQuiet, handOver));
-    return NOTHING2;
+    return NOTHING3;
   }
   const isText2 = /^[|>]/.test(rest2);
   const node = !rest2 ? { line: row2.line, scalar: "" } : isText2 ? blockText(value2) : sameRow(value2, reading.anchors);
   handOver(node);
-  return isText2 ? { skipBelow: row2.indent } : NOTHING2;
+  return isText2 ? { skipBelow: row2.indent } : NOTHING3;
 };
 var takeKey = (reading, frame, { row: row2, next: next2 }) => {
   if (isItem2(row2.text)) bad(row2.line, "a list item where a key was expected");
@@ -15024,14 +15234,14 @@ var envFinding = (file, text) => ({
 });
 
 // src/stack/sources/config.ts
-var NOTHING3 = { unread: [], inputs: [] };
+var NOTHING4 = { unread: [], inputs: [] };
 var isCompose = (name, text) => /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/i.test(name) || !/^values/i.test(name) && /^services[ \t]*:/m.test(text) && !/^apiVersion[ \t]*:/m.test(text);
 var isKube = (text) => /^apiVersion[ \t]*:/m.test(text) && /^kind[ \t]*:/m.test(text);
 var yamlFinding = (file, name, text) => {
   if (/^(?:openapi|swagger|asyncapi)[ \t]*:/m.test(text)) return specFinding(file, text);
   if (isCompose(name, text)) return composeFinding(file, text);
   if (/^values.*\.ya?ml$/i.test(name)) return helmFinding(file, text);
-  return isKube(text) ? kubeFinding(file, text) : NOTHING3;
+  return isKube(text) ? kubeFinding(file, text) : NOTHING4;
 };
 var found = (file, name, text) => {
   if (isEnvFile2(name)) return envFinding(file, text);
@@ -15821,8 +16031,11 @@ var judgeAll = (gated) => {
   const outside2 = outsideAgreed(gated);
   const judged3 = factsJudged(gated, reviews.code);
   rulingsHeld(reviews.code, judged3);
+  const dependents = dependentsJudged(gated, reviews);
+  if (dependents.broken.length) refuse(brokenDependent(dependents.broken));
   const changed3 = proven?.record?.changed ?? [];
-  const seen = { changed: changed3, drift, outside: outside2.warnings, judged: judged3 };
+  const found2 = { changed: changed3, drift, outside: outside2.warnings, judged: judged3 };
+  const seen = { ...found2, dependents: dependents.warnings };
   return { ...reviews, proven, signed: outside2.signed, judged: judged3, ...warningsFor(gated, seen) };
 };
 var checked = (root2, phase, { out, warnings: warnings2 }) => {
@@ -16206,7 +16419,7 @@ var setIn = (held2, at4, value2) => {
   return built2.value;
 };
 var isSame2 = (one, other) => canonicalJson(one) === canonicalJson(other);
-var hasGroup = (list, group2) => Array.isArray(list) && list.some((held2) => isSame2(held2, group2));
+var hasGroup = (list, group3) => Array.isArray(list) && list.some((held2) => isSame2(held2, group3));
 var refusal3 = (file, at4) => {
   const where3 = at4.join(".") || "the top";
   const shape = at4.join(".") === "hooks" ? '{"hooks": {...}}' : `this tool reads (an object at ${where3})`;
@@ -16243,7 +16456,7 @@ var mergeHooks = (before, { groups, file, spec }) => {
   const here = getIn(config, at4);
   const events = isRecord(here) ? here : {};
   const added = Object.entries(groups).map(
-    ([event, group2]) => [event, [...listFor(events, event, file), group2]]
+    ([event, group3]) => [event, [...listFor(events, event, file), group3]]
   );
   const next2 = { ...events, ...Object.fromEntries(added) };
   return `${JSON.stringify(setIn({ ...base2, ...config }, at4, next2), null, 2)}
@@ -16306,7 +16519,7 @@ var entryProblems2 = (root2, name, file) => {
     ];
   }
   return entriesOf(file["groups"] ?? {}).filter(
-    ([event, group2]) => !hasGroup(field(hooksAt(config, file["at"] ?? ["hooks"]), event), group2)
+    ([event, group3]) => !hasGroup(field(hooksAt(config, file["at"] ?? ["hooks"]), event), group3)
   ).map(
     ([event]) => `${file.path}: phaseproof's ${event} entry was removed or changed, so the ${name} hook is not in place. ${redo}`
   );
@@ -16513,14 +16726,14 @@ var planConfig = (root2, host) => {
   return files;
 };
 var planFor = (root2, host) => host === "codex" ? planCodex(root2) : planConfig(root2, host);
-var hostsNamed = (group2) => {
-  const text = `${JSON.stringify(group2)}`.replaceAll('\\"', '"');
+var hostsNamed = (group3) => {
+  const text = `${JSON.stringify(group3)}`.replaceAll('\\"', '"');
   return [...text.matchAll(/hook\.mjs\S*\s+--host ([\w-]+)/g)].map((match) => `${match[1]}`);
 };
 var refuseStaleEntry = (root2, host) => {
   const spec = HOST_PLACES[host];
   const events = hooksAt(readJson(join67(root2, spec.path), null), spec.at);
-  const isStale = (list) => Array.isArray(list) && list.some((group2) => hostsNamed(group2).includes(host));
+  const isStale = (list) => Array.isArray(list) && list.some((group3) => hostsNamed(group3).includes(host));
   if (isRecord(events) && Object.values(events).some(isStale)) {
     throw new Error(
       `${spec.path} already holds a phaseproof entry for ${host} (a command with --host ${host}) that the record does not list, so nothing was written. Remove that entry by hand, or run phaseproof uninstall ${host} if the record is there, then run install again`
@@ -17402,12 +17615,12 @@ var ownerCommand = ({ action }, host) => {
   const how = host === "claude" ? ownerSkill(action) : `\`phaseproof ${action}\` in their own terminal`;
   return `${action} belongs to the owner. Ask them to run ${how}.`;
 };
-var outsideTouches = ({ path, phase, isQuick: isQuick2 }) => {
+var outsideTouches2 = ({ path, phase, isQuick: isQuick2 }) => {
   const next2 = isQuick2 ? `runs /phaseproof:approve ${phase} --quick again` : `gets the docs reviewed again, then runs /phaseproof:approve ${phase}`;
   return `${path} is not covered by the **Touches:** line in the scope of phase ${phase}, so it is not changed. If this file depends on the change, or the change cannot work without it, stop and tell the owner, who adds it to scope.md and ${next2}.`;
 };
 var CALL_WORDS = {
-  "outside-touches": outsideTouches,
+  "outside-touches": outsideTouches2,
   "record-command": () => "gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.",
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,

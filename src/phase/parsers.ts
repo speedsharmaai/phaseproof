@@ -50,7 +50,7 @@ const isPath = (value: unknown): value is string => typeof value === 'string' &&
 const isTouches = (value: unknown): value is Touches =>
   value === 'any' || (Array.isArray(value) && value.length > 0 && value.every(isPath));
 
-const isReader = (value: unknown): boolean =>
+const isReader = (value: unknown): value is Reader =>
   isRecord(value) &&
   isPath(value['path']) &&
   (value['reason'] === null || typeof value['reason'] === 'string');
@@ -68,6 +68,11 @@ export const parseApproval = (raw: unknown): Approval | null =>
 export const touchesOf = (approval: Approval | null): Touches | null => {
   const touches = approval?.['touches'];
   return isTouches(touches) ? touches : null;
+};
+
+export const usedByOf = (approval: Approval | null): readonly Reader[] | null => {
+  const usedBy = approval?.['usedBy'];
+  return Array.isArray(usedBy) && usedBy.every(isReader) ? usedBy : null;
 };
 
 // A list counts as keyed too, as it did before there were parsers.

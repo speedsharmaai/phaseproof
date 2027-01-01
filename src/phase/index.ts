@@ -12,6 +12,7 @@ export {
   phaseOfState,
   signedSimOf,
   touchesOf,
+  usedByOf,
   type Approval,
   type Config,
   type Reader,

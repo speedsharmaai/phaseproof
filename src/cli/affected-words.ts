@@ -20,7 +20,7 @@ export type Since = {
   readonly commit: string;
 };
 
-const sinceWords = ({ from, commit }: Since, given: string | null): string =>
+export const sinceWords = ({ from, commit }: Since, given: string | null): string =>
   ({
     given: printable(given ?? ''),
     approval: 'the commit this phase started on',
@@ -64,10 +64,18 @@ export type Listing = {
 const entryLine = ({ path, line, names }: Entry): string =>
   `- ${printable(path)}:${line}  ${names.join(', ')}`;
 
+export const moreWords = (count: number): string => `${count} more. Add --all to see them all.`;
+
+export const startWords = (startsAt: string | null): readonly string[] =>
+  startsAt === null ? [] : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`];
+
+export const LEADS =
+  'These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.';
+
 const listLines = (entries: readonly Entry[], all: boolean): readonly string[] => {
   const shown = all ? entries : entries.slice(0, SHOWN);
   const more = entries.length - shown.length;
-  return [...shown.map(entryLine), ...(more ? [`${more} more. Add --all to see them all.`] : [])];
+  return [...shown.map(entryLine), ...(more ? [moreWords(more)] : [])];
 };
 
 export const affectedReport = ({ since, asked, changed, entries, startsAt }: Listing): string => {
@@ -82,11 +90,9 @@ export const affectedReport = ({ since, asked, changed, entries, startsAt }: Lis
     ].join('\n');
   }
   return [
-    ...(startsAt === null
-      ? []
-      : [`Paths start at ${printable(startsAt)}, not at the folder you are in.`]),
+    ...startWords(startsAt),
     `Files you did not change that use names from what changed since ${compared}:`,
     ...listLines(entries, asked.all),
-    'These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.',
+    LEADS,
   ].join('\n');
 };

@@ -26,6 +26,8 @@ Check:
 - a phase approved as quick (`size` in `.phaseproof/approvals/phase-NN.json`) whose diff touches data models, auth, money or migrations is a major: say it should have been a full phase, and let the owner decide
 - anything `docs/learnings.md` warns about, if it exists
 - every bound fact you were given (from `phaseproof facts --since`): say whether it still holds in the changed code. Code that breaks one is a blocker unless scope.md changes that rule on purpose: mark it broken under Facts and add a `[blocker]` line under Findings. A fact the code made outdated on purpose is a major: give the line it should say instead. Rule on every fact you were given, one line each: the id in brackets exactly as `facts --since` printed it, then the ruling word straight after it (`- [3f9a1c2b7e] broken - src/otp.ts:4 sets 3600`), then your evidence. The word "broken" anywhere on a ruling line makes it a broken ruling, so keep it off holds and outdated lines; the gate only marks the ones you say hold as checked, and refuses on any you call broken
+- every dependent file you were given with an id (from `phaseproof affected`): open it and say whether it `holds` or is `broken` with the change. A broken one is a blocker: mark it broken under Dependents and add a `[blocker]` line under Findings. A file changed outside **Touches:** (marked new, changed or deleted) holds only when it still works and there is a reason it belongs to this phase, such as a merge or a generated file. Rule only on entries you were given, one line each: the id in brackets, then `holds` or `broken` straight after it, then the file:line that shows it. With no list, leave the section out
+- simpler code: a new dependency, a layer or an option with one user, or a copy of a function that exists, when scope.md does not ask for it. Name the smaller version. A major, never a blocker
 - a diff larger than the **Budget:** in scope.md is a major unless the extra code is needed for "Done when"; say what could move to the next phase
 - locked tests (`**Locked tests:**` in scope.md): run them yourself and confirm they actually ran. Code that passes them by special-casing their inputs, detecting the test environment, or hardcoding expected values is a blocker, and so is a change to a test script, runner config or ignore pattern that stops a locked test from running
 - simulation proof (`**Proof:** required` in scope.md): read `sim/scenarios/`, the `noise` rules in `sim/sim.json` and the overlay, as the owner would before signing them. Name every scenario that would pass whatever the code did (no `expect`, an expectation that holds for any answer, a capture that keeps nothing about the change), every noise rule broader than the noise it explains, and every overlay setting that changes what runs. A scenario that cannot fail is a blocker, because the signed proof then proves nothing
@@ -42,6 +44,10 @@ VERDICT: PASS | FAIL
 ## Facts
 - [3f9a1c2b7e] holds | broken | outdated - the file:line that shows it
 (leave out this section when no bound facts were given)
+
+## Dependents
+- [8c41d0e97a] holds | broken - the file:line that shows it
+(leave out this section when no list with ids was given)
 
 ## Findings
 - [blocker] src/file.ts:42 - what breaks, with the input that breaks it

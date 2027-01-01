@@ -1,5 +1,6 @@
-export { findBase, rootOf, type Base } from './base';
+export { approvalWithLines, findBase, findPhaseBase, rootOf, type Base } from './base';
+export { phaseDependents, type Phased } from './dependents';
 export { readChangedFiles, readChanges, type ChangedFile } from './changes';
 export { contentAt, generatedFiles } from './files';
 export { gitEnv } from './git-env';
-export { listAffected, type Affected } from './list';
+export { listAffected, listSince, type Affected } from './list';

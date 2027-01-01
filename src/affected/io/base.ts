@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { baseOf, spawnGit } from '../../gate/io';
 import { approvalFile, gateFile } from '../../phase';
 import { currentPhase, findRoot, isActive, loadApproval } from '../../phase/io';
+import type { Approval } from '../../phase';
+import { hasScopeLines } from '../dependents';
 import { gitEnv } from './git-env';
 
 const DEFAULT_BRANCHES = [
@@ -40,12 +42,13 @@ const topOf = (cwd: string): string | null => answer(cwd, ['rev-parse', '--show-
 // project above the repository is not this repository's.
 export const rootOf = (cwd: string): string => {
   const project = findRoot(cwd);
-  const top = topOf(cwd) ?? cwd;
+  const top = topOf(cwd);
+  if (top === null) return isActive(project) ? project : cwd;
   return isActive(project) && topOf(project) === top ? project : top;
 };
 
 // The approval of the phase being built: not one whose gate has passed.
-const openApproval = (root: string): unknown => {
+const openApproval = (root: string): Approval | null => {
   const phase = currentPhase(root);
   if (!phase || existsSync(gateFile(root, phase)) || !existsSync(approvalFile(root, phase))) {
     return null;
@@ -57,6 +60,12 @@ const approvedAt = (cwd: string, approval: unknown): Base => {
   const base = baseOf(approval);
   const commit = typeof base === 'string' && !base.startsWith('-') ? commitOf(cwd, base) : null;
   return commit ? { ok: true, commit, from: 'approval' } : { ok: false, reason: 'approval-base' };
+};
+
+// The approval of the phase being built, when its scope has **Touches:** or **Used by:**.
+export const approvalWithLines = (cwd: string): Approval | null => {
+  const approval = openApproval(rootOf(cwd));
+  return approval && hasScopeLines(approval) ? approval : null;
 };
 
 // Where the branch left the default branch, and HEAD when there is none or no shared history.
@@ -71,10 +80,24 @@ const namedBy = (cwd: string, given: string): Base => {
   return commit ? { ok: true, commit, from: 'given' } : { ok: false, reason: 'no-base' };
 };
 
-export const findBase = (cwd: string, given: string | null): Base => {
+type Head = { readonly head: string } | Extract<Base, { ok: false }>;
+
+const headOf = (cwd: string): Head => {
   if (topOf(cwd) === null) return { ok: false, reason: 'no-git' };
   const head = commitOf(cwd, 'HEAD');
-  if (head === null) return { ok: false, reason: 'no-commit' };
+  return head === null ? { ok: false, reason: 'no-commit' } : { head };
+};
+
+// The base of one approval, whether or not its phase has passed its gate.
+export const findPhaseBase = (cwd: string, approval: Approval): Base => {
+  const found = headOf(cwd);
+  return 'head' in found ? approvedAt(cwd, approval) : found;
+};
+
+export const findBase = (cwd: string, given: string | null): Base => {
+  const found = headOf(cwd);
+  if (!('head' in found)) return found;
+  const { head } = found;
   if (given !== null) return namedBy(cwd, given);
   const approval = openApproval(rootOf(cwd));
   return approval ? approvedAt(cwd, approval) : leftAt(cwd, head);

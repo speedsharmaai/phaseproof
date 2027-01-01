@@ -52,10 +52,12 @@ const listFrom = (cwd: string, base: Extract<Base, { ok: true }>): Affected => {
   return { ok: true, root, base, changes, entries };
 };
 
-// `base` is a commit the caller names, or null for where the branch left the default branch.
-export const listAffected = (cwd: string, base: string | null): Affected => {
-  const found = findBase(cwd, base);
+export const listSince = (cwd: string, found: Base): Affected => {
   if (!found.ok) return found;
   const listed = attempt(() => listFrom(cwd, found));
   return listed.ok ? listed.value : { ok: false, reason: 'git-failed', error: listed.error };
 };
+
+// `base` is a commit the caller names, or null for where the branch left the default branch.
+export const listAffected = (cwd: string, base: string | null): Affected =>
+  listSince(cwd, findBase(cwd, base));
