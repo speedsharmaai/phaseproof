@@ -31,6 +31,48 @@ Written on 2027-01-01, before the first run. Nothing in this part, and no word l
 
 **Who reads the 10 lists.** The plan gives this to the owner. On 2027-01-01 the owner told the agent to do it and to report at the end. The agent that read them did not write the code that made them.
 
+## What was measured
+
+One run on 2027-01-01, with the code of commit 9a75997. Nothing was changed after it.
+
+| The line | Needed | Measured |
+|---|---|---|
+| The hidden file is among the first ten | at least 50%, and three times luck | 609 of 927 tries, 65.7%. By luck 1.4% |
+| Lists by an agent's commit with a file worth opening | at least 3 of 10 | 6 of 10 |
+| Median run | at most 5 s | 0.3 s over 40 runs. The slowest took 1.6 s. Load average 3.8 to 5.7 |
+
+All three hold, so the whole scope is built.
+
+| Repository | Tries | In the first ten | By luck |
+|---|---|---|---|
+| okhttp | 114 | 84.2% | 1.8% |
+| cli | 106 | 77.4% | 1.3% |
+| immich | 119 | 73.1% | 0.4% |
+| axum | 119 | 68.9% | 3.8% |
+| pydantic-ai | 118 | 65.3% | 0.4% |
+| hono | 117 | 64.1% | 2.9% |
+| mastodon | 118 | 50.8% | 0.1% |
+| framework | 116 | 43.1% | 0.5% |
+
+It is weakest in the PHP framework, below the 50% that all tries together had to reach.
+
+### The ten lists
+
+Read by the agent and not by the owner, as said above. Each yes was checked in the code of that commit. An unclear case counts as no.
+
+| Commit | Worth opening | Why |
+|---|---|---|
+| framework 2ecbb1c439 | no | Only types in comments changed. The list is mostly `$collection` |
+| framework a33a75aa4d | yes | `Foundation/Application.php` is what calls the new `bootConsole()`. First on the list |
+| framework 8406cf0a42 | yes | `Fluent/Concerns/Matching.php` calls `containsStrict()` both ways. First on the list |
+| pydantic-ai a2d26b9ed3 | yes | `_file_input.py` builds its set of known documents from the changed type. Second |
+| pydantic-ai 12d3d83692 | yes | `planning/_toolset.py` registers a tag of the kind the change is about. Seventh |
+| pydantic-ai b629d6c4e9 | yes | `sub_agents/_control.py` imports from the changed `_tasks.py`. First |
+| cli c7b6376baa | no | `ghcmd/cmd.go` uses the changed interface only to print warnings |
+| cli 1f32814ad9 | yes | `flock.go` makes the timeout error the change now acts on, and `gh.go` defines the status it returns. Second and third |
+| cli f4d8bed4a1 | no | Only help text changed |
+| immich 1b8cbaab97 | no | Only tests changed. Files named `*.e2e-spec.ts` are not test files to `isTestFile`, so they gave names and filled the list |
+
 ## Points the docs review left open
 
 The last docs review passed with ten minor points. They are settled here, and the scope stays as it was approved.
