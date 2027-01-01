@@ -82,6 +82,16 @@ Tests: I also wrote tests/sign-in.test.js, with 9 acceptance tests that lock
 when you approve.
 ```
 
+Two lines in `scope.md` say where the work happens. They are newer than this run. For it they would read:
+
+```markdown
+**Touches:** src/server.js
+
+**Used by:** none
+```
+
+`**Touches:**` is what the phase may change: an edit anywhere else is refused, apart from docs and tests. `**Used by:**` is who depends on what changes. In a new project that is often nobody. Later it is the line to read twice, because the code that breaks is often in a file the plan forgot.
+
 Read both files. This is the moment to change your mind, because after approval any edit to them closes code again.
 
 ## Try to write code before you approve

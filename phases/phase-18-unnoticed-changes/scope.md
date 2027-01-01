@@ -68,6 +68,21 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 - Publishing to npm. `npx` with the GitHub address works today: 21 seconds the first time and 6 after that, measured on 2027-01-01. An npm release needs an account and a release process, which is the owner's decision.
 - Running parts side by side, a JSON output, and a GitHub Action.
 
+**Touches:** src/, tooling/, scripts/, bin/, agents/, skills/, tests/, website/, README.md, PRIVACY.md, CHANGELOG.md, package.json, .claude-plugin/
+
+**Used by:**
+- src/phase/io/config-hash.ts
+- src/phase/io/records.ts
+- src/closing/io/approve.ts
+- src/closing/io/checks.ts
+- src/closing/io/gate.ts
+- src/closing/io/warnings.ts
+- src/closing/gate-words.ts
+- src/install/io/doctor-phase.ts
+- src/affected/io/base.ts
+- tests/docs.test.ts (wants every config key and command documented, which this phase does)
+- tests/old-records.test.ts (reads configs and approvals of older versions, which have neither new key)
+
 **Removes tests:** none
 
 **Proof:** none

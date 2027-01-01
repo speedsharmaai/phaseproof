@@ -29,6 +29,23 @@
 
 Two real ones: [a chat page](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/chat.zip) with screenshots and video, and [an orders service](https://github.com/speedsharmaai/phaseproof/raw/main/docs/sample-proof/orders.zip) with 13 cases, some with a database or a payment provider down. Unzip and open `index.html`.
 
+**See what a change can break, before any setup.** The code that breaks is often in a file nobody touched, so it is not in the diff. In any git repository:
+
+```
+$ npx github:speedsharmaai/phaseproof affected
+Files you did not change that use names from what changed since commit 8e5517e59967, the last one shared with the default branch:
+- src/vendors/alpha.js:1  body, messages, saveMessage, store, text
+- src/messages/mark-as-read.js:1  store, uuid, messageId
+- src/admin/export.js:1  text, messageId
+- src/messages/store.js:2  saveMessage, messageId
+- package.json:7  uuid
+- src/admin/audit.js:1  messageId
+- src/messages/broken-links.js:1  messageId
+These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.
+```
+
+This is from a small example: a new vendor makes version 5 ids, and `mark-as-read.js`, which nobody touched, only accepts version 4. In eight public repositories, one changed file of a commit was hidden and looked for with the rest: it was among the first ten in 609 of 927 tries. [How it works, and what it misses](https://github.com/speedsharmaai/phaseproof/blob/main/docs/reference/commands.md#the-affected-command).
+
 It is a guardrail against drift, not a security boundary. An agent set on getting around it can. [What the gate cannot stop](https://github.com/speedsharmaai/phaseproof/blob/main/docs/guide/what-the-gate-cannot-stop.md) is the full list.
 
 [![ci](https://github.com/speedsharmaai/phaseproof/actions/workflows/ci.yml/badge.svg)](https://github.com/speedsharmaai/phaseproof/actions/workflows/ci.yml)
@@ -90,7 +107,8 @@ phaseproof is the process I ran by hand across a dozen shipped projects:
 3. **You approve.** "Just write the code" in chat does not count. The agent cannot approve for you.
 4. **The script checks, the agent does not report.** The gate runs your tests itself, and refuses if the code changed after the review.
 5. **Tests can be locked.** The builder has to make them pass, not edit them.
-6. **Lessons come back.** Write down which files a lesson is about, and it is shown again when those files are edited.
+6. **The plan can say which files.** An edit outside them is refused, and the reviewer opens the files that depend on the change.
+7. **Lessons come back.** Write down which files a lesson is about, and it is shown again when those files are edited.
 
 ## How a phase flows
 
