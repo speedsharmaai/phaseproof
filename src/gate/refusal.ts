@@ -28,6 +28,7 @@ export type RefusalFacts = ClosedFacts & {
   readonly 'hook-config': ProjectPath;
   readonly 'locked-test': ProjectPath & Phase;
   readonly 'signed-file': ProjectPath & Phase;
+  readonly 'outside-touches': ProjectPath & Phase & { readonly isQuick: boolean };
 };
 
 type Of<Facts, Kind extends keyof Facts> = {

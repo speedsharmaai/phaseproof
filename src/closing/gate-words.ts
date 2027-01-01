@@ -75,6 +75,7 @@ export type Found = {
   readonly outside: readonly string[];
   readonly over: string | null;
   readonly judged: Judged | null;
+  readonly dependents?: readonly string[];
   readonly tests: readonly string[];
 };
 
@@ -104,7 +105,7 @@ const factLines = (judged: Judged | null): readonly string[] => [
 ];
 
 export const gateWarnings = (found: Found): readonly string[] => {
-  const { phase, changed, drift, outside, over, judged, tests } = found;
+  const { phase, changed, drift, outside, over, judged, dependents = [], tests } = found;
   return [
     ...(changed.length
       ? [
@@ -120,6 +121,7 @@ export const gateWarnings = (found: Found): readonly string[] => {
         ]
       : []),
     ...factLines(judged),
+    ...dependents,
     ...tests,
   ];
 };

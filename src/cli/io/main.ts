@@ -16,6 +16,8 @@ const hasTerminal = (): boolean => Boolean(process.stdin.isTTY && process.stdout
 
 export type MainOptions = OnlineIo & {
   readonly root?: string;
+  // Where the command was started, when `root` was found above it.
+  readonly folder?: string;
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly engine: Engine;
@@ -113,6 +115,11 @@ export const main = (argv: readonly string[], options: MainOptions): number | Pr
     printers.err(why);
     return 1;
   }
-  const context = { engine, say: printers.out, io: ioFor(isOnline, options) };
+  const context = {
+    engine,
+    folder: options.folder,
+    say: printers.out,
+    io: ioFor(isOnline, options),
+  };
   return runCommand(cmd, args, { root, context, printers });
 };

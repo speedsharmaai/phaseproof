@@ -21,6 +21,7 @@ import { approveOptions, type ApproveOptions } from '../options';
 import { proofNote } from '../proof-note';
 import { refuse } from '../refusal';
 import { removalAllowance } from './require';
+import { signedLines } from './scope-lines';
 import { signable, type Ready } from './signable';
 import type { Project, Tools } from './tools';
 import { addUnionMerge } from './union';
@@ -54,10 +55,14 @@ const standing = (root: string, { phase, newBase, previous }: Stamp) => {
   return { scope: scopeHashNow, head, base };
 };
 
-type Standing = ReturnType<typeof standing> & { readonly stamp: Stamp };
+type Standing = ReturnType<typeof standing> & {
+  readonly stamp: Stamp;
+  readonly lines: ReturnType<typeof signedLines>;
+};
 
 // The order of the keys is part of the record: its hash is in every proof.
-const approvalRecord = (root: string, { stamp, scope, head, base }: Standing, ready: Ready) => {
+const approvalRecord = (root: string, { stamp, lines, ...at }: Standing, ready: Ready) => {
+  const { scope, head, base } = at;
   const { phase, quick } = stamp;
   const hosts = installedHosts(root);
   const { proof, roles, docs } = ready;
@@ -75,6 +80,7 @@ const approvalRecord = (root: string, { stamp, scope, head, base }: Standing, re
     locked: lockedDigests(root, phase),
     ...(proof ? { proof: { files: proof.files, docker: proof.docker } } : {}),
     ...(hosts.length ? { hosts } : {}),
+    ...lines.signed,
   };
 };
 
@@ -142,16 +148,18 @@ export const approvePhase = (
 ): void => {
   const options = approveOptions(args, current);
   const { phase } = options;
-  const previous = readJson(approvalFile(root, phase), null);
   const isLost = existsSync(approvalFile(root, phase)) && !loadApproval(root, phase);
+  // A damaged record says nothing about what was approved, so nothing is carried over from it.
+  const previous = isLost ? null : readJson(approvalFile(root, phase), null);
   const stamp = { ...options, previous, isLost };
   const ready = signable({ root, ...options }, tools);
   changedWithoutReview(root, options, { previous, docs: ready.docs.hash });
-  const before = { stamp, ...standing(root, stamp) };
+  const at = standing(root, stamp);
+  const before = { stamp, ...at, lines: signedLines(root, { phase, base: at.base }) };
   addUnionMerge(root);
   writeJson(approvalFile(root, phase), approvalRecord(root, before, ready));
   const cleared = unblock(root, phase) ? ' Block cleared.' : '';
-  const notes = told(root, stamp, ready).map((note) => ` ${note}`);
+  const notes = [...told(root, stamp, ready), ...before.lines.notes].map((note) => ` ${note}`);
   tools.out(`phase ${phase} approved. Code is open for this phase.${cleared}${notes.join('')}`);
   if (ready.proof) tools.out(proofNote(ready.proof));
 };

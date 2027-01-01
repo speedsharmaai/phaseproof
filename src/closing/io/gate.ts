@@ -12,10 +12,12 @@ import {
   scopeChanged,
 } from '../../phase/io';
 import { brokenRulings, type Judged } from '../../reviews';
+import { brokenDependent } from '../dependent-words';
 import { brokenFact, damagedApproval, staleScope } from '../gate-words';
 import { refuse } from '../refusal';
 import { describe } from '../words';
 import { checkResults } from './checks';
+import { dependentsJudged } from './dependents';
 import { hostsInPlace, oneFolder } from './require';
 import * as reviewed from './reviewed';
 import type { Project, Tools } from './tools';
@@ -61,8 +63,11 @@ const judgeAll = (gated: Gated) => {
   const outside = reviewed.outsideAgreed(gated);
   const judged = factsJudged(gated, reviews.code);
   rulingsHeld(reviews.code, judged);
+  const dependents = dependentsJudged(gated, reviews);
+  if (dependents.broken.length) refuse(brokenDependent(dependents.broken));
   const changed = proven?.record?.changed ?? [];
-  const seen = { changed, drift, outside: outside.warnings, judged };
+  const found = { changed, drift, outside: outside.warnings, judged };
+  const seen = { ...found, dependents: dependents.warnings };
   return { ...reviews, proven, signed: outside.signed, judged, ...warningsFor(gated, seen) };
 };
 

@@ -1,4 +1,5 @@
 export { isDoc, usableDocPath } from './documents';
+export { globMatches } from './glob';
 export { approvalFile, blockFile, gateFile, ppPath, reviewFile, runFile } from './files';
 export { scopeHashesOf, simHash, type ScopeHashes, type Signed } from './hashes';
 export { HOST_NAMES, HOST_PLACES } from './hosts';
@@ -10,10 +11,15 @@ export {
   parseConfig,
   phaseOfState,
   signedSimOf,
+  touchesOf,
+  usedByOf,
   type Approval,
   type Config,
+  type Reader,
+  type Touches,
 } from './parsers';
 export { budgetOf, scopeCommands, scopeField, scopeList, type Budget } from './scope';
+export { cleanPath, isLineNotRead, readerOf, scopeLine, type ScopeLine } from './scope';
 export { hostOf, isLocalHost, sees, settingsHash, where } from './providers/describe';
 export {
   lastAsked,

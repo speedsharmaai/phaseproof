@@ -20,6 +20,10 @@ export const SCOPE_LINES = Object.freeze({
   budget: 'Budget',
   proof: 'Proof',
   changesBehaviour: 'Changes behaviour',
+  // The files the phase may change: paths, folders, patterns, or `any`.
+  touches: 'Touches',
+  // The files that depend on what it changes, each with an optional (reason).
+  usedBy: 'Used by',
 } as const);
 
 export const SCOPE_FILES = ['scope.md', 'tasks.md', 'screens.md'] as const;

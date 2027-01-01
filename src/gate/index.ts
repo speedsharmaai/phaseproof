@@ -5,7 +5,8 @@ export { driftSince, firstFew, isFingerprint, type Drift, type Fingerprint } fro
 export type { ReviewDrift } from './review-drift';
 export { isSkipLine } from './skips';
 export type { Skip, Tampering } from './tampering';
-export { isTestFile, TEST_GLOBS } from './test-files';
+export { isTestFile, isTestOrBesideTests, TEST_GLOBS } from './test-files';
+export { nulList, plusPath } from './git-output';
 export { ONLINE_ONLY, onlineSim, OWNER_ONLY, ownerAction, ownerSkill } from './owner';
 export type { OwnerEntry } from './owner';
 export type { Pipelines } from './shell/collector';

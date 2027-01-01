@@ -63,7 +63,7 @@ Stability: stable in 1.x.
 
 | Record | What it holds |
 |---|---|
-| `approvals/phase-NN.json` | What you signed: scope, locked tests, checks, roles |
+| `approvals/phase-NN.json` | What you signed: scope, locked tests, checks, roles. From 1.1.0 also `touches` (the paths of `**Touches:**`, or `any`) and `usedBy` (a `path` and a `reason` for each file of `**Used by:**`), each only when the scope has that line |
 | `approvals/providers.json` | The outside reviewers you allowed, and their settings |
 | `approvals/hosts.json` | The other tools installed in this project |
 | `gates/phase-NN.json` | The closed phase, its check results and review hashes |

@@ -211,7 +211,11 @@ var SCOPE_LINES = Object.freeze({
   gateRuns: "Gate runs",
   budget: "Budget",
   proof: "Proof",
-  changesBehaviour: "Changes behaviour"
+  changesBehaviour: "Changes behaviour",
+  // The files the phase may change: paths, folders, patterns, or `any`.
+  touches: "Touches",
+  // The files that depend on what it changes, each with an optional (reason).
+  usedBy: "Used by"
 });
 var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
 var padPhase = (id) => {
@@ -270,7 +274,15 @@ var phaseOfState = (raw2) => {
   const phase = isRecord(raw2) ? raw2["phase"] : null;
   return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
 };
-var parseApproval = (raw2) => isRecord(raw2) ? raw2 : null;
+var isPath = (value) => typeof value === "string" && value !== "";
+var isTouches = (value) => value === "any" || Array.isArray(value) && value.length > 0 && value.every(isPath);
+var isReader = (value) => isRecord(value) && isPath(value["path"]) && (value["reason"] === null || typeof value["reason"] === "string");
+var hasBadLines = (approval) => {
+  const { touches, usedBy } = approval;
+  if (Object.hasOwn(approval, "touches") && !isTouches(touches)) return true;
+  return Object.hasOwn(approval, "usedBy") && !(Array.isArray(usedBy) && usedBy.every(isReader));
+};
+var parseApproval = (raw2) => isRecord(raw2) && !hasBadLines(raw2) ? raw2 : null;
 var asKeyed = (value) => value && typeof value === "object" ? Object.fromEntries(Object.entries(value)) : null;
 var lockedOf = (approval) => asKeyed(approval?.locked);
 var signedSimOf = (approval) => {
@@ -295,18 +307,28 @@ var entries = (text2, name6) => {
     const match = head.exec(line);
     return match ? [{ at, value: match[1] ?? "" }] : [];
   });
-  return found.map(({ at, value }, index) => ({
-    value,
-    bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
-  }));
+  return found.map(({ at, value }, index) => {
+    const region = () => lines.slice(at + 1, found[index + 1]?.at);
+    return { value, region, bullets: () => bulletsIn(region()) };
+  });
 };
-var withoutNote = (value) => {
-  if (!value.endsWith(")")) return value;
+var splitNote = (value) => {
+  const whole = { path: value, note: "" };
+  if (!value.endsWith(")")) return whole;
   const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
   const space = value.slice(from).search(/\s\(/);
-  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+  if (space === -1) return whole;
+  return { path: value.slice(0, from + space).trimEnd(), note: value.slice(from + space).trim() };
 };
-var cleanPath = (value) => withoutNote(value.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var unquoted = (value) => value.replace(/^`|`$/g, "");
+var readerOf = (value) => {
+  const { path, note } = splitNote(unquoted(value.trim()));
+  return {
+    path: unquoted(path).replace(/^\.\//, "").trim(),
+    reason: note.slice(1, -1).trim() || null
+  };
+};
+var cleanPath = (value) => readerOf(value).path;
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
 var scopeList = (text2, name6) => entries(text2, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text2, name6) => {
@@ -956,11 +978,13 @@ var isCommitId = (base) => typeof base === "string" && /^[0-9a-f]{7,64}$/.test(b
 
 // src/gate/io/git.ts
 import { spawnSync } from "node:child_process";
+var NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"];
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 var GIT_TIMEOUT_MS = 2e4;
-var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS, env } = {}) => spawnSync("git", ["--no-optional-locks", ...NO_PLANTED_REPOSITORY, ...args], {
   cwd,
   input,
+  env,
   encoding: "utf8",
   maxBuffer: MAX_OUTPUT_BYTES,
   timeout: timeoutMs
@@ -1801,7 +1825,12 @@ var ownerCommand = ({ action }, host) => {
   const how = host === "claude" ? ownerSkill(action) : `\`phaseproof ${action}\` in their own terminal`;
   return `${action} belongs to the owner. Ask them to run ${how}.`;
 };
+var outsideTouches = ({ path, phase, isQuick }) => {
+  const next = isQuick ? `runs /phaseproof:approve ${phase} --quick again` : `gets the docs reviewed again, then runs /phaseproof:approve ${phase}`;
+  return `${path} is not covered by the **Touches:** line in the scope of phase ${phase}, so it is not changed. If this file depends on the change, or the change cannot work without it, stop and tell the owner, who adds it to scope.md and ${next}.`;
+};
 var CALL_WORDS = {
+  "outside-touches": outsideTouches,
   "record-command": () => "gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.",
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,

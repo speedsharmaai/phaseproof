@@ -1,0 +1,109 @@
+// What differs between the base and the working tree, without writing anything.
+import { linesByPath, summaryOf, type RawRecord, type Summary } from '../diff';
+import { MAX_BYTES, type Content, type Rules } from '../left-out';
+import { nameChange, type Change, type Edit, type Kind } from '../names';
+import { UnreadableFile } from '../why';
+import { contentAt, generatedFiles, gitOutput, untrackedFiles } from './files';
+
+// Git prints a file above this size as binary, so no patch is ever longer than memory.
+const DIFF = ['-c', `core.bigFileThreshold=${MAX_BYTES + 1}`, 'diff-index', '--relative'];
+const AS_IT_IS = ['--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=dirty'];
+
+const KINDS: Readonly<Partial<Record<string, Kind>>> = {
+  A: 'new',
+  D: 'deleted',
+  R: 'moved',
+};
+
+export type ChangedFile = {
+  readonly kind: Kind;
+  readonly path: string;
+  readonly from: string | null;
+};
+
+type Query = { readonly base: string; readonly renames: boolean };
+
+const diffOf = (root: string, { base, renames }: Query, output: readonly string[]): string => {
+  const found = renames ? '--find-renames' : '--no-renames';
+  return gitOutput(root, [...DIFF, ...AS_IT_IS, found, ...output, base, '--']);
+};
+
+// `--stdin-paths` reads from the top of the repository, and unquotes a line that starts with `"`.
+const quoted = (path: string): string =>
+  `"${path.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"\n`;
+
+// A file that was only touched has no line counts, and one that is binary has none to give, so
+// for those the content itself is asked.
+const untouched = (root: string, { records, counts }: Summary): ReadonlySet<string> => {
+  const suspects = records.filter(
+    ({ isSameFile, path }) => isSameFile && (counts.get(path)?.isBinary ?? true),
+  );
+  if (suspects.length === 0) return new Set();
+  const prefix = gitOutput(root, ['rev-parse', '--show-prefix']).replace(/\n$/, '');
+  const input = suspects.map(({ path }) => quoted(`${prefix}${path}`)).join('');
+  const ids = gitOutput(root, ['hash-object', '--stdin-paths'], { input }).split('\n');
+  return new Set(suspects.filter(({ oldId }, at) => ids[at] === oldId).map(({ path }) => path));
+};
+
+const summaryAt = (root: string, query: Query): Summary => {
+  const summary = summaryOf(diffOf(root, query, ['--raw', '--numstat', '-z', '--abbrev=64']));
+  const same = untouched(root, summary);
+  return { ...summary, records: summary.records.filter(({ path }) => !same.has(path)) };
+};
+
+const fileOf = ({ status, path, from }: RawRecord): ChangedFile => ({
+  kind: KINDS[status] ?? 'changed',
+  path,
+  from,
+});
+
+// The records of git, and what it does not track as new files.
+const filesOf = (root: string, summary: Summary): readonly ChangedFile[] => {
+  const untracked = untrackedFiles(root);
+  const added = new Set(untracked);
+  return [
+    ...summary.records.map(fileOf).filter(({ path }) => !added.has(path)),
+    ...untracked.map((path): ChangedFile => ({ kind: 'new', path, from: null })),
+  ];
+};
+
+// With renames off, a moved file counts with both its paths.
+export const readChangedFiles = (root: string, base: string): readonly ChangedFile[] =>
+  filesOf(root, summaryAt(root, { base, renames: false }));
+
+// A changed file that cannot be read would give no names, and the files that use them would go
+// unasked about.
+const changedContent = (root: string, path: string): Content | null => {
+  const content = contentAt(root, path);
+  if (content === null) return null;
+  const read = (): string => {
+    const text = content.read();
+    if (text === null) throw new UnreadableFile(path);
+    return text;
+  };
+  return { size: content.size, read };
+};
+
+export const readChanges = (
+  root: string,
+  base: string,
+  docPaths: readonly string[],
+): readonly Change[] => {
+  const query = { base, renames: true };
+  const summary = summaryAt(root, query);
+  const files = filesOf(root, summary);
+  const patch = ['--patch', '--unified=0', '--inter-hunk-context=0'];
+  const lines = linesByPath(diffOf(root, query, [...patch, '--src-prefix=b/', '--dst-prefix=b/']));
+  const paths = files.flatMap(({ path, from }) => (from === null ? [path] : [path, from]));
+  const generated = generatedFiles(root, paths);
+  const rules: Rules = { docPaths, isGenerated: (path) => generated.has(path) };
+  return files.map((file) => {
+    const edit: Edit = {
+      ...file,
+      isBinary: summary.counts.get(file.path)?.isBinary === true,
+      added: lines.get(file.path)?.added ?? [],
+      removed: lines.get(file.path)?.removed ?? [],
+    };
+    return nameChange(edit, changedContent(root, file.path), rules);
+  });
+};

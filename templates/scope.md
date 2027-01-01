@@ -14,6 +14,10 @@
 
 - <thing deliberately left for later, and which phase picks it up>
 
+**Touches:** <the files and folders this phase may change, a folder with its slash; any means no limit>
+
+**Used by:** <the files that read what this phase changes, each in its own bullet; none means you looked and found nobody>
+
 **Removes tests:** none
 
 **Proof:** none

@@ -42,6 +42,7 @@ export type Seen = {
   readonly drift: ReviewDrift;
   readonly outside: readonly string[];
   readonly judged: Judged | null;
+  readonly dependents: readonly string[];
 };
 
 export type Warned = { readonly warnings: readonly string[]; readonly tests: readonly string[] };

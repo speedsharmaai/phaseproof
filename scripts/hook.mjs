@@ -215,6 +215,41 @@ var readAll = async (stream) => {
 var usableDocPath = (path) => typeof path === "string" && path.replace(/^[./\\\s]+$/, "") !== "";
 var isDoc = (relativePath, docPaths) => relativePath.toLowerCase().endsWith(".md") || docPaths.filter(usableDocPath).some((path) => relativePath === path.replace(/\/$/, "") || relativePath.startsWith(path));
 
+// src/phase/glob.ts
+var partMatches = (pattern, part) => {
+  const [first = "", ...rest] = pattern.split("*");
+  const last = rest.at(-1);
+  if (last === void 0) return part === first;
+  const end = part.length - last.length;
+  if (!part.startsWith(first) || !part.endsWith(last) || end < first.length) return false;
+  const between = part.slice(0, end);
+  const reached = rest.slice(0, -1).reduce((from, piece) => {
+    const at = from < 0 ? -1 : between.indexOf(piece, from);
+    return at < 0 ? -1 : at + piece.length;
+  }, first.length);
+  return reached >= 0;
+};
+var step = (parts, reached, pattern) => {
+  if (pattern !== "**") {
+    return reached.map((_, count) => {
+      const part = parts[count - 1];
+      return Boolean(reached[count - 1]) && part !== void 0 && partMatches(pattern, part);
+    });
+  }
+  const first = reached.indexOf(true);
+  return reached.map((_, count) => first >= 0 && count >= first);
+};
+var globMatches = (pattern, path) => {
+  const wanted = foldName(pattern);
+  const found = foldName(path);
+  if (wanted.endsWith("/")) return found.startsWith(wanted);
+  if (!wanted.includes("*")) return found === wanted;
+  const parts = found.split("/");
+  const nothing = [true, ...parts.map(() => false)];
+  const reached = wanted.split("/").map((part) => /^\*{2,}$/.test(part) ? "**" : part.replace(/\*+/g, "*")).reduce((before, part) => step(parts, before, part), nothing);
+  return reached[parts.length] === true;
+};
+
 // src/phase/files.ts
 import { join as join2 } from "node:path";
 
@@ -235,7 +270,11 @@ var SCOPE_LINES = Object.freeze({
   gateRuns: "Gate runs",
   budget: "Budget",
   proof: "Proof",
-  changesBehaviour: "Changes behaviour"
+  changesBehaviour: "Changes behaviour",
+  // The files the phase may change: paths, folders, patterns, or `any`.
+  touches: "Touches",
+  // The files that depend on what it changes, each with an optional (reason).
+  usedBy: "Used by"
 });
 var SCOPE_FILES = ["scope.md", "tasks.md", "screens.md"];
 var padPhase = (id) => {
@@ -293,7 +332,19 @@ var phaseOfState = (raw2) => {
   const phase = isRecord(raw2) ? raw2["phase"] : null;
   return typeof phase === "string" && /^\d{1,3}$/.test(phase) ? phase : null;
 };
-var parseApproval = (raw2) => isRecord(raw2) ? raw2 : null;
+var isPath = (value) => typeof value === "string" && value !== "";
+var isTouches = (value) => value === "any" || Array.isArray(value) && value.length > 0 && value.every(isPath);
+var isReader = (value) => isRecord(value) && isPath(value["path"]) && (value["reason"] === null || typeof value["reason"] === "string");
+var hasBadLines = (approval) => {
+  const { touches, usedBy } = approval;
+  if (Object.hasOwn(approval, "touches") && !isTouches(touches)) return true;
+  return Object.hasOwn(approval, "usedBy") && !(Array.isArray(usedBy) && usedBy.every(isReader));
+};
+var parseApproval = (raw2) => isRecord(raw2) && !hasBadLines(raw2) ? raw2 : null;
+var touchesOf = (approval) => {
+  const touches = approval?.["touches"];
+  return isTouches(touches) ? touches : null;
+};
 var asKeyed = (value) => value && typeof value === "object" ? Object.fromEntries(Object.entries(value)) : null;
 var lockedOf = (approval) => asKeyed(approval?.locked);
 var signedSimOf = (approval) => {
@@ -318,18 +369,28 @@ var entries = (text3, name6) => {
     const match = head.exec(line);
     return match ? [{ at, value: match[1] ?? "" }] : [];
   });
-  return found.map(({ at, value }, index) => ({
-    value,
-    bullets: () => bulletsIn(lines.slice(at + 1, found[index + 1]?.at))
-  }));
+  return found.map(({ at, value }, index) => {
+    const region = () => lines.slice(at + 1, found[index + 1]?.at);
+    return { value, region, bullets: () => bulletsIn(region()) };
+  });
 };
-var withoutNote = (value) => {
-  if (!value.endsWith(")")) return value;
+var splitNote = (value) => {
+  const whole = { path: value, note: "" };
+  if (!value.endsWith(")")) return whole;
   const from = Math.max(value.search(/(?<!.).*$/) - 1, 0);
   const space = value.slice(from).search(/\s\(/);
-  return space === -1 ? value : value.slice(0, from + space).trimEnd();
+  if (space === -1) return whole;
+  return { path: value.slice(0, from + space).trimEnd(), note: value.slice(from + space).trim() };
 };
-var cleanPath = (value) => withoutNote(value.trim().replace(/^`|`$/g, "")).replace(/^`|`$/g, "").replace(/^\.\//, "").trim();
+var unquoted = (value) => value.replace(/^`|`$/g, "");
+var readerOf = (value) => {
+  const { path, note } = splitNote(unquoted(value.trim()));
+  return {
+    path: unquoted(path).replace(/^\.\//, "").trim(),
+    reason: note.slice(1, -1).trim() || null
+  };
+};
+var cleanPath = (value) => readerOf(value).path;
 var isSomething = (value) => Boolean(value) && value.toLowerCase() !== "none";
 var scopeList = (text3, name6) => entries(text3, name6).flatMap(({ value, bullets }) => [...value.split(","), ...value.trim() ? [] : bullets()]).map(cleanPath).filter(isSomething);
 var scopeField = (text3, name6) => {
@@ -1021,41 +1082,6 @@ var firstClosed = (root, relativePath) => {
 import { readdirSync as readdirSync4, statSync as statSync2 } from "node:fs";
 import { join as join7 } from "node:path";
 
-// src/reviews/glob.ts
-var partMatches = (pattern, part) => {
-  const [first = "", ...rest] = pattern.split("*");
-  const last = rest.at(-1);
-  if (last === void 0) return part === first;
-  const end = part.length - last.length;
-  if (!part.startsWith(first) || !part.endsWith(last) || end < first.length) return false;
-  const between = part.slice(0, end);
-  const reached = rest.slice(0, -1).reduce((from, piece) => {
-    const at = from < 0 ? -1 : between.indexOf(piece, from);
-    return at < 0 ? -1 : at + piece.length;
-  }, first.length);
-  return reached >= 0;
-};
-var step = (parts, reached, pattern) => {
-  if (pattern !== "**") {
-    return reached.map((_, count) => {
-      const part = parts[count - 1];
-      return Boolean(reached[count - 1]) && part !== void 0 && partMatches(pattern, part);
-    });
-  }
-  const first = reached.indexOf(true);
-  return reached.map((_, count) => first >= 0 && count >= first);
-};
-var globMatches = (pattern, path) => {
-  const wanted = foldName(pattern);
-  const found = foldName(path);
-  if (wanted.endsWith("/")) return found.startsWith(wanted);
-  if (!wanted.includes("*")) return found === wanted;
-  const parts = found.split("/");
-  const nothing = [true, ...parts.map(() => false)];
-  const reached = wanted.split("/").map((part) => /^\*{2,}$/.test(part) ? "**" : part.replace(/\*+/g, "*")).reduce((before, part) => step(parts, before, part), nothing);
-  return reached[parts.length] === true;
-};
-
 // src/reviews/facts.ts
 var LEARNINGS = "docs/learnings.md";
 var ADR_LINE = "Applies to";
@@ -1159,14 +1185,18 @@ var TEST_FILE = [
 ];
 var NOT_TEST = /(^|\/)(fixtures?|__fixtures__|__snapshots__|testdata|mocks?|__mocks__)\//;
 var isTestFile = (path) => !NOT_TEST.test(path) && TEST_FILE.some((pattern) => pattern.test(path));
+var BESIDE_TESTS = /(^|\/)(test|tests|__tests__|fixtures|fixture|__fixtures__|__snapshots__|testdata|__mocks__)\//;
+var isTestOrBesideTests = (path) => isTestFile(path) || BESIDE_TESTS.test(path);
 
 // src/gate/io/git.ts
 import { spawnSync } from "node:child_process";
+var NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"];
 var MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 var GIT_TIMEOUT_MS = 2e4;
-var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS } = {}) => spawnSync("git", ["--no-optional-locks", ...args], {
+var spawnGit = (cwd, args, { input, timeoutMs = GIT_TIMEOUT_MS, env } = {}) => spawnSync("git", ["--no-optional-locks", ...NO_PLANTED_REPOSITORY, ...args], {
   cwd,
   input,
+  env,
   encoding: "utf8",
   maxBuffer: MAX_OUTPUT_BYTES,
   timeout: timeoutMs
@@ -1608,7 +1638,7 @@ var UNQUOTED = /* @__PURE__ */ new Map([
   ["(", openParenthesis],
   [")", closeParenthesis]
 ]);
-var unquoted = (mode, lexeme, into) => {
+var unquoted2 = (mode, lexeme, into) => {
   if (lexeme.startsWith("\\")) return escaped(mode, lexeme, into);
   const step3 = UNQUOTED.get(lexeme);
   if (step3) return step3(mode, lexeme, into);
@@ -1616,7 +1646,7 @@ var unquoted = (mode, lexeme, into) => {
   return mode;
 };
 var BY_QUOTE = {
-  [QUOTE.none]: unquoted,
+  [QUOTE.none]: unquoted2,
   [QUOTE.single]: inSingle,
   [QUOTE.double]: inDouble,
   [QUOTE.ansi]: inAnsi
@@ -1766,6 +1796,17 @@ var lockOn = (root, path) => {
   return isSigned ? { state: "locked", phase } : { state: "unlocked" };
 };
 
+// src/gate/io/touches.ts
+var isOpen = (touches, { path, isHardLinked: isHardLinked2 }) => touches === "any" || touches.some((pattern) => globMatches(pattern, path)) || !isHardLinked2 && isTestOrBesideTests(path);
+var touchesVerdict = (root, reached) => {
+  const phase = currentPhase(root);
+  const approval = phase ? loadApproval(root, phase) : null;
+  const touches = touchesOf(approval);
+  if (!phase || touches === null || isOpen(touches, reached)) return ALLOW;
+  const facts = { path: reached.path, phase, isQuick: approval?.["size"] === "quick" };
+  return refuse({ kind: "outside-touches", facts });
+};
+
 // src/gate/io/write.ts
 var OUTSIDE_REVIEW = /^phase-\d+-[a-z]+\.[^.]*\./i;
 var WRITABLE_STATE = [/^\.phaseproof\/reviews\/[a-z0-9._-]+$/, /^\.phaseproof\/config\.json$/];
@@ -1792,7 +1833,12 @@ var whileClosed = (root) => {
   const closed = closedState(root);
   return closed ? refuse(closed) : ALLOW;
 };
-var codeVerdict = ({ root, name: name6, path, isHardLinked: isLinked }) => {
+var openCodeVerdict = (write) => {
+  const closed = whileClosed(write.root);
+  return closed.allow ? touchesVerdict(write.root, write) : closed;
+};
+var codeVerdict = (write) => {
+  const { root, name: name6, path, isHardLinked: isLinked } = write;
   const phase = currentPhase(root);
   const zone = simZone(root, path, phase);
   if (zone === "signed") {
@@ -1800,7 +1846,7 @@ var codeVerdict = ({ root, name: name6, path, isHardLinked: isLinked }) => {
   }
   if (zone === "open" && name6 === path && !isLinked && !linkedPath(root, path)) return ALLOW;
   if (isDoc(path, docPathsNow(root, phase)) && !isLinked) return ALLOW;
-  return whileClosed(root);
+  return openCodeVerdict(write);
 };
 var projectVerdict = (write) => {
   const { root, path } = write;
@@ -2206,7 +2252,12 @@ var ownerCommand = ({ action }, host) => {
   const how = host === "claude" ? ownerSkill(action) : `\`phaseproof ${action}\` in their own terminal`;
   return `${action} belongs to the owner. Ask them to run ${how}.`;
 };
+var outsideTouches = ({ path, phase, isQuick }) => {
+  const next = isQuick ? `runs /phaseproof:approve ${phase} --quick again` : `gets the docs reviewed again, then runs /phaseproof:approve ${phase}`;
+  return `${path} is not covered by the **Touches:** line in the scope of phase ${phase}, so it is not changed. If this file depends on the change, or the change cannot work without it, stop and tell the owner, who adds it to scope.md and ${next}.`;
+};
 var CALL_WORDS = {
+  "outside-touches": outsideTouches,
   "record-command": () => "gate, approval, check and state records belong to the phaseproof script: a command that names them is refused, even one that only reads. Use the Read tool to look at them.",
   "reviews-command": () => "every file in .phaseproof/reviews/ belongs to the phaseproof script here: a command that names that folder is refused. `phaseproof review` prints the verdict and the blockers.",
   "online-command": ({ typed }) => `${typed} belongs to the owner: it sends real requests with real keys. Ask them to type \`phaseproof ${typed}\` in their own terminal.`,

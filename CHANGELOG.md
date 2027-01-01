@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 - 2027-01-02
+
+An agent changes one thing and says it is done. What broke is in a file it never opened, so it is not in the diff and nobody sees it. This release is about that file.
+
+- `phaseproof affected` lists the files that use what you changed and that you did not change yourself. It works in any git repository without setup: `npx github:speedsharmaai/phaseproof affected`. It finds files by name, so the list is leads and not proof. How well it does is in [the docs](docs/reference/commands.md#the-affected-command)
+- A new line in `scope.md`, `**Touches:**`, names the files a phase may change. An edit outside them is refused, on every tool phaseproof runs in. Docs and tests stay open. Without the line nothing is limited, as before
+- A second new line, `**Used by:**`, names the files that depend on what the phase changes. Planning now includes the search for them, and the docs reviewer repeats it
+- The code reviewer gets the list and rules on every file: `holds` or `broken`. A broken one refuses the gate, and one without a ruling is a warning. A code review the script fetches, as on Codex, gets no list, so there the gate only warns
+- The code reviewer also looks for code the task did not need: a dependency, a layer or an option with one user, or a copy of a function that exists. It is never a blocker
+
+Both lines are optional, and phases that are approved stay approved.
+
+Changes to earlier tests: the version pins moved to 1.1.0. The recorded help text has the new command, and the golden test has two cases for it
+
 ## 1.0.6 - 2026-12-28
 
 - Each of the seven agents has its own colour in Claude Code, so you can tell at a glance which one is working: the builder is green, the code reviewer purple, the docs reviewer cyan, the design reviewer pink, the explorer blue, the researcher yellow and the ship verifier orange

@@ -18,6 +18,8 @@ stdout
 |   facts [path]... | --since [base]
 |                               facts in docs/learnings.md and ADRs bound to these files,
 |                               or to the code changed since the approval's base
+|   affected [base] [--all]     the files that use what you changed and that you did not change,
+|                               found by name; works in any git repository, without init
 |   allow <provider> | allow --remove <provider>
 |                               owner only: let a reviewer from another AI see the phase
 |   providers                   the outside reviewers phaseproof knows, and which are allowed
@@ -69,6 +71,8 @@ stderr
 |   facts [path]... | --since [base]
 |                               facts in docs/learnings.md and ADRs bound to these files,
 |                               or to the code changed since the approval's base
+|   affected [base] [--all]     the files that use what you changed and that you did not change,
+|                               found by name; works in any git repository, without init
 |   allow <provider> | allow --remove <provider>
 |                               owner only: let a reviewer from another AI see the phase
 |   providers                   the outside reviewers phaseproof knows, and which are allowed
@@ -414,6 +418,36 @@ $ node scripts/phaseproof.mjs facts --since nowhere
 exit 1
 stderr
 | phaseproof: cannot list the code changed since nowhere: no git commit to compare with
+|
+
+=== affected
+$ node scripts/phaseproof.mjs affected HEAD
+exit 0
+stdout
+| Nothing changed since HEAD, so there is nothing to check. To check your last commit, run this again with HEAD~1 at the end.
+|
+
+> write src/store.js
+
+$ node scripts/phaseproof.mjs affected HEAD
+exit 0
+stdout
+| Files you did not change that use names from what changed since HEAD:
+| - src/reader.js:1  saveMessage
+| These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.
+|
+
+=== affected refused
+$ node scripts/phaseproof.mjs affected nowhere
+exit 1
+stderr
+| phaseproof: git has no commit called "nowhere". Run "git log --oneline" to see the ones there are, or leave it out.
+|
+
+$ node scripts/phaseproof.mjs affected --stat
+exit 1
+stderr
+| phaseproof: usage: phaseproof affected [base] [--all]
 |
 
 === roles

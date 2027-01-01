@@ -29,6 +29,7 @@ Stability: stable in 1.x.
 | `phaseproof next` | Moves to the next phase once the gate has passed |
 | `phaseproof roles` | Which model and effort each agent runs on. `set` and `preset` change them |
 | `phaseproof facts` | The notes bound to files. Takes paths, or `--since [ref]` for code changed since the approval |
+| `phaseproof affected` | The files that use what you changed and that you did not change. Works in any git repository, without `init`. Takes a commit to compare with, and `--all` |
 | `phaseproof providers` | The outside reviewers it knows, and which you allowed |
 | `phaseproof allow` | Lets a reviewer from another AI see the phase. `--remove` takes it back. Owner only |
 | `phaseproof review` | `review docs` or `review code` asks each allowed reviewer and saves the reply |
@@ -70,6 +71,8 @@ usage: phaseproof <command>
   facts [path]... | --since [base]
                               facts in docs/learnings.md and ADRs bound to these files,
                               or to the code changed since the approval's base
+  affected [base] [--all]     the files that use what you changed and that you did not change,
+                              found by name; works in any git repository, without init
   allow <provider> | allow --remove <provider>
                               owner only: let a reviewer from another AI see the phase
   providers                   the outside reviewers phaseproof knows, and which are allowed
@@ -186,3 +189,45 @@ Folders skipped by name (`node_modules`, `vendor`, build output and the like) ar
 ## The facts command
 
 `phaseproof facts` lists every note bound to files, and the ones whose paths match no file. With a path it shows the notes for that file, and with `--since [ref]` the notes that cover code changed since the approval. See [facts bound to files](bound-facts.md).
+
+## The affected command
+
+`phaseproof affected` lists the files that use what you changed and that you did not change yourself. It works in any git repository, in any language, with nothing set up. It only reads files and runs git.
+
+```
+$ npx github:speedsharmaai/phaseproof affected
+Files you did not change that use names from what changed since commit 8e5517e59967, the last one shared with the default branch:
+- src/vendors/alpha.js:1  body, messages, saveMessage, store, text
+- src/messages/mark-as-read.js:1  store, uuid, messageId
+- src/admin/export.js:1  text, messageId
+- src/messages/store.js:2  saveMessage, messageId
+- package.json:7  uuid
+- src/admin/audit.js:1  messageId
+- src/messages/broken-links.js:1  messageId
+These are leads, found by name: open each one and check that it still works. A file that depends on the change in another way is not here.
+```
+
+It takes the words on the lines you added and removed, and looks for them in the files you did not touch. A name few files use counts for more than one many files use, and a name more than 30 files use counts for nothing. Each entry has the first line that uses one of the names, and up to five names, the rarest first. The first ten are shown, and `--all` shows the rest.
+
+It compares with the commit you name, or with the one where your branch left the default branch. Changes you have not committed count. To check your last commit, run `phaseproof affected HEAD~1`.
+
+Left out are docs, tests and what they keep beside them, lockfiles, binary files, files over 1 MB or with a line over 4,096 characters, files git marks as `linguist-generated`, and files that look like secrets. Removed lines give no names when one of them is over 4,096 characters. A file that was over 1 MB before the change counts as binary, so it gives none at all.
+
+Exit code 0 means it ran, whatever it found. 1 means it could not, and it says why.
+
+### How well it finds them
+
+In eight public repositories, in seven languages, one changed file of a commit was hidden and looked for with the rest of that commit. It was among the first ten in 609 of 927 tries, 66%. Picking ten files by luck finds it in about 1%. It did best in okhttp (84%) and worst in the Laravel framework (43%). Files that change together are only a stand-in for files that depend on each other, so read this as a rough measure.
+
+What it cannot find is on the [limits page](../guide/what-the-gate-cannot-stop.md#files-that-depend-on-a-change).
+
+### Inside a phase
+
+When the approved scope has a `**Touches:**` or a `**Used by:**` line, it compares with the commit the phase started on, and prints up to three groups: the files `**Used by:**` names, the first ten others found by name, and the files changed outside `**Touches:**`. Each has an id. A file of `**Used by:**` that was moved or deleted since has `no longer there` after its path:
+
+```
+Files that **Used by:** names:
+- [5886e9ae1a] src/messages/mark-as-read.js:1  store, uuid, messageId
+```
+
+The code reviewer gets this list and rules on every entry under `## Dependents`: `holds` or `broken`. A broken one refuses the gate. One without a ruling is a warning that names the file. Without git, without a commit, or when the commit the phase started on is gone, only the files of `**Used by:**` are asked about, and the gate warns that nothing was compared. When git is there and fails, for example on a file it may not read, the command and the gate refuse and show what git said. See [the files a phase may change](scope-lines.md#the-files-a-phase-may-change).

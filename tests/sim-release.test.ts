@@ -7,15 +7,15 @@ import { parsed } from './helpers';
 const read = (rel: string) =>
   readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 
-test('the release is 1.0.6 in both manifests and the changelog', () => {
-  assert.equal(parsed(read('package.json'), isRecord)['version'], '1.0.6');
+test('the release is 1.1.0 in both manifests and the changelog', () => {
+  assert.equal(parsed(read('package.json'), isRecord)['version'], '1.1.0');
   assert.equal(parsed(read('package.json'), isRecord)['private'], true);
-  assert.equal(parsed(read('.claude-plugin/plugin.json'), isRecord)['version'], '1.0.6');
-  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.0\.6 /);
+  assert.equal(parsed(read('.claude-plugin/plugin.json'), isRecord)['version'], '1.1.0');
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 1\.1\.0 /);
 });
 
 test("0.15.0 carries phase 06's change to the stack scanner as well as the simulation", () => {
-  const entry = read('CHANGELOG.md').split('\n## ')[13];
+  const entry = read('CHANGELOG.md').split('\n## ')[14];
   assert.match(textValue(entry), /at most 50/);
   assert.match(textValue(entry), /phaseproof sim/);
 });

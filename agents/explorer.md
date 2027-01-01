@@ -14,6 +14,7 @@ Find what the task needs and report it. Never edit anything; use Bash only for r
 Report:
 - the files that matter, as `path:line`, with one line each on why
 - how data flows through them
+- who reads each id, format, field, table, event or route the task changes, not only where it is made
 - anything that contradicts the phase docs
 
 Keep it under 400 words. Quote code only when the exact text matters.

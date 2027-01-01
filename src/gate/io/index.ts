@@ -1,4 +1,5 @@
 export { measure } from './budget';
+export { spawnGit, type GitCall } from './git';
 export { runChecks } from './checks';
 export { lastEdit, recordEdit } from './edits';
 export { codeFingerprint, fingerprintOf, type Reviewed } from './fingerprint';

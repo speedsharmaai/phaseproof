@@ -44,4 +44,6 @@ The id comes from the fact's file, text and paths. Moving lines around keeps it,
 - Only facts ruled "holds" are recorded as checked, in `.phaseproof/runs/facts.json`.
 - A fact bound only to docs is never marked checked, because the gate compares code.
 
+The files that depend on a change are ruled on the same way, in a section of their own, `## Dependents`. There only the word right after the id counts, `holds` or `broken`, because every line has a path in it. See [the affected command](commands.md#inside-a-phase).
+
 The build skill writes the binding when it adds a lesson after a gate. What was shown in a session is recorded in `.phaseproof/cache/`, which is kept out of git.

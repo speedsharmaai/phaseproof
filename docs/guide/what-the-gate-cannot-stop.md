@@ -18,6 +18,7 @@ It only acts in a project that has `.phaseproof/state.json`. There, before the a
 - closes code again when `scope.md`, `tasks.md` or `screens.md` change. Ticking a box and line endings are not a change. Approving a full phase again needs a fresh docs review
 - closes code when a phase is blocked after two failed code reviews
 - refuses writes to locked tests
+- refuses an edit outside the `**Touches:**` line, when the approved scope has one
 - allows Markdown, `docs/`, `phases/` and `design/`
 - refuses writes to the script's records
 
@@ -102,6 +103,22 @@ Saving the code review with the session's file tool records the code as it is: t
 - Commits inside a submodule are not compared.
 
 A review report is model output like any other.
+
+## Files that depend on a change
+
+`phaseproof affected` finds files by the names they share with your change. It does not understand the code. It cannot find:
+
+- a reader in another repository. Write it under "Decisions" in the scope
+- code that depends on a format nobody gave a name, such as "the id is always 36 characters"
+- code whose only shared name is everywhere. A name more than 30 files use counts for nothing. When that leaves the list empty, the command prints those names
+- code that is reached through a name made up at run time
+- a name that is only on a line starting with `* `, such as the second line of a long multiplication. In languages with `/* */` comments such a line is read as part of a comment
+
+Much of what is on the list is nothing, so the list alone never refuses the gate. What refuses it is the code reviewer calling a file broken, and a reviewer can be wrong both ways. That is why the plan asks "who reads this?" as well, under `**Used by:**`, before any code is written.
+
+Only reviews made inside the session get the list. Where the script fetches the code review, as on Codex, there are no rulings, and the gate warns about every file by name instead of refusing.
+
+`**Touches:**` holds the file tools. A shell command can still write outside it, and so can a write to a hard link inside it that leads to a file outside. The list then shows that file, and the gate warns until the reviewer has said why it belongs.
 
 ## Warnings about tests and size
 
