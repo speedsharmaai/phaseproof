@@ -134,3 +134,65 @@ The trial of section 1 ran before the approval, outside this repository. The own
   - noticed: src/rules.ts:313
 
 </details>
+
+## The same trial on the owner's projects
+
+The first trial said nothing about code an agent writes in projects with weaker tests. On 2027-01-02 the owner asked for one more run, on ten commits from six of their own projects: two command-line and server codebases, a game, a workout app and two websites. They are called A to F here, because most are private. The rule for picking commits was the same. The projects are built with a coding agent, but the commit messages do not say so.
+
+**The three numbers**
+
+| | Limit | Result | |
+|---|---|---|---|
+| Commits with an unnoticed change worth a question | at least 3 of 10 | 5 of 10 by the builder's reading | Met, if the owner agrees on three of them |
+| Parts that are inconclusive | at most 30% | 26.5% (90 of 339) | Met, narrowly: 30.1% (102 of 339) after the second look below |
+| Median time of a commit | at most 5 minutes | 5 minutes 30 seconds. The longest took 14 minutes 45 seconds | Not met |
+
+**The five**
+
+| Project | If this part were lost | Checked how |
+|---|---|---|
+| A, server | The app never notices that an outside service has ended a customer's access, so the "reconnect" offer that the commit adds never appears. One line registers the second call that confirms it. Without the line that call always throws, and the code reads this as "still fine" | Run with the real HTTP client, with and without the line. The commit's own 295 server tests pass without it: the unit tests use a client whose `register` does nothing, and the database tests replace the whole service |
+| B, game | The new setting for the discussion time is saved and shown, and the round still lasts as long as before | All 1,230 tests of the project pass without it |
+| C, workout app | The "add set" button does nothing. The function that adds the set is tested, and the action that calls it is not | All tests of the app pass without it |
+| D, website | New pages whose tool works on the device tell the visitor that their file is uploaded. Three new calculators can also be empty | All tests of the site pass without it, except one file that fails on that commit anyway and reads only blog text |
+| E, website | A phone held sideways opens the reader in the layout for a desktop. The function is tested with the height, and the line that calls it is not | All tests of the site pass without it |
+
+In all five the code is right today. What is missing is a test that would say so if it broke. In four of the five the new function has a test, and the line that connects it to the app has none.
+
+**A second look with more tests.** In A and F only the tests that the commit changed were run at first, without those that need a database or the network. That was quick, and it gave false alarms. With more tests:
+
+| | Unnoticed at first | Tried again | Still unnoticed | Of those, worth a question |
+|---|---|---|---|---|
+| A, first commit | 39 | 19, the ones with an effect | 2 | 1 |
+| A, second commit | 17 | 17 | 4 | 0 |
+| F, first commit | 3 | 3 | 2 | 0 |
+| F, second commit | 18 | 18 | 7 | 0 |
+
+The 20 parts of A that were not tried again are imports, types and moved code. Nine test files of F fail in the sandbox without any change, and were left out.
+
+**What this run showed that the plan does not say**
+
+- Quick tests and true results pull against each other. The 19 parts in A took 33 minutes with the database tests. What worked was two steps: every part with the quick tests, then only the unnoticed ones with all tests.
+- Most of what the list names has no effect: an import, a type, a field nobody reads, code that moved to another file. In A's first commit the one real find was 1 of 39 lines. A reader would stop before reaching it.
+- "Noticed" can be a flaky test. In F a part that only brings back an unused constant came out as noticed in the run with all tests. It was not run again to make sure.
+- A project's full test run can fail by itself once in a few times. In B one test takes close to its limit of 5 seconds, and passed in three runs of four. The plan refuses there, which is right, and the message should name the test.
+- 267 parts were in files that no test loads, most of them screens. The list of those files is a result too.
+
+**Every commit**
+
+| Commit | Seconds | Noticed | Unnoticed | Inconclusive | Not loaded |
+|---|---|---|---|---|---|
+| A, first | 885 | 22 | 39 | 25 | 5 |
+| A, second | 289 | 10 | 17 | 16 | 15 |
+| B, first | 112 | 7 | 1 | 3 | 3 |
+| B, second | 459 | 5 | 0 | 2 | 25 |
+| C, first | 16 | 2 | 1 | 0 | 66 |
+| C, second | 19 | 1 | 0 | 0 | 66 |
+| D | 445 | 16 | 14 | 8 | 28 |
+| E | 101 | 25 | 2 | 6 | 59 |
+| F, first | 371 | 27 | 3 | 10 | 0 |
+| F, second | 440 | 39 | 18 | 20 | 0 |
+
+The seconds leave out the install. Some runs shared the laptop with other work. The two commits in the middle, which set the median, did not overlap with another run of this trial.
+
+By the rule in `scope.md` the work stops here, because the time is over its limit, and the owner decides.
