@@ -236,9 +236,16 @@ const SWITCHES: readonly (readonly [rate: string, price: string])[][] = [
     ['module.exports = 4;\n', commonPrice('price * count + rates')],
     ['exports.FEE = 5;\n', commonPrice('price * count + rates.FEE')],
   ],
+  [
+    [
+      'const api = { EXTRA: 4 };\nmodule.exports = api;\n',
+      commonPrice('price * count + rates.EXTRA'),
+    ],
+    ['const api = { FEE: 5 };\nmodule.exports = api;\n', commonPrice('price * count + rates.FEE')],
+  ],
 ];
 
-test('CommonJS: one side of a switch between a value and an object is inconclusive', async (t) => {
+test('CommonJS: one side of a change in how a value is exported is inconclusive', async (t) => {
   for (const [before, after] of SWITCHES) {
     assert.ok(before && after);
     const files = ([rate, price]: readonly [string, string], expected: number): Files => ({
@@ -257,6 +264,66 @@ test('CommonJS: one side of a switch between a value and an object is inconclusi
     assert.match(under('INCONCLUSIVE', out), /src\/price\.cjs:\d/, after[0]);
     assert.match(counts(out), /^0 noticed, 0 unnoticed\b/, after[0]);
   }
+});
+
+// `rate.cjs` passes on what `source.cjs` exports. Both change, and `price.cjs` does not.
+const PASSED_ON: readonly (readonly [form: string, before: string, after: string])[] = [
+  [
+    'rates.fee',
+    "exports.fee = require('./source.cjs').EXTRA;\n",
+    "exports.fee = require('./source.cjs').FEE;\n",
+  ],
+  [
+    'rates',
+    "module.exports = require('./source.cjs').EXTRA;\n",
+    "module.exports = require('./source.cjs').FEE;\n",
+  ],
+];
+
+test('CommonJS: one side of a rename that a file in between passes on is inconclusive', async (t) => {
+  for (const [form, before, after] of PASSED_ON) {
+    const root = plainProject(
+      t,
+      {
+        'package.json': PACKAGE,
+        'src/source.cjs': 'exports.EXTRA = 4;\n',
+        'src/rate.cjs': before,
+        'src/price.cjs': commonPrice(`price * count + ${form}`),
+        'test/all.test.cjs': commonTest(24),
+      },
+      {
+        'src/source.cjs': 'exports.FEE = 5;\n',
+        'src/rate.cjs': after,
+        'test/all.test.cjs': commonTest(25),
+      },
+    );
+    const { code, out, err } = await unnoticed(root, ...COMMON);
+    assert.equal(code, 0, err);
+    assert.match(under('INCONCLUSIVE', out), /src\/source\.cjs:1\b/, after);
+    assert.match(under('INCONCLUSIVE', out), /src\/rate\.cjs:1\b/, after);
+    assert.match(counts(out), /^0 noticed, 0 unnoticed\b/, after);
+  }
+});
+
+test('undoing half of a pair of braces is inconclusive, never noticed', async (t) => {
+  const source = (open: string, close: string): string => `export const total = (price, count) => {
+  let sum = 0;
+${open}  sum += price * count;
+${close}  return sum;
+};
+`;
+  const check = (count: number, expected: number): string =>
+    `import assert from 'node:assert/strict';\nimport { total } from '../src/price.js';\nassert.equal(total(10, ${count}), ${expected});\n`;
+  const root = plainProject(
+    t,
+    { 'package.json': PACKAGE, 'src/price.js': source('', ''), 'test/all.test.js': check(2, 20) },
+    { 'src/price.js': source('  if (count > 0) {\n', '  }\n'), 'test/all.test.js': check(-1, 0) },
+  );
+  const { code, out, err } = await unnoticed(root);
+  assert.equal(code, 0, err);
+  assert.match(under('INCONCLUSIVE', out), /src\/price\.js:3\b/);
+  assert.match(under('INCONCLUSIVE', out), /src\/price\.js:5\b/);
+  assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
 });
 
 test('a file the tests never read is not loaded, not unnoticed', async (t) => {
@@ -411,6 +478,20 @@ test('when the tests pass with all of the change gone, it says that first', asyn
   assert.equal(code, 0, err);
   assert.match(out, /no test notices any of this change/i);
   assert.match(under('UNNOTICED', out), /src\/price\.js:6\b/);
+});
+
+test('it does not speak for a deleted file, which it cannot try', async (t) => {
+  const root = plainProject(
+    t,
+    { ...BEFORE, 'src/old.js': 'export const old = 1;\n' },
+    { 'src/price.js': PRICE.replace('return name;', 'return name.trim();') },
+  );
+  git(root, 'rm', '-q', 'src/old.js');
+  const { code, out, err } = await unnoticed(root);
+  assert.equal(code, 0, err);
+  assert.doesNotMatch(out, /any of this change/i);
+  assert.match(out, /no test notices the changes in the files the tests read/i);
+  assert.match(out, /\b1 deleted file\b/i);
 });
 
 test('comments and formatting are not tried', async (t) => {

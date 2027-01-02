@@ -2,7 +2,7 @@
 
 **Goal:** One command says which parts of a change no test would miss. It undoes each part in a temporary copy, runs the tests again, and lists the parts where they still pass, so a reviewer reads those first.
 
-**Done when:** In a JavaScript or TypeScript repository that has never heard of phaseproof, `npx github:speedsharmaai/phaseproof unnoticed` lists each change the tests still pass without, by file and line, and leaves the repository as it was; with Node's test runner, plain Node scripts, Vitest or Jest, a change whose undoing only breaks the syntax, or leaves an import without the export it names, exported in one of the ways listed under "What is on the list", is reported as inconclusive and never as noticed.
+**Done when:** In a JavaScript or TypeScript repository that has never heard of phaseproof, `npx github:speedsharmaai/phaseproof unnoticed` lists each change the tests still pass without, by file and line, and leaves the repository as it was; with Node's test runner, plain Node scripts, Vitest or Jest, a change whose undoing only breaks the syntax, or leaves an `import`, a `require` or an `export ... from` without the export it names, exported in one of the ways listed under "What is on the list", is reported as inconclusive and never as noticed.
 
 ## Who this is for
 
@@ -29,7 +29,7 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 ## In scope
 
 | Item | Notes |
-|---|---|
+| --- | --- |
 | `phaseproof unnoticed [base]` | Works with or without `.phaseproof/`. Covers commits since the base and uncommitted and untracked files |
 | The base | Chosen as `phaseproof affected` does it in phase 17: the one given; else the approval's base in an approved phase; else the commit where the branch left the default branch; else `HEAD`. It refuses in a repository without commits, and when the approval's base is gone. With nothing changed since, it exits 0 and says so in the words `affected` uses, which suggest `HEAD~1` only where that commit exists |
 | `--test "<cmd>"` | The command to run. Without it: `npm test` when `package.json` has a test script, else it refuses and asks for one. When the `npm test` script names a linter, a formatter or a type checker, one line says that those can make a change look noticed, and suggests `--test` |
@@ -37,21 +37,22 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 | `--minutes <n>` | Time limit, 10 by default, counted from the start. It does not cut off the two first runs, which have a limit of their own. After them, whatever it cuts off is listed as not tried, and the exit code is still 0. When it is over before any part was tried, the first line says so and suggests a quicker `--test` or more `--minutes` |
 | Progress | On standard error: what it is doing now, such as `undoing part 4 of 12`. Standard output holds the result alone |
 | Where it works | At the top of the project phaseproof tracks, or of the repository without one, as `affected` does. The copy holds the whole repository, and the commands run in the same folder of the copy |
-| A copy, never the project | Parts are undone in a temporary folder that is removed afterwards, also after Ctrl-C. Each `node_modules` from the top of the repository down to the folder the commands run in is a real folder with a link for each package and for `.bin`, so that a runner's cache lands in the copy. Other files git ignores, such as `.env` or generated code, are not copied, and the copy is not a git repository |
+| A copy, never the project | Parts are undone in a temporary folder that is removed afterwards, also after Ctrl-C. Each `node_modules` from the top of the repository down to the folder the commands run in is a real folder with a link for each package and for `.bin`, so that a cache a runner keeps there lands in the copy. Every command gets `TMPDIR`, `TMP` and `TEMP` set to an empty folder next to the copy, which is removed with it: npm and Jest keep a cache in the system's temporary folder, and would leave it there. Other files git ignores, such as `.env` or generated code, are not copied, and the copy is not a git repository |
 | Before anything is undone | The tests run twice on the unchanged copy. If they fail, or pass only once, it refuses, says that they ran in a copy without git and without the files it ignores, and suggests `--setup`, or a `--test` that leaves out the tests that need git. Each of these two runs, and `--setup`, may take 10 minutes, as a check at the gate may. One that takes longer is stopped with everything it started, and the refusal says to name a quicker command with `--test`, or one that does not keep watching |
 | Each changed file, broken on purpose | If the tests still pass, they never read that file. It is not loaded, and its parts are not tried |
-| All at once | All parts of the files that are loaded are undone together, each the way it is undone alone, with the changed tests kept. A new file stays, with its functions emptied. If the tests still pass, their parts are unnoticed without being tried one by one, and the first line says so. It says "No test notices any of this change" only when every changed file is loaded. When some are not, it says "No test notices the changes in the files the tests read" and gives their number. When no changed file is loaded, this is not run and neither line is printed |
+| All at once | All parts of the files that are loaded are undone together, each the way it is undone alone, with the changed tests kept. A new file stays, with its functions emptied. If the tests still pass, their parts are unnoticed without being tried one by one, and the first line says so. It says "No test notices any of this change" only when every changed file is loaded and none was deleted or is "not looked at". Otherwise it says "No test notices the changes in the files the tests read", and gives the number of those that are not loaded. When no changed file is loaded, this is not run and neither line is printed |
 | A part | A block of changed lines. One that took lines out is one part and is put back whole. One that only added lines is split where a new function or method starts and ends. Each new function is then a part of its own, and so is each run of lines between them: imports, constants, the head of a class. A new function is emptied instead of removed, because removing it only breaks whatever imports it. Emptied means a body with nothing in it; an arrow function without braces returns `undefined`, and the constructor of a class that extends another holds `super(...arguments)` alone, which is what it does without one. A renamed file is tried at its new path |
 | A hang | Each run gets three times as long as the slower of the two first runs, and at least 5 seconds. A part that does not finish is inconclusive, and says so |
 | Files | `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` |
 | Skipped parts | Comments and formatting, and types in `.ts`, `.mts` and `.cts` where Node can strip them (22.13 and newer). In `.tsx`, and on an older Node, a change of types is listed as unnoticed, and one line says why. Test files, docs, lockfiles and files git marks as `linguist-generated` are not parts. Deleted files are not tried either: one line gives their number |
+| Nothing to try | When files changed and none of them has a part, because it is all comments, tests, docs, deleted files or other languages, the first line says "Nothing to try", and the lines with the numbers of deleted files and of files not looked at follow. The tests do not run, and the exit code is 0 |
 | Five results | See the next table |
 | In a project that uses phaseproof | The same command with the same output. It writes nothing there either |
 | Docs | The README's first screen, a guide page, the command reference, the limits, PRIVACY.md, the changelog |
 | Release 1.2.0 | A new command, which is an addition under ADR 0008 |
 
 | Result | What happened with the part undone |
-|---|---|
+| --- | --- |
 | noticed | A test failed |
 | unnoticed | The tests still pass |
 | not loaded | The tests pass even with the whole file broken on purpose, so they never read it |
@@ -62,7 +63,7 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 
 - The gate, the config keys, the record, the skills and the code reviewer. That is phase 19.
 - Writing the missing tests. The builder can, from the list.
-- Languages other than JavaScript and TypeScript. Changed files in others are counted in one line, "not looked at".
+- Languages other than JavaScript and TypeScript. Changed files in others, JSON among them, are counted in one line, "not looked at". Tests, docs, lockfiles and generated files are not counted there.
 - Inventing bugs (mutation testing). Stryker does that, finds more, and takes longer.
 - Publishing to npm. `npx` with the GitHub address works today: 21 seconds the first time and 6 after that, measured on 2027-01-01. An npm release needs an account and a release process, which is the owner's decision.
 - Running parts side by side, a JSON output, and a GitHub Action.
@@ -70,6 +71,7 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 **Touches:** src/, tooling/, scripts/, bin/, tests/, website/, README.md, PRIVACY.md, CHANGELOG.md, package.json, .claude-plugin/
 
 **Used by:**
+
 - src/cli/usage.ts
 - src/cli/io/main.ts
 - src/cli/affected-words.ts (its words for a base without changes are used as they are)
@@ -89,6 +91,7 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 **Locked tests:** tests/unnoticed.test.ts
 
 **Gate runs:**
+
 - node tooling/build.ts --tests
 - node --test .build/tests/unnoticed.test.mjs
 
@@ -101,14 +104,27 @@ The work waits for the owner's answer either way. If one fails, it stops, the nu
 - **Names that go missing.** Parts are undone one at a time, so a caller can come back without the function it calls, or a function can go while its callers stay. Two failures are therefore inconclusive: every ReferenceError, whatever the name; and a TypeError that says a name "is not a function" or "is not a constructor", when any part of the change adds or removes a declaration of that name. A method of a class and a function held by a property are declarations too. Every other TypeError is a test that noticed, unless the next rule applies. A line that the two first runs printed as well does not count, because a passing test can print an error too.
 - **Exports that go missing.** In CommonJS a name that is no longer exported gives no error, only `undefined`, and runners that turn modules into CommonJS can do the same. The test then fails on a wrong value, and the output looks like a test that noticed. So this is read from the source and not from the output. For each changed file the command lists what it exports at the base, now, and with the part undone. A failed part is inconclusive, whatever the tests printed, in two cases:
   - Undoing it takes an entry off the list of its own file.
-  - It brings back an `import` or a `require`, or a use of a name that one of them binds, and the list of another changed file has lost an entry since the base. A deleted file has lost all of its entries, and a new one none.
-- **What is on the list.** Each exported name, the default export, each `export * from`, and for CommonJS the form of what is exported: an object, one value, or something else. An export is read as a whole statement, over as many lines as it has: everything that starts with `export`, and everything that writes to `exports` or `module.exports`. Exported types are not on it.
+  - It brings back an `import`, a `require` or an `export ... from`, or a use of a name that one of them binds, and the list of another changed file has lost an entry since the base. A deleted file has lost all of its entries, and a new one none.
+- **What is on the list.** Each exported name, the default export, each `export * from`, and for CommonJS the form of what is exported: an object, one value, everything of another file, or something else. An export is read as a whole statement, over as many lines as it has: everything that starts with `export`, and everything that writes to `exports` or `module.exports`. Exported types are not on it.
   - Names are those of the declaration, of the list in braces (after `as`, where there is one), after `exports.`, or the keys of the object given to `module.exports`. `export default` is the default and gives no name, also when it declares one.
-  - The form is an object for `exports.FEE = ...` and `module.exports = { ... }`, one value for a name, a literal, a function or a class, and something else for the rest, such as `Object.freeze({ ... })`. Where the names cannot be told, as there or after a spread, every word counts as a name.
+  - The form is an object for `exports.FEE = ...` and `module.exports = { ... }`. It is one value for a literal, a function, a class, or one property of something, such as `rates.FEE` or `require('./rate.js').FEE`. It is everything of another file for `require('./rate.js')` as it is, which goes on the list with its path, as `export * from` does. The rest is something else, such as `Object.freeze({ ... })`. Where the names cannot be told, as there or after a spread, every word counts as a name.
+  - A name given to `module.exports` counts as what the same file declares it as. So `const api = { FEE }; module.exports = api` is an object with the name `FEE`. TypeScript's `export =` is read as `module.exports =` is.
   - A test that did notice can come out as inconclusive this way. That is the safe side.
-- **Two cases, and not a list of examples.** Three reviews of this plan each found one more way of exporting that its list of cases had missed. So on 2027-01-02 a throwaway script took 21 ways of exporting a value, 12 in CommonJS and 9 in ES modules, and rewrote a small module from each to every other of its kind, with every usual way of importing it, and with the same behaviour before and after: 2,486 changes of 6,562 parts. Undoing one part made the test fail 5,108 times, and never because it noticed something. The output showed 2,840 of these and the two cases above 1,881. The other 387 are the first limit below. Of 68 real changes of a value, none was called inconclusive. ES modules were turned into CommonJS by esbuild for this, and the script read the code more roughly than the command will. The unit tests do the same with the real code.
+- **Two cases, and not a list of examples.** Four reviews of this plan each found one more way of exporting that its text had missed. So on 2027-01-02 two throwaway scripts took a small module and rewrote it from each way of exporting a value to every other of its kind, with the same behaviour before and after. With two files it was 12 ways in CommonJS and 9 in ES modules, which esbuild turned into CommonJS, each with the usual ways of importing it. With three files it was 10 and 6 ways in the first file, and 11 and 9 ways of passing the value on in the second. A test that fails after undoing one part has then noticed nothing.
+
+ | | Two files, in one process | Three files, ES modules, in Vitest 5.1 and in Jest 30 | Three files, CommonJS, in Jest 30 |
+ | --- | --- | --- | --- |
+ | Parts undone | 6,562 | 8,184 | 34,146 |
+ | The test failed | 5,108 | 7,588 | 29,276 |
+ | The output shows why | 2,840 | 2,608 | 8,496 |
+ | One of the two cases | 1,881 | 4,592 | 19,532 |
+ | The first limit below | 387 | 388 | 1,248 |
+ | Would count as noticed | 0 | 0 | 0 |
+
+  With three files, the one in between changes as well. Vitest and Jest gave the same numbers. They are why `export ... from` is in the second case, and why `require('./rate.js')` and names given to `module.exports` are read as described above: without the first, 184 parts came out as noticed, and without the others 1,536. Of 68 real changes of a value, none was called inconclusive. The scripts read the code more roughly than the command will. The unit tests do the same with the real code.
+
 - **Linked parts are not undone together.** It is the other answer to the same problem. [Zeller's paper on delta debugging](https://www.st.cs.uni-saarland.de/publications/files/zeller-esec-1999.pdf) groups changes that refer to the same names, and revertest undoes a new name together with the lines of the same file that use it. That gives an answer where this phase says inconclusive. It also needs to know which parts belong together across files, and a wrong guess there is a wrong "noticed" again. revertest stops at the file, and lists two files that changed together as a limit. So this phase says inconclusive, and undoing everything at once already covers the case where no test notices any of it. If the second number of "The line" fails and its reasons are mostly linked parts, grouping is what to propose to the owner.
-- **What this cannot see.** An export keeps its name and its place but becomes another kind of thing, such as a function where there was a number. Two parts share a property that is not an export, such as a function that returned `{ total }` and now returns `{ sum }`, with its caller changed to match. An export is written through another name (`const out = module.exports; out.FEE = 5`) or by a tool that generates it. Undoing one side of such a pair can come out as noticed. The limits page says so.
+- **What this cannot see.** An export keeps its name and its place but becomes another kind of thing, such as a function where there was a number. Two parts share a property that is not an export, such as a function that returned `{ total }` and now returns `{ sum }`, or an object given to `export default`, with its caller changed to match. The parameters of a function change together with its caller, as from `total(price, count)` to `total({ price, count })`. An export is read through another name, as where a whole module is passed to a function that reads `r.FEE`. An export is written through another name (`const out = module.exports; out.FEE = 5`) or by a tool that generates it. A name comes from a file that is not looked at, such as a key in a JSON file. Undoing one side of such a pair can come out as noticed. The limits page says so.
 - **"Not loaded" also covers our own blind spot.** If the tests read a built file, or a workspace link leads back to the original project, undoing a part in the copy has no effect. Breaking the file on purpose shows that, and it must never come out as "unnoticed". That is why it runs before everything else.
 - **A quick test command.** A full run takes minutes. phaseproof's own suite takes 154 seconds, so 20 parts would take 50 minutes. The docs tell people to name a quick one.
 - **A limit, not a promise.** "Noticed" means some test failed. It does not mean the test is good or the change is right. The output says so in one line, and says that a refactor shows up as unnoticed.
