@@ -12,7 +12,7 @@ The trial of section 1 ran before the approval, outside this repository. The own
 
 | | Limit | Result | |
 |---|---|---|---|
-| Commits by agents with an unnoticed change worth a question | at least 3 of 10 | 0 of 10 by the builder's reading. Four had unnoticed parts, all of them clean-ups or speed | Not met. The owner's ruling is open |
+| Commits by agents with an unnoticed change worth a question | at least 3 of 10 | 0 of 10 by the builder's reading. Four had unnoticed parts, all of them clean-ups or speed | Not met |
 | Parts that are inconclusive | at most 30% | 26.9% (18 of 67) with a test command that checks no types. 47% (47 of 100) with the first commands | Met only with the right `--test` |
 | Median time of a commit | at most 5 minutes | 38 seconds, and 42 with the first commands. The longest took 6 minutes 22 seconds | Met |
 
@@ -195,4 +195,16 @@ The 20 parts of A that were not tried again are imports, types and moved code. N
 
 The seconds leave out the install. Some runs shared the laptop with other work. The two commits in the middle, which set the median, did not overlap with another run of this trial.
 
-By the rule in `scope.md` the work stops here, because the time is over its limit, and the owner decides.
+**The owner's decision, 2027-01-02.** The time is over its limit, so by the rule the work stopped here. The owner read the five, agreed that at least three are real problems, and decided to go on with two changes to the plan.
+
+**The two changes, tried on the same parts.** No test ran again for this. A script applied the two rules of the scope to the recorded parts, with TypeScript 6 to compare the JavaScript, and then took the answers of the second look above.
+
+| | Ten commits of the owner's projects | The six open-source commits of the second run |
+|---|---|---|
+| Unnoticed parts | 95 | 9 |
+| Left after the two rules | 75 | 7 |
+| Left after the second look | 38 | not done |
+| Parts a test noticed that the rules would leave out | 0 of 154 | 0 of 9 |
+| Inconclusive, with both changes | 27% (81 of 300) | |
+
+All five finds stay on the lists. The longest list is then 14 entries, from website D, which has pages that no test renders.

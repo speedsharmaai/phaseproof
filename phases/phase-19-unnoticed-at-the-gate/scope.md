@@ -1,6 +1,6 @@
 # Phase 19 - unnoticed changes at the gate
 
-**This is a draft.** It was cut out of phase 18 on 2027-01-02, has not been reviewed as a phase of its own, and is finished when phase 18 has shipped. If phase 18 stops at its first section, this one is dropped.
+**This is a draft.** It was cut out of phase 18 on 2027-01-02, has not been reviewed as a phase of its own, and is finished when phase 18 has shipped. It does not know the second command of phase 18, `--then`, yet: whether the config gets a key for it is decided then.
 
 **Goal:** In a project that uses phaseproof, the list of unnoticed changes reaches the code reviewer and the gate without anybody having to ask for it.
 

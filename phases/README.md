@@ -34,7 +34,7 @@ Phases 17 to 19 are the first after the road to 1.0. The first two each add a co
 | [15 TypeScript](phase-15-typescript/scope.md) | 1.0.4, 1.0.5 | Open any file of phaseproof's code and understand it alone | Last, because it touches every file and the phases before it still add some |
 | [17 who depends on this](phase-17-who-depends-on-this/scope.md) | 1.1.0 | See which untouched files a change can break, in any repository, with one command; keep a phase to the files it was approved for | First after 1.0, because it comes from a real outage. Useful before a plan or an approval exists, which is where new people stop |
 | [18 unnoticed changes](phase-18-unnoticed-changes/scope.md) | 1.2.0 | See which changes the tests would not miss, in any JavaScript or TypeScript repository, with one command | Uses the base and the command without setup from 17. Its test is on the branch of the phase until it is built |
-| [19 unnoticed changes at the gate](phase-19-unnoticed-at-the-gate/scope.md) | 1.3.0 | Have the code reviewer and the gate told which changes no test would miss | A draft, cut out of 18 to keep that one small. Needs its command, and is dropped if 18 stops at its first section |
+| [19 unnoticed changes at the gate](phase-19-unnoticed-at-the-gate/scope.md) | 1.3.0 | Have the code reviewer and the gate told which changes no test would miss | A draft, cut out of 18 to keep that one small. Needs its command, and the trial in 18 is done |
 
 Budgets in each scope are measured the way phaseproof measures them: code and tests together, docs left out. Phase 01 showed the first guesses were low, because its acceptance test came out twice the size of its code. The budgets of later phases are re-set when each is about to start.
 
@@ -83,7 +83,7 @@ Four points where the plan stops and the owner decides, instead of pushing on. E
 
 **In phase 17.** Its first section measures the list of dependent files on public repositories it has not seen. If the file that is known to belong is among the first ten in fewer than half of the tries, or less than three times as often as by luck, or the owner finds fewer than 3 of 10 lists worth reading, or the median run takes over 5 seconds, finding files by name is dropped. The phase then ships the two scope lines, and the command works only inside a phase.
 
-**In phase 18.** Its first section tries the idea with a rough script on 20 real commits. If the owner finds fewer than 3 of the 10 commits by coding agents to have an unnoticed change worth a question, or more than 30% of the parts are inconclusive, or the median commit takes over 5 minutes, nothing else in the phase is built, and phase 19 is dropped.
+**In phase 18.** Its first section tries the idea with a rough script on 20 real commits. If the owner finds fewer than 3 of the 10 commits by coding agents to have an unnoticed change worth a question, or more than 30% of the parts are inconclusive, or the median commit takes over 5 minutes, nothing else in the phase is built, and phase 19 is dropped. (It was tried on 2027-01-02. In well-known open-source projects it found nothing that counts. In ten commits from the owner's own projects it found five, with 26.5% inconclusive and a median of 5 and a half minutes. The owner decided to go on, with two changes that are in its scope.)
 
 ## The one number
 

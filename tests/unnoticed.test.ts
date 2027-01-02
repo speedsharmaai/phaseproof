@@ -326,6 +326,107 @@ ${close}  return sum;
   assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
 });
 
+// The child's own error text is not printed, so the output shows only a wrong exit code.
+test('a syntax error in a process the test starts is inconclusive, never noticed', async (t) => {
+  const source = (open: string, close: string): string => `const count = Number(process.argv[2]);
+${open}console.log(count);
+${close}console.error('done');
+`;
+  const check = (count: number, expected: string): string =>
+    `import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+const run = spawnSync(process.execPath, ['src/cli.js', '${count}'], { encoding: 'utf8' });
+assert.equal(run.status, 0);
+assert.equal(run.stdout.trim(), '${expected}');
+`;
+  const root = plainProject(
+    t,
+    { 'package.json': PACKAGE, 'src/cli.js': source('', ''), 'test/all.test.js': check(2, '2') },
+    { 'src/cli.js': source('if (count > 0) {\n', '}\n'), 'test/all.test.js': check(-1, '') },
+  );
+  const { code, out, err } = await unnoticed(root);
+  assert.equal(code, 0, err);
+  assert.match(under('INCONCLUSIVE', out), /src\/cli\.js:2\b/);
+  assert.match(under('INCONCLUSIVE', out), /src\/cli\.js:4\b/);
+  assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
+});
+
+test('imports and code that nothing uses are counted, not listed', async (t) => {
+  const rate = 'export const START = 1;\n';
+  const helper = '\nfunction old(price) {\n  return price - 1;\n}\n';
+  const root = plainProject(
+    t,
+    { ...BEFORE, 'src/rate.js': rate, 'src/price.js': `${PRICE}${helper}` },
+    { ...AFTER, 'src/price.js': `import { START } from './rate.js';\n${PRICE_CHANGED}` },
+  );
+  const { code, out, err } = await unnoticed(root);
+  assert.equal(code, 0, err);
+  assert.match(out, /\b2 changes left out\b/i);
+  assert.match(under('UNNOTICED', out), /src\/price\.js:7\b/);
+  assert.doesNotMatch(out, /src\/price\.js:1\b|rate\.js|function old/);
+  assert.match(counts(out), /^1 noticed, 1 unnoticed\b/);
+});
+
+test('an import that now reads another file is tried', async (t) => {
+  const from = (file: string): string => `import { FEE } from './${file}.js';
+export const total = (price, count) => price * count + FEE;
+`;
+  const root = plainProject(
+    t,
+    {
+      'package.json': PACKAGE,
+      'src/low.js': 'export const FEE = 0;\n',
+      'src/high.js': 'export const FEE = 5;\n',
+      'src/price.js': from('low'),
+      'test/all.test.js':
+        "import { total } from '../src/price.js';\nif (total(10, 2) < 20) throw new Error('low');\n",
+    },
+    { 'src/price.js': from('high') },
+  );
+  const { code, out, err } = await unnoticed(root);
+  assert.equal(code, 0, err);
+  assert.match(under('UNNOTICED', out), /src\/price\.js:1\b/);
+});
+
+// The quick test reads `label` and checks only `total`. The full one checks both.
+const QUICK = testOf(25).replace("assert.equal(label('tea'), 'tea');", 'label(String(1));');
+const FULL = `${testOf(25)}assert.equal(label(' tea'), 'tea');\n`;
+const TWO_TESTS: Files = {
+  ...AFTER,
+  'test/all.test.js': QUICK,
+  'test/full.test.js': FULL,
+};
+
+test('the second look tries what the quick tests did not notice', async (t) => {
+  const root = plainProject(t, BEFORE, TWO_TESTS);
+  const quick = await unnoticed(root, '--test', TEST_COMMAND);
+  assert.equal(quick.code, 0, quick.err);
+  assert.match(under('UNNOTICED', quick.out), /src\/price\.js:6\b/);
+  assert.match(quick.out, /--then/);
+
+  const both = await unnoticed(root, '--test', TEST_COMMAND, '--then', 'node test/full.test.js');
+  assert.equal(both.code, 0, both.err);
+  assert.equal(under('UNNOTICED', both.out), '');
+  assert.match(counts(both.out), /^2 noticed, 0 unnoticed\b/);
+});
+
+test('a second command that fails by itself leaves the first answers as they are', async (t) => {
+  const root = plainProject(t, BEFORE, {
+    ...TWO_TESTS,
+    'test/full.test.js': "throw new Error('no database');\n",
+  });
+  const { code, out, err } = await unnoticed(
+    root,
+    '--test',
+    TEST_COMMAND,
+    '--then',
+    'node test/full.test.js',
+  );
+  assert.equal(code, 0, err);
+  assert.match(under('UNNOTICED', out), /src\/price\.js:6\b/);
+  assert.match(out, /second look[^\n]*fail/i);
+});
+
 test('a file the tests never read is not loaded, not unnoticed', async (t) => {
   const root = plainProject(
     t,
