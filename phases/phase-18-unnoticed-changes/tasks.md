@@ -56,7 +56,7 @@
 
 - [ ] README: the command and a real result on the first screen, above the install steps, with a link to revertest
 - [ ] A guide page, `docs/guide/find-unnoticed-changes.md`: what each result means, what to do with it, how to name a quick test command. Add it to the list of guides in `tests/docs.test.ts`, whose test then says eight guides, and change the number of pages in `website/tests/docs-pages.test.mjs` from 16 to 17, with the name of that test and the comment on its first line. Add the page to `website/public/llms.txt`, where no test asks for it
-- [ ] `docs/reference/` (commands, what it runs and sends), `docs/guide/what-the-gate-cannot-stop.md`, PRIVACY.md
+- [ ] `docs/reference/` (commands, what it runs and sends), `docs/guide/what-the-gate-cannot-stop.md` with what the scope says under "What this cannot see", PRIVACY.md
 - [ ] Use it on this phase's own diff, and put the result in `progress.md`: `node bin/phaseproof.mjs unnoticed --setup "cd tooling && corepack pnpm install --frozen-lockfile --ignore-scripts" --test "node tooling/build.ts --tests && node --test .build/tests/unnoticed-parts.test.mjs" --minutes 30`. The build tools have a `node_modules` of their own in `tooling/`, so it needs the install
 - [ ] Changelog, version 1.2.0 and the release pins
 
