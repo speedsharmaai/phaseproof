@@ -1,0 +1,43 @@
+✖ total (0.908333ms)
+✔ total (0.641917ms)
+﹣ later (1.070292ms) # SKIP
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 66.053333
+ℹ Error: 60.00% function coverage does not meet threshold of 100%.
+ℹ start of coverage report
+ℹ --------------------------------------------------------------
+ℹ file          | line % | branch % | funcs % | uncovered lines
+ℹ --------------------------------------------------------------
+ℹ fail.test.js  | 100.00 |   100.00 |  100.00 |
+ℹ ok.test.js    | 100.00 |   100.00 |   50.00 |
+ℹ src           |        |          |         |
+ℹ  price.js     |  75.00 |   100.00 |   50.00 | 3
+ℹ --------------------------------------------------------------
+ℹ all files     |  92.31 |   100.00 |   60.00 |
+ℹ --------------------------------------------------------------
+ℹ end of coverage report
+
+✖ failing tests:
+
+test at fail.test.js:4:1
+✖ total (0.908333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  20 !== 25
+
+      at TestContext.<anonymous> (file:///copy/fail.test.js:4:28)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 20,
+    expected: 25,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

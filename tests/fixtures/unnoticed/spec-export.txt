@@ -1,0 +1,24 @@
+file:///copy/export.test.js:2
+import { fee } from './src/price.js';
+         ^^^
+SyntaxError: The requested module './src/price.js' does not provide an export named 'fee'
+    at ModuleJob._instantiate (node:internal/modules/esm/module_job:226:21)
+    at async ModuleJob.run (node:internal/modules/esm/module_job:335:5)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+
+Node.js v22.23.4
+✖ export.test.js (38.608375ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 43.026208
+
+✖ failing tests:
+
+test at export.test.js:1:1
+✖ export.test.js (38.608375ms)
+  'test failed'

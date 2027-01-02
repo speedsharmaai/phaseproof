@@ -1,0 +1,23 @@
+
+ RUN  v5.1.2 /copy
+
+ ❯ reference/a.test.js (1 test | 1 failed) 3ms
+   × x 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  reference/a.test.js > x
+ReferenceError: missingName is not defined
+ ❯ reference/a.test.js:2:19
+      1| import { test } from 'vitest';
+      2| test('x', () => { missingName(); });
+       |                   ^
+      3|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:06:05
+   Duration  120ms (transform 50%, import 28%, tests 12%, worker 10%)

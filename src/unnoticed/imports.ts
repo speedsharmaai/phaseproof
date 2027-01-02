@@ -49,7 +49,7 @@ const clause = (shape: Shape, first: number, end: number): readonly (readonly st
   return [...alone, ...namespace, ...named(inside)];
 };
 
-const isStatement = (shape: Shape, at: number): boolean =>
+export const isImportStatement = (shape: Shape, at: number): boolean =>
   shape.text(at) === 'import' &&
   shape.parent(at) === -1 &&
   !['(', '.'].includes(shape.text(at + 1)) &&
@@ -74,7 +74,7 @@ const bindingsOf = (shape: Shape, first: number, source: number): readonly Bindi
 };
 
 // Up to the name of the file, the attributes after it and a semicolon.
-const statementAt = (shape: Shape, first: number): Statement | null => {
+export const statementAt = (shape: Shape, first: number): Statement | null => {
   const source = sourceOf(shape, first);
   if (source < 0) return null;
   const hasWith = ['with', 'assert'].includes(shape.text(source + 1));
@@ -99,7 +99,7 @@ type Imports = {
 const importsOf = (tokens: readonly Token[]): Imports => {
   const shape = shapeOf(tokens);
   const statements = tokens.flatMap((_, at): readonly Statement[] => {
-    const statement = isStatement(shape, at) ? statementAt(shape, at) : null;
+    const statement = isImportStatement(shape, at) ? statementAt(shape, at) : null;
     return statement ? [statement] : [];
   });
   const inside = new Set(

@@ -1,0 +1,24 @@
+
+ RUN  v5.1.2 /copy
+
+ ❯ export/a.test.js (1 test | 1 failed) 3ms
+   × fee 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  export/a.test.js > fee
+TypeError: fee is not a function
+ ❯ export/a.test.js:3:28
+      1| import { test, expect } from 'vitest';
+      2| import { fee } from '../src/price.js';
+      3| test('fee', () => { expect(fee(1)).toBe(25); });
+       |                            ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:06:03
+   Duration  138ms (transform 54%, import 24%, worker 13%, tests 8%)

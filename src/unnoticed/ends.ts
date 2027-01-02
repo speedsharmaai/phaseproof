@@ -18,7 +18,7 @@ const canEnd = (token: Token | undefined): boolean =>
   (token.kind !== 'punct' || [')', ']', '}', '++', '--'].includes(token.text)) &&
   !NEEDS_MORE.has(token.text);
 
-const startsNewStatement = (shape: Shape, at: number): boolean => {
+export const startsNewStatement = (shape: Shape, at: number): boolean => {
   const token = shape.tokens[at];
   if (!token?.isAfterNewline) return false;
   // The `>` of a type ends a line too, where a statement starts on the next.

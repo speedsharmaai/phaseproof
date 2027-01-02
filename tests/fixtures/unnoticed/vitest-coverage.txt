@@ -1,0 +1,25 @@
+
+ RUN  v5.1.2 /copy
+      Coverage enabled with v8
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
+   Start at  16:33:23
+   Duration  180ms (transform 50%, import 23%, worker 22%, tests 4%)
+
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+----------|---------|----------|---------|---------|-------------------
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+----------|---------|----------|---------|---------|-------------------
+All files |      75 |      100 |      50 |     100 |
+ price.js |      75 |      100 |      50 |     100 |
+----------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 75% ( 3/4 )
+Branches     : 100% ( 0/0 )
+Functions    : 50% ( 1/2 )
+Lines        : 100% ( 2/2 )
+================================================================================
+ERROR: Coverage for functions (50%) does not meet global threshold (100%)

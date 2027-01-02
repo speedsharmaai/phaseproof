@@ -1,0 +1,16 @@
+FAIL reference/a.test.js
+  ● x
+
+    ReferenceError: missingName is not defined
+
+    [0m[31m[1m>[22m[39m[90m 1 |[39m test([32m'x'[39m[33m,[39m () [33m=>[39m { missingName()[33m;[39m })[33m;[39m
+     [90m   |[39m                   [31m[1m^[22m[39m
+     [90m 2 |[39m[0m
+
+      at Object.missingName (reference/a.test.js:1:19)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.218 s
+Ran all test suites matching reference.

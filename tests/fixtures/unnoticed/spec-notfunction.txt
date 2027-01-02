@@ -1,0 +1,18 @@
+✖ x (0.370666ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 52.781834
+
+✖ failing tests:
+
+test at notfunction.test.js:3:1
+✖ x (0.370666ms)
+  TypeError: price.fee is not a function
+      at TestContext.<anonymous> (file:///copy/notfunction.test.js:3:25)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)

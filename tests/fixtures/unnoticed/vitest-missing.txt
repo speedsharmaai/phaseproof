@@ -1,0 +1,23 @@
+
+ RUN  v5.1.2 /copy
+
+ ❯ missing/a.test.js (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  missing/a.test.js [ missing/a.test.js ]
+Error: Cannot find module './nothing.js' imported from /copy/missing/a.test.js
+ ❯ missing/a.test.js:2:1
+      1| import { test } from 'vitest';
+      2| import './nothing.js';
+       | ^
+      3| test('x', () => {});
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  16:06:04
+   Duration  123ms (worker 97%, environment 3%)

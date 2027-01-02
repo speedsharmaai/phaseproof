@@ -1,0 +1,12 @@
+----------|---------|----------|---------|---------|-------------------
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+----------|---------|----------|---------|---------|-------------------
+All files |      75 |      100 |      50 |     100 |
+ price.js |      75 |      100 |      50 |     100 |
+----------|---------|----------|---------|---------|-------------------
+Jest: Coverage for functions (50%) does not meet "global" threshold (100%)
+Test Suites: 1 passed, 1 total
+Tests:       1 skipped, 1 passed, 2 total
+Snapshots:   0 total
+Time:        0.244 s, estimated 1 s
+Ran all test suites matching ok.

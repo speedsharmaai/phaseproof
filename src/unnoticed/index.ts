@@ -1,3 +1,10 @@
+export type { Bench, Limits, Refused, Versions } from './bench';
 export type { Convert, Converted } from './effect';
+export type { Why } from './judge';
+export { EMPTY_LOOK, lookAt, type Asked, type Look } from './look';
+export type { Result, Tried } from './looks';
+export type { Run } from './output';
 export { undo, type Part } from './parts';
+export type { Second } from './second';
 export { splitFile, type Changed, type LeftOutPart, type SourceFile } from './split';
+export { stepsIn, type Steps, type ScriptsAt } from './steps';

@@ -19,4 +19,5 @@ const program = (path: string): string => fileURLToPath(new URL(path, import.met
 
 // The built copy: it loads the source, which plain Node cannot do on every version we test.
 export const CLI_CHILD = program('../.build/tests/fixtures/cli-child.mjs');
+export const UNNOTICED_CHILD = program('../.build/tests/fixtures/unnoticed-child.mjs');
 export const PREPARE_EXAMPLE = program('e2e/prepare-example.mjs');

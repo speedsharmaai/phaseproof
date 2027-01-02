@@ -1,0 +1,32 @@
+
+ RUN  v5.1.2 /copy
+      Coverage enabled with v8
+
+ ❯ fail/a.test.js (1 test | 1 failed) 6ms
+   × total 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  fail/a.test.js > total
+AssertionError: expected 20 to be 25 // Object.is equality
+
+- Expected
++ Received
+
+- 25
++ 20
+
+ ❯ fail/a.test.js:3:44
+      1| import { test, expect } from 'vitest';
+      2| import { total } from '../src/price.js';
+      3| test('total', () => { expect(total(10, 2)).toBe(25); });
+       |                                            ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed | 1 skipped (3)
+   Start at  16:33:23
+   Duration  160ms (worker 32%, import 32%, transform 22%, tests 14%)

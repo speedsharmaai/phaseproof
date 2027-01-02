@@ -1,0 +1,17 @@
+FAIL notfunction/a.test.js
+  ● x
+
+    TypeError: price.fee is not a function
+
+    [0m [90m 1 |[39m [36mconst[39m price [33m=[39m require([32m'../src/price'[39m)[33m;[39m
+    [31m[1m>[22m[39m[90m 2 |[39m test([32m'x'[39m[33m,[39m () [33m=>[39m { price[33m.[39mfee([35m1[39m)[33m;[39m })[33m;[39m
+     [90m   |[39m                         [31m[1m^[22m[39m
+     [90m 3 |[39m[0m
+
+      at Object.fee (notfunction/a.test.js:2:25)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.198 s
+Ran all test suites matching notfunction.

@@ -1,0 +1,28 @@
+FAIL fail/a.test.js
+  ● total
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 25
+    Received: 20
+
+    [0m [90m 1 |[39m [36mconst[39m { total } [33m=[39m require([32m'../src/price'[39m)[33m;[39m
+    [31m[1m>[22m[39m[90m 2 |[39m test([32m'total'[39m[33m,[39m () [33m=>[39m { expect(total([35m10[39m[33m,[39m [35m2[39m))[33m.[39mtoBe([35m25[39m)[33m;[39m })[33m;[39m
+     [90m   |[39m                                            [31m[1m^[22m[39m
+     [90m 3 |[39m[0m
+
+      at Object.toBe (fail/a.test.js:2:44)
+
+----------|---------|----------|---------|---------|-------------------
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+----------|---------|----------|---------|---------|-------------------
+All files |      75 |      100 |      50 |     100 |
+ price.js |      75 |      100 |      50 |     100 |
+----------|---------|----------|---------|---------|-------------------
+Jest: Coverage for functions (50%) does not meet "global" threshold (100%)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 1 skipped, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.221 s, estimated 1 s
+Ran all test suites matching ok|fail.

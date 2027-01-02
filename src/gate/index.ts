@@ -1,5 +1,5 @@
 export { countsForBudget, overBudget, type Size } from './budget';
-export { allPassed, CHECK_TIMEOUT_MS, type CheckResult } from './checks';
+export { allPassed, CHECK_TIMEOUT_MS, outputTail, type CheckResult } from './checks';
 export type { LastEdit } from './edit-record';
 export { driftSince, firstFew, isFingerprint, type Drift, type Fingerprint } from './fingerprint';
 export type { ReviewDrift } from './review-drift';

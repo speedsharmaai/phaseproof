@@ -1,0 +1,18 @@
+FAIL missing/a.test.js
+  ● Test suite failed to run
+
+    Cannot find module './nothing' from 'missing/a.test.js'
+
+    [0m[31m[1m>[22m[39m[90m 1 |[39m require([32m'./nothing'[39m)[33m;[39m
+     [90m   |[39m [31m[1m^[22m[39m
+     [90m 2 |[39m test([32m'x'[39m[33m,[39m () [33m=>[39m {})[33m;[39m
+     [90m 3 |[39m[0m
+
+      at Resolver._throwModNotFoundError (node_modules/.pnpm/jest-resolve@30.4.1/node_modules/jest-resolve/build/index.js:895:11)
+      at Object.require (missing/a.test.js:1:1)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.204 s
+Ran all test suites matching missing.

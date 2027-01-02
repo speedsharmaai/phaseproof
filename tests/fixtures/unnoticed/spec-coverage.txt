@@ -1,0 +1,22 @@
+✔ total (0.514917ms)
+﹣ later (0.799ms) # SKIP
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 64.1275
+ℹ Error: 50.00% function coverage does not meet threshold of 100%.
+ℹ start of coverage report
+ℹ ------------------------------------------------------------
+ℹ file        | line % | branch % | funcs % | uncovered lines
+ℹ ------------------------------------------------------------
+ℹ ok.test.js  | 100.00 |   100.00 |   50.00 |
+ℹ src         |        |          |         |
+ℹ  price.js   |  75.00 |   100.00 |   50.00 | 3
+ℹ ------------------------------------------------------------
+ℹ all files   |  88.89 |   100.00 |   50.00 |
+ℹ ------------------------------------------------------------
+ℹ end of coverage report

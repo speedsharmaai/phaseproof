@@ -221,3 +221,15 @@ A throwaway script, `node cmp.mjs picked <0-19>`, checked out each of the 20 ope
 The five finds of the trial are all in the lists, and nothing a test noticed is left out. In nine of the ten commits every part of the trial is there again. The tenth, C second, has 55 fewer: its new files are one function that calls itself, `(function () { ... })()`, and the trial's script split off the functions inside it. By the scope they stay together. No test loads those files.
 
 The code for this section is about 2,000 lines. The plan guessed 2,200 for the whole phase, so the phase will pass its budget of 8,800 counted lines.
+
+### Section 3: running and judging
+
+The two test files of the phase pass, 75 tests, and the table of exports takes 14 seconds of that. In the table about 71,600 runs fail after a part is undone, and none of them comes out as noticed, except where the export becomes another kind of thing, which the scope names as a limit. With the export check taken out the table reports hundreds of wrong answers, so it can fail.
+
+Found while building:
+
+- `node --check` passes an ES module with a syntax error when the file ends in `.js` and its package has no `"type"`. The text is checked as `.mjs` and as `.cjs` instead.
+- `npx` puts the project's own `node_modules/.bin` on the PATH. Those entries now lead to the copy.
+- A server that a failed test leaves behind could hold its port, and the next part would then look noticed. Section 4 ends what a run left behind.
+
+Not run: Windows and Linux. The runners' output was recorded with Vitest 5.1, Jest 30 and Node 20 to 26.

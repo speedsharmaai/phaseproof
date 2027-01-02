@@ -1,0 +1,13 @@
+node:internal/modules/esm/resolve:275
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/copy/nothing.js' imported from /copy/missing.js
+    at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+    at moduleResolve (node:internal/modules/esm/resolve:865:10)
+    at defaultResolve (node:internal/modules/esm/resolve:989:11)
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///copy/nothing.js'
+}
+
+Node.js v22.23.4
