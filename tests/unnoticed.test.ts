@@ -367,25 +367,57 @@ test('imports and code that nothing uses are counted, not listed', async (t) => 
   assert.match(counts(out), /^1 noticed, 1 unnoticed\b/);
 });
 
-test('an import that now reads another file is tried', async (t) => {
-  const from = (file: string): string => `import { FEE } from './${file}.js';
+test('an import that now gives another value under the same name is tried', async (t) => {
+  const from = (line: string): string => `${line}
 export const total = (price, count) => price * count + FEE;
+`;
+  const swaps = [
+    ["import { FEE } from './low.js';", "import { FEE } from './high.js';"],
+    ["import { LOW as FEE } from './rates.js';", "import { HIGH as FEE } from './rates.js';"],
+  ] as const;
+  for (const [before, after] of swaps) {
+    const root = plainProject(
+      t,
+      {
+        'package.json': PACKAGE,
+        'src/low.js': 'export const FEE = 0;\n',
+        'src/high.js': 'export const FEE = 5;\n',
+        'src/rates.js': 'export const LOW = 0;\nexport const HIGH = 5;\n',
+        'src/price.js': from(before),
+        'test/all.test.js':
+          "import { total } from '../src/price.js';\nif (total(10, 2) < 20) throw new Error('low');\n",
+      },
+      { 'src/price.js': from(after) },
+    );
+    const { code, out, err } = await unnoticed(root);
+    assert.equal(code, 0, err);
+    assert.match(under('UNNOTICED', out), /src\/price\.js:1\b/, after);
+  }
+});
+
+// Undoing the export alone does not load: the old import, which is not listed, has to come back too.
+test('a rename across two files that no test checks is unnoticed', async (t) => {
+  const price = (name: string): string => `import { ${name} } from './rate.js';
+
+export const total = (price, count) => price * count + ${name};
 `;
   const root = plainProject(
     t,
     {
       'package.json': PACKAGE,
-      'src/low.js': 'export const FEE = 0;\n',
-      'src/high.js': 'export const FEE = 5;\n',
-      'src/price.js': from('low'),
+      'src/rate.js': 'export const EXTRA = 4;\n',
+      'src/price.js': price('EXTRA'),
       'test/all.test.js':
         "import { total } from '../src/price.js';\nif (total(10, 2) < 20) throw new Error('low');\n",
     },
-    { 'src/price.js': from('high') },
+    { 'src/rate.js': 'export const FEE = 5;\n', 'src/price.js': price('FEE') },
   );
   const { code, out, err } = await unnoticed(root);
   assert.equal(code, 0, err);
-  assert.match(under('UNNOTICED', out), /src\/price\.js:1\b/);
+  assert.match(out, /no test notices any of this change/i);
+  assert.match(under('UNNOTICED', out), /src\/rate\.js:1\b/);
+  assert.match(under('UNNOTICED', out), /src\/price\.js:3\b/);
+  assert.match(out, /\b1 change left out\b/i);
 });
 
 // The quick test reads `label` and checks only `total`. The full one checks both.

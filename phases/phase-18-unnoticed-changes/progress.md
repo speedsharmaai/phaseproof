@@ -197,14 +197,14 @@ The seconds leave out the install. Some runs shared the laptop with other work. 
 
 **The owner's decision, 2027-01-02.** The time is over its limit, so by the rule the work stopped here. The owner read the five, agreed that at least three are real problems, and decided to go on with two changes to the plan.
 
-**The two changes, tried on the same parts.** No test ran again for this. A script applied the two rules of the scope to the recorded parts, with TypeScript 6 to compare the JavaScript, and then took the answers of the second look above.
+**The two changes, tried on the same parts.** No test ran again for this, so the run that undoes everything at once was not tried with the rules. A script applied the two rules of the scope to the recorded parts, with TypeScript 6 to compare the JavaScript, and then took the answers of the second look above.
 
 | | Ten commits of the owner's projects | The six open-source commits of the second run |
 |---|---|---|
 | Unnoticed parts | 95 | 9 |
-| Left after the two rules | 75 | 7 |
-| Left after the second look | 38 | not done |
+| Left after the two rules | 76 | 7 |
+| Left after the second look | 39 | not done |
 | Parts a test noticed that the rules would leave out | 0 of 154 | 0 of 9 |
-| Inconclusive, with both changes | 27% (81 of 300) | |
+| Inconclusive, with both changes | 27% (81 of 301) | |
 
 All five finds stay on the lists. The longest list is then 14 entries, from website D, which has pages that no test renders.
