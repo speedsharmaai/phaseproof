@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setField } from '../src/kernel';
-import { cliAsync, commitAll, git, gitProject, PASS, put, tempProject } from './helpers';
+import { cliAsync, commitAll, git, put, tempProject } from './helpers';
 
 const TEST_COMMAND = 'node test/all.test.js';
 const RUNNER_COMMAND = 'node --test test/all.test.js';
@@ -217,6 +217,48 @@ test('CommonJS: putting back the use of an export that is gone is inconclusive',
   assert.match(counts(out), /^0 noticed, 0 unnoticed\b/);
 });
 
+// The name stays and the way it is exported changes, so one side alone gets an object or `undefined`.
+const oneValue = (fee: number): string => `const FEE = ${fee};\nmodule.exports = FEE;\n`;
+const inObject = (fee: number): string => `const FEE = ${fee};\nmodule.exports = { FEE };\n`;
+const bindTo = (name: string): string =>
+  commonPrice('price * count + FEE').replace('const rates', `const ${name}`);
+
+const SWITCHES: readonly (readonly [rate: string, price: string])[][] = [
+  [
+    [oneValue(4), bindTo('FEE')],
+    [inObject(5), bindTo('{ FEE }')],
+  ],
+  [
+    [inObject(4), bindTo('{ FEE }')],
+    [oneValue(5), bindTo('FEE')],
+  ],
+  [
+    ['module.exports = 4;\n', commonPrice('price * count + rates')],
+    ['exports.FEE = 5;\n', commonPrice('price * count + rates.FEE')],
+  ],
+];
+
+test('CommonJS: one side of a switch between a value and an object is inconclusive', async (t) => {
+  for (const [before, after] of SWITCHES) {
+    assert.ok(before && after);
+    const files = ([rate, price]: readonly [string, string], expected: number): Files => ({
+      'src/rate.cjs': rate,
+      'src/price.cjs': price,
+      'test/all.test.cjs': commonTest(expected),
+    });
+    const root = plainProject(
+      t,
+      { 'package.json': PACKAGE, ...files(before, 24) },
+      files(after, 25),
+    );
+    const { code, out, err } = await unnoticed(root, ...COMMON);
+    assert.equal(code, 0, err);
+    assert.match(under('INCONCLUSIVE', out), /src\/rate\.cjs:1\b/, after[0]);
+    assert.match(under('INCONCLUSIVE', out), /src\/price\.cjs:\d/, after[0]);
+    assert.match(counts(out), /^0 noticed, 0 unnoticed\b/, after[0]);
+  }
+});
+
 test('a file the tests never read is not loaded, not unnoticed', async (t) => {
   const root = plainProject(
     t,
@@ -424,81 +466,4 @@ test('without a test command it refuses and asks for one', async (t) => {
   const { code, err } = await unnoticed(root);
   assert.equal(code, 1);
   assert.match(err, /no test command[\s\S]*--test/i);
-});
-
-// An approved phase with the change made and a passing code review saved.
-const phaseProject = async (t: TestContext, config: object): Promise<string> => {
-  const root = gitProject(t, config);
-  write(root, BEFORE);
-  commitAll(root);
-  const approved = await cliAsync(root, 'approve', '01');
-  assert.equal(approved.code, 0, approved.err);
-  write(root, AFTER);
-  put(root, '.phaseproof/reviews/phase-01-code.md', PASS);
-  return root;
-};
-
-const WITH_KEY = { unnoticed: { test: TEST_COMMAND } };
-
-test('gate: it names each unnoticed change and still closes the phase', async (t) => {
-  const root = await phaseProject(t, WITH_KEY);
-  const ran = await cliAsync(root, 'unnoticed');
-  assert.equal(ran.code, 0, ran.err);
-  assert.match(under('UNNOTICED', ran.out), /src\/price\.js:6\b/);
-  const gate = await cliAsync(root, 'gate', '01');
-  assert.equal(gate.code, 0, gate.err);
-  assert.match(gate.out, /no test notices.*src\/price\.js:6\b/i);
-  assert.match(gate.out, /gate: PASS/);
-});
-
-test('gate: it says when the check was not run, or saw older code', async (t) => {
-  const root = await phaseProject(t, WITH_KEY);
-  const without = await cliAsync(root, 'gate', '01');
-  assert.equal(without.code, 0, without.err);
-  assert.match(without.out, /phaseproof unnoticed.*not run/i);
-
-  const again = await phaseProject(t, WITH_KEY);
-  assert.equal((await cliAsync(again, 'unnoticed')).code, 0);
-  put(again, 'src/price.js', `${PRICE_CHANGED}export const currency = 'EUR';\n`);
-  const older = await cliAsync(again, 'gate', '01');
-  assert.equal(older.code, 0, older.err);
-  assert.match(older.out, /phaseproof unnoticed.*older than the code/i);
-});
-
-test('gate: a run with another command or base does not count as the check', async (t) => {
-  const root = await phaseProject(t, WITH_KEY);
-  const other = await cliAsync(root, 'unnoticed', '--test', 'node -e 0');
-  assert.equal(other.code, 0, other.err);
-  commitAll(root);
-  const later = await cliAsync(root, 'unnoticed', 'HEAD');
-  assert.equal(later.code, 0, later.err);
-  const gate = await cliAsync(root, 'gate', '01');
-  assert.equal(gate.code, 0, gate.err);
-  assert.match(gate.out, /phaseproof unnoticed.*not run/i);
-});
-
-test('gate: it says how many changes the time limit cut off', async (t) => {
-  const root = await phaseProject(t, WITH_KEY);
-  assert.equal((await cliAsync(root, 'unnoticed', '--minutes', '0.0001')).code, 0);
-  const gate = await cliAsync(root, 'gate', '01');
-  assert.equal(gate.code, 0, gate.err);
-  assert.match(gate.out, /2 changes not tried/i);
-});
-
-test('gate: a project without the key hears nothing about it', async (t) => {
-  const root = await phaseProject(t, {});
-  const gate = await cliAsync(root, 'gate', '01');
-  assert.equal(gate.code, 0, gate.err);
-  assert.doesNotMatch(gate.out, /unnoticed|no test notices/i);
-});
-
-test('gate: changing the test command after the approval closes it', async (t) => {
-  const root = await phaseProject(t, WITH_KEY);
-  const file = join(root, '.phaseproof/config.json');
-  const text = readFileSync(file, 'utf8');
-  assert.match(text, /all\.test\.js/);
-  put(root, '.phaseproof/config.json', text.replace(TEST_COMMAND, 'node -e 0'));
-  const gate = await cliAsync(root, 'gate', '01');
-  assert.equal(gate.code, 1);
-  assert.match(gate.err, /changed since phase 01 was approved/);
 });

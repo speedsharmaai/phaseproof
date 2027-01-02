@@ -2,7 +2,7 @@
 
 A phase is done when its "Done when" line is true on the running system, not when its code compiles.
 
-phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. Phases 01 to 16 make it three things bigger, and give it a website. Phases 17 and 18 come after them.
+phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the owner approves the plan, and it has the work checked by a reviewer. Phases 01 to 16 make it three things bigger, and give it a website. Phases 17 to 19 come after them.
 
 1. **Any model.** One JSON file says which AI builds and which AIs review. Phases 01 and 02.
 2. **Any tool.** The same write gate works in the Codex CLI, and in three more agents at a lower level of support. Phases 03 and 04.
@@ -10,7 +10,7 @@ phaseproof 0.9 does one thing: it keeps Claude Code from writing code until the 
 
 Phase 12 rewrites the README, redraws the images and releases 1.0. Phases 13 and 14 put the docs on a website at `speedsharmaai.github.io/phaseproof`, with a landing page designed in Pencil, the way logixia's site was done. Phase 16 gives the docs pages the same design; it was planned after 15 and is built before it. Phase 15 rewrites phaseproof's own code in TypeScript, in small files, with nothing changed for users.
 
-Phases 17 and 18 are the first after the road to 1.0. Each adds a command that works in someone's repository without setting phaseproof up first. Phase 17 lists the files that use what was changed and were not changed themselves, and lets a plan say which files a phase may change. Phase 18 shows which parts of a change no test would miss.
+Phases 17 to 19 are the first after the road to 1.0. The first two each add a command that works in someone's repository without setting phaseproof up first. Phase 17 lists the files that use what was changed and were not changed themselves, and lets a plan say which files a phase may change. Phase 18 shows which parts of a change no test would miss, and phase 19 brings that list to the gate.
 
 ## Order
 
@@ -34,6 +34,7 @@ Phases 17 and 18 are the first after the road to 1.0. Each adds a command that w
 | [15 TypeScript](phase-15-typescript/scope.md) | 1.0.4, 1.0.5 | Open any file of phaseproof's code and understand it alone | Last, because it touches every file and the phases before it still add some |
 | [17 who depends on this](phase-17-who-depends-on-this/scope.md) | 1.1.0 | See which untouched files a change can break, in any repository, with one command; keep a phase to the files it was approved for | First after 1.0, because it comes from a real outage. Useful before a plan or an approval exists, which is where new people stop |
 | [18 unnoticed changes](phase-18-unnoticed-changes/scope.md) | 1.2.0 | See which changes the tests would not miss, in any JavaScript or TypeScript repository, with one command | Uses the base and the command without setup from 17. Its test is on the branch of the phase until it is built |
+| [19 unnoticed changes at the gate](phase-19-unnoticed-at-the-gate/scope.md) | 1.3.0 | Have the code reviewer and the gate told which changes no test would miss | A draft, cut out of 18 to keep that one small. Needs its command, and is dropped if 18 stops at its first section |
 
 Budgets in each scope are measured the way phaseproof measures them: code and tests together, docs left out. Phase 01 showed the first guesses were low, because its acceptance test came out twice the size of its code. The budgets of later phases are re-set when each is about to start.
 
@@ -45,7 +46,7 @@ No phase reaches forward. Each one's "Done when" can be checked with only the ph
 
 **1. No dependencies in what phaseproof ships.** Plain Node, version 20 and up. Anything heavier (Docker, a mock server, a browser) is the project's, and phaseproof drives it from the outside. The example apps, the website and, from phase 15, the build tools have their own packages, and nothing that ships imports them. The source is in `src/`; the files under `scripts/` and `bin/` are built from it by `node tooling/build.ts` and committed, so a change to `src/` carries the rebuilt files with it.
 
-**2. Nothing changes until the owner turns it on.** A project on 0.9 that adds no roles, allows no provider, installs no other host and writes no `**Proof:**` line runs its phases as before, and its approvals stay valid. The guard on owner-only actions and on phaseproof's own records is the exception: it got stricter for every project in 0.10 and 0.12, and the changelog names the commands it now refuses. Every phase keeps the earlier tests passing with no test file edited, with five exceptions. A phase that releases moves the release pins: the version, the newest changelog entry, and a position counted from the top of the changelog. What those tests check stays the same. Phase 12 may also point a test at the page a README paragraph moved to, with the pattern unchanged. Phase 15 may change how a test reaches the code, as its scope lists, and not what the test expects, apart from the exceptions its scope names. Phases 17 and 18 may each add their new command to the recorded help and the golden cases; what those tests expect of everything else stays the same. Phase 18 may also add its new page to the list of guides, to the name of the test that counts them, and to the number of pages the website test counts.
+**2. Nothing changes until the owner turns it on.** A project on 0.9 that adds no roles, allows no provider, installs no other host and writes no `**Proof:**` line runs its phases as before, and its approvals stay valid. The guard on owner-only actions and on phaseproof's own records is the exception: it got stricter for every project in 0.10 and 0.12, and the changelog names the commands it now refuses. Every phase keeps the earlier tests passing with no test file edited, with five exceptions. A phase that releases moves the release pins: the version, the newest changelog entry, and a position counted from the top of the changelog. What those tests check stays the same. Phase 12 may also point a test at the page a README paragraph moved to, with the pattern unchanged. Phase 15 may change how a test reaches the code, as its scope lists, and not what the test expects, apart from the exceptions its scope names. Phases 17 and 18 may each add their new command to the recorded help and the golden cases; what those tests expect of everything else stays the same. Phase 18 may also add its new page to the list of guides, to the name of the test that counts them, and to the number of pages the website test counts, with that test's name and comment.
 
 **3. The script proves, the agent does not report.** Reviews the script fetches, simulation runs and proof records are written by the script into files the agent cannot edit, and the gate checks them against hashes the script recorded.
 
@@ -82,7 +83,7 @@ Four points where the plan stops and the owner decides, instead of pushing on. E
 
 **In phase 17.** Its first section measures the list of dependent files on public repositories it has not seen. If the file that is known to belong is among the first ten in fewer than half of the tries, or less than three times as often as by luck, or the owner finds fewer than 3 of 10 lists worth reading, or the median run takes over 5 seconds, finding files by name is dropped. The phase then ships the two scope lines, and the command works only inside a phase.
 
-**In phase 18.** Its first section tries the idea with a rough script on 20 real commits. If the owner finds fewer than 3 of the 10 commits by coding agents to have an unnoticed change worth a question, or more than 30% of the parts are inconclusive, or the median commit takes over 5 minutes, nothing else in the phase is built.
+**In phase 18.** Its first section tries the idea with a rough script on 20 real commits. If the owner finds fewer than 3 of the 10 commits by coding agents to have an unnoticed change worth a question, or more than 30% of the parts are inconclusive, or the median commit takes over 5 minutes, nothing else in the phase is built, and phase 19 is dropped.
 
 ## The one number
 
