@@ -15,14 +15,14 @@ Done on 2027-01-02, before the approval, as the owner asked. The script is not p
 
 ## 2 · Splitting and undoing
 
-- [ ] A folder `src/unnoticed/` between `affected/` and `sim/`, since it uses the base from `affected/`, added to the order in `docs/code-rules.md` and the graph check
-- [ ] Parts from a diff without context lines: where each starts and ends in the new file, and what stood there before. A block that took lines out is one part; one that only added lines is split around each new function or method, as the scope says
-- [ ] A new function or method is emptied, and an arrow function without braces returns `undefined`, and a constructor in a class with `extends` keeps `super(...arguments)`. Which functions are split off is in the scope. If the end of one cannot be found, its lines are undone like any other part
-- [ ] Skip comments and formatting by comparing tokens
-- [ ] Skip types by comparing the JavaScript the file gives with the part undone and as it is: from the project's TypeScript when it has `transpileModule`, else from Node's own type stripping where it exists. That one refuses a file with an enum or a parameter property, which most classes of a NestJS project have
-- [ ] Leave out the two kinds of change without an effect, as the scope says, and count them
-- [ ] Leave out test files, docs, lockfiles and generated files, with the rules `affected` has in `src/affected/left-out.ts`, so that the two commands agree
-- [ ] New and renamed files, and the count of deleted ones; Windows line ends; a file with no newline at the end
+- [x] A folder `src/unnoticed/` between `affected/` and `sim/`, since it uses the base from `affected/`, added to the order in `docs/code-rules.md` and the graph check
+- [x] Parts from a diff without context lines: where each starts and ends in the new file, and what stood there before. A block that took lines out is one part; one that only added lines is split around each new function or method, as the scope says
+- [x] A new function or method is emptied, and an arrow function without braces returns `undefined`, and a constructor in a class with `extends` keeps `super(...arguments)`. Which functions are split off is in the scope. If the end of one cannot be found, its lines are undone like any other part
+- [x] Skip comments and formatting by comparing tokens
+- [x] Skip types by comparing the JavaScript the file gives with the part undone and as it is: from the project's TypeScript when it has `transpileModule`, else from Node's own type stripping where it exists. That one refuses a file with an enum or a parameter property, which most classes of a NestJS project have
+- [x] Leave out the two kinds of change without an effect, as the scope says, and count them
+- [x] Leave out test files, docs, lockfiles and generated files, with the rules `affected` has in `src/affected/left-out.ts`, so that the two commands agree
+- [x] New and renamed files, and the count of deleted ones; Windows line ends; a file with no newline at the end
 
 **Check:** `node tooling/build.ts --tests && node --test .build/tests/unnoticed-parts.test.mjs`, the file for this phase's unit tests, passes, with a test for each kind of function above, for each kind of change that is left out and the nearest one that is not (an `import` that now names another file, one that now takes another export of the same file under the same name, a default import that became a named one, an `import` without names, a removed method without `private`, a removed private member with a decorator, a removed private member and a removed constant whose value calls something, a removed constant that was exported), and one that undoes and puts back every part of a file with each of the traits in this section, and gets the original bytes. A throwaway script then does the same over the 20 open-source commits of section 1 with the built code. Its command, the number of parts and the number that differ, which has to be 0, go into `progress.md`.
 

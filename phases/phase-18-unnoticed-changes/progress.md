@@ -208,3 +208,16 @@ The seconds leave out the install. Some runs shared the laptop with other work. 
 | Inconclusive, with both changes | 27% (81 of 301) | |
 
 All five finds stay on the lists. The longest list is then 14 entries, from website D, which has pages that no test renders.
+
+### Section 2: every part undone and put back
+
+A throwaway script, `node cmp.mjs picked <0-19>`, checked out each of the 20 open-source commits of section 1 and took its change apart with the built code. For every part it undid the part, put it back, and compared the bytes with the file on disk.
+
+| | Parts | Left out | Differ |
+|---|---|---|---|
+| The 20 open-source commits | 98 | 8 | 0 |
+| The ten commits of the owner's projects | 491 | 67 | 0 |
+
+The five finds of the trial are all in the lists, and nothing a test noticed is left out. In nine of the ten commits every part of the trial is there again. The tenth, C second, has 55 fewer: its new files are one function that calls itself, `(function () { ... })()`, and the trial's script split off the functions inside it. By the scope they stay together. No test loads those files.
+
+The code for this section is about 2,000 lines. The plan guessed 2,200 for the whole phase, so the phase will pass its budget of 8,800 counted lines.

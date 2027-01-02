@@ -64,24 +64,53 @@ const pathIn = (header: readonly string[]): string | null => {
   return pathAfter('+++ ') ?? pathAfter('--- ');
 };
 
-// A patch made with `--src-prefix=b/ --dst-prefix=b/`, so that both of its names read alike.
-export const linesByPath = (patch: string): ReadonlyMap<string, Lines> => {
-  const files = new Map<string, Lines>();
-  for (const section of `\n${patch}`.split('\ndiff --git ')) {
+type Section = { readonly path: string; readonly hunks: readonly string[] };
+
+const sectionsOf = (patch: string): readonly Section[] =>
+  `\n${patch}`.split('\ndiff --git ').flatMap((section): readonly Section[] => {
     const lines = section.split('\n');
     const hunk = lines.findIndex((line) => line.startsWith('@@'));
     const path = hunk < 0 ? null : pathIn(lines.slice(0, hunk));
-    if (path === null) continue;
+    return path === null ? [] : [{ path, hunks: lines.slice(hunk) }];
+  });
+
+// A patch made with `--src-prefix=b/ --dst-prefix=b/`, so that both of its names read alike.
+export const linesByPath = (patch: string): ReadonlyMap<string, Lines> => {
+  const files = new Map<string, Lines>();
+  for (const { path, hunks } of sectionsOf(patch)) {
     // A file that became a link has two sections.
     const found = files.get(path) ?? { added: [], removed: [] };
     files.set(path, found);
-    for (const line of lines.slice(hunk)) {
+    for (const line of hunks) {
       if (line.startsWith('+')) found.added.push(line.slice(1));
       else if (line.startsWith('-')) found.removed.push(line.slice(1));
     }
   }
   return files;
 };
+
+// Where a block of a patch without context lines was and is. With a count of 0 the line number
+// is the one the block comes after.
+export type Hunk = {
+  readonly oldAt: number;
+  readonly oldCount: number;
+  readonly at: number;
+  readonly count: number;
+};
+
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+const hunkOf = (line: string): readonly Hunk[] => {
+  const found = HUNK.exec(line);
+  if (!found) return [];
+  const [, oldAt, oldCount = '1', at, count = '1'] = found;
+  return [
+    { oldAt: Number(oldAt), oldCount: Number(oldCount), at: Number(at), count: Number(count) },
+  ];
+};
+
+export const hunksByPath = (patch: string): ReadonlyMap<string, readonly Hunk[]> =>
+  new Map(sectionsOf(patch).map(({ path, hunks }) => [path, hunks.flatMap(hunkOf)]));
 
 // `check-attr -z`: the path, the attribute and its value.
 export const generatedIn = (output: string): ReadonlySet<string> => {

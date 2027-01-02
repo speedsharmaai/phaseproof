@@ -10,6 +10,7 @@ export const LAYERS: readonly string[] = [
   'stack',
   'reviews',
   'affected',
+  'unnoticed',
   'sim',
   'proof',
   'install',

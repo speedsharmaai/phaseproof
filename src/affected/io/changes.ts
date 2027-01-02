@@ -1,5 +1,6 @@
 // What differs between the base and the working tree, without writing anything.
-import { linesByPath, summaryOf, type RawRecord, type Summary } from '../diff';
+import { hunksByPath, linesByPath, summaryOf } from '../diff';
+import type { Hunk, RawRecord, Summary } from '../diff';
 import { MAX_BYTES, type Content, type Rules } from '../left-out';
 import { nameChange, type Change, type Edit, type Kind } from '../names';
 import { UnreadableFile } from '../why';
@@ -67,6 +68,40 @@ const filesOf = (root: string, summary: Summary): readonly ChangedFile[] => {
   ];
 };
 
+export type DiffedFile = ChangedFile & {
+  // The blob it was, or null where there was no file of its own.
+  readonly oldId: string | null;
+  readonly isBinary: boolean;
+};
+
+export type Diff = {
+  readonly files: readonly DiffedFile[];
+  // By the path a file has now. A file git does not track has none.
+  readonly hunks: ReadonlyMap<string, readonly Hunk[]>;
+};
+
+// `T` is a link that became a file, or the reverse: what was there is not this file.
+const hadFile = (record: RawRecord | undefined): boolean =>
+  record !== undefined && record.status !== 'A' && record.status !== 'T';
+
+const patchOf = (root: string, query: Query): string => {
+  const patch = ['--patch', '--unified=0', '--inter-hunk-context=0'];
+  return diffOf(root, query, [...patch, '--src-prefix=b/', '--dst-prefix=b/']);
+};
+
+// The changed files with what is needed to take their changes apart.
+export const readDiff = (root: string, base: string): Diff => {
+  const query = { base, renames: true };
+  const summary = summaryAt(root, query);
+  const records = new Map(summary.records.map((record) => [record.path, record]));
+  const files = filesOf(root, summary).map((file): DiffedFile => {
+    const record = file.kind === 'new' ? undefined : records.get(file.path);
+    const oldId = hadFile(record) ? (record?.oldId ?? null) : null;
+    return { ...file, oldId, isBinary: summary.counts.get(file.path)?.isBinary === true };
+  });
+  return { files, hunks: hunksByPath(patchOf(root, query)) };
+};
+
 // With renames off, a moved file counts with both its paths.
 export const readChangedFiles = (root: string, base: string): readonly ChangedFile[] =>
   filesOf(root, summaryAt(root, { base, renames: false }));
@@ -92,8 +127,7 @@ export const readChanges = (
   const query = { base, renames: true };
   const summary = summaryAt(root, query);
   const files = filesOf(root, summary);
-  const patch = ['--patch', '--unified=0', '--inter-hunk-context=0'];
-  const lines = linesByPath(diffOf(root, query, [...patch, '--src-prefix=b/', '--dst-prefix=b/']));
+  const lines = linesByPath(patchOf(root, query));
   const paths = files.flatMap(({ path, from }) => (from === null ? [path] : [path, from]));
   const generated = generatedFiles(root, paths);
   const rules: Rules = { docPaths, isGenerated: (path) => generated.has(path) };
