@@ -21,6 +21,7 @@ import { status } from './status';
 import { uninstall } from './uninstall';
 // Last, so that the built files keep the order of the modules that were there before it.
 import { affected } from './affected';
+import { unnoticed } from './unnoticed';
 
 export const COMMANDS: Readonly<Record<string, Command>> = {
   init,
@@ -30,6 +31,7 @@ export const COMMANDS: Readonly<Record<string, Command>> = {
   gate,
   facts,
   affected,
+  unnoticed,
   roles,
   block,
   allow,

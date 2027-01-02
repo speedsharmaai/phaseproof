@@ -9,6 +9,8 @@ export type Context = {
   readonly engine: Engine;
   // Where a long run reports as it goes.
   readonly say: (text: string) => void;
+  // The same on standard error, where standard output holds a result alone.
+  readonly progress?: (text: string) => void;
   // Who is at the other end, for what only the owner may do.
   readonly io: OnlineIo;
   // Where the command was started, which may be below the project.

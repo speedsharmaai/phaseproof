@@ -47,10 +47,10 @@ Done on 2027-01-02, before the approval, as the owner asked. The script is not p
 
 ## 4 · The command
 
-- [ ] `phaseproof unnoticed` with its options, in the usage text and in `docs/reference/commands.md`. Record the help text again, and add a working and a refused golden case for the command. Compare the recording before and after: nothing but these lines may differ
-- [ ] Results in this order: unnoticed, not loaded, inconclusive, not tried, then one line of counts and one with the number left out. Each entry has `file:line` and its first lines of code
-- [ ] Exit code 0 when it ran, whatever it found; 1 when it refused
-- [ ] Every refusal says what to do next
+- [x] `phaseproof unnoticed` with its options, in the usage text and in `docs/reference/commands.md`. Record the help text again, and add a working and a refused golden case for the command. Compare the recording before and after: nothing but these lines may differ
+- [x] Results in this order: unnoticed, not loaded, inconclusive, not tried, then one line of counts and one with the number left out. Each entry has `file:line` and its first lines of code
+- [x] Exit code 0 when it ran, whatever it found; 1 when it refused
+- [x] Every refusal says what to do next
 
 **Check:** `node tooling/build.ts && node tooling/build.ts --tests && node --test .build/tests/unnoticed.test.mjs` passes. After the branch is pushed, in fresh clones of two projects from section 1, one on Vitest and one on Jest, with no `.phaseproof/`, `npx github:speedsharmaai/phaseproof#feat/unnoticed-changes unnoticed HEAD~1` prints the result, and so does the command without `HEAD~1` after that commit is moved to a branch of its own. `git status --porcelain` is empty before and after, and no file under `node_modules` is newer than the start of the run, in both. Then, in each clone, add an exported constant to one file, use it in another that a test reads, change that test so that it needs it, and run `unnoticed HEAD`: the constant comes out as inconclusive, not as noticed. Commit that, rename the constant in both files, change its value and the test, and run `unnoticed HEAD` again: the line that exports it and the line that uses it are both inconclusive. Then once more with `export default`, which the last step turns into a named export of the same name. And once more with a third file in between that holds `export { FEE as fee } from`, where the rename changes that line and not the file that reads `fee`: the line is inconclusive. Last, in the Vitest clone, run `unnoticed HEAD~1` with one test file as `--test` and the whole suite as `--then`: no part that the second command notices is listed as unnoticed.
 

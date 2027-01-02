@@ -80,7 +80,12 @@ export const failureOf = (
   changed: ReadonlySet<string>,
 ): Failure | null => {
   const fresh = freshLines(output, noise);
-  const load = matching(fresh, LOAD);
+  // Node shows its own line that threw above the message, which says more.
+  const load =
+    matching(
+      fresh.filter((line) => !line.startsWith('throw ')),
+      LOAD,
+    ) ?? matching(fresh, LOAD);
   if (load !== undefined) return { kind: 'load', line: load };
   const name = fresh.find((line) => {
     const called = NOT_CALLABLE.exec(line)?.[1];

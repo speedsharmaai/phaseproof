@@ -20,6 +20,10 @@ stdout
 |                               or to the code changed since the approval's base
 |   affected [base] [--all]     the files that use what you changed and that you did not change,
 |                               found by name; works in any git repository, without init
+|   unnoticed [base] [--test "<cmd>"] [--then "<cmd>"] [--setup "<cmd>"] [--minutes <n>]
+|                               which parts of your change the tests still pass without, each undone
+|                               in a temporary copy; works in any git repository, without init
+|                               (with --setup, node_modules is not brought over: it has to install too)
 |   allow <provider> | allow --remove <provider>
 |                               owner only: let a reviewer from another AI see the phase
 |   providers                   the outside reviewers phaseproof knows, and which are allowed
@@ -73,6 +77,10 @@ stderr
 |                               or to the code changed since the approval's base
 |   affected [base] [--all]     the files that use what you changed and that you did not change,
 |                               found by name; works in any git repository, without init
+|   unnoticed [base] [--test "<cmd>"] [--then "<cmd>"] [--setup "<cmd>"] [--minutes <n>]
+|                               which parts of your change the tests still pass without, each undone
+|                               in a temporary copy; works in any git repository, without init
+|                               (with --setup, node_modules is not brought over: it has to install too)
 |   allow <provider> | allow --remove <provider>
 |                               owner only: let a reviewer from another AI see the phase
 |   providers                   the outside reviewers phaseproof knows, and which are allowed
@@ -448,6 +456,63 @@ $ node scripts/phaseproof.mjs affected --stat
 exit 1
 stderr
 | phaseproof: usage: phaseproof affected [base] [--all]
+|
+
+=== unnoticed
+> write src/price.cjs
+
+> write test/all.cjs
+
+$ node scripts/phaseproof.mjs unnoticed HEAD --test node test/all.cjs
+exit 0
+stdout
+| Compared with HEAD.
+|
+| UNNOTICED (1): The tests still pass without these. Read them first.
+|   src/price.cjs:3
+|       exports.label = (name) => name.trim();
+|
+| 1 noticed, 1 unnoticed, 0 inconclusive, 0 not loaded, 0 not tried
+|
+| A quick --test leaves tests out. Add --then "<your full test command>" to try the unnoticed parts again.
+| "Noticed" means a test failed, not that the test is good or the change is right. A refactor that keeps behaviour shows up as unnoticed.
+|
+stderr
+| copying the project
+| bringing node_modules into the copy
+| running the tests with nothing undone, 1 of 2
+| running the tests with nothing undone, 2 of 2
+| breaking file 1 of 1 on purpose
+| undoing all of the change at once
+| undoing part 1 of 2
+| undoing part 2 of 2
+|
+
+=== unnoticed refused
+$ node scripts/phaseproof.mjs unnoticed --stat
+exit 1
+stderr
+| phaseproof: there is no option "--stat".
+| usage: phaseproof unnoticed [base] [--test "<cmd>"] [--then "<cmd>"] [--setup "<cmd>"] [--minutes <n>]
+|   --test     the command to run; without it "npm test"
+|   --then     a slower command for a second look at what is still unnoticed
+|   --setup    run once in the copy first; node_modules is not brought over then, so it has to install too
+|   --minutes  the time limit, 10 without it
+|
+
+> write src/price.cjs
+
+$ node scripts/phaseproof.mjs unnoticed HEAD --test node test/broken.cjs
+exit 1
+stderr
+| copying the project
+| bringing node_modules into the copy
+| running the tests with nothing undone, 1 of 2
+| phaseproof: the tests fail before anything is undone (or pass only once), so nothing was tried. The end of the run that failed:
+|
+| no database
+|
+| The tests ran in a copy of your project, which is not a git repository and does not hold the files git ignores. If they need an install or a build there, name it with --setup "<cmd>" (node_modules is not brought into the copy when --setup is given, so that command has to install as well). If some tests need git, give a --test that leaves them out.
 |
 
 === roles

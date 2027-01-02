@@ -25,6 +25,16 @@ const caller = (box) => {
 };
 const changedStore = write('src/store.js', 'export const saveMessage = (messageId) => [messageId];\n');
 
+const priced = (box) => {
+  gitRepo(box);
+  box.put('src/price.cjs', 'exports.total = (price, count) => price * count;\n\nexports.label = (name) => name;\n');
+  box.put('test/all.cjs', "const { total, label } = require('../src/price.cjs');\nif (total(10, 2) < 20) throw new Error('low');\nlabel('tea');\n");
+  box.put('test/broken.cjs', "console.log('no database');\nprocess.exitCode = 1;\n");
+  box.commit('priced');
+};
+const changedPrice = write('src/price.cjs', 'exports.total = (price, count) => price * count + 5;\n\nexports.label = (name) => name.trim();\n');
+const testsPrice = write('test/all.cjs', "const { total, label } = require('../src/price.cjs');\nif (total(10, 2) !== 25) throw new Error('wrong');\nlabel('tea');\n");
+
 const basics = [
   one('no command prints the help', empty, [cli()]),
   one('an unknown command', empty, [cli('explode')]),
@@ -44,6 +54,8 @@ const basics = [
   one('facts refused', approved, [cli('facts', 'src/login.js', '--since'), cli('facts', '--since', 'nowhere')]),
   one('affected', caller, [cli('affected', 'HEAD'), changedStore, cli('affected', 'HEAD')]),
   one('affected refused', gitRepo, [cli('affected', 'nowhere'), cli('affected', '--stat')]),
+  one('unnoticed', priced, [changedPrice, testsPrice, cli('unnoticed', 'HEAD', '--test', 'node test/all.cjs')]),
+  one('unnoticed refused', priced, [cli('unnoticed', '--stat'), changedPrice, cli('unnoticed', 'HEAD', '--test', 'node test/broken.cjs')]),
   one('roles', approved, [cli('roles'), cli('roles', 'set', 'builder', 'opus', '--effort', 'max')]),
   one('roles preset', planned, [cli('roles', 'preset', 'lean'), cli('roles')]),
   one('roles refused', planned, [cli('roles', 'set', 'builder', 'gpt'), cli('roles', 'set', 'pilot', 'opus'), cli('roles', 'preset', 'huge'), cli('roles', 'bogus')]),

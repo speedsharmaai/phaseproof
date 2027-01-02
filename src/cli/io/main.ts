@@ -119,6 +119,7 @@ export const main = (argv: readonly string[], options: MainOptions): number | Pr
     engine,
     folder: options.folder,
     say: printers.out,
+    progress: printers.err,
     io: ioFor(isOnline, options),
   };
   return runCommand(cmd, args, { root, context, printers });

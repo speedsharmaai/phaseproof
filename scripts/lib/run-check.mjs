@@ -13,7 +13,7 @@ var attempt = (run) => {
 };
 
 // src/entries/run-check.ts
-var [command = "", limit] = process.argv.slice(2);
+var [command = "", limit, leftovers] = process.argv.slice(2);
 var timeoutMs = Number(limit);
 var isWindows = process.platform === "win32";
 var child = spawn(command, {
@@ -64,5 +64,6 @@ child.on("error", (error) => {
 });
 child.on("exit", (code) => {
   settled();
+  if (leftovers === "stop-left") stopAll();
   process.exit(code ?? 1);
 });

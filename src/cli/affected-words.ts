@@ -108,12 +108,16 @@ export const commonWords = (common: readonly string[]): readonly string[] => {
   ];
 };
 
+export const unchangedWords = (
+  since: string,
+  { isBelowTop, lastCommit }: Pick<Listing, 'isBelowTop' | 'lastCommit'>,
+): string =>
+  `${nothingChanged(isBelowTop, since)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
+
 export const affectedReport = (listing: Listing): string => {
   const { since, asked, changed, entries, common, startsAt, isBelowTop, lastCommit } = listing;
   const compared = sinceWords(since, asked.base);
-  if (changed === 0) {
-    return `${nothingChanged(isBelowTop, compared)}, so there is nothing to check. ${LAST_COMMIT[lastCommit]}`;
-  }
+  if (changed === 0) return unchangedWords(compared, { isBelowTop, lastCommit });
   if (entries.length === 0) {
     return [
       `No unchanged file uses a ${common.length ? 'rare ' : ''}name from what changed since ${compared}.`,

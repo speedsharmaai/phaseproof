@@ -77,10 +77,26 @@ export type Strip = (source: string) => unknown;
 
 const isStrip = (value: unknown): value is Strip => typeof value === 'function';
 
+// Node warns that its type stripping is experimental, which is not about the user's code.
+export const quietly =
+  (strip: Strip): Strip =>
+  (source) => {
+    const emit = process.emitWarning;
+    Reflect.set(process, 'emitWarning', (...warning: readonly unknown[]) => {
+      if (!String(warning[0]).includes('stripTypeScriptTypes'))
+        Reflect.apply(emit, process, warning);
+    });
+    try {
+      return strip(source);
+    } finally {
+      Reflect.set(process, 'emitWarning', emit);
+    }
+  };
+
 // Not there before Node 22.13, and a named import of it would not load at all.
 export const nodeStrip = (): Strip | null => {
   const strip: unknown = Reflect.get(nodeModule, 'stripTypeScriptTypes');
-  return isStrip(strip) ? strip : null;
+  return isStrip(strip) ? quietly(strip) : null;
 };
 
 const refused = (error: unknown): Converted => {

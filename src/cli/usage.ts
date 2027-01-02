@@ -16,6 +16,10 @@ export const USAGE = `usage: phaseproof <command>
                               or to the code changed since the approval's base
   affected [base] [--all]     the files that use what you changed and that you did not change,
                               found by name; works in any git repository, without init
+  unnoticed [base] [--test "<cmd>"] [--then "<cmd>"] [--setup "<cmd>"] [--minutes <n>]
+                              which parts of your change the tests still pass without, each undone
+                              in a temporary copy; works in any git repository, without init
+                              (with --setup, node_modules is not brought over: it has to install too)
   allow <provider> | allow --remove <provider>
                               owner only: let a reviewer from another AI see the phase
   providers                   the outside reviewers phaseproof knows, and which are allowed

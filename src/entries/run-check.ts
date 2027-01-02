@@ -3,7 +3,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { attempt } from '../kernel';
 
-const [command = '', limit] = process.argv.slice(2);
+// `stop-left` also stops what a command that ended has left running.
+const [command = '', limit, leftovers] = process.argv.slice(2);
 const timeoutMs = Number(limit);
 const isWindows = process.platform === 'win32';
 const child = spawn(command, {
@@ -58,5 +59,6 @@ child.on('error', (error) => {
 });
 child.on('exit', (code) => {
   settled();
+  if (leftovers === 'stop-left') stopAll();
   process.exit(code ?? 1);
 });

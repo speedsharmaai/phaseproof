@@ -82,7 +82,8 @@ export const runCommand = ({ command, cwd, env, limitMs, signal }: Command): Pro
     if (signal.aborted) return reject(new Stopped());
     const runner = pluginFile('scripts', 'lib', 'run-check.mjs');
     const limit = String(Math.ceil(limitMs));
-    const child = spawn(process.execPath, [runner, command, limit], {
+    // A server that a failed test left behind would hold its port in the next run.
+    const child = spawn(process.execPath, [runner, command, limit, 'stop-left'], {
       cwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],

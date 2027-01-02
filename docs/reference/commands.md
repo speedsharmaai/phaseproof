@@ -30,6 +30,7 @@ Stability: stable in 1.x.
 | `phaseproof roles` | Which model and effort each agent runs on. `set` and `preset` change them |
 | `phaseproof facts` | The notes bound to files. Takes paths, or `--since [ref]` for code changed since the approval |
 | `phaseproof affected` | The files that use what you changed and that you did not change. Works in any git repository, without `init`. Takes a commit to compare with, and `--all` |
+| `phaseproof unnoticed` | The parts of your change that the tests still pass without: each is undone in a temporary copy. Works in any git repository, without `init`. Takes a commit to compare with, `--test "<cmd>"`, `--then "<cmd>"`, `--setup "<cmd>"` and `--minutes <n>` |
 | `phaseproof providers` | The outside reviewers it knows, and which you allowed |
 | `phaseproof allow` | Lets a reviewer from another AI see the phase. `--remove` takes it back. Owner only |
 | `phaseproof review` | `review docs` or `review code` asks each allowed reviewer and saves the reply |
@@ -73,6 +74,10 @@ usage: phaseproof <command>
                               or to the code changed since the approval's base
   affected [base] [--all]     the files that use what you changed and that you did not change,
                               found by name; works in any git repository, without init
+  unnoticed [base] [--test "<cmd>"] [--then "<cmd>"] [--setup "<cmd>"] [--minutes <n>]
+                              which parts of your change the tests still pass without, each undone
+                              in a temporary copy; works in any git repository, without init
+                              (with --setup, node_modules is not brought over: it has to install too)
   allow <provider> | allow --remove <provider>
                               owner only: let a reviewer from another AI see the phase
   providers                   the outside reviewers phaseproof knows, and which are allowed
